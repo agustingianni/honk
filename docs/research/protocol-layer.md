@@ -326,7 +326,7 @@ request(command: string, params: string[], opts: {
   targets. soju drops those labels with no ACK (`18-soju-soju.txt`).
 - Clamp the CHATHISTORY limit to ISUPPORT `CHATHISTORY` (#147). soju answers
   FAIL above 1000.
-- Use `msgid=` references when `MSGREFTYPES` allows them (#182, fixed in honk by #195; the new layer must keep it). ergo does;
+- Use `msgid=` references when `MSGREFTYPES` allows them. ergo does;
   soju has timestamps only.
 
 **Echo and delivery.** With labeled-response, each PRIVMSG part carries a
@@ -586,7 +586,7 @@ These are theoretical, or rare enough that they must not shape the design:
 |---|---|---|
 | Transport | #160 | #157, #180 |
 | Read path | #148, #184, #183 | |
-| Dispatch and batches | #149, #44, #167, #170, #100, #113 | #110, #177, #134 |
+| Dispatch and batches | #149, #44, #167, #100 | #110, #177, #134, #170, #113 |
 | Registration | #179, #156, #151, #152, #159, #166, #181 | #157 |
 | Session | #188, #165 | #158, #153 |
 | Sending | #162, #163, #164 | #178 |
@@ -595,6 +595,20 @@ These are theoretical, or rare enough that they must not shape the design:
 
 #187 (the user list sorts capital letters first) moves to honk's own user
 list, which will compare with CASEMAPPING.
+
+The layer delivers every line, so #170 (unknown replies dropped) and #113
+(REDACT) become possible, but honk still has to show them. Each needs its own
+small change in the manager.
+
+Two notes on History, from the switch-over map
+(`docs/research/protocol-notes/switch-over-map.md`):
+
+- #182 was fixed in honk by #195 with a `timestamp=` anchor that overlaps by
+  1 ms, and by counting the Lines that come back twice. It does not use
+  `msgid=`. The switch must keep that behavior.
+- When the layer lowers a CHATHISTORY limit to the server's cap, the caller
+  must count against the lowered limit. Otherwise /history says "no older
+  messages" when there are more.
 
 ## How to switch
 

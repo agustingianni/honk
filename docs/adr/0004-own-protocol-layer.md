@@ -38,7 +38,9 @@ recommendation, and each is easy to reverse:
   reason. honk does not shorten that nick. A 432 for a retry nick such as
   "goose_" means it was too long, so the next tries keep the configured
   length: "goos_", then "goo__".
-- A SASL failure always stops honk. There is no option to go on without an
-  account.
+- A SASL failure stops honk. There is no option to go on without an
+  account. The exceptions are a 906 that honk did not cause and a SASL
+  exchange with no answer for 20 s: both mean the services are down, so honk
+  retries with backoff.
 - The NickServ method waits for 900, for at most 10 s, before autojoin.
 - With a stored STS policy, honk refuses to connect without TLS.
