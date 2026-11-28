@@ -92,5 +92,11 @@ describe("Demo.command", () => {
     expect(replies).toEqual(["error: Use /part inside a channel or DM."]);
     expect(server.buffers[STATUS_BUFFER]).toBeDefined();
   });
-});
 
+  test("/part of a channel you are not in says so, as a real server's 442 does", () => {
+    const { server, replies, run } = setup();
+    run("part #nothere");
+    expect(replies).toEqual(["error: You are not in #nothere."]);
+    expect(server.buffers[DEMO_START.buffer]).toBeDefined();
+  });
+});
