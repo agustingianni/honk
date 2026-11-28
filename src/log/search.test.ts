@@ -164,6 +164,21 @@ describe("Log.search", () => {
     expect(texts(log, 'NEAR("cats"')).toEqual([]);
   });
 
+  test("a search that is only a NUL finds nothing, with no error", () => {
+    const log = open();
+    log.add("libera", rust, line("hello"));
+    expect(texts(log, "\x00")).toEqual([]);
+    expect(texts(log, "\x00*")).toEqual([]);
+  });
+
+  test("a word with a control character in it finds the line without it", () => {
+    const log = open();
+    log.add("libera", rust, line("borrow checker"));
+    expect(texts(log, "bor\x00row")).toEqual(["borrow checker"]);
+    expect(texts(log, "\x02borrow\x02 che\x1fck*")).toEqual(["borrow checker"]);
+    expect(texts(log, "\x0304borrow")).toEqual(["borrow checker"]);
+  });
+
   test("an empty query finds nothing", () => {
     const log = open();
     log.add("libera", rust, line("hello"));

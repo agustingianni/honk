@@ -23,6 +23,7 @@
 
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
+import { stripIrcFormatting } from "../notify.ts";
 import { CHAT_KINDS, sqlList } from "./schema.ts";
 import { linesBeside, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
@@ -88,8 +89,11 @@ export function parseSearch(text: string): { query: SearchQuery } | { error: str
       }
       continue;
     }
-    const prefix = token.endsWith("*");
-    const word = prefix ? token.slice(0, -1) : token;
+    // The Log indexes each Line's text with stripIrcFormatting, so the word loses the
+    // same formatting and control characters. A NUL left in would end the FTS5 query.
+    const typed = stripIrcFormatting(token);
+    const prefix = typed.endsWith("*");
+    const word = prefix ? typed.slice(0, -1) : typed;
     if (word) query.words.push({ text: word, prefix });
   }
   return { query };
