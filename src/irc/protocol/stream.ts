@@ -16,7 +16,7 @@
  * line is never taken as a live one.
  */
 
-import { tooFarAhead } from "../../clock.ts";
+import { timeFromTag } from "../../clock.ts";
 import type { Encoding } from "./framer.ts";
 import { parseServerTime, type Message } from "./message.ts";
 
@@ -44,13 +44,9 @@ export interface Line {
    * whose "BATCH -ref" has not come yet.
    */
   readonly batch: Batch | undefined;
-  /**
-   * server-time, or the time it arrived. A server-time more than an hour ahead (a
-   * broken server clock) gives the time it arrived too, and is kept in `serverTime`.
-   */
+  /** server-time, or the time it arrived, also for a broken server clock (timeFromTag). */
   readonly time: number;
   readonly timeFromServer: boolean;
-  readonly serverTime?: number;
   readonly encoding: Encoding;
 }
 
@@ -162,18 +158,8 @@ export class Stream {
     const ref = msg.tags.get("batch");
     const parent = ref === undefined ? undefined : this.open.get(ref);
     const early = ref === undefined || parent ? undefined : this.closedEarly.get(ref);
-    const tagged = parseServerTime(msg.tags.get("time"));
-    const now = this.now();
-    const ahead = tagged !== undefined && tooFarAhead(tagged, now);
-    const line: Line = {
-      kind: "line",
-      msg,
-      batch: parent ?? early,
-      time: tagged !== undefined && !ahead ? tagged : now,
-      timeFromServer: tagged !== undefined && !ahead,
-      ...(ahead && { serverTime: tagged }),
-      encoding,
-    };
+    const { time, timeFromServer } = timeFromTag(parseServerTime(msg.tags.get("time")), this.now());
+    const line: Line = { kind: "line", msg, batch: parent ?? early, time, timeFromServer, encoding };
 
     let closing: OpenBatch | undefined;
     if (msg.command === "BATCH") {

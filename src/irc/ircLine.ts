@@ -4,7 +4,7 @@
  * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
-import { tooFarAhead } from "../clock.ts";
+import { timeFromTag } from "../clock.ts";
 
 /**
  * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most
@@ -175,9 +175,12 @@ export function lineTime(
   now = Date.now(),
 ): { timestamp: Date; timeFromServer?: true; serverTime?: Date } {
   const ms = tags?.time ? Date.parse(tags.time) : NaN;
-  if (Number.isNaN(ms)) return { timestamp: new Date(now) };
-  if (tooFarAhead(ms, now)) return { timestamp: new Date(now), serverTime: new Date(ms) };
-  return { timestamp: new Date(ms), timeFromServer: true };
+  const t = timeFromTag(Number.isNaN(ms) ? undefined : ms, now);
+  return {
+    timestamp: new Date(t.time),
+    ...(t.timeFromServer && { timeFromServer: true }),
+    ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+  };
 }
 
 /** The time in ms of a "timestamp=..." parameter. Undefined for "*" or anything else. */

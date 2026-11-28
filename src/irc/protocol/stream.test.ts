@@ -159,13 +159,13 @@ describe("Stream", () => {
     ]);
   });
 
-  test("a server-time more than an hour ahead gives the time the line came, and keeps the server's (#230)", () => {
+  test("a server-time more than an hour ahead gives the time the line came (#230)", () => {
     const { feed, seen, clock } = setup();
     clock.advance(Date.UTC(2026, 10, 28, 10) - 1000);
     feed("@time=2099-01-01T00:00:00.000Z PING a", "@time=2026-11-28T10:30:00.000Z PING b");
-    expect(seen.map((i) => i.kind === "line" && [i.time, i.timeFromServer, i.serverTime])).toEqual([
-      [Date.UTC(2026, 10, 28, 10), false, Date.UTC(2099, 0, 1)],
-      [Date.UTC(2026, 10, 28, 10, 30), true, undefined],
+    expect(seen.map((i) => i.kind === "line" && [i.time, i.timeFromServer])).toEqual([
+      [Date.UTC(2026, 10, 28, 10), false],
+      [Date.UTC(2026, 10, 28, 10, 30), true],
     ]);
   });
 
