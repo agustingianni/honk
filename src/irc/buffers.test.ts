@@ -9,17 +9,13 @@ import {
   placeOwnLine,
   removeBuffer,
   renameBuffer,
-  type Same,
 } from "./buffers.ts";
-import { STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
-const same: Same = (a, b) => a.toLowerCase() === b.toLowerCase();
-
 function server(...names: string[]): ServerState {
-  const s = { buffers: {}, bufferOrder: [] } as unknown as ServerState;
-  addBuffer(s, createBuffer(STATUS_BUFFER, "status"));
-  for (const name of names) addBuffer(s, createBuffer(name, name.startsWith("#") ? "channel" : "dm"));
+  const s = { buffers: {}, bufferOrder: [], casemapping: "rfc1459" } as unknown as ServerState;
+  for (const name of [STATUS_BUFFER, ...names]) addBuffer(s, createBuffer(name, bufferKindFor(name)));
   return s;
 }
 
@@ -34,22 +30,24 @@ describe("the Buffer list", () => {
 
   test("finds a Buffer whatever the case of its name", () => {
     const s = server("#Rust");
-    expect(bufferKey(s, "#rust", same)).toBe("#Rust");
-    expect(bufferKey(s, "#go", same)).toBe("#go");
+    expect(bufferKey(s, "#rust")).toBe("#Rust");
+    expect(bufferKey(s, "#go")).toBe("#go");
+    // rfc1459: "[" and "{" are the same letter in two cases.
+    expect(bufferKey(server("goose[m]"), "GOOSE{M}")).toBe("goose[m]");
   });
 
   test("renames a DM, and keeps its order", () => {
     const s = server("#rust", "alice");
-    expect(renameBuffer(s, "ALICE", "zed", same)).toBe("alice");
+    expect(renameBuffer(s, "ALICE", "zed")).toBe("alice");
     expect(s.buffers["zed"]?.name).toBe("zed");
     expect(s.bufferOrder).toEqual([STATUS_BUFFER, "#rust", "zed"]);
   });
 
   test("does not rename onto an open Buffer, or *status", () => {
     const s = server("alice", "bob");
-    expect(renameBuffer(s, "alice", "bob", same)).toBeUndefined();
-    expect(renameBuffer(s, "alice", "*Status", same)).toBeUndefined();
-    expect(renameBuffer(s, STATUS_BUFFER, "x", same)).toBeUndefined();
+    expect(renameBuffer(s, "alice", "bob")).toBeUndefined();
+    expect(renameBuffer(s, "alice", "*Status")).toBeUndefined();
+    expect(renameBuffer(s, STATUS_BUFFER, "x")).toBeUndefined();
     expect(Object.keys(s.buffers).sort()).toEqual([STATUS_BUFFER, "alice", "bob"].sort());
   });
 
@@ -57,7 +55,7 @@ describe("the Buffer list", () => {
     const s = server("alice", "alice_");
     s.buffers["alice"] = { ...s.buffers["alice"]!, messages: [line("a1", 1), line("a3", 3)], unread: 1 };
     s.buffers["alice_"] = { ...s.buffers["alice_"]!, messages: [line("b2", 2)], unread: 2, hasMention: true };
-    expect(mergeBuffers(s, "alice", "alice_", same)).toEqual({ from: "alice", into: "alice_" });
+    expect(mergeBuffers(s, "alice", "alice_")).toEqual({ from: "alice", into: "alice_" });
     const into = s.buffers["alice_"]!;
     expect(into.messages.map((m) => m.id)).toEqual(["a1", "b2", "a3"]);
     expect([into.unread, into.hasMention]).toEqual([3, true]);
@@ -67,9 +65,9 @@ describe("the Buffer list", () => {
 
   test("closes a Buffer, but never *status", () => {
     const s = server("#rust");
-    expect(removeBuffer(s, "#RUST", same)).toBe("#rust");
-    expect(removeBuffer(s, "#rust", same)).toBeUndefined();
-    expect(removeBuffer(s, STATUS_BUFFER, same)).toBeUndefined();
+    expect(removeBuffer(s, "#RUST")).toBe("#rust");
+    expect(removeBuffer(s, "#rust")).toBeUndefined();
+    expect(removeBuffer(s, STATUS_BUFFER)).toBeUndefined();
     expect(s.bufferOrder).toEqual([STATUS_BUFFER]);
   });
 });

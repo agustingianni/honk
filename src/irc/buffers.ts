@@ -4,20 +4,16 @@
  * and `server.bufferOrder` and return what they did. The caller moves the active
  * Buffer if it has to, and tells React (IrcManager.emit).
  *
- * A Buffer's name ignores case, the way the server compares names (CASEMAPPING), so
- * each function that takes a name also takes `same`, which compares two names.
+ * A Buffer's name ignores case, the way this server compares names (its CASEMAPPING).
  */
 
-import { STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
 
 /** Messages kept per buffer from live traffic. */
 export const MAX_MESSAGES = 500;
 /** Hard cap once history (/history, CHATHISTORY playback) has grown a buffer past MAX_MESSAGES. */
 export const MAX_MESSAGES_WITH_HISTORY = 5000;
-
-/** Compares two names with the server's casemapping: `same("#Rust", "#rust")` is true. */
-export type Same = (a: string, b: string) => boolean;
 
 export function createBuffer(name: string, kind: BufferKind): BufferState {
   return {
@@ -55,9 +51,14 @@ export function sortBufferOrder(server: ServerState, order: string[]): string[] 
  * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
  * case-insensitive), or `name` itself if there is none yet.
  */
-export function bufferKey(server: ServerState, name: string, same: Same): string {
+export function bufferKey(server: ServerState, name: string): string {
   if (server.buffers[name]) return name;
-  return server.bufferOrder.find((b) => same(b, name)) ?? name;
+  return server.bufferOrder.find((b) => same(server, b, name)) ?? name;
+}
+
+/** True when this server sees two names as one: "#Rust" and "#rust". */
+function same(server: ServerState, a: string, b: string): boolean {
+  return sameNick(a, b, casemappingOf(server));
 }
 
 /** Replaces Buffer `name` by `buf`. A new object, so React sees the change. */
@@ -75,13 +76,13 @@ export function addBuffer(server: ServerState, buf: BufferState): void {
  * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
  * Returns the old key if it renamed.
  */
-export function renameBuffer(server: ServerState, from: string, to: string, same: Same): string | undefined {
-  const key = bufferKey(server, from, same);
+export function renameBuffer(server: ServerState, from: string, to: string): string | undefined {
+  const key = bufferKey(server, from);
   const buf = server.buffers[key];
   if (!buf || key === to) return undefined;
   // "*Status" from a bouncer matches "*status" ignoring case; the status buffer keeps its name.
-  if (key === STATUS_BUFFER || same(to, STATUS_BUFFER)) return undefined;
-  const toKey = bufferKey(server, to, same);
+  if (key === STATUS_BUFFER || same(server, to, STATUS_BUFFER)) return undefined;
+  const toKey = bufferKey(server, to);
   if (toKey !== key && server.buffers[toKey]) return undefined;
 
   const { [key]: _, ...rest } = server.buffers;
@@ -101,10 +102,9 @@ export function mergeBuffers(
   server: ServerState,
   from: string,
   into: string,
-  same: Same,
 ): { from: string; into: string } | undefined {
-  const fromKey = bufferKey(server, from, same);
-  const intoKey = bufferKey(server, into, same);
+  const fromKey = bufferKey(server, from);
+  const intoKey = bufferKey(server, into);
   const src = server.buffers[fromKey];
   const dst = server.buffers[intoKey];
   if (!src || !dst || fromKey === intoKey) return undefined;
@@ -139,8 +139,8 @@ export function mergeBuffers(
 }
 
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
-export function removeBuffer(server: ServerState, name: string, same: Same): string | undefined {
-  const key = bufferKey(server, name, same);
+export function removeBuffer(server: ServerState, name: string): string | undefined {
+  const key = bufferKey(server, name);
   if (key === STATUS_BUFFER || !server.buffers[key]) return undefined;
   const { [key]: _, ...rest } = server.buffers;
   server.buffers = rest;
@@ -183,7 +183,7 @@ export function placeLine(
  * Where a line with time `t` goes in `messages`, which are in time order: after every
  * line that is not newer. The scan starts at the end, where new lines usually go.
  */
-export function timeOrderIndex(messages: readonly ChatMessage[], t: number): number {
+function timeOrderIndex(messages: readonly ChatMessage[], t: number): number {
   let at = messages.length;
   while (at > 0 && messages[at - 1]!.timestamp.getTime() > t) at--;
   return at;

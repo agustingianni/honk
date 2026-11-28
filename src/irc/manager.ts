@@ -89,7 +89,6 @@ import {
   removeBuffer,
   renameBuffer,
   sortBufferOrder,
-  type Same,
 } from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
 import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/logSync.ts";
@@ -2224,20 +2223,18 @@ export class IrcManager {
     return older.length;
   }
 
-  /** See buffers.ts bufferKey. */
+  /**
+   * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
+   * case-insensitive), or `name` itself if there is none yet.
+   */
   private bufferKey(serverId: string, name: string): string {
     const server = this.servers.get(serverId);
-    return server ? bufferKey(server, name, this.sameIn(serverId)) : name;
+    return server ? bufferKey(server, name) : name;
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
     const key = this.bufferKey(serverId, name);
     return Boolean(this.servers.get(serverId)?.buffers[key]);
-  }
-
-  /** Compares two names with this server's casemapping. */
-  private sameIn(serverId: string): Same {
-    return (a, b) => this.same(serverId, a, b);
   }
 
   /** If Buffer `from` of this server is on screen, `to` is now. */
@@ -2250,7 +2247,7 @@ export class IrcManager {
   /** Renames a buffer (a DM after a nick change). Does nothing if `to` already exists. */
   private renameBuffer(serverId: string, from: string, to: string): void {
     const server = this.servers.get(serverId);
-    const old = server && renameBuffer(server, from, to, this.sameIn(serverId));
+    const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
     this.moveActive(serverId, old, to);
     this.emit();
@@ -2259,7 +2256,7 @@ export class IrcManager {
   /** Moves the lines of DM `from` into DM `into` (in time order) and removes `from`. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
     const server = this.servers.get(serverId);
-    const merged = server && mergeBuffers(server, from, into, this.sameIn(serverId));
+    const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
     this.moveActive(serverId, merged.from, merged.into);
     this.emit();
@@ -2267,7 +2264,7 @@ export class IrcManager {
 
   private removeBuffer(serverId: string, bufferName: string): void {
     const server = this.servers.get(serverId);
-    const removed = server && removeBuffer(server, bufferName, this.sameIn(serverId));
+    const removed = server && removeBuffer(server, bufferName);
     if (removed === undefined) return;
     this.moveActive(serverId, removed, STATUS_BUFFER);
     this.emit();
