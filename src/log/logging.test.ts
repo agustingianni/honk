@@ -597,6 +597,24 @@ test("a line from a server clock far ahead shows once after a restart, and the L
   expect(texts().filter((t) => t === "from 2099")).toHaveLength(1);
 });
 
+test("load older does not show a line from a server clock far ahead a second time (#143)", async () => {
+  const { fake, manager, server, texts } = await connect();
+  manager.handleInput("/clear");
+  // The server clock runs a little ahead for one line, then far ahead for the next.
+  fake.now = () => Date.now() + 10_000;
+  fake.say("alice", "#honk", "a little ahead");
+  fake.now = () => Date.parse("2099-01-01T00:00:00Z");
+  fake.say("alice", "#honk", "from 2099");
+  fake.now = () => Date.now();
+  await until(() => texts().includes("from 2099"));
+  const messages = () => server().buffers["#honk"]!.messages;
+  expect(shown(messages())).toEqual(["a little ahead", "from 2099"]);
+  // The Log stored "from 2099" at the time it came, before "a little ahead".
+  manager.loadOlder("net", "#honk");
+  await Promise.resolve();
+  expect(shown(messages()).filter((t) => t === "from 2099")).toHaveLength(1);
+});
+
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {
   const { fake, texts, start } = await connect();
   quitSynced();

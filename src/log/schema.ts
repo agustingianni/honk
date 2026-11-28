@@ -116,7 +116,9 @@ CREATE TABLE writer (
  * Version 2: a server time far ahead of honk's clock (a broken server clock) is stored
  * as honk's time in `ts`, so the Line neither sorts last forever nor outlives
  * retention. `server_ts` keeps the server's time, and the Replay rule matches by it
- * (#143). The upgrade does the same for the Lines a version 1 Log already holds.
+ * (#143). The upgrade does the same for the Lines a version 1 Log already holds, and
+ * drops a Sync marker that such a time put in the future before #135: History could
+ * never catch up past it, and without a marker honk starts that Network's sync over.
  */
 const SCHEMA_V2 = `
 ALTER TABLE message ADD COLUMN server_ts INTEGER;
@@ -126,6 +128,9 @@ CREATE INDEX message_buffer_server_ts ON message (buffer_id, server_ts)
 
 UPDATE message SET server_ts = ts, ts = CAST(strftime('%s', 'now') AS INTEGER) * 1000, ts_server = 0
   WHERE ts > CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ${MAX_AHEAD_MS};
+
+UPDATE network SET synced_until = NULL
+  WHERE synced_until > CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ${MAX_AHEAD_MS};
 `;
 
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */

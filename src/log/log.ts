@@ -679,10 +679,13 @@ export class Log {
   private keptNear(bufferId: number, line: LogLine): KeptLine[] {
     const cols = "id, kind, nick, subject, text, ts, ts_server, server_ts, msgid";
     const time = line.serverTime ?? line.time;
+    // Two queries joined with UNION, so each one uses its own index. One WHERE with an
+    // OR would read every row of the nick.
     const rows = this.db
       .query(
-        `SELECT ${cols} FROM message WHERE buffer_id = ? AND nick = ?
-           AND (ts BETWEEN ?3 AND ?4 OR server_ts BETWEEN ?3 AND ?4)
+        `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4
+         UNION
+         SELECT ${cols} FROM message WHERE buffer_id = ?1 AND server_ts BETWEEN ?3 AND ?4 AND nick = ?2
          ORDER BY ts, id`,
       )
       .all(bufferId, line.nick, time - MATCH_WINDOW_MS, time + MATCH_WINDOW_MS) as KeptRow[];
