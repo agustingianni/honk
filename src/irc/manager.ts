@@ -21,15 +21,23 @@ import {
   normalizeNick,
   nameKey,
   parseCasemapping,
-  routeTarget,
   sameNick,
   STATUS_BUFFER,
-  UNKNOWN_SENDER,
 } from "./names.ts";
 import type { MentionEvent } from "../notify.ts";
 import { findSlashCommand, SLASH_COMMANDS, syntax } from "./commands.ts";
 import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
+import {
+  askFill,
+  askOlder,
+  History,
+  type HistoryRequest,
+  historyFailTarget,
+  labelOf,
+  requestHistory,
+  takeFailedHistoryRequest,
+} from "./history.ts";
 import { type JoinTags, Membership } from "./membership.ts";
 import { DELIVERY_TIMEOUT_MS, DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
@@ -96,20 +104,18 @@ import {
   updateLines,
 } from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
-import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/logSync.ts";
+import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import { type HistoryLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
+import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
   byteLength,
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
-  HISTORY_TYPES,
   InvalidLineError,
   isMarker,
   linesOf,
   nickOf,
-  parseCtcp,
   Session,
   type Batch,
   type Known,
@@ -256,18 +262,6 @@ function lineText(msg: Message): string {
   return `${tags}${source}${[msg.command, ...params].join(" ")}`;
 }
 
-/** A parsed line as the Log reads it. */
-function historyLine(msg: Message): HistoryLine {
-  return { command: msg.command, params: msg.params, nick: nickOf(msg), tags: timeTags(msg.tags) };
-}
-
-/** The label of a reply: on the line, or on a batch around it (labeled-response, #44). */
-function labelOf(tags: ReadonlyMap<string, string>, batch: Batch | undefined): string | undefined {
-  let label = tags.get("label");
-  for (let b = batch; label === undefined && b; b = b.parent) label = b.tags.get("label");
-  return label;
-}
-
 /**
  * History for all channels arrives in separate batches after the rejoin. Wait this long
  * after the last missed mention before reporting them, so they go out as one summary.
@@ -288,131 +282,6 @@ function insideOnly(name: string): string {
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
 function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
-}
-
-/**
- * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
- * clamped to the server's page cap already (#147).
- */
-function requestHistory(
-  session: Session,
-  subcommand: "LATEST" | "BEFORE" | "AFTER",
-  target: string,
-  anchor: string,
-  limit: number,
-  label?: string,
-): void {
-  session.send("CHATHISTORY", [subcommand, target, anchor, String(limit)], {
-    ...(label === undefined ? {} : { tags: { label } }),
-    lane: "background",
-  });
-}
-
-/** A History request waiting for its reply: a /history, or a fill for the Log. */
-interface HistoryRequest {
-  /** The buffer it was typed in, or the one it fills, as nameKey. */
-  target: string;
-  /**
-   * The label tag sent with it, when the server has labeled-response. The server copies
-   * it onto the reply, so a FAIL or a batch matches this request and no other.
-   */
-  label?: string;
-  /** Set for the Log's own request, which fills a gap in the Log. See logSync.ts. */
-  fill?: Fill;
-  /** Set for a /history. */
-  history?: {
-    /** How many lines it asked for. */
-    asked: number;
-    /** The oldest Line on screen when it was asked: the batch's Lines go before it. */
-    beforeLineId?: string;
-  };
-}
-
-/** Counts the labels sent with History requests, so each one is new on its connection. */
-let historyLabels = 0;
-
-/** A new label for a History request, or none if the server has no labeled-response. */
-function historyLabel(session: Session): string | undefined {
-  return session.caps.has("labeled-response")
-    ? `history-${++historyLabels}`
-    : undefined;
-}
-
-/**
- * Takes the /history request that a history batch answers out of `pending`. A labeled
- * batch matches by label. An unlabeled one (the server has no labeled-response) matches
- * an unlabeled request for the same target. Returns undefined when the batch answers no
- * /history, such as the history honk fetches on join.
- *
- *   pending [{ target: "#a", label: "h1" }], batch label "h1"         -> the #a request
- *   pending [{ target: "#a" }],              no label, batch target #a -> the #a request
- *   pending [{ target: "#a", label: "h1" }], no label, batch target #a -> undefined
- */
-function takeHistoryRequest(
-  pending: HistoryRequest[],
-  label: string | undefined,
-  targetKey: string,
-): HistoryRequest | undefined {
-  const i =
-    label !== undefined
-      ? pending.findIndex((r) => r.label === label)
-      : pending.findIndex((r) => r.label === undefined && r.target === targetKey);
-  return i === -1 ? undefined : pending.splice(i, 1)[0];
-}
-
-/** The CHATHISTORY subcommands, which come before the target in a FAIL's context. */
-const HISTORY_SUBCOMMANDS = new Set(["LATEST", "BEFORE", "AFTER", "AROUND", "BETWEEN", "TARGETS"]);
-
-/**
- * The target a FAIL CHATHISTORY names. The spec form is
- * `FAIL CHATHISTORY <code> <subcommand> <target> :<description>`, so after a subcommand
- * the next param is the target, even one honk has no buffer for. Some servers leave out
- * the subcommand; then the target is the first param for which `known` says yes.
- *
- *   ["LATEST", "#a", "*"], known -  -> "#a"
- *   ["BEFORE", "after"],   known -  -> "after"  (a DM with the nick "after")
- *   ["#a"],                known #a -> "#a"
- *   ["#a"],                known -  -> undefined
- */
-function historyFailTarget(
-  context: string[],
-  known: (name: string) => boolean,
-): string | undefined {
-  if (HISTORY_SUBCOMMANDS.has((context[0] ?? "").toUpperCase())) {
-    const target = context[1];
-    return target && target !== "*" ? target : undefined;
-  }
-  return context.find(known);
-}
-
-/**
- * Takes the /history request a FAIL CHATHISTORY answers out of `pending`, the way
- * takeHistoryRequest does for a batch. A labeled FAIL matches by label. An unlabeled one
- * matches an unlabeled request for the target it names. An unlabeled FAIL that names no
- * target can't say which request it answers, so every unlabeled request stops waiting;
- * labeled ones still get their own reply.
- *
- * Without labels, a FAIL for the history honk fetches on join looks the same as a FAIL
- * for a /history in that channel, so it can take that /history request. Its own reply
- * then shows nothing.
- *
- *   [#a h1, #b h2], FAIL label h2      -> the #b request, leaves [#a h1]
- *   [#a, #b],       FAIL no label, #b  -> the #b request, leaves [#a]
- *   [#a h1],        FAIL no label, #a  -> undefined, leaves [#a h1]  (the join fetch failed)
- *   [#a, #b h2],    FAIL no label, none -> undefined, leaves [#b h2]
- */
-function takeFailedHistoryRequest(
-  pending: HistoryRequest[],
-  label: string | undefined,
-  targetKey: string | undefined,
-): HistoryRequest | undefined {
-  if (label !== undefined || targetKey !== undefined) {
-    return takeHistoryRequest(pending, label, targetKey ?? "");
-  }
-  for (let i = pending.length - 1; i >= 0; i--) {
-    if (pending[i]!.label === undefined) pending.splice(i, 1);
-  }
-  return undefined;
 }
 
 /** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
@@ -496,6 +365,15 @@ export class IrcManager {
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.takeEcho(serverId, target, part, tags),
+  });
+
+  /** History batches: their Lines go to the screen and the Log. See history.ts. */
+  private history = new History({
+    server: (serverId) => this.servers.get(serverId),
+    show: (serverId, buffer, message, replays, beforeLineId) =>
+      this.pushMessage(serverId, buffer, message, replays, beforeLineId),
+    log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
+    pending: (serverId) => this.getControl(serverId).historyRequests,
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -1275,7 +1153,7 @@ export class IrcManager {
     }
     // A deleted Line, also inside History. The screen does not show it yet.
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
-    // History comes whole at the end of its batch (onBatchEnd). Changes no live state.
+    // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     if (!this.servers.has(serverId)) return;
     switch (msg.command) {
@@ -1608,99 +1486,12 @@ export class IrcManager {
     }
   }
 
-  /**
-   * A History batch (chathistory, or ZNC's znc.in/playback) closed. Its lines streamed
-   * live too, marked History, and changed nothing; here they go to the screen and the
-   * Log. A /history or a fill of the Log is found by label (on the batch, or on a
-   * labeled-response batch around it), or by target.
-   */
+  /** A batch closed: the DMs you missed (TARGETS), or History. */
   private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       return this.loadMissedDms(serverId, conn.session, [...linesOf(batch)].map((l) => l.msg));
     }
-    if (!HISTORY_TYPES.includes(batch.type)) return;
-    // An inner History batch is part of the outer one, which comes whole later.
-    for (let b = batch.parent; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return;
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    const session = conn.session;
-
-    const batchTarget = batch.params[0];
-    const ctrl = this.getControl(serverId);
-    const request = batchTarget
-      ? takeHistoryRequest(ctrl.historyRequests, labelOf(batch.tags, batch.parent), this.key(serverId, batchTarget))
-      : undefined;
-    // A request of the Log's own (a fill) goes to the screen too: the screen shows the
-    // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
-    const logHistory = this.logRecorder?.history(serverId, batchTarget ?? "", request?.fill);
-    // Whether the screen got a Line it did not have, and how many Lines came. A /history
-    // asks from the time of the oldest Line on screen, so it may bring only Replays.
-    let anyNew = false;
-    let lines = 0;
-    // The Replay counts of this batch, per buffer. See replay.ts.
-    const batchReplays = new Map<string, HistoryBatch>();
-    const all = [...linesOf(batch)];
-    for (const { msg } of all) {
-      const cmd = msg.command;
-      const tags = timeTags(msg.tags);
-      // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
-      if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
-        logHistory?.event(historyLine(msg));
-        continue;
-      }
-
-      lines++;
-      const from = nickOf(msg) || UNKNOWN_SENDER;
-      const rawText = msg.params[1] ?? "";
-      // The same rule as a live line (#172): ACTION with or without its closing \x01, and
-      // no other CTCP.
-      const ctcp = parseCtcp(rawText);
-      if (ctcp && (cmd === "NOTICE" || ctcp.command !== "ACTION")) continue;
-      const isSelf = this.same(serverId, from, server.nick);
-      const target = batchTarget || routeTarget(msg.params[0] ?? STATUS_BUFFER, from, isSelf);
-      const msgKind = cmd === "NOTICE" ? "notice" : ctcp ? "action" : "message";
-      const text = ctcp ? ctcp.text : rawText;
-      const bufferKey = this.bufferKey(serverId, target);
-      let replays = batchReplays.get(bufferKey);
-      if (!replays) batchReplays.set(bufferKey, (replays = new HistoryBatch()));
-
-      const isNew = this.pushMessage(
-        serverId,
-        target,
-        makeMessage(msgKind, text, {
-          from,
-          msgid: tags.msgid,
-          ...lineTime(tags),
-          isSelf,
-          isHistory: true,
-        }),
-        replays,
-        request?.history?.beforeLineId,
-      );
-      anyNew ||= isNew;
-      // After the screen: a Buffer this opens loads the Log, and must not find this
-      // Line there already, or the screen drops it as a Replay without its badge.
-      logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
-    }
-    // Asks for the History the Log misses, if any. See logSync.ts. A batch honk closed
-    // (a limit, or a disconnect) may have lost Lines after its cut, so its gap stays open.
-    logHistory?.end({
-      lines: all.length,
-      asked: clampLimit(LATEST_LIMIT, session.chathistoryLimit),
-      incomplete: batch.incomplete,
-    });
-    // It also says nothing about what is older.
-    if (batch.incomplete) return;
-    // A /history that found nothing older says so, instead of nothing happening. A full
-    // batch of Replays may have more behind it, so it does not say so.
-    const history = request?.history;
-    if (history && batchTarget && !anyNew && lines < history.asked) {
-      this.pushMessage(
-        serverId,
-        batchTarget,
-        makeMessage("system", `The server has no older messages in ${batchTarget}.`),
-      );
-    }
+    this.history.batchEnd(serverId, conn.session, batch);
   }
 
   /**
@@ -2048,14 +1839,8 @@ export class IrcManager {
       requestFill: (serverId, target, fill) => {
         const session = this.liveSession(serverId);
         if (!session) return;
-        const label = historyLabel(session);
-        this.getControl(serverId).historyRequests.push({
-          target: this.key(serverId, target),
-          label,
-          fill,
-        });
-        const limit = clampLimit(FILL_LIMIT, session.chathistoryLimit);
-        requestHistory(session, "AFTER", target, timestampParam(fill.after), limit, label);
+        const pending = this.getControl(serverId).historyRequests;
+        askFill(session, pending, target, this.key(serverId, target), fill);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
@@ -3047,30 +2832,8 @@ export class IrcManager {
             `Fetching only ${limit} lines: scrollback holds at most ${MAX_MESSAGES_WITH_HISTORY}.`,
           );
         }
-        const messages = buf?.messages ?? [];
-        const first = messages.findIndex(
-          (m) => m.kind === "message" || m.kind === "action" || m.kind === "notice",
-        );
-        const oldest = messages[first];
-        // It asks just after the oldest Line, as a fill's page does (see PAGE_OVERLAP_MS).
-        // The Lines on screen with its time come back as Replays, so they are asked for
-        // on top. The buffer is in time order, so they follow it.
-        const time = oldest?.timestamp.getTime();
-        let replays = 0;
-        while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
-        // At most the server's page cap (#147), or a full page would look like the end.
-        const asked = clampLimit(limit + replays, session.chathistoryLimit);
-        const label = historyLabel(session);
-        this.getControl(server.id).historyRequests.push({
-          target: this.key(server.id, activeBuffer),
-          label,
-          history: { asked, beforeLineId: oldest?.id },
-        });
-        const [subcommand, anchor] =
-          time !== undefined
-            ? (["BEFORE", timestampParam(time + PAGE_OVERLAP_MS)] as const)
-            : (["LATEST", "*"] as const);
-        requestHistory(session, subcommand, activeBuffer, anchor, asked, label);
+        const pending = this.getControl(server.id).historyRequests;
+        askOlder(session, pending, activeBuffer, this.key(server.id, activeBuffer), buf?.messages ?? [], limit);
         return;
       }
 

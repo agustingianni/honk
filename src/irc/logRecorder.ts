@@ -16,7 +16,8 @@
 
 import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
 import type { ChatMessage } from "../types.ts";
-import { lineTime, type TimeTags } from "./ircLine.ts";
+import { lineTime, timeTags, type TimeTags } from "./ircLine.ts";
+import { nickOf, type Message } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
@@ -78,6 +79,11 @@ export interface HistoryLine {
   params: readonly string[];
   nick: string;
   tags?: Tags;
+}
+
+/** A parsed line as the Log reads it. */
+export function historyLine(msg: Message): HistoryLine {
+  return { command: msg.command, params: msg.params, nick: nickOf(msg), tags: timeTags(msg.tags) };
 }
 
 /** What an Event is, without its time. */

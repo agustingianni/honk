@@ -10,7 +10,7 @@
 
 import { nickOf, parseTimestampParam, type Message } from "./message.ts";
 
-interface Ctcp {
+export interface Ctcp {
   /** Uppercase: "ACTION", "VERSION". */
   readonly command: string;
   readonly text: string;
