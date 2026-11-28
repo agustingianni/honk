@@ -8,10 +8,11 @@
  */
 
 import type { Database } from "bun:sqlite";
+import { MAX_AHEAD_MS } from "../clock.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -111,8 +112,24 @@ CREATE TABLE writer (
 );
 `;
 
+/**
+ * Version 2: a server time far ahead of honk's clock (a broken server clock) is stored
+ * as honk's time in `ts`, so the Line neither sorts last forever nor outlives
+ * retention. `server_ts` keeps the server's time, and the Replay rule matches by it
+ * (#143). The upgrade does the same for the Lines a version 1 Log already holds.
+ */
+const SCHEMA_V2 = `
+ALTER TABLE message ADD COLUMN server_ts INTEGER;
+
+CREATE INDEX message_buffer_server_ts ON message (buffer_id, server_ts)
+  WHERE server_ts IS NOT NULL;
+
+UPDATE message SET server_ts = ts, ts = CAST(strftime('%s', 'now') AS INTEGER) * 1000, ts_server = 0
+  WHERE ts > CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ${MAX_AHEAD_MS};
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
-const MIGRATIONS: ((db: Database) => void)[] = [(db) => db.run(SCHEMA_V1)];
+const MIGRATIONS: ((db: Database) => void)[] = [(db) => db.run(SCHEMA_V1), (db) => db.run(SCHEMA_V2)];
 
 /**
  * Why this SQLite can't hold the Log, or undefined if it can: too old, or built
@@ -142,10 +159,11 @@ export class NewerSchemaError extends Error {
 }
 
 /**
- * Sets the connection up and brings the schema to SCHEMA_VERSION. Throws
- * NewerSchemaError for a file from a newer honk, and leaves it unchanged.
+ * Sets the connection up and brings the schema to SCHEMA_VERSION, or to `target` (for a
+ * test of an upgrade). Throws NewerSchemaError for a file from a newer honk, and leaves
+ * it unchanged.
  */
-export function prepare(db: Database): void {
+export function prepare(db: Database, target = SCHEMA_VERSION): void {
   // For opening and upgrading. The Log waits less once it is open (see log.ts).
   db.run("PRAGMA busy_timeout = 5000");
   const version = userVersion(db);
@@ -158,7 +176,7 @@ export function prepare(db: Database): void {
   db.run(`PRAGMA journal_size_limit = ${16 * 1024 * 1024}`);
   db.run("PRAGMA synchronous = NORMAL");
   db.run("PRAGMA foreign_keys = ON");
-  for (let v = version; v < SCHEMA_VERSION; v++) {
+  for (let v = version; v < target; v++) {
     db.transaction(() => {
       MIGRATIONS[v]!(db);
       db.run(`PRAGMA user_version = ${v + 1}`);

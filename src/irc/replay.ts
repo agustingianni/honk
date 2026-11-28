@@ -42,6 +42,8 @@ export interface ReplayLine {
   timestamp: Date;
   /** True if `timestamp` came from the server, false or unset if from honk's clock. */
   timeFromServer?: boolean;
+  /** The server's time, when `timestamp` holds honk's because that one was far ahead. */
+  serverTime?: Date;
   msgid?: string;
   isHistory?: boolean;
 }
@@ -62,6 +64,19 @@ function wholeSecond(time: Date): number {
   return Math.floor(time.getTime() / 1000);
 }
 
+/**
+ * The time rule 2 compares, and whether the server gave it. A Line that shows honk's
+ * time because the server's was far ahead (#143) still matches by the server's:
+ *
+ *   kept:    "lol" at 21:35:07 (honk's), server time 2099-01-01T00:00:00
+ *   History: "lol" at 2099-01-01T00:00:00, no msgid                   -> Replay
+ */
+function matchTime(line: ReplayLine): { time: Date; fromServer: boolean } {
+  return line.serverTime
+    ? { time: line.serverTime, fromServer: true }
+    : { time: line.timestamp, fromServer: line.timeFromServer === true };
+}
+
 /** What rule 2 compares: kind, nick, text without formatting, and the whole second. */
 interface MatchKey {
   kind: string;
@@ -77,7 +92,7 @@ function matchKey(line: ReplayLine): MatchKey {
     from: line.from ?? "",
     subject: line.subject ?? "",
     plain: stripIrcFormatting(line.text),
-    second: wholeSecond(line.timestamp),
+    second: wholeSecond(matchTime(line).time),
   };
 }
 
@@ -93,10 +108,12 @@ function matches(kept: ReplayLine, line: ReplayLine, key: MatchKey): boolean {
   if (kept.kind !== key.kind || (kept.from ?? "") !== key.from || (kept.subject ?? "") !== key.subject) {
     return false;
   }
+  const a = matchTime(kept);
+  const b = matchTime(line);
   const sameTime =
-    kept.timeFromServer && line.timeFromServer
-      ? wholeSecond(kept.timestamp) === key.second
-      : Math.abs(kept.timestamp.getTime() - line.timestamp.getTime()) < LOCAL_CLOCK_WINDOW_MS;
+    a.fromServer && b.fromServer
+      ? wholeSecond(a.time) === key.second
+      : Math.abs(a.time.getTime() - b.time.getTime()) < LOCAL_CLOCK_WINDOW_MS;
   return sameTime && stripIrcFormatting(kept.text) === key.plain;
 }
 

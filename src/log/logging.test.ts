@@ -579,6 +579,24 @@ test("the DMs to save follow a nick change and a closed DM", async () => {
   expect(manager.openDms()).toEqual({});
 });
 
+test("a line from a server clock far ahead shows once after a restart, and the Log keeps it once (#143)", async () => {
+  // No msgids, as ZNC: only the time can match the Replay to the Line.
+  const { fake, texts, start } = await connect({ withhold: ["message-tags"] });
+  const year2099 = Date.parse("2099-01-01T00:00:00Z");
+  fake.now = () => year2099;
+  fake.say("alice", "#honk", "from 2099");
+  await until(() => texts().includes("from 2099"));
+  fake.now = () => Date.now();
+  quitSynced();
+  await start();
+  const asked = () => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#honk");
+  await until(asked, HISTORY_WAIT_MS);
+  await Bun.sleep(300);
+  const onScreen = shown(m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages);
+  expect(onScreen.filter((t) => t === "from 2099")).toHaveLength(1);
+  expect(texts().filter((t) => t === "from 2099")).toHaveLength(1);
+});
+
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {
   const { fake, texts, start } = await connect();
   quitSynced();

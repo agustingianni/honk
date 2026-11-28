@@ -16,6 +16,8 @@ export interface StoredLine {
   time: number;
   /** True if `time` is the server's, false if honk's clock. */
   timeFromServer: boolean;
+  /** The server's time, when it was far ahead and `time` is honk's (see schema.ts). */
+  serverTime?: number;
   kind: string;
   nick: string;
   subject?: string;
@@ -36,13 +38,14 @@ export interface LineCursor {
 
 /** The columns of a StoredLine. */
 export const STORED_COLUMNS =
-  "id, ts, ts_server, kind, nick, subject, text, msgid, self, mention, redacted_by";
+  "id, ts, ts_server, server_ts, kind, nick, subject, text, msgid, self, mention, redacted_by";
 
 /** A row read with STORED_COLUMNS. */
 export interface StoredRow {
   id: number;
   ts: number;
   ts_server: number;
+  server_ts: number | null;
   kind: string;
   nick: string;
   subject: string | null;
@@ -59,6 +62,7 @@ export function storedLine(r: StoredRow): StoredLine {
     id: r.id,
     time: r.ts,
     timeFromServer: r.ts_server === 1,
+    ...(r.server_ts !== null && { serverTime: r.server_ts }),
     kind: r.kind,
     nick: r.nick,
     subject: r.subject ?? undefined,
