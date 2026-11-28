@@ -39,10 +39,12 @@ export const MAX_BODY_LENGTH = 200;
 
 /**
  * Removes mIRC formatting codes (bold, colors and so on), so the notification shows
- * the text and not "04,01hello".
+ * the text and not "04,01hello". The "\n" of a draft/multiline message becomes a
+ * space, so its words stay apart, also in the Log's search index: "one\ntwo" -> "one two".
  */
 export function stripIrcFormatting(text: string): string {
   return text
+    .replaceAll("\n", " ")
     .replace(/\x03(\d{1,2}(,\d{1,2})?)?/g, "")
     .replace(/\x04([0-9a-fA-F]{6}(,[0-9a-fA-F]{6})?)?/g, "")
     .replace(/[\x00-\x08\x0a-\x1f\x7f]/g, "");

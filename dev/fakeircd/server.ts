@@ -108,6 +108,7 @@ const CAPS = [
   "draft/chathistory",
   "draft/event-playback",
   "draft/message-redaction",
+  "draft/multiline",
   "draft/read-marker",
   "echo-message",
   "labeled-response",
@@ -682,6 +683,7 @@ export class FakeIrcd {
     if (c.caps.has("server-time")) all.time = tags.time ?? new Date(this.now()).toISOString();
     if (tags.msgid && c.caps.has("message-tags")) all.msgid = tags.msgid;
     if (tags.label && c.caps.has("labeled-response")) all.label = tags.label;
+    if ("draft/multiline-concat" in tags && c.caps.has("draft/multiline")) all["draft/multiline-concat"] = "";
     const tagStr = Object.entries(all)
       .map(([k, v]) => (v ? `${k}=${v}` : k))
       .join(";");

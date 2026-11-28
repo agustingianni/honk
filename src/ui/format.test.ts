@@ -22,6 +22,10 @@ test("bold, italics, underline and reset codes go too", () => {
   );
 });
 
+test("the line break of a draft/multiline message shows as a space, so its words stay apart", () => {
+  expect(parseIrcText("one\ntwo").map((s) => s.text).join("")).toBe("one two");
+});
+
 test("URLs are still links", () => {
   expect(plainSegments("see https://docs.inspircd.org now")).toEqual([
     { text: "see " },

@@ -112,9 +112,10 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
 
 /**
  * The caps honk asks for when offered. Never "all": ergo drops a client that asks for
- * ergo.chat/nope. The layer can take two more that honk does not handle yet; add them
- * when it does: "draft/multiline" (sending), "soju.im/bouncer-networks" (one Server per
- * network). A Bouncer is still detected without them, from the offered caps.
+ * ergo.chat/nope. The layer can take one more that honk does not handle yet; add it
+ * when it does: "soju.im/bouncer-networks" (one Server per network). A Bouncer is
+ * still detected without it, from the offered caps. "draft/multiline" is only for
+ * receiving: honk does not send a multiline batch yet (#178).
  */
 export const DEFAULT_CAPS: readonly string[] = [
   "account-notify",
@@ -136,6 +137,7 @@ export const DEFAULT_CAPS: readonly string[] = [
   "draft/chathistory",
   "draft/event-playback",
   "draft/message-redaction",
+  "draft/multiline",
   READ_MARKER_CAP,
 ];
 

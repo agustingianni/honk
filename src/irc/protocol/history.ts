@@ -13,11 +13,19 @@ import type { Reply, RequestOptions } from "./requests.ts";
 import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
 import { textView, view, type Known } from "./view.ts";
 
+/** The batch type of one message in several lines (IRCv3 draft/multiline). */
+export const MULTILINE_BATCH = "draft/multiline";
+
 export type HistoryCommand = "LATEST" | "BEFORE" | "AFTER" | "AROUND";
 
 export interface HistoryMessage {
   readonly msgid: string | undefined;
   readonly time: number;
+  /**
+   * The tags of its line. For a draft/multiline message, the tags of its BATCH line
+   * (msgid, time) over those of its first line.
+   */
+  readonly tags: ReadonlyMap<string, string>;
   /**
    * The same view as a live line. A draft/multiline message is one privmsg or notice,
    * with its lines joined. Undefined for a command with no view.
@@ -56,9 +64,10 @@ export function historyMessages(b: Batch): HistoryMessage[] {
   const out: HistoryMessage[] = [];
   for (const item of b.items) {
     if ("kind" in item) {
-      out.push({ msgid: item.msg.tags.get("msgid"), time: item.time, view: view(item.msg), lines: [item] });
-    } else if (item.type === "draft/multiline") {
-      const message = multiline(item);
+      const { tags } = item.msg;
+      out.push({ msgid: tags.get("msgid"), time: item.time, tags, view: view(item.msg), lines: [item] });
+    } else if (item.type === MULTILINE_BATCH) {
+      const message = multilineMessage(item);
       if (message) out.push(message);
     } else {
       out.push(...historyMessages(item));
@@ -67,7 +76,14 @@ export function historyMessages(b: Batch): HistoryMessage[] {
   return out;
 }
 
-function multiline(b: Batch): HistoryMessage | undefined {
+/**
+ * A draft/multiline batch as one message, live or in History. Undefined for an empty one.
+ *
+ *   @msgid=ml BATCH +m draft/multiline #c
+ *   @batch=m PRIVMSG #c :one
+ *   @batch=m;draft/multiline-concat PRIVMSG #c :more   -> privmsg "onemore", msgid "ml"
+ */
+export function multilineMessage(b: Batch): HistoryMessage | undefined {
   const lines = [...linesOf(b)];
   const first = lines[0];
   if (!first) return undefined;
@@ -78,10 +94,13 @@ function multiline(b: Batch): HistoryMessage | undefined {
   });
   const m = first.msg;
   const type = m.command === "NOTICE" ? "notice" : "privmsg";
+  // The msgid and time of a multiline message are on its BATCH line (ergo).
+  const tags = new Map([...m.tags, ...b.tags]);
+  tags.delete("batch");
   return {
-    // The msgid and time of a multiline message are on its BATCH line (ergo).
-    msgid: b.tags.get("msgid") ?? m.tags.get("msgid"),
+    msgid: tags.get("msgid"),
     time: parseServerTime(b.tags.get("time")) ?? first.time,
+    tags,
     view: textView(type, nickOf(m), m.params[0] ?? "", text),
     lines,
   };

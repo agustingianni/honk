@@ -227,8 +227,8 @@ test("a Replay with a msgid gives it to the line logged without one", async () =
   expect(texts()).toEqual(["hi"]);
 });
 
-test("each line of the multiline fallback is its own Line, and the first has the msgid", async () => {
-  const { fake, rows } = await connect();
+test("without draft/multiline, each line of the fallback is its own Line, and the first has the msgid", async () => {
+  const { fake, rows } = await connect({ withhold: ["draft/multiline"] });
   fake.sendRaw(`@msgid=ml1;time=${at(9)} :alice!a@h PRIVMSG #honk :how is`);
   fake.sendRaw(`@time=${at(9)} :alice!a@h PRIVMSG #honk :everyone?`);
   await until(() => rows().some((r) => r.text === "everyone?"));
@@ -236,6 +236,55 @@ test("each line of the multiline fallback is its own Line, and the first has the
     ["how is", "ml1"],
     ["everyone?", null],
   ]);
+});
+
+test("a draft/multiline batch is one Line with the BATCH msgid, and search finds words across its parts", async () => {
+  const { fake, rows, search, checkIndex } = await connect();
+  fake.sendRaw(`@msgid=ml2;time=${at(10)} :alice!a@h BATCH +m draft/multiline #honk`);
+  fake.sendRaw(`@batch=m :alice!a@h PRIVMSG #honk :first part`);
+  fake.sendRaw(`@batch=m :alice!a@h PRIVMSG #honk :second`);
+  fake.sendRaw(`@batch=m;draft/multiline-concat :alice!a@h PRIVMSG #honk :half`);
+  fake.sendRaw(":fake.irc BATCH -m");
+  fake.say("bob", "#honk", "after");
+  await until(() => rows().some((r) => r.text === "after"));
+  const message = rows().filter((r) => r.kind === "message" && r.nick === "alice");
+  expect(message.map((r) => [r.text, r.msgid, r.ts_server])).toEqual([["first part\nsecondhalf", "ml2", 1]]);
+  expect(search("secondhalf")).toEqual(["first part\nsecondhalf"]);
+  // Words across a part: the "\n" between them is a space in the index.
+  expect(search("part secondhalf")).toHaveLength(1);
+  checkIndex();
+});
+
+test("a draft/multiline batch honk cut short keeps every line, and leaves its msgid to the whole message", async () => {
+  // honk closes a batch after 2 lines, as if the server sent too many.
+  const limits = { idleMs: 60_000, maxLines: 2, maxOpen: 64 };
+  const { fake, rows } = await connect({ protocol: { limits } });
+  fake.sendRaw(`@msgid=ml5;time=${at(13)} :alice!a@h BATCH +m draft/multiline #honk`);
+  for (const part of ["one", "two", "three", "four"]) fake.sendRaw(`@batch=m :alice!a@h PRIVMSG #honk :${part}`);
+  fake.sendRaw(":fake.irc BATCH -m");
+  fake.say("bob", "#honk", "after");
+  await until(() => rows().some((r) => r.text === "after"));
+  expect(rows().filter((r) => r.nick === "alice").map((r) => [r.text, r.msgid])).toEqual([
+    ["one\ntwo\nthree", null],
+    ["four", null],
+  ]);
+});
+
+test("a draft/multiline batch in History is one Line", async () => {
+  const { fake, rows, checkIndex } = await connect();
+  fake.sendRaw(":fake.irc BATCH +h chathistory #honk");
+  fake.sendRaw(`@batch=h;msgid=ml3;time=${at(11)} :alice!a@h BATCH +m draft/multiline #honk`);
+  fake.sendRaw("@batch=m :alice!a@h PRIVMSG #honk :one");
+  fake.sendRaw("@batch=m :alice!a@h PRIVMSG #honk :two");
+  fake.sendRaw("@batch=h BATCH -m");
+  fake.sendRaw(`@batch=h;msgid=x4;time=${at(12)} :bob!b@h PRIVMSG #honk :next`);
+  fake.sendRaw(":fake.irc BATCH -h");
+  await until(() => rows().some((r) => r.text === "next"));
+  expect(rows().filter((r) => r.kind === "message").map((r) => [r.text, r.msgid])).toEqual([
+    ["one\ntwo", "ml3"],
+    ["next", "x4"],
+  ]);
+  checkIndex();
 });
 
 test("a redacted line stays, marked, and search no longer finds it", async () => {
