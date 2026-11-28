@@ -104,7 +104,7 @@ import {
   updateLines,
 } from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
-import { FILL_LIMIT, LATEST_LIMIT } from "../log/logSync.ts";
+import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
@@ -373,6 +373,7 @@ export class IrcManager {
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
+    pending: (serverId) => this.getControl(serverId).historyRequests,
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -1152,7 +1153,7 @@ export class IrcManager {
     }
     // A deleted Line, also inside History. The screen does not show it yet.
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
-    // History comes whole at the end of its batch (onBatchEnd). Changes no live state.
+    // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     if (!this.servers.has(serverId)) return;
     switch (msg.command) {
@@ -1490,7 +1491,7 @@ export class IrcManager {
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       return this.loadMissedDms(serverId, conn.session, [...linesOf(batch)].map((l) => l.msg));
     }
-    this.history.batchEnd(serverId, conn.session, batch, this.getControl(serverId).historyRequests);
+    this.history.batchEnd(serverId, conn.session, batch);
   }
 
   /**
@@ -1839,8 +1840,7 @@ export class IrcManager {
         const session = this.liveSession(serverId);
         if (!session) return;
         const pending = this.getControl(serverId).historyRequests;
-        const limit = clampLimit(FILL_LIMIT, session.chathistoryLimit);
-        askFill(session, pending, target, this.key(serverId, target), fill, limit);
+        askFill(session, pending, target, this.key(serverId, target), fill);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),

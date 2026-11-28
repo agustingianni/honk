@@ -40,7 +40,7 @@ function historyBatch(target: string, lines: string[], label?: string): Batch {
 }
 
 /** A History whose host records each Line it shows as "buffer: from text". */
-function setup() {
+function setup(pending: HistoryRequest[] = []) {
   const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   const shown: string[] = [];
   const host: HistoryHost = {
@@ -50,6 +50,7 @@ function setup() {
       return true;
     },
     log: () => undefined,
+    pending: () => pending,
   };
   return { shown, history: new History(host) };
 }
@@ -104,14 +105,14 @@ describe("History.batchEnd", () => {
       ":alice!a@h NOTICE #rust :heads up",
       ":bob!b@h JOIN #rust",
     ]);
-    history.batchEnd("lab", fakeSession().session, batch, []);
+    history.batchEnd("lab", fakeSession().session, batch);
     expect(shown).toEqual(["#rust: alice hi", "#rust: alice waves", "#rust: alice heads up"]);
   });
 
   test("a /history that brings nothing new says the server has no older messages", () => {
-    const { shown, history } = setup();
     const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 50 } }];
-    history.batchEnd("lab", fakeSession().session, historyBatch("#rust", [], "h1"), pending);
+    const { shown, history } = setup(pending);
+    history.batchEnd("lab", fakeSession().session, historyBatch("#rust", [], "h1"));
     expect(shown).toEqual(["#rust: - The server has no older messages in #rust."]);
     expect(pending).toEqual([]);
   });
@@ -120,7 +121,7 @@ describe("History.batchEnd", () => {
     const { shown, history } = setup();
     const inner = historyBatch("#rust", [":alice!a@h PRIVMSG #rust :hi"]);
     const outer = { ...historyBatch("", []), type: "znc.in/playback" };
-    history.batchEnd("lab", fakeSession().session, { ...inner, parent: outer }, []);
+    history.batchEnd("lab", fakeSession().session, { ...inner, parent: outer });
     expect(shown).toEqual([]);
   });
 });

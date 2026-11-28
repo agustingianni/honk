@@ -1,7 +1,7 @@
 /**
  * The chat lines people send: PRIVMSG, actions (/me) and NOTICE, as they arrive live.
  * Each one becomes a Line in its Buffer and a row in the Log. History comes whole at
- * the end of its batch instead (IrcManager.onBatchEnd).
+ * the end of its batch instead (History.batchEnd in history.ts).
  *
  * Chat gets what it needs from the manager through ChatHost. Example:
  *

@@ -1,7 +1,9 @@
 /**
- * History: the Lines a server sends again when honk asks (CHATHISTORY). honk asks on
- * your own JOIN (the latest Lines), for a /history (older Lines), for the DMs you
- * missed, and for the Log (a fill, see logSync.ts). The answer is one batch, or a FAIL.
+ * History: the Lines a server sends again when honk asks (CHATHISTORY). The answer is
+ * one batch, or a FAIL. This module sends the requests of a /history (older Lines) and
+ * of the Log (a fill, see logSync.ts), and matches each answer to its request. The
+ * manager sends the other requests with requestHistory: the latest Lines on your own
+ * JOIN (onOwnJoin), and those of the DMs you missed (loadMissedDms).
  *
  * The lines of a batch also stream live, marked History, and change nothing there.
  * They go to the screen and the Log once the batch closes (History.batchEnd):
@@ -21,7 +23,7 @@ import { lineTime, timeTags, timestampParam } from "./ircLine.ts";
 import { historyLine, type LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { HistoryBatch } from "./replay.ts";
-import { LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
+import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
 import {
   clampLimit,
   HISTORY_TYPES,
@@ -80,8 +82,8 @@ function historyLabel(session: Session): string | undefined {
 }
 
 /**
- * Sends CHATHISTORY AFTER for a fill of the Log, and adds it to `pending`, so its batch
- * goes to the Log as that fill. `limit` is clamped already.
+ * Sends CHATHISTORY AFTER for a fill of the Log, FILL_LIMIT lines or the server's page
+ * cap (#147), and adds it to `pending`, so its batch goes to the Log as that fill.
  */
 export function askFill(
   session: Session,
@@ -89,8 +91,8 @@ export function askFill(
   target: string,
   targetKey: string,
   fill: Fill,
-  limit: number,
 ): void {
+  const limit = clampLimit(FILL_LIMIT, session.chathistoryLimit);
   const label = historyLabel(session);
   pending.push({ target: targetKey, label, fill });
   requestHistory(session, "AFTER", target, timestampParam(fill.after), limit, label);
@@ -221,12 +223,14 @@ export interface HistoryHost {
   /**
    * Shows a Line in a Buffer, and opens the Buffer if it has to. `replays` counts the
    * Replays of this batch in that Buffer (see replay.ts). The Line goes before the Line
-   * with id `beforeLineId`, if the Buffer still has it. Returns true if the Buffer got
-   * the Line, false for a Replay.
+   * with id `beforeLineId`, if the Buffer still has it. Returns true only if the Buffer
+   * got a new Line: false for a Replay, or when there is no Buffer to show it in.
    */
   show(serverId: string, buffer: string, message: ChatMessage, replays?: HistoryBatch, beforeLineId?: string): boolean;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
   log(serverId: string, target: string, fill: Fill | undefined): LogHistory | undefined;
+  /** The History requests of this server that wait for their batch or FAIL, oldest first. */
+  pending(serverId: string): HistoryRequest[];
 }
 
 export class History {
@@ -234,11 +238,11 @@ export class History {
 
   /**
    * A batch closed. If it is History (chathistory, or ZNC's znc.in/playback), its chat
-   * Lines go to the screen and its lines to the Log. A /history or a fill of the Log in
-   * `pending` is found by label (on the batch, or on a labeled-response batch around
+   * Lines go to the screen and its lines to the Log. A waiting /history or fill of the
+   * Log is found by label (on the batch, or on a labeled-response batch around
    * it), or by target.
    */
-  batchEnd(serverId: string, session: Session, batch: Batch, pending: HistoryRequest[]): void {
+  batchEnd(serverId: string, session: Session, batch: Batch): void {
     if (!HISTORY_TYPES.includes(batch.type)) return;
     // An inner History batch is part of the outer one, which comes whole later.
     for (let b = batch.parent; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return;
@@ -248,7 +252,7 @@ export class History {
 
     const batchTarget = batch.params[0];
     const request = batchTarget
-      ? takeHistoryRequest(pending, labelOf(batch.tags, batch.parent), nameKey(batchTarget, casemapping))
+      ? takeHistoryRequest(this.host.pending(serverId), labelOf(batch.tags, batch.parent), nameKey(batchTarget, casemapping))
       : undefined;
     // A request of the Log's own (a fill) goes to the screen too: the screen shows the
     // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
