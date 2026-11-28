@@ -26,7 +26,7 @@
  * stops at MAX_FILL_PAGES also leaves it there, so the gap is not forgotten.
  */
 
-import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
+import { systemClock, type Clock } from "../clock.ts";
 import type { Log } from "./log.ts";
 
 /** Lines the screen asks for in the latest History of a channel you join, or of a DM. */
@@ -216,9 +216,6 @@ export class LogSync {
   batchEnded(serverId: string, target: string, page: HistoryPage, fill?: Fill): FillStep {
     const s = this.servers.get(serverId);
     if (!s) return { type: "done" };
-    // A time from a broken server clock says nothing about where the gap is (#143).
-    const now = this.clock.now();
-    page = { ...page, times: page.times.filter((t) => !tooFarAhead(t, now)) };
     const step = fill ? this.nextPage(fill, page) : this.firstPage(serverId, s, target, page);
     // A gap left open keeps the Buffer pending, so the marker stays before it.
     if (step.type === "done") {

@@ -19,7 +19,7 @@
  */
 
 import type { ActiveBuffer, ChatMessage } from "../types.ts";
-import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
+import { systemClock, type Clock } from "../clock.ts";
 import { parseTimestampParam } from "./ircLine.ts";
 import { type Casemapping, nameKey } from "./names.ts";
 
@@ -70,19 +70,16 @@ export function isMarkedRead(marker: number | undefined, message: ChatMessage): 
 
 /**
  * True if `message` is chat from someone else that is newer than the marker. A line
- * whose time is far ahead of honk's clock `now` is not: honk never sends a marker that
- * far ahead (see newestServerTime), so no marker passes it and it would stay unread.
+ * from a broken server clock (it keeps a `serverTime`, see lineTime) is not: honk
+ * sends no marker for it (see newestServerTime), so no marker passes it and it would
+ * stay unread.
  */
-export function isAfterMarker(
-  marker: number | undefined,
-  message: ChatMessage,
-  now: number,
-): boolean {
+export function isAfterMarker(marker: number | undefined, message: ChatMessage): boolean {
   return (
     marker !== undefined &&
     isReadableLine(message) &&
     !isMarkedRead(marker, message) &&
-    !tooFarAhead(message.timestamp.getTime(), now)
+    message.serverTime === undefined
   );
 }
 
@@ -93,22 +90,17 @@ export function isAfterMarker(
  * behind would put the marker before a line you have read. Your own lines never count
  * as unread, so leaving them out loses nothing. Undefined when there is no such line.
  *
- * A line whose time is far ahead of honk's clock `now` (tooFarAhead) is skipped too: it
- * comes from a broken server clock, and the server never moves a marker back, so a
- * marker in 2099 would count every later line as read on all your clients.
+ * A line from a broken server clock is skipped too: lineTime gave it honk's time and
+ * kept the server's in `serverTime`, so neither time fits a marker.
  *
- *   now 10:02, lines [alice 10:01, bob 2099-01-01]  ->  10:01
+ *   lines [alice 10:01, bob 10:02 (serverTime 2099-01-01)]  ->  10:01
  */
-export function newestServerTime(
-  messages: readonly ChatMessage[],
-  now: number,
-): number | undefined {
+export function newestServerTime(messages: readonly ChatMessage[]): number | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.isSelf) continue;
+    if (m.isSelf || m.serverTime) continue;
     if (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice") continue;
-    const time = m.timestamp.getTime();
-    if (!tooFarAhead(time, now)) return time;
+    return m.timestamp.getTime();
   }
   return undefined;
 }
@@ -121,7 +113,7 @@ export interface UnreadState {
 }
 
 /**
- * Counts the lines newer than `marker` (isAfterMarker, with honk's clock `now`).
+ * Counts the lines newer than `marker` (isAfterMarker).
  * `isForYou` says whether one of them is a mention, for the badge; it stops being
  * asked once one is.
  *
@@ -131,14 +123,13 @@ export interface UnreadState {
 export function unreadAfter(
   messages: readonly ChatMessage[],
   marker: number,
-  now: number,
   isForYou: (message: ChatMessage) => boolean,
 ): UnreadState {
   let unread = 0;
   let hasMention = false;
   let firstUnreadId: string | undefined;
   for (const m of messages) {
-    if (!isAfterMarker(marker, m, now)) continue;
+    if (!isAfterMarker(marker, m)) continue;
     unread++;
     firstUnreadId ??= m.id;
     hasMention ||= isForYou(m);

@@ -114,3 +114,16 @@ test("lineTime reads the server-time tag, and gives now when it is missing or do
     expect(ms).toBeLessThanOrEqual(Date.now());
   }
 });
+
+test("lineTime gives a time more than an hour ahead honk's clock, and keeps the server's aside (#230)", () => {
+  const now = Date.parse("2026-11-29T10:00:00Z");
+  expect(lineTime({ time: "2099-01-01T00:00:00.000Z" }, now)).toEqual({
+    timestamp: new Date(now),
+    serverTime: new Date("2099-01-01T00:00:00Z"),
+  });
+  // Up to an hour ahead is a clock a little off, and stays the server's.
+  expect(lineTime({ time: "2026-11-29T10:59:00.000Z" }, now)).toEqual({
+    timestamp: new Date("2026-11-29T10:59:00Z"),
+    timeFromServer: true,
+  });
+});

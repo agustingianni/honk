@@ -29,10 +29,14 @@ export const REDACTION_CAP = "draft/message-redaction";
 
 type Tags = TimeTags | undefined;
 
-/** A Line's time for the Log, from its time tag or honk's clock. */
-function logTime(tags: Tags): Pick<LogLine, "time" | "timeFromServer"> {
+/** A Line's time for the Log: from its time tag or honk's clock, as lineTime gives it. */
+function logTime(tags: Tags): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
   const t = lineTime(tags);
-  return { time: t.timestamp.getTime(), timeFromServer: t.timeFromServer === true };
+  return {
+    time: t.timestamp.getTime(),
+    timeFromServer: t.timeFromServer === true,
+    ...(t.serverTime && { serverTime: t.serverTime.getTime() }),
+  };
 }
 
 /** A Chat line as IrcManager hands it over. */
@@ -329,6 +333,7 @@ export class LogRecorder {
       text: m.text,
       time: m.timestamp.getTime(),
       timeFromServer: m.timeFromServer === true,
+      ...(m.serverTime && { serverTime: m.serverTime.getTime() }),
       msgid: m.msgid,
       self: true,
     });

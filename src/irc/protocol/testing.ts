@@ -23,7 +23,8 @@ export function feeder(stream: Stream): (...lines: string[]) => void {
 
 /** A Stream whose listener bugs throw, with Requests listening. Each line is sent at once. */
 export function requestRig(labels: boolean) {
-  const clock = fakeClock();
+  // In 2026, as the tests' time tags: a tag far ahead of the clock would get its time.
+  const clock = fakeClock(Date.UTC(2026, 10, 28, 12));
   const sent: string[] = [];
   const stream = new Stream(clock.now, (e) => {
     throw e;
