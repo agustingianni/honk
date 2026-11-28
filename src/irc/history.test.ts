@@ -3,7 +3,7 @@ import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHis
 import { makeMessage } from "./buffers.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { Batch, Line, Session } from "./protocol/index.ts";
-import type { ServerState } from "../types.ts";
+import type { ChatMessage, ServerState } from "../types.ts";
 
 /** A Session that records each line it sends as "COMMAND params... [label]". */
 function fakeSession(caps: string[] = ["labeled-response"]): { session: Session; sent: string[] } {
@@ -43,16 +43,18 @@ function historyBatch(target: string, lines: string[], label?: string): Batch {
 function setup(pending: HistoryRequest[] = []) {
   const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   const shown: string[] = [];
+  const lines: ChatMessage[] = [];
   const host: HistoryHost = {
     server: () => server,
     show: (_id, buffer, m) => {
+      lines.push(m);
       shown.push(`${buffer}: ${m.from ?? "-"} ${m.text}`);
       return true;
     },
     log: () => undefined,
     pending: () => pending,
   };
-  return { shown, history: new History(host) };
+  return { shown, lines, history: new History(host) };
 }
 
 describe("History requests", () => {
@@ -107,6 +109,25 @@ describe("History.batchEnd", () => {
     ]);
     history.batchEnd("lab", fakeSession().session, batch);
     expect(shown).toEqual(["#rust: alice hi", "#rust: alice waves", "#rust: alice heads up"]);
+  });
+
+  test("an Ergo HistServ line shows as an Event with its text as it came, not as chat", () => {
+    const { lines, history } = setup();
+    const batch = historyBatch("#rust", [
+      "@msgid=_AB12;time=2026-11-28T21:35:07.000Z :HistServ!HistServ@ergo.test PRIVMSG #rust :dave joined the channel",
+      ":alice!a@h PRIVMSG #rust :hi",
+    ]);
+    history.batchEnd("lab", fakeSession().session, batch);
+    expect(lines.map((m) => [m.kind, m.from, m.text, m.msgid, m.isHistory])).toEqual([
+      ["join", undefined, "dave joined the channel", "_AB12", true],
+      ["message", "alice", "hi", undefined, true],
+    ]);
+  });
+
+  test("a NOTICE from HistServ, such as its reply to /msg HistServ help, stays a notice", () => {
+    const { lines, history } = setup();
+    history.batchEnd("lab", fakeSession().session, historyBatch("HistServ", [":HistServ!HistServ@ergo.test NOTICE goose :HistServ HELP"]));
+    expect(lines.map((m) => [m.kind, m.from, m.text])).toEqual([["notice", "HistServ", "HistServ HELP"]]);
   });
 
   test("a /history that brings nothing new says the server has no older messages", () => {

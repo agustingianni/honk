@@ -362,6 +362,20 @@ test("history plays back without HistServ lines (draft/event-playback)", async (
   expect(history.map((x) => `${x.from}: ${x.text}`)).toEqual(["dave: hello from before"]);
 });
 
+test("without draft/event-playback, a HistServ line shows as an Event, not as chat from HistServ", async () => {
+  irc.withheldCaps.add("draft/event-playback");
+  irc.join("dave", "#honk"); // Ergo plays this back as a PRIVMSG from HistServ
+  irc.say("dave", "#honk", "hello from before");
+  await connect();
+  await until(() => server().buffers["#honk"]?.messages.some((x) => x.text === "hello from before") ?? false);
+  const history = server().buffers["#honk"]!.messages.filter((x) => x.isHistory);
+  expect(history.map((x) => [x.kind, x.from, x.text])).toEqual([
+    ["join", undefined, "dave join"],
+    ["message", "dave", "hello from before"],
+    ["join", undefined, "goose join"],
+  ]);
+});
+
 test("someone away with no away text is said once too", async () => {
   await inHonk();
   irc.join("alice", "#honk");

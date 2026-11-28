@@ -22,6 +22,7 @@ import { isShown } from "./chat.ts";
 import { lineTime, timeTags, timestampParam } from "./ircLine.ts";
 import { historyLine, type LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
+import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
 import {
@@ -285,12 +286,18 @@ export class History {
       const key = bufferKey(server, target);
       let replays = batchReplays.get(key);
       if (!replays) batchReplays.set(key, (replays = new HistoryBatch()));
+      // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
+      // draft/event-playback (#134). It shows as an Event, with its text as it came: Ergo
+      // translates it, so honk can't tell a join from a part. The Log drops it by its
+      // nick (LogRecorder.history). A NOTICE from HistServ is its reply to a command.
+      //   :HistServ PRIVMSG #rust :dave joined the channel -> an Event "dave joined the channel"
+      const event = cmd === "PRIVMSG" && isHistoryService(from);
 
       const isNew = this.host.show(
         serverId,
         target,
-        makeMessage(msgKind, text, {
-          from,
+        makeMessage(event ? "join" : msgKind, text, {
+          from: event ? undefined : from,
           msgid: tags.msgid,
           ...lineTime(tags),
           isSelf,
