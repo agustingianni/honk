@@ -160,7 +160,8 @@ export interface LineTags extends LineTime {
 /**
  * The LineTags of a Line or a HistoryMessage, with its msgid, and without the rest of it:
  *
- *   lineTags(line, "m1")  ->  { time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
+ *   lineTags({ kind: "line", msg, time: 10:00, timeFromServer: false, serverTime: 2099-01-01, ... }, "m1")
+ *   -> { time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
  */
 export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
   return {

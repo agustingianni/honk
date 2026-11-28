@@ -210,17 +210,17 @@ export class Outbox {
     // The echo names the nick the line was sent to, which may have changed since.
     const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
     if (!bufferName) return true;
-    const echo = lineFields(tags);
+    // `rest` is the msgid and, from a broken server clock, the echo's time: the line
+    // then keeps the time you sent it, and the echo's goes aside for the Replay rule
+    // (ADR 0003, rule 6).
+    const { timestamp, timeFromServer, ...rest } = lineFields(tags);
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
       text: part.text,
-      ...(echo.msgid && { msgid: echo.msgid }),
-      ...(echo.timeFromServer && { timestamp: echo.timestamp, timeFromServer: true }),
-      // A broken server clock: the line keeps the time you sent it, and the echo's
-      // time goes aside for the Replay rule (ADR 0003, rule 6).
-      ...(echo.serverTime && { serverTime: echo.serverTime }),
+      ...rest,
+      ...(timeFromServer && { timestamp, timeFromServer }),
     }));
-    if (tags.timeFromServer) moveOwnLine(server, bufferName, shownId);
+    if (timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);
     this.host.emit();
     return true;
