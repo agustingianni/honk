@@ -260,6 +260,11 @@ bun tests/c16-numerics.ts      # reads all results, lists unknown numerics
 ./tests/s24-escape.sh          # starts a throwaway InspIRCd on 16679
 ```
 
+Transcripts hide passwords: PASS, OPER, NickServ IDENTIFY and SASL payloads
+show as `<hidden>`. Set `PROBE_SHOW_SECRETS=1` when a claim is about the payload
+itself. The transcripts in `results/` were recorded before this rule, so they
+show the lab's test passwords, which are the public values in this README.
+
 Notes:
 
 - `tests/c15-bans.ts` runs the banned client in a container
