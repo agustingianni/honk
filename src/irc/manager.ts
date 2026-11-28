@@ -18,6 +18,7 @@ import {
   mentionsNick,
   nameKey,
   parseCasemapping,
+  routeTarget,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
@@ -85,6 +86,7 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
+  redactLine,
   removeBuffer,
   renameBuffer,
   updateLines,
@@ -92,7 +94,7 @@ import {
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import { LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
+import { LogRecorder } from "./logRecorder.ts";
 import {
   batchOf,
   clampLimit,
@@ -317,6 +319,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
+    redact: (serverId, msg) => this.redactShown(serverId, msg),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
   });
@@ -447,6 +450,19 @@ export class IrcManager {
   }
 
   /** True when the server sees `a` and `b` as one name. See sameNick. */
+  /**
+   * REDACT <target> <msgid>: shows that Line as a Redacted line, if a Buffer has it. In a
+   * DM the target is your nick, so the Line is in the sender's DM.
+   */
+  private redactShown(serverId: string, msg: Message): void {
+    const server = this.servers.get(serverId);
+    const [target, msgid] = msg.params;
+    if (!server || !target || !msgid) return;
+    const by = nickOf(msg);
+    const name = this.bufferKey(serverId, routeTarget(target, by, this.same(serverId, by, server.nick)));
+    if (redactLine(server, name, msgid, by)) this.emit();
+  }
+
   private same(serverId: string, a: string | undefined, b: string | undefined): boolean {
     return sameNick(a, b, this.casemapping(serverId));
   }
@@ -726,8 +742,6 @@ export class IrcManager {
       ...(cfg.password !== undefined ? { password: cfg.password } : {}),
       ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
       ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
-      // REDACT is only for the Log, which marks a deleted Line.
-      caps: this.logRecorder ? DEFAULT_CAPS : DEFAULT_CAPS.filter((c) => c !== REDACTION_CAP),
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -1073,8 +1087,14 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
-    // A deleted Line, also inside History. The screen does not show it yet.
-    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, msg);
+    // A deleted Line. One in History comes in order at the end of its batch (History.batchEnd).
+    if (msg.command === "REDACT") {
+      if (!ev.history) {
+        this.redactShown(serverId, msg);
+        this.logRecorder?.redact(serverId, msg);
+      }
+      return;
+    }
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     // A draft/multiline message comes whole at the end of its batch (onMultiline). A

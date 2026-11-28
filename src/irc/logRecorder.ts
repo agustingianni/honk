@@ -137,6 +137,8 @@ export interface LogHistory {
    * channel, such as a QUIT, goes in the batch's target. Other lines are left out.
    */
   event(v: Known | undefined, tags: Tags): void;
+  /** A REDACT of the batch, in batch order: after the Line it deletes. */
+  redact(msg: Message): void;
   /**
    * Call after the last Line, with the number of lines the batch held in all, how many
    * a first page asked for (the server's page cap may lower it, #147), and whether honk
@@ -292,6 +294,7 @@ export class LogRecorder {
         const lineTarget = found?.channel || target;
         if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, tags));
       },
+      redact: (msg) => this.redact(serverId, msg),
       end: (page) => {
         if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
       },
@@ -346,8 +349,8 @@ export class LogRecorder {
 
   /**
    * Someone deleted a Line: "@time=... :alice!a@h REDACT #honk <msgid> :reason". The Log
-   * marks it and keeps it. A REDACT inside a History batch can come before the batch's
-   * Lines reach the Log; the Log keeps it until the Line comes.
+   * marks it and keeps it. A REDACT inside a History batch comes here at the end of the
+   * batch, after the Line it deletes (LogHistory.redact).
    */
   redact(serverId: string, msg: Message): void {
     const msgid = msg.params[1];

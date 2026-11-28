@@ -58,6 +58,7 @@ export function isHistoryService(nick: string | undefined): boolean {
 export function isReadableLine(message: ChatMessage): boolean {
   return (
     !message.isSelf &&
+    message.redactedBy === undefined &&
     (message.kind === "message" || message.kind === "action") &&
     !isHistoryService(message.from)
   );

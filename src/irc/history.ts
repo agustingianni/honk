@@ -17,7 +17,7 @@
  * batch types.
  */
 
-import { bufferKey, makeMessage } from "./buffers.ts";
+import { bufferKey, makeMessage, redactedMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTime, timeTags, timestampParam } from "./ircLine.ts";
 import type { LogHistory } from "./logRecorder.ts";
@@ -33,6 +33,7 @@ import {
   nickOf,
   parseCtcp,
   type Batch,
+  type Message,
   type Session,
 } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -229,6 +230,8 @@ export interface HistoryHost {
    * got a new Line: false for a Replay, or when there is no Buffer to show it in.
    */
   show(serverId: string, buffer: string, message: ChatMessage, replays?: HistoryBatch, beforeLineId?: string): boolean;
+  /** REDACT <target> <msgid>: shows that Line as a Redacted line, if a Buffer has it. */
+  redact(serverId: string, msg: Message): void;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
   log(serverId: string, target: string, fill: Fill | undefined): LogHistory | undefined;
   /** The History requests of this server that wait for their batch or FAIL, oldest first. */
@@ -266,11 +269,24 @@ export class History {
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
     // A draft/multiline message is one of them, with its lines joined. See historyMessages.
-    for (const message of historyMessages(batch)) {
+    const messages = historyMessages(batch);
+    // Lines this batch deletes: they show deleted at once, so they never count as unread.
+    const redacted = new Map<string, string>();
+    for (const { lines } of messages) {
+      const msg = lines[0]?.msg;
+      if (msg?.command === "REDACT" && msg.params[1]) redacted.set(msg.params[1], nickOf(msg));
+    }
+    for (const message of messages) {
       const msg = message.lines[0]?.msg;
       if (!msg) continue;
       const cmd = msg.command;
       const tags = timeTags(message.tags);
+      // In order, after the Line it deletes: that Line is on screen and in the Log by now.
+      if (cmd === "REDACT") {
+        this.host.redact(serverId, msg);
+        logHistory?.redact(msg);
+        continue;
+      }
       // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
       if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
         logHistory?.event(message.view, tags);
@@ -297,16 +313,18 @@ export class History {
       //   :HistServ PRIVMSG #rust :dave joined the channel -> an Event "dave joined the channel"
       const event = cmd === "PRIVMSG" && isHistoryService(from);
 
+      const line = makeMessage(event ? "join" : msgKind, text, {
+        from: event ? undefined : from,
+        msgid: tags.msgid,
+        ...lineTime(tags),
+        isSelf,
+        isHistory: true,
+      });
+      const redactedBy = tags.msgid === undefined ? undefined : redacted.get(tags.msgid);
       const isNew = this.host.show(
         serverId,
         target,
-        makeMessage(event ? "join" : msgKind, text, {
-          from: event ? undefined : from,
-          msgid: tags.msgid,
-          ...lineTime(tags),
-          isSelf,
-          isHistory: true,
-        }),
+        redactedBy === undefined ? line : redactedMessage(line, redactedBy),
         replays,
         request?.history?.beforeLineId,
       );

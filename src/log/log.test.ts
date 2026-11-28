@@ -163,10 +163,10 @@ test("lines wait while another program locks the file, and are written once it i
   expect(errors.at(-1)).toBe("honk writes the log again.");
 });
 
-test("a REDACT waiting for its Line still marks it when the first write of the Line fails", () => {
+test("a REDACT after its Line still marks it when the first write of both fails", () => {
   const { log, clock } = open();
-  log.redact("libera", "m9", "alice", T + 5000);
   log.add("libera", honk, line("secret", { msgid: "m9", history: true }));
+  log.redact("libera", "m9", "alice", T + 5000);
   const other = new Database(path);
   other.run("BEGIN IMMEDIATE");
   log.flush();
@@ -542,15 +542,13 @@ test("a server time far ahead of honk's clock does not hold the Sync marker", ()
   expect(log.syncMarker("libera")).toBe(T);
 });
 
-test("a REDACT that comes before its Line marks the Line when it comes", () => {
+test("a REDACT for a Line the Log does not have changes nothing, also when the Line comes later", () => {
   const { log } = open();
   log.redact("libera", "m9", "alice", T + 5000);
-  log.add("libera", honk, line("too late", { msgid: "m9", history: true }));
+  log.add("libera", honk, line("later", { msgid: "m9", history: true }));
   log.flush();
-  expect(rows("SELECT text, redacted_by FROM message")).toEqual([
-    { text: "too late", redacted_by: "alice" },
-  ]);
-  expect(search("late")).toEqual([]);
+  expect(rows("SELECT text, redacted_by FROM message")).toEqual([{ text: "later", redacted_by: null }]);
+  expect(search("later")).toHaveLength(1);
   checkIndex();
 });
 
