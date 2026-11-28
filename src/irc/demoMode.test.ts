@@ -1,18 +1,22 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, removeBuffer } from "./buffers.ts";
 import { Demo, type DemoHost, demoServers } from "./demoMode.ts";
 import { DEMO_NETWORKS, DEMO_NICK, DEMO_START } from "./demo.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import type { MessageKind } from "../types.ts";
 
-/** A Demo on the first demo server, with a host that records each Line as "buffer: text". */
+/**
+ * A Demo on the first demo server, with a host that records each Line as "buffer: text",
+ * and "buffer: text (not sent)" for a line of yours that failed.
+ */
 function setup() {
   const server = demoServers(Date.now()).find((s) => s.id === DEMO_START.serverId)!;
   const shown: string[] = [];
   const focused: string[] = [];
   const host: DemoHost = {
     server: () => server,
-    show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
+    show: (_id, buffer, m) =>
+      void shown.push(`${bufferKey(server, buffer)}: ${m.text}${m.delivery === "failed" ? " (not sent)" : ""}`),
     openBuffer: (_id, name, kind) => {
       if (!server.buffers[bufferKey(server, name)]) addBuffer(server, createBuffer(name, kind ?? bufferKindFor(name)));
       return server.buffers[bufferKey(server, name)]!;
@@ -28,7 +32,7 @@ function setup() {
     const [cmd = "", ...args] = line.split(" ");
     return demo.command(cmd, args, args.join(" "), server, buffer, reply);
   };
-  return { server, shown, focused, replies, run };
+  return { server, shown, focused, replies, demo, run };
 }
 
 describe("demoServers", () => {
@@ -77,6 +81,34 @@ describe("Demo.command", () => {
     expect(replies).toEqual([`system: You are now known as ${next}`]);
   });
 
+  test("/nick onto a nick in one of your channels is refused, as a server does with 433", () => {
+    const { server, replies, run } = setup();
+    const before = server.buffers[DEMO_START.buffer];
+    run("nick BOB");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(server.buffers[DEMO_START.buffer]).toBe(before);
+    expect(replies).toEqual(["error: The nick BOB is taken."]);
+  });
+
+  test("/nick onto the nick of someone you have a DM with is refused", () => {
+    const { server, replies, run } = setup();
+    removeBuffer(server, DEMO_START.buffer);
+    run("nick alice");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(replies).toEqual(["error: The nick alice is taken."]);
+  });
+
+  test("/nick may change only the case of your own nick", () => {
+    const { server, replies, run } = setup();
+    const next = DEMO_NICK.toUpperCase();
+    run(`nick ${next}`);
+    expect(server.nick).toBe(next);
+    const nicks = server.buffers[DEMO_START.buffer]!.users.map((u) => u.nick);
+    expect(nicks).toContain(next);
+    expect(nicks).not.toContain(DEMO_NICK);
+    expect(replies).toEqual([`system: You are now known as ${next}`]);
+  });
+
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
     const { replies, run } = setup();
     expect(run("connect irc.libera.chat")).toBe(true);
@@ -92,5 +124,63 @@ describe("Demo.command", () => {
     expect(replies).toEqual(["error: Use /part inside a channel or DM."]);
     expect(server.buffers[STATUS_BUFFER]).toBeDefined();
   });
+
+  test("/part of a channel you are not in says so, as a real server's 442 does", () => {
+    const { server, shown, focused, replies, run } = setup();
+    run("part #nothere");
+    expect(replies).toEqual(["error: You are not in #nothere."]);
+    expect(server.buffers[DEMO_START.buffer]).toBeDefined();
+    expect(server.buffers["#nothere"]).toBeUndefined();
+    expect([shown, focused]).toEqual([[], []]);
+  });
+
+  test("/part with a word that is not a channel leaves the channel you are in, as the real command does", () => {
+    const { server, replies, run } = setup();
+    run("part bye");
+    expect(server.buffers[DEMO_START.buffer]).toBeUndefined();
+    expect(replies).toEqual([]);
+  });
 });
 
+describe("your lines in a channel you are not in", () => {
+  afterEach(() => jest.useRealTimers());
+  const refused = (buffer: string, text: string) => [
+    `${buffer}: ${text} (not sent)`,
+    `${buffer}: Your message was not sent to ${buffer}.`,
+  ];
+
+  test("/msg is refused, as a server does with 404, and nobody answers", () => {
+    jest.useFakeTimers();
+    const { server, shown, focused, run } = setup();
+    run("msg #newchan hello");
+    jest.advanceTimersByTime(5_000);
+    expect(server.buffers["#newchan"]?.users).toEqual([]);
+    expect(shown).toEqual(refused("#newchan", "hello"));
+    expect(focused).toEqual(["#newchan"]);
+  });
+
+  test("a line typed there and /me are refused too", () => {
+    const { server, shown, demo, run } = setup();
+    run("msg #newchan");
+    demo.say(server.id, "#newchan", "hi again");
+    run("me waves", "#newchan");
+    expect(shown).toEqual([...refused("#newchan", "hi again"), ...refused("#newchan", "waves")]);
+  });
+
+  test("/msg to a channel you are in is sent, and someone answers", () => {
+    jest.useFakeTimers();
+    const { shown, run } = setup();
+    run(`msg ${DEMO_START.buffer} hello`);
+    expect(shown).toEqual([`${DEMO_START.buffer}: hello`]);
+    jest.advanceTimersByTime(5_000);
+    expect(shown).toHaveLength(2);
+  });
+
+  test("/msg to a channel you joined after /nick is sent", () => {
+    const { shown, run } = setup();
+    run(`nick ${DEMO_NICK}_`);
+    run("join #x");
+    run("msg #x hello");
+    expect(shown).toEqual(["#x: You joined #x", "#x: hello"]);
+  });
+});

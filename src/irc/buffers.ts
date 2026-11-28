@@ -246,6 +246,18 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
   return true;
 }
 
+/**
+ * The key of the Buffer that shows Line `id`: `name` if it does, or else the Buffer
+ * that has it now. A DM follows the other person to a new nick, renamed or merged into
+ * their other DM, so your line to "bob" can be in "bobby" by the time the server
+ * confirms it.
+ */
+export function bufferWithLine(server: ServerState, name: string, id: string): string | undefined {
+  // From the newest Line: a line you just sent is near the end.
+  const has = (key: string) => server.buffers[key]?.messages.findLast((m) => m.id === id) !== undefined;
+  return has(name) ? name : server.bufferOrder.find(has);
+}
+
 /** Replaces the Lines with these ids in Buffer `name` by `update(line)`. */
 export function updateLines(
   server: ServerState,
