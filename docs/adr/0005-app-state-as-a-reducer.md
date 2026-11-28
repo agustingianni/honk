@@ -1,30 +1,40 @@
-# The app state changes only in a reducer, with copy-on-write per socket read
+# The manager gets events synchronously, and keeps its state in place
 
-honk's app state (Servers, **Buffers**, Lines, user lists, unread counts)
-changes only in `update(state, event, tx?) -> { state, effects }`. The
-protocol layer calls it synchronously, once per event. Each event carries
-what it needs (own nick, casemapping, whether it is **History**), so `update`
-never reads newer live state. Effects, such as writing the **Log**, sending a
-line or asking for History, are data that a small runner carries out.
+The protocol layer gives each event to the manager synchronously, once per
+event, in order, through `session.subscribe()`. There is no async queue
+between them. Each event carries `ctx`, the state it needs as it was when
+its line was handled (own nick, casemapping, whether it is **History**), so a
+handler never reads newer state than its event.
+
+The manager keeps its app state (Servers, **Buffers**, Lines, user lists,
+unread counts) in place, and changes it directly. One `emit()` per tick turns
+all the changes of one socket read into one new snapshot for React, which
+reads it with `useSyncExternalStore`.
+
+## Why no async queue
 
 Five styles were built for the same small manager and fed the same real
-server transcripts. Listeners left the state half-updated when a handler
-threw. A `for await` queue with an `await` before the state changed showed a
-mention 126 s late with a slow Log, rendered 1000 times instead of 20, and
-missed 3 of 4 mentions after a nick change when it read the live nick.
+server transcripts. A `for await` queue with an `await` before the state
+changed showed a mention 126 s late with a slow Log, rendered 1000 times
+instead of 20, and missed 3 of 4 mentions after a nick change when it read
+the live nick. Synchronous calls with `ctx` had none of these problems.
 
-## Why copy-on-write per read
+## Considered options
 
-A new state per event was too slow when copied naively: 1.2 s for a netsplit
-of 2000 users. Within one socket read, the first write to an object copies
-it, and later writes in the same read change that copy. A published snapshot
-never changes. That netsplit takes 6 ms, and every measured workload stays
-under one 16 ms frame. Called without `tx`, `update` is a plain pure function,
-so tests need no `tx`. If an event throws, the read restarts from the last
-snapshot and skips that event. Immer was too slow at these sizes, and
-immutable.js was slower and adds a dependency.
+- **A pure reducer, `update(state, event) -> { state, effects }`.** This was
+  the first decision of this ADR, and it was reversed on 2026-11-28 before
+  any of it was built. A new state per event was too slow when copied
+  naively (1.2 s for a netsplit of 2000 users), so it needed copy-on-write
+  per socket read to be fast enough (6 ms). That mechanism is clever, and
+  every reader of the manager would have to learn it first. The reducer
+  would also not make the code smaller, because it still has every case. Its
+  two gains are small for honk: the fakeircd tests already check behavior,
+  and a handler that throws halfway is a rare bug that is already caught and
+  reported. Without the reducer, the netsplit takes about 40 ms (#204),
+  thanks to a user list keyed by nick.
+- **Instead, `manager.ts` is split by area** into plain modules with the same
+  in-place state, such as `userList.ts`. That is what makes it easier to read.
 
-React reads the state with `useSyncExternalStore`, one notification per
-socket read, and a selector per component.
-
-Details: `docs/research/protocol-layer.md`, layer 7.
+The measurements are in `docs/research/protocol-layer.md`, layer 7, and in
+`docs/research/protocol-notes/reducer-cost.md`. They are still correct; they
+answered whether a reducer can be fast, not whether honk needs one.

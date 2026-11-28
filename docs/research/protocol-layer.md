@@ -337,6 +337,10 @@ InspIRCd and soju (single target) all return the label. The comment in
 
 ### 7. The boundary with honk: a reducer, called synchronously
 
+> **Not taken.** The synchronous events with `ctx` were built. The reducer
+> and its copy-on-write state were not: honk keeps its state in place and
+> splits `manager.ts` into modules instead. ADR 0005 says why.
+
 Five styles were built for the same small manager, on the same protocol core
 (`vendor/experiments/boundary/`, notes in `protocol-notes/boundary.md`):
 

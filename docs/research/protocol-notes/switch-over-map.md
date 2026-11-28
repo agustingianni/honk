@@ -446,7 +446,7 @@ Steps 1 to 3 change no behavior.
       that name the library.
 6. **NickServ** after 001 with the 900 wait: its own `fix:` pull request
    (#152).
-7. **Later, not part of the switch:** the reducer of ADR 0005, `request()`
+7. **Later, not part of the switch:** splitting `manager.ts` into modules (ADR 0005; the reducer was not taken), `request()`
    for History (after the #195 checks in section 6), labels for echo and
    delivery, #170 (show unknown replies), #113, #187.
 
