@@ -3,7 +3,11 @@ import { addBuffer, bufferKey, createBuffer, mergeBuffers, putBuffer, renameBuff
 import { Outbox, type OutboxHost } from "./outbox.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { formatMessage, type Session } from "./protocol/index.ts";
+import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
+
+/** The tags of an echo that came at `at`, as lineTags gives them, with `more` on top. */
+const echoTags = (more: Partial<LineTags> = {}, at = new Date()): LineTags => ({ timestamp: at, ...more });
 
 /**
  * An Outbox for one server "lab" with #rust and a DM with bob open. `delivery()` is the
@@ -67,7 +71,7 @@ describe("Outbox", () => {
     const { server, session, logged, outbox, delivery } = setup(["echo-message"]);
     outbox.send("lab", session, "#rust", "message", "hi ", ["hi "]);
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi "]));
-    expect(outbox.echo("lab", "#RUST", { kind: "message", text: "hi" }, { msgid: "m1" })).toBe(true);
+    expect(outbox.echo("lab", "#RUST", { kind: "message", text: "hi" }, echoTags({ msgid: "m1" }))).toBe(true);
     expect(delivery()).toEqual(["hi: delivered"]);
     expect(server.buffers["#rust"]!.messages[0]!.msgid).toBe("m1");
     expect(logged.map((l) => l.split(" ")[0])).toEqual(["delivered", "echoed"]);
@@ -79,7 +83,7 @@ describe("Outbox", () => {
     outbox.send("lab", session, "#rust", "message", "hi", ["hi"]);
     const sentAt = server.buffers["#rust"]!.messages[0]!.timestamp;
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi"]));
-    outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, { time: "2099-01-01T00:00:00.000Z" });
+    outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags({ serverTime: new Date("2099-01-01T00:00:00Z") }));
     const line = server.buffers["#rust"]!.messages[0]!;
     expect(line.timestamp).toEqual(sentAt);
     expect(line.timeFromServer).toBeUndefined();
@@ -94,7 +98,7 @@ describe("Outbox", () => {
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi"]));
     outbox.refused("lab", "#rust");
     expect(delivery()).toEqual(["hi: failed"]);
-    expect(outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, {})).toBe(false);
+    expect(outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags())).toBe(false);
     outbox.drop("lab");
   });
 
@@ -122,7 +126,7 @@ describe("Outbox", () => {
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "a"]));
     outbox.send("lab", session, "#rust", "message", "one two", ["one", "two"]);
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "one"]));
-    outbox.echo("lab", "#rust", { kind: "message", text: "a" }, {});
+    outbox.echo("lab", "#rust", { kind: "message", text: "a" }, echoTags());
     outbox.refused("lab", "#rust");
     expect(delivery()).toEqual(["a: delivered", "one two: failed"]);
     outbox.drop("lab");
@@ -167,7 +171,7 @@ describe("Outbox", () => {
     outbox.send("lab", session, "bob", "message", "hi", ["hi"]);
     outbox.sent("lab", formatMessage("PRIVMSG", ["bob", "hi"]));
     renameBuffer(server, "bob", "bobby");
-    expect(outbox.echo("lab", "bob", { kind: "message", text: "hi" }, { msgid: "m1" })).toBe(true);
+    expect(outbox.echo("lab", "bob", { kind: "message", text: "hi" }, echoTags({ msgid: "m1" }))).toBe(true);
     expect(delivery("bobby")).toEqual(["hi: delivered"]);
     expect(server.buffers["bobby"]!.messages[0]!.msgid).toBe("m1");
     outbox.drop("lab");

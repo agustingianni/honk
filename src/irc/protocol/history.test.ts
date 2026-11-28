@@ -99,6 +99,32 @@ describe("history", () => {
     expect(historyMessages(b).map((m) => [m.msgid, m.time])).toEqual([["ml", Date.UTC(2026, 10, 28, 10, 0, 5)]]);
   });
 
+  test("a far-ahead time, on a line or a BATCH line, gives the time it came and keeps the server's (#234)", () => {
+    // requestRig's clock is at 2026-11-28 12:00.
+    const { feed, closed } = setup();
+    feed(
+      "BATCH +h chathistory #c",
+      "@batch=h;msgid=1;time=2099-01-01T00:00:00.000Z :a!a@h PRIVMSG #c :line",
+      "@batch=h;msgid=ml;time=2099-01-01T00:00:00.000Z BATCH +m draft/multiline #c",
+      "@batch=m;time=2026-11-28T10:00:00.000Z :a!a@h PRIVMSG #c :part",
+      "BATCH -m",
+      // Not the server-time format: the message takes its first line's time.
+      "@batch=h;msgid=ml2;time=2026-11-28T10:00:01 BATCH +n draft/multiline #c",
+      "@batch=n;time=2026-11-28T10:00:02.000Z :a!a@h PRIVMSG #c :part",
+      "BATCH -n",
+      "BATCH -h",
+    );
+    const b = closed[0];
+    if (!b) throw new Error("no batch");
+    const now = Date.UTC(2026, 10, 28, 12);
+    const far = Date.UTC(2099, 0, 1);
+    expect(historyMessages(b).map((m) => [m.msgid, m.time, m.timeFromServer, m.serverTime])).toEqual([
+      ["1", now, false, far],
+      ["ml", now, false, far],
+      ["ml2", Date.UTC(2026, 10, 28, 10, 0, 2), true, undefined],
+    ]);
+  });
+
   test("ZNC's znc.in/playback batch gives History messages too", () => {
     const { feed, closed } = setup();
     feed(

@@ -8,9 +8,9 @@
  *                         ctcp: { command: "ACTION", text: "waves" }, ... }
  */
 
-import { nickOf, parseServerTime } from "./message.ts";
+import { nickOf } from "./message.ts";
 import type { Reply, RequestOptions } from "./requests.ts";
-import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
+import { HISTORY_TYPES, linesOf, type Batch, type Line, type LineTime } from "./stream.ts";
 import { textView, view, type Known } from "./view.ts";
 
 /** The batch type of one message in several lines (IRCv3 draft/multiline). */
@@ -18,9 +18,12 @@ export const MULTILINE_BATCH = "draft/multiline";
 
 export type HistoryCommand = "LATEST" | "BEFORE" | "AFTER" | "AROUND";
 
-export interface HistoryMessage {
+/**
+ * One message, live or in History. Its time is the one Stream decided for its line, or
+ * for a draft/multiline message, for its BATCH line (see LineTime).
+ */
+export interface HistoryMessage extends LineTime {
   readonly msgid: string | undefined;
-  readonly time: number;
   /**
    * The tags of its line. For a draft/multiline message, the tags of its BATCH line
    * (msgid, time) over those of its first line.
@@ -65,7 +68,7 @@ export function historyMessages(b: Batch): HistoryMessage[] {
   for (const item of b.items) {
     if ("kind" in item) {
       const { tags } = item.msg;
-      out.push({ msgid: tags.get("msgid"), time: item.time, tags, view: view(item.msg), lines: [item] });
+      out.push({ msgid: tags.get("msgid"), ...timeOf(item), tags, view: view(item.msg), lines: [item] });
     } else if (item.type === MULTILINE_BATCH) {
       const message = multilineMessage(item);
       if (message) out.push(message);
@@ -99,10 +102,19 @@ export function multilineMessage(b: Batch): HistoryMessage | undefined {
   tags.delete("batch");
   return {
     msgid: tags.get("msgid"),
-    time: parseServerTime(b.tags.get("time")) ?? first.time,
+    ...timeOf(b.time ?? first),
     tags,
     view: textView(type, nickOf(m), m.params[0] ?? "", text),
     lines,
+  };
+}
+
+/** Only the time of a Line or a Batch, to copy into a HistoryMessage. */
+function timeOf(t: LineTime): LineTime {
+  return {
+    time: t.time,
+    timeFromServer: t.timeFromServer,
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
   };
 }
 

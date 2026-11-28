@@ -27,6 +27,11 @@ export interface Batch {
   readonly params: readonly string[];
   /** Tags of the "BATCH +ref" line (label, msgid, ...). */
   readonly tags: ReadonlyMap<string, string>;
+  /**
+   * The time of the "BATCH +ref" line, decided as for a Line (timeFromTag). Undefined
+   * when it has no valid time tag. A draft/multiline message takes its time from here.
+   */
+  readonly time: LineTime | undefined;
   readonly parent: Batch | undefined;
   /** Lines and inner batches, in arrival order. The BATCH lines are not included. */
   readonly items: readonly (Line | Batch)[];
@@ -36,7 +41,18 @@ export interface Batch {
   readonly incomplete: boolean;
 }
 
-export interface Line {
+/**
+ * When a line was sent, decided once where it enters honk (Stream.receive): its
+ * server-time tag, or the time it came. A tag too far ahead (a broken server clock)
+ * gives the time it came, and the tag's time is kept as `serverTime` (timeFromTag).
+ */
+export interface LineTime {
+  readonly time: number;
+  readonly timeFromServer: boolean;
+  readonly serverTime?: number;
+}
+
+export interface Line extends LineTime {
   readonly kind: "line";
   readonly msg: Message;
   /**
@@ -44,9 +60,6 @@ export interface Line {
    * whose "BATCH -ref" has not come yet.
    */
   readonly batch: Batch | undefined;
-  /** server-time, or the time it arrived, also for a broken server clock (timeFromTag). */
-  readonly time: number;
-  readonly timeFromServer: boolean;
   readonly encoding: Encoding;
 }
 
@@ -109,6 +122,7 @@ interface OpenBatch {
   type: string;
   params: readonly string[];
   tags: ReadonlyMap<string, string>;
+  time: LineTime | undefined;
   parent: OpenBatch | undefined;
   items: (Line | OpenBatch)[];
   closed: boolean;
@@ -158,8 +172,9 @@ export class Stream {
     const ref = msg.tags.get("batch");
     const parent = ref === undefined ? undefined : this.open.get(ref);
     const early = ref === undefined || parent ? undefined : this.closedEarly.get(ref);
-    const { time, timeFromServer } = timeFromTag(parseServerTime(msg.tags.get("time")), this.now());
-    const line: Line = { kind: "line", msg, batch: parent ?? early, time, timeFromServer, encoding };
+    const tagged = parseServerTime(msg.tags.get("time"));
+    const time = timeFromTag(tagged, this.now());
+    const line: Line = { kind: "line", msg, batch: parent ?? early, ...time, encoding };
 
     let closing: OpenBatch | undefined;
     if (msg.command === "BATCH") {
@@ -171,8 +186,9 @@ export class Stream {
       } else if (sign === "+" && name !== "" && !this.open.has(name)) {
         this.closedEarly.delete(name);
         // A batch inside one honk closed early is closed too, so its lines stay marked.
-        if (early) this.remember({ ...this.batch(name, msg, early), closed: true, incomplete: true });
-        else this.start(name, msg, parent);
+        const batchTime = tagged === undefined ? undefined : time;
+        if (early) this.remember({ ...this.batch(name, msg, batchTime, early), closed: true, incomplete: true });
+        else this.start(name, msg, batchTime, parent);
       }
     } else if (parent) {
       parent.items.push(line);
@@ -202,13 +218,14 @@ export class Stream {
     this.closedEarly.clear();
   }
 
-  private batch(ref: string, msg: Message, parent: OpenBatch | undefined): OpenBatch {
+  private batch(ref: string, msg: Message, time: LineTime | undefined, parent: OpenBatch | undefined): OpenBatch {
     const [, type = "", ...params] = msg.params;
     return {
       ref,
       type,
       params,
       tags: msg.tags,
+      time,
       parent,
       items: [],
       closed: false,
@@ -218,8 +235,8 @@ export class Stream {
     };
   }
 
-  private start(ref: string, msg: Message, parent: OpenBatch | undefined): void {
-    const b = this.batch(ref, msg, parent);
+  private start(ref: string, msg: Message, time: LineTime | undefined, parent: OpenBatch | undefined): void {
+    const b = this.batch(ref, msg, time, parent);
     if (parent) {
       parent.items.push(b);
       rootOf(parent).lastSeen = this.now();
