@@ -295,7 +295,7 @@ export class IrcManager {
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
-    log: (serverId, buffer, tags, event) => this.logRecorder?.event(serverId, buffer, tags, event),
+    log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
     closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
@@ -1087,8 +1087,6 @@ export class IrcManager {
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
-      case "TOPIC":
-        return this.membership.topic(serverId, msg.params[0] ?? "", nickOf(msg) || "someone", msg.params[1] ?? "", timeTags(msg.tags));
       case "INVITE":
         return this.onInvite(serverId, msg);
     }
@@ -1100,15 +1098,17 @@ export class IrcManager {
         return this.chat.notice(serverId, v, timeTags(msg.tags));
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v.nick, v.channel, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
+        return this.membership.join(serverId, conn.users, v, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
       case "part":
-        return this.membership.part(serverId, conn.users, v.nick, v.channel, v.reason, timeTags(msg.tags));
+        return this.membership.part(serverId, conn.users, v, timeTags(msg.tags));
       case "quit":
-        return this.membership.quit(serverId, conn.users, v.nick, v.reason, timeTags(msg.tags));
+        return this.membership.quit(serverId, conn.users, v, timeTags(msg.tags));
       case "kick":
         return this.membership.kick(serverId, conn.users, v, timeTags(msg.tags));
       case "nick":
-        return this.membership.nick(serverId, conn.users, v.from, v.to, ev.nickBefore, timeTags(msg.tags));
+        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, timeTags(msg.tags));
+      case "topic":
+        return this.membership.topic(serverId, v, timeTags(msg.tags));
       case "mode":
         return this.membership.mode(conn.users, v.target, v.modes);
       case "markread": {

@@ -781,6 +781,48 @@ test("without draft/event-playback, Ergo's HistServ lines stay out of the Log", 
   ]);
 });
 
+test("each kind of Event seen live and then in History without msgids is one Line (#133)", async () => {
+  // Without a msgid, the Replay check merges the two only when every field matches.
+  const { fake, rows } = await connect({ withhold: ["message-tags"] });
+  const lines = [
+    `@time=${at(10)} :dave!d@h JOIN #honk`,
+    `@time=${at(11)} :erin!e@h JOIN #honk`,
+    `@time=${at(12)} :frank!f@h JOIN #honk`,
+    `@time=${at(13)} :gina!g@h JOIN #honk`,
+    `@time=${at(14)} :dave!d@h PART #honk :bye`,
+    `@time=${at(15)} :alice!a@h KICK #honk erin :spam`,
+    `@time=${at(16)} :frank!f@h QUIT :gone`,
+    `@time=${at(17)} :gina!g@h NICK gina_`,
+    `@time=${at(18)} :alice!a@h TOPIC #honk :new topic`,
+  ];
+  for (const line of lines) fake.sendRaw(line);
+  const events = () =>
+    rows()
+      .filter((r) => r.nick !== "goose")
+      .map((r) => [r.kind, r.nick, r.subject, r.text]);
+  await until(() => events().length === lines.length);
+  const live = events();
+
+  fake.sendRaw(":fake.irc BATCH +r1 chathistory #honk");
+  for (const line of lines) fake.sendRaw(`@batch=r1;${line.slice(1)}`);
+  fake.sendRaw(`@batch=r1;time=${at(19)} :bob!b@h PRIVMSG #honk :new`);
+  fake.sendRaw(":fake.irc BATCH -r1");
+  await until(() => rows().some((r) => r.text === "new"));
+
+  expect(events().filter((e) => e[0] !== "message")).toEqual(live);
+  expect(live).toEqual([
+    ["join", "dave", null, ""],
+    ["join", "erin", null, ""],
+    ["join", "frank", null, ""],
+    ["join", "gina", null, ""],
+    ["part", "dave", null, "bye"],
+    ["kick", "alice", "erin", "spam"],
+    ["quit", "frank", null, "gone"],
+    ["nick", "gina", "gina_", ""],
+    ["topic", "alice", null, "new topic"],
+  ]);
+});
+
 test("an Event seen live and then again in History is one Line", async () => {
   const { fake, manager, rows } = await connect();
   const start = Date.now();

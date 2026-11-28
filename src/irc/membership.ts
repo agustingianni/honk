@@ -12,7 +12,7 @@
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
-import type { EventInput } from "./logRecorder.ts";
+import type { EventView } from "./logRecorder.ts";
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
@@ -22,8 +22,8 @@ export interface MembershipHost {
   server(serverId: string): ServerState | undefined;
   /** Shows a Line in a Buffer, and opens the Buffer if it has to. */
   show(serverId: string, buffer: string, message: ChatMessage): void;
-  /** Writes an event Line to the Log, when honk keeps one. */
-  log(serverId: string, buffer: string, tags: TimeTags, event: EventInput): void;
+  /** Writes the Event `v` stands for to the Log, when honk keeps one. */
+  log(serverId: string, buffer: string, tags: TimeTags, v: EventView): void;
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
@@ -42,16 +42,20 @@ export interface MembershipHost {
 /** The time and msgid of a JOIN, for its Line. */
 export type JoinTags = Pick<ChatMessage, "timestamp" | "timeFromServer" | "msgid">;
 
+/** The typed view of one kind of Event line: View<"join"> for a JOIN. */
+type View<T extends EventView["type"]> = Extract<EventView, { type: T }>;
+
 export class Membership {
   constructor(private readonly host: MembershipHost) {}
 
   /** A JOIN. `replayed`: a Bouncer replays our JOINs on connect, and nobody saw them (#51). */
-  join(serverId: string, users: UserLists, who: string, channel: string, tags: TimeTags, replayed: boolean): void {
+  join(serverId: string, users: UserLists, v: View<"join">, tags: TimeTags, replayed: boolean): void {
     const server = this.host.server(serverId);
     if (!server) return;
+    const { nick: who, channel } = v;
     users.join(channel, who);
     const buf = this.host.openBuffer(serverId, channel, "channel");
-    if (!replayed) this.host.log(serverId, channel, tags, { kind: "join", nick: who, text: "" });
+    if (!replayed) this.host.log(serverId, channel, tags, v);
     const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
     if (same(server, who, server.nick)) {
       this.host.ownJoin(serverId, channel, buf, joinTags, replayed);
@@ -60,10 +64,11 @@ export class Membership {
     this.host.show(serverId, channel, makeMessage("join", joinText(who, channel), joinTags));
   }
 
-  part(serverId: string, users: UserLists, nick: string, channel: string, reason: string, tags: TimeTags): void {
+  part(serverId: string, users: UserLists, v: View<"part">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
-    this.host.log(serverId, channel, tags, { kind: "part", nick, text: reason });
+    const { nick, channel, reason } = v;
+    this.host.log(serverId, channel, tags, v);
     if (same(server, nick, server.nick)) {
       users.forget(channel);
       this.host.closeBuffer(serverId, channel);
@@ -74,26 +79,21 @@ export class Membership {
   }
 
   /** A QUIT shows in each channel that person was in. */
-  quit(serverId: string, users: UserLists, nick: string, reason: string, tags: TimeTags): void {
+  quit(serverId: string, users: UserLists, v: View<"quit">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
-    for (const name of channelBuffers(server, users.quit(nick))) {
-      this.host.show(serverId, name, makeMessage("part", quitText(nick, reason)));
-      this.host.log(serverId, name, tags, { kind: "quit", nick, text: reason });
+    for (const name of channelBuffers(server, users.quit(v.nick))) {
+      this.host.show(serverId, name, makeMessage("part", quitText(v.nick, v.reason)));
+      this.host.log(serverId, name, tags, v);
     }
   }
 
-  kick(
-    serverId: string,
-    users: UserLists,
-    kick: { channel: string; nick: string; by: string; reason: string },
-    tags: TimeTags,
-  ): void {
+  kick(serverId: string, users: UserLists, v: View<"kick">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
-    const { channel, nick, reason } = kick;
-    const by = kick.by || "someone";
-    this.host.log(serverId, channel, tags, { kind: "kick", nick: by, subject: nick, text: reason });
+    const { channel, nick, reason } = v;
+    const by = v.by || "someone";
+    this.host.log(serverId, channel, tags, v);
     if (same(server, nick, server.nick)) {
       users.forget(channel);
       // The channel's buffer goes away, so say why in *status, where the view lands.
@@ -113,9 +113,10 @@ export class Membership {
    * A NICK. `nickBefore` is the Session's nick before this line: its nick after it is
    * already the new one, so this is how a NICK of ours is told apart.
    */
-  nick(serverId: string, users: UserLists, oldNick: string, newNick: string, nickBefore: string, tags: TimeTags): void {
+  nick(serverId: string, users: UserLists, v: View<"nick">, nickBefore: string, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
+    const { from: oldNick, to: newNick } = v;
     const chans = users.rename(oldNick, newNick);
     if (same(server, oldNick, nickBefore)) {
       server.nick = newNick;
@@ -123,10 +124,9 @@ export class Membership {
       return;
     }
     const line = nickText(oldNick, newNick);
-    const event = { kind: "nick", nick: oldNick, subject: newNick, text: "" } as const;
     for (const name of channelBuffers(server, chans)) {
       this.host.show(serverId, name, makeMessage("system", line));
-      this.host.log(serverId, name, tags, event);
+      this.host.log(serverId, name, tags, v);
     }
     // An open DM follows the person to the new nick. If a DM with the new nick is
     // already open, the old one is merged into it, so one person has one DM.
@@ -137,7 +137,7 @@ export class Membership {
         this.host.renameBuffer(serverId, oldNick, newNick);
       }
       this.host.show(serverId, newNick, makeMessage("system", line));
-      this.host.log(serverId, newNick, tags, event);
+      this.host.log(serverId, newNick, tags, v);
     }
   }
 
@@ -148,13 +148,14 @@ export class Membership {
   }
 
   /** Someone set the topic: "alice changed the topic to: ...". */
-  topic(serverId: string, channel: string, who: string, topic: string, tags: TimeTags): void {
+  topic(serverId: string, v: View<"topic">, tags: TimeTags): void {
+    const { channel, text: topic } = v;
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!server || !buf) return;
     setTopic(server, channel, buf, topic);
-    this.host.log(serverId, channel, tags, { kind: "topic", nick: who, text: topic });
-    this.host.show(serverId, channel, makeMessage("system", topicText(who, topic)));
+    this.host.log(serverId, channel, tags, v);
+    this.host.show(serverId, channel, makeMessage("system", topicText(v.nick || "someone", topic)));
   }
 
   /**

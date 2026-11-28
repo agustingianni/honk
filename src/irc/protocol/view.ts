@@ -36,6 +36,7 @@ export type Known =
     }
   | { readonly type: "quit"; readonly nick: string; readonly reason: string }
   | { readonly type: "nick"; readonly from: string; readonly to: string }
+  | { readonly type: "topic"; readonly nick: string; readonly channel: string; readonly text: string }
   | { readonly type: "mode"; readonly target: string; readonly modes: readonly string[] }
   | { readonly type: "chghost"; readonly nick: string; readonly user: string; readonly host: string }
   /**
@@ -88,6 +89,8 @@ export function view(m: Message): Known | undefined {
       return { type: "quit", nick, reason: param(m, 0) };
     case "NICK":
       return { type: "nick", from: nick, to: param(m, 0) };
+    case "TOPIC":
+      return { type: "topic", nick, channel: param(m, 0), text: param(m, 1) };
     case "MODE":
       return { type: "mode", target: param(m, 0), modes: m.params.slice(1) };
     case "CHGHOST":
