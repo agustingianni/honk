@@ -288,9 +288,10 @@ export class History {
       if (!replays) batchReplays.set(key, (replays = new HistoryBatch()));
       // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
       // draft/event-playback (#134). It shows as an Event, with its text as it came: Ergo
-      // translates it, so honk can't tell a join from a part.
+      // translates it, so honk can't tell a join from a part. The Log drops it by its
+      // nick (LogRecorder.history). A NOTICE from HistServ is its reply to a command.
       //   :HistServ PRIVMSG #rust :dave joined the channel -> an Event "dave joined the channel"
-      const event = isHistoryService(from);
+      const event = cmd === "PRIVMSG" && isHistoryService(from);
 
       const isNew = this.host.show(
         serverId,

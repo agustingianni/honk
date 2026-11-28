@@ -124,6 +124,12 @@ describe("History.batchEnd", () => {
     ]);
   });
 
+  test("a NOTICE from HistServ, such as its reply to /msg HistServ help, stays a notice", () => {
+    const { lines, history } = setup();
+    history.batchEnd("lab", fakeSession().session, historyBatch("HistServ", [":HistServ!HistServ@ergo.test NOTICE goose :HistServ HELP"]));
+    expect(lines.map((m) => [m.kind, m.from, m.text])).toEqual([["notice", "HistServ", "HistServ HELP"]]);
+  });
+
   test("a /history that brings nothing new says the server has no older messages", () => {
     const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 50 } }];
     const { shown, history } = setup(pending);
