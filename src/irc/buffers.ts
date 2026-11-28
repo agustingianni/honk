@@ -1,0 +1,224 @@
+/**
+ * The Buffer list of one server: find, open, rename, merge and close Buffers, and put
+ * a Line in its place. Plain functions on a ServerState. They change `server.buffers`
+ * and `server.bufferOrder` and return what they did. The caller moves the active
+ * Buffer if it has to, and tells React (IrcManager.emit).
+ *
+ * A Buffer's name ignores case, the way the server compares names (CASEMAPPING), so
+ * each function that takes a name also takes `same`, which compares two names.
+ */
+
+import { STATUS_BUFFER } from "./names.ts";
+import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
+
+/** Messages kept per buffer from live traffic. */
+export const MAX_MESSAGES = 500;
+/** Hard cap once history (/history, CHATHISTORY playback) has grown a buffer past MAX_MESSAGES. */
+export const MAX_MESSAGES_WITH_HISTORY = 5000;
+
+/** Compares two names with the server's casemapping: `same("#Rust", "#rust")` is true. */
+export type Same = (a: string, b: string) => boolean;
+
+export function createBuffer(name: string, kind: BufferKind): BufferState {
+  return {
+    name,
+    kind,
+    topic: "",
+    messages: [],
+    users: [],
+    unread: 0,
+    hasMention: false,
+  };
+}
+
+/**
+ * True if the buffer still shows as unread: a count, or the mention mark. It clears
+ * when the buffer counts as read (see IrcManager.markedRead).
+ */
+export function hasBadge(buf: BufferState): boolean {
+  return buf.unread > 0 || buf.hasMention;
+}
+
+/** Buffer order for the sidebar: *status, then channels, then DMs, each sorted by name. */
+export function sortBufferOrder(server: ServerState, order: string[]): string[] {
+  return order.sort((a, b) => {
+    if (a === STATUS_BUFFER) return -1;
+    if (b === STATUS_BUFFER) return 1;
+    const ka = server.buffers[a]?.kind ?? "dm";
+    const kb = server.buffers[b]?.kind ?? "dm";
+    if (ka !== kb) return ka === "channel" ? -1 : 1;
+    return a.localeCompare(b);
+  });
+}
+
+/**
+ * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
+ * case-insensitive), or `name` itself if there is none yet.
+ */
+export function bufferKey(server: ServerState, name: string, same: Same): string {
+  if (server.buffers[name]) return name;
+  return server.bufferOrder.find((b) => same(b, name)) ?? name;
+}
+
+/** Replaces Buffer `name` by `buf`. A new object, so React sees the change. */
+export function putBuffer(server: ServerState, name: string, buf: BufferState): void {
+  server.buffers = { ...server.buffers, [name]: buf };
+}
+
+/** Adds a new Buffer and puts it in its place in the sidebar order. */
+export function addBuffer(server: ServerState, buf: BufferState): void {
+  putBuffer(server, buf.name, buf);
+  server.bufferOrder = sortBufferOrder(server, [...server.bufferOrder, buf.name]);
+}
+
+/**
+ * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
+ * Returns the old key if it renamed.
+ */
+export function renameBuffer(server: ServerState, from: string, to: string, same: Same): string | undefined {
+  const key = bufferKey(server, from, same);
+  const buf = server.buffers[key];
+  if (!buf || key === to) return undefined;
+  // "*Status" from a bouncer matches "*status" ignoring case; the status buffer keeps its name.
+  if (key === STATUS_BUFFER || same(to, STATUS_BUFFER)) return undefined;
+  const toKey = bufferKey(server, to, same);
+  if (toKey !== key && server.buffers[toKey]) return undefined;
+
+  const { [key]: _, ...rest } = server.buffers;
+  server.buffers = { ...rest, [to]: { ...buf, name: to } };
+  server.bufferOrder = sortBufferOrder(
+    server,
+    server.bufferOrder.map((b) => (b === key ? to : b)),
+  );
+  return key;
+}
+
+/**
+ * Moves the lines of DM `from` into DM `into` (in time order) and removes `from`.
+ * Returns both keys if it merged.
+ */
+export function mergeBuffers(
+  server: ServerState,
+  from: string,
+  into: string,
+  same: Same,
+): { from: string; into: string } | undefined {
+  const fromKey = bufferKey(server, from, same);
+  const intoKey = bufferKey(server, into, same);
+  const src = server.buffers[fromKey];
+  const dst = server.buffers[intoKey];
+  if (!src || !dst || fromKey === intoKey) return undefined;
+  if (fromKey === STATUS_BUFFER || intoKey === STATUS_BUFFER) return undefined;
+
+  const limit = Math.max(
+    src.messageLimit ?? MAX_MESSAGES,
+    dst.messageLimit ?? MAX_MESSAGES,
+  );
+  // Array.prototype.sort is stable, so lines with the same time keep their order.
+  const messages = [...src.messages, ...dst.messages].sort(
+    (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+  );
+  if (messages.length > limit) messages.splice(0, messages.length - limit);
+  const unreadIds = new Set([src.firstUnreadId, dst.firstUnreadId]);
+  const firstUnreadId = messages.find((m) => unreadIds.has(m.id))?.id;
+
+  const { [fromKey]: _, ...rest } = server.buffers;
+  server.buffers = {
+    ...rest,
+    [intoKey]: {
+      ...dst,
+      messages,
+      messageLimit: limit,
+      unread: src.unread + dst.unread,
+      hasMention: src.hasMention || dst.hasMention,
+      firstUnreadId,
+    },
+  };
+  server.bufferOrder = server.bufferOrder.filter((b) => b !== fromKey);
+  return { from: fromKey, into: intoKey };
+}
+
+/** Closes a Buffer. *status never closes. Returns the key if it closed one. */
+export function removeBuffer(server: ServerState, name: string, same: Same): string | undefined {
+  const key = bufferKey(server, name, same);
+  if (key === STATUS_BUFFER || !server.buffers[key]) return undefined;
+  const { [key]: _, ...rest } = server.buffers;
+  server.buffers = rest;
+  server.bufferOrder = server.bufferOrder.filter((b) => b !== key);
+  return key;
+}
+
+/**
+ * `buf`'s Lines with `message` in its place, and the Buffer's new limit. Live lines go
+ * at the end. History lines (CHATHISTORY playback, /history BEFORE) are inserted in
+ * time order; the scan from the end replaces a full re-sort. Lines with the same time
+ * keep the batch's order: a /history's Lines also go before the Line with id
+ * `beforeLineId`, which is near the top.
+ */
+export function placeLine(
+  buf: BufferState,
+  message: ChatMessage,
+  beforeLineId?: string,
+): { messages: ChatMessage[]; messageLimit: number } {
+  const messages = [...buf.messages];
+  let at = messages.length;
+  if (message.isHistory) {
+    at = timeOrderIndex(messages, message.timestamp.getTime());
+    const askedBefore =
+      beforeLineId === undefined ? -1 : messages.findIndex((m) => m.id === beforeLineId);
+    if (askedBefore >= 0) at = Math.min(at, askedBefore);
+  }
+  messages.splice(at, 0, message);
+  // History lines go in front of older lines, so trimming the oldest would drop them
+  // right away. Grow the buffer's limit for them instead.
+  let limit = buf.messageLimit ?? MAX_MESSAGES;
+  if (message.isHistory && messages.length > limit) {
+    limit = Math.min(MAX_MESSAGES_WITH_HISTORY, messages.length);
+  }
+  if (messages.length > limit) messages.splice(0, messages.length - limit);
+  return { messages, messageLimit: limit };
+}
+
+/**
+ * Where a line with time `t` goes in `messages`, which are in time order: after every
+ * line that is not newer. The scan starts at the end, where new lines usually go.
+ */
+export function timeOrderIndex(messages: readonly ChatMessage[], t: number): number {
+  let at = messages.length;
+  while (at > 0 && messages[at - 1]!.timestamp.getTime() > t) at--;
+  return at;
+}
+
+/**
+ * Moves your line `id`, whose time the Echo just set, to its place in time order among
+ * other people's lines. It never passes another line of yours, because the server got
+ * your lines in the order you sent them:
+ *
+ *   before: hi, one (t), two (t), between (t+3)      echoes say t+5
+ *   after:  hi, between, one, two
+ *
+ * When the line moves, your line next to it on the side it left may now follow, so
+ * that one is placed again too. Changes `messages`; returns true if a line moved.
+ */
+export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
+  const from = messages.findLastIndex((m) => m.id === id);
+  if (from < 0) return false;
+  const line = messages[from]!;
+  const t = line.timestamp.getTime();
+  // How far it may go: up to, not past, your next line on either side.
+  let first = from;
+  while (first > 0 && !messages[first - 1]!.isSelf) first--;
+  let last = from;
+  while (last < messages.length - 1 && !messages[last + 1]!.isSelf) last++;
+
+  let at = from;
+  while (at < last && messages[at + 1]!.timestamp.getTime() <= t) at++;
+  if (at === from) while (at > first && messages[at - 1]!.timestamp.getTime() > t) at--;
+  if (at === from) return false;
+  messages.splice(from, 1);
+  messages.splice(at, 0, line);
+
+  const neighbor = at > from ? messages[first - 1] : messages[last + 1];
+  if (neighbor?.timeFromServer) placeOwnLine(messages, neighbor.id);
+  return true;
+}
