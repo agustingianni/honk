@@ -135,16 +135,21 @@ export function normalizeNick(name?: string): string {
 /**
  * True if `text` contains `nick` as a whole word, touching no nick character on either
  * side. `\b` fails for nicks like `goose[m]`. Both are folded with the server's
- * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m]. Formatting codes are
- * stripped before that, so in "\x0304goose\x03: hi" the color digit 4 does not touch
- * the nick.
+ * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m].
+ *
+ * The check runs on the raw text and on the text without formatting codes, and either
+ * match counts:
+ *
+ *   "\x0304goose\x03: hi"  raw fails (the color digit 4 touches the nick), stripped matches
+ *   "x\x02goose\x02: hi"   stripped fails ("xgoose"), raw matches (\x02 is no nick character)
  */
 export function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
   if (!nick) return false;
   const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`).test(
-    nameKey(stripIrcFormatting(text), mapping),
-  );
+  const word = new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`);
+  if (word.test(nameKey(text, mapping))) return true;
+  const plain = stripIrcFormatting(text);
+  return plain !== text && word.test(nameKey(plain, mapping));
 }
 
 /** The buffer a chat line belongs to: the channel, or for a DM the other person. */
