@@ -11,6 +11,7 @@
  */
 
 import { makeMessage } from "./buffers.ts";
+import type { SentPart } from "./echo.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
 import {
@@ -43,7 +44,7 @@ export interface ChatHost {
    * If this is the echo of a line you sent to `target` from here, the manager updates
    * that line and returns true. See echo.ts.
    */
-  takeEcho(serverId: string, target: string, kind: "message" | "action", text: string, tags: TimeTags): boolean;
+  takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean;
 }
 
 export class Chat {
@@ -84,7 +85,7 @@ export class Chat {
    */
   private line(
     serverId: string,
-    kind: "message" | "action",
+    kind: SentPart["kind"],
     nick: string,
     rawTarget: string,
     text: string,
@@ -104,7 +105,7 @@ export class Chat {
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split
     // line does; the other parts are new lines, as everyone else sees them.
-    if (isSelf && this.host.takeEcho(serverId, target, kind, text, tags)) return;
+    if (isSelf && this.host.takeEcho(serverId, target, { kind, text }, tags)) return;
 
     this.host.show(
       serverId,

@@ -21,7 +21,7 @@ function setup(echoes: string[] = [], nick = "goose") {
     renameBuffer: (_id, from, to) => void renamed.push(`${from} -> ${to}`),
     spoke: () => {},
     // An echo is taken when its text was sent from here.
-    takeEcho: (_id, _target, _kind, text) => echoes.includes(text),
+    takeEcho: (_id, _target, part) => echoes.includes(part.text),
   };
   return { shown, mentions, logged, renamed, chat: new Chat(host) };
 }

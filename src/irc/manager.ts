@@ -495,7 +495,7 @@ export class IrcManager {
     log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
-    takeEcho: (serverId, target, kind, text, tags) => this.takeEcho(serverId, target, kind, text, tags),
+    takeEcho: (serverId, target, part, tags) => this.takeEcho(serverId, target, part, tags),
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -1373,15 +1373,33 @@ export class IrcManager {
 
   /**
    * If a line of yours to `target` is the echo of one you sent here, it takes over
-   * that line: see Chat and echo.ts. Returns true if it did.
+   * that line, and returns true. See Chat and echo.ts.
+   *
+   * The line then shows the text the server has (trimmed, or the first part of a split
+   * line) and gets its msgid and time, so history doesn't add it again. With the
+   * server's time it also moves to its place in time order: History is matched by the
+   * server's time (see replay.ts), and honk's clock can be off.
    */
-  private takeEcho(serverId: string, target: string, kind: "message" | "action", text: string, tags: TimeTags): boolean {
-    const shownId = this.echoes.take(serverId, this.key(serverId, target), { kind, text });
+  private takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean {
+    const shownId = this.echoes.take(serverId, this.key(serverId, target), part);
     if (!shownId) return false;
     // The echo of a whole line shows it reached the server, before the PONG that
     // would also say so. A refusal that follows is then for a later line (#100).
     if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
-    this.applyEcho(serverId, target, shownId, text, tags.msgid, lineTime(tags));
+    const bufferName = this.bufferKey(serverId, target);
+    const server = this.servers.get(serverId);
+    if (server) {
+      const time = lineTime(tags);
+      updateLines(server, bufferName, new Set([shownId]), (m) => ({
+        ...m,
+        text: part.text,
+        ...(tags.msgid ? { msgid: tags.msgid } : {}),
+        ...(time.timeFromServer ? time : {}),
+      }));
+      if (time.timeFromServer) moveOwnLine(server, bufferName, shownId);
+    }
+    this.logRecorder?.echoed(serverId, bufferName, shownId);
+    this.emit();
     return true;
   }
 
@@ -1735,33 +1753,6 @@ export class IrcManager {
     for (const part of parts) session.send("PRIVMSG", [target, part]);
   }
 
-  /**
-   * The echo of a line you sent: the line shows the text the server has (trimmed, or
-   * the first part of a split line) and gets its msgid and time, so history doesn't add
-   * it again. With the server's time it also moves to its place in time order: History
-   * is matched by the server's time (see replay.ts), and honk's clock can be off.
-   */
-  private applyEcho(
-    serverId: string,
-    target: string,
-    messageId: string,
-    text: string,
-    msgid: string | undefined,
-    time: ReturnType<typeof lineTime>,
-  ): void {
-    const bufferName = this.bufferKey(serverId, target);
-    this.updateLines(serverId, bufferName, new Set([messageId]), (m) => ({
-      ...m,
-      text,
-      ...(msgid ? { msgid } : {}),
-      ...(time.timeFromServer ? time : {}),
-    }));
-    const server = this.servers.get(serverId);
-    if (server && time.timeFromServer) moveOwnLine(server, bufferName, messageId);
-    this.logRecorder?.echoed(serverId, bufferName, messageId);
-    this.emit();
-  }
-
   /** Sets the delivery state of sent lines. `undefined` means the server has them. */
   private setDelivery(
     serverId: string,
@@ -1777,18 +1768,12 @@ export class IrcManager {
       idsByBuffer.set(l.bufferName, ids);
     }
     for (const [name, ids] of idsByBuffer) {
-      this.updateLines(serverId, name, ids, (m) => {
+      updateLines(server, name, ids, (m) => {
         const { delivery: _, ...rest } = m;
         return state ? { ...rest, delivery: state } : rest;
       });
     }
     this.emit();
-  }
-
-  /** See buffers.ts updateLines. */
-  private updateLines(serverId: string, bufferName: string, ids: Set<string>, update: (m: ChatMessage) => ChatMessage): void {
-    const server = this.servers.get(serverId);
-    if (server) updateLines(server, bufferName, ids, update);
   }
 
   /** Lines not sent yet, or still waiting for their PONG, when the connection closes may not have arrived. */
@@ -2099,7 +2084,7 @@ export class IrcManager {
     if (verdict.type === "replay") return false;
     if (verdict.type === "give-msgid") {
       const { msgid } = verdict;
-      this.updateLines(serverId, bufferName, new Set([verdict.line.id]), (m) => ({ ...m, msgid }));
+      updateLines(server, bufferName, new Set([verdict.line.id]), (m) => ({ ...m, msgid }));
       this.emit();
       return false;
     }
