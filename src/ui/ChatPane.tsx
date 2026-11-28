@@ -12,8 +12,15 @@ import {
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
-import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
-import { tagBody, tagRow } from "./chatCopy.ts";
+import {
+  Clickable,
+  isPlainClick,
+  LinkArea,
+  NameText,
+  useOpenAfterClick,
+  type NameActions,
+} from "./Clickable.tsx";
+import { NOT_SENT, tagBody, tagRow } from "./chatCopy.ts";
 import { getCompletions } from "./completion.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, truncate } from "./display.ts";
 import { dayLabelBefore } from "./dayDivider.ts";
@@ -200,7 +207,7 @@ export const MessageRow = memo(function MessageRow({
   const tagText = useCallback((text: TextRenderable | null) => tagBody(text, msg), [msg]);
 
   // After the message, so its words are not names.
-  const notSent = msg.delivery === "failed" && <span fg={theme.red}> (not sent)</span>;
+  const notSent = msg.delivery === "failed" && <span fg={theme.red}>{NOT_SENT}</span>;
 
   // Two columns, so a long body wraps inside its own column and the gutter line
   // continues down beside it.
@@ -285,10 +292,13 @@ function NickLabel({
 }) {
   const renderer = useRenderer();
   const shown = truncate(nick, width);
+  // A double-click selects the nick to copy it, so a click waits for a second one.
+  const open = useOpenAfterClick();
   return (
     <Clickable
+      onMouseDown={open.cancel}
       onMouseUp={(event) => {
-        if (isPlainClick(renderer, event)) onSelect(nick);
+        if (isPlainClick(renderer, event)) open.later(() => onSelect(nick));
       }}
     >
       {(hovered) => (

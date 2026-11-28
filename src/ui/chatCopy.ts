@@ -7,6 +7,9 @@ import { chatTime } from "./timeFormat.ts";
 const rowMessages = new WeakMap<Renderable, ChatMessage>();
 const messageBodies = new WeakMap<ChatMessage, TextRenderable>();
 
+/** Drawn after the body of a message that failed to send. A copy leaves it out. */
+export const NOT_SENT = " (not sent)";
+
 /** Marks `box` as the row that draws `msg`. Call it from the row box's `ref`. */
 export function tagRow(box: Renderable | null, msg: ChatMessage): void {
   if (box) rowMessages.set(box, msg);
@@ -24,6 +27,15 @@ function rowOf(piece: Renderable): { row: Renderable; msg: ChatMessage } | undef
     if (msg) return { row: r, msg };
   }
   return undefined;
+}
+
+/**
+ * All of `body`, without the label of a message that failed to send. A drag
+ * that selects part of the label copies what it selected, as it shows.
+ */
+function wholeBody(body: TextRenderable | undefined, msg: ChatMessage): string | undefined {
+  const text = body?.plainText;
+  return msg.delivery === "failed" && text?.endsWith(NOT_SENT) ? text.slice(0, -NOT_SENT.length) : text;
 }
 
 /**
@@ -79,7 +91,7 @@ export function selectionText(selection: Selection): string {
   for (const [row, msg] of messages) {
     // A row whose body has no selected text (only its time or nick) adds nothing.
     const body = messageBodies.get(msg);
-    const text = line ? body?.plainText : body?.getSelectedText();
+    const text = line ? wholeBody(body, msg) : body?.getSelectedText();
     if (text) add(row.y, row.x, logLine(msg, text));
   }
   if (rows.size === 0) return selection.getSelectedText();

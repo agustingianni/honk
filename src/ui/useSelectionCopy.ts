@@ -58,7 +58,10 @@ export function useSelectionCopy(
       if (!selection) return;
       const ctrlC = key.ctrl && key.name === "c";
       if (inEditor(selection)) {
-        if (ctrlC && copySelection()) key.preventDefault();
+        if (ctrlC && copySelection()) {
+          renderer.clearSelection();
+          key.preventDefault();
+        }
         return;
       }
       const handled = ctrlC

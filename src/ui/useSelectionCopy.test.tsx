@@ -31,6 +31,8 @@ interface Harness extends Pick<Rendered, "mockMouse" | "mockInput" | "renderer">
   keys: string[];
   /** Lines sent from the input. */
   sent: string[];
+  /** Nicks clicked to open a DM. */
+  selected: string[];
   screen: string[];
 }
 
@@ -68,17 +70,18 @@ afterEach(() => {
  * Narrow, so kai's first line wraps.
  */
 async function setup(
-  options: { topic?: string; inputFocused?: boolean; firstUnreadId?: string } = {},
+  options: { topic?: string; inputFocused?: boolean; firstUnreadId?: string; messages?: ChatMessage[] } = {},
 ): Promise<Harness> {
   const copies: string[] = [];
   const keys: string[] = [];
   const sent: string[] = [];
+  const selected: string[] = [];
   const buffer: BufferState = {
     name: "#honk",
     kind: "channel",
     topic: options.topic ?? "",
     firstUnreadId: options.firstUnreadId,
-    messages: MESSAGES,
+    messages: options.messages ?? MESSAGES,
     users: [],
     unread: 0,
     hasMention: false,
@@ -101,7 +104,7 @@ async function setup(
           paneWidth={50}
           onSubmit={(line) => sent.push(line)}
           onPasteLines={() => {}}
-          onSelectUser={() => {}}
+          onSelectUser={(nick) => selected.push(nick)}
           onJoinChannel={() => {}}
         />
       </box>
@@ -112,7 +115,7 @@ async function setup(
   destroy = () => act(() => r.renderer.destroy());
   await r.renderOnce();
   const screen = r.captureCharFrame().split("\n");
-  return { copies, keys, sent, screen, mockMouse: r.mockMouse, mockInput: r.mockInput, renderer: r.renderer };
+  return { copies, keys, sent, selected, screen, mockMouse: r.mockMouse, mockInput: r.mockInput, renderer: r.renderer };
 }
 
 /** The cell of `text` on `screen`, plus `dx` cells. */
@@ -123,6 +126,9 @@ function cellOf(screen: string[], text: string, dx = 0) {
   }
   throw new Error(`"${text}" is not on screen:\n${screen.join("\n")}`);
 }
+
+/** Waits longer than a click waits for a second one. */
+const pastDoubleClick = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)));
 
 /** Lets the copy's promise settle. */
 const settle = () => act(() => Promise.resolve());
@@ -165,12 +171,37 @@ describe("copy on release", () => {
     expect(copies).toEqual(["colors", "14:02 <kai> 0.9.8 adds renderer-wide selection colors"]);
   });
 
-  test("a double-click on a nick copies the nick", async () => {
-    const { copies, screen, mockMouse } = await setup();
+  test("a double-click on a nick copies the nick and opens no DM, and a click opens one", async () => {
+    const { copies, selected, screen, mockMouse } = await setup();
     const nick = cellOf(screen, "kai", 1);
     await act(() => mockMouse.doubleClick(nick.x, nick.y));
     await settle();
+    await pastDoubleClick();
     expect(copies).toEqual(["kai"]);
+    expect(selected).toEqual([]);
+    // Past OpenTUI's 500 ms, so the next click is not a triple-click.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 600)));
+    await act(() => mockMouse.click(nick.x, nick.y));
+    await pastDoubleClick();
+    expect(selected).toEqual(["kai"]);
+  });
+
+  test("a whole message that failed to send copies without the \"(not sent)\" label", async () => {
+    const failed: ChatMessage = {
+      id: "f",
+      timestamp: at(6),
+      kind: "message",
+      from: "me",
+      isSelf: true,
+      text: "hello there",
+      delivery: "failed",
+    };
+    const { copies, screen, mockMouse } = await setup({ messages: [failed] });
+    expect(screen.join("\n")).toContain("hello there (not sent)");
+    const word = cellOf(screen, "there", 1);
+    for (let i = 0; i < 3; i++) await act(() => mockMouse.click(word.x, word.y));
+    await settle();
+    expect(copies.at(-1)).toBe("14:06 <me> hello there");
   });
 
   test("hidden bidi characters from the server are not copied", async () => {
@@ -304,6 +335,19 @@ describe("keys with a selection", () => {
     expect(backs).toBe(0);
     await escape();
     expect(backs).toBe(1);
+  });
+
+  test("in the input, Ctrl+C copies the selected text, and a second Ctrl+C does its normal job", async () => {
+    const h = await setup({ inputFocused: true });
+    await act(async () => h.mockInput.typeText("hello world"));
+    for (let i = 0; i < 5; i++) await act(async () => h.mockInput.pressArrow("left", { shift: true }));
+    await act(async () => h.mockInput.pressCtrlC());
+    await settle();
+    expect(h.copies).toEqual(["world"]);
+    await act(async () => h.mockInput.pressCtrlC());
+    await settle();
+    expect(h.copies).toEqual(["world"]);
+    expect(h.keys.filter((k) => k === "ctrl+c")).toEqual(["ctrl+c"]);
   });
 
   test("any other key clears the selection and then does its normal job", async () => {
