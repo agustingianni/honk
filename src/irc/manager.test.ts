@@ -140,3 +140,11 @@ test("a REDACT for a msgid honk does not have changes nothing", async () => {
   expect(said("#honk").map((x) => x.text)).toEqual(["hello", "after"]);
   expect(before?.messages[0]).toBe(server().buffers["#honk"]!.messages[0]);
 });
+
+test("a REDACT in a DM from someone else, such as an operator, still deletes the Line", async () => {
+  irc.sendRaw("@msgid=d9 :alice!a@h PRIVMSG goose :buy cheap pills");
+  await until(() => texts("alice").length > 0);
+  irc.sendRaw(":oper!o@h REDACT goose d9 :spam");
+  await until(() => texts("alice").includes("[message deleted by oper]"));
+  expect(texts("alice")).toEqual(["[message deleted by oper]"]);
+});

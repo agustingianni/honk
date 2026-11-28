@@ -151,6 +151,11 @@ export const DAMAGED_HELP =
   "Move it away, with its -wal and -shm files, and honk starts a new one at the next start.";
 /** How many Lines one retention step deletes, so a long delete never stalls the screen. */
 const PRUNE_BATCH = 500;
+/**
+ * How many redactions are kept for Lines the Log does not have yet. A REDACT can come
+ * before its Line: in a History batch, the Lines are written when the batch ends.
+ */
+const MAX_EARLY_REDACTIONS = 500;
 const PRUNE_PAUSE_MS = 50;
 /**
  * How many free pages one step gives back to the system: about 20 ms. One
@@ -345,6 +350,10 @@ export class Log {
   private networkIds = new WeakMap<NetworkSnapshot, number>();
   /** By network id and Buffer key: the row id and the display name it was written with. */
   private bufferIds = new Map<string, { id: number; display: string }>();
+  /** Redactions whose Line is not in the Log yet, by network id and msgid. */
+  private earlyRedactions = new Map<string, { by: string; time: number }>();
+  /** Keys of the early redactions the write in progress used: gone once it commits. */
+  private usedRedactions: string[] = [];
 
   constructor(
     private readonly db: Database,
@@ -611,6 +620,7 @@ export class Log {
 
   /** Applies `ops` in one transaction, each with `each`. On a failure nothing is written. */
   private write(ops: Op[], each = (op: Op) => this.apply(op)): void {
+    this.usedRedactions = [];
     try {
       this.db.transaction(() => {
         for (const op of ops) each(op);
@@ -619,6 +629,7 @@ export class Log {
       this.forgetIds();
       throw err;
     }
+    for (const key of this.usedRedactions) this.earlyRedactions.delete(key);
   }
 
   /** The cached ids may name rows a rollback removed. */
@@ -754,13 +765,15 @@ export class Log {
         return;
       }
     }
+    // A REDACT that came before this Line.
+    const early = line.msgid ? this.takeEarlyRedaction(networkId, line.msgid) : undefined;
     // A live Line with a msgid the Log has is dropped by the unique index.
     this.db
       .query(
         `INSERT INTO message
            (buffer_id, ts, ts_server, server_ts, kind, nick, subject, text, plain, msgid, self,
-            mention)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            mention, redacted_at, redacted_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT DO NOTHING`,
       )
       .run(
@@ -776,22 +789,45 @@ export class Log {
         line.msgid ?? null,
         line.self ? 1 : 0,
         line.mention ? 1 : 0,
+        early?.time ?? null,
+        early?.by ?? null,
       );
+  }
+
+  /** A redaction that waits for this Line. It is removed once the write commits. */
+  private takeEarlyRedaction(networkId: number, msgid: string) {
+    const key = `${networkId}\0${msgid}`;
+    const early = this.earlyRedactions.get(key);
+    if (early) this.usedRedactions.push(key);
+    return early;
   }
 
   /**
    * Marks the Line with `msgid` redacted. A trigger takes its text out of the index, so
-   * search no longer finds it. A Line the Log does not have stays unknown: a REDACT in
-   * History comes after its Line (History.batchEnd).
+   * search no longer finds it. If the Log does not have the Line yet, the redaction
+   * waits for it.
    */
   private applyRedact(networkId: number, msgid: string, by: string, time: number): void {
-    this.db
+    const { changes } = this.db
       .query(
         `UPDATE message SET redacted_at = ?, redacted_by = ?
          WHERE msgid = ? AND redacted_at IS NULL
            AND buffer_id IN (SELECT id FROM buffer WHERE network_id = ?)`,
       )
       .run(time, by, msgid, networkId);
+    if (changes > 0) return;
+    // Already redacted, or not in the Log yet.
+    const known = this.db
+      .query(
+        `SELECT 1 FROM message WHERE msgid = ?
+           AND buffer_id IN (SELECT id FROM buffer WHERE network_id = ?)`,
+      )
+      .get(msgid, networkId);
+    if (known) return;
+    this.earlyRedactions.set(`${networkId}\0${msgid}`, { by, time });
+    if (this.earlyRedactions.size > MAX_EARLY_REDACTIONS) {
+      this.earlyRedactions.delete(this.earlyRedactions.keys().next().value!);
+    }
   }
 
   private schedulePrune(ms: number): void {

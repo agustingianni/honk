@@ -17,8 +17,8 @@ import {
   DEFAULT_CASEMAPPING,
   mentionsNick,
   nameKey,
+  isChannelName,
   parseCasemapping,
-  routeTarget,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
@@ -86,6 +86,7 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
+  redactedMessage,
   redactLine,
   removeBuffer,
   renameBuffer,
@@ -120,6 +121,8 @@ import { UserLists } from "./userList.ts";
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
+/** How many redactions wait for a Line no Buffer has yet, as the Log keeps them. */
+const MAX_WAITING_REDACTIONS = 500;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -337,6 +340,11 @@ export class IrcManager {
   private readonly logRecorder: LogRecorder | undefined;
   /** The Log that Buffers load their scrollback from. See src/log/scrollback.ts. */
   private readonly log: Log | undefined;
+  /**
+   * Redactions whose Line no Buffer has yet, by server id and msgid: who deleted it.
+   * The Log keeps its own (Log.redact).
+   */
+  private readonly waitingRedactions = new Map<string, string>();
 
   /** Session options that tests set, such as an extra CA, or `rate: false`. */
   private readonly protocol: Partial<SessionOptions>;
@@ -449,20 +457,36 @@ export class IrcManager {
     return nameKey(name, this.casemapping(serverId));
   }
 
-  /** True when the server sees `a` and `b` as one name. See sameNick. */
   /**
-   * REDACT <target> <msgid>: shows that Line as a Redacted line, if a Buffer has it. In a
-   * DM the target is your nick, so the Line is in the sender's DM.
+   * REDACT <target> <msgid>: shows that Line as a Redacted line. In a DM the target is
+   * your nick, and the one who deletes it may be an operator, so every DM is searched.
+   * A Line no Buffer has yet may still come, in a later History page or a batch that is
+   * still open: the redaction waits for it (see takeWaitingRedaction).
    */
   private redactShown(serverId: string, msg: Message): void {
     const server = this.servers.get(serverId);
     const [target, msgid] = msg.params;
     if (!server || !target || !msgid) return;
     const by = nickOf(msg);
-    const name = this.bufferKey(serverId, routeTarget(target, by, this.same(serverId, by, server.nick)));
-    if (redactLine(server, name, msgid, by)) this.emit();
+    const names = isChannelName(target) ? [this.bufferKey(serverId, target)] : dmNames(server);
+    let found = false;
+    for (const name of names) found = redactLine(server, name, msgid, by) || found;
+    if (found) return this.emit();
+    this.waitingRedactions.set(`${serverId}\0${msgid}`, by);
+    if (this.waitingRedactions.size > MAX_WAITING_REDACTIONS) {
+      this.waitingRedactions.delete(this.waitingRedactions.keys().next().value!);
+    }
   }
 
+  /** Who deleted the Line with `msgid` before it came, if someone did. Forgets it. */
+  private takeWaitingRedaction(serverId: string, msgid: string): string | undefined {
+    const key = `${serverId}\0${msgid}`;
+    const by = this.waitingRedactions.get(key);
+    this.waitingRedactions.delete(key);
+    return by;
+  }
+
+  /** True when the server sees `a` and `b` as one name. See sameNick. */
   private same(serverId: string, a: string | undefined, b: string | undefined): boolean {
     return sameNick(a, b, this.casemapping(serverId));
   }
@@ -1725,6 +1749,9 @@ export class IrcManager {
       this.emit();
       return false;
     }
+    // Deleted before it came: it shows deleted, so it is never unread or a Mention.
+    const redactedBy = message.msgid === undefined ? undefined : this.takeWaitingRedaction(serverId, message.msgid);
+    if (redactedBy !== undefined) message = redactedMessage(message, redactedBy);
 
     // A history line that arrived while the connection was down counts as unread, and
     // as a mention if it is for you. See missed.ts. Not if your read marker is past it:
