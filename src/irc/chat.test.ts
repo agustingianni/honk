@@ -5,8 +5,8 @@ import { STATUS_BUFFER } from "./names.ts";
 import type { ServerState } from "../types.ts";
 
 /** A Chat whose host records each Line as "buffer: from text" and each Log row as "buffer: kind from". */
-function setup(echoes: string[] = []) {
-  const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
+function setup(echoes: string[] = [], nick = "goose") {
+  const server = { id: "lab", nick, casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   const shown: string[] = [];
   const mentions: string[] = [];
   const logged: string[] = [];
@@ -33,10 +33,11 @@ function line(type: "privmsg" | "notice", from: string, target: string, text: st
 
 describe("Chat", () => {
   test("a line that names you is a Mention, on rfc1459 too", () => {
-    const { mentions, chat } = setup();
-    chat.privmsg("lab", line("privmsg", "alice", "#rust", "GOOSE: hi"), {});
-    chat.privmsg("lab", line("privmsg", "alice", "#rust", "goosey: hi"), {});
-    expect(mentions).toEqual(["GOOSE: hi"]);
+    // rfc1459: "{" is the upper case of "[".
+    const { mentions, chat } = setup([], "goose[m]");
+    chat.privmsg("lab", line("privmsg", "alice", "#rust", "GOOSE{M}: hi"), {});
+    chat.privmsg("lab", line("privmsg", "alice", "#rust", "goose: hi"), {});
+    expect(mentions).toEqual(["GOOSE{M}: hi"]);
   });
 
   test("a DM goes to the Buffer of the sender, and takes their casing", () => {

@@ -89,7 +89,6 @@ import {
   mergeBuffers,
   moveOwnLine,
   placeLine,
-  placeOwnLine,
   putBuffer,
   removeBuffer,
   renameBuffer,
