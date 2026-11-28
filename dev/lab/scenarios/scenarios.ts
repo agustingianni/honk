@@ -496,11 +496,12 @@ export const i: Scenario = async (t, s) => {
   const unpaused = performance.now();
   const mark = cl.lines.length;
   const back = await cl.state((x) => x.kind === "registered", 150_000);
+  const backAfter = (performance.now() - unpaused) / 1000;
   const echoes = await collect(cl, (l) => mine(cl)(l) && l.msg.params[0] === ch, () => cl.lines.slice(mark).some((l) => mine(cl)(l) && l.msg.params[0] === ch), 60_000);
   const rejoin = echoes.find((l) => cl.lines.indexOf(l) >= mark);
   await sleep(2000);
   const joinsAfter = cl.sent.filter((l) => l.startsWith("JOIN")).slice(joinsBefore);
-  const reconnect = back ? `${((performance.now() - unpaused) / 1000).toFixed(0)} s after unpause` : "no";
+  const reconnect = back ? `${backAfter.toFixed(0)} s after unpause` : "no";
   const r475 = cl.lines.some((l) => l.msg.command === "475");
   let detail = `detected after ${detect}; registered again: ${reconnect}; JOIN lines sent after reconnect: ${JSON.stringify(joinsAfter)}; JOIN echo: ${rejoin ? "yes" : "no"}`;
   let ok: boolean;

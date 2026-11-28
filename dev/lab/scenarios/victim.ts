@@ -5,7 +5,7 @@
  */
 import { networkInterfaces } from "node:os";
 import { describeState, memoryStsStore, Session, tcpTransport, type SessionState, type Transport } from "../../../src/irc/protocol/index.ts";
-import { LAB_SERVERS, sleep, Transcript, type ServerName } from "./lib.ts";
+import { CA, LAB_SERVERS, sleep, Transcript, type ServerName } from "./lib.ts";
 
 const [server, file] = process.argv.slice(2);
 if (!server || !file || !(server in LAB_SERVERS)) throw new Error("usage: victim.ts <server> <file>");
@@ -28,6 +28,7 @@ const s = new Session({
   host: lab.inside.host,
   port: lab.inside.port,
   tls: false,
+  ca: CA,
   nick: `victim${Date.now() % 10000}`,
   username: "banme",
   transport,
