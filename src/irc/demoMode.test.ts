@@ -86,10 +86,23 @@ describe("Demo.command", () => {
     expect(replies).toEqual(["error: The nick BOB is taken."]);
   });
 
+  test("/nick onto the nick of someone you have a DM with is refused", () => {
+    const { server, replies, run } = setup();
+    removeBuffer(server, DEMO_START.buffer);
+    run("nick alice");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(replies).toEqual(["error: The nick alice is taken."]);
+  });
+
   test("/nick may change only the case of your own nick", () => {
-    const { server, run } = setup();
-    run(`nick ${DEMO_NICK.toUpperCase()}`);
-    expect(server.nick).toBe(DEMO_NICK.toUpperCase());
+    const { server, replies, run } = setup();
+    const next = DEMO_NICK.toUpperCase();
+    run(`nick ${next}`);
+    expect(server.nick).toBe(next);
+    const nicks = server.buffers[DEMO_START.buffer]!.users.map((u) => u.nick);
+    expect(nicks).toContain(next);
+    expect(nicks).not.toContain(DEMO_NICK);
+    expect(replies).toEqual([`system: You are now known as ${next}`]);
   });
 
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
