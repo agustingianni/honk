@@ -54,8 +54,8 @@ export type ProtocolEvent =
   | (Base & { readonly kind: "too-long"; readonly bytes: number })
   /**
    * A line from the user or background lane left the send queue now. Pacing can hold
-   * a line for seconds, so a delivery timer starts here, not when the manager calls
-   * send(). A window marker ("PING :honk-w7", lane "immediate") comes here too: its
+   * a line for seconds, so a delivery timer starts here, not when the app calls
+   * send() (see src/irc/outbox.ts). A window marker ("PING :honk-w7", lane "immediate") comes here too: its
    * PONG confirms every line sent before it.
    */
   | (Base & { readonly kind: "sent"; readonly line: string; readonly lane: Lane })

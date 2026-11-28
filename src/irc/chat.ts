@@ -41,8 +41,8 @@ export interface ChatHost {
   /** Someone wrote, so they are back: their next "is away" shows again. */
   spoke(serverId: string, nick: string): void;
   /**
-   * If this is the echo of a line you sent to `target` from here, the manager updates
-   * that line and returns true. See echo.ts.
+   * If this is the echo of a line you sent to `target` from here, the Outbox updates
+   * that line and returns true. See outbox.ts and echo.ts.
    */
   takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean;
 }
