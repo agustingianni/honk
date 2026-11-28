@@ -28,7 +28,8 @@ import {
 } from "./names.ts";
 import type { MentionEvent } from "../notify.ts";
 import { findSlashCommand, SLASH_COMMANDS, syntax } from "./commands.ts";
-import { joinText, kickText, nickText, partText, quitText, selfJoinText, topicText } from "./eventText.ts";
+import { selfJoinText } from "./eventText.ts";
+import { type JoinTags, Membership } from "./membership.ts";
 import { DELIVERY_TIMEOUT_MS, DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
 import {
@@ -80,6 +81,8 @@ import {
   bufferKey,
   createBuffer,
   hasBadge,
+  hasBuffer,
+  makeMessage,
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
   mergeBuffers,
@@ -285,23 +288,6 @@ function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
-let nextMsgId = 1;
-function makeMessage(
-  kind: MessageKind,
-  text: string,
-  extra?: Partial<Omit<ChatMessage, "id" | "timestamp" | "kind" | "text">> & {
-    timestamp?: Date;
-  },
-): ChatMessage {
-  return {
-    ...extra,
-    id: String(nextMsgId++),
-    timestamp: extra?.timestamp ?? new Date(),
-    kind,
-    text,
-  };
-}
-
 /**
  * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
  * clamped to the server's page cap already (#147).
@@ -505,6 +491,18 @@ export class IrcManager {
       this.logRecorder?.delivered(serverId, lines);
     },
     timedOut: (serverId, lines) => this.deliveryTimedOut(serverId, lines),
+  });
+  /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
+  private membership = new Membership({
+    server: (serverId) => this.servers.get(serverId),
+    show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
+    log: (serverId, buffer, tags, event) => this.logRecorder?.event(serverId, buffer, tags, event),
+    openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
+    closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
+    mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
+    ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
+    emit: () => this.emit(),
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -726,24 +724,9 @@ export class IrcManager {
     });
   }
 
-  /**
-   * Puts the user lists that changed into their channel buffers, sorted, once per
-   * render: a netsplit of 2000 QUITs sorts each channel once, not 2000 times (#204).
-   */
+  /** Puts the user lists that changed into their channel buffers. See Membership.syncUsers. */
   private syncUsers(): void {
-    for (const [serverId, conn] of this.conns) this.syncUsersOf(serverId, conn);
-  }
-
-  private syncUsersOf(serverId: string, conn: Connection): void {
-    const changed = conn.users.takeChanged();
-    const server = this.servers.get(serverId);
-    if (!server || changed.size === 0) return;
-    for (const [key, users] of changed) {
-      const name = this.bufferKey(serverId, key);
-      const buf = server.buffers[name];
-      if (buf?.kind !== "channel") continue;
-      putBuffer(server, name, { ...buf, users });
-    }
+    for (const [serverId, conn] of this.conns) this.membership.syncUsers(serverId, conn.users);
   }
 
   private flush(): void {
@@ -948,7 +931,7 @@ export class IrcManager {
     conn.session.stop(reason);
     // Its lists leave the screen now: the next Session starts with none.
     conn.users.clear();
-    this.syncUsersOf(serverId, conn);
+    this.membership.syncUsers(serverId, conn.users);
   }
 
   /**
@@ -1301,13 +1284,12 @@ export class IrcManager {
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
     // History comes whole at the end of its batch (onBatchEnd). Changes no live state.
     if (ev.history) return;
-    const server = this.servers.get(serverId);
-    if (!server) return;
+    if (!this.servers.has(serverId)) return;
     switch (msg.command) {
       case "PONG":
         return this.onPong(serverId, msg);
       case "TOPIC":
-        return this.onTopic(serverId, msg);
+        return this.membership.topic(serverId, msg.params[0] ?? "", nickOf(msg) || "someone", msg.params[1] ?? "", timeTags(msg.tags));
       case "INVITE":
         return this.onInvite(serverId, msg);
     }
@@ -1326,52 +1308,17 @@ export class IrcManager {
         return this.onNotice(serverId, v.from, v.target, v.text, timeTags(msg.tags));
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.onJoin(serverId, conn, v.nick, v.channel, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
-      case "part": {
-        const tags = timeTags(msg.tags);
-        this.logRecorder?.event(serverId, v.channel, tags, { kind: "part", nick: v.nick, text: v.reason });
-        if (this.same(serverId, v.nick, server.nick)) {
-          conn.users.forget(v.channel);
-          this.removeBuffer(serverId, v.channel);
-        } else {
-          conn.users.leave(v.channel, v.nick);
-          this.pushMessage(serverId, v.channel, makeMessage("part", partText(v.nick, v.channel, v.reason)));
-        }
-        return;
-      }
-      case "quit": {
-        const tags = timeTags(msg.tags);
-        for (const name of this.channelBuffers(serverId, conn.users.quit(v.nick))) {
-          this.pushMessage(serverId, name, makeMessage("part", quitText(v.nick, v.reason)));
-          this.logRecorder?.event(serverId, name, tags, { kind: "quit", nick: v.nick, text: v.reason });
-        }
-        return;
-      }
-      case "kick": {
-        const { channel, nick, reason } = v;
-        const by = v.by || "someone";
-        this.logRecorder?.event(serverId, channel, timeTags(msg.tags), { kind: "kick", nick: by, subject: nick, text: reason });
-        if (this.same(serverId, nick, server.nick)) {
-          conn.users.forget(channel);
-          // The channel's buffer goes away, so say why in *status, where the view lands.
-          this.removeBuffer(serverId, channel);
-          this.pushMessage(
-            serverId,
-            STATUS_BUFFER,
-            makeMessage("error", `You were kicked from ${channel} by ${by}${reason ? ` (${reason})` : ""}`),
-          );
-          return;
-        }
-        conn.users.leave(channel, nick);
-        this.pushMessage(serverId, channel, makeMessage("error", kickText(nick, by, reason)));
-        return;
-      }
+        return this.membership.join(serverId, conn.users, v.nick, v.channel, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
+      case "part":
+        return this.membership.part(serverId, conn.users, v.nick, v.channel, v.reason, timeTags(msg.tags));
+      case "quit":
+        return this.membership.quit(serverId, conn.users, v.nick, v.reason, timeTags(msg.tags));
+      case "kick":
+        return this.membership.kick(serverId, conn.users, v, timeTags(msg.tags));
       case "nick":
-        return this.onNick(serverId, conn, v.from, v.to, ev.nickBefore, timeTags(msg.tags));
+        return this.membership.nick(serverId, conn.users, v.from, v.to, ev.nickBefore, timeTags(msg.tags));
       case "mode":
-        conn.users.mode(v.target, v.modes);
-        this.emit();
-        return;
+        return this.membership.mode(conn.users, v.target, v.modes);
       case "markread": {
         // The loose parse, as before: a server time with no fraction counts too.
         const mark = parseMarkRead(msg.params);
@@ -1389,35 +1336,16 @@ export class IrcManager {
     }
   }
 
-  /** The buffer names of channel keys from the user lists, for the channels honk shows. */
-  private channelBuffers(serverId: string, keys: readonly string[]): string[] {
-    const server = this.servers.get(serverId);
-    if (!server) return [];
-    return keys.flatMap((key) => {
-      const name = this.bufferKey(serverId, key);
-      return server.buffers[name]?.kind === "channel" ? [name] : [];
-    });
-  }
-
-  private onJoin(
+  /** Your own JOIN: the focus, the "You joined" Line, and the channel's latest History. See Membership.join. */
+  private onOwnJoin(
     serverId: string,
-    conn: Connection,
-    who: string,
     channel: string,
-    tags: TimeTags,
+    buf: BufferState | null,
+    joinTags: JoinTags,
     replayed: boolean,
   ): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    conn.users.join(channel, who);
-    const buf = this.ensureBuffer(serverId, channel, "channel");
-    // A JOIN a Bouncer replays is not a new join: nobody saw it (#51).
-    if (!replayed) this.logRecorder?.event(serverId, channel, tags, { kind: "join", nick: who, text: "" });
-    const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
-    if (!this.same(serverId, who, server.nick)) {
-      this.pushMessage(serverId, channel, makeMessage("join", joinText(who, channel), joinTags));
-      return;
-    }
+    const conn = this.conns.get(serverId);
+    if (!conn) return;
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -1445,56 +1373,6 @@ export class IrcManager {
       requestHistory(session, "LATEST", channel, anchor, clampLimit(LATEST_LIMIT, session.chathistoryLimit));
       this.logRecorder?.askedLatest(serverId, channel);
     }
-  }
-
-  private onNick(
-    serverId: string,
-    conn: Connection,
-    oldNick: string,
-    newNick: string,
-    nickBefore: string,
-    tags: TimeTags,
-  ): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    const chans = conn.users.rename(oldNick, newNick);
-    // Ours: the Session's nick before this line. Its nick after it is already the new one.
-    if (this.same(serverId, oldNick, nickBefore)) {
-      server.nick = newNick;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", `You are now known as ${newNick}`),
-      );
-      return;
-    }
-    const line = nickText(oldNick, newNick);
-    const event = { kind: "nick", nick: oldNick, subject: newNick, text: "" } as const;
-    for (const name of this.channelBuffers(serverId, chans)) {
-      this.pushMessage(serverId, name, makeMessage("system", line));
-      this.logRecorder?.event(serverId, name, tags, event);
-    }
-    // An open DM follows the person to the new nick. If a DM with the new nick is
-    // already open, the old one is merged into it, so one person has one DM.
-    if (this.hasBuffer(serverId, oldNick)) {
-      if (this.hasBuffer(serverId, newNick) && !this.same(serverId, oldNick, newNick)) {
-        this.mergeBuffer(serverId, oldNick, newNick);
-      } else {
-        this.renameBuffer(serverId, oldNick, newNick);
-      }
-      this.pushMessage(serverId, newNick, makeMessage("system", line));
-      this.logRecorder?.event(serverId, newNick, tags, event);
-    }
-  }
-
-  private onTopic(serverId: string, msg: Message): void {
-    const channel = msg.params[0] ?? "";
-    const buf = this.ensureBuffer(serverId, channel, "channel");
-    if (!buf) return;
-    const who = nickOf(msg) || "someone";
-    buf.topic = msg.params[1] ?? "";
-    this.logRecorder?.event(serverId, channel, timeTags(msg.tags), { kind: "topic", nick: who, text: buf.topic });
-    this.pushMessage(serverId, channel, makeMessage("system", topicText(who, buf.topic)));
   }
 
   private onInvite(serverId: string, msg: Message): void {
@@ -1681,28 +1559,14 @@ export class IrcManager {
         return;
       }
       case "331":
-      case "332": {
-        const channel = args[0] ?? "";
-        const buf = this.ensureBuffer(serverId, channel, "channel");
-        if (!buf) return;
-        const nextTopic = code === "332" ? (args[1] ?? "") : "";
-        const changed = buf.topic !== nextTopic;
-        buf.topic = nextTopic;
-        if (nextTopic && changed) {
-          this.pushMessage(serverId, channel, makeMessage("system", `Topic: ${nextTopic}`));
-        } else {
-          this.emit();
-        }
-        return;
-      }
+      case "332":
+        return this.membership.topicReply(serverId, args[0] ?? "", code === "332" ? (args[1] ?? "") : "");
       case "353":
         // "= #honk :@alice +bob"
         conn.users.namesReply(args[1] ?? "", args[2] ?? "");
         return;
       case "366":
-        conn.users.endOfNames(args[0] ?? "");
-        this.emit();
-        return;
+        return this.membership.endOfNames(conn.users, args[0] ?? "");
       case "375":
         ctrl.motd = [];
         return;
@@ -2233,8 +2097,8 @@ export class IrcManager {
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
-    const key = this.bufferKey(serverId, name);
-    return Boolean(this.servers.get(serverId)?.buffers[key]);
+    const server = this.servers.get(serverId);
+    return server !== undefined && hasBuffer(server, name);
   }
 
   /** If Buffer `from` of this server is on screen, `to` is now. */

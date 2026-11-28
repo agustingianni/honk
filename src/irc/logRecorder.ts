@@ -81,7 +81,7 @@ export interface HistoryLine {
 }
 
 /** What an Event is, without its time. */
-type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
+export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
 
 /**
  * The Event (or topic) a History line stands for, and the channel it names. A QUIT or
