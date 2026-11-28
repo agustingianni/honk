@@ -5,14 +5,18 @@ import { DEMO_NETWORKS, DEMO_NICK, DEMO_START } from "./demo.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import type { MessageKind } from "../types.ts";
 
-/** A Demo on the first demo server, with a host that records each Line as "buffer: text". */
+/**
+ * A Demo on the first demo server, with a host that records each Line as "buffer: text",
+ * and "buffer: text (not sent)" for a line of yours that failed.
+ */
 function setup() {
   const server = demoServers(Date.now()).find((s) => s.id === DEMO_START.serverId)!;
   const shown: string[] = [];
   const focused: string[] = [];
   const host: DemoHost = {
     server: () => server,
-    show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
+    show: (_id, buffer, m) =>
+      void shown.push(`${bufferKey(server, buffer)}: ${m.text}${m.delivery === "failed" ? " (not sent)" : ""}`),
     openBuffer: (_id, name, kind) => {
       if (!server.buffers[bufferKey(server, name)]) addBuffer(server, createBuffer(name, kind ?? bufferKindFor(name)));
       return server.buffers[bufferKey(server, name)]!;
@@ -62,6 +66,20 @@ describe("Demo.command", () => {
     expect(server.buffers["#new"]?.users.map((u) => u.nick)).toEqual([DEMO_NICK]);
     expect(shown).toEqual(["#new: You joined #new"]);
     expect(focused).toEqual(["#new"]);
+  });
+
+  test("/msg to a channel you are not in is refused, as a server does with 404", () => {
+    const { server, shown, focused, run } = setup();
+    run("msg #newchan hello");
+    expect(server.buffers["#newchan"]?.users).toEqual([]);
+    expect(shown).toEqual(["#newchan: hello (not sent)", "#newchan: Your message was not sent to #newchan."]);
+    expect(focused).toEqual(["#newchan"]);
+  });
+
+  test("/msg to a channel you are in sends the line", () => {
+    const { shown, run } = setup();
+    run(`msg ${DEMO_START.buffer} hello`);
+    expect(shown).toEqual([`${DEMO_START.buffer}: hello`]);
   });
 
   test("/nick changes your nick in every channel, on new Buffer objects", () => {

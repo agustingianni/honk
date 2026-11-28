@@ -32,7 +32,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
-import { whoisLines } from "./replies.ts";
+import { describeErrorReply, whoisLines } from "./replies.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 
 /** How long someone takes to answer you, and the gap between ambient lines. */
@@ -220,12 +220,21 @@ export class Demo {
           reply(usage("msg"), "error");
           return true;
         }
-        this.host.openBuffer(id, target);
+        const buf = this.host.openBuffer(id, target);
         this.host.focus(id, target);
-        if (text) {
-          this.host.show(id, target, makeMessage("message", text, { from: server.nick, isSelf: true }));
-          this.respond(id, target);
+        if (!text) return true;
+        const line = makeMessage("message", text, { from: server.nick, isSelf: true });
+        // A channel you are not in: the real client opens it and sends, and the server
+        // refuses with 404, so the line is "not sent".
+        const casemapping = casemappingOf(server);
+        if (buf?.kind === "channel" && !buf.users.some((u) => sameNick(u.nick, server.nick, casemapping))) {
+          this.host.show(id, target, { ...line, delivery: "failed" });
+          const refusal = describeErrorReply("err_cannotsendtochan", [target], "Cannot send to channel")!;
+          this.host.show(id, target, makeMessage("error", refusal));
+          return true;
         }
+        this.host.show(id, target, line);
+        this.respond(id, target);
         return true;
       }
 
