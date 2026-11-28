@@ -25,7 +25,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, notConnectedText } from "./slashCommands.ts";
-import { redactedMessage, selfJoinText } from "./eventText.ts";
+import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
   askFill,
@@ -37,6 +37,7 @@ import {
   takeFailedHistoryRequest,
 } from "./history.ts";
 import { type JoinTags, Membership } from "./membership.ts";
+import { Redactions } from "./redaction.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -86,12 +87,11 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
-  redactLine,
   removeBuffer,
   renameBuffer,
   updateLines,
 } from "./buffers.ts";
-import { type Log, MAX_EARLY_REDACTIONS } from "../log/log.ts";
+import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { LogRecorder } from "./logRecorder.ts";
@@ -120,8 +120,6 @@ import { UserLists } from "./userList.ts";
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
-/** The key of a redaction that waits for its Line. See IrcManager.onRedact. */
-const waitingKey = (serverId: string, msgid: string) => `${serverId}\0${msgid}`;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -294,6 +292,13 @@ export class IrcManager {
     timedOut: (serverId) => this.deliveryTimedOut(serverId),
     emit: () => this.emit(),
   });
+  /** Deleted Lines (REDACT), on screen and in the Log. See redaction.ts. */
+  private redactions = new Redactions({
+    server: (serverId) => this.servers.get(serverId),
+    bufferKey: (serverId, name) => this.bufferKey(serverId, name),
+    log: (serverId, msg) => this.logRecorder?.redact(serverId, msg),
+    emit: () => this.emit(),
+  });
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
@@ -321,7 +326,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
-    redact: (serverId, msg) => this.onRedact(serverId, msg),
+    redact: (serverId, msg) => this.redactions.redact(serverId, msg),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
   });
@@ -339,11 +344,6 @@ export class IrcManager {
   private readonly logRecorder: LogRecorder | undefined;
   /** The Log that Buffers load their scrollback from. See src/log/scrollback.ts. */
   private readonly log: Log | undefined;
-  /**
-   * Redactions whose Line no Buffer has yet, by server id and msgid: who deleted it.
-   * The Log keeps its own (Log.redact).
-   */
-  private readonly waitingRedactions = new Map<string, string>();
 
   /** Session options that tests set, such as an extra CA, or `rate: false`. */
   private readonly protocol: Partial<SessionOptions>;
@@ -454,37 +454,6 @@ export class IrcManager {
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
   private key(serverId: string, name: string): string {
     return nameKey(name, this.casemapping(serverId));
-  }
-
-  /**
-   * REDACT <target> <msgid>: deletes that Line on screen and in the Log. In a DM the
-   * target is your nick, and the one who deletes it may be an operator, so every DM is
-   * searched. A Line no Buffer has yet may still come, later in its History batch, in a
-   * later page, or at the end of a batch still open: the redaction waits for it (see
-   * takeWaitingRedaction). The Log keeps its own (Log.redact).
-   */
-  private onRedact(serverId: string, msg: Message): void {
-    this.logRecorder?.redact(serverId, msg);
-    const server = this.servers.get(serverId);
-    const [target, msgid] = msg.params;
-    if (!server || !target || !msgid) return;
-    const by = nickOf(msg);
-    const names = isChannelName(target) ? [this.bufferKey(serverId, target)] : dmNames(server);
-    let found = false;
-    for (const name of names) found = redactLine(server, name, msgid, by) || found;
-    if (found) return this.emit();
-    this.waitingRedactions.set(waitingKey(serverId, msgid), by);
-    if (this.waitingRedactions.size > MAX_EARLY_REDACTIONS) {
-      this.waitingRedactions.delete(this.waitingRedactions.keys().next().value!);
-    }
-  }
-
-  /** Who deleted the Line with `msgid` before it came, if someone did. Forgets it. */
-  private takeWaitingRedaction(serverId: string, msgid: string): string | undefined {
-    const key = waitingKey(serverId, msgid);
-    const by = this.waitingRedactions.get(key);
-    this.waitingRedactions.delete(key);
-    return by;
   }
 
   /** True when the server sees `a` and `b` as one name. See sameNick. */
@@ -1114,7 +1083,7 @@ export class IrcManager {
     }
     // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
-      if (!ev.history) this.onRedact(serverId, msg);
+      if (!ev.history) this.redactions.redact(serverId, msg);
       return;
     }
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
@@ -1748,8 +1717,7 @@ export class IrcManager {
       return false;
     }
     // Deleted before it came: it shows deleted, so it is never unread or a Mention.
-    const redactedBy = message.msgid === undefined ? undefined : this.takeWaitingRedaction(serverId, message.msgid);
-    if (redactedBy !== undefined) message = redactedMessage(message, redactedBy);
+    message = this.redactions.apply(serverId, message);
 
     // A history line that arrived while the connection was down counts as unread, and
     // as a mention if it is for you. See missed.ts. Not if your read marker is past it:
