@@ -225,15 +225,20 @@ export class Probe {
     this.wake();
   }
 
-  /** Send one line; CRLF is added. */
-  send(line: string) {
+  /**
+   * Send one line; CRLF is added. `shown` replaces the line in the transcript:
+   * register() passes it for lines that carry a password, so the password never
+   * reaches the log unless PROBE_SHOW_SECRETS is set.
+   */
+  send(line: string, shown?: string) {
+    const text = shown !== undefined && !process.env.PROBE_SHOW_SECRETS ? shown : line;
     if (this.closed) {
-      this.t.log(this.name, "**", `not sent, socket closed: ${show(line)}`);
+      this.t.log(this.name, "**", `not sent, socket closed: ${show(text)}`);
       return;
     }
     const max = this.opts.maxShow ?? 2000;
     const bytes = Buffer.byteLength(line) + 2;
-    this.t.log(this.name, "->", (line.length > max ? show(line.slice(0, max)) + " [...]" : show(line)) + (bytes > 512 ? `   [${bytes} bytes with CRLF]` : ""));
+    this.t.log(this.name, "->", (text.length > max ? show(text.slice(0, max)) + " [...]" : show(text)) + (bytes > 512 ? `   [${bytes} bytes with CRLF]` : ""));
     this.sock.write(line + "\r\n");
   }
 
@@ -274,7 +279,7 @@ export class Probe {
 
   /** NICK + USER (and optional CAP / SASL PLAIN), then wait for 001 or a failure. */
   async register(nick: string, o: { caps?: string[]; sasl?: { user: string; pass: string }; pass?: string; user?: string; timeoutMs?: number } = {}) {
-    if (o.pass) this.send(`PASS ${o.pass}`);
+    if (o.pass) this.send(`PASS ${o.pass}`, "PASS <hidden>");
     const wantCap = (o.caps && o.caps.length > 0) || o.sasl;
     if (wantCap) this.send("CAP LS 302");
     this.send(`NICK ${nick}`);
@@ -294,7 +299,7 @@ export class Probe {
         this.send("AUTHENTICATE PLAIN");
         await this.waitFor(/^AUTHENTICATE \+|AUTHENTICATE \+$/, 5000);
         const raw = `${o.sasl.user}\0${o.sasl.user}\0${o.sasl.pass}`;
-        this.send(`AUTHENTICATE ${Buffer.from(raw, "utf8").toString("base64")}`);
+        this.send(`AUTHENTICATE ${Buffer.from(raw, "utf8").toString("base64")}`, "AUTHENTICATE <hidden>");
         await this.waitFor(/ (903|904|905|906|907|908) /, 5000);
       }
       this.send("CAP END");

@@ -19,7 +19,7 @@ async function account(name: string, password: string, withCert: boolean) {
   p.send(`PRIVMSG NickServ :REGISTER ${password} ${name}@lab.localhost`);
   await p.waitFor(ns);
   await sleep(500);
-  p.send(`PRIVMSG NickServ :IDENTIFY ${name} ${password}`);
+  p.send(`PRIVMSG NickServ :IDENTIFY ${name} ${password}`, `PRIVMSG NickServ :IDENTIFY ${name} <hidden>`);
   await p.waitFor(/ 900 /, 5000);
   if (withCert) {
     p.send("PRIVMSG NickServ :CERT ADD");
