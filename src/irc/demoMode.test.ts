@@ -77,6 +77,21 @@ describe("Demo.command", () => {
     expect(replies).toEqual([`system: You are now known as ${next}`]);
   });
 
+  test("/nick onto a nick in one of your channels is refused, as a server does with 433", () => {
+    const { server, replies, run } = setup();
+    const before = server.buffers[DEMO_START.buffer];
+    run("nick BOB");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(server.buffers[DEMO_START.buffer]).toBe(before);
+    expect(replies).toEqual(["error: The nick BOB is taken."]);
+  });
+
+  test("/nick may change only the case of your own nick", () => {
+    const { server, run } = setup();
+    run(`nick ${DEMO_NICK.toUpperCase()}`);
+    expect(server.nick).toBe(DEMO_NICK.toUpperCase());
+  });
+
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
     const { replies, run } = setup();
     expect(run("connect irc.libera.chat")).toBe(true);

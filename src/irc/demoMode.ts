@@ -32,7 +32,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
-import { whoisLines } from "./replies.ts";
+import { describeErrorReply, whoisLines } from "./replies.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 
 /** How long someone takes to answer you, and the gap between ambient lines. */
@@ -251,6 +251,17 @@ export class Demo {
         }
         const old = server.nick;
         const casemapping = casemappingOf(server);
+        // Someone in your channels has it: refuse, as a server does with 433. Changing
+        // only the case of your own nick is fine.
+        const taken = server.bufferOrder.some((name) =>
+          server.buffers[name]?.users.some(
+            (u) => sameNick(u.nick, next, casemapping) && !sameNick(u.nick, old, casemapping),
+          ),
+        );
+        if (taken) {
+          reply(describeErrorReply("err_nicknameinuse", [next], "Nickname is already in use")!, "error");
+          return true;
+        }
         for (const name of server.bufferOrder) {
           const buf = server.buffers[name];
           if (buf?.kind !== "channel") continue;
