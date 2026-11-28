@@ -236,3 +236,43 @@ test.each(["page up", "wheel"])("%s in a Buffer that fits on the screen loads ol
     manager.disconnectAll();
   }
 });
+
+test("the nick column keeps its width after a Context view opens and closes", async () => {
+  const T = Date.now() - 3_600_000;
+  const dm = { name: "alice", kind: "dm" } as const;
+  log.add("net", dm, { kind: "message", nick: "fernando_cuts", text: "the borrow checker", time: T, timeFromServer: true });
+  log.add("net", dm, { kind: "message", nick: "alice", text: "hi there", time: T + 1000, timeFromServer: true });
+  log.flush();
+  const manager = new IrcManager({ log });
+  manager.addServer({ id: "net", host: "127.0.0.1", nick: "goose", autoConnect: false });
+  manager.openDm("net", "alice");
+
+  const app = await renderApp(log, manager);
+  // The nick column's bar on the line that holds `text`.
+  const barOf = (screen: string, text: string) => {
+    const line = screen.split("\n").find((l) => l.includes(text))!;
+    return line.indexOf("│", line.indexOf(":"));
+  };
+  try {
+    const wide = barOf(await app.screen(), "the borrow checker");
+    // The long nick's Line leaves the Buffer; the column stays as wide.
+    await act(async () => manager.handleInput("/clear"));
+    await act(async () => manager.handleInput("hello?"));
+    expect(barOf(await app.screen(), "Not connected")).toBe(wide);
+
+    await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
+    await act(async () => app.mockInput.typeText("borrow"));
+    await app.screen();
+    await act(async () => app.mockInput.pressEnter());
+    expect(await app.screen()).toContain("from the log");
+    await app.escape();
+    await app.screen();
+    await app.escape();
+    const screen = await app.screen();
+    expect(screen).not.toContain("from the log");
+    expect(barOf(screen, "Not connected")).toBe(wide);
+  } finally {
+    await app.destroy();
+    manager.disconnectAll();
+  }
+});
