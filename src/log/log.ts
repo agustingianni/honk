@@ -433,6 +433,12 @@ export class Log {
     const net = this.networkOf(serverId);
     const key = nameKey(buffer.name, net.casemapping);
     if (net.excludeKeys.has(key)) return;
+    // lineTime has done this for every Line from the wire. A far-ahead time from
+    // anywhere else would stay last and outlive retention, so the Log checks once more.
+    const now = this.clock.now();
+    if (line.serverTime === undefined && tooFarAhead(line.time, now)) {
+      line = { ...line, time: now, timeFromServer: false, serverTime: line.time };
+    }
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
 

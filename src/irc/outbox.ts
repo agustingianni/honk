@@ -216,6 +216,9 @@ export class Outbox {
       text: part.text,
       ...(tags.msgid ? { msgid: tags.msgid } : {}),
       ...(time.timeFromServer ? time : {}),
+      // A broken server clock: the line keeps the time you sent it, and the echo's
+      // time goes aside for the Replay rule (ADR 0003, rule 6).
+      ...(time.serverTime ? { serverTime: time.serverTime } : {}),
     }));
     if (time.timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);

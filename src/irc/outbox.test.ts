@@ -74,6 +74,20 @@ describe("Outbox", () => {
     outbox.drop("lab");
   });
 
+  test("an echo from a broken server clock keeps the line's time, and its server time aside (#230)", () => {
+    const { server, session, outbox } = setup(["echo-message"]);
+    outbox.send("lab", session, "#rust", "message", "hi", ["hi"]);
+    const sentAt = server.buffers["#rust"]!.messages[0]!.timestamp;
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi"]));
+    outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, { time: "2099-01-01T00:00:00.000Z" });
+    const line = server.buffers["#rust"]!.messages[0]!;
+    expect(line.timestamp).toEqual(sentAt);
+    expect(line.timeFromServer).toBeUndefined();
+    // A History copy without a msgid matches it by this time (ADR 0003, rule 6).
+    expect(line.serverTime).toEqual(new Date("2099-01-01T00:00:00Z"));
+    outbox.drop("lab");
+  });
+
   test("a refused line fails, and its echo no longer matches", () => {
     const { session, outbox, delivery } = setup(["echo-message"]);
     outbox.send("lab", session, "#rust", "message", "hi", ["hi"]);

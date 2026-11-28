@@ -602,6 +602,15 @@ test("a Line from a broken server clock keeps its server time aside, and retenti
   expect(texts()).toEqual([]);
 });
 
+test("a far-ahead time that did not come through lineTime is still stored as the time it came", () => {
+  // The last guard: a row at 2099 would sort last forever and outlive retention.
+  const { log, clock } = open();
+  clock.advance(5000);
+  log.add("libera", honk, line("from 2099", { time: YEAR_2099 }));
+  log.flush();
+  expect(times()).toEqual([{ text: "from 2099", msgid: null, ts: T + 5000, ts_server: 0, server_ts: YEAR_2099 }]);
+});
+
 test.each([
   ["no msgid, as ZNC", undefined, undefined],
   ["a msgid live and none in History, as soju's file store", "m2", undefined],

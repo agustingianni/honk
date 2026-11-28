@@ -115,7 +115,7 @@ test("lineTime reads the server-time tag, and gives now when it is missing or do
   }
 });
 
-test("lineTime gives a time more than an hour ahead honk's clock, and keeps the server's aside (#230)", () => {
+test("lineTime gives now for a time more than an hour ahead of honk's clock, and keeps the server's aside (#230)", () => {
   const now = Date.parse("2026-11-29T10:00:00Z");
   expect(lineTime({ time: "2099-01-01T00:00:00.000Z" }, now)).toEqual({
     timestamp: new Date(now),
