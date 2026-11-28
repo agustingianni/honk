@@ -2268,7 +2268,8 @@ export class IrcManager {
   private removeBuffer(serverId: string, bufferName: string): void {
     const server = this.servers.get(serverId);
     const removed = server && removeBuffer(server, bufferName, this.sameIn(serverId));
-    if (removed !== undefined) this.moveActive(serverId, removed, STATUS_BUFFER);
+    if (removed === undefined) return;
+    this.moveActive(serverId, removed, STATUS_BUFFER);
     this.emit();
   }
 
