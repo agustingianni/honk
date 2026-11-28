@@ -94,9 +94,18 @@ describe("Demo.command", () => {
   });
 
   test("/part of a channel you are not in says so, as a real server's 442 does", () => {
-    const { server, replies, run } = setup();
+    const { server, shown, focused, replies, run } = setup();
     run("part #nothere");
     expect(replies).toEqual(["error: You are not in #nothere."]);
     expect(server.buffers[DEMO_START.buffer]).toBeDefined();
+    expect(server.buffers["#nothere"]).toBeUndefined();
+    expect([shown, focused]).toEqual([[], []]);
+  });
+
+  test("/part with a word that is not a channel leaves the channel you are in, as the real command does", () => {
+    const { server, replies, run } = setup();
+    run("part bye");
+    expect(server.buffers[DEMO_START.buffer]).toBeUndefined();
+    expect(replies).toEqual([]);
   });
 });
