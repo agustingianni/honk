@@ -83,6 +83,36 @@ describe("Outbox", () => {
     outbox.drop("lab");
   });
 
+  test("a refusal of the first part of a split line fails that line", () => {
+    const { session, outbox, delivery } = setup();
+    outbox.send("lab", session, "#rust", "message", "a", ["a"]);
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "a"]));
+    outbox.sent("lab", "PING :honk-w1");
+    outbox.pong("lab", "honk-w1");
+    outbox.send("lab", session, "#rust", "message", "one two three", ["one", "two", "three"]);
+    // Part one left; parts two and three wait in the send queue.
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "one"]));
+    outbox.refused("lab", "#rust");
+    expect(delivery()).toEqual(["a: delivered", "one two three: failed"]);
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "two"]));
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "three"]));
+    outbox.sent("lab", "PING :honk-w2");
+    outbox.pong("lab", "honk-w2");
+    expect(delivery()).toEqual(["a: delivered", "one two three: failed"]);
+  });
+
+  test("with echo-message, a refused split line fails, not the line echoed before it", () => {
+    const { session, outbox, delivery } = setup(["echo-message"]);
+    outbox.send("lab", session, "#rust", "message", "a", ["a"]);
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "a"]));
+    outbox.send("lab", session, "#rust", "message", "one two", ["one", "two"]);
+    outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "one"]));
+    outbox.echo("lab", "#rust", { kind: "message", text: "a" }, {});
+    outbox.refused("lab", "#rust");
+    expect(delivery()).toEqual(["a: delivered", "one two: failed"]);
+    outbox.drop("lab");
+  });
+
   test("when the connection ends, lines still on their way fail", () => {
     const { session, outbox, delivery } = setup();
     outbox.send("lab", session, "#rust", "message", "left", ["left"]);

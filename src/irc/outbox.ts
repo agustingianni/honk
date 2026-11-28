@@ -19,7 +19,7 @@ import { bufferKey, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
-import { casemappingOf, nameKey, sameNick } from "./names.ts";
+import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
 import { formatMessage, InvalidLineError, isMarker, type Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
@@ -55,10 +55,17 @@ export function splitForSend(
 /** The lines of one server on their way out. */
 interface Queue {
   /**
-   * The parts of your lines that wait in the send queue, oldest first. When the last
-   * part of a line leaves, its delivery check starts. See Outbox.sent.
+   * The parts of your lines that wait in the send queue, oldest first. `line` is on
+   * the last part: when it leaves, the line's delivery check starts. `first` is on the
+   * first part of a split line: when it leaves, the line is `leaving`. See Outbox.sent.
    */
-  outgoing: { wire: string; line?: SentLine }[];
+  outgoing: { wire: string; line?: SentLine; first?: SentLine }[];
+  /**
+   * The split line whose first part left the send queue and whose last part did not
+   * leave yet. Its delivery check has not started, but the server can refuse it already.
+   * See Outbox.refused.
+   */
+  leaving?: SentLine;
   /** Delivery tokens of lines sent since the last window marker. */
   unmarked: string[];
   /** Window markers sent ("honk-w3"), each with the newest delivery token its PONG confirms. */
@@ -133,7 +140,11 @@ export class Outbox {
     // Its delivery check starts when its last part leaves the send queue. See sent.
     const queue = this.queue(serverId);
     parts.forEach((part, i) => {
-      queue.outgoing.push({ wire: formatMessage("PRIVMSG", [target, part]), ...(i === parts.length - 1 ? { line } : {}) });
+      queue.outgoing.push({
+        wire: formatMessage("PRIVMSG", [target, part]),
+        ...(i === parts.length - 1 ? { line } : {}),
+        ...(i === 0 && parts.length > 1 ? { first: line } : {}),
+      });
     });
     if (parts.length === 1) queue.oneLine.add(message.id);
     for (const part of parts) session.send("PRIVMSG", [target, part]);
@@ -158,7 +169,10 @@ export class Outbox {
     const head = queue.outgoing[0];
     if (head?.wire !== line) return;
     queue.outgoing.shift();
-    if (head.line) this.delivery.track(serverId, head.line, (token) => queue.unmarked.push(token));
+    if (head.first) queue.leaving = head.first;
+    if (!head.line) return;
+    queue.leaving = undefined;
+    this.delivery.track(serverId, head.line, (token) => queue.unmarked.push(token));
   }
 
   /** A PONG with `token`: for a window marker, or for the PING of a network change (see probe). */
@@ -209,11 +223,13 @@ export class Outbox {
 
   /**
    * The server refused a message to `target` (404, 401...): mark that line "not sent"
-   * instead of letting the next PONG mark it delivered.
+   * instead of letting the next PONG mark it delivered. The server answers in order, so
+   * the refusal is for the oldest line to `target` that left: one whose delivery check
+   * runs, else a split line that is still leaving.
    */
   refused(serverId: string, target: string): void {
-    const server = this.host.server(serverId);
-    const refused = this.delivery.reject(serverId, target, casemappingOf(server));
+    const mapping = casemappingOf(this.host.server(serverId));
+    const refused = this.delivery.reject(serverId, target, mapping) ?? this.takeLeaving(serverId, target, mapping);
     if (!refused) return;
     this.setDelivery(serverId, [refused], "failed");
     this.echoes.forget(serverId, refused.messageId);
@@ -233,6 +249,20 @@ export class Outbox {
     const unsent = (this.queues.get(serverId)?.outgoing ?? []).flatMap((o) => (o.line ? [o.line] : []));
     this.queues.delete(serverId);
     this.setDelivery(serverId, [...this.delivery.drop(serverId), ...unsent], "failed");
+  }
+
+  /**
+   * Takes the split line still leaving, if it goes to `target`, so that its delivery
+   * check never starts when its last part leaves.
+   */
+  private takeLeaving(serverId: string, target: string, mapping: Casemapping): SentLine | undefined {
+    const queue = this.queues.get(serverId);
+    const line = queue?.leaving;
+    if (!queue || !line || !sameNick(line.bufferName, target, mapping)) return undefined;
+    queue.leaving = undefined;
+    const last = queue.outgoing.find((o) => o.line === line);
+    if (last) delete last.line;
+    return line;
   }
 
   /** The queue of a server, made on its first line sent. drop removes it. */
