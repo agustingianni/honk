@@ -36,8 +36,8 @@ import {
   takeFailedHistoryRequest,
 } from "./history.ts";
 import { type JoinTags, Membership } from "./membership.ts";
-import { DELIVERY_TIMEOUT_MS, DeliveryTracker, type SentLine } from "./delivery.ts";
-import { EchoTracker, type SentPart } from "./echo.ts";
+import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
+import { Outbox, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
   isMissedLine,
@@ -60,7 +60,7 @@ import {
   type Endpoint,
   type WhoisInfo,
 } from "./replies.ts";
-import { lineTime, MAX_LINE_BYTES, timeTags, timestampParam, type TimeTags } from "./ircLine.ts";
+import { MAX_LINE_BYTES, timeTags, timestampParam } from "./ircLine.ts";
 import {
   isAfterMarker,
   isMarkedRead,
@@ -82,7 +82,6 @@ import {
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
   mergeBuffers,
-  moveOwnLine,
   placeLine,
   putBuffer,
   removeBuffer,
@@ -97,8 +96,6 @@ import {
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
-  InvalidLineError,
-  isMarker,
   linesOf,
   nickOf,
   Session,
@@ -178,17 +175,6 @@ interface ServerControl {
   whois: Map<string, WhoisInfo>;
   /** MOTD lines being collected, from 375 to 376. */
   motd: string[];
-  /**
-   * The parts of your lines that wait in the send queue, oldest first. When the last
-   * part of a line leaves, its delivery check starts. See onSent.
-   */
-  outgoing: { wire: string; line?: SentLine }[];
-  /** Delivery tokens of lines sent since the last window marker. */
-  unmarked: string[];
-  /** Window markers sent ("honk-w3"), each with the newest delivery token its PONG confirms. */
-  markers: { token: string; confirms: string }[];
-  /** Ids of your lines sent as one PRIVMSG and not confirmed yet: their echo confirms them. */
-  oneLine: Set<string>;
 }
 
 function createControl(): ServerControl {
@@ -208,10 +194,6 @@ function createControl(): ServerControl {
     keyCasemapping: DEFAULT_CASEMAPPING,
     whois: new Map(),
     motd: [],
-    outgoing: [],
-    unmarked: [],
-    markers: [],
-    oneLine: new Set(),
   };
 }
 
@@ -247,12 +229,6 @@ function lineText(msg: Message): string {
  */
 const MISSED_REPORT_DELAY_MS = 3_000;
 
-/** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
-function sentPart(text: string): SentPart {
-  if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
-  return { kind: "action", text: text.slice(8, text.endsWith("\x01") ? -1 : undefined) };
-}
-
 /** The start of every joinKey on a server. */
 function joinPrefix(serverId: string): string {
   return `${serverId}\n`;
@@ -275,17 +251,14 @@ export class IrcManager {
   private missedListeners = new Set<(events: MentionEvent[]) => void>();
   /** Moves your read marker for the buffer on screen. See readMarker.ts. */
   private readonly readMarkerTracker: ReadMarkerTracker;
-  /** Matches the echo of each line you send to the line already shown. See echo.ts. */
-  private echoes = new EchoTracker();
-  /** Confirms that the lines you send reach the server. See delivery.ts. */
-  private delivery = new DeliveryTracker({
-    delivered: (serverId, lines) => {
-      const oneLine = this.controls.get(serverId)?.oneLine;
-      for (const l of lines) oneLine?.delete(l.messageId);
-      this.setDelivery(serverId, lines, undefined);
-      this.logRecorder?.delivered(serverId, lines);
-    },
-    timedOut: (serverId, lines) => this.deliveryTimedOut(serverId, lines),
+  /** Your lines on their way out: sent, then confirmed or failed. See outbox.ts. */
+  private outbox = new Outbox({
+    server: (serverId) => this.servers.get(serverId),
+    show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
+    logDelivered: (serverId, lines) => this.logRecorder?.delivered(serverId, lines),
+    logEchoed: (serverId, bufferName, messageId) => this.logRecorder?.echoed(serverId, bufferName, messageId),
+    timedOut: (serverId) => this.deliveryTimedOut(serverId),
+    emit: () => this.emit(),
   });
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
@@ -306,7 +279,7 @@ export class IrcManager {
     log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
-    takeEcho: (serverId, target, part, tags) => this.takeEcho(serverId, target, part, tags),
+    takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
   });
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
@@ -419,7 +392,7 @@ export class IrcManager {
         void this.connectServer(id);
       } else if (server.status === "connected") {
         const session = this.liveSession(id);
-        if (session) this.delivery.probe(id, (token) => session.send("PING", [token]));
+        if (session) this.outbox.probe(id, session);
       }
     }
   }
@@ -462,7 +435,7 @@ export class IrcManager {
     ctrl.keyCasemapping = server.casemapping;
     this.readMarkerTracker.forget(serverId);
     this.forgetPendingRequests(serverId);
-    this.echoes.drop(serverId);
+    this.outbox.forgetEchoes(serverId);
   }
 
   /** True (and forgets the request) if the user ran /join for this channel and it hasn't expired. */
@@ -682,7 +655,7 @@ export class IrcManager {
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
     ctrl.linkUp = false;
-    this.failPendingLines(serverId);
+    this.outbox.drop(serverId);
 
     let conn = this.conns.get(serverId);
     // A Session keeps its config. A /connect with another nick needs a new one.
@@ -764,7 +737,7 @@ export class IrcManager {
     ctrl.registered = false;
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
-    this.failPendingLines(serverId);
+    this.outbox.drop(serverId);
 
     const conn = this.conns.get(serverId);
     // Sends QUIT when registered. The Session stays, with the channels to rejoin and
@@ -819,7 +792,7 @@ export class IrcManager {
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":
-          return this.onSent(serverId, ev.line);
+          return this.outbox.sent(serverId, ev.line);
       }
     } catch (err) {
       this.reportBug(
@@ -907,7 +880,7 @@ export class IrcManager {
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
     this.forgetPendingRequests(serverId);
-    this.failPendingLines(serverId);
+    this.outbox.drop(serverId);
     conn.users.clear();
 
     if (st.kind === "stopped") {
@@ -1046,37 +1019,6 @@ export class IrcManager {
     );
   }
 
-  /**
-   * A line left the send queue. The last part of one of your lines starts its delivery
-   * check now, not when you pressed Enter: pacing can hold a line for seconds. A window
-   * marker's PONG confirms every line sent before it (see onPong), so a line needs no
-   * PING of its own.
-   */
-  private onSent(serverId: string, line: string): void {
-    const ctrl = this.getControl(serverId);
-    if (isMarker(line)) {
-      const confirms = ctrl.unmarked.at(-1);
-      ctrl.unmarked = [];
-      if (confirms) ctrl.markers.push({ token: line.slice("PING :".length), confirms });
-      return;
-    }
-    const head = ctrl.outgoing[0];
-    if (head?.wire !== line) return;
-    ctrl.outgoing.shift();
-    if (head.line) this.delivery.track(serverId, head.line, (token) => ctrl.unmarked.push(token));
-  }
-
-  /** A PONG: for a window marker, or for the PING of a network change (delivery.probe). */
-  private onPong(serverId: string, msg: Message): void {
-    const ctrl = this.getControl(serverId);
-    const token = msg.params.at(-1) ?? "";
-    const i = ctrl.markers.findIndex((m) => m.token === token);
-    if (i === -1) return this.delivery.pong(serverId, token);
-    const { confirms } = ctrl.markers[i]!;
-    ctrl.markers.splice(0, i + 1);
-    this.delivery.pong(serverId, confirms);
-  }
-
   /** One line from the server, in wire order. */
   private onMessage(serverId: string, conn: Connection, ev: Extract<ProtocolEvent, { kind: "message" }>): void {
     const ctrl = this.getControl(serverId);
@@ -1100,7 +1042,7 @@ export class IrcManager {
     if (!this.servers.has(serverId)) return;
     switch (msg.command) {
       case "PONG":
-        return this.onPong(serverId, msg);
+        return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
       case "TOPIC":
         return this.membership.topic(serverId, msg.params[0] ?? "", nickOf(msg) || "someone", msg.params[1] ?? "", timeTags(msg.tags));
       case "INVITE":
@@ -1189,38 +1131,6 @@ export class IrcManager {
       this.replyTarget(serverId),
       makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`),
     );
-  }
-
-  /**
-   * If a line of yours to `target` is the echo of one you sent here, it takes over
-   * that line, and returns true. See Chat and echo.ts.
-   *
-   * The line then shows the text the server has (trimmed, or the first part of a split
-   * line) and gets its msgid and time, so history doesn't add it again. With the
-   * server's time it also moves to its place in time order: History is matched by the
-   * server's time (see replay.ts), and honk's clock can be off.
-   */
-  private takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean {
-    const shownId = this.echoes.take(serverId, this.key(serverId, target), part);
-    if (!shownId) return false;
-    // The echo of a whole line shows it reached the server, before the PONG that
-    // would also say so. A refusal that follows is then for a later line (#100).
-    if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
-    const bufferName = this.bufferKey(serverId, target);
-    const server = this.servers.get(serverId);
-    if (server) {
-      const time = lineTime(tags);
-      updateLines(server, bufferName, new Set([shownId]), (m) => ({
-        ...m,
-        text: part.text,
-        ...(tags.msgid ? { msgid: tags.msgid } : {}),
-        ...(time.timeFromServer ? time : {}),
-      }));
-      if (time.timeFromServer) moveOwnLine(server, bufferName, shownId);
-    }
-    this.logRecorder?.echoed(serverId, bufferName, shownId);
-    this.emit();
-    return true;
   }
 
   /**
@@ -1436,94 +1346,8 @@ export class IrcManager {
     this.history.batchEnd(serverId, conn.session, batch);
   }
 
-  /**
-   * The PRIVMSG parts of `text` to `target` as they go out: a long line is split into
-   * several. Or why it can't go out, to show instead of sending anything.
-   */
-  private splitForSend(session: Session, target: string, kind: "message" | "action", text: string): string[] | string {
-    try {
-      const parts = session.split(target, text, { action: kind === "action" });
-      // Throws as session.send would, before anything is shown or tracked.
-      for (const part of parts) formatMessage("PRIVMSG", [target, part]);
-      return parts;
-    } catch (err) {
-      // RangeError: a target so long that no text fits in the line.
-      if (err instanceof RangeError) return `Can't send to ${target.slice(0, 30)}...: the name is too long.`;
-      if (err instanceof InvalidLineError) return `Can't send that line: ${err.message}.`;
-      throw err;
-    }
-  }
-
-  /**
-   * Sends one of your lines in `parts` (from splitForSend), shows it as "sending", and
-   * starts confirming it with a PING (see delivery.ts). With echo-message, its echo is
-   * awaited (see echo.ts).
-   */
-  private pushSent(
-    serverId: string,
-    session: Session,
-    target: string,
-    kind: "message" | "action",
-    text: string,
-    parts: readonly string[],
-  ): void {
-    const nick = this.servers.get(serverId)?.nick;
-    const message = makeMessage(kind, text, { from: nick, isSelf: true });
-    message.delivery = "pending";
-    this.pushMessage(serverId, target, message);
-    const bufferName = this.bufferKey(serverId, target);
-    // With echo-message the server sends the line back. A line to yourself comes back
-    // even without it; a second copy of it is dropped by msgid in pushMessage.
-    const echoed = session.caps.has("echo-message") || this.same(serverId, target, nick);
-    const line: SentLine = { bufferName, messageId: message.id, echoed };
-    if (echoed) this.echoes.add(serverId, this.key(serverId, bufferName), message.id, parts.map(sentPart));
-    // Its delivery check starts when its last part leaves the send queue. See onSent.
-    const ctrl = this.getControl(serverId);
-    parts.forEach((part, i) => {
-      ctrl.outgoing.push({ wire: formatMessage("PRIVMSG", [target, part]), ...(i === parts.length - 1 ? { line } : {}) });
-    });
-    if (parts.length === 1) ctrl.oneLine.add(message.id);
-    for (const part of parts) session.send("PRIVMSG", [target, part]);
-  }
-
-  /** Sets the delivery state of sent lines. `undefined` means the server has them. */
-  private setDelivery(
-    serverId: string,
-    lines: SentLine[],
-    state: ChatMessage["delivery"],
-  ): void {
-    const server = this.servers.get(serverId);
-    if (!server || lines.length === 0) return;
-    const idsByBuffer = new Map<string, Set<string>>();
-    for (const l of lines) {
-      const ids = idsByBuffer.get(l.bufferName) ?? new Set<string>();
-      ids.add(l.messageId);
-      idsByBuffer.set(l.bufferName, ids);
-    }
-    for (const [name, ids] of idsByBuffer) {
-      updateLines(server, name, ids, (m) => {
-        const { delivery: _, ...rest } = m;
-        return state ? { ...rest, delivery: state } : rest;
-      });
-    }
-    this.emit();
-  }
-
-  /** Lines not sent yet, or still waiting for their PONG, when the connection closes may not have arrived. */
-  private failPendingLines(serverId: string): void {
-    this.echoes.drop(serverId);
-    const ctrl = this.getControl(serverId);
-    const unsent = ctrl.outgoing.flatMap((o) => (o.line ? [o.line] : []));
-    ctrl.outgoing = [];
-    ctrl.unmarked = [];
-    ctrl.markers = [];
-    ctrl.oneLine.clear();
-    this.setDelivery(serverId, [...this.delivery.drop(serverId), ...unsent], "failed");
-  }
-
-  /** No PONG in time: the connection is dead even though the socket looks open. */
-  private deliveryTimedOut(serverId: string, lines: SentLine[]): void {
-    this.setDelivery(serverId, lines, "failed");
+  /** No PONG in time: the connection is dead even though the socket looks open. See Outbox. */
+  private deliveryTimedOut(serverId: string): void {
     const session = this.liveSession(serverId);
     const server = this.servers.get(serverId);
     if (!session || server?.status !== "connected") return;
@@ -1571,13 +1395,7 @@ export class IrcManager {
       isErrorKind(name, "join") && subject[0] ? this.takeRequestedJoin(serverId, subject[0]) : false;
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
-    if (isErrorKind(name, "message") && subject[0]) {
-      const refused = this.delivery.reject(serverId, subject[0], this.casemapping(serverId));
-      if (refused) {
-        this.setDelivery(serverId, [refused], "failed");
-        this.echoes.forget(serverId, refused.messageId);
-      }
-    }
+    if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);
     const described = describeErrorReply(name, subject, text);
     if (described === null) return;
     const about = isErrorKind(name, "nick")
@@ -2136,8 +1954,8 @@ export class IrcManager {
     closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
-    split: (session, target, kind, text) => this.splitForSend(session, target, kind, text),
-    send: (serverId, session, target, kind, text, parts) => this.pushSent(serverId, session, target, kind, text, parts),
+    split: (session, target, kind, text) => splitForSend(session, target, kind, text),
+    send: (serverId, session, target, kind, text, parts) => this.outbox.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     connect: (serverId) => void this.connectServer(serverId),
     addServer: (config) => this.addServer(config),
@@ -2245,12 +2063,12 @@ export class IrcManager {
     this.clearReadDivider(serverId, buffer);
     // Spaces at the end are dropped, as they always were; one at the start is kept (#183).
     const text = raw.trimEnd();
-    const parts = this.splitForSend(session, buffer, "message", text);
+    const parts = splitForSend(session, buffer, "message", text);
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    this.pushSent(serverId, session, buffer, "message", text, parts);
+    this.outbox.send(serverId, session, buffer, "message", text, parts);
     return true;
   }
 
