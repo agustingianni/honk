@@ -17,6 +17,7 @@ import {
   DEMO_NETWORKS,
   DEMO_NICK,
   DEMO_REPLIES,
+  DEMO_START,
   DEMO_TIMELINE,
   demoWhois,
   type DemoEvent,
@@ -61,7 +62,7 @@ function demoUsers(entries: string[]): NickEntry[] {
 
 /**
  * The demo networks as servers, with their Buffers and Lines. A Line `mins` minutes
- * old is that long before `now`.
+ * old is that long before `now`. The start Buffer (DEMO_START) has no badge.
  */
 export function demoServers(now: number): ServerState[] {
   return DEMO_NETWORKS.map((net) => {
@@ -96,6 +97,11 @@ export function demoServers(now: number): ServerState[] {
           buf.hasMention ||= Boolean(msg.isMention);
           buf.firstUnreadId ??= msg.id;
         }
+      }
+      // The start Buffer is on screen, so it has no badge. Its divider stays until you leave.
+      if (net.id === DEMO_START.serverId && def.name === DEMO_START.buffer) {
+        buf.unread = 0;
+        buf.hasMention = false;
       }
       addBuffer(server, buf);
     }

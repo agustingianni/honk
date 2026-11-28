@@ -2168,10 +2168,6 @@ export class IrcManager {
       this.serverOrder.push(server.id);
     }
 
-    // The start buffer is on screen, so it has no badge. Its divider stays until you leave.
-    const start = this.servers.get(DEMO_START.serverId)!;
-    const startBuf = start.buffers[DEMO_START.buffer]!;
-    putBuffer(start, DEMO_START.buffer, { ...startBuf, unread: 0, hasMention: false });
     if (this.active) this.clearReadDivider(this.active.serverId, this.active.buffer);
     this.active = { ...DEMO_START };
     this.emit();
