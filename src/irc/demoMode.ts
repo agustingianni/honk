@@ -48,7 +48,7 @@ function sortUsers(users: NickEntry[]): NickEntry[] {
 }
 
 /** A demo channel's users from "@alice"-style entries, with you (`nick`) added. */
-function demoUsers(entries: string[], nick = DEMO_NICK): NickEntry[] {
+function demoUsers(entries: string[], nick: string): NickEntry[] {
   const users = entries.map((entry): NickEntry => {
     const prefix = PREFIX_ORDER.includes(entry[0]!) ? entry[0]! : "";
     return { prefix, nick: entry.slice(prefix.length) };
@@ -83,7 +83,7 @@ export function demoServers(now: number): ServerState[] {
       const kind = bufferKindFor(def.name);
       const buf = createBuffer(def.name, kind);
       buf.topic = def.topic ?? "";
-      if (kind === "channel") buf.users = demoUsers(def.users ?? []);
+      if (kind === "channel") buf.users = demoUsers(def.users ?? [], DEMO_NICK);
       for (const line of def.lines) {
         const msg = makeMessage(line.kind, line.text, {
           from: line.from,
@@ -331,7 +331,9 @@ export class Demo {
     const server = this.host.server(serverId);
     if (!server) return;
     const buf = server.buffers[bufferKey(server, bufferName)];
-    if (buf?.kind === "channel" && !buf.users.some((u) => sameNick(u.nick, server.nick, casemappingOf(server)))) {
+    const notIn =
+      buf?.kind === "channel" && !buf.users.some((u) => sameNick(u.nick, server.nick, casemappingOf(server)));
+    if (notIn) {
       this.host.show(serverId, bufferName, { ...line, delivery: "failed" });
       const refusal = describeErrorReply("err_cannotsendtochan", [bufferName], "Cannot send to channel")!;
       this.host.show(serverId, bufferName, makeMessage("error", refusal));

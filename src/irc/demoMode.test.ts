@@ -68,7 +68,6 @@ describe("Demo.command", () => {
     expect(focused).toEqual(["#new"]);
   });
 
-
   test("/nick changes your nick in every channel, on new Buffer objects", () => {
     const { server, replies, run } = setup();
     const before = server.buffers[DEMO_START.buffer];
