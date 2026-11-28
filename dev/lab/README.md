@@ -261,9 +261,9 @@ bun tests/c16-numerics.ts      # reads all results, lists unknown numerics
 ```
 
 Transcripts hide passwords: PASS, OPER, NickServ IDENTIFY and SASL payloads
-show as `<hidden>`. Set `PROBE_SHOW_SECRETS=1` when a claim is about the payload
-itself. The transcripts in `results/` were recorded before this rule, so they
-show the lab's test passwords, which are the public values in this README.
+show as `<hidden>`. Send a line with a password through `sendSecret()`. The
+transcripts in `results/` were recorded before this rule, so they show the
+lab's test passwords, which are the public values in this README.
 
 Notes:
 

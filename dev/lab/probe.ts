@@ -80,7 +80,8 @@ export function partialUtf8Tail(b: Uint8Array): number {
 
 /**
  * Hides passwords in a transcript line: PASS, OPER, NickServ IDENTIFY and SASL
- * payloads. Set PROBE_SHOW_SECRETS=1 to keep them, for a claim about the payload.
+ * payloads. Lines from sendSecret() are hidden before they get here; this
+ * catches the rest, such as a test that sends PASS with send().
  */
 export function hideSecrets(text: string): string {
   return text
@@ -101,7 +102,7 @@ export class Transcript {
   }
   log(who: string, dir: string, text: string) {
     const t = ((performance.now() - this.t0) / 1000).toFixed(3).padStart(8);
-    const row = `+${t} ${who} ${dir} ${process.env.PROBE_SHOW_SECRETS ? text : hideSecrets(text)}`;
+    const row = `+${t} ${who} ${dir} ${hideSecrets(text)}`;
     this.out.push(row);
     if (process.env.PROBE_ECHO) console.log(row);
   }
@@ -225,21 +226,25 @@ export class Probe {
     this.wake();
   }
 
-  /**
-   * Send one line; CRLF is added. `shown` replaces the line in the transcript:
-   * register() passes it for lines that carry a password, so the password never
-   * reaches the log unless PROBE_SHOW_SECRETS is set.
-   */
-  send(line: string, shown?: string) {
-    const text = shown !== undefined && !process.env.PROBE_SHOW_SECRETS ? shown : line;
+  /** Send one line; CRLF is added. */
+  send(line: string) {
     if (this.closed) {
-      this.t.log(this.name, "**", `not sent, socket closed: ${show(text)}`);
+      this.t.log(this.name, "**", `not sent, socket closed: ${show(line)}`);
       return;
     }
     const max = this.opts.maxShow ?? 2000;
     const bytes = Buffer.byteLength(line) + 2;
-    this.t.log(this.name, "->", (text.length > max ? show(text.slice(0, max)) + " [...]" : show(text)) + (bytes > 512 ? `   [${bytes} bytes with CRLF]` : ""));
+    this.t.log(this.name, "->", (line.length > max ? show(line.slice(0, max)) + " [...]" : show(line)) + (bytes > 512 ? `   [${bytes} bytes with CRLF]` : ""));
     this.sock.write(line + "\r\n");
+  }
+
+  /**
+   * Send a line that carries a password. The transcript gets `shown`, never the
+   * line itself, so a password can not reach a log.
+   */
+  sendSecret(line: string, shown: string) {
+    this.t.log(this.name, this.closed ? "**" : "->", this.closed ? `not sent, socket closed: ${shown}` : shown);
+    if (!this.closed) this.sock.write(line + "\r\n");
   }
 
   /** Send raw bytes with no CRLF added. */
@@ -279,7 +284,7 @@ export class Probe {
 
   /** NICK + USER (and optional CAP / SASL PLAIN), then wait for 001 or a failure. */
   async register(nick: string, o: { caps?: string[]; sasl?: { user: string; pass: string }; pass?: string; user?: string; timeoutMs?: number } = {}) {
-    if (o.pass) this.send(`PASS ${o.pass}`, "PASS <hidden>");
+    if (o.pass) this.sendSecret(`PASS ${o.pass}`, "PASS <hidden>");
     const wantCap = (o.caps && o.caps.length > 0) || o.sasl;
     if (wantCap) this.send("CAP LS 302");
     this.send(`NICK ${nick}`);
@@ -299,7 +304,7 @@ export class Probe {
         this.send("AUTHENTICATE PLAIN");
         await this.waitFor(/^AUTHENTICATE \+|AUTHENTICATE \+$/, 5000);
         const raw = `${o.sasl.user}\0${o.sasl.user}\0${o.sasl.pass}`;
-        this.send(`AUTHENTICATE ${Buffer.from(raw, "utf8").toString("base64")}`, "AUTHENTICATE <hidden>");
+        this.sendSecret(`AUTHENTICATE ${Buffer.from(raw, "utf8").toString("base64")}`, "AUTHENTICATE <hidden>");
         await this.waitFor(/ (903|904|905|906|907|908) /, 5000);
       }
       this.send("CAP END");

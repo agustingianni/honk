@@ -37,7 +37,7 @@ if (on("caps")) await run("znc-caps", "znc", async (t) => {
   await a.waitFor(/ CAP /);
   a.send("CAP REQ :message-tags");
   await a.waitFor(/ CAP /);
-  a.send(`PASS ${PASS}`, "PASS <hidden>");
+  a.sendSecret(`PASS ${PASS}`, "PASS <hidden>");
   a.send("NICK zgoose");
   a.send("USER goose 0 * :probe");
   a.send("CAP REQ :server-time batch cap-notify");
@@ -54,7 +54,7 @@ if (on("caps")) await run("znc-caps", "znc", async (t) => {
 
   t.note("--- PASS first, then CAP LS 302 (network known)");
   const b = await Probe.open("b", "znc", t);
-  b.send(`PASS ${PASS}`, "PASS <hidden>");
+  b.sendSecret(`PASS ${PASS}`, "PASS <hidden>");
   b.send("CAP LS 302");
   await b.waitFor(/ CAP /);
   b.send("CAP LS");
