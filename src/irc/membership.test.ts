@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
-import { bufferKindFor, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, nameKey, STATUS_BUFFER } from "./names.ts";
 import { UserLists } from "./userList.ts";
 import type { ServerState } from "../types.ts";
 
@@ -17,7 +17,6 @@ function setup(...buffers: string[]) {
   const own: string[] = [];
   const host: MembershipHost = {
     server: () => server,
-    same: (_id, a, b) => sameNick(a, b, "rfc1459"),
     show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
     log: (_id, buffer, _tags, e) => void logged.push(`${buffer}: ${e.kind} ${e.nick}`),
     openBuffer: (_id, name, kind) => {
@@ -104,7 +103,7 @@ describe("Membership", () => {
 
   test("NAMES fills the user list once its 366 comes", () => {
     const { server, users, m } = setup("#rust");
-    m.namesReply(users, "#rust", "@alice +bob carol");
+    users.namesReply("#rust", "@alice +bob carol");
     m.syncUsers("lab", users);
     expect(server.buffers["#rust"]?.users).toEqual([]);
     m.endOfNames(users, "#rust");

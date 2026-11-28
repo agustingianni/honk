@@ -9,19 +9,17 @@
  * shows "alice has quit" in both Buffers and writes a quit event to the Log for each.
  */
 
-import { bufferKey, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
 import type { EventInput } from "./logRecorder.ts";
-import { STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
 
 /** What Membership needs from the manager. */
 export interface MembershipHost {
   server(serverId: string): ServerState | undefined;
-  /** True when this server sees two names as one ("#Rust" and "#rust"). */
-  same(serverId: string, a: string | undefined, b: string | undefined): boolean;
   /** Shows a Line in a Buffer, and opens the Buffer if it has to. */
   show(serverId: string, buffer: string, message: ChatMessage): void;
   /** Writes an event Line to the Log, when honk keeps one. */
@@ -33,7 +31,8 @@ export interface MembershipHost {
   mergeBuffer(serverId: string, from: string, into: string): void;
   /**
    * Your own JOIN of `channel`, after the user list and the Log have it: focus, the
-   * "You joined" Line and History are the manager's job.
+   * "You joined" Line and History are the manager's job. The Line is shown there, not
+   * here, because the focus must move first: a Line in the Buffer on screen is read.
    */
   ownJoin(serverId: string, channel: string, buf: BufferState | null, tags: JoinTags, replayed: boolean): void;
   /** Tells React the state changed. */
@@ -54,7 +53,7 @@ export class Membership {
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!replayed) this.host.log(serverId, channel, tags, { kind: "join", nick: who, text: "" });
     const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
-    if (this.host.same(serverId, who, server.nick)) {
+    if (same(server, who, server.nick)) {
       this.host.ownJoin(serverId, channel, buf, joinTags, replayed);
       return;
     }
@@ -65,7 +64,7 @@ export class Membership {
     const server = this.host.server(serverId);
     if (!server) return;
     this.host.log(serverId, channel, tags, { kind: "part", nick, text: reason });
-    if (this.host.same(serverId, nick, server.nick)) {
+    if (same(server, nick, server.nick)) {
       users.forget(channel);
       this.host.closeBuffer(serverId, channel);
       return;
@@ -76,7 +75,9 @@ export class Membership {
 
   /** A QUIT shows in each channel that person was in. */
   quit(serverId: string, users: UserLists, nick: string, reason: string, tags: TimeTags): void {
-    for (const name of this.channelBuffers(serverId, users.quit(nick))) {
+    const server = this.host.server(serverId);
+    if (!server) return;
+    for (const name of channelBuffers(server, users.quit(nick))) {
       this.host.show(serverId, name, makeMessage("part", quitText(nick, reason)));
       this.host.log(serverId, name, tags, { kind: "quit", nick, text: reason });
     }
@@ -93,7 +94,7 @@ export class Membership {
     const { channel, nick, reason } = kick;
     const by = kick.by || "someone";
     this.host.log(serverId, channel, tags, { kind: "kick", nick: by, subject: nick, text: reason });
-    if (this.host.same(serverId, nick, server.nick)) {
+    if (same(server, nick, server.nick)) {
       users.forget(channel);
       // The channel's buffer goes away, so say why in *status, where the view lands.
       this.host.closeBuffer(serverId, channel);
@@ -116,21 +117,21 @@ export class Membership {
     const server = this.host.server(serverId);
     if (!server) return;
     const chans = users.rename(oldNick, newNick);
-    if (this.host.same(serverId, oldNick, nickBefore)) {
+    if (same(server, oldNick, nickBefore)) {
       server.nick = newNick;
       this.host.show(serverId, STATUS_BUFFER, makeMessage("system", `You are now known as ${newNick}`));
       return;
     }
     const line = nickText(oldNick, newNick);
     const event = { kind: "nick", nick: oldNick, subject: newNick, text: "" } as const;
-    for (const name of this.channelBuffers(serverId, chans)) {
+    for (const name of channelBuffers(server, chans)) {
       this.host.show(serverId, name, makeMessage("system", line));
       this.host.log(serverId, name, tags, event);
     }
     // An open DM follows the person to the new nick. If a DM with the new nick is
     // already open, the old one is merged into it, so one person has one DM.
-    if (this.hasBuffer(server, oldNick)) {
-      if (this.hasBuffer(server, newNick) && !this.host.same(serverId, oldNick, newNick)) {
+    if (hasBuffer(server, oldNick)) {
+      if (hasBuffer(server, newNick) && !same(server, oldNick, newNick)) {
         this.host.mergeBuffer(serverId, oldNick, newNick);
       } else {
         this.host.renameBuffer(serverId, oldNick, newNick);
@@ -148,29 +149,26 @@ export class Membership {
 
   /** Someone set the topic: "alice changed the topic to: ...". */
   topic(serverId: string, channel: string, who: string, topic: string, tags: TimeTags): void {
+    const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
-    if (!buf) return;
-    this.setTopic(serverId, channel, buf, topic);
+    if (!server || !buf) return;
+    setTopic(server, channel, buf, topic);
     this.host.log(serverId, channel, tags, { kind: "topic", nick: who, text: topic });
     this.host.show(serverId, channel, makeMessage("system", topicText(who, topic)));
   }
 
   /** The topic the server says a channel has (332), or that it has none (331), as you join. */
   topicReply(serverId: string, channel: string, topic: string): void {
+    const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
-    if (!buf) return;
+    if (!server || !buf) return;
     const changed = buf.topic !== topic;
-    this.setTopic(serverId, channel, buf, topic);
+    setTopic(server, channel, buf, topic);
     if (topic && changed) {
       this.host.show(serverId, channel, makeMessage("system", `Topic: ${topic}`));
     } else {
       this.host.emit();
     }
-  }
-
-  /** 353: "= #honk :@alice +bob". */
-  namesReply(users: UserLists, channel: string, names: string): void {
-    users.namesReply(channel, names);
   }
 
   /** 366: the NAMES list of `channel` is complete. */
@@ -194,25 +192,22 @@ export class Membership {
       putBuffer(server, name, { ...buf, users: list });
     }
   }
+}
 
-  /** The buffer names of channel keys from the user lists, for the channels honk shows. */
-  private channelBuffers(serverId: string, keys: readonly string[]): string[] {
-    const server = this.host.server(serverId);
-    if (!server) return [];
-    return keys.flatMap((key) => {
-      const name = bufferKey(server, key);
-      return server.buffers[name]?.kind === "channel" ? [name] : [];
-    });
-  }
+/** True when this server sees two names as one: "#Rust" and "#rust". */
+function same(server: ServerState, a: string, b: string): boolean {
+  return sameNick(a, b, casemappingOf(server));
+}
 
-  private hasBuffer(server: ServerState, name: string): boolean {
-    return Boolean(server.buffers[bufferKey(server, name)]);
-  }
+/** The buffer names of channel keys from the user lists, for the channels honk shows. */
+function channelBuffers(server: ServerState, keys: readonly string[]): string[] {
+  return keys.flatMap((key) => {
+    const name = bufferKey(server, key);
+    return server.buffers[name]?.kind === "channel" ? [name] : [];
+  });
+}
 
-  /** A new Buffer object with the topic, so React sees the change. */
-  private setTopic(serverId: string, channel: string, buf: BufferState, topic: string): void {
-    const server = this.host.server(serverId);
-    if (!server) return;
-    putBuffer(server, bufferKey(server, channel), { ...buf, topic });
-  }
+/** A new Buffer object with the topic, so React sees the change. */
+function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
+  putBuffer(server, bufferKey(server, channel), { ...buf, topic });
 }

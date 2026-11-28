@@ -79,6 +79,11 @@ export function makeMessage(
   };
 }
 
+/** True if this server has a Buffer called `name`, ignoring case. */
+export function hasBuffer(server: ServerState, name: string): boolean {
+  return Boolean(server.buffers[bufferKey(server, name)]);
+}
+
 /** Replaces Buffer `name` by `buf`. A new object, so React sees the change. */
 export function putBuffer(server: ServerState, name: string, buf: BufferState): void {
   server.buffers = { ...server.buffers, [name]: buf };

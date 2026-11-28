@@ -81,6 +81,7 @@ import {
   bufferKey,
   createBuffer,
   hasBadge,
+  hasBuffer,
   makeMessage,
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
@@ -494,7 +495,6 @@ export class IrcManager {
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
-    same: (serverId, a, b) => this.same(serverId, a, b),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     log: (serverId, buffer, tags, event) => this.logRecorder?.event(serverId, buffer, tags, event),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
@@ -1284,8 +1284,7 @@ export class IrcManager {
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
     // History comes whole at the end of its batch (onBatchEnd). Changes no live state.
     if (ev.history) return;
-    const server = this.servers.get(serverId);
-    if (!server) return;
+    if (!this.servers.has(serverId)) return;
     switch (msg.command) {
       case "PONG":
         return this.onPong(serverId, msg);
@@ -1564,7 +1563,8 @@ export class IrcManager {
         return this.membership.topicReply(serverId, args[0] ?? "", code === "332" ? (args[1] ?? "") : "");
       case "353":
         // "= #honk :@alice +bob"
-        return this.membership.namesReply(conn.users, args[1] ?? "", args[2] ?? "");
+        conn.users.namesReply(args[1] ?? "", args[2] ?? "");
+        return;
       case "366":
         return this.membership.endOfNames(conn.users, args[0] ?? "");
       case "375":
@@ -2097,8 +2097,8 @@ export class IrcManager {
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
-    const key = this.bufferKey(serverId, name);
-    return Boolean(this.servers.get(serverId)?.buffers[key]);
+    const server = this.servers.get(serverId);
+    return server !== undefined && hasBuffer(server, name);
   }
 
   /** If Buffer `from` of this server is on screen, `to` is now. */
