@@ -95,10 +95,14 @@ import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
+  batchOf,
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
+  historyOf,
   linesOf,
+  multilineMessage,
+  MULTILINE_BATCH,
   nickOf,
   Session,
   type Batch,
@@ -1063,6 +1067,9 @@ export class IrcManager {
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
+    // A draft/multiline message comes whole at the end of its batch (onMultiline). A
+    // line after honk cut its batch short shows on its own.
+    if (batchOf(line, MULTILINE_BATCH)?.closed === false) return;
     if (!this.servers.has(serverId)) return;
     switch (msg.command) {
       case "PONG":
@@ -1376,12 +1383,30 @@ export class IrcManager {
     }
   }
 
-  /** A batch closed: the DMs you missed (TARGETS), or History. */
+  /** A batch closed: a live draft/multiline message, the DMs you missed (TARGETS), or History. */
   private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
+    if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       return this.loadMissedDms(serverId, conn.session, [...linesOf(batch)].map((l) => l.msg));
     }
     this.history.batchEnd(serverId, conn.session, batch);
+  }
+
+  /**
+   * A live draft/multiline message: one Line, its lines joined (see multilineMessage).
+   * One that honk cut short (a limit, a disconnect) shows what came, without its msgid:
+   * the whole message from History later must not look like a Replay of the part.
+   */
+  private onMultiline(serverId: string, batch: Batch): void {
+    // One in History is part of its History batch, which comes whole later.
+    if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
+    const message = multilineMessage(batch);
+    if (!message) return;
+    const tags = timeTags(message.tags);
+    if (batch.incomplete) delete tags.msgid;
+    const v = message.view;
+    if (v?.type === "privmsg") this.chat.privmsg(serverId, v, tags);
+    else if (v?.type === "notice") this.chat.notice(serverId, v, tags);
   }
 
   /** No PONG in time: the connection is dead even though the socket looks open. See Outbox. */

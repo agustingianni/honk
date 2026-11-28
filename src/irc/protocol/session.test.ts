@@ -669,10 +669,10 @@ describe("Session: what the switch-over needs", () => {
     expect(() => s.sendRaw("PRIVMSG #a :x\r\nQUIT")).toThrow(InvalidLineError);
   });
 
-  test("the default caps: read markers and redaction, not multiline or bouncer-networks yet", () => {
+  test("the default caps: read markers, redaction and multiline, not bouncer-networks yet", () => {
     expect(DEFAULT_CAPS).toContain("draft/read-marker");
     expect(DEFAULT_CAPS).toContain("draft/message-redaction");
-    expect(DEFAULT_CAPS).not.toContain("draft/multiline");
+    expect(DEFAULT_CAPS).toContain("draft/multiline");
     expect(DEFAULT_CAPS).not.toContain("soju.im/bouncer-networks");
   });
 

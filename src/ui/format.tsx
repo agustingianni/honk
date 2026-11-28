@@ -215,6 +215,10 @@ export function parseIrcText(input: string): FormattedSegment[] {
         }
         break;
       }
+      case 0x0a:
+        // The line break of a draft/multiline message: a space keeps its words apart.
+        buf += " ";
+        break;
       default:
         // Strip other low ASCII control characters (except tab)
         if (code < 0x20 && code !== 0x09) break;

@@ -28,6 +28,7 @@ import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/log
 import {
   clampLimit,
   HISTORY_TYPES,
+  historyMessages,
   linesOf,
   nickOf,
   parseCtcp,
@@ -264,10 +265,12 @@ export class History {
     let lines = 0;
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
-    const all = [...linesOf(batch)];
-    for (const { msg } of all) {
+    // A draft/multiline message is one of them, with its lines joined. See historyMessages.
+    for (const message of historyMessages(batch)) {
+      const msg = message.lines[0]?.msg;
+      if (!msg) continue;
       const cmd = msg.command;
-      const tags = timeTags(msg.tags);
+      const tags = timeTags(message.tags);
       // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
       if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
         logHistory?.event(historyLine(msg));
@@ -276,7 +279,8 @@ export class History {
 
       lines++;
       const from = nickOf(msg) || UNKNOWN_SENDER;
-      const rawText = msg.params[1] ?? "";
+      const v = message.view;
+      const rawText = v?.type === "privmsg" || v?.type === "notice" ? v.text : (msg.params[1] ?? "");
       const ctcp = parseCtcp(rawText);
       if (!isShown(cmd === "NOTICE" ? "notice" : "privmsg", ctcp)) continue;
       const isSelf = sameNick(from, server.nick, casemapping);
@@ -313,8 +317,10 @@ export class History {
     }
     // Asks for the History the Log misses, if any. See logSync.ts. A batch honk closed
     // (a limit, or a disconnect) may have lost Lines after its cut, so its gap stays open.
+    // Every wire line counts, also each line of a multiline message: a page that looks
+    // fuller than it is costs one more request, not a gap.
     logHistory?.end({
-      lines: all.length,
+      lines: [...linesOf(batch)].length,
       asked: clampLimit(LATEST_LIMIT, session.chathistoryLimit),
       incomplete: batch.incomplete,
     });

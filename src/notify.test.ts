@@ -45,6 +45,8 @@ describe("stripIrcFormatting", () => {
     ["\x04ff0000hex\x0f", "hex"],
     ["\x1ditalic\x1d \x1funder\x1f", "italic under"],
     ["tab\tstays", "tab\tstays"],
+    // The line break of a draft/multiline message keeps its words apart.
+    ["one\ntwo", "one two"],
     ["no codes", "no codes"],
   ])("%j", (input, expected) => {
     expect(stripIrcFormatting(input)).toBe(expected);

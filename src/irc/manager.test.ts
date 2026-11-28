@@ -82,3 +82,28 @@ test("an invite for your new nick after /nick says you were invited", async () =
   await until(invited);
   expect(texts("#honk")).toContain("alice invited you to #secret. Type /join #secret to accept.");
 });
+
+const said = (buffer: string) =>
+  server().buffers[buffer]?.messages.filter((x) => x.kind !== "join" && x.kind !== "system") ?? [];
+
+test("a draft/multiline message shows as one Line with the BATCH msgid", async () => {
+  irc.sendRaw("@msgid=ml1 :alice!a@h BATCH +m draft/multiline #honk");
+  irc.sendRaw("@batch=m :alice!a@h PRIVMSG #honk :one");
+  irc.sendRaw("@batch=m :alice!a@h PRIVMSG #honk :two");
+  irc.sendRaw(":fake.irc BATCH -m");
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :after");
+  await until(() => texts("#honk").includes("after"));
+  expect(said("#honk").map((x) => [x.kind, x.from, x.text, x.msgid])).toEqual([
+    ["message", "alice", "one\ntwo", "ml1"],
+    ["message", "bob", "after", undefined],
+  ]);
+});
+
+test("a draft/multiline notice to a channel shows as one notice", async () => {
+  irc.sendRaw(":alice!a@h BATCH +m draft/multiline #honk");
+  irc.sendRaw("@batch=m :alice!a@h NOTICE #honk :one");
+  irc.sendRaw("@batch=m;draft/multiline-concat :alice!a@h NOTICE #honk :two");
+  irc.sendRaw(":fake.irc BATCH -m");
+  await until(() => said("#honk").length > 0);
+  expect(said("#honk").map((x) => [x.kind, x.text])).toEqual([["notice", "onetwo"]]);
+});
