@@ -55,6 +55,9 @@ export type Known =
     }
   | { readonly type: "numeric"; readonly code: string; readonly me: string; readonly args: readonly string[] };
 
+/** The view of one command, or of several: ViewOf<"join"> for a JOIN. */
+export type ViewOf<T extends Known["type"]> = Extract<Known, { type: T }>;
+
 const param = (m: Message, i: number): string => m.params[i] ?? "";
 
 /**

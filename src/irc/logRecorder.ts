@@ -17,7 +17,7 @@
 import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
 import type { ChatMessage } from "../types.ts";
 import { lineTime, timeTags, type TimeTags } from "./ircLine.ts";
-import { type Known, nickOf, type Message } from "./protocol/index.ts";
+import { type Known, nickOf, type Message, type ViewOf } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
@@ -73,24 +73,11 @@ export interface LogHost {
   notice(serverId: string, text: string): void;
 }
 
-/** An IRC line inside a History batch: its command (uppercase), params, sender's nick and tags. */
-export interface HistoryLine {
-  command: string;
-  params: readonly string[];
-  nick: string;
-  tags?: Tags;
-}
-
-/** A parsed line as the Log reads it. */
-export function historyLine(msg: Message): HistoryLine {
-  return { command: msg.command, params: msg.params, nick: nickOf(msg), tags: timeTags(msg.tags) };
-}
-
 /** What an Event is, without its time. */
 export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
 
 /** The typed views of the IRC lines that are Events or topics. */
-export type EventView = Extract<Known, { type: "join" | "part" | "kick" | "quit" | "nick" | "topic" }>;
+export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic">;
 
 /**
  * The Event (or topic) an IRC line stands for, and the channel it names. A QUIT or
@@ -106,27 +93,28 @@ export type EventView = Extract<Known, { type: "join" | "part" | "kick" | "quit"
  * the two must never be built apart (#133).
  */
 export function eventOf(v: Known | undefined): { channel?: string; event: EventInput } | undefined {
-  const found = eventFields(v);
-  return found?.event.nick ? found : undefined;
-}
-
-function eventFields(v: Known | undefined): { channel?: string; event: EventInput } | undefined {
+  let found: { channel?: string; event: EventInput } | undefined;
   switch (v?.type) {
     case "join":
-      return { channel: v.channel, event: { kind: "join", nick: v.nick, text: "" } };
+      found = { channel: v.channel, event: { kind: "join", nick: v.nick, text: "" } };
+      break;
     case "part":
-      return { channel: v.channel, event: { kind: "part", nick: v.nick, text: v.reason } };
+      found = { channel: v.channel, event: { kind: "part", nick: v.nick, text: v.reason } };
+      break;
     case "kick":
-      return { channel: v.channel, event: { kind: "kick", nick: v.by, subject: v.nick, text: v.reason } };
+      found = { channel: v.channel, event: { kind: "kick", nick: v.by, subject: v.nick, text: v.reason } };
+      break;
     case "topic":
-      return { channel: v.channel, event: { kind: "topic", nick: v.nick, text: v.text } };
+      found = { channel: v.channel, event: { kind: "topic", nick: v.nick, text: v.text } };
+      break;
     case "quit":
-      return { event: { kind: "quit", nick: v.nick, text: v.reason } };
+      found = { event: { kind: "quit", nick: v.nick, text: v.reason } };
+      break;
     case "nick":
-      return { event: { kind: "nick", nick: v.from, subject: v.to, text: "" } };
-    default:
-      return undefined;
+      found = { event: { kind: "nick", nick: v.from, subject: v.to, text: "" } };
+      break;
   }
+  return found?.event.nick ? found : undefined;
 }
 
 /** One CHATHISTORY batch on its way to the Log. */
@@ -350,9 +338,9 @@ export class LogRecorder {
    * marks it and keeps it. A REDACT inside a History batch can come before the batch's
    * Lines reach the Log; the Log keeps it until the Line comes.
    */
-  redact(serverId: string, line: HistoryLine): void {
-    const msgid = line.params[1];
+  redact(serverId: string, msg: Message): void {
+    const msgid = msg.params[1];
     if (!msgid) return;
-    this.log.redact(serverId, msgid, line.nick, logTime(line.tags).time);
+    this.log.redact(serverId, msgid, nickOf(msg), logTime(timeTags(msg.tags)).time);
   }
 }

@@ -13,6 +13,7 @@ import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
+import type { ViewOf } from "./protocol/index.ts";
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
@@ -42,29 +43,25 @@ export interface MembershipHost {
 /** The time and msgid of a JOIN, for its Line. */
 export type JoinTags = Pick<ChatMessage, "timestamp" | "timeFromServer" | "msgid">;
 
-/** The typed view of one kind of Event line: View<"join"> for a JOIN. */
-type View<T extends EventView["type"]> = Extract<EventView, { type: T }>;
-
 export class Membership {
   constructor(private readonly host: MembershipHost) {}
 
   /** A JOIN. `replayed`: a Bouncer replays our JOINs on connect, and nobody saw them (#51). */
-  join(serverId: string, users: UserLists, v: View<"join">, tags: TimeTags, replayed: boolean): void {
+  join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: TimeTags, replayed: boolean): void {
     const server = this.host.server(serverId);
     if (!server) return;
-    const { nick: who, channel } = v;
-    users.join(channel, who);
-    const buf = this.host.openBuffer(serverId, channel, "channel");
-    if (!replayed) this.host.log(serverId, channel, tags, v);
+    users.join(v.channel, v.nick);
+    const buf = this.host.openBuffer(serverId, v.channel, "channel");
+    if (!replayed) this.host.log(serverId, v.channel, tags, v);
     const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
-    if (same(server, who, server.nick)) {
-      this.host.ownJoin(serverId, channel, buf, joinTags, replayed);
+    if (same(server, v.nick, server.nick)) {
+      this.host.ownJoin(serverId, v.channel, buf, joinTags, replayed);
       return;
     }
-    this.host.show(serverId, channel, makeMessage("join", joinText(who, channel), joinTags));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), joinTags));
   }
 
-  part(serverId: string, users: UserLists, v: View<"part">, tags: TimeTags): void {
+  part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { nick, channel, reason } = v;
@@ -79,7 +76,7 @@ export class Membership {
   }
 
   /** A QUIT shows in each channel that person was in. */
-  quit(serverId: string, users: UserLists, v: View<"quit">, tags: TimeTags): void {
+  quit(serverId: string, users: UserLists, v: ViewOf<"quit">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     for (const name of channelBuffers(server, users.quit(v.nick))) {
@@ -88,7 +85,7 @@ export class Membership {
     }
   }
 
-  kick(serverId: string, users: UserLists, v: View<"kick">, tags: TimeTags): void {
+  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { channel, nick, reason } = v;
@@ -113,7 +110,7 @@ export class Membership {
    * A NICK. `nickBefore` is the Session's nick before this line: its nick after it is
    * already the new one, so this is how a NICK of ours is told apart.
    */
-  nick(serverId: string, users: UserLists, v: View<"nick">, nickBefore: string, tags: TimeTags): void {
+  nick(serverId: string, users: UserLists, v: ViewOf<"nick">, nickBefore: string, tags: TimeTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { from: oldNick, to: newNick } = v;
@@ -148,14 +145,13 @@ export class Membership {
   }
 
   /** Someone set the topic: "alice changed the topic to: ...". */
-  topic(serverId: string, v: View<"topic">, tags: TimeTags): void {
-    const { channel, text: topic } = v;
+  topic(serverId: string, v: ViewOf<"topic">, tags: TimeTags): void {
     const server = this.host.server(serverId);
-    const buf = this.host.openBuffer(serverId, channel, "channel");
+    const buf = this.host.openBuffer(serverId, v.channel, "channel");
     if (!server || !buf) return;
-    setTopic(server, channel, buf, topic);
-    this.host.log(serverId, channel, tags, v);
-    this.host.show(serverId, channel, makeMessage("system", topicText(v.nick || "someone", topic)));
+    setTopic(server, v.channel, buf, v.text);
+    this.host.log(serverId, v.channel, tags, v);
+    this.host.show(serverId, v.channel, makeMessage("system", topicText(v.nick || "someone", v.text)));
   }
 
   /**

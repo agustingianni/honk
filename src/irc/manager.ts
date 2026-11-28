@@ -93,7 +93,7 @@ import { tooFarAhead } from "../clock.ts";
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
+import { LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
   batchOf,
   clampLimit,
@@ -1077,7 +1077,7 @@ export class IrcManager {
       }
     }
     // A deleted Line, also inside History. The screen does not show it yet.
-    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
+    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, msg);
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     // A draft/multiline message comes whole at the end of its batch (onMultiline). A
