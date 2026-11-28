@@ -11,7 +11,10 @@
 import { MAIN, scenario, type ServerName } from "./lib.ts";
 import { SCENARIOS } from "./scenarios.ts";
 
-const [which = Object.keys(SCENARIOS).join(","), where = MAIN.join(",")] = process.argv.slice(2);
+// d (45 JOINs and their PARTs) fills a Bouncer's one queue to ergo for minutes,
+// so it runs last: the scenarios after it would wait behind that queue.
+const ALL = [...Object.keys(SCENARIOS).filter((id) => id !== "d"), "d"];
+const [which = ALL.join(","), where = MAIN.join(",")] = process.argv.slice(2);
 const servers = where.split(",").filter((s): s is ServerName => (MAIN as readonly string[]).includes(s) || s === "insp-b");
 for (const id of which.split(",")) {
   const fn = SCENARIOS[id];

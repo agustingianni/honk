@@ -22,7 +22,7 @@ Scenarios that change the lab for a short time, and put it back:
 Scenarios through soju or ZNC share the Bouncer's one queue to ergo (soju
 sends 10 lines, then 1 every 2 s). After `d` (45 JOINs and their PARTs), give
 the queue a few minutes before the next soju or ZNC scenario, or run that
-scenario again alone.
+scenario again alone. The default run puts `d` last for this reason.
 
 ## The scenarios
 
