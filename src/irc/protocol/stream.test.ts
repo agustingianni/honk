@@ -1,0 +1,150 @@
+import { describe, expect, test } from "bun:test";
+import { fakeClock } from "../../fakeClock.ts";
+import { parseMessage } from "./message.ts";
+import { batchOf, DEFAULT_LIMITS, historyOf, linesOf, Stream, type Incoming, type StreamLimits } from "./stream.ts";
+
+function setup(limits: StreamLimits = DEFAULT_LIMITS) {
+  const clock = fakeClock(1000);
+  const bugs: unknown[] = [];
+  const s = new Stream(clock.now, (e) => bugs.push(e), limits);
+  const seen: Incoming[] = [];
+  s.listen((i) => seen.push(i));
+  const feed = (...lines: string[]) => {
+    for (const l of lines) {
+      const m = parseMessage(l);
+      if (m) s.receive(m);
+    }
+  };
+  /** One word per delivery: "PRIVMSG[chathistory]", or "closed chathistory 3". */
+  const show = () =>
+    seen.map((i) =>
+      i.kind === "line"
+        ? `${i.msg.command}${i.batch ? `[${i.batch.type}]` : ""}`
+        : `closed ${i.batch.type}${i.batch.incomplete ? " incomplete" : ""} ${[...linesOf(i.batch)].length}`,
+    );
+  return { clock, s, seen, feed, show, bugs };
+}
+
+describe("Stream", () => {
+  test("every line at once, in order; nested batches; the closed batch carries the tree", () => {
+    const { feed, show, seen } = setup();
+    feed(
+      "@label=L1 BATCH +a labeled-response",
+      "@batch=a BATCH +b chathistory #c",
+      "@batch=b PRIVMSG #c :one",
+      "@batch=b BATCH +m draft/multiline #c",
+      "@batch=m PRIVMSG #c :A",
+      "@batch=m PRIVMSG #c :B",
+      "BATCH :-m",
+      "BATCH -b",
+      "BATCH -a",
+    );
+    expect(show()).toEqual([
+      "BATCH",
+      "BATCH[labeled-response]",
+      "PRIVMSG[chathistory]",
+      "BATCH[chathistory]",
+      "PRIVMSG[draft/multiline]",
+      "PRIVMSG[draft/multiline]",
+      // A "BATCH -ref" line has no batch tag of its own, so it is a plain line.
+      "BATCH",
+      "closed draft/multiline 2",
+      "BATCH",
+      "closed chathistory 3",
+      "BATCH",
+      "closed labeled-response 3",
+    ]);
+    const inner = seen[4];
+    if (!inner) throw new Error("no fifth delivery");
+    expect(batchOf(inner, "chathistory")?.params).toEqual(["#c"]);
+    expect(batchOf(inner, "labeled-response")?.tags.get("label")).toBe("L1");
+    expect(historyOf(inner)?.type).toBe("chathistory");
+  });
+
+  test("an unknown batch type (netsplit) streams live; nothing is held", () => {
+    const { feed, show } = setup();
+    feed("BATCH +n netsplit a b", "@batch=n QUIT :a b", "PRIVMSG #c :live");
+    expect(show()).toEqual(["BATCH", "QUIT[netsplit]", "PRIVMSG"]);
+  });
+
+  test("a line with an unknown ref is a plain line", () => {
+    const { feed, show } = setup();
+    feed("@batch=zz PRIVMSG #c :orphan", "BATCH -zz");
+    expect(show()).toEqual(["PRIVMSG", "BATCH"]);
+  });
+
+  test("idle for 60 s: closed as incomplete by sweep; later lines with its ref are plain (#167)", () => {
+    const { feed, show, clock, s } = setup();
+    feed("BATCH +p znc.in/playback", "@batch=p PRIVMSG #c :1");
+    clock.advance(59_999);
+    s.sweep();
+    expect(s.openBatches).toBe(1);
+    clock.advance(1);
+    s.sweep();
+    feed("@batch=p PRIVMSG #c :2", "BATCH -p");
+    expect(show()).toEqual(["BATCH", "PRIVMSG[znc.in/playback]", "closed znc.in/playback incomplete 1", "PRIVMSG", "BATCH"]);
+  });
+
+  test("over the line limit: closed as incomplete, nothing lost", () => {
+    const { feed, show } = setup({ idleMs: 60_000, maxLines: 3, maxOpen: 64 });
+    feed("BATCH +h chathistory #c", ...[1, 2, 3, 4, 5].map((i) => `@batch=h PRIVMSG #c :${i}`));
+    expect(show()).toEqual([
+      "BATCH",
+      "PRIVMSG[chathistory]",
+      "PRIVMSG[chathistory]",
+      "PRIVMSG[chathistory]",
+      "PRIVMSG[chathistory]",
+      "closed chathistory incomplete 4",
+      "PRIVMSG",
+    ]);
+  });
+
+  test("more than 64 open: the oldest root is closed", () => {
+    const { feed, seen, clock, s } = setup();
+    for (let i = 0; i < 65; i++) {
+      feed(`BATCH +r${i} t`);
+      clock.advance(1);
+    }
+    expect(s.openBatches).toBe(64);
+    expect(seen.flatMap((i) => (i.kind === "batch" ? [i.batch.ref] : []))).toEqual(["r0"]);
+  });
+
+  test("reset (a disconnect) closes every open batch as incomplete", () => {
+    const { feed, show, s } = setup();
+    feed("BATCH +a chathistory #c", "@batch=a BATCH +b draft/multiline #c");
+    s.reset();
+    expect(show().slice(2)).toEqual(["closed draft/multiline incomplete 0", "closed chathistory incomplete 0"]);
+  });
+
+  test("a listener that throws does not stop the others", () => {
+    const { s, feed, seen, bugs } = setup();
+    s.listen(() => {
+      throw new Error("boom");
+    });
+    const after: string[] = [];
+    s.listen((i) => {
+      if (i.kind === "line") after.push(i.msg.params[0] ?? "");
+    });
+    feed("PING a", "PING b");
+    expect(after).toEqual(["a", "b"]);
+    expect(seen.length).toBe(2);
+    expect(bugs.length).toBe(2);
+  });
+
+  test("server-time is used; without it, the time the line came", () => {
+    const { feed, seen } = setup();
+    feed("@time=2026-11-28T10:00:00.000Z PING a", "PING b");
+    expect(seen.map((i) => i.kind === "line" && [i.time, i.timeFromServer])).toEqual([
+      [Date.UTC(2026, 10, 28, 10), true],
+      [1000, false],
+    ]);
+  });
+
+  test("ZNC: a ref is forgotten when its batch closes, since ZNC uses the same md5 ref again", () => {
+    const { feed, show } = setup();
+    const ref = "4f7be0b24b4ddcaf0a5e804e321f233f";
+    feed(`BATCH +${ref} znc.in/playback #honk`, `@batch=${ref} PRIVMSG #honk :a`, `BATCH -${ref}`);
+    feed(`BATCH +${ref} znc.in/playback #honk`, `@batch=${ref} PRIVMSG #honk :b`, `BATCH -${ref}`);
+    expect(show().filter((x) => x.startsWith("closed"))).toEqual(["closed znc.in/playback 1", "closed znc.in/playback 1"]);
+  });
+});

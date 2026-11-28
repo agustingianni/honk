@@ -1,0 +1,314 @@
+/**
+ * Registration as a pure state machine: parsed lines go in, actions come out. It has
+ * no socket and no timer, so a test is a scripted conversation with a server:
+ *
+ *   C: CAP REQ :server-time batch draft/chathistory
+ *   S: :srv CAP * NAK :server-time batch draft/chathistory
+ *   C: CAP REQ :server-time
+ *   C: CAP REQ :batch
+ *   C: CAP REQ :draft/chathistory
+ *   S: :srv CAP * ACK :server-time
+ *   S: :srv CAP * ACK :batch
+ *   S: :srv CAP * NAK :draft/chathistory
+ *   C: CAP END
+ *
+ * The timers around it (the 20 s SASL wait, the 60 s register wait) are in session.ts.
+ */
+
+import { formatMessage, type Message } from "./message.ts";
+import { parseCapList } from "./isupport.ts";
+import { authenticateLines, type Mechanism } from "./sasl.ts";
+
+export interface RegConfig {
+  readonly nick: string;
+  readonly username: string;
+  readonly realname: string;
+  /** PASS. soju and ZNC take the account password here. */
+  readonly serverPassword?: string;
+  readonly sasl?: Mechanism;
+  /** True when the link is TLS. It decides what an sts cap means. */
+  readonly tls: boolean;
+  /** The caps honk asks for, when the server offers them. Never "all": ergo drops a client for one it forbids. */
+  readonly wanted: readonly string[];
+}
+
+/** Why honk stops for good. A retry would get the same answer. */
+export type Fatal =
+  | { readonly code: "sasl-unavailable" }
+  | { readonly code: "sasl-mech-unavailable"; readonly offered: readonly string[] }
+  | { readonly code: "sasl-failed"; readonly numeric: string; readonly text: string }
+  | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
+  | { readonly code: "password-refused"; readonly text: string }
+  | { readonly code: "banned"; readonly text: string }
+  | { readonly code: "tls-failed"; readonly text: string };
+
+export type RegOut =
+  | { readonly kind: "send"; readonly line: string }
+  | { readonly kind: "nick-retry"; readonly tried: string; readonly next: string; readonly numeric: string }
+  | { readonly kind: "sts-upgrade"; readonly port: number }
+  | { readonly kind: "sts-policy"; readonly duration: number }
+  | {
+      readonly kind: "registered";
+      readonly nick: string;
+      readonly enabled: ReadonlySet<string>;
+      readonly offered: ReadonlyMap<string, string>;
+      readonly account: string | undefined;
+    }
+  /** End this attempt and try again after the backoff. */
+  | { readonly kind: "retry"; readonly why: string }
+  | { readonly kind: "fatal"; readonly reason: Fatal };
+
+/** How many "_" honk adds to a taken nick before it gives up (#166). */
+export const NICK_RETRIES = 3;
+const REQ_BYTES = 400;
+
+type Phase = "ls" | "req" | "sasl" | "end" | "done";
+
+const send = (line: string): RegOut => ({ kind: "send", line });
+const fatal = (reason: Fatal): RegOut => ({ kind: "fatal", reason });
+const last = (m: Message): string => m.params.at(-1) ?? "";
+
+/** The PONG for a PING. */
+export function pong(m: Message): string {
+  return formatMessage("PONG", [m.params[0] ?? ""]);
+}
+
+/** "port=6697,duration=300" -> a map. */
+export function parseKv(value: string): ReadonlyMap<string, string> {
+  return new Map(
+    value
+      .split(",")
+      .filter(Boolean)
+      .map((p) => {
+        const eq = p.indexOf("=");
+        return eq === -1 ? [p, ""] : [p.slice(0, eq), p.slice(eq + 1)];
+      }),
+  );
+}
+
+/** Packs cap names into "CAP REQ" lines whose list stays under `max` bytes. */
+export function packReq(names: readonly string[], max = REQ_BYTES): string[] {
+  const lines: string[] = [];
+  let cur = "";
+  for (const n of names) {
+    if (cur !== "" && cur.length + 1 + n.length > max) {
+      lines.push(cur);
+      cur = "";
+    }
+    cur = cur === "" ? n : `${cur} ${n}`;
+  }
+  if (cur !== "") lines.push(cur);
+  return lines.map((l) => `CAP REQ :${l}`);
+}
+
+export class Registration {
+  private phase: Phase = "ls";
+  readonly offered = new Map<string, string>();
+  readonly enabled = new Set<string>();
+  /** Names sent in a REQ with no ACK or NAK yet. ergo splits a long ACK into lines. */
+  private readonly waiting = new Set<string>();
+  /** Names already asked for alone after a NAK. */
+  private readonly retried = new Set<string>();
+  private lsDone = false;
+  private nickTries = 0;
+  private saslDone = false;
+  nick: string;
+  account: string | undefined;
+
+  constructor(private readonly cfg: RegConfig) {
+    this.nick = cfg.nick;
+  }
+
+  get done(): boolean {
+    return this.phase === "done";
+  }
+
+  /** True from "AUTHENTICATE <mechanism>" until the SASL result. The session times this. */
+  get saslWaiting(): boolean {
+    return this.phase === "sasl";
+  }
+
+  /** The first lines, all at once, as soon as the socket is open. */
+  start(): RegOut[] {
+    const out = [send("CAP LS 302")];
+    if (this.cfg.serverPassword !== undefined) out.push(send(formatMessage("PASS", [this.cfg.serverPassword])));
+    out.push(send(formatMessage("NICK", [this.nick])));
+    out.push(send(formatMessage("USER", [this.cfg.username, "0", "*", this.cfg.realname])));
+    return out;
+  }
+
+  handle(m: Message): RegOut[] {
+    if (m.command === "PING") return [send(pong(m))];
+    if (this.phase === "done") return [];
+    switch (m.command) {
+      case "CAP":
+        return this.onCap(m);
+      case "AUTHENTICATE":
+        return this.onAuthenticate(m);
+      case "900": // logged in, but not the end of SASL: soju sends 900 after 001
+        this.account = m.params[2];
+        return [];
+      case "903":
+      case "907":
+        this.saslDone = true;
+        return this.capEnd();
+      case "906":
+        // honk never aborts with "AUTHENTICATE *", so the server did: the services are
+        // down. Solanum still offers sasl then, and answers 906. They may come back.
+        return [{ kind: "retry", why: `the server's SASL service is not answering (906 ${last(m)})` }];
+      case "902":
+      case "904":
+      case "905":
+        return [fatal({ code: "sasl-failed", numeric: m.command, text: last(m) })];
+      case "908":
+        return [fatal({ code: "sasl-mech-unavailable", offered: (m.params[1] ?? "").split(",") })];
+      case "432":
+        return [fatal({ code: "nick-refused", numeric: m.command, nick: this.nickParam(m), text: last(m) })];
+      case "433":
+      case "436":
+      case "437":
+        return this.onNickTaken(m);
+      case "464":
+        return [fatal({ code: "password-refused", text: last(m) })];
+      case "465":
+        return [fatal({ code: "banned", text: last(m) })];
+      case "421":
+        if (m.params[1]?.toUpperCase() !== "CAP") return [];
+        if (this.cfg.sasl) return [fatal({ code: "sasl-unavailable" })];
+        this.phase = "end"; // a server without CAP: NICK and USER are enough
+        return [];
+      case "001":
+        if (this.cfg.sasl && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
+        this.nick = m.params[0] ?? this.nick;
+        this.phase = "done";
+        return [
+          { kind: "registered", nick: this.nick, enabled: this.enabled, offered: this.offered, account: this.account },
+        ];
+      default:
+        return [];
+    }
+  }
+
+  /** "433 <me> <nick> :text": the nick is params[1] only with 3 or more params. */
+  private nickParam(m: Message): string {
+    return m.params.length >= 3 ? (m.params[1] ?? this.nick) : this.nick;
+  }
+
+  private onCap(m: Message): RegOut[] {
+    const sub = (m.params[1] ?? "").toUpperCase();
+    const more = m.params.length >= 4 && m.params[2] === "*";
+    const list = parseCapList(last(m));
+    switch (sub) {
+      case "LS":
+        if (this.lsDone) return [];
+        for (const [k, v] of list) this.offered.set(k, v);
+        if (more) return [];
+        this.lsDone = true;
+        return this.afterLs();
+      case "ACK":
+        for (const [k] of list) {
+          if (k.startsWith("-")) this.enabled.delete(k.slice(1));
+          else this.enabled.add(k);
+          this.waiting.delete(k.replace(/^-/, ""));
+        }
+        return this.afterReplies();
+      case "NAK":
+        return this.onNak(list.map(([k]) => k));
+      case "NEW":
+        for (const [k, v] of list) this.offered.set(k, v);
+        return [];
+      case "DEL":
+        for (const [k] of list) {
+          this.offered.delete(k);
+          this.enabled.delete(k);
+        }
+        return [];
+      default:
+        return [];
+    }
+  }
+
+  private afterLs(): RegOut[] {
+    const out: RegOut[] = [];
+    const sts = this.offered.get("sts");
+    if (sts !== undefined) {
+      const policy = parseKv(sts);
+      const port = Number(policy.get("port"));
+      // On a plain link with a port: close and come back with TLS before anything else.
+      if (!this.cfg.tls && policy.has("port") && port > 0) return [{ kind: "sts-upgrade", port }];
+      if (this.cfg.tls && policy.has("duration")) out.push({ kind: "sts-policy", duration: Number(policy.get("duration")) });
+    }
+    const mech = this.cfg.sasl;
+    if (mech) {
+      const v = this.offered.get("sasl");
+      if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
+      if (v !== "" && !v.split(",").includes(mech.name)) {
+        return [...out, fatal({ code: "sasl-mech-unavailable", offered: v.split(",") })];
+      }
+    }
+    const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.offered.has(c));
+    if (mech) want.push("sasl");
+    if (want.length === 0) return [...out, ...this.capEnd()];
+    this.phase = "req";
+    for (const c of want) this.waiting.add(c);
+    return [...out, ...packReq(want).map(send)];
+  }
+
+  private onNak(names: string[]): RegOut[] {
+    const out: RegOut[] = [];
+    for (const n of names) this.waiting.delete(n);
+    if (names.length > 1) {
+      // Every lab server refuses a REQ as a whole (#179). Ask again one name per line,
+      // once, so one bad cap costs only itself.
+      for (const n of names) {
+        if (this.retried.has(n)) continue;
+        this.retried.add(n);
+        this.waiting.add(n);
+        out.push(send(`CAP REQ :${n}`));
+      }
+      return out.length > 0 ? out : this.afterReplies();
+    }
+    if (names[0] === "sasl" && this.cfg.sasl) return [fatal({ code: "sasl-unavailable" })];
+    return this.afterReplies();
+  }
+
+  private afterReplies(): RegOut[] {
+    if (this.phase !== "req" || this.waiting.size > 0) return [];
+    if (this.cfg.sasl) {
+      if (!this.enabled.has("sasl")) return [fatal({ code: "sasl-unavailable" })];
+      this.phase = "sasl";
+      return [send(`AUTHENTICATE ${this.cfg.sasl.name}`)];
+    }
+    return this.capEnd();
+  }
+
+  private onAuthenticate(m: Message): RegOut[] {
+    if (this.phase !== "sasl" || !this.cfg.sasl) return [];
+    const arg = m.params[0] ?? "";
+    const challenge = arg === "+" ? new Uint8Array(0) : new Uint8Array(Buffer.from(arg, "base64"));
+    return authenticateLines(this.cfg.sasl.respond(challenge)).map(send);
+  }
+
+  /**
+   * CAP END, once, only after the REQ replies and the SASL result. ergo and soju take
+   * it earlier, but servers with separate services may not.
+   */
+  private capEnd(): RegOut[] {
+    if (this.phase === "end" || this.phase === "done") return [];
+    this.phase = "end";
+    return [send("CAP END")];
+  }
+
+  private onNickTaken(m: Message): RegOut[] {
+    // InspIRCd's overrule has 3 params too: "433 old old :Nickname overruled."
+    const tried = this.nickParam(m);
+    if (++this.nickTries > NICK_RETRIES) {
+      return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
+    }
+    this.nick = this.cfg.nick + "_".repeat(this.nickTries);
+    return [
+      { kind: "nick-retry", tried, next: this.nick, numeric: m.command },
+      send(formatMessage("NICK", [this.nick])),
+    ];
+  }
+}

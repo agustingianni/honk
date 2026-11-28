@@ -1,0 +1,167 @@
+/**
+ * RPL_ISUPPORT (005) and the CAP state. Both are maps that change in order: 005 at any
+ * time (soju sends it again when its network connects, with -TOKEN to delete one), and
+ * CAP NEW and DEL after 001.
+ */
+
+import { nameKey, parseCasemapping, type Casemapping } from "../names.ts";
+
+const utf8 = new TextDecoder();
+const enc = new TextEncoder();
+
+/**
+ * An ISUPPORT value with "\xHH" escapes -> the value. Each escape is one byte, and the
+ * bytes are decoded as UTF-8 (#188):
+ *
+ *   "Insp\x20Lab" -> "Insp Lab"      "Caf\xC3\xA9" -> "Café"
+ */
+export function unescapeIsupportValue(raw: string): string {
+  if (!raw.includes("\\x")) return raw;
+  const out: number[] = [];
+  for (let i = 0; i < raw.length; ) {
+    const m = /^\\x([0-9A-Fa-f]{2})/.exec(raw.slice(i, i + 4));
+    if (m?.[1] !== undefined) {
+      out.push(parseInt(m[1], 16));
+      i += 4;
+    } else {
+      const ch = String.fromCodePoint(raw.codePointAt(i) ?? 0);
+      out.push(...enc.encode(ch));
+      i += ch.length;
+    }
+  }
+  return utf8.decode(new Uint8Array(out));
+}
+
+export class Isupport {
+  private readonly map = new Map<string, string>();
+
+  /** The params of one 005 line: [me, ...tokens, "are supported by this server"]. */
+  apply(params: readonly string[]): void {
+    for (const tok of params.slice(1, -1)) {
+      if (tok.startsWith("-")) {
+        this.map.delete(tok.slice(1).toUpperCase());
+        continue;
+      }
+      const eq = tok.indexOf("=");
+      const key = (eq === -1 ? tok : tok.slice(0, eq)).toUpperCase();
+      this.map.set(key, eq === -1 ? "" : unescapeIsupportValue(tok.slice(eq + 1)));
+    }
+  }
+
+  clear(): void {
+    this.map.clear();
+  }
+
+  get(key: string): string | undefined {
+    return this.map.get(key);
+  }
+
+  has(key: string): boolean {
+    return this.map.has(key);
+  }
+
+  entries(): IterableIterator<[string, string]> {
+    return this.map.entries();
+  }
+
+  /** TARGMAX for one command: a number, Infinity for "CMD:" (no limit), undefined when not given. */
+  targmax(command: string): number | undefined {
+    for (const part of (this.get("TARGMAX") ?? "").split(",")) {
+      const [cmd, n] = part.split(":");
+      if (cmd?.toUpperCase() === command.toUpperCase()) return n === undefined || n === "" ? Infinity : Number(n);
+    }
+    return undefined;
+  }
+
+  /**
+   * The CHANLIMIT entry for channels that start with `prefix`. "#&:15" means at most 15
+   * channels that start with # or & together:
+   *
+   *   CHANLIMIT=#&:15  chanlimit("#") -> { prefixes: "#&", limit: 15 }
+   */
+  chanlimit(prefix: string): { readonly prefixes: string; readonly limit: number } | undefined {
+    for (const part of (this.get("CHANLIMIT") ?? "").split(",")) {
+      const [prefixes = "", n = ""] = part.split(":");
+      if (prefix !== "" && prefixes.includes(prefix)) return { prefixes, limit: n === "" ? Infinity : Number(n) };
+    }
+    return undefined;
+  }
+
+  /** The server lets clients send fast (ergo, soju and InspIRCd in the lab). */
+  get safeRate(): boolean {
+    return this.has("SAFERATE") || this.has("SOJU.IM/SAFERATE");
+  }
+
+  /** The most messages one CHATHISTORY request may ask for. 0: no limit given. */
+  get chathistoryLimit(): number | undefined {
+    const v = this.get("CHATHISTORY") ?? this.get("DRAFT/CHATHISTORY");
+    return v === undefined ? undefined : Number(v) || 0;
+  }
+
+  get casemapping(): Casemapping {
+    return parseCasemapping(this.get("CASEMAPPING"));
+  }
+
+  /** A nick or channel name folded with the server's CASEMAPPING. See nameKey. */
+  fold(name: string): string {
+    return nameKey(name, this.casemapping);
+  }
+}
+
+/** "a b=1 c" -> [["a", ""], ["b", "1"], ["c", ""]]. */
+export function parseCapList(text: string): [string, string][] {
+  return text
+    .split(" ")
+    .filter((t) => t !== "")
+    .map((t) => {
+      const eq = t.indexOf("=");
+      return eq === -1 ? [t, ""] : [t.slice(0, eq), t.slice(eq + 1)];
+    });
+}
+
+/** The caps the server offers, with their values (#156), and the ones that are on. */
+export class Caps {
+  readonly offered = new Map<string, string>();
+  readonly enabled = new Set<string>();
+
+  has(cap: string): boolean {
+    return this.enabled.has(cap);
+  }
+
+  /** The value from LS or NEW, for an offered cap: "sasl=PLAIN,EXTERNAL" -> "PLAIN,EXTERNAL". */
+  value(cap: string): string | undefined {
+    return this.offered.get(cap);
+  }
+
+  /** CAP NEW. Returns the new names. */
+  added(text: string): string[] {
+    const names: string[] = [];
+    for (const [k, v] of parseCapList(text)) {
+      this.offered.set(k, v);
+      names.push(k);
+    }
+    return names;
+  }
+
+  /** CAP DEL. A DEL of sts is ignored: the sts spec says a policy can't be removed that way. */
+  removed(text: string): void {
+    for (const [k] of parseCapList(text)) {
+      if (k === "sts") continue;
+      this.offered.delete(k);
+      this.enabled.delete(k);
+    }
+  }
+
+  /** CAP ACK after registration: "-cap" turns one off. */
+  acked(text: string): void {
+    for (const [k] of parseCapList(text)) {
+      if (k.startsWith("-")) this.enabled.delete(k.slice(1));
+      else this.enabled.add(k);
+    }
+  }
+
+  reset(): void {
+    this.offered.clear();
+    this.enabled.clear();
+  }
+}

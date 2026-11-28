@@ -1,0 +1,76 @@
+/**
+ * The events the manager gets from session.subscribe(), synchronously, once per event,
+ * in order (ADR 0005). The protocol work (PONG, registration, batches, request
+ * replies) is done before an event is made. Each event carries `ctx`, a snapshot of
+ * the state it needs as it was right after its line was handled, so the manager never
+ * reads newer state than the event.
+ */
+
+import type { Casemapping } from "../names.ts";
+import type { SessionState } from "./session.ts";
+import type { Lane } from "./sendQueue.ts";
+import type { Batch, Line } from "./stream.ts";
+import type { Known } from "./view.ts";
+
+export interface Snapshot {
+  readonly nick: string;
+  readonly casemapping: Casemapping;
+  readonly network: string | undefined;
+  readonly isBouncer: boolean;
+  /** A name folded with this event's casemapping. See nameKey. */
+  readonly fold: (name: string) => string;
+}
+
+interface Base {
+  /** 1, 2, 3, ... in the order the events were made. */
+  readonly seq: number;
+  readonly ctx: Snapshot;
+}
+
+export type ProtocolEvent =
+  | (Base & {
+      readonly kind: "message";
+      readonly line: Line;
+      readonly view: Known | undefined;
+      /**
+       * In a chathistory or znc.in/playback batch. Change no live state: take the
+       * History from the batch-end instead (historyMessages).
+       */
+      readonly history: boolean;
+      /** Our JOIN that a Bouncer replayed: not a new join, so no "You joined" (#51). */
+      readonly replayed: boolean;
+      /**
+       * Our nick before this line. `ctx.nick` is after it, so for our own NICK line
+       * they differ: nickBefore "goose", ctx.nick "goose2".
+       */
+      readonly nickBefore: string;
+    })
+  /** A batch closed. `batch` is the whole tree. */
+  | (Base & { readonly kind: "batch-end"; readonly batch: Batch })
+  | (Base & { readonly kind: "state"; readonly state: SessionState })
+  /** The server refused our nick at login; honk tries `next` (#166). */
+  | (Base & { readonly kind: "nick-retry"; readonly tried: string; readonly next: string; readonly numeric: string })
+  /** A line over 64 KiB was dropped, unread. */
+  | (Base & { readonly kind: "too-long"; readonly bytes: number })
+  /**
+   * A line from the user or background lane left the send queue now. Pacing can hold
+   * a line for seconds, so a delivery timer starts here, not when the manager calls
+   * send().
+   */
+  | (Base & { readonly kind: "sent"; readonly line: string; readonly lane: Lane })
+  | (Base & { readonly kind: "registered"; readonly nick: string; readonly caps: ReadonlySet<string> })
+  /**
+   * Time for autojoin. The MOTD has ended, so ISUPPORT is complete. With the NickServ
+   * method, the identify is over: 900 came, or 10 s passed. Through a Bouncer that
+   * replays our channels, the replay is over. It comes again after a second 001 on the
+   * same link (ZNC's upstream reconnected).
+   */
+  | (Base & {
+      readonly kind: "ready";
+      /** A copy, so it can't change later. */
+      readonly isupport: ReadonlyMap<string, string>;
+      /** The account we are logged in as (900), if any. */
+      readonly account: string | undefined;
+      /** The channels a Bouncer replayed during its replay, in order. Empty without a Bouncer. */
+      readonly restored: readonly string[];
+    });

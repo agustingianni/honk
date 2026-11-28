@@ -1,0 +1,197 @@
+import { describe, expect, test } from "bun:test";
+import { parseMessage } from "./message.ts";
+import { Registration, type Fatal, type RegConfig, type RegOut } from "./registration.ts";
+import { external, plain } from "./sasl.ts";
+
+const WANT = ["server-time", "batch", "message-tags", "labeled-response", "draft/chathistory"];
+
+/** Plays a server conversation. Returns what the client sent, and the other outputs. */
+function talk(cfg: Partial<RegConfig>, server: string[]) {
+  const r = new Registration({ nick: "goose", username: "goose", realname: "Goose", tls: true, wanted: WANT, ...cfg });
+  const sent: string[] = [];
+  const events: RegOut[] = [];
+  const take = (outs: RegOut[]) => {
+    for (const o of outs) {
+      if (o.kind === "send") sent.push(o.line);
+      else events.push(o);
+    }
+  };
+  take(r.start());
+  for (const l of server) {
+    const m = parseMessage(l);
+    if (m) take(r.handle(m));
+  }
+  const fatal = events.find((e) => e.kind === "fatal");
+  return {
+    sent,
+    events,
+    r,
+    fatalCode: fatal?.kind === "fatal" ? fatal.reason.code : undefined,
+    registered: events.find((e) => e.kind === "registered"),
+  };
+}
+
+const b64 = (s: string) => Buffer.from(s, "utf8").toString("base64");
+
+describe("Registration", () => {
+  test("CAP LS 302, PASS, NICK and USER at once", () => {
+    expect(talk({ serverPassword: "pw" }, []).sent).toEqual(["CAP LS 302", "PASS pw", "NICK goose", "USER goose 0 * Goose"]);
+  });
+
+  test("a PING before 001 is answered", () => expect(talk({}, ["PING :ergo.test"]).sent.at(-1)).toBe("PONG ergo.test"));
+
+  test("an LS on two lines with values; only offered caps from the list are asked for (#156)", () => {
+    const { sent, r } = talk({}, [
+      ":s CAP * LS * :batch ergo.chat/nope draft/multiline=max-bytes=4096,max-lines=100",
+      ":s CAP * LS :server-time labeled-response",
+    ]);
+    expect(sent.at(-1)).toBe("CAP REQ :server-time batch labeled-response");
+    expect(r.offered.get("draft/multiline")).toBe("max-bytes=4096,max-lines=100");
+  });
+
+  test("an ACK split over lines, in another order: CAP END after the last name", () => {
+    const { sent, registered } = talk({}, [
+      ":s CAP * LS :server-time batch message-tags",
+      ":s CAP * ACK :batch",
+      ":s CAP * ACK :server-time message-tags",
+      ":s 001 goose :Welcome",
+    ]);
+    expect(sent.slice(-2)).toEqual(["CAP REQ :server-time batch message-tags", "CAP END"]);
+    expect(registered).toMatchObject({ kind: "registered", nick: "goose" });
+  });
+
+  test("a NAK of several names: each again alone, once; the real caps come back (#179)", () => {
+    // The server offers a cap and then refuses it, as when a client asks for one it forbids.
+    const { sent, registered } = talk({ wanted: [...WANT, "honk.test/bogus"] }, [
+      ":s CAP * LS :server-time batch honk.test/bogus",
+      ":s CAP * NAK :server-time batch honk.test/bogus",
+      ":s CAP * ACK :server-time",
+      ":s CAP * ACK :batch",
+      ":s CAP * NAK :honk.test/bogus",
+      ":s 001 goose :hi",
+    ]);
+    expect(sent.slice(3)).toEqual([
+      "CAP REQ :server-time batch honk.test/bogus",
+      "CAP REQ :server-time",
+      "CAP REQ :batch",
+      "CAP REQ :honk.test/bogus",
+      "CAP END",
+    ]);
+    expect(registered?.kind === "registered" && [...registered.enabled]).toEqual(["server-time", "batch"]);
+  });
+
+  test("SASL PLAIN with a UTF-8 password (#159); CAP END after 903, not 900", () => {
+    const { sent, registered } = talk({ sasl: plain("goose", "pässwörd-日本") }, [
+      ":s CAP * LS :sasl=PLAIN,EXTERNAL batch",
+      ":s CAP * ACK :batch sasl",
+      "AUTHENTICATE +",
+      ":s 900 goose goose!g@h goose :You are now logged in",
+      ":s 903 goose :SASL authentication successful",
+      ":s 001 goose :hi",
+    ]);
+    expect(sent.slice(3)).toEqual([
+      "CAP REQ :batch sasl",
+      "AUTHENTICATE PLAIN",
+      "AUTHENTICATE " + b64("\0goose\0pässwörd-日本"),
+      "CAP END",
+    ]);
+    expect(registered).toMatchObject({ account: "goose" });
+  });
+
+  test("900 alone is not success: CAP END waits for 903", () => {
+    const { sent, r } = talk({ sasl: plain("a", "b") }, [
+      ":s CAP * LS :sasl",
+      ":s CAP * ACK :sasl",
+      "AUTHENTICATE +",
+      ":s 900 a a!a@h a :logged in",
+    ]);
+    expect(sent).not.toContain("CAP END");
+    expect(r.saslWaiting).toBe(true);
+  });
+
+  test("saslWaiting is true from AUTHENTICATE <mechanism> until the result", () => {
+    const { r } = talk({ sasl: plain("a", "b") }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]);
+    expect(r.saslWaiting).toBe(true);
+    const m = parseMessage(":s 903 a :ok");
+    if (m) r.handle(m);
+    expect(r.saslWaiting).toBe(false);
+  });
+
+  test("a 400-byte payload ends with AUTHENTICATE +", () => {
+    const { sent } = talk({ sasl: plain("a", "x".repeat(297)) }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
+    expect(sent.at(-2)?.length).toBe("AUTHENTICATE ".length + 400);
+    expect(sent.at(-1)).toBe("AUTHENTICATE +");
+  });
+
+  test("EXTERNAL sends an empty payload", () => {
+    const { sent } = talk({ sasl: external() }, [":s CAP * LS :sasl=EXTERNAL", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
+    expect(sent.slice(-2)).toEqual(["AUTHENTICATE EXTERNAL", "AUTHENTICATE +"]);
+  });
+
+  test("906 that honk did not cause: retry, not a stop (Solanum with its services down)", () => {
+    const { events, fatalCode } = talk({ sasl: plain("a", "b") }, [
+      ":s CAP * LS :sasl",
+      ":s CAP * ACK :sasl",
+      ":irc.solanum.lab 906 a :SASL authentication aborted",
+    ]);
+    expect(fatalCode).toBeUndefined();
+    expect(events).toEqual([
+      { kind: "retry", why: "the server's SASL service is not answering (906 SASL authentication aborted)" },
+    ]);
+  });
+
+  const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [
+    ["a password and no sasl cap (#151)", { sasl: plain("a", "b") }, [":s CAP * LS :batch"], "sasl-unavailable"],
+    ["mechanism not offered", { sasl: plain("a", "b") }, [":s CAP * LS :sasl=EXTERNAL"], "sasl-mech-unavailable"],
+    [
+      "904",
+      { sasl: plain("a", "b") },
+      [":s CAP * LS :sasl", ":s CAP * ACK :sasl", "AUTHENTICATE +", ":s 904 * :SASL authentication failed"],
+      "sasl-failed",
+    ],
+    [
+      "908",
+      { sasl: plain("a", "b") },
+      [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * EXTERNAL :are available SASL mechanisms"],
+      "sasl-mech-unavailable",
+    ],
+    ["no CAP at all, with SASL set", { sasl: plain("a", "b") }, [":s 421 * CAP :Unknown command"], "sasl-unavailable"],
+    ["432 at login", {}, [":s 432 * john.smith :Erroneous nickname"], "nick-refused"],
+    ["464", {}, [":soju 464 * :Authentication required"], "password-refused"],
+    ["465", {}, [":s 465 * :You're banned!"], "banned"],
+  ];
+  for (const [name, cfg, lines, code] of fatalCases) {
+    test(`fatal: ${name}`, () => expect(talk(cfg, lines).fatalCode).toBe(code));
+  }
+
+  test("433 three times adds _, the fourth is fatal (#166); InspIRCd's overrule (3 params) names the nick", () => {
+    const { sent, events } = talk({}, [
+      ":s 433 * goose :Nickname is already in use",
+      ":s 433 * goose_ :Nickname is already in use",
+      ":insp 433 goose__ goose__ :Nickname overruled.",
+      ":s 437 * goose___ :Nick is temporarily unavailable",
+    ]);
+    expect(sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK goose_", "NICK goose__", "NICK goose___"]);
+    expect(events.map((e) => (e.kind === "nick-retry" ? e.tried : e.kind))).toEqual(["goose", "goose_", "goose__", "fatal"]);
+  });
+
+  test("433 with two params uses our own nick", () => {
+    expect(talk({}, [":s 433 goose :Nickname overruled."]).events[0]).toMatchObject({ kind: "nick-retry", tried: "goose" });
+  });
+
+  test("STS on a plain link: move to TLS before anything else", () => {
+    const { sent, events } = talk({ tls: false }, [":s CAP * LS :sts=port=16697,duration=300 batch"]);
+    expect(events).toEqual([{ kind: "sts-upgrade", port: 16697 }]);
+    expect(sent).not.toContain("CAP END");
+  });
+
+  test("STS on TLS: the policy is reported", () => {
+    expect(talk({}, [":s CAP * LS :sts=duration=300 batch"]).events[0]).toEqual({ kind: "sts-policy", duration: 300 });
+  });
+
+  test("no wanted cap offered: CAP END at once", () => expect(talk({}, [":s CAP * LS :foo"]).sent.at(-1)).toBe("CAP END"));
+
+  test("001 sets the nick from params[0] (soju uses the nick of its network)", () => {
+    expect(talk({}, [":s CAP * LS :foo", ":soju 001 goose :Welcome"]).registered).toMatchObject({ nick: "goose" });
+  });
+});

@@ -1,0 +1,48 @@
+import { describe, expect, test } from "bun:test";
+import { Caps, Isupport } from "./isupport.ts";
+
+describe("Isupport", () => {
+  test("applied in order; -TOKEN deletes; \\xHH is a UTF-8 byte (#188)", () => {
+    const i = new Isupport();
+    i.apply(["me", "NETWORK=Caf\\xC3\\xA9\\x20Lab", "CHATHISTORY=1000", "TARGMAX=JOIN:,PRIVMSG:4", "SAFERATE", "are supported"]);
+    expect(i.get("NETWORK")).toBe("Café Lab");
+    expect([i.targmax("JOIN"), i.targmax("privmsg"), i.targmax("KICK"), i.chathistoryLimit, i.safeRate]).toEqual([
+      Infinity,
+      4,
+      undefined,
+      1000,
+      true,
+    ]);
+    i.apply(["me", "-SAFERATE", "are supported"]);
+    expect(i.safeRate).toBe(false);
+  });
+
+  test("names fold with CASEMAPPING, as names.ts does", () => {
+    const i = new Isupport();
+    expect(i.fold("Nick[A]^")).toBe("nick{a}~");
+    i.apply(["me", "CASEMAPPING=ascii", "x"]);
+    expect(i.fold("Nick[A]^")).toBe("nick[a]^");
+  });
+
+  test("CHANLIMIT: one limit for a group of prefixes", () => {
+    const i = new Isupport();
+    expect(i.chanlimit("#")).toBeUndefined();
+    i.apply(["me", "CHANLIMIT=#&:15,+:", "x"]);
+    expect(i.chanlimit("&")).toEqual({ prefixes: "#&", limit: 15 });
+    expect(i.chanlimit("+")).toEqual({ prefixes: "+", limit: Infinity });
+    expect(i.chanlimit("!")).toBeUndefined();
+  });
+});
+
+describe("Caps", () => {
+  test("values from NEW; DEL of sts is ignored; ACK with -cap turns it off", () => {
+    const c = new Caps();
+    expect(c.added("sasl=PLAIN,EXTERNAL sts=duration=60 batch")).toEqual(["sasl", "sts", "batch"]);
+    expect(c.value("sasl")).toBe("PLAIN,EXTERNAL");
+    c.acked("batch sasl");
+    c.removed("sts sasl");
+    expect([c.value("sts"), c.has("sasl"), c.has("batch")]).toEqual(["duration=60", false, true]);
+    c.acked("-batch");
+    expect(c.has("batch")).toBe(false);
+  });
+});
