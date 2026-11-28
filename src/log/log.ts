@@ -391,13 +391,17 @@ export class Log {
   /**
    * Adds one Line to Buffer `buffer` of Server `serverId`. A Line from History gets its
    * Replay check when it is written; `batch` holds the counts of its History batch for
-   * this Buffer (see HistoryBatch).
+   * this Buffer (see HistoryBatch). A server time too far ahead of honk's clock (see
+   * MAX_AHEAD_MS) is stored as honk's time, so the Line neither sorts last forever nor
+   * outlives retention.
    */
   add(serverId: string, buffer: LogBuffer, line: LogLine, batch?: HistoryBatch): void {
     if (!this.writable) return;
     const net = this.networkOf(serverId);
     const key = nameKey(buffer.name, net.casemapping);
     if (net.excludeKeys.has(key)) return;
+    const now = this.clock.now();
+    if (tooFarAhead(line.time, now)) line = { ...line, time: now, timeFromServer: false };
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
 

@@ -488,3 +488,17 @@ test("scrollback pages a Buffer's Lines newest first, by time and then row id", 
   expect(log.scrollback("libera", "#nowhere")).toEqual([]);
   expect(log.scrollback("efnet", "#honk")).toEqual([]);
 });
+
+test("a Line with a server time far ahead is stored with honk's time and retention removes it", () => {
+  const { log, clock } = open({ retentionDays: 7 });
+  const year2099 = Date.parse("2099-01-01T00:00:00Z");
+  log.add("libera", honk, line("party time", { time: T - 1000 }));
+  clock.advance(5000);
+  log.add("libera", honk, line("from 2099", { time: year2099 }));
+  log.add("libera", honk, line("newer real line", { time: T + 10_000 }));
+  const lines = log.scrollback("libera", "#honk");
+  expect(lines.map((l) => l.text)).toEqual(["party time", "from 2099", "newer real line"]);
+  expect(lines[1]).toMatchObject({ time: T + 5000, timeFromServer: false });
+  expect(log.pruneBatch(T + 30 * 86_400_000)).toBe(3);
+  expect(texts()).toEqual([]);
+});
