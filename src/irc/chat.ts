@@ -1,0 +1,143 @@
+/**
+ * The chat lines people send: PRIVMSG, actions (/me) and NOTICE, as they arrive live.
+ * Each one becomes a Line in its Buffer and a row in the Log. History comes whole at
+ * the end of its batch instead (IrcManager.onBatchEnd).
+ *
+ * Chat gets what it needs from the manager through ChatHost. Example:
+ *
+ *   :alice!a@h PRIVMSG #rust :goose: hi     -> #rust: "goose: hi" from alice, a Mention
+ *   :alice!a@h PRIVMSG goose :hi            -> the DM "alice"
+ *   :alice!a@h PRIVMSG goose :\x01VERSION\x01  -> not shown (honk never answers CTCP)
+ */
+
+import { makeMessage } from "./buffers.ts";
+import { lineTime, type TimeTags } from "./ircLine.ts";
+import type { ChatInput } from "./logRecorder.ts";
+import {
+  casemappingOf,
+  isChannelName,
+  isUserSender,
+  mentionsNick,
+  routeTarget,
+  sameNick,
+  STATUS_BUFFER,
+  UNKNOWN_SENDER,
+} from "./names.ts";
+import type { Known } from "./protocol/index.ts";
+import type { ChatMessage, ServerState } from "../types.ts";
+
+/** A PRIVMSG or NOTICE, as the protocol layer reads it. */
+export type ChatView = Extract<Known, { type: "privmsg" | "notice" }>;
+
+/** What Chat needs from the manager. */
+export interface ChatHost {
+  server(serverId: string): ServerState | undefined;
+  /** Shows a Line in a Buffer, and opens the Buffer if it has to. */
+  show(serverId: string, buffer: string, message: ChatMessage): void;
+  /** Writes a chat row to the Log, when honk keeps one. */
+  log(serverId: string, buffer: string, input: ChatInput): void;
+  renameBuffer(serverId: string, from: string, to: string): void;
+  /** Someone wrote, so they are back: their next "is away" shows again. */
+  spoke(serverId: string, nick: string): void;
+  /**
+   * If this is the echo of a line you sent to `target` from here, the manager updates
+   * that line and returns true. See echo.ts.
+   */
+  takeEcho(serverId: string, target: string, kind: "message" | "action", text: string, tags: TimeTags): boolean;
+}
+
+export class Chat {
+  constructor(private readonly host: ChatHost) {}
+
+  /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
+  privmsg(serverId: string, v: ChatView, tags: TimeTags): void {
+    // The closing \x01 is optional (#172). honk never answers a CTCP query.
+    if (v.ctcp && v.ctcp.command !== "ACTION") return;
+    const kind = v.ctcp ? "action" : "message";
+    this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
+  }
+
+  /**
+   * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
+   * keeps it in the DM with the sender. A CTCP reply is not shown.
+   */
+  notice(serverId: string, v: ChatView, tags: TimeTags): void {
+    if (v.ctcp) return;
+    const server = this.host.server(serverId);
+    const from = v.from || "server";
+    const target = isChannelName(v.target) ? v.target : STATUS_BUFFER;
+    const self = sameNick(from, server?.nick, casemappingOf(server));
+    const logTarget = noticeLogTarget(server, v.target, from, self);
+    this.host.show(
+      serverId,
+      target,
+      makeMessage("notice", v.text, { from, msgid: tags.msgid, ...lineTime(tags), isHistory: false }),
+    );
+    // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
+    if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text: v.text, tags, self });
+  }
+
+  /**
+   * A chat line. With echo-message the server sends our own lines back (typed here, or
+   * sent from another client on the same bouncer account); the echo of a line this
+   * client already showed takes over that line. See echo.ts.
+   */
+  private line(
+    serverId: string,
+    kind: "message" | "action",
+    nick: string,
+    rawTarget: string,
+    text: string,
+    tags: TimeTags,
+  ): void {
+    const server = this.host.server(serverId);
+    if (!server) return;
+    const from = nick || UNKNOWN_SENDER;
+    const isSelf = sameNick(from, server.nick, casemappingOf(server));
+    const target = routeTarget(rawTarget, from, isSelf);
+    // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
+    if (!isSelf && !isChannelName(target)) this.host.renameBuffer(serverId, target, target);
+    // Someone who writes is back, so their next "is away" shows again, even with the same text.
+    if (!isSelf) this.host.spoke(serverId, from);
+    const isMention = !isSelf && isMentionIn(server, target, text);
+
+    // The echo of a line you sent here takes over the line already shown, so it
+    // shows once, with the server's text and msgid. Only the first part of a split
+    // line does; the other parts are new lines, as everyone else sees them.
+    if (isSelf && this.host.takeEcho(serverId, target, kind, text, tags)) return;
+
+    this.host.show(
+      serverId,
+      target,
+      makeMessage(kind, text, {
+        from,
+        msgid: tags.msgid,
+        ...lineTime(tags),
+        isMention,
+        isSelf,
+        isHistory: false,
+      }),
+    );
+    this.host.log(serverId, target, { kind, from, text, tags, self: isSelf });
+  }
+}
+
+/**
+ * True if a line with `text` in `target` is a Mention: it names your nick, or it is
+ * in a DM. Your own lines never are; the callers check that.
+ */
+export function isMentionIn(server: ServerState | undefined, target: string, text: string): boolean {
+  const nick = server?.nick;
+  return !isChannelName(target) || (nick !== undefined && mentionsNick(text, nick, casemappingOf(server)));
+}
+
+/**
+ * Where the Log files a notice: its channel, or the DM with the other person. The
+ * screen shows a notice to you in *status; the Log keeps it in the DM with the
+ * sender. A notice from the server itself ("irc.libera.chat") stays out.
+ */
+function noticeLogTarget(server: ServerState | undefined, target: string, from: string, self: boolean): string | undefined {
+  if (isChannelName(target) || self) return target;
+  const toYou = sameNick(target, server?.nick, casemappingOf(server));
+  return toYou && isUserSender(from) ? from : undefined;
+}

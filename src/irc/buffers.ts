@@ -245,3 +245,23 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
   if (neighbor?.timeFromServer) placeOwnLine(messages, neighbor.id);
   return true;
 }
+
+/** Replaces the Lines with these ids in Buffer `name` by `update(line)`. */
+export function updateLines(
+  server: ServerState,
+  name: string,
+  ids: ReadonlySet<string>,
+  update: (m: ChatMessage) => ChatMessage,
+): void {
+  const buf = server.buffers[name];
+  if (!buf) return;
+  putBuffer(server, name, { ...buf, messages: buf.messages.map((m) => (ids.has(m.id) ? update(m) : m)) });
+}
+
+/** Moves your Line whose Echo set its time to its place among other Lines. See placeOwnLine. */
+export function moveOwnLine(server: ServerState, name: string, id: string): void {
+  const buf = server.buffers[name];
+  if (!buf) return;
+  const messages = [...buf.messages];
+  if (placeOwnLine(messages, id)) putBuffer(server, name, { ...buf, messages });
+}
