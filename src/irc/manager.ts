@@ -1771,7 +1771,7 @@ export class IrcManager {
     const buf = this.servers.get(serverId)?.buffers[bufferName];
     if (!session || !ctrl.registered || !buf || buf.kind === "status") return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
-    return newestServerTime(buf.messages);
+    return newestServerTime(buf.messages, Date.now());
   }
 
   /**

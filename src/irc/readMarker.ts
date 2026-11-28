@@ -20,6 +20,7 @@
 
 import type { ActiveBuffer, ChatMessage } from "../types.ts";
 import { systemClock, type Clock } from "../clock.ts";
+import { tooFarAhead } from "../log/log.ts";
 import { parseTimestampParam } from "./ircLine.ts";
 import { type Casemapping, nameKey } from "./names.ts";
 
@@ -79,14 +80,23 @@ export function isAfterMarker(marker: number | undefined, message: ChatMessage):
  * lines you sent have the local clock's time, so both are skipped: a clock that runs
  * behind would put the marker before a line you have read. Your own lines never count
  * as unread, so leaving them out loses nothing. Undefined when there is no such line.
+ *
+ * A line whose time is far ahead of honk's clock `now` (tooFarAhead) is skipped too: it
+ * comes from a broken server clock, and the server never moves a marker back, so a
+ * marker in 2099 would count every later line as read on all your clients.
+ *
+ *   now 10:02, lines [alice 10:01, bob 2099-01-01]  ->  10:01
  */
-export function newestServerTime(messages: readonly ChatMessage[]): number | undefined {
+export function newestServerTime(
+  messages: readonly ChatMessage[],
+  now: number,
+): number | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
     if (m.isSelf) continue;
-    if (m.kind === "message" || m.kind === "action" || m.kind === "notice") {
-      return m.timestamp.getTime();
-    }
+    if (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice") continue;
+    const time = m.timestamp.getTime();
+    if (!tooFarAhead(time, now)) return time;
   }
   return undefined;
 }

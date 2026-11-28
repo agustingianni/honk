@@ -87,11 +87,23 @@ describe("newestServerTime", () => {
       line("joined", 4, { kind: "join" }),
       line("system", 5, { kind: "system" }),
     ];
-    expect(newestServerTime(lines)).toBe(T + 2 * 60_000);
+    expect(newestServerTime(lines, T)).toBe(T + 2 * 60_000);
   });
 
   test("is undefined without a chat line", () => {
-    expect(newestServerTime([line("joined", 1, { kind: "join" })])).toBeUndefined();
+    expect(newestServerTime([line("joined", 1, { kind: "join" })], T)).toBeUndefined();
+  });
+
+  test("skips a line from a server clock far ahead, which would mark later lines read", () => {
+    const lines = [
+      line("before", 1),
+      line("2099", 0, { timestamp: new Date("2099-01-01T00:00:00.000Z") }),
+    ];
+    expect(newestServerTime(lines, T + 2 * 60_000)).toBe(T + 60_000);
+  });
+
+  test("keeps a line a little ahead of honk's clock", () => {
+    expect(newestServerTime([line("soon", 30)], T)).toBe(T + 30 * 60_000);
   });
 });
 
