@@ -20,8 +20,9 @@ function setup(...buffers: string[]) {
     server: () => server,
     show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
     log: (_id, buffer, _tags, v) => {
+      // An Event the Log leaves out shows here too, so no test misses it.
       const e = eventOf(v)?.event;
-      if (e) logged.push(`${buffer}: ${e.kind} ${e.nick}`);
+      logged.push(e ? `${buffer}: ${e.kind} ${e.nick}` : `${buffer}: (not logged)`);
     },
     openBuffer: (_id, name, kind) => {
       const key = bufferKey(server, name);
@@ -69,6 +70,17 @@ describe("Membership", () => {
     expect(shown).toEqual(["#rust: alice left #rust"]);
     m.part("lab", users, { type: "part", nick: "goose", channel: "#rust", reason: "" }, {});
     expect(server.buffers["#rust"]).toBeUndefined();
+  });
+
+  test("a KICK or TOPIC with no sender shows \"someone\", and is not logged, as in History", () => {
+    const { users, shown, logged, m } = setup("#rust");
+    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, {}, false);
+    shown.length = 0;
+    logged.length = 0;
+    m.kick("lab", users, { type: "kick", channel: "#rust", nick: "alice", by: "", reason: "spam" }, {});
+    m.topic("lab", { type: "topic", nick: "", channel: "#rust", text: "new" }, {});
+    expect(shown).toEqual(["#rust: alice was kicked by someone (spam)", "#rust: someone changed the topic to: new"]);
+    expect(logged).toEqual(["#rust: (not logged)", "#rust: (not logged)"]);
   });
 
   test("a kick of you closes the Buffer and says why in *status", () => {
