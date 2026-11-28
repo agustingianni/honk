@@ -170,13 +170,18 @@ export class UserLists {
     }
   }
 
-  /** Every list is gone: the connection closed. */
+  /**
+   * Every list is gone: the connection closed. Each channel honk had a list for comes
+   * out of takeChanged once more, with an empty list, so the screen drops its users.
+   */
   clear(): void {
+    const had = [...this.channels.keys()];
     this.channels.clear();
     this.nicks.clear();
     this.names.clear();
     this.sorted.clear();
     this.dirty.clear();
+    for (const key of had) this.dirty.add(key);
   }
 
   /**
@@ -187,9 +192,9 @@ export class UserLists {
     const out = new Map<string, NickEntry[]>();
     for (const key of this.dirty) {
       const list = this.channels.get(key);
-      if (!list) continue;
-      const entries = this.sort(list);
-      this.sorted.set(key, entries);
+      // No list: clear() emptied it.
+      const entries = list ? this.sort(list) : [];
+      if (list) this.sorted.set(key, entries);
       out.set(key, entries);
     }
     this.dirty.clear();

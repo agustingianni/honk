@@ -75,6 +75,11 @@ export interface HistoryPage {
   lines: number;
   /** How many lines a first page asked for: LATEST_LIMIT, or less under the server's page cap (#147). */
   asked?: number;
+  /**
+   * honk closed the batch before its end (a stream limit): the server may have sent
+   * more after the cut, so a short page does not mean it had no more.
+   */
+  incomplete?: boolean;
 }
 
 /** What `batchEnded` says to do next. */
@@ -229,14 +234,20 @@ export class LogSync {
   ): FillStep {
     if (!s.pending.has(target)) return { type: "done" };
     // Fewer lines than asked for: the server had no more, so nothing is missing.
-    if (page.lines < (page.asked ?? LATEST_LIMIT)) return { type: "done" };
+    if (!page.incomplete && page.lines < (page.asked ?? LATEST_LIMIT)) return { type: "done" };
     const marker = this.marker(serverId, s);
+    if (marker === undefined) return { type: "done" };
+    // A batch cut short lost its newest Lines, after the cut: the fill goes up to now.
+    if (page.incomplete) {
+      const now = Math.max(this.clock.now(), this.serverTime(serverId) ?? 0);
+      return { type: "next", request: { after: marker - SYNC_FUZZ_MS, until: now, pages: 1 } };
+    }
     const oldest = page.times.length > 0 ? Math.min(...page.times) : undefined;
     // A full batch may have cut off older Lines. It reaches back far enough only past the
     // SYNC_FUZZ_MS before the marker: Lines in the marker's own millisecond may have come
     // after it, and a store of whole seconds gives a Line sent after the marker an older
     // time in the same second.
-    if (marker === undefined || oldest === undefined || oldest < marker - SYNC_FUZZ_MS) {
+    if (oldest === undefined || oldest < marker - SYNC_FUZZ_MS) {
       return { type: "done" };
     }
     return { type: "next", request: { after: marker - SYNC_FUZZ_MS, until: oldest, pages: 1 } };
@@ -248,7 +259,8 @@ export class LogSync {
    * server may cap its pages below FILL_LIMIT.
    */
   private nextPage(fill: Fill, page: HistoryPage): FillStep {
-    if (page.lines === 0) return { type: "done" };
+    // An empty page cut short says nothing about what comes after it.
+    if (page.lines === 0) return page.incomplete ? { type: "gave-up" } : { type: "done" };
     // Lines with no server time: honk can't tell where the next page starts.
     if (page.times.length === 0) return { type: "gave-up" };
     const newest = Math.max(...page.times);

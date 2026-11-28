@@ -85,4 +85,19 @@ describe("UserLists", () => {
     lists.clear();
     expect(lists.channelsOf("bob")).toEqual([]);
   });
+
+  test("clear() reports each channel it had as changed, with an empty list", () => {
+    const { lists } = setup();
+    lists.namesReply("#a", "alice bob");
+    lists.endOfNames("#a");
+    lists.join("#b", "carol");
+    lists.takeChanged();
+    lists.clear();
+    expect([...lists.takeChanged()]).toEqual([
+      ["#a", []],
+      ["#b", []],
+    ]);
+    expect(lists.takeChanged().size).toBe(0);
+    expect(lists.list("#a")).toEqual([]);
+  });
 });

@@ -122,11 +122,11 @@ export interface LogHistory {
    */
   event(line: HistoryLine): void;
   /**
-   * Call after the last Line, with the number of lines the batch held in all, and how
-   * many a first page asked for (the server's page cap may lower it, #147): asks for the
-   * next page of a gap, if one is open.
+   * Call after the last Line, with the number of lines the batch held in all, how many
+   * a first page asked for (the server's page cap may lower it, #147), and whether honk
+   * cut the batch short: asks for the next page of a gap, if one is open.
    */
-  end(lines: number, asked?: number): void;
+  end(page: Omit<HistoryPage, "times">): void;
 }
 
 export class LogRecorder {
@@ -275,9 +275,8 @@ export class LogRecorder {
         const lineTarget = found?.channel ?? target;
         if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, raw.tags));
       },
-      end: (lines, asked) => {
-        const page = { times, lines, ...(asked !== undefined ? { asked } : {}) };
-        if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, page, fill);
+      end: (page) => {
+        if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
       },
     };
   }

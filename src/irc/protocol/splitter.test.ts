@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { byteLength, packJoin, splitAction, splitText, textBudget } from "./splitter.ts";
+import { byteLength, cutText, packJoin, splitAction, splitText, textBudget } from "./splitter.ts";
 
 const me = { nick: "goose", user: "~goose", host: "user/goose" };
 const seg = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -70,5 +70,14 @@ describe("packJoin (#164)", () => {
       const [, names = "", keys = ""] = l.split(" ");
       expect(names.split(",").length).toBe(keys.split(",").length);
     }
+  });
+});
+
+describe("cutText", () => {
+  test("text that fits stays whole", () => expect(cutText("hi there", 8)).toBe("hi there"));
+  test("cuts at the last whole grapheme that fits", () => {
+    // 8 bytes each: a cut inside one would break the letter.
+    expect(cutText("👍🏽👍🏽👍🏽", 20)).toBe("👍🏽👍🏽");
+    expect(cutText("ab", 0)).toBe("");
   });
 });

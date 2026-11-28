@@ -38,6 +38,7 @@ import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
 import {
   byteLength,
+  cutText,
   MAX_SEND_BYTES,
   packJoin,
   splitAction,
@@ -426,6 +427,16 @@ export class Session implements Disposable {
     const parts = this.split(target, text, o);
     for (const p of parts) this.send(o.notice ? "NOTICE" : "PRIVMSG", [target, p]);
     return parts;
+  }
+
+  /**
+   * `text` cut to fit one line, as the server relays it to others: the text of a
+   * TOPIC, or the reason of a PART or KICK, which can't be split. See cutText.
+   *
+   *   fit("TOPIC", "#honk", "a".repeat(520)) -> the first 465 or so "a"s
+   */
+  fit(command: string, target: string, text: string): string {
+    return cutText(text, textBudget(this.self, command, target));
   }
 
   /**

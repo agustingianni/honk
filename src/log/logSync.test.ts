@@ -279,3 +279,18 @@ test("a first batch as long as the server's page cap is full, though shorter tha
     request: { after: T - 3_600_000 - SYNC_FUZZ_MS, until: T - 600_000, pages: 1 },
   });
 });
+
+test("a first batch honk cut short asks for a fill up to now, though it is short", () => {
+  // A stream limit closed it: Lines after the cut are in neither the Log nor the screen.
+  const fill = startFill();
+  const page = { times: [T - 3_000_000], lines: 1, incomplete: true };
+  expect(sync.batchEnded("libera", "#honk", page)).toEqual({
+    type: "next",
+    request: { after: fill.after, until: T, pages: 1 },
+  });
+});
+
+test("an empty fill page that honk cut short gives up, and the marker stays", () => {
+  const fill = startFill();
+  expect(sync.batchEnded("libera", "#honk", { ...short(), incomplete: true }, fill)).toEqual({ type: "gave-up" });
+});

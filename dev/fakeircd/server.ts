@@ -158,6 +158,14 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
   };
 }
 
+/** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
+const NICK_REFUSALS: Record<string, string> = {
+  "432": "Erroneous nickname",
+  "433": "Nickname is already in use",
+  "436": "Nickname collision KILL",
+  "437": "Nick/channel is temporarily unavailable",
+};
+
 export class FakeIrcd {
   readonly network: string;
   /** See FakeIrcdOptions.casemapping. Tests may change it; new clients see the change. */
@@ -207,7 +215,7 @@ export class FakeIrcd {
   ignorePings = false;
   /** Caps CAP LS offers but a CAP REQ that asks for one of them gets NAK, like a cap off by policy. */
   readonly refusedCaps = new Set<string>();
-  /** Folded nicks NICK refuses, with the numeric: "432" (erroneous) or "433" (in use). */
+  /** Folded nicks NICK refuses, with the numeric: "432", "433", "436" or "437" (see NICK_REFUSALS). */
   readonly refusedNicks = new Map<string, string>();
   /**
    * Act as a bouncer such as soju: BOUNCER_NETID in 005, and after the MOTD a JOIN (with
@@ -224,6 +232,8 @@ export class FakeIrcd {
    * it before a client connects.
    */
   readonly withheldCaps = new Set<string>();
+  /** Capabilities CAP LS offers on top of its own, such as "sts=port=6697". */
+  readonly extraCaps: string[] = [];
 
   private server: Server | null = null;
   /**
@@ -862,12 +872,13 @@ export class FakeIrcd {
 
   /** The capabilities CAP LS offers. */
   private caps(): string[] {
-    return CAPS.filter(
+    const own = CAPS.filter(
       (x) =>
         !this.withheldCaps.has(x) &&
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
     );
+    return [...own, ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {
@@ -929,10 +940,9 @@ export class FakeIrcd {
     if (!nick) return this.reply(c, "431", ":No nickname given");
     if (this.nickTaken(nick, c)) return this.reply(c, "433", `${nick} :Nickname is already in use`);
     const refused = this.refusedNicks.get(this.lower(nick));
-    if (refused === "432") return this.reply(c, "432", `${nick} :Erroneous nickname`);
-    if (refused) return this.reply(c, refused, `${nick} :Nickname is already in use`);
+    if (refused) return this.reply(c, refused, `${nick} :${NICK_REFUSALS[refused] ?? "Nickname is already in use"}`);
     if (this.held.has(this.lower(nick))) {
-      return this.reply(c, "437", `${nick} :Nick/channel is temporarily unavailable`);
+      return this.reply(c, "437", `${nick} :${NICK_REFUSALS["437"]}`);
     }
     if (!c.registered || !c.nick) {
       c.nick = nick;

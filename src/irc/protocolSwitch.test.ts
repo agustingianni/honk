@@ -326,3 +326,104 @@ test("#187: the user list sorts nicks without case", async () => {
     "Zed",
   ]);
 });
+
+// ---- Review of the switch: sending, WHOIS, user lists, reconnect ----
+
+/** The most bytes a TOPIC or PART reason may have, as the server relays it to others. */
+const relayBudget = (command: string, channel: string) =>
+  512 - Buffer.byteLength(`:goose!goose@fake.host ${command} ${channel} :`) - 2;
+
+test("a /topic of 520 characters is cut to fit on a grapheme boundary, and says so", async () => {
+  await inHonk();
+  // 4 + 4 bytes a grapheme: a cut inside one would leave a broken letter.
+  const topic = "👍🏽".repeat(65);
+  expect(() => m.handleInput(`/topic ${topic}`)).not.toThrow();
+  const sent = await irc.waitFor((l) => l.command === "TOPIC" && l.params.length === 2);
+  expect(Buffer.byteLength(sent.raw)).toBeLessThanOrEqual(510);
+  expect(topic.startsWith(sent.params[1]!)).toBe(true);
+  expect(Buffer.byteLength(sent.params[1]!) % 8).toBe(0);
+  expect(Buffer.byteLength(sent.params[1]!)).toBeGreaterThan(relayBudget("TOPIC", "#honk") - 8);
+  await until(() => texts("#honk").some((t) => t.startsWith("The topic was too long")));
+});
+
+test("a /part with a 520-character reason is cut to fit, and says so in *status", async () => {
+  await inHonk();
+  const reason = "bye ".repeat(130);
+  expect(() => m.handleInput(`/part #honk ${reason}`)).not.toThrow();
+  const sent = await irc.waitFor((l) => l.command === "PART");
+  expect(Buffer.byteLength(sent.raw)).toBeLessThanOrEqual(510);
+  expect(reason.startsWith(sent.params[1]!)).toBe(true);
+  expect(Buffer.byteLength(sent.params[1]!)).toBeGreaterThan(relayBudget("PART", "#honk") - 4);
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("The part reason was too long")));
+});
+
+test("/msg :bob says the target is wrong, and opens no buffer", async () => {
+  await inHonk();
+  expect(() => m.handleInput("/msg :bob hi")).not.toThrow();
+  await until(() => texts("#honk").at(-1) === 'Can\'t send to ":bob": a nick or channel name can\'t start with ":".');
+  expect(server().buffers[":bob"]).toBeUndefined();
+  expect(received("PRIVMSG")).toEqual([]);
+});
+
+test("no command that can't go out throws out of handleInput", async () => {
+  await inHonk();
+  const long = "x".repeat(600);
+  for (const line of [`/nick ${long}`, `/whois ${long}`, `/msg ${long} hi`, `/part #${long}`]) {
+    expect(() => m.handleInput(line)).not.toThrow();
+  }
+  // Each one said why, in the buffer you are in.
+  await until(() => lines("#honk").filter((x) => x.kind === "error").length === 4);
+});
+
+test("after a line that could not go out, the next line is still confirmed", async () => {
+  await inHonk();
+  m.handleInput(`/msg ${"x".repeat(600)} hi`);
+  m.setActive("alpha", "#honk");
+  m.handleInput("hello");
+  await until(() => lines("#honk").some((x) => x.text === "hello" && x.isSelf));
+  // No line of the failed /msg waits ahead of it in the send tracking.
+  await until(() => lines("#honk").find((x) => x.text === "hello")!.delivery === undefined);
+  expect(lines("#honk").some((x) => x.delivery === "pending")).toBe(false);
+});
+
+test("a WHOIS whose channels come in several 319 lines shows them all", async () => {
+  await inHonk();
+  irc.sendRaw(":fake.irc 311 goose dave ~dave fake.host * :Dave");
+  irc.sendRaw(":fake.irc 319 goose dave :#a @#b ");
+  irc.sendRaw(":fake.irc 319 goose dave :+#c #d");
+  irc.sendRaw(":fake.irc 318 goose dave :End of /WHOIS list.");
+  await until(() => texts("#honk").some((t) => t.startsWith("dave is in")));
+  expect(texts("#honk")).toContain("dave is in #a @#b +#c #d");
+});
+
+test("the user lists of open channels empty when honk stops on a ban", async () => {
+  await inHonk();
+  await until(() => server().buffers["#honk"]!.users.length > 0);
+  irc.sendRaw(":fake.irc 465 $NICK :You are banned from this server (K-lined)");
+  await until(() => server().status === "error");
+  await Bun.sleep(50);
+  expect(server().buffers["#honk"]!.users).toEqual([]);
+});
+
+test("/connect with another nick quits the old connection with 'Reconnecting'", async () => {
+  await inHonk();
+  m.handleInput(`/connect 127.0.0.1:${irc.port} gander`);
+  const quit = await irc.waitFor((l) => l.command === "QUIT");
+  expect(quit.params[0]).toBe("Reconnecting");
+  await until(() => server().status === "connected" && server().nick === "gander");
+});
+
+test("an STS upgrade shows no reconnect attempt", async () => {
+  // The TLS port is closed: only the move to it matters here.
+  await start({}, { irc: (i) => i.extraCaps.push("sts=port=1") });
+  const seen: (number | undefined)[] = [];
+  const off = m.subscribe(() => {
+    const s = server();
+    if (s.status === "reconnecting") seen.push(s.reconnectInfo?.attempt);
+  });
+  await until(() => texts(STATUS_BUFFER).some((t) => t.includes("connects again on port 1")));
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Connecting to 127.0.0.1:1 ")));
+  off();
+  expect(seen).not.toContain(0);
+  expect(texts(STATUS_BUFFER).some((t) => t.includes("(attempt 0)"))).toBe(false);
+});

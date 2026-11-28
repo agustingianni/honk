@@ -80,6 +80,7 @@ import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/log
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { type HistoryLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
+  byteLength,
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
@@ -264,6 +265,11 @@ function usage(name: string): string {
 /** The error for a command that needs a channel or DM, used from *status. */
 function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;
+}
+
+/** Says that a topic or reason was cut to fit one line (see Session.fit). */
+function cutNote(what: string, sent: string): string {
+  return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
 /**
@@ -788,16 +794,18 @@ export class IrcManager {
    * render: a netsplit of 2000 QUITs sorts each channel once, not 2000 times (#204).
    */
   private syncUsers(): void {
-    for (const [serverId, conn] of this.conns) {
-      const changed = conn.users.takeChanged();
-      const server = this.servers.get(serverId);
-      if (!server || changed.size === 0) continue;
-      for (const [key, users] of changed) {
-        const name = this.bufferKey(serverId, key);
-        const buf = server.buffers[name];
-        if (buf?.kind !== "channel") continue;
-        server.buffers = { ...server.buffers, [name]: { ...buf, users } };
-      }
+    for (const [serverId, conn] of this.conns) this.syncUsersOf(serverId, conn);
+  }
+
+  private syncUsersOf(serverId: string, conn: Connection): void {
+    const changed = conn.users.takeChanged();
+    const server = this.servers.get(serverId);
+    if (!server || changed.size === 0) return;
+    for (const [key, users] of changed) {
+      const name = this.bufferKey(serverId, key);
+      const buf = server.buffers[name];
+      if (buf?.kind !== "channel") continue;
+      server.buffers = { ...server.buffers, [name]: { ...buf, users } };
     }
   }
 
@@ -946,7 +954,7 @@ export class IrcManager {
     let conn = this.conns.get(serverId);
     // A Session keeps its config. A /connect with another nick needs a new one.
     if (conn && conn.config !== server.config) {
-      this.closeConnection(serverId);
+      this.closeConnection(serverId, "Reconnecting");
       conn = undefined;
     }
     conn ??= this.openConnection(serverId, server);
@@ -995,12 +1003,15 @@ export class IrcManager {
   }
 
   /** Stops and forgets the server's Session. Its events stop at once. */
-  private closeConnection(serverId: string, reason?: string): void {
+  private closeConnection(serverId: string, reason: string): void {
     const conn = this.conns.get(serverId);
     if (!conn) return;
     this.conns.delete(serverId);
     conn.unsubscribe();
     conn.session.stop(reason);
+    // Its lists leave the screen now: the next Session starts with none.
+    conn.users.clear();
+    this.syncUsersOf(serverId, conn);
   }
 
   /**
@@ -1177,9 +1188,14 @@ export class IrcManager {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
       this.noteOffline(serverId, "Connection lost. Reconnecting...");
     }
+    // An STS upgrade connects again at once, with TLS: no attempt to count.
+    if (sts) {
+      server.status = "connecting";
+      server.reconnectInfo = undefined;
+      return this.emit();
+    }
     server.status = "reconnecting";
     server.reconnectInfo = { attempt: st.failures, nextRetryAt: st.retryAt };
-    if (sts) return this.emit();
     const secs = Math.max(1, Math.round((st.retryAt - Date.now()) / 1000));
     this.pushMessage(
       serverId,
@@ -1709,8 +1725,12 @@ export class IrcManager {
         return this.addWhois(serverId, args[0], { operator: args[1] });
       case "317":
         return this.addWhois(serverId, args[0], { idle: parseInt(args[1] ?? "", 10) });
-      case "319":
-        return this.addWhois(serverId, args[0], { channels: (args[1] ?? "").split(" ") });
+      case "319": {
+        // A long channel list comes in several 319 lines.
+        const before = ctrl.whois.get(this.key(serverId, args[0] ?? ""))?.channels ?? [];
+        const channels = (args[1] ?? "").split(" ").filter(Boolean);
+        return this.addWhois(serverId, args[0], { channels: [...before, ...channels] });
+      }
       case "318": {
         const key = this.key(serverId, args[0] ?? "");
         ctrl.pendingWhois.delete(key);
@@ -1913,7 +1933,14 @@ export class IrcManager {
       // Line there already, or the screen drops it as a Replay without its badge.
       logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
     }
-    // A batch honk closed (a disconnect, or a limit) says nothing about what is older.
+    // Asks for the History the Log misses, if any. See logSync.ts. A batch honk closed
+    // (a limit, or a disconnect) may have lost Lines after its cut, so its gap stays open.
+    logHistory?.end({
+      lines: all.length,
+      asked: clampLimit(LATEST_LIMIT, session.chathistoryLimit),
+      incomplete: batch.incomplete,
+    });
+    // It also says nothing about what is older.
     if (batch.incomplete) return;
     // A /history that found nothing older says so, instead of nothing happening. A full
     // batch of Replays may have more behind it, so it does not say so.
@@ -1925,17 +1952,30 @@ export class IrcManager {
         makeMessage("system", `The server has no older messages in ${batchTarget}.`),
       );
     }
-    // Asks for the History the Log misses, if any. See logSync.ts.
-    logHistory?.end(all.length, clampLimit(LATEST_LIMIT, session.chathistoryLimit));
   }
 
   /**
-   * Tells every open channel and DM that the connection is gone, and empties the user
-   * lists, which are stale until the server re-joins (and sends NAMES again).
+   * The PRIVMSG parts of `text` to `target` as they go out: a long line is split into
+   * several. Or why it can't go out, to show instead of sending anything.
    */
+  private splitForSend(session: Session, target: string, kind: "message" | "action", text: string): string[] | string {
+    try {
+      const parts = session.split(target, text, { action: kind === "action" });
+      // Throws as session.send would, before anything is shown or tracked.
+      for (const part of parts) formatMessage("PRIVMSG", [target, part]);
+      return parts;
+    } catch (err) {
+      // RangeError: a target so long that no text fits in the line.
+      if (err instanceof RangeError) return `Can't send to ${target.slice(0, 30)}...: the name is too long.`;
+      if (err instanceof InvalidLineError) return `Can't send that line: ${err.message}.`;
+      throw err;
+    }
+  }
+
   /**
-   * Sends one of your lines, shows it as "sending", and starts confirming it with a
-   * PING (see delivery.ts). With echo-message, its echo is awaited (see echo.ts).
+   * Sends one of your lines in `parts` (from splitForSend), shows it as "sending", and
+   * starts confirming it with a PING (see delivery.ts). With echo-message, its echo is
+   * awaited (see echo.ts).
    */
   private pushSent(
     serverId: string,
@@ -1943,10 +1983,8 @@ export class IrcManager {
     target: string,
     kind: "message" | "action",
     text: string,
+    parts: readonly string[],
   ): void {
-    // The parts as they go out: a long line is split into several PRIVMSGs. The echo
-    // has these parts, not what you typed.
-    const parts = session.split(target, text, { action: kind === "action" });
     const nick = this.servers.get(serverId)?.nick;
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
     message.delivery = "pending";
@@ -3134,7 +3172,13 @@ export class IrcManager {
 
     this.clearReadDivider(serverId, buffer);
     // Spaces at the end are dropped, as they always were; one at the start is kept (#183).
-    this.pushSent(serverId, session, buffer, "message", raw.trimEnd());
+    const text = raw.trimEnd();
+    const parts = this.splitForSend(session, buffer, "message", text);
+    if (typeof parts === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", parts));
+      return false;
+    }
+    this.pushSent(serverId, session, buffer, "message", text, parts);
     return true;
   }
 
@@ -3148,7 +3192,27 @@ export class IrcManager {
     return this.handleCommand(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }
 
+  /**
+   * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
+   * that would change the line's meaning) is said in the buffer you are in. Nothing a
+   * command does throws to the screen.
+   */
   private handleCommand(line: string, on?: ActiveBuffer): "quit" | void {
+    try {
+      return this.runCommand(line, on);
+    } catch (err) {
+      const where = on ?? this.active;
+      if (!where) return;
+      const text =
+        err instanceof InvalidLineError
+          ? `Can't send that line: ${err.message}.`
+          : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
+      if (on && this.active && on.serverId !== this.active.serverId) this.showInActiveFrom(on.serverId, "error", text);
+      else this.pushMessage(where.serverId, where.buffer, makeMessage("error", text));
+    }
+  }
+
+  private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
     const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
     const rest = spaceIdx === -1 ? "" : line.slice(spaceIdx + 1).trim();
@@ -3282,7 +3346,10 @@ export class IrcManager {
           return;
         }
         if (!session || !server) return reply(this.notConnectedText(server), "error");
-        session.send("PART", reason ? [target, reason] : [target]);
+        const fitted = session.fit("PART", target, reason);
+        session.send("PART", fitted ? [target, fitted] : [target]);
+        // The channel's buffer closes with the PART, so this goes to *status.
+        if (fitted !== reason) this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", cutNote("part reason", fitted)));
         return;
       }
 
@@ -3299,11 +3366,15 @@ export class IrcManager {
         const text = args.slice(1).join(" ");
         if (!target)
           return reply(usage("msg"), "error");
+        // A middle param can't start with ":"; the server would read the rest as the text.
+        if (target.startsWith(":")) {
+          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
+        }
+        const parts = text && session ? this.splitForSend(session, target, "message", text) : [];
+        if (typeof parts === "string") return reply(parts, "error");
         this.ensureBuffer(server.id, target);
         this.setActive(server.id, target);
-        if (text && session) {
-          this.pushSent(server.id, session, target, "message", text);
-        }
+        if (text && session) this.pushSent(server.id, session, target, "message", text, parts);
         return;
       }
 
@@ -3312,7 +3383,9 @@ export class IrcManager {
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
         if (!rest) return reply(usage("me"), "error");
         // Split like any line, each part a whole action (#162).
-        this.pushSent(server.id, session, activeBuffer, "action", rest);
+        const parts = this.splitForSend(session, activeBuffer, "action", rest);
+        if (typeof parts === "string") return reply(parts, "error");
+        this.pushSent(server.id, session, activeBuffer, "action", rest, parts);
         return;
       }
 
@@ -3327,11 +3400,15 @@ export class IrcManager {
         if (!session || !isChannelName(activeBuffer)) {
           return reply("Use /topic inside a channel.", "error");
         }
-        if (rest) {
-          session.send("TOPIC", [activeBuffer, rest]);
-        } else {
+        if (!rest) {
           session.send("TOPIC", [activeBuffer]);
+          return;
         }
+        const topic = session.fit("TOPIC", activeBuffer, rest);
+        // Nothing fits: an empty TOPIC would clear the topic instead.
+        if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
+        session.send("TOPIC", [activeBuffer, topic]);
+        if (topic !== rest) reply(cutNote("topic", topic));
         return;
       }
 
@@ -3345,13 +3422,9 @@ export class IrcManager {
       case "raw": {
         if (!session) return reply(this.notConnectedText(server), "error");
         if (!rest) return reply(usage("raw"), "error");
-        // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is.
-        try {
-          session.sendRaw(rest);
-        } catch (err) {
-          if (!(err instanceof InvalidLineError)) throw err;
-          reply(`Can't send that line: ${err.message}.`, "error");
-        }
+        // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
+        // can't send is said by handleCommand.
+        session.sendRaw(rest);
         return;
       }
 
