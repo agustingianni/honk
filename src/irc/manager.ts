@@ -1147,9 +1147,24 @@ export class IrcManager {
     }
   }
 
+  /**
+   * INVITE <target> <channel>. With invite-notify, channel members also see invites for
+   * other people. Those go to the channel's buffer when honk has one, since they are
+   * about that channel, and never open a new buffer.
+   */
   private onInvite(serverId: string, msg: Message): void {
     const by = nickOf(msg) || "Someone";
-    const channel = msg.params[1] ?? "";
+    const [target, channel = ""] = msg.params;
+    const server = this.servers.get(serverId);
+    if (target !== undefined && !this.same(serverId, target, server?.nick)) {
+      const inChannel = server?.buffers[this.bufferKey(serverId, channel)] !== undefined;
+      this.pushMessage(
+        serverId,
+        inChannel ? channel : this.replyTarget(serverId),
+        makeMessage("system", `${by} invited ${target} to ${channel}`),
+      );
+      return;
+    }
     this.pushMessage(
       serverId,
       this.replyTarget(serverId),
