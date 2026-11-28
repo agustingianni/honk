@@ -24,7 +24,7 @@ import {
   STATUS_BUFFER,
   UNKNOWN_SENDER,
 } from "./names.ts";
-import type { Known } from "./protocol/index.ts";
+import type { Ctcp, Known } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
 /** A PRIVMSG or NOTICE, as the protocol layer reads it. */
@@ -52,8 +52,7 @@ export class Chat {
 
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
   privmsg(serverId: string, v: ChatView, tags: TimeTags): void {
-    // The closing \x01 is optional (#172). honk never answers a CTCP query.
-    if (v.ctcp && v.ctcp.command !== "ACTION") return;
+    if (!isShown("privmsg", v.ctcp)) return;
     const kind = v.ctcp ? "action" : "message";
     this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
   }
@@ -63,7 +62,7 @@ export class Chat {
    * keeps it in the DM with the sender. A CTCP reply is not shown.
    */
   notice(serverId: string, v: ChatView, tags: TimeTags): void {
-    if (v.ctcp) return;
+    if (!isShown("notice", v.ctcp)) return;
     const server = this.host.server(serverId);
     const from = v.from || "server";
     const target = isChannelName(v.target) ? v.target : STATUS_BUFFER;
@@ -121,6 +120,19 @@ export class Chat {
     );
     this.host.log(serverId, target, { kind, from, text, tags, self: isSelf });
   }
+}
+
+/**
+ * Whether a PRIVMSG or NOTICE shows as a Line, live or from History. Of CTCP, only a
+ * PRIVMSG ACTION (/me) shows, with or without its closing \x01 (#172). honk never
+ * answers a CTCP query, and a CTCP NOTICE is the reply to one.
+ *
+ *   privmsg "\x01ACTION waves\x01" -> true
+ *   privmsg "\x01VERSION\x01"      -> false
+ *   notice  "\x01VERSION honk\x01" -> false
+ */
+export function isShown(type: "privmsg" | "notice", ctcp: Ctcp | undefined): boolean {
+  return !ctcp || (type === "privmsg" && ctcp.command === "ACTION");
 }
 
 /**

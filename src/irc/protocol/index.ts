@@ -22,7 +22,7 @@ export type { ProtocolEvent, Snapshot } from "./events.ts";
 export type { Fatal } from "./registration.ts";
 export { formatMessage, InvalidLineError, nickOf, parseTimestampParam, timestampParam, type Message } from "./message.ts";
 export { linesOf, HISTORY_TYPES, type Batch, type Line } from "./stream.ts";
-export { parseCtcp, type Known } from "./view.ts";
+export { parseCtcp, type Ctcp, type Known } from "./view.ts";
 export { clampLimit, fetchHistory, historyMessages, type HistoryCommand, type HistoryMessage } from "./history.ts";
 export {
   DisconnectedError,
