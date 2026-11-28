@@ -7,3 +7,8 @@ minimumReleaseAge = 604800 # seconds
 # Without node_modules, Bun would fetch imports on the fly. Fail with "Cannot
 # find module" instead, so every install goes through bun install and bun.lock.
 auto = "disable"
+
+[test]
+# vendor/ holds cloned clients and throwaway experiments for research (see
+# docs/research/protocol-notes/README.md). Their tests are not honk's.
+pathIgnorePatterns = ["vendor/**"]
