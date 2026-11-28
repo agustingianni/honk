@@ -12,7 +12,7 @@ import { withActionUsed } from "./state.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
-import { ChatPane } from "./ui/ChatPane.tsx";
+import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist } from "./ui/Nicklist.tsx";
@@ -88,6 +88,8 @@ export function App({
     setOmnibox({ key: omniboxCount.current, ...how });
   }, []);
   const [context, setContext] = useState<ContextOpen | null>(null);
+  // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
+  const nickColumnMemory = useRef<NickColumnMemory["current"]>(null);
   /** Ctrl+F and /search: the search mode of the omnibox, over whatever is on screen. */
   const openSearch = useCallback(
     (text: string) => {
@@ -328,6 +330,7 @@ export function App({
             onJoinChannel={joinChannel}
             onLoadOlder={loadOlder}
             nickColumnMax={nickColumnMax}
+            nickColumnMemory={nickColumnMemory}
           />
           )}
 

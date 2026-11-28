@@ -3,7 +3,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act, useState } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { BufferState, ChatMessage, ServerState } from "../types.ts";
-import { ChatPane } from "./ChatPane.tsx";
+import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { dayLabel } from "./dayDivider.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
@@ -235,6 +235,118 @@ test("the nick column grows when a longer nick speaks, and does not shrink when 
   } finally {
     act(() => renderer.destroy());
   }
+});
+
+describe("the nick column after the pane unmounts", () => {
+  const short = { ...message(0), from: "al", text: "hello 0" };
+  const long = { ...message(1), from: "fernando_cuts", text: "hello 1" };
+
+  /**
+   * A ChatPane that can be unmounted and mounted again, as App does when a Context
+   * view opens and closes. `memory` lives outside the pane, as it does in App.
+   */
+  async function remountablePane() {
+    let setMessages: (messages: ChatMessage[]) => void = () => {};
+    let setShown: (shown: boolean) => void = () => {};
+    let setName: (name: string) => void = () => {};
+    let setMax: (max: number) => void = () => {};
+    const memory: NickColumnMemory = { current: null };
+    function Pane() {
+      const [messages, set] = useState<ChatMessage[]>([short, long]);
+      const [shown, show] = useState(true);
+      const [name, rename] = useState("#honk");
+      const [max, changeMax] = useState(16);
+      setMax = changeMax;
+      setMessages = set;
+      setShown = show;
+      setName = rename;
+      const buffer: BufferState = {
+        name,
+        kind: "channel",
+        topic: "",
+        messages,
+        users: [],
+        unread: 0,
+        hasMention: false,
+      };
+      if (!shown) return null;
+      return (
+        <ChatPane
+          server={undefined}
+          buffer={buffer}
+          inputFocused={false}
+          paneWidth={60}
+          onSubmit={() => {}}
+          onPasteLines={() => {}}
+          onSelectUser={() => {}}
+          onJoinChannel={() => {}}
+          nickColumnMax={max}
+          nickColumnMemory={memory}
+        />
+      );
+    }
+    const { renderOnce, captureCharFrame, renderer } = await testRender(<Pane />, { width: 60, height: 12 });
+    const screen = async () => {
+      await act(async () => {
+        await renderOnce();
+      });
+      return labelsOf(captureCharFrame().split("\n"));
+    };
+    const remount = async () => {
+      await act(async () => setShown(false));
+      await screen();
+      await act(async () => setShown(true));
+    };
+    return {
+      screen,
+      remount,
+      setMessages: (messages: ChatMessage[]) => act(async () => setMessages(messages)),
+      setName: (name: string) => act(async () => setName(name)),
+      setMax: (max: number) => act(async () => setMax(max)),
+      destroy: () => act(() => renderer.destroy()),
+    };
+  }
+
+  test("the same buffer keeps its width", async () => {
+    const pane = await remountablePane();
+    try {
+      expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
+      // The long nick's line leaves the buffer, then a Context view opens and closes.
+      await pane.setMessages([short]);
+      expect(await pane.screen()).toEqual([" 12:00            al │"]);
+      await pane.remount();
+      expect(await pane.screen()).toEqual([" 12:00            al │"]);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("another buffer starts from its own nicks", async () => {
+    const pane = await remountablePane();
+    try {
+      expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
+      await pane.setMessages([short]);
+      await pane.remount();
+      await pane.setName("#other");
+      expect(await pane.screen()).toEqual([" 12:00       al │"]);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a smaller nickColumnMax limits the width it keeps", async () => {
+    const pane = await remountablePane();
+    try {
+      expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
+      await pane.setMessages([short]);
+      // The config changes while a Context view is open.
+      await pane.setMax(10);
+      await pane.remount();
+      expect(await pane.screen()).toEqual([" 12:00         al │"]);
+    } finally {
+      await pane.destroy();
+    }
+  });
 });
 
 describe("timestamps", () => {
