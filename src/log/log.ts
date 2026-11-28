@@ -478,20 +478,21 @@ export class Log {
 
   /**
    * How many Lines of its Buffer come after the Line with row id `id`, in the order a
-   * Buffer shows them (time, then row id). 0 for a Line the Log does not have, or on a
-   * failed read.
+   * Buffer shows them (time, then row id), counted up to `limit`: a hit from long ago in
+   * a busy channel stops there. `limit` on a failed read, as if there were too many.
    */
-  linesAfter(id: number): number {
+  linesAfter(id: number, limit: number): number {
     const result = this.read(() => {
       const row = this.db
         .query(
-          `SELECT COUNT(*) AS n FROM message h JOIN message m ON m.buffer_id = h.buffer_id
-           WHERE h.id = ? AND (m.ts > h.ts OR (m.ts = h.ts AND m.id > h.id))`,
+          `SELECT COUNT(*) AS n FROM (
+             SELECT 1 FROM message h JOIN message m ON m.buffer_id = h.buffer_id
+             WHERE h.id = ? AND (m.ts > h.ts OR (m.ts = h.ts AND m.id > h.id)) LIMIT ?)`,
         )
-        .get(id) as { n: number };
+        .get(id, limit) as { n: number };
       return row.n;
     });
-    return typeof result === "number" ? result : 0;
+    return typeof result === "number" ? result : limit;
   }
 
   /** The Lines around the Line with row id `id`, from a search hit. */

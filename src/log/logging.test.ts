@@ -994,6 +994,23 @@ describe("openLogLine: a search hit in its real Buffer (#119)", () => {
     expect(server().buffers["#honk"]!.messages).toHaveLength(before);
   });
 
+  test("a hit that does not match a Line newer than the Buffer's oldest loads nothing", async () => {
+    const { manager, server, query } = await connect({ noCaps: true, seed: seeded(300) });
+    const before = server().buffers["#honk"]!.messages.length;
+    const { view, line } = hitFor(query, "old 250");
+    // Its row id matches no Line on screen.
+    expect(manager.openLogLine(view.serverId, view.buffer, { ...line, id: 999_999 })).toBeUndefined();
+    expect(server().buffers["#honk"]!.messages).toHaveLength(before);
+  });
+
+  test("a live Line on screen without a msgid matches its Log row that got one later", async () => {
+    const { fake, manager, query, texts } = await connect();
+    fake.sendRaw(`@time=${at(3)} :alice!a@h PRIVMSG #honk :no msgid here`);
+    await until(() => texts().includes("no msgid here"));
+    const { view, line } = hitFor(query, "no msgid here");
+    expect(manager.openLogLine(view.serverId, view.buffer, { ...line, msgid: "late1" })).toBeDefined();
+  });
+
   test("a hit in a Buffer that is not open is left to the Context view", async () => {
     const { manager, query } = await connect({
       noCaps: true,

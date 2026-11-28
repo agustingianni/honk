@@ -45,9 +45,12 @@ interface ChatPaneProps {
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: NickColumnMemory;
-  /** A search hit opened here (#119): this Line is highlighted and scrolled into view. */
-  highlightId?: string;
-  /** Esc while `highlightId` is set: back to the search results. */
+  /**
+   * A search hit opened here (#119): its Line is highlighted, and scrolled into view
+   * each time a new object comes, also for the same Line again.
+   */
+  highlight?: { readonly lineId: string };
+  /** Esc while `highlight` is set: back to the search results. */
   onBack?: () => void;
 }
 
@@ -336,9 +339,10 @@ export function ChatPane({
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
-  highlightId,
+  highlight,
   onBack,
 }: ChatPaneProps) {
+  const highlightId = highlight?.lineId;
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
@@ -514,9 +518,9 @@ export function ChatPane({
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
-    if (!sb || !highlightId) return;
-    sb.scrollChildIntoView(rowId(highlightId), { align: "start", inset: Math.floor(sb.viewport.height / 3) });
-  }, [highlightId]);
+    if (!sb || !highlight) return;
+    sb.scrollChildIntoView(rowId(highlight.lineId), { align: "start", inset: Math.floor(sb.viewport.height / 3) });
+  }, [highlight]);
   let newBelow = 0;
   if (lastSeenId !== null && buffer) {
     const at = buffer.messages.findIndex((m) => m.id === lastSeenId);

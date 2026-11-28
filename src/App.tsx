@@ -237,7 +237,10 @@ export function App({
     openOmnibox({ search: context.query, hitId: context.hitId });
   }, [context, openOmnibox]);
   const pasteLines = useCallback(
-    (lines: string[]) => manager.sendLines(lines),
+    (lines: string[]) => {
+      setJump(null);
+      manager.sendLines(lines);
+    },
     [manager],
   );
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
@@ -373,7 +376,7 @@ export function App({
             onLoadOlder={loadOlder}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}
-            highlightId={jumpHere ? jump.lineId : undefined}
+            highlight={jumpHere ? jump : undefined}
             onBack={jumpHere ? closeJump : undefined}
           />
           )}

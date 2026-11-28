@@ -274,12 +274,13 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
 
 /**
  * True if `m` on screen is the Log's Line `line`: loaded from it, or the same msgid, or
- * a live Line without one with the same time, sender and text.
+ * the same time, sender and text when only one of them has a msgid (the Log may have
+ * got one later, from History). The Log keeps your own Lines with your nick.
  */
-function isStoredLine(m: ChatMessage, line: StoredLine): boolean {
+function isStoredLine(m: ChatMessage, line: StoredLine, ownNick: string): boolean {
   if (m.logId !== undefined) return m.logId === line.id;
-  if (m.msgid !== undefined || line.msgid !== undefined) return m.msgid === line.msgid;
-  return m.timestamp.getTime() === line.time && m.from === line.nick && m.text === line.text;
+  if (m.msgid !== undefined && line.msgid !== undefined) return m.msgid === line.msgid;
+  return m.timestamp.getTime() === line.time && (m.from ?? ownNick) === line.nick && m.text === line.text;
 }
 
 export class IrcManager {
@@ -1599,37 +1600,45 @@ export class IrcManager {
   }
 
   /**
-   * Loads up to SCROLLBACK_LINES Lines from the Log that are older than the oldest one
-   * Buffer `bufferName` holds, and puts them at its top. Returns how many came. The
-   * chat pane calls it when you scroll to the top. A Buffer holds at most
-   * MAX_MESSAGES_WITH_HISTORY Lines: the limit is on memory, and the Log keeps the rest.
-   */
-  /**
    * A search hit in its real Buffer (#119): switches to the open Buffer that holds the
    * Log's Line `line`, loading older pages from the Log until the Buffer has it, and
-   * returns that Buffer's key and the id of the Line on screen. Undefined, and nothing
-   * changes, for a Buffer
+   * returns that Buffer's key and the id of the Line on screen. Undefined for a Buffer
    * that is not open, or a Line with more Lines after it than a Buffer holds
    * (MAX_MESSAGES_WITH_HISTORY): the caller shows the Context view instead. A Buffer
    * never drops its newest Lines to make room.
    *
    *   hit in #rust, 1200 Lines after it  -> older pages load, #rust shows, the Line's id
-   *   hit in #rust, 9000 Lines after it  -> undefined
+   *   hit in #rust, 9000 Lines after it  -> undefined, the Buffer as it was
    */
   openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);
     if (!this.log || !server?.buffers[name] || server.buffers[name].kind === "status") return undefined;
-    const find = () => server.buffers[name]?.messages.find((m) => isStoredLine(m, line))?.id;
+    const messages = () => server.buffers[name]?.messages ?? [];
+    const find = () => messages().find((m) => isStoredLine(m, line, server.nick))?.id;
     let id = find();
-    if (id === undefined && this.log.linesAfter(line.id) < MAX_MESSAGES_WITH_HISTORY) {
-      while (id === undefined && this.loadOlder(serverId, name) > 0) id = find();
+    // Older pages only while the hit is older than the Buffer's oldest Line: a hit that
+    // should be there and does not match never comes from an older page.
+    const olderThanBuffer = () => {
+      const oldest = messages()[0];
+      if (!oldest) return false;
+      const t = oldest.timestamp.getTime();
+      return line.time < t || (line.time === t && oldest.logId !== undefined && line.id < oldest.logId);
+    };
+    if (id === undefined && olderThanBuffer() && this.log.linesAfter(line.id, MAX_MESSAGES_WITH_HISTORY) < MAX_MESSAGES_WITH_HISTORY) {
+      while (id === undefined && olderThanBuffer() && this.loadOlder(serverId, name) > 0) id = find();
     }
     if (id === undefined) return undefined;
     this.setActive(serverId, name);
     return { buffer: name, lineId: id };
   }
 
+  /**
+   * Loads up to SCROLLBACK_LINES Lines from the Log that are older than the oldest one
+   * Buffer `bufferName` holds, and puts them at its top. Returns how many came. The
+   * chat pane calls it when you scroll to the top. A Buffer holds at most
+   * MAX_MESSAGES_WITH_HISTORY Lines: the limit is on memory, and the Log keeps the rest.
+   */
   loadOlder(serverId: string, bufferName: string): number {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);
