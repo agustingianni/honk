@@ -76,6 +76,7 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
+  dmNames,
   hasBadge,
   hasBuffer,
   makeMessage,
@@ -237,6 +238,20 @@ function joinPrefix(serverId: string): string {
 /** A /join request's key: the server and the channel's key (see nameKey). */
 function joinKey(serverId: string, channelKey: string): string {
   return joinPrefix(serverId) + channelKey;
+}
+
+/**
+ * Asks for each DM's read marker and its newest History, from `anchor` ("*" or a
+ * timestamp=). A DM has no JOIN to bring its marker, so honk asks (with
+ * draft/read-marker). The server answers before the History, so a line you read on
+ * another client isn't counted as missed. The Log asks for the rest. See logSync.ts.
+ */
+function askDmHistory(session: Session, nicks: readonly string[], anchor: string): void {
+  const limit = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
+  for (const nick of nicks) {
+    session.markRead(nick);
+    requestHistory(session, "LATEST", nick, anchor, limit);
+  }
 }
 
 export class IrcManager {
@@ -947,10 +962,8 @@ export class IrcManager {
     );
     // Channels show "You joined" when the server re-joins them; DMs get a line here.
     if (isReconnect) {
-      for (const name of server.bufferOrder) {
-        if (server.buffers[name]?.kind === "dm") {
-          this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
-        }
+      for (const name of dmNames(server)) {
+        this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
       }
     }
   }
@@ -1778,7 +1791,7 @@ export class IrcManager {
     if (!ctrl.missed && marker !== undefined) {
       ctrl.missed = { since: marker, nick: server.nick, buffers: new Set() };
     }
-    if (!ctrl.missed) return this.loadOpenDms(serverId, session);
+    if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
     session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(Date.now()), "50"], {
@@ -1805,22 +1818,13 @@ export class IrcManager {
     // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
     // screen ask too.
     const named = new Set(nicks.map((n) => this.key(serverId, n)));
-    for (const name of server.bufferOrder) {
-      if (server.buffers[name]?.kind === "dm" && !named.has(this.key(serverId, name))) nicks.push(name);
+    for (const name of dmNames(server)) {
+      if (!named.has(this.key(serverId, name))) nicks.push(name);
     }
     const buffers = new Set(missed.buffers);
     for (const nick of nicks) buffers.add(this.bufferKey(serverId, nick));
     ctrl.missed = { ...missed, buffers };
-    const since = timestampParam(missed.since - MISSED_MARGIN_MS);
-    const limit = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
-    for (const nick of nicks) {
-      // A DM has no JOIN to bring its marker, so ask for it (with draft/read-marker). The
-      // server answers before the history, so a line you read on another client isn't
-      // counted as missed.
-      session.markRead(nick);
-      // The newest Lines, as on a join. The Log asks for the rest. See logSync.ts.
-      requestHistory(session, "LATEST", nick, since, limit);
-    }
+    askDmHistory(session, nicks, timestampParam(missed.since - MISSED_MARGIN_MS));
     this.logRecorder?.answeredTargets(serverId, nicks);
   }
 
@@ -1829,16 +1833,10 @@ export class IrcManager {
    * missed, but a DM open from the last run (addServer) has no join to bring its read
    * marker and History. So ask for them as a join does.
    */
-  private loadOpenDms(serverId: string, session: Session): void {
-    const server = this.servers.get(serverId);
-    if (!server) return;
-    const limit = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
-    for (const name of server.bufferOrder) {
-      if (server.buffers[name]?.kind !== "dm") continue;
-      session.markRead(name);
-      requestHistory(session, "LATEST", name, "*", limit);
-      this.logRecorder?.askedLatest(serverId, name);
-    }
+  private loadOpenDms(serverId: string, server: ServerState, session: Session): void {
+    const nicks = dmNames(server);
+    askDmHistory(session, nicks, "*");
+    for (const nick of nicks) this.logRecorder?.askedLatest(serverId, nick);
   }
 
   /** Remembers what honk knew when a registered connection is lost. See missed.ts. */
@@ -1921,7 +1919,7 @@ export class IrcManager {
     const result: Record<string, string[]> = {};
     for (const id of this.serverOrder) {
       const server = this.servers.get(id);
-      const nicks = server?.bufferOrder.filter((name) => server.buffers[name]?.kind === "dm") ?? [];
+      const nicks = server ? dmNames(server) : [];
       if (nicks.length > 0) result[id] = nicks;
     }
     return result;

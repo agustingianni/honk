@@ -12,7 +12,7 @@ import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
-import { defaultStatePath, type HonkState, loadState, saveState, saveStateSync, withOpenDms } from "./state.ts";
+import { defaultStatePath, type HonkState, loadState, saveState, withOpenDms } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
@@ -86,35 +86,21 @@ if (!g.__ircHot) {
   if (log) process.on("exit", () => log.close());
   const manager = new IrcManager({ log });
 
-  // What honk remembers between runs (see state.ts). Each change writes the whole
-  // file, one write after another. A failure is said once in *status: honk works the
-  // same without the file.
+  // What honk remembers between runs (see state.ts). Each change writes the whole file
+  // at once, so a /quit right after it can't lose it. A failure is said once in
+  // *status: honk works the same without the file.
   const statePath = defaultStatePath();
   let state: HonkState = loadState(statePath);
-  let stateWrites = Promise.resolve();
   let stateWarned = false;
-  let stateChanged = false;
-  // /quit exits at once, and a write under way would be lost: a DM closed just before
-  // would open again. So the last state is written once more, synchronously.
-  process.on("exit", () => {
-    if (!stateChanged) return;
-    try {
-      saveStateSync(statePath, state);
-    } catch {
-      // Nothing can be said now, and the next run works without the file.
-    }
-  });
   const saveChange = (change: Partial<HonkState>) => {
-    stateChanged = true;
     state = { ...state, ...change };
-    const next = state;
-    stateWrites = stateWrites
-      .then(() => saveState(statePath, next))
-      .catch((err: Error) => {
-        if (stateWarned) return;
-        stateWarned = true;
-        manager.addAppNotice(`could not save honk's state in ${statePath}: ${err.message}`);
-      });
+    try {
+      saveState(statePath, state);
+    } catch (err) {
+      if (stateWarned) return;
+      stateWarned = true;
+      manager.addAppNotice(`could not save honk's state in ${statePath}: ${(err as Error).message}`);
+    }
   };
 
   if (demo) {
@@ -127,13 +113,9 @@ if (!g.__ircHot) {
       manager.addServer(server, state.openDms[server.id]);
     }
     const serverIds = config.servers.map((server) => server.id);
-    let savedDms = JSON.stringify(state.openDms);
     manager.subscribe(() => {
       const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
-      const json = JSON.stringify(openDms);
-      if (json === savedDms) return;
-      savedDms = json;
-      saveChange({ openDms });
+      if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
     });
   }
   // Before the first render. Problems go to *status, so they need a server.

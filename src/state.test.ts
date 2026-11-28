@@ -8,7 +8,6 @@ import {
   loadState,
   MAX_RECENT_ACTIONS,
   saveState,
-  saveStateSync,
   withOpenDms,
   withActionUsed,
 } from "./state.ts";
@@ -40,9 +39,9 @@ test("only the newest actions are kept, and the numbers stay small", () => {
   expect(recent[`a${MAX_RECENT_ACTIONS + 9}`]).toBe(MAX_RECENT_ACTIONS);
 });
 
-test("saved state loads back", async () => {
+test("saved state loads back", () => {
   const path = join(dir, "nested", "honk", "state.json");
-  await saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
+  saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
   expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
   expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);
 });
@@ -62,10 +61,10 @@ test("entries that are not numbers are dropped, the rest renumbered", () => {
   expect(loadState(path).recentActions).toEqual({ c: 1, a: 2 });
 });
 
-test("the open DMs of each server load back, in their order", async () => {
+test("the open DMs of each server load back, in their order", () => {
   const path = join(dir, "state.json");
   const openDms = { libera: ["erin", "NickServ"], oftc: ["bob"] };
-  await saveState(path, { recentActions: {}, openDms });
+  saveState(path, { recentActions: {}, openDms });
   expect(loadState(path).openDms).toEqual(openDms);
 });
 
@@ -90,8 +89,3 @@ test("new open DMs replace only the servers of this run, so another config keeps
   expect(withOpenDms(saved, ["libera", "oftc"], { libera: ["erin"] })).toEqual({ libera: ["erin"] });
 });
 
-test("the state saved synchronously, as on exit, loads back", () => {
-  const path = join(dir, "nested", "state.json");
-  saveStateSync(path, { recentActions: { a: 1 }, openDms: { libera: ["erin"] } });
-  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: { libera: ["erin"] } });
-});

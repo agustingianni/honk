@@ -14,7 +14,6 @@
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
  */
-import { mkdir, rename, writeFile } from "node:fs/promises";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -110,26 +109,12 @@ function renumber(entries: [string, number][]): Record<string, number> {
 
 /**
  * Writes the state to `path`, creating its folder. It writes a temporary file and renames
- * it, so a crash mid-write leaves the old file whole.
+ * it, so a crash mid-write leaves the old file whole. It is synchronous: the file is
+ * small, and a /quit right after a change must not lose it.
  */
-export async function saveState(path: string, state: HonkState): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, stateText(state));
-  await rename(tmp, path);
-}
-
-/**
- * saveState for the exit handler, where a write that waits would never finish. Its
- * temporary file has its own name, so a saveState still under way can't rename it.
- */
-export function saveStateSync(path: string, state: HonkState): void {
+export function saveState(path: string, state: HonkState): void {
   mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.exit.tmp`;
-  writeFileSync(tmp, stateText(state));
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify({ version: 1, ...state }, null, 2)}\n`);
   renameSync(tmp, path);
-}
-
-function stateText(state: HonkState): string {
-  return `${JSON.stringify({ version: 1, ...state }, null, 2)}\n`;
 }
