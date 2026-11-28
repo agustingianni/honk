@@ -139,11 +139,12 @@ export class Outbox {
     if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map(sentPart));
     // Its delivery check starts when its last part leaves the send queue. See sent.
     const queue = this.queue(serverId);
+    const last = parts.length - 1;
     parts.forEach((part, i) => {
       queue.outgoing.push({
         wire: formatMessage("PRIVMSG", [target, part]),
-        ...(i === parts.length - 1 ? { line } : {}),
-        ...(i === 0 && parts.length > 1 ? { first: line } : {}),
+        ...(i === last ? { line } : {}),
+        ...(i === 0 && last > 0 ? { first: line } : {}),
       });
     });
     if (parts.length === 1) queue.oneLine.add(message.id);
