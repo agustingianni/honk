@@ -586,7 +586,7 @@ const YEAR_2099 = Date.parse("2099-01-01T00:00:00Z");
 /** The stored time of each Line, and the server time it keeps aside. */
 const times = () => rows("SELECT text, msgid, ts, ts_server, server_ts FROM message ORDER BY ts, id");
 
-/** A Line from a broken server clock, as lineTime gives it: honk's time, the server's aside. */
+/** A Line from a broken server clock, as Stream.receive gives it: honk's time, the server's aside. */
 const ahead = (text: string, time: number, extra: Partial<LogLine> = {}) =>
   line(text, { time, timeFromServer: false, serverTime: YEAR_2099, ...extra });
 
@@ -602,7 +602,7 @@ test("a Line from a broken server clock keeps its server time aside, and retenti
   expect(texts()).toEqual([]);
 });
 
-test("a far-ahead time that did not come through lineTime is still stored as the time it came", () => {
+test("a far-ahead time that did not come through Stream.receive is still stored as the time it came", () => {
   // The last guard: a row at 2099 would sort last forever and outlive retention.
   const { log, clock } = open();
   clock.advance(5000);

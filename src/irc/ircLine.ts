@@ -4,7 +4,7 @@
  * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
-import { timeFromTag } from "../clock.ts";
+import type { LineTime } from "../clock.ts";
 
 /**
  * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most
@@ -148,38 +148,31 @@ export function timestampParam(ms: number): string {
   return `timestamp=${new Date(ms).toISOString()}`;
 }
 
-/** The IRCv3 tags honk reads from a line. */
-export type TimeTags = { time?: string; msgid?: string };
-
-/** The time and msgid tags of a parsed line. */
-export function timeTags(tags: ReadonlyMap<string, string>): TimeTags {
-  const time = tags.get("time");
-  const msgid = tags.get("msgid");
-  return { ...(time ? { time } : {}), ...(msgid ? { msgid } : {}) };
+/**
+ * The time and msgid of a line, as a ChatMessage or a LogLine takes them. The time is
+ * the one Stream decided (see LineTime): honk never parses a time tag a second time.
+ */
+export interface LineTags {
+  timestamp: Date;
+  /** The time came from the line's server-time tag; honk's own clock can be a little off. See replay.ts. */
+  timeFromServer?: true;
+  /** The tag's time when it was too far ahead to trust (ADR 0003, rule 6). */
+  serverTime?: Date;
+  msgid?: string;
 }
 
 /**
- * When a line was sent: its IRCv3 server-time tag, or `now` when it has none.
- * A tag that does not parse also gives now, because an Invalid Date breaks
- * the date formatting in the chat. `timeFromServer` says the time came from the
- * tag; a time from honk's own clock can be a little off. See replay.ts.
+ * The LineTags of a Line or a HistoryMessage, with its msgid:
  *
- * A tag more than an hour ahead of `now` is a broken server clock (tooFarAhead): the
- * line gets `now`, so it neither sorts last nor moves a marker into the future, and
- * the tag's time is kept as `serverTime` for the Replay rule (ADR 0003, rule 6).
- *
- *   now 10:00, @time=2099-01-01T00:00:00Z  ->  10:00, serverTime 2099-01-01
+ *   lineTags({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01 }, "m1")
+ *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
  */
-export function lineTime(
-  tags?: { time?: string },
-  now = Date.now(),
-): { timestamp: Date; timeFromServer?: true; serverTime?: Date } {
-  const ms = tags?.time ? Date.parse(tags.time) : NaN;
-  const t = timeFromTag(Number.isNaN(ms) ? undefined : ms, now);
+export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
   return {
     timestamp: new Date(t.time),
     ...(t.timeFromServer && { timeFromServer: true }),
     ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+    ...(msgid && { msgid }),
   };
 }
 

@@ -35,7 +35,7 @@ import {
   requestHistory,
   takeFailedHistoryRequest,
 } from "./history.ts";
-import { type JoinTags, Membership } from "./membership.ts";
+import { Membership } from "./membership.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -60,7 +60,7 @@ import {
   type Endpoint,
   type WhoisInfo,
 } from "./replies.ts";
-import { MAX_LINE_BYTES, timeTags, timestampParam } from "./ircLine.ts";
+import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
 import {
   isAfterMarker,
   isMarkedRead,
@@ -1074,7 +1074,7 @@ export class IrcManager {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
     // A deleted Line, also inside History. The screen does not show it yet.
-    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, msg);
+    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, line);
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     // A draft/multiline message comes whole at the end of its batch (onMultiline). A
@@ -1088,24 +1088,25 @@ export class IrcManager {
         return this.onInvite(serverId, msg);
     }
     if (!v) return;
+    const tags = lineTags(line, msg.tags.get("msgid"));
     switch (v.type) {
       case "privmsg":
-        return this.chat.privmsg(serverId, v, timeTags(msg.tags));
+        return this.chat.privmsg(serverId, v, tags);
       case "notice":
-        return this.chat.notice(serverId, v, timeTags(msg.tags));
+        return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
+        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer);
       case "part":
-        return this.membership.part(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.part(serverId, conn.users, v, tags);
       case "quit":
-        return this.membership.quit(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.quit(serverId, conn.users, v, tags);
       case "kick":
-        return this.membership.kick(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.kick(serverId, conn.users, v, tags);
       case "nick":
-        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, timeTags(msg.tags));
+        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
       case "topic":
-        return this.membership.topic(serverId, v, timeTags(msg.tags));
+        return this.membership.topic(serverId, v, tags);
       case "mode":
         return this.membership.mode(conn.users, v.target, v.modes);
       case "markread": {
@@ -1130,7 +1131,7 @@ export class IrcManager {
     serverId: string,
     channel: string,
     buf: BufferState | null,
-    joinTags: JoinTags,
+    joinTags: LineTags,
     replayed: boolean,
   ): void {
     const conn = this.conns.get(serverId);
@@ -1427,8 +1428,7 @@ export class IrcManager {
     if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
     const message = multilineMessage(batch);
     if (!message) return;
-    const tags = timeTags(message.tags);
-    if (batch.incomplete) delete tags.msgid;
+    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid);
     const v = message.view;
     if (v?.type === "privmsg") this.chat.privmsg(serverId, v, tags);
     else if (v?.type === "notice") this.chat.notice(serverId, v, tags);

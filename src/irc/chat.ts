@@ -12,7 +12,7 @@
 
 import { makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
-import { lineTime, type TimeTags } from "./ircLine.ts";
+import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
 import {
   casemappingOf,
@@ -44,14 +44,14 @@ export interface ChatHost {
    * If this is the echo of a line you sent to `target` from here, the Outbox updates
    * that line and returns true. See outbox.ts and echo.ts.
    */
-  takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean;
+  takeEcho(serverId: string, target: string, part: SentPart, tags: LineTags): boolean;
 }
 
 export class Chat {
   constructor(private readonly host: ChatHost) {}
 
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
-  privmsg(serverId: string, v: ChatView, tags: TimeTags): void {
+  privmsg(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("privmsg", v.ctcp)) return;
     const kind = v.ctcp ? "action" : "message";
     this.line(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, tags);
@@ -61,7 +61,7 @@ export class Chat {
    * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
    * keeps it in the DM with the sender. A CTCP reply is not shown.
    */
-  notice(serverId: string, v: ChatView, tags: TimeTags): void {
+  notice(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("notice", v.ctcp)) return;
     const server = this.host.server(serverId);
     const from = v.from || "server";
@@ -71,7 +71,7 @@ export class Chat {
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", v.text, { from, msgid: tags.msgid, ...lineTime(tags), isHistory: false }),
+      makeMessage("notice", v.text, { from, ...tags, isHistory: false }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text: v.text, tags, self });
@@ -88,7 +88,7 @@ export class Chat {
     nick: string,
     rawTarget: string,
     text: string,
-    tags: TimeTags,
+    tags: LineTags,
   ): void {
     const server = this.host.server(serverId);
     if (!server) return;
@@ -111,8 +111,7 @@ export class Chat {
       target,
       makeMessage(kind, text, {
         from,
-        msgid: tags.msgid,
-        ...lineTime(tags),
+        ...tags,
         isMention,
         isSelf,
         isHistory: false,
