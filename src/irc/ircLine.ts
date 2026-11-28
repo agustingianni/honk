@@ -1,11 +1,10 @@
 /**
  * Reading raw IRC lines: cutting a byte stream into lines, and splitting a line into its
  * parts, for the fake server in dev/fakeircd and its tests. honk itself reads lines with
- * its protocol layer (src/irc/protocol/); it uses the time helpers below, and
- * lineTags for the time Stream decided.
+ * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
-import type { LineTime } from "./protocol/stream.ts";
+import type { LineTime } from "../clock.ts";
 
 /**
  * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most

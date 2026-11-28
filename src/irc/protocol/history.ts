@@ -10,7 +10,8 @@
 
 import { nickOf } from "./message.ts";
 import type { Reply, RequestOptions } from "./requests.ts";
-import { HISTORY_TYPES, linesOf, type Batch, type Line, type LineTime } from "./stream.ts";
+import type { LineTime } from "../../clock.ts";
+import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
 import { textView, view, type Known } from "./view.ts";
 
 /** The batch type of one message in several lines (IRCv3 draft/multiline). */
@@ -23,12 +24,8 @@ export type HistoryCommand = "LATEST" | "BEFORE" | "AFTER" | "AROUND";
  * for a draft/multiline message, for its BATCH line (see LineTime).
  */
 export interface HistoryMessage extends LineTime {
+  /** For a draft/multiline message, the msgid of its BATCH line (ergo), else of its first line. */
   readonly msgid: string | undefined;
-  /**
-   * The tags of its line. For a draft/multiline message, the tags of its BATCH line
-   * (msgid, time) over those of its first line.
-   */
-  readonly tags: ReadonlyMap<string, string>;
   /**
    * The same view as a live line. A draft/multiline message is one privmsg or notice,
    * with its lines joined. Undefined for a command with no view.
@@ -67,8 +64,7 @@ export function historyMessages(b: Batch): HistoryMessage[] {
   const out: HistoryMessage[] = [];
   for (const item of b.items) {
     if ("kind" in item) {
-      const { tags } = item.msg;
-      out.push({ msgid: tags.get("msgid"), ...timeOf(item), tags, view: view(item.msg), lines: [item] });
+      out.push({ msgid: item.msg.tags.get("msgid"), ...timeOf(item), view: view(item.msg), lines: [item] });
     } else if (item.type === MULTILINE_BATCH) {
       const message = multilineMessage(item);
       if (message) out.push(message);
@@ -98,12 +94,9 @@ export function multilineMessage(b: Batch): HistoryMessage | undefined {
   const m = first.msg;
   const type = m.command === "NOTICE" ? "notice" : "privmsg";
   // The msgid and time of a multiline message are on its BATCH line (ergo).
-  const tags = new Map([...m.tags, ...b.tags]);
-  tags.delete("batch");
   return {
-    msgid: tags.get("msgid"),
+    msgid: b.tags.get("msgid") ?? m.tags.get("msgid"),
     ...timeOf(b.time ?? first),
-    tags,
     view: textView(type, nickOf(m), m.params[0] ?? "", text),
     lines,
   };

@@ -26,6 +26,17 @@ export function tooFarAhead(time: number, now: number): boolean {
 }
 
 /**
+ * When a line was sent, decided once where it enters honk (Stream.receive): its
+ * server-time tag, or the time it came. A tag too far ahead (a broken server clock)
+ * gives the time it came, and the tag's time is kept as `serverTime`.
+ */
+export interface LineTime {
+  readonly time: number;
+  readonly timeFromServer: boolean;
+  readonly serverTime?: number;
+}
+
+/**
  * A line's time from its server-time tag (`tagged`, in ms, undefined without one) and
  * honk's clock `now`. A tag too far ahead (a broken server clock) gives `now`, and the
  * tag's time is kept as `serverTime` for the Replay rule (ADR 0003, rule 6):
@@ -35,7 +46,7 @@ export function tooFarAhead(time: number, now: number): boolean {
 export function timeFromTag(
   tagged: number | undefined,
   now: number,
-): { time: number; timeFromServer: boolean; serverTime?: number } {
+): LineTime {
   if (tagged === undefined) return { time: now, timeFromServer: false };
   if (tooFarAhead(tagged, now)) return { time: now, timeFromServer: false, serverTime: tagged };
   return { time: tagged, timeFromServer: true };

@@ -16,7 +16,7 @@
  * line is never taken as a live one.
  */
 
-import { timeFromTag } from "../../clock.ts";
+import { type LineTime, timeFromTag } from "../../clock.ts";
 import type { Encoding } from "./framer.ts";
 import { parseServerTime, type Message } from "./message.ts";
 
@@ -39,17 +39,6 @@ export interface Batch {
   readonly closed: boolean;
   /** True when honk closed it (a limit or a disconnect), not the server. */
   readonly incomplete: boolean;
-}
-
-/**
- * When a line was sent, decided once where it enters honk (Stream.receive): its
- * server-time tag, or the time it came. A tag too far ahead (a broken server clock)
- * gives the time it came, and the tag's time is kept as `serverTime` (timeFromTag).
- */
-export interface LineTime {
-  readonly time: number;
-  readonly timeFromServer: boolean;
-  readonly serverTime?: number;
 }
 
 export interface Line extends LineTime {
