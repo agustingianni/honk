@@ -130,3 +130,21 @@ export function normalizeNick(name?: string): string {
   const bang = name.indexOf("!");
   return bang === -1 ? name : name.slice(0, bang);
 }
+
+/**
+ * True if `text` contains `nick` as a whole word, touching no nick character on either
+ * side. `\b` fails for nicks like `goose[m]`. Both are folded with the server's
+ * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m].
+ */
+export function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
+  if (!nick) return false;
+  const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`).test(
+    nameKey(text, mapping),
+  );
+}
+
+/** The buffer a chat line belongs to: the channel, or for a DM the other person. */
+export function routeTarget(rawTarget: string, from: string, isSelf: boolean): string {
+  return isChannelName(rawTarget) || isSelf ? rawTarget : from;
+}

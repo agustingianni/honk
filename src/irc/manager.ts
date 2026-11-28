@@ -17,11 +17,11 @@ import {
   casemappingOf,
   DEFAULT_CASEMAPPING,
   isChannelName,
-  isUserSender,
-  NICK_CHAR,
+  mentionsNick,
   normalizeNick,
   nameKey,
   parseCasemapping,
+  routeTarget,
   sameNick,
   STATUS_BUFFER,
   UNKNOWN_SENDER,
@@ -29,6 +29,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { findSlashCommand, SLASH_COMMANDS, syntax } from "./commands.ts";
 import { selfJoinText } from "./eventText.ts";
+import { Chat, isMentionIn } from "./chat.ts";
 import { type JoinTags, Membership } from "./membership.ts";
 import { DELIVERY_TIMEOUT_MS, DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
@@ -86,12 +87,13 @@ import {
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
   mergeBuffers,
+  moveOwnLine,
   placeLine,
-  placeOwnLine,
   putBuffer,
   removeBuffer,
   renameBuffer,
   sortBufferOrder,
+  updateLines,
 } from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
 import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/logSync.ts";
@@ -413,24 +415,6 @@ function takeFailedHistoryRequest(
   return undefined;
 }
 
-/**
- * True if `text` contains `nick` as a whole word, touching no nick character on either
- * side. `\b` fails for nicks like `goose[m]`. Both are folded with the server's
- * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m].
- */
-function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
-  if (!nick) return false;
-  const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`).test(
-    nameKey(text, mapping),
-  );
-}
-
-/** The buffer a chat line belongs to: the channel, or for a DM the other person. */
-function routeTarget(rawTarget: string, from: string, isSelf: boolean): string {
-  return isChannelName(rawTarget) || isSelf ? rawTarget : from;
-}
-
 /** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
 function sentPart(text: string): SentPart {
   if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
@@ -503,6 +487,15 @@ export class IrcManager {
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
     emit: () => this.emit(),
+  });
+  /** PRIVMSG, actions and NOTICE as they arrive. See chat.ts. */
+  private chat = new Chat({
+    server: (serverId) => this.servers.get(serverId),
+    show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
+    log: (serverId, buffer, input) => this.logRecorder?.chat(serverId, buffer, input),
+    renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
+    spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
+    takeEcho: (serverId, target, part, tags) => this.takeEcho(serverId, target, part, tags),
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -1295,17 +1288,10 @@ export class IrcManager {
     }
     if (!v) return;
     switch (v.type) {
-      case "privmsg": {
-        // /me is CTCP ACTION. The closing \x01 is optional (#172). Other CTCP queries
-        // are not shown, and honk never answers them.
-        if (v.ctcp && v.ctcp.command !== "ACTION") return;
-        const kind = v.ctcp ? "action" : "message";
-        return this.onChat(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, timeTags(msg.tags));
-      }
+      case "privmsg":
+        return this.chat.privmsg(serverId, v, timeTags(msg.tags));
       case "notice":
-        // A CTCP reply.
-        if (v.ctcp) return;
-        return this.onNotice(serverId, v.from, v.target, v.text, timeTags(msg.tags));
+        return this.chat.notice(serverId, v, timeTags(msg.tags));
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         return this.membership.join(serverId, conn.users, v.nick, v.channel, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
@@ -1386,75 +1372,35 @@ export class IrcManager {
   }
 
   /**
-   * A chat line. With echo-message the server sends our own lines back (typed here, or
-   * sent from another client on the same bouncer account); the echo of a line this
-   * client already showed takes over that line. See echo.ts.
+   * If a line of yours to `target` is the echo of one you sent here, it takes over
+   * that line, and returns true. See Chat and echo.ts.
+   *
+   * The line then shows the text the server has (trimmed, or the first part of a split
+   * line) and gets its msgid and time, so history doesn't add it again. With the
+   * server's time it also moves to its place in time order: History is matched by the
+   * server's time (see replay.ts), and honk's clock can be off.
    */
-  private onChat(
-    serverId: string,
-    kind: "message" | "action",
-    nick: string,
-    rawTarget: string,
-    text: string,
-    tags: TimeTags,
-  ): void {
+  private takeEcho(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean {
+    const shownId = this.echoes.take(serverId, this.key(serverId, target), part);
+    if (!shownId) return false;
+    // The echo of a whole line shows it reached the server, before the PONG that
+    // would also say so. A refusal that follows is then for a later line (#100).
+    if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
+    const bufferName = this.bufferKey(serverId, target);
     const server = this.servers.get(serverId);
-    if (!server) return;
-    const from = nick || UNKNOWN_SENDER;
-    const isSelf = this.same(serverId, from, server.nick);
-    const target = routeTarget(rawTarget, from, isSelf);
-    // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
-    if (!isSelf && !isChannelName(target)) this.renameBuffer(serverId, target, target);
-    // Someone who writes is back, so their next "is away" shows again, even with the same text.
-    if (!isSelf) this.forgetAwayShown(serverId, from);
-    const isMention = !isSelf && this.isMentionIn(serverId, target, text);
-
-    // The echo of a line you sent here takes over the line already shown, so it
-    // shows once, with the server's text and msgid. Only the first part of a split
-    // line does; the other parts are new lines, as everyone else sees them.
-    if (isSelf) {
-      const shownId = this.echoes.take(serverId, this.key(serverId, target), { kind, text });
-      if (shownId) {
-        // The echo of a whole line shows it reached the server, before the PONG that
-        // would also say so. A refusal that follows is then for a later line (#100).
-        if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
-        this.applyEcho(serverId, target, shownId, text, tags.msgid, lineTime(tags));
-        return;
-      }
+    if (server) {
+      const time = lineTime(tags);
+      updateLines(server, bufferName, new Set([shownId]), (m) => ({
+        ...m,
+        text: part.text,
+        ...(tags.msgid ? { msgid: tags.msgid } : {}),
+        ...(time.timeFromServer ? time : {}),
+      }));
+      if (time.timeFromServer) moveOwnLine(server, bufferName, shownId);
     }
-
-    this.pushMessage(
-      serverId,
-      target,
-      makeMessage(kind, text, {
-        from,
-        msgid: tags.msgid,
-        ...lineTime(tags),
-        isMention,
-        isSelf,
-        isHistory: false,
-      }),
-    );
-    this.logRecorder?.chat(serverId, target, { kind, from, text, tags, self: isSelf });
-  }
-
-  private onNotice(serverId: string, nick: string, rawTarget: string, text: string, tags: TimeTags): void {
-    const from = nick || "server";
-    const target = isChannelName(rawTarget) ? rawTarget : STATUS_BUFFER;
-    const self = this.same(serverId, from, this.servers.get(serverId)?.nick);
-    const logTarget = this.noticeLogTarget(serverId, rawTarget, from, self);
-    this.pushMessage(
-      serverId,
-      target,
-      makeMessage("notice", text, {
-        from,
-        msgid: tags.msgid,
-        ...lineTime(tags),
-        isHistory: false,
-      }),
-    );
-    // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
-    if (logTarget) this.logRecorder?.chat(serverId, logTarget, { kind: "notice", from, text, tags, self });
+    this.logRecorder?.echoed(serverId, bufferName, shownId);
+    this.emit();
+    return true;
   }
 
   /**
@@ -1807,42 +1753,6 @@ export class IrcManager {
     for (const part of parts) session.send("PRIVMSG", [target, part]);
   }
 
-  /**
-   * The echo of a line you sent: the line shows the text the server has (trimmed, or
-   * the first part of a split line) and gets its msgid and time, so history doesn't add
-   * it again. With the server's time it also moves to its place in time order: History
-   * is matched by the server's time (see replay.ts), and honk's clock can be off.
-   */
-  private applyEcho(
-    serverId: string,
-    target: string,
-    messageId: string,
-    text: string,
-    msgid: string | undefined,
-    time: ReturnType<typeof lineTime>,
-  ): void {
-    const bufferName = this.bufferKey(serverId, target);
-    this.updateMessages(serverId, bufferName, new Set([messageId]), (m) => ({
-      ...m,
-      text,
-      ...(msgid ? { msgid } : {}),
-      ...(time.timeFromServer ? time : {}),
-    }));
-    if (time.timeFromServer) this.moveToTimeOrder(serverId, bufferName, messageId);
-    this.logRecorder?.echoed(serverId, bufferName, messageId);
-    this.emit();
-  }
-
-  /** Moves your line whose Echo set its time to its place among other lines. See placeOwnLine. */
-  private moveToTimeOrder(serverId: string, bufferName: string, messageId: string): void {
-    const server = this.servers.get(serverId);
-    const buf = server?.buffers[bufferName];
-    if (!server || !buf) return;
-    const messages = [...buf.messages];
-    if (!placeOwnLine(messages, messageId)) return;
-    putBuffer(server, bufferName, { ...buf, messages });
-  }
-
   /** Sets the delivery state of sent lines. `undefined` means the server has them. */
   private setDelivery(
     serverId: string,
@@ -1858,26 +1768,12 @@ export class IrcManager {
       idsByBuffer.set(l.bufferName, ids);
     }
     for (const [name, ids] of idsByBuffer) {
-      this.updateMessages(serverId, name, ids, (m) => {
+      updateLines(server, name, ids, (m) => {
         const { delivery: _, ...rest } = m;
         return state ? { ...rest, delivery: state } : rest;
       });
     }
     this.emit();
-  }
-
-  /** Replaces the messages with these ids in one buffer by `update(message)`. */
-  private updateMessages(
-    serverId: string,
-    bufferName: string,
-    ids: Set<string>,
-    update: (m: ChatMessage) => ChatMessage,
-  ): void {
-    const server = this.servers.get(serverId);
-    const buf = server?.buffers[bufferName];
-    if (!server || !buf) return;
-    const messages = buf.messages.map((m) => (ids.has(m.id) ? update(m) : m));
-    putBuffer(server, bufferName, { ...buf, messages });
   }
 
   /** Lines not sent yet, or still waiting for their PONG, when the connection closes may not have arrived. */
@@ -2134,34 +2030,6 @@ export class IrcManager {
     this.emit();
   }
 
-  /**
-   * Where the Log files a notice: its channel, or the DM with the other person. The
-   * screen shows a notice to you in *status; the Log keeps it in the DM with the
-   * sender. A notice from the server itself ("irc.libera.chat") stays out.
-   */
-  private noticeLogTarget(
-    serverId: string,
-    target: string,
-    from: string,
-    self: boolean,
-  ): string | undefined {
-    if (isChannelName(target) || self) return target;
-    const toYou = this.same(serverId, target, this.servers.get(serverId)?.nick);
-    return toYou && isUserSender(from) ? from : undefined;
-  }
-
-  /**
-   * True if a line with `text` in `target` is a Mention: it names your nick, or it is
-   * in a DM. Your own lines never are; the callers check that.
-   */
-  private isMentionIn(serverId: string, target: string, text: string): boolean {
-    const nick = this.servers.get(serverId)?.nick;
-    return (
-      !isChannelName(target) ||
-      (nick !== undefined && mentionsNick(text, nick, this.casemapping(serverId)))
-    );
-  }
-
   /** The LogRecorder for `log`, with what it needs to know about each server. */
   private createLogRecorder(log: Log): LogRecorder {
     return new LogRecorder(log, {
@@ -2170,7 +2038,7 @@ export class IrcManager {
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
       nick: (serverId) => this.servers.get(serverId)?.nick,
-      isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
+      isMentionIn: (serverId, target, text) => isMentionIn(this.servers.get(serverId), target, text),
       shownLine: (serverId, bufferName, messageId) =>
         this.servers
           .get(serverId)
@@ -2216,7 +2084,7 @@ export class IrcManager {
     if (verdict.type === "replay") return false;
     if (verdict.type === "give-msgid") {
       const { msgid } = verdict;
-      this.updateMessages(serverId, bufferName, new Set([verdict.line.id]), (m) => ({ ...m, msgid }));
+      updateLines(server, bufferName, new Set([verdict.line.id]), (m) => ({ ...m, msgid }));
       this.emit();
       return false;
     }
