@@ -122,10 +122,12 @@ describe("Membership", () => {
     expect(shown).toEqual(["#rust: Set by alice on 2026-11-28 14:03"]);
   });
 
-  test("a 333 without a time still says who set the topic", () => {
+  test("a 333 without a time, or with one out of range, still says who set the topic", () => {
     const { shown, m } = setup("#rust");
     m.topicSetBy("lab", "#rust", "alice", "");
-    expect(shown).toEqual(["#rust: Set by alice"]);
+    m.topicSetBy("lab", "#rust", "alice", "99999999999999999");
+    m.topicSetBy("lab", "#rust", "alice", "0");
+    expect(shown).toEqual(["#rust: Set by alice", "#rust: Set by alice", "#rust: Set by alice"]);
   });
 
   test("NAMES fills the user list once its 366 comes", () => {

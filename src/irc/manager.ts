@@ -157,10 +157,15 @@ interface ServerControl {
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
   /**
-   * Channels (by nameKey) where you typed /topic, so their topic reply always shows,
-   * and their 333 says who set it. 331 or 333 ends the reply.
+   * Channels (by nameKey) where you typed /topic, so their topic reply always shows.
+   * Its 331 or 332 ends the ask, and so does an error that names the channel.
    */
   topicAsked: Set<string>;
+  /**
+   * The channel of a 332 you asked for, while its 333 (who set it) may come next. Any
+   * other numeric ends it: a 333 is optional (RFC 2812 has none).
+   */
+  topicWhoNext?: string;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
   /**
@@ -480,6 +485,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.topicAsked.clear();
+    ctrl.topicWhoNext = undefined;
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);
     for (const key of this.requestedJoins.keys()) {
@@ -1244,6 +1250,8 @@ export class IrcManager {
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
     const ctrl = this.getControl(serverId);
     const session = conn.session;
+    const topicWhoNext = ctrl.topicWhoNext;
+    ctrl.topicWhoNext = undefined;
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1283,15 +1291,14 @@ export class IrcManager {
       case "332": {
         const channel = args[0] ?? "";
         const key = this.key(serverId, channel);
-        const asked = ctrl.topicAsked.has(key);
-        // A topic is set: its 333 comes next, and ends the reply.
-        if (code === "331") ctrl.topicAsked.delete(key);
+        const asked = ctrl.topicAsked.delete(key);
+        if (asked && code === "332") ctrl.topicWhoNext = key;
         return this.membership.topicReply(serverId, channel, code === "332" ? (args[1] ?? "") : "", asked);
       }
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
         const [channel = "", who = "", setAt = ""] = args;
-        if (ctrl.topicAsked.delete(this.key(serverId, channel))) this.membership.topicSetBy(serverId, channel, who, setAt);
+        if (topicWhoNext === this.key(serverId, channel)) this.membership.topicSetBy(serverId, channel, who, setAt);
         return;
       }
       case "353":
@@ -1328,6 +1335,8 @@ export class IrcManager {
     // the attempt, says it instead.
     if (code === "465" || (!ctrl.registered && LOGIN_NUMERICS.has(code))) return;
     const name = ERROR_NUMERICS[code];
+    // "403 #gone :No such channel" answers a /topic too.
+    if (name && args[0]) ctrl.topicAsked.delete(this.key(serverId, args[0]));
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
     if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
   }

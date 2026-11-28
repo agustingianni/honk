@@ -181,8 +181,9 @@ export class Membership {
    */
   topicSetBy(serverId: string, channel: string, who: string, setAt: string): void {
     const nick = who.split("!")[0] || "someone";
-    const seconds = Number(setAt);
-    const when = setAt && Number.isFinite(seconds) ? ` on ${dateTime(new Date(seconds * 1000))}` : "";
+    const date = new Date(Number(setAt) * 1000);
+    // No time, 0, or one out of range: say only who.
+    const when = date.getTime() > 0 ? ` on ${dateTime(date)}` : "";
     this.host.show(serverId, channel, makeMessage("system", `Set by ${nick}${when}`));
   }
 

@@ -211,6 +211,8 @@ export class FakeIrcd {
    * Set it to false before a client connects to test honk's pacing.
    */
   safeRate = true;
+  /** A topic reply (332) comes without its 333 (who set it) while this is true, as RFC 2812 allows. */
+  omitTopicWho = false;
   /** PINGs get no PONG while this is true. The test answers them with sendRaw, in the order it wants. */
   ignorePings = false;
   /** Caps CAP LS offers but a CAP REQ that asks for one of them gets NAK, like a cap off by policy. */
@@ -1055,6 +1057,7 @@ export class FakeIrcd {
   /** 332 and 333: the topic and who set it. */
   private sendTopic(c: Client, ch: Channel): void {
     this.reply(c, "332", `${ch.name} :${ch.topic}`);
+    if (this.omitTopicWho) return;
     this.reply(c, "333", `${ch.name} ${ch.topicBy} ${Math.floor(this.now() / 1000)}`);
   }
 
