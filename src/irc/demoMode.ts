@@ -206,6 +206,9 @@ export class Demo {
         const target = args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
         if (target === STATUS_BUFFER) {
           reply(insideOnly("part"), "error");
+        } else if (!hasBuffer(server, target)) {
+          // What a real server answers: 442 ERR_NOTONCHANNEL.
+          reply(describeErrorReply("err_notonchannel", [target], "")!, "error");
         } else {
           this.host.closeBuffer(id, target);
         }
