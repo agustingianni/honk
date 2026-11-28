@@ -4,7 +4,8 @@
  * userList.ts; this file turns each change into the Lines people see.
  *
  * Membership changes the state in place, like the rest of the manager, through the
- * functions in MembershipHost. Example: a QUIT of alice, who was in #rust and #bun,
+ * functions in MembershipHost. A changed Buffer is replaced with putBuffer, never
+ * changed in place, so React sees the change. Example: a QUIT of alice, who was in #rust and #bun,
  * shows "alice has quit" in both Buffers and writes a quit event to the Log for each.
  */
 

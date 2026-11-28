@@ -287,7 +287,6 @@ function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
-
 /**
  * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
  * clamped to the server's page cap already (#147).
