@@ -16,6 +16,7 @@
  * line is never taken as a live one.
  */
 
+import { timeFromTag } from "../../clock.ts";
 import type { Encoding } from "./framer.ts";
 import { parseServerTime, type Message } from "./message.ts";
 
@@ -43,7 +44,7 @@ export interface Line {
    * whose "BATCH -ref" has not come yet.
    */
   readonly batch: Batch | undefined;
-  /** server-time, or the time it arrived. */
+  /** server-time, or the time it arrived, also for a broken server clock (timeFromTag). */
   readonly time: number;
   readonly timeFromServer: boolean;
   readonly encoding: Encoding;
@@ -157,15 +158,8 @@ export class Stream {
     const ref = msg.tags.get("batch");
     const parent = ref === undefined ? undefined : this.open.get(ref);
     const early = ref === undefined || parent ? undefined : this.closedEarly.get(ref);
-    const serverTime = parseServerTime(msg.tags.get("time"));
-    const line: Line = {
-      kind: "line",
-      msg,
-      batch: parent ?? early,
-      time: serverTime ?? this.now(),
-      timeFromServer: serverTime !== undefined,
-      encoding,
-    };
+    const { time, timeFromServer } = timeFromTag(parseServerTime(msg.tags.get("time")), this.now());
+    const line: Line = { kind: "line", msg, batch: parent ?? early, time, timeFromServer, encoding };
 
     let closing: OpenBatch | undefined;
     if (msg.command === "BATCH") {

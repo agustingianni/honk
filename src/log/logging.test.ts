@@ -665,6 +665,27 @@ test("load older does not show a line from a server clock far ahead a second tim
   expect(shown(messages()).filter((t) => t === "from 2099")).toHaveLength(1);
 });
 
+test("a live line from a server clock far ahead shows at the time it came, and moves no marker (#230)", async () => {
+  const { fake, manager, server, rows } = await connect();
+  fake.now = () => YEAR_2099;
+  const before = Date.now();
+  fake.say("alice", "#honk", "from 2099");
+  fake.say("alice", "#honk", "and after it");
+  fake.now = () => Date.now();
+  await until(() => rows().some((r) => r.text === "from 2099"));
+  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "from 2099")!;
+  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
+  expect(line.timestamp.getTime()).toBeLessThan(YEAR_2099);
+  expect(line.serverTime?.getTime()).toBe(YEAR_2099);
+  // Reading #honk sends no marker in 2099 (#142).
+  manager.setActive("net", "#honk");
+  manager.setActive("net", "*status");
+  await Bun.sleep(100);
+  const marks = fake.received.filter((l) => l.command === "MARKREAD" && l.params[1]?.startsWith("timestamp=2099"));
+  expect(marks).toEqual([]);
+  expect(rows().filter((r) => r.text === "from 2099")).toHaveLength(1);
+});
+
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {
   const { fake, texts, start } = await connect();
   quitSynced();

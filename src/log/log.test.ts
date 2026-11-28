@@ -586,13 +586,14 @@ const YEAR_2099 = Date.parse("2099-01-01T00:00:00Z");
 /** The stored time of each Line, and the server time it keeps aside. */
 const times = () => rows("SELECT text, msgid, ts, ts_server, server_ts FROM message ORDER BY ts, id");
 
-test("a Line with a server time far ahead is stored with the time it came, and retention removes it", () => {
-  const { log, clock } = open({ retentionDays: 7 });
+/** A Line from a broken server clock, as lineTime gives it: honk's time, the server's aside. */
+const ahead = (text: string, time: number, extra: Partial<LogLine> = {}) =>
+  line(text, { time, timeFromServer: false, serverTime: YEAR_2099, ...extra });
+
+test("a Line from a broken server clock keeps its server time aside, and retention removes it", () => {
+  const { log } = open({ retentionDays: 7 });
   log.add("libera", honk, line("party time", { time: T - 1000 }));
-  clock.advance(5000);
-  log.add("libera", honk, line("from 2099", { time: YEAR_2099 }));
-  // The write waits; the Line keeps the time it came, not the time of the write.
-  clock.advance(500);
+  log.add("libera", honk, ahead("from 2099", T + 5000));
   log.add("libera", honk, line("newer real line", { time: T + 10_000 }));
   const lines = log.scrollback("libera", "#honk");
   expect(lines.map((l) => l.text)).toEqual(["party time", "from 2099", "newer real line"]);
@@ -601,25 +602,34 @@ test("a Line with a server time far ahead is stored with the time it came, and r
   expect(texts()).toEqual([]);
 });
 
+test("a far-ahead time that did not come through lineTime is still stored as the time it came", () => {
+  // The last guard: a row at 2099 would sort last forever and outlive retention.
+  const { log, clock } = open();
+  clock.advance(5000);
+  log.add("libera", honk, line("from 2099", { time: YEAR_2099 }));
+  log.flush();
+  expect(times()).toEqual([{ text: "from 2099", msgid: null, ts: T + 5000, ts_server: 0, server_ts: YEAR_2099 }]);
+});
+
 test.each([
   ["no msgid, as ZNC", undefined, undefined],
   ["a msgid live and none in History, as soju's file store", "m2", undefined],
   ["the same msgid", "m2", "m2"],
-])("a Line far ahead and its Replay in History with %s are one Line", (_, liveMsgid, historyMsgid) => {
-  const { log, clock } = open();
-  log.add("libera", honk, line("from 2099", { time: YEAR_2099, msgid: liveMsgid }));
-  clock.advance(60_000);
-  log.add("libera", honk, line("from 2099", { time: YEAR_2099, msgid: historyMsgid, history: true }), new HistoryBatch());
+])("a Line from a broken server clock and its Replay in History with %s are one Line", (_, liveMsgid, historyMsgid) => {
+  const { log } = open();
+  log.add("libera", honk, ahead("from 2099", T, { msgid: liveMsgid }));
+  // History brings it a minute later, with honk's time then.
+  log.add("libera", honk, ahead("from 2099", T + 60_000, { msgid: historyMsgid, history: true }), new HistoryBatch());
   log.flush();
   expect(times()).toEqual([
     { text: "from 2099", msgid: liveMsgid ?? null, ts: T, ts_server: 0, server_ts: YEAR_2099 },
   ]);
 });
 
-test("a History Line far ahead with a msgid gives it to the same Line kept without one", () => {
+test("a History Line from a broken server clock with a msgid gives it to the same Line kept without one", () => {
   const { log } = open();
-  log.add("libera", honk, line("from 2099", { time: YEAR_2099 }));
-  log.add("libera", honk, line("from 2099", { time: YEAR_2099, msgid: "m2", history: true }), new HistoryBatch());
+  log.add("libera", honk, ahead("from 2099", T));
+  log.add("libera", honk, ahead("from 2099", T + 60_000, { msgid: "m2", history: true }), new HistoryBatch());
   log.flush();
   expect(times()).toEqual([{ text: "from 2099", msgid: "m2", ts: T, ts_server: 0, server_ts: YEAR_2099 }]);
 });

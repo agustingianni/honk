@@ -25,6 +25,22 @@ export function tooFarAhead(time: number, now: number): boolean {
   return time > now + MAX_AHEAD_MS;
 }
 
+/**
+ * A line's time from its server-time tag (`tagged`, in ms, undefined without one) and
+ * honk's clock `now`. A tag too far ahead (a broken server clock) gives `now`, and the
+ * tag's time is kept as `serverTime` for the Replay rule (ADR 0003, rule 6):
+ *
+ *   now 10:00, tag 2099-01-01  ->  { time: 10:00, timeFromServer: false, serverTime: 2099-01-01 }
+ */
+export function timeFromTag(
+  tagged: number | undefined,
+  now: number,
+): { time: number; timeFromServer: boolean; serverTime?: number } {
+  if (tagged === undefined) return { time: now, timeFromServer: false };
+  if (tooFarAhead(tagged, now)) return { time: now, timeFromServer: false, serverTime: tagged };
+  return { time: tagged, timeFromServer: true };
+}
+
 /** Real time: Date.now and the global timers. */
 export const systemClock: Clock = {
   now: () => Date.now(),

@@ -18,9 +18,11 @@ The screen and the **Log** use the same rule to decide whether an incoming
    or, without echo-message, honk's delivery check. With an Echo it gets the
    server's text and msgid. A Line that never arrived is not logged.
 6. A server time more than an hour ahead of honk's clock (a broken server
-   clock) is stored as the time the Line came, so it neither sorts last
-   forever nor outlives **Retention**. The Log keeps the server's time aside
-   (`server_ts`), and rule 2 compares that time on both sides:
+   clock) is replaced by the time the Line came, where the Line enters honk
+   (`lineTime`, `Stream.receive`), so it neither sorts last forever nor
+   outlives **Retention**, on screen and in the Log. The Line keeps the
+   server's time aside (`serverTime`, and `server_ts` in the Log), and rule 2
+   compares that time on both sides:
 
    ```
    kept:    "lol" at 21:35:07 (honk's clock), server time 2099-01-01T00:00:00

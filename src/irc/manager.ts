@@ -89,7 +89,6 @@ import {
   renameBuffer,
   updateLines,
 } from "./buffers.ts";
-import { tooFarAhead } from "../clock.ts";
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -1069,12 +1068,10 @@ export class IrcManager {
     const now = Date.now();
     ctrl.lastHeardAt = now;
     // For the Log's Sync marker: the newest server time of a line outside any batch.
-    // History never moves it, or the marker would skip a gap. A time far ahead of honk's
-    // clock is a broken server clock: not the newest.
+    // History never moves it, or the marker would skip a gap. A line from a broken
+    // server clock has honk's time, not the server's (see Stream.receive).
     if (this.logRecorder && !line.batch && line.timeFromServer) {
-      if (line.time > (ctrl.newestServerTime ?? 0) && !tooFarAhead(line.time, now)) {
-        ctrl.newestServerTime = line.time;
-      }
+      if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
     // A deleted Line, also inside History. The screen does not show it yet.
     if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, msg);
@@ -1571,14 +1568,8 @@ export class IrcManager {
     const before = { time, id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
     const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit));
     if (oldest.logId !== undefined) return older;
-    // Only Lines near that time can match: the first ones, and the Lines from a
-    // broken server clock: the screen shows those at their far-ahead time, while the
-    // Log stores them at the time they came, so they can be in an older page (#143).
-    const now = Date.now();
-    const kept = messages.filter((m) => {
-      const t = m.timestamp.getTime();
-      return t <= time + LOCAL_CLOCK_WINDOW_MS || tooFarAhead(t, now);
-    });
+    // Only Lines near that time can match.
+    const kept = messages.filter((m) => m.timestamp.getTime() <= time + LOCAL_CLOCK_WINDOW_MS);
     const batch = new HistoryBatch();
     return older.filter(
       (m) => checkReplay(kept, { ...m, isHistory: true }, batch).type === "new",
@@ -1736,7 +1727,7 @@ export class IrcManager {
     // while the connection was down. You see a line in the buffer on screen while you
     // are reading (see ReadMarkerTracker.isReading); it is read at once only if the
     // buffer has no badge. See markedRead.
-    const afterMarker = isAfterMarker(marker, message, Date.now());
+    const afterMarker = isAfterMarker(marker, message);
     const seen = isActive && this.readMarkerTracker.isReading();
     const readAtOnce = seen && !hasBadge(buf);
     const countsAsUnread =
@@ -1800,7 +1791,7 @@ export class IrcManager {
     if (!server || !buf) return;
     const isActive = this.active?.serverId === serverId && this.active.buffer === bufferName;
     if (isActive && !hasBadge(buf)) return;
-    const state = unreadAfter(buf.messages, time, Date.now(), (m) =>
+    const state = unreadAfter(buf.messages, time, (m) =>
       this.isForYou(serverId, buf.kind, m),
     );
     if (
@@ -1846,7 +1837,7 @@ export class IrcManager {
     const buf = this.servers.get(serverId)?.buffers[bufferName];
     if (!session || !ctrl.registered || !buf || buf.kind === "status") return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
-    return newestServerTime(buf.messages, Date.now());
+    return newestServerTime(buf.messages);
   }
 
   /**

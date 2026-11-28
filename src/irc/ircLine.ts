@@ -4,6 +4,8 @@
  * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
+import { timeFromTag } from "../clock.ts";
+
 /**
  * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most
  * 8191 bytes of IRCv3 tags and a 512-byte message, but a server may allow longer
@@ -157,16 +159,28 @@ export function timeTags(tags: ReadonlyMap<string, string>): TimeTags {
 }
 
 /**
- * When a line was sent: its IRCv3 server-time tag, or now when it has none.
+ * When a line was sent: its IRCv3 server-time tag, or `now` when it has none.
  * A tag that does not parse also gives now, because an Invalid Date breaks
  * the date formatting in the chat. `timeFromServer` says the time came from the
  * tag; a time from honk's own clock can be a little off. See replay.ts.
+ *
+ * A tag more than an hour ahead of `now` is a broken server clock (tooFarAhead): the
+ * line gets `now`, so it neither sorts last nor moves a marker into the future, and
+ * the tag's time is kept as `serverTime` for the Replay rule (ADR 0003, rule 6).
+ *
+ *   now 10:00, @time=2099-01-01T00:00:00Z  ->  10:00, serverTime 2099-01-01
  */
-export function lineTime(tags?: { time?: string }): { timestamp: Date; timeFromServer?: true } {
+export function lineTime(
+  tags?: { time?: string },
+  now = Date.now(),
+): { timestamp: Date; timeFromServer?: true; serverTime?: Date } {
   const ms = tags?.time ? Date.parse(tags.time) : NaN;
-  return Number.isNaN(ms)
-    ? { timestamp: new Date() }
-    : { timestamp: new Date(ms), timeFromServer: true };
+  const t = timeFromTag(Number.isNaN(ms) ? undefined : ms, now);
+  return {
+    timestamp: new Date(t.time),
+    ...(t.timeFromServer && { timeFromServer: true }),
+    ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+  };
 }
 
 /** The time in ms of a "timestamp=..." parameter. Undefined for "*" or anything else. */
