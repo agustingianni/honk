@@ -6,8 +6,8 @@ import { formatMessage, type Session } from "./protocol/index.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
 
-/** The tags of an echo that came at `at`, as lineTags gives them, with `more` on top. */
-const echoTags = (more: Partial<LineTags> = {}, at = new Date()): LineTags => ({ timestamp: at, ...more });
+/** The tags of an echo that came now, as lineTags gives them, with `more` on top. */
+const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ timestamp: new Date(), ...more });
 
 /**
  * An Outbox for one server "lab" with #rust and a DM with bob open. `delivery()` is the

@@ -1,7 +1,8 @@
 /**
  * Reading raw IRC lines: cutting a byte stream into lines, and splitting a line into its
  * parts, for the fake server in dev/fakeircd and its tests. honk itself reads lines with
- * its protocol layer (src/irc/protocol/); it uses the time helpers below.
+ * its protocol layer (src/irc/protocol/); it uses the time helpers below, and
+ * lineTags for the time Stream decided.
  */
 
 import type { LineTime } from "./protocol/stream.ts";
@@ -164,7 +165,8 @@ export interface LineTags {
 /**
  * The LineTags of a Line or a HistoryMessage, with its msgid:
  *
- *   now 10:00, @time=2099-01-01T00:00:00Z  ->  { timestamp: 10:00, serverTime: 2099-01-01 }
+ *   lineTags({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01 }, "m1")
+ *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
  */
 export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
   return {
