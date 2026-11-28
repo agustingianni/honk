@@ -7,12 +7,12 @@
  * JOIN and MODE lines inside History.
  */
 
+import type { Isupport } from "./isupport.ts";
 import { nickOf } from "./message.ts";
 import type { ChannelJoin } from "./splitter.ts";
 import { historyOf, type Incoming, type Line } from "./stream.ts";
-import { RPL_CHANNELMODEIS } from "./view.ts";
 
-export interface ModeChange {
+interface ModeChange {
   readonly add: boolean;
   readonly mode: string;
   readonly arg: string | undefined;
@@ -26,7 +26,7 @@ export interface ModeChange {
  *   parseModes(["+kl-o", "key", "10", "bob"], "beI,k,l,imnpst", "ov")
  *   -> [+k key, +l 10, -o bob]
  */
-export function parseModes(args: readonly string[], chanmodes: string, prefixModes: string): ModeChange[] {
+function parseModes(args: readonly string[], chanmodes: string, prefixModes: string): ModeChange[] {
   const [a = "", b = "", c = ""] = chanmodes.split(",");
   const out: ModeChange[] = [];
   let next = 1;
@@ -47,15 +47,22 @@ interface Joined {
   key: string | undefined;
 }
 
-export interface ChannelsContext {
+interface ChannelsContext {
   /** Our nick now. */
   me(): string;
-  /** A name folded with the server's casemapping. */
-  fold(name: string): string;
-  chanmodes(): string;
-  prefixModes(): string;
+  readonly isupport: Isupport;
   /** True while a Bouncer replays our channels: every JOIN of ours is a replay then. */
   replaying(): boolean;
+}
+
+/** A channel join() did not send, and why. */
+export interface RefusedJoin {
+  readonly name: string;
+  /** CHANLIMIT for channels that start with one of `prefixes`. */
+  readonly limit: number;
+  readonly prefixes: string;
+  /** For the user: "You are in 15 channels that start with #, the most this server allows." */
+  readonly reason: string;
 }
 
 export class Channels {
@@ -80,8 +87,30 @@ export class Channels {
     this.keys.clear();
   }
 
-  expectKey(name: string, key: string): void {
-    this.keys.set(this.ctx.fold(name), key);
+  /**
+   * The channels of a join that CHANLIMIT allows, and the ones the server would refuse
+   * with 405. The keys of the allowed ones are kept for the JOIN echo.
+   */
+  admit(channels: readonly ChannelJoin[]): { sending: ChannelJoin[]; refused: RefusedJoin[] } {
+    const sending: ChannelJoin[] = [];
+    const refused: RefusedJoin[] = [];
+    const counts = new Map<string, number>();
+    for (const c of channels) {
+      const cap = this.has(c.name) ? undefined : this.ctx.isupport.chanlimit(c.name.charAt(0));
+      if (cap && Number.isFinite(cap.limit)) {
+        const n = counts.get(cap.prefixes) ?? this.countWith(cap.prefixes);
+        if (n >= cap.limit) {
+          const kinds = [...cap.prefixes].join(" or ");
+          const reason = `You are in ${n} channels that start with ${kinds}, the most this server allows.`;
+          refused.push({ name: c.name, limit: cap.limit, prefixes: cap.prefixes, reason });
+          continue;
+        }
+        counts.set(cap.prefixes, n + 1);
+      }
+      if (c.key !== undefined) this.keys.set(this.fold(c.name), c.key);
+      sending.push(c);
+    }
+    return { sending, refused };
   }
 
   /** The channels we are in on this connection. */
@@ -94,12 +123,16 @@ export class Channels {
     return toJoins(this.rejoin.values());
   }
 
-  has(name: string): boolean {
-    return this.joined.has(this.ctx.fold(name));
+  private fold(name: string): string {
+    return this.ctx.isupport.fold(name);
+  }
+
+  private has(name: string): boolean {
+    return this.joined.has(this.fold(name));
   }
 
   /** How many channels we are in whose name starts with one of `prefixes`. */
-  countWith(prefixes: string): number {
+  private countWith(prefixes: string): number {
     let n = 0;
     for (const j of this.joined.values()) if (prefixes.includes(j.name.charAt(0))) n++;
     return n;
@@ -117,13 +150,11 @@ export class Channels {
   readonly onIncoming = (i: Incoming): void => {
     if (i.kind !== "line" || historyOf(i)) return;
     const m = i.msg;
-    const me = this.ctx.fold(this.ctx.me());
-    const mine = this.ctx.fold(nickOf(m)) === me;
     const ch = m.params[0] ?? "";
     switch (m.command) {
       case "JOIN":
-        if (mine) {
-          const k = this.ctx.fold(ch);
+        if (this.isMe(nickOf(m))) {
+          const k = this.fold(ch);
           if (this.joined.has(k) || this.ctx.replaying()) this.replays.add(i);
           const key = this.keys.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
           this.joined.set(k, { name: ch, key });
@@ -132,28 +163,33 @@ export class Channels {
         }
         return;
       case "PART":
-        if (mine) this.forget(ch);
+        if (this.isMe(nickOf(m))) this.forget(ch);
         return;
       case "KICK":
-        if (this.ctx.fold(m.params[1] ?? "") === me) this.forget(ch);
+        if (this.isMe(m.params[1] ?? "")) this.forget(ch);
         return;
       case "MODE":
         return this.onModes(ch, m.params.slice(1));
-      case RPL_CHANNELMODEIS:
+      case "324": // RPL_CHANNELMODEIS
         return this.onModes(m.params[1] ?? "", m.params.slice(2));
     }
   };
 
+  /** Folds only for the commands that ask: most lines are PRIVMSG. */
+  private isMe(nick: string): boolean {
+    return this.fold(nick) === this.fold(this.ctx.me());
+  }
+
   private forget(name: string): void {
-    const k = this.ctx.fold(name);
+    const k = this.fold(name);
     this.joined.delete(k);
     this.rejoin.delete(k);
   }
 
   private onModes(channel: string, args: readonly string[]): void {
-    const j = this.joined.get(this.ctx.fold(channel));
+    const j = this.joined.get(this.fold(channel));
     if (!j) return;
-    for (const c of parseModes(args, this.ctx.chanmodes(), this.ctx.prefixModes())) {
+    for (const c of parseModes(args, this.ctx.isupport.chanmodes, this.ctx.isupport.prefixModes)) {
       if (c.mode !== "k") continue;
       // Some servers show the key to non-ops as "*": keep the one we know then.
       if (c.add && c.arg && c.arg !== "*") j.key = c.arg;

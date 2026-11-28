@@ -10,22 +10,19 @@ export {
   Session,
   describeState,
   DEFAULT_CAPS,
-  DEFAULT_TIMEOUTS,
-  LATER_CAPS,
-  LAYER_TOKEN,
-  READ_MARKER_CAP,
   type JoinResult,
-  type RefusedJoin,
   type SessionOptions,
   type SessionState,
   type Timeouts,
   type Trace,
 } from "./session.ts";
+export { READ_MARKER_CAP } from "../readMarker.ts";
+export type { RefusedJoin } from "./channels.ts";
 export type { ProtocolEvent, Snapshot } from "./events.ts";
 export type { Fatal } from "./registration.ts";
 export { formatMessage, InvalidLineError, nickOf, parseTimestampParam, timestampParam, type Message } from "./message.ts";
-export { batchOf, historyOf, linesOf, HISTORY_TYPES, type Batch, type Line } from "./stream.ts";
-export * from "./view.ts";
+export { linesOf, HISTORY_TYPES, type Batch, type Line } from "./stream.ts";
+export { parseCtcp, type Known } from "./view.ts";
 export { fetchHistory, historyMessages, type HistoryCommand, type HistoryMessage } from "./history.ts";
 export {
   DisconnectedError,
@@ -34,8 +31,8 @@ export {
   type Reply,
   type RequestOptions,
 } from "./requests.ts";
-export type { ChannelJoin, SelfPrefix } from "./splitter.ts";
+export { byteLength, type ChannelJoin, type SelfPrefix } from "./splitter.ts";
 export type { Rate, Window, Lane } from "./sendQueue.ts";
-export { fileStsStore, memoryStsStore, type StsPolicy, type StsStore } from "./sts.ts";
-export { tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+export { fileStsStore, memoryStsStore, type StsStore } from "./sts.ts";
+export { tcpTransport, type Transport } from "./transport.ts";
 export type { Caps, Isupport } from "./isupport.ts";

@@ -6,8 +6,8 @@
  * 512 bytes.
  */
 
-const enc = new TextEncoder();
-export const byteLength = (s: string): number => enc.encode(s).length;
+/** UTF-8 bytes of `s`, without encoding it. */
+export const byteLength = (s: string): number => Buffer.byteLength(s, "utf8");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The longest line honk sends, without tags and without "\r\n". */

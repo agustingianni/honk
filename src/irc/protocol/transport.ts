@@ -6,6 +6,7 @@
 
 import net from "node:net";
 import tls from "node:tls";
+import { CERT_REASONS } from "../replies.ts";
 
 export interface Target {
   readonly host: string;
@@ -34,23 +35,20 @@ export interface Transport {
   open(target: Target, signal: AbortSignal): Promise<Link>;
 }
 
-const CERT_ERRORS = new Set([
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-  "CERT_HAS_EXPIRED",
-  "CERT_NOT_YET_VALID",
-  "ERR_TLS_CERT_ALTNAME_INVALID",
-]);
 
 /** How long close() waits for the server to close after our last line, before it cuts the socket. */
 const CLOSE_GRACE_MS = 1_000;
 
-/** A certificate problem, which a retry won't fix. */
+/** The `code` of a socket or TLS error ("ECONNREFUSED", "CERT_HAS_EXPIRED"), if it has one. */
+export function errorCode(e: unknown): string | undefined {
+  if (!e || typeof e !== "object" || !("code" in e)) return undefined;
+  return typeof e.code === "string" ? e.code : undefined;
+}
+
+/** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
 export function isCertError(e: unknown): boolean {
-  if (!e || typeof e !== "object" || !("code" in e)) return false;
-  return typeof e.code === "string" && CERT_ERRORS.has(e.code);
+  const code = errorCode(e);
+  return code !== undefined && Object.hasOwn(CERT_REASONS, code);
 }
 
 export const tcpTransport: Transport = {

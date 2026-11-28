@@ -4,6 +4,7 @@
  */
 
 import {
+  byteLength,
   DEFAULT_CAPS,
   fetchHistory,
   nickOf,
@@ -14,7 +15,6 @@ import {
   type SessionOptions,
   type Transport,
 } from "../../../src/irc/protocol/index.ts";
-import { byteLength } from "../../../src/irc/protocol/splitter.ts";
 import {
   chan,
   check,

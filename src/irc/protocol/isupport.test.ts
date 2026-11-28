@@ -38,10 +38,10 @@ describe("Caps", () => {
   test("values from NEW; DEL of sts is ignored; ACK with -cap turns it off", () => {
     const c = new Caps();
     expect(c.added("sasl=PLAIN,EXTERNAL sts=duration=60 batch")).toEqual(["sasl", "sts", "batch"]);
-    expect(c.value("sasl")).toBe("PLAIN,EXTERNAL");
+    expect(c.offered.get("sasl")).toBe("PLAIN,EXTERNAL");
     c.acked("batch sasl");
     c.removed("sts sasl");
-    expect([c.value("sts"), c.has("sasl"), c.has("batch")]).toEqual(["duration=60", false, true]);
+    expect([c.offered.get("sts"), c.has("sasl"), c.has("batch")]).toEqual(["duration=60", false, true]);
     c.acked("-batch");
     expect(c.has("batch")).toBe(false);
   });

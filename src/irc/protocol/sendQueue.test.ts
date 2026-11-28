@@ -82,11 +82,11 @@ describe("SendQueue window", () => {
     const { out, q } = setup();
     for (let i = 0; i < 5; i++) q.push(`L${i}`, "user");
     expect(out).toEqual(["L0", "L1", "L2", "PING :honk-w1"]);
-    q.ack(1);
+    q.pong("honk-w1");
     await tick();
     expect(out.slice(4)).toEqual(["L3", "L4", "PING :honk-w2"]);
     expect(q.inFlight).toEqual({ bytes: 8, lines: 2 });
-    q.ack(2);
+    q.pong("honk-w2");
     expect(q.inFlight).toEqual({ bytes: 0, lines: 0 });
   });
 
@@ -96,9 +96,9 @@ describe("SendQueue window", () => {
     q.push("y".repeat(60), "user");
     expect(out.length).toBe(2); // x, then a marker
     q.push("z".repeat(200), "user");
-    q.ack(1);
+    q.pong("honk-w1");
     expect(out.map((l) => l[0])).toEqual(["x", "P", "y", "P"]);
-    q.ack(2);
+    q.pong("honk-w2");
     await tick();
     expect(out.slice(-2).map((l) => l[0])).toEqual(["z", "P"]);
   });

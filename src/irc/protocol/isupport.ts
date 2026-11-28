@@ -15,7 +15,7 @@ const enc = new TextEncoder();
  *
  *   "Insp\x20Lab" -> "Insp Lab"      "Caf\xC3\xA9" -> "Café"
  */
-export function unescapeIsupportValue(raw: string): string {
+function unescapeIsupportValue(raw: string): string {
   if (!raw.includes("\\x")) return raw;
   const out: number[] = [];
   for (let i = 0; i < raw.length; ) {
@@ -34,6 +34,8 @@ export function unescapeIsupportValue(raw: string): string {
 
 export class Isupport {
   private readonly map = new Map<string, string>();
+  /** Parsed once per change: fold() runs several times for each line. */
+  private mapping: Casemapping = parseCasemapping(undefined);
 
   /** The params of one 005 line: [me, ...tokens, "are supported by this server"]. */
   apply(params: readonly string[]): void {
@@ -46,10 +48,12 @@ export class Isupport {
       const key = (eq === -1 ? tok : tok.slice(0, eq)).toUpperCase();
       this.map.set(key, eq === -1 ? "" : unescapeIsupportValue(tok.slice(eq + 1)));
     }
+    this.mapping = parseCasemapping(this.get("CASEMAPPING"));
   }
 
   clear(): void {
     this.map.clear();
+    this.mapping = parseCasemapping(undefined);
   }
 
   get(key: string): string | undefined {
@@ -99,12 +103,22 @@ export class Isupport {
   }
 
   get casemapping(): Casemapping {
-    return parseCasemapping(this.get("CASEMAPPING"));
+    return this.mapping;
   }
 
   /** A nick or channel name folded with the server's CASEMAPPING. See nameKey. */
   fold(name: string): string {
-    return nameKey(name, this.casemapping);
+    return nameKey(name, this.mapping);
+  }
+
+  /** CHANMODES, "A,B,C,D", or the RFC default. */
+  get chanmodes(): string {
+    return this.get("CHANMODES") ?? "beI,k,l,imnpst";
+  }
+
+  /** The mode letters of PREFIX: "(ov)@+" -> "ov". */
+  get prefixModes(): string {
+    return /^\(([^)]*)\)/.exec(this.get("PREFIX") ?? "")?.[1] ?? "ov";
   }
 }
 
@@ -121,16 +135,12 @@ export function parseCapList(text: string): [string, string][] {
 
 /** The caps the server offers, with their values (#156), and the ones that are on. */
 export class Caps {
+  /** With their values from LS or NEW: "sasl=PLAIN,EXTERNAL" -> "PLAIN,EXTERNAL". */
   readonly offered = new Map<string, string>();
   readonly enabled = new Set<string>();
 
   has(cap: string): boolean {
     return this.enabled.has(cap);
-  }
-
-  /** The value from LS or NEW, for an offered cap: "sasl=PLAIN,EXTERNAL" -> "PLAIN,EXTERNAL". */
-  value(cap: string): string | undefined {
-    return this.offered.get(cap);
   }
 
   /** CAP NEW. Returns the new names. */

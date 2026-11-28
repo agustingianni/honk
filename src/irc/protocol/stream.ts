@@ -50,13 +50,13 @@ export interface Line {
 }
 
 /** A batch ended: by "BATCH -ref" (right after that line), by a limit, or by a disconnect. */
-export interface BatchClosed {
+interface BatchClosed {
   readonly kind: "batch";
   readonly batch: Batch;
 }
 
 export type Incoming = Line | BatchClosed;
-export type Listener = (i: Incoming) => void;
+type Listener = (i: Incoming) => void;
 
 /** Limits that close a batch the server leaves open (#167). No lab server does. */
 export interface StreamLimits {
@@ -87,7 +87,11 @@ export const HISTORY_TYPES: readonly string[] = ["chathistory", "znc.in/playback
 
 /** The History batch `i` is in, if any. For a closed batch, the batch itself or an outer one. */
 export function historyOf(i: Incoming): Batch | undefined {
-  for (let b: Batch | undefined = i.batch; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return b;
+  return historyIn(i.batch);
+}
+
+function historyIn(b: Batch | undefined): Batch | undefined {
+  for (; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return b;
   return undefined;
 }
 
@@ -145,10 +149,7 @@ export class Stream {
   inHistory(msg: Message): boolean {
     const ref = msg.tags.get("batch");
     if (ref === undefined) return false;
-    for (let b = this.open.get(ref) ?? this.closedEarly.get(ref); b; b = b.parent) {
-      if (HISTORY_TYPES.includes(b.type)) return true;
-    }
-    return false;
+    return historyIn(this.open.get(ref) ?? this.closedEarly.get(ref)) !== undefined;
   }
 
   /** One parsed line from the server, in wire order. */
@@ -188,7 +189,8 @@ export class Stream {
 
     this.deliver(line);
     if (closing) this.close(closing, false);
-    if (parent && rootOf(parent).lines > this.limits.maxLines) this.close(rootOf(parent), true);
+    const root = parent && rootOf(parent);
+    if (root && root.lines > this.limits.maxLines) this.close(root, true);
   }
 
   /** Closes roots that were idle too long. The session calls it from a timer. */

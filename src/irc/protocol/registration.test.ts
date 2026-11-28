@@ -46,7 +46,7 @@ describe("Registration", () => {
       ":s CAP * LS :server-time labeled-response",
     ]);
     expect(sent.at(-1)).toBe("CAP REQ :server-time batch labeled-response");
-    expect(r.offered.get("draft/multiline")).toBe("max-bytes=4096,max-lines=100");
+    expect(r.caps.offered.get("draft/multiline")).toBe("max-bytes=4096,max-lines=100");
   });
 
   test("an ACK split over lines, in another order: CAP END after the last name", () => {
@@ -62,7 +62,7 @@ describe("Registration", () => {
 
   test("a NAK of several names: each again alone, once; the real caps come back (#179)", () => {
     // The server offers a cap and then refuses it, as when a client asks for one it forbids.
-    const { sent, registered } = talk({ wanted: [...WANT, "honk.test/bogus"] }, [
+    const { sent, registered, r } = talk({ wanted: [...WANT, "honk.test/bogus"] }, [
       ":s CAP * LS :server-time batch honk.test/bogus",
       ":s CAP * NAK :server-time batch honk.test/bogus",
       ":s CAP * ACK :server-time",
@@ -77,7 +77,8 @@ describe("Registration", () => {
       "CAP REQ :honk.test/bogus",
       "CAP END",
     ]);
-    expect(registered?.kind === "registered" && [...registered.enabled]).toEqual(["server-time", "batch"]);
+    expect(registered?.kind).toBe("registered");
+    expect([...r.caps.enabled]).toEqual(["server-time", "batch"]);
   });
 
   test("SASL PLAIN with a UTF-8 password (#159); CAP END after 903, not 900", () => {

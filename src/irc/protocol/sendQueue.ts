@@ -41,6 +41,7 @@ export const DEFAULT_WINDOW: Window = { bytes: 4096, lines: 10 };
 
 /** The token of a window marker: "PING :honk-w7". */
 const markerToken = (seq: number): string => `honk-w${seq}`;
+const MARKER = /^honk-w(\d+)$/;
 
 interface Segment {
   readonly seq: number;
@@ -66,7 +67,7 @@ export class SendQueue {
     private readonly clock: Clock,
     private readonly signal: AbortSignal,
     private rate: Rate | undefined,
-    private readonly window: Window | undefined = undefined,
+    private readonly window?: Window,
   ) {
     this.tokens = rate?.burst ?? 0;
     this.last = clock.now();
@@ -86,10 +87,17 @@ export class SendQueue {
     this.drain();
   }
 
-  /** The PONG for marker `seq` came: everything up to it is confirmed. */
-  ack(seq: number): void {
+  /**
+   * A PONG came. When `token` is one of our markers, everything up to it is confirmed.
+   * Returns false for any other token.
+   */
+  pong(token: string): boolean {
+    const m = MARKER.exec(token);
+    if (!m) return false;
+    const seq = Number(m[1]);
     while ((this.unconfirmed[0]?.seq ?? Infinity) <= seq) this.unconfirmed.shift();
     this.drain();
+    return true;
   }
 
   get queued(): number {
@@ -132,7 +140,7 @@ export class SendQueue {
       if (this.window) {
         const f = this.inFlight;
         if (f.lines > 0 && (f.bytes + size > this.window.bytes || f.lines + 1 > this.window.lines)) {
-          this.mark(); // wait for the PONG; ack() drains again
+          this.mark(); // wait for the PONG; pong() drains again
           break;
         }
       }

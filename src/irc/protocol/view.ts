@@ -10,20 +10,7 @@
 
 import { nickOf, parseTimestampParam, type Message } from "./message.ts";
 
-export const RPL_WELCOME = "001";
-export const RPL_ISUPPORT = "005";
-export const RPL_CHANNELMODEIS = "324";
-export const RPL_NAMREPLY = "353";
-export const RPL_ENDOFNAMES = "366";
-export const RPL_ENDOFMOTD = "376";
-export const RPL_HOSTHIDDEN = "396";
-export const ERR_NOSUCHCHANNEL = "403";
-export const ERR_TOOMANYCHANNELS = "405";
-export const ERR_NOMOTD = "422";
-export const ERR_BADCHANNELKEY = "475";
-export const RPL_LOGGEDIN = "900";
-
-export interface Ctcp {
+interface Ctcp {
   /** Uppercase: "ACTION", "VERSION". */
   readonly command: string;
   readonly text: string;

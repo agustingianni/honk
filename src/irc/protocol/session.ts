@@ -16,19 +16,22 @@
 import { systemClock, type Clock } from "../../clock.ts";
 import type { AuthMethod } from "../../types.ts";
 import { nameKey } from "../names.ts";
-import { Channels } from "./channels.ts";
+import { READ_MARKER_CAP } from "../readMarker.ts";
+import { Channels, type RefusedJoin } from "./channels.ts";
 import type { ProtocolEvent, Snapshot } from "./events.ts";
 import { decodeLine, LineFramer, type Encoding } from "./framer.ts";
 import { Caps, Isupport } from "./isupport.ts";
 import {
   formatMessage,
   InvalidLineError,
+  nickOf,
   parseMessage,
   parseSource,
   timestampParam,
   type Message,
   type Tags,
 } from "./message.ts";
+import { redact } from "./redact.ts";
 import { pong, Registration, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
@@ -46,7 +49,7 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { isCertError, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { errorCode, isCertError, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
 export type SessionState =
@@ -104,9 +107,12 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
   replay: 30_000,
 };
 
-export const READ_MARKER_CAP = "draft/read-marker";
-
-/** The caps honk asks for when offered. Never "all": ergo drops a client that asks for ergo.chat/nope. */
+/**
+ * The caps honk asks for when offered. Never "all": ergo drops a client that asks for
+ * ergo.chat/nope. The layer can take two more that honk does not handle yet; add them
+ * when it does: "draft/multiline" (sending), "soju.im/bouncer-networks" (one Server per
+ * network). A Bouncer is still detected without them, from the offered caps.
+ */
 export const DEFAULT_CAPS: readonly string[] = [
   "account-notify",
   "account-tag",
@@ -129,13 +135,6 @@ export const DEFAULT_CAPS: readonly string[] = [
   "draft/message-redaction",
   READ_MARKER_CAP,
 ];
-
-/**
- * Caps the layer can take but honk does not handle yet. Add them to `caps` when it
- * does: "draft/multiline" (sending), "soju.im/bouncer-networks" (one Server per
- * network). A Bouncer is still detected without them, from the offered caps.
- */
-export const LATER_CAPS: readonly string[] = ["draft/multiline", "soju.im/bouncer-networks"];
 
 /**
  * The PING tokens the layer uses and owns. A PONG with one of them is the layer's.
@@ -186,16 +185,6 @@ export interface SessionOptions {
   readonly random?: () => number;
 }
 
-/** A channel join() did not send, and why. */
-export interface RefusedJoin {
-  readonly name: string;
-  /** CHANLIMIT for channels that start with one of `prefixes`. */
-  readonly limit: number;
-  readonly prefixes: string;
-  /** For the user: "You are in 15 channels that start with #, the most this server allows." */
-  readonly reason: string;
-}
-
 export interface JoinResult {
   /** The JOIN lines sent. */
   readonly lines: readonly string[];
@@ -208,9 +197,13 @@ const BAN_TEXT = /\b[kgzd]-?lined\b|\bbanned\b|account is disabled/i;
 
 type EventBody = ProtocolEvent extends infer E ? (E extends unknown ? Omit<E, "seq" | "ctx"> : never) : never;
 
+/** How an attempt ends. Without `fatal` the backoff retries, after `delay` ms if given. */
 interface Ending {
   readonly why: string;
   readonly fatal?: Fatal;
+  /** The socket or TLS error code, for the state. */
+  readonly code?: string;
+  readonly delay?: number;
 }
 
 interface Attempt {
@@ -251,6 +244,7 @@ export class Session implements Disposable {
   readonly isupport = new Isupport();
   private readonly clock: Clock;
   private readonly t: Timeouts;
+  private readonly wanted: readonly string[];
   /** The controller of the current attempt, or of the wait before the next one. */
   private current: AbortController | undefined;
   private attempt: Attempt | undefined;
@@ -268,6 +262,7 @@ export class Session implements Disposable {
   constructor(private readonly o: SessionOptions) {
     this.clock = o.clock ?? systemClock;
     this.t = { ...DEFAULT_TIMEOUTS, ...o.timeouts };
+    this.wanted = o.caps ?? DEFAULT_CAPS;
     this.me = { nick: o.nick, user: undefined, host: undefined };
     this.nickBefore = o.nick;
     this.stream = new Stream(
@@ -282,9 +277,7 @@ export class Session implements Disposable {
     );
     this.channelState = new Channels({
       me: () => this.me.nick,
-      fold: (s) => this.isupport.fold(s),
-      chanmodes: () => this.isupport.get("CHANMODES") ?? "beI,k,l,imnpst",
-      prefixModes: () => /^\(([^)]*)\)/.exec(this.isupport.get("PREFIX") ?? "(ov)@+")?.[1] ?? "ov",
+      isupport: this.isupport,
       replaying: () => this.attempt?.fence !== undefined,
     });
     // The order matters: replies and channels are done before the manager's event.
@@ -373,7 +366,7 @@ export class Session implements Disposable {
    */
   reconnect(why: string): void {
     const ac = this.attempt?.ac;
-    if (ac) this.end(ac, why);
+    if (ac) this.end(ac, { why });
   }
 
   stop(why = "stopped by user"): void {
@@ -396,12 +389,8 @@ export class Session implements Disposable {
    */
   send(command: string, params: readonly string[] = [], o: { tags?: Tags; lane?: Lane } = {}): boolean {
     const body = formatMessage(command, params);
-    if (byteLength(body) > MAX_SEND_BYTES) {
-      throw new InvalidLineError(`${command} line of ${byteLength(body)} bytes; the most is ${MAX_SEND_BYTES}`);
-    }
-    if (this.st.kind !== "registered") return false;
-    this.write(o.tags ? formatMessage(command, params, o.tags) : body, o.lane ?? "user");
-    return true;
+    const line = o.tags ? formatMessage(command, params, o.tags) : body;
+    return this.sendLine(line, body, `${command} line`, o.lane ?? "user");
   }
 
   /**
@@ -412,11 +401,15 @@ export class Session implements Disposable {
   sendRaw(line: string): boolean {
     if (/[\r\n\0]/.test(line)) throw new InvalidLineError("a raw line has CR, LF or NUL");
     const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
-    if (byteLength(body) > MAX_SEND_BYTES) {
-      throw new InvalidLineError(`raw line of ${byteLength(body)} bytes; the most is ${MAX_SEND_BYTES}`);
-    }
+    return this.sendLine(line, body, "raw line", "user");
+  }
+
+  /** Throws when `body` (the line without tags) is too long; false when not registered. */
+  private sendLine(line: string, body: string, what: string, lane: Lane): boolean {
+    const bytes = byteLength(body);
+    if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`${what} of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
     if (this.st.kind !== "registered") return false;
-    this.write(line, "user");
+    this.write(line, lane);
     return true;
   }
 
@@ -444,24 +437,7 @@ export class Session implements Disposable {
    */
   join(channels: readonly ChannelJoin[]): JoinResult {
     if (this.st.kind !== "registered") return { lines: [], refused: [] };
-    const sending: ChannelJoin[] = [];
-    const refused: RefusedJoin[] = [];
-    const counts = new Map<string, number>();
-    for (const c of channels) {
-      const cap = this.channelState.has(c.name) ? undefined : this.isupport.chanlimit(c.name.charAt(0));
-      if (cap && Number.isFinite(cap.limit)) {
-        const n = counts.get(cap.prefixes) ?? this.channelState.countWith(cap.prefixes);
-        if (n >= cap.limit) {
-          const kinds = [...cap.prefixes].join(" or ");
-          const reason = `You are in ${n} channels that start with ${kinds}, the most this server allows.`;
-          refused.push({ name: c.name, limit: cap.limit, prefixes: cap.prefixes, reason });
-          continue;
-        }
-        counts.set(cap.prefixes, n + 1);
-      }
-      if (c.key !== undefined) this.channelState.expectKey(c.name, c.key);
-      sending.push(c);
-    }
+    const { sending, refused } = this.channelState.admit(channels);
     const lines = packJoin(sending, { targmax: this.isupport.targmax("JOIN") });
     for (const l of lines) this.write(l, "user");
     return { lines, refused };
@@ -586,8 +562,8 @@ export class Session implements Disposable {
       const code = errorCode(e);
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
-      if (target.tls && isCertError(e)) return this.end(ac, text, { code: "tls-failed", text }, undefined, code);
-      return this.end(ac, text, undefined, undefined, code);
+      if (target.tls && isCertError(e)) return this.end(ac, { why: text, fatal: { code: "tls-failed", text }, code });
+      return this.end(ac, { why: text, code });
     }
     try {
       if (signal.aborted) return;
@@ -603,10 +579,11 @@ export class Session implements Disposable {
     const sasl = this.mechanism();
     const reg = new Registration({
       nick: this.o.nick,
-      username: this.o.username ?? this.o.nick,
+      username: this.account,
       realname: this.o.realname ?? this.o.nick,
       tls: target.tls,
-      wanted: this.o.caps ?? DEFAULT_CAPS,
+      wanted: this.wanted,
+      caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
     });
@@ -614,7 +591,7 @@ export class Session implements Disposable {
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
     const queue = new SendQueue(
       (l, lane) => {
-        this.trace({ kind: "out", text: this.redact(l, sasl) });
+        if (this.o.trace) this.trace({ kind: "out", text: redact(l, this.account, sasl) });
         link.write(l);
         this.requests.sent(l);
         if (lane !== "immediate") this.emit({ kind: "sent", line: l, lane });
@@ -648,7 +625,7 @@ export class Session implements Disposable {
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
     this.set({ kind: "registering", attempt: n });
     after(this.clock, this.t.register, () => {
-      if (!reg.done) this.end(ac, `no welcome after ${this.t.register / 1000} s`);
+      if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
     this.tick(a);
     for (const out of reg.start()) this.onReg(a, out);
@@ -666,15 +643,16 @@ export class Session implements Disposable {
             continue;
           }
           const { text, encoding } = decodeLine(ev.bytes);
-          this.trace({ kind: "in", text: this.redact(text, sasl), encoding });
+          // Only with a trace: redact() runs five regexes for each line.
+          if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, sasl), encoding });
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
           if (signal.aborted) break;
         }
       }
-      this.end(ac, "connection closed by the server");
+      this.end(ac, { why: "connection closed by the server" });
     } catch (e) {
-      this.end(ac, e instanceof Error ? e.message : String(e), undefined, undefined, errorCode(e));
+      this.end(ac, { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
     }
   }
 
@@ -690,7 +668,7 @@ export class Session implements Disposable {
         } else if (a.pingSentAt !== undefined && now - a.pingSentAt >= this.t.pongWait) {
           const waited = Math.round((now - a.pingSentAt) / 1000);
           const silent = Math.round((now - a.lastHeard) / 1000);
-          return this.end(a.ac, `ping timeout: no reply ${waited} s after our PING, ${silent} s of silence`);
+          return this.end(a.ac, { why: `ping timeout: no reply ${waited} s after our PING, ${silent} s of silence` });
         }
       }
       this.tick(a);
@@ -720,7 +698,7 @@ export class Session implements Disposable {
         : { why: `server said: ${text}` };
     }
     this.stream.receive(m, encoding);
-    if (end) this.end(a.ac, end.why, end.fatal);
+    if (end) this.end(a.ac, end);
     else this.checkReady(a);
   }
 
@@ -741,7 +719,7 @@ export class Session implements Disposable {
     a.saslTimer = timer;
     const secs = this.t.sasl / 1000;
     after(this.clock, this.t.sasl, () => {
-      if (a.reg.saslWaiting) this.end(a.ac, `SASL: the server's services did not answer in ${secs} s`);
+      if (a.reg.saslWaiting) this.end(a.ac, { why: `SASL: the server's services did not answer in ${secs} s` });
     }, AbortSignal.any([a.ac.signal, timer.signal]));
   }
 
@@ -758,7 +736,7 @@ export class Session implements Disposable {
         return undefined;
       case "sts-upgrade":
         this.upgrade = { port: out.port };
-        this.end(a.ac, `STS: moving to TLS on port ${out.port}`, undefined, 0);
+        this.end(a.ac, { why: `STS: moving to TLS on port ${out.port}`, delay: 0 });
         return undefined;
       case "sts-policy":
         this.o.sts?.set(this.o.host, {
@@ -768,8 +746,6 @@ export class Session implements Disposable {
         });
         return undefined;
       case "registered":
-        for (const [k, v] of out.offered) this.caps.offered.set(k, v);
-        for (const k of out.enabled) this.caps.enabled.add(k);
         this.me.nick = out.nick;
         a.account = out.account;
         this.set({ kind: "registered", nick: out.nick, since: this.clock.now() });
@@ -831,8 +807,6 @@ export class Session implements Disposable {
   private afterWelcome(a: Attempt, m: Message): Ending | undefined {
     // History never changes live state: ergo's event-playback replays our old NICK and JOIN.
     if (this.stream.inHistory(m)) return undefined;
-    const from = m.source === undefined ? undefined : parseSource(m.source);
-    const mine = from !== undefined && this.isupport.fold(from.name) === this.isupport.fold(this.me.nick);
     switch (m.command) {
       case "005":
         this.isupport.apply(m.params);
@@ -842,8 +816,7 @@ export class Session implements Disposable {
         const sub = (m.params[1] ?? "").toUpperCase();
         const list = m.params.at(-1) ?? "";
         if (sub === "NEW") {
-          const wanted = this.o.caps ?? DEFAULT_CAPS;
-          const want = this.caps.added(list).filter((c) => wanted.includes(c) && !this.caps.has(c));
+          const want = this.caps.added(list).filter((c) => this.wanted.includes(c) && !this.caps.has(c));
           if (want.length > 0) a.queue.push(`CAP REQ :${want.join(" ")}`, "immediate");
         } else if (sub === "DEL") this.caps.removed(list);
         else if (sub === "ACK") this.caps.acked(list);
@@ -863,9 +836,7 @@ export class Session implements Disposable {
         return undefined;
       case "PONG": {
         const token = m.params.at(-1) ?? "";
-        const w = /^honk-w(\d+)$/.exec(token);
-        if (w) a.queue.ack(Number(w[1]));
-        if (token === a.fence) a.fence = undefined;
+        if (!a.queue.pong(token) && token === a.fence) a.fence = undefined;
         return undefined;
       }
       case "900": // logged in: after SASL (soju sends it after 001), or after NickServ IDENTIFY
@@ -873,13 +844,15 @@ export class Session implements Disposable {
         a.identifying = false;
         return undefined;
       case "NICK":
-        if (mine) this.me.nick = m.params[0] ?? this.me.nick;
+        if (this.fromMe(m)) this.me.nick = m.params[0] ?? this.me.nick;
         return undefined;
-      case "JOIN":
-        if (mine && from.user && from.host) this.me = { ...this.me, user: from.user, host: from.host };
+      case "JOIN": {
+        const from = m.source === undefined ? undefined : parseSource(m.source);
+        if (this.fromMe(m) && from?.user && from.host) this.me = { ...this.me, user: from.user, host: from.host };
         return undefined;
+      }
       case "CHGHOST":
-        if (mine) this.me = { ...this.me, user: m.params[0], host: m.params[1] };
+        if (this.fromMe(m)) this.me = { ...this.me, user: m.params[0], host: m.params[1] };
         return undefined;
       case "396": {
         // RPL_HOSTHIDDEN: "<me> <host> :is now your displayed host", the host maybe as user@host.
@@ -903,6 +876,11 @@ export class Session implements Disposable {
     }
   }
 
+  /** True when we sent `m`. Folded only for the commands that ask: most lines are PRIVMSG. */
+  private fromMe(m: Message): boolean {
+    return this.isupport.fold(nickOf(m)) === this.isupport.fold(this.me.nick);
+  }
+
   private afterMotd(a: Attempt): void {
     if (this.isBouncer) {
       // BOUNCER_NETID came only in 005, after 001.
@@ -918,7 +896,7 @@ export class Session implements Disposable {
   }
 
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
-  private end(ac: AbortController, why: string, fatal?: Fatal, delay?: number, code?: string): void {
+  private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
@@ -949,30 +927,6 @@ export class Session implements Disposable {
     this.attempt?.queue.push(line, lane);
   }
 
-  /**
-   * A line for the trace, sent or received (an echo), with passwords hidden: PASS,
-   * OPER, NickServ IDENTIFY (all after our account name: a password may have spaces)
-   * and the SASL payload.
-   *
-   *   PRIVMSG NickServ :IDENTIFY goose correct horse  ->  PRIVMSG NickServ :IDENTIFY goose <hidden>
-   */
-  private redact(line: string, sasl: Mechanism | undefined): string {
-    const prefix = /^(@\S+ )?(:\S+ )?/.exec(line)?.[0] ?? "";
-    const body = line.slice(prefix.length);
-    const hide = (kept: string) => `${prefix}${kept}<hidden>`;
-    if (/^PASS /i.test(body)) return hide(body.slice(0, 5));
-    const oper = /^OPER \S+ /i.exec(body);
-    if (oper) return hide(oper[0]);
-    const identify = /^(?:PRIVMSG NickServ :|NS |NICKSERV )IDENTIFY /i.exec(body);
-    if (identify) {
-      const rest = body.slice(identify[0].length);
-      return hide(identify[0] + (rest.startsWith(`${this.account} `) ? `${this.account} ` : ""));
-    }
-    const auth = /^AUTHENTICATE (\S+)$/.exec(body)?.[1];
-    if (auth !== undefined && auth !== "+" && auth !== sasl?.name) return hide("AUTHENTICATE ");
-    return line;
-  }
-
   private trace(t: Trace): void {
     this.o.trace?.(t);
   }
@@ -981,12 +935,6 @@ export class Session implements Disposable {
     if (this.o.onBug) this.o.onBug(err, where);
     else console.error(`honk protocol bug in ${where}:`, err);
   }
-}
-
-/** The `code` of a socket or TLS error ("ECONNREFUSED", "CERT_HAS_EXPIRED"), if it has one. */
-function errorCode(e: unknown): string | undefined {
-  if (!e || typeof e !== "object" || !("code" in e)) return undefined;
-  return typeof e.code === "string" ? e.code : undefined;
 }
 
 export function describeState(s: SessionState): string {

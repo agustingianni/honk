@@ -16,7 +16,7 @@
  */
 
 import { formatMessage, type Message } from "./message.ts";
-import { parseCapList } from "./isupport.ts";
+import { Caps, parseCapList } from "./isupport.ts";
 import { authenticateLines, type Mechanism } from "./sasl.ts";
 
 export interface RegConfig {
@@ -30,6 +30,8 @@ export interface RegConfig {
   readonly tls: boolean;
   /** The caps honk asks for, when the server offers them. Never "all": ergo drops a client for one it forbids. */
   readonly wanted: readonly string[];
+  /** Where the offered and enabled caps go. The session passes its own, so they outlive registration. */
+  readonly caps?: Caps;
 }
 
 /** Why honk stops for good. A retry would get the same answer. */
@@ -50,8 +52,6 @@ export type RegOut =
   | {
       readonly kind: "registered";
       readonly nick: string;
-      readonly enabled: ReadonlySet<string>;
-      readonly offered: ReadonlyMap<string, string>;
       readonly account: string | undefined;
     }
   /** End this attempt and try again after the backoff. */
@@ -62,7 +62,7 @@ export type RegOut =
  * How many other nicks honk tries before it gives up (#166): "_" added to a taken nick,
  * or, after a 432 for such a nick (too long), its last letters replaced by "_".
  */
-export const NICK_RETRIES = 3;
+const NICK_RETRIES = 3;
 const REQ_BYTES = 400;
 
 type Phase = "ls" | "req" | "sasl" | "end" | "done";
@@ -77,7 +77,7 @@ export function pong(m: Message): string {
 }
 
 /** "port=6697,duration=300" -> a map. */
-export function parseKv(value: string): ReadonlyMap<string, string> {
+function parseKv(value: string): ReadonlyMap<string, string> {
   return new Map(
     value
       .split(",")
@@ -89,12 +89,12 @@ export function parseKv(value: string): ReadonlyMap<string, string> {
   );
 }
 
-/** Packs cap names into "CAP REQ" lines whose list stays under `max` bytes. */
-export function packReq(names: readonly string[], max = REQ_BYTES): string[] {
+/** Packs cap names into "CAP REQ" lines whose list stays under REQ_BYTES. */
+function packReq(names: readonly string[]): string[] {
   const lines: string[] = [];
   let cur = "";
   for (const n of names) {
-    if (cur !== "" && cur.length + 1 + n.length > max) {
+    if (cur !== "" && cur.length + 1 + n.length > REQ_BYTES) {
       lines.push(cur);
       cur = "";
     }
@@ -106,8 +106,7 @@ export function packReq(names: readonly string[], max = REQ_BYTES): string[] {
 
 export class Registration {
   private phase: Phase = "ls";
-  readonly offered = new Map<string, string>();
-  readonly enabled = new Set<string>();
+  readonly caps: Caps;
   /** Names sent in a REQ with no ACK or NAK yet. ergo splits a long ACK into lines. */
   private readonly waiting = new Set<string>();
   /** Names already asked for alone after a NAK. */
@@ -122,6 +121,7 @@ export class Registration {
 
   constructor(private readonly cfg: RegConfig) {
     this.nick = cfg.nick;
+    this.caps = cfg.caps ?? new Caps();
   }
 
   get done(): boolean {
@@ -187,8 +187,7 @@ export class Registration {
         this.nick = m.params[0] ?? this.nick;
         this.phase = "done";
         return [
-          { kind: "registered", nick: this.nick, enabled: this.enabled, offered: this.offered, account: this.account },
-        ];
+{ kind: "registered", nick: this.nick, account: this.account }];
       default:
         return [];
     }
@@ -206,27 +205,21 @@ export class Registration {
     switch (sub) {
       case "LS":
         if (this.lsDone) return [];
-        for (const [k, v] of list) this.offered.set(k, v);
+        for (const [k, v] of list) this.caps.offered.set(k, v);
         if (more) return [];
         this.lsDone = true;
         return this.afterLs();
       case "ACK":
-        for (const [k] of list) {
-          if (k.startsWith("-")) this.enabled.delete(k.slice(1));
-          else this.enabled.add(k);
-          this.waiting.delete(k.replace(/^-/, ""));
-        }
+        this.caps.acked(last(m));
+        for (const [k] of list) this.waiting.delete(k.replace(/^-/, ""));
         return this.afterReplies();
       case "NAK":
         return this.onNak(list.map(([k]) => k));
       case "NEW":
-        for (const [k, v] of list) this.offered.set(k, v);
+        this.caps.added(last(m));
         return [];
       case "DEL":
-        for (const [k] of list) {
-          this.offered.delete(k);
-          this.enabled.delete(k);
-        }
+        this.caps.removed(last(m));
         return [];
       default:
         return [];
@@ -235,7 +228,7 @@ export class Registration {
 
   private afterLs(): RegOut[] {
     const out: RegOut[] = [];
-    const sts = this.offered.get("sts");
+    const sts = this.caps.offered.get("sts");
     if (sts !== undefined) {
       const policy = parseKv(sts);
       const port = Number(policy.get("port"));
@@ -245,13 +238,13 @@ export class Registration {
     }
     const mech = this.cfg.sasl;
     if (mech) {
-      const v = this.offered.get("sasl");
+      const v = this.caps.offered.get("sasl");
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
       if (v !== "" && !v.split(",").includes(mech.name)) {
         return [...out, fatal({ code: "sasl-mech-unavailable", offered: v.split(",") })];
       }
     }
-    const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.offered.has(c));
+    const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.caps.offered.has(c));
     if (mech) want.push("sasl");
     if (want.length === 0) return [...out, ...this.capEnd()];
     this.phase = "req";
@@ -280,7 +273,7 @@ export class Registration {
   private afterReplies(): RegOut[] {
     if (this.phase !== "req" || this.waiting.size > 0) return [];
     if (this.cfg.sasl) {
-      if (!this.enabled.has("sasl")) return [fatal({ code: "sasl-unavailable" })];
+      if (!this.caps.enabled.has("sasl")) return [fatal({ code: "sasl-unavailable" })];
       this.phase = "sasl";
       return [send(`AUTHENTICATE ${this.cfg.sasl.name}`)];
     }

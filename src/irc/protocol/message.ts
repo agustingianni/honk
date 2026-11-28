@@ -53,9 +53,12 @@ export function unescapeTagValue(value: string): string {
   return out;
 }
 
-export function escapeTagValue(value: string): string {
+function escapeTagValue(value: string): string {
   return value.replace(/[\\; \r\n]/g, (c) => ESCAPES[c] ?? c);
 }
+
+/** Shared by every line without tags, so they cost no Map. */
+const NO_TAGS: ReadonlyMap<string, string> = new Map();
 
 function skipSpaces(s: string, i: number): number {
   while (s.charCodeAt(i) === 32) i++;
@@ -68,17 +71,19 @@ function skipSpaces(s: string, i: number): number {
  */
 export function parseMessage(line: string): Message | undefined {
   let i = skipSpaces(line, 0);
-  const tags = new Map<string, string>();
+  let tags = NO_TAGS;
   if (line[i] === "@") {
     const sp = line.indexOf(" ", i);
     if (sp === -1) return undefined;
+    const map = new Map<string, string>();
     for (const part of line.slice(i + 1, sp).split(";")) {
       if (part === "") continue;
       const eq = part.indexOf("=");
       // The last copy of a key wins (parser-tests msg-split.yaml).
-      if (eq === -1) tags.set(part, "");
-      else tags.set(part.slice(0, eq), unescapeTagValue(part.slice(eq + 1)));
+      if (eq === -1) map.set(part, "");
+      else map.set(part.slice(0, eq), unescapeTagValue(part.slice(eq + 1)));
     }
+    tags = map;
     i = skipSpaces(line, sp + 1);
   }
   let source: string | undefined;
@@ -136,7 +141,7 @@ export function formatMessage(command: string, params: readonly string[] = [], t
   return out;
 }
 
-export interface Source {
+interface Source {
   readonly name: string;
   readonly user?: string;
   readonly host?: string;
@@ -156,7 +161,13 @@ export function parseSource(source: string): Source {
 
 /** The nick (or server name) a message comes from, "" when it has no source. */
 export function nickOf(m: Message): string {
-  return m.source === undefined ? "" : parseSource(m.source).name;
+  const s = m.source;
+  if (s === undefined) return "";
+  // As parseSource(s).name, without the object: it runs several times for each line.
+  let end = s.indexOf("@");
+  if (end === -1) end = s.length;
+  const bang = s.indexOf("!");
+  return s.slice(0, bang !== -1 && bang < end ? bang : end);
 }
 
 const SERVER_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
@@ -182,16 +193,13 @@ export function parseServerTime(value: string | undefined): number | undefined {
   return ms;
 }
 
-/**
- * The timestamp parameter of CHATHISTORY and MARKREAD, for a time in ms:
- *
- *   timestampParam(Date.UTC(2026, 10, 26, 22)) -> "timestamp=2026-11-26T22:00:00.000Z"
- */
-export function timestampParam(ms: number): string {
-  return `timestamp=${new Date(ms).toISOString()}`;
-}
+/** "timestamp=2026-11-26T22:00:00.000Z" for a time in ms. The same one honk uses today. */
+export { timestampParam } from "../ircLine.ts";
 
-/** The time of a "timestamp=..." parameter, in ms. Undefined for "*" or anything else. */
+/**
+ * The time of a "timestamp=..." parameter, in ms. Undefined for "*" or anything else.
+ * Stricter than ircLine.ts's parseTimestampParam: it takes only the server-time format.
+ */
 export function parseTimestampParam(value: string | undefined): number | undefined {
   if (!value?.startsWith("timestamp=")) return undefined;
   return parseServerTime(value.slice("timestamp=".length));

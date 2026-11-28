@@ -9,10 +9,9 @@
  *   }
  */
 
-/** A line longer than this, "\r\n" included, is dropped (honk's limit today, ircLine.ts). */
-export const MAX_LINE_BYTES = 64 * 1024;
+import { MAX_LINE_BYTES } from "../ircLine.ts";
 
-export type FramerEvent =
+type FramerEvent =
   | { readonly kind: "line"; readonly bytes: Uint8Array }
   | { readonly kind: "too-long"; readonly bytes: number };
 
