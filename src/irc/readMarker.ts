@@ -71,7 +71,7 @@ export function isMarkedRead(marker: number | undefined, message: ChatMessage): 
 
 /**
  * True if `message` is chat from someone else that is newer than the marker. A line
- * from a broken server clock (it keeps a `serverTime`, see lineTime) is not: honk
+ * from a broken server clock (it keeps a `serverTime`, see timeFromTag) is not: honk
  * sends no marker for it (see newestServerTime), so no marker passes it and it would
  * stay unread.
  */
@@ -91,7 +91,7 @@ export function isAfterMarker(marker: number | undefined, message: ChatMessage):
  * behind would put the marker before a line you have read. Your own lines never count
  * as unread, so leaving them out loses nothing. Undefined when there is no such line.
  *
- * A line from a broken server clock is skipped too: lineTime gave it honk's time and
+ * A line from a broken server clock is skipped too: Stream gave it honk's time and
  * kept the server's in `serverTime`, so neither time fits a marker.
  *
  *   lines [alice 10:01, bob 10:02 (serverTime 2099-01-01)]  ->  10:01

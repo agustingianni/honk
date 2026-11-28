@@ -4,7 +4,11 @@ import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
 import { bufferKindFor, nameKey, STATUS_BUFFER } from "./names.ts";
 import { UserLists } from "./userList.ts";
+import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
+
+/** The time and msgid of a line, where the test does not look at them. */
+const TAGS: LineTags = { timestamp: new Date(0) };
 
 /**
  * A Membership with a host that keeps one server in memory and records what it
@@ -42,66 +46,66 @@ function setup(...buffers: string[]) {
 describe("Membership", () => {
   test("a QUIT shows in each channel that person was in, and nowhere else", () => {
     const { users, shown, logged, m } = setup("#rust", "#bun", "#go");
-    for (const ch of ["#rust", "#bun"]) m.join("lab", users, { type: "join", nick: "alice", channel: ch }, {}, false);
+    for (const ch of ["#rust", "#bun"]) m.join("lab", users, { type: "join", nick: "alice", channel: ch }, TAGS, false);
     shown.length = 0;
     logged.length = 0;
-    m.quit("lab", users, { type: "quit", nick: "alice", reason: "bye" }, {});
+    m.quit("lab", users, { type: "quit", nick: "alice", reason: "bye" }, TAGS);
     expect(shown.sort()).toEqual(["#bun: alice quit (bye)", "#rust: alice quit (bye)"]);
     expect(logged.sort()).toEqual(["#bun: quit alice", "#rust: quit alice"]);
   });
 
   test("your own JOIN goes to the manager, and someone else's shows a line", () => {
     const { users, shown, own, m } = setup();
-    m.join("lab", users, { type: "join", nick: "GOOSE", channel: "#rust" }, {}, false);
-    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, {}, false);
+    m.join("lab", users, { type: "join", nick: "GOOSE", channel: "#rust" }, TAGS, false);
+    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, TAGS, false);
     expect(own).toEqual(["#rust"]);
     expect(shown).toEqual(["#rust: alice joined #rust"]);
   });
 
   test("a JOIN a Bouncer replays is not written to the Log", () => {
     const { users, logged, m } = setup();
-    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, {}, true);
+    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, TAGS, true);
     expect(logged).toEqual([]);
   });
 
   test("your own PART closes the Buffer; someone else's shows a line", () => {
     const { server, users, shown, m } = setup("#rust");
-    m.part("lab", users, { type: "part", nick: "alice", channel: "#rust", reason: "" }, {});
+    m.part("lab", users, { type: "part", nick: "alice", channel: "#rust", reason: "" }, TAGS);
     expect(shown).toEqual(["#rust: alice left #rust"]);
-    m.part("lab", users, { type: "part", nick: "goose", channel: "#rust", reason: "" }, {});
+    m.part("lab", users, { type: "part", nick: "goose", channel: "#rust", reason: "" }, TAGS);
     expect(server.buffers["#rust"]).toBeUndefined();
   });
 
   test("a KICK or TOPIC with no sender shows \"someone\", and is not logged, as in History", () => {
     const { users, shown, logged, m } = setup("#rust");
-    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, {}, false);
+    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, TAGS, false);
     shown.length = 0;
     logged.length = 0;
-    m.kick("lab", users, { type: "kick", channel: "#rust", nick: "alice", by: "", reason: "spam" }, {});
-    m.topic("lab", { type: "topic", nick: "", channel: "#rust", text: "new" }, {});
+    m.kick("lab", users, { type: "kick", channel: "#rust", nick: "alice", by: "", reason: "spam" }, TAGS);
+    m.topic("lab", { type: "topic", nick: "", channel: "#rust", text: "new" }, TAGS);
     expect(shown).toEqual(["#rust: alice was kicked by someone (spam)", "#rust: someone changed the topic to: new"]);
     expect(logged).toEqual(["#rust: (not logged)", "#rust: (not logged)"]);
   });
 
   test("a kick of you closes the Buffer and says why in *status", () => {
     const { server, users, shown, m } = setup("#rust");
-    m.kick("lab", users, { type: "kick", channel: "#rust", nick: "goose", by: "op", reason: "spam" }, {});
+    m.kick("lab", users, { type: "kick", channel: "#rust", nick: "goose", by: "op", reason: "spam" }, TAGS);
     expect(server.buffers["#rust"]).toBeUndefined();
     expect(shown).toEqual([`${STATUS_BUFFER}: You were kicked from #rust by op (spam)`]);
   });
 
   test("a NICK of yours changes your nick; someone's NICK moves their DM", () => {
     const { server, users, shown, m } = setup("alice");
-    m.nick("lab", users, { type: "nick", from: "goose", to: "goose_" }, "goose", {});
+    m.nick("lab", users, { type: "nick", from: "goose", to: "goose_" }, "goose", TAGS);
     expect(server.nick).toBe("goose_");
-    m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose_", {});
+    m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose_", TAGS);
     expect(server.bufferOrder).toEqual([STATUS_BUFFER, "alice2"]);
     expect(shown.at(-1)).toBe("alice2: alice is now known as alice2");
   });
 
   test("a NICK onto an open DM merges the two DMs", () => {
     const { server, users, m } = setup("alice", "alice2");
-    m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose", {});
+    m.nick("lab", users, { type: "nick", from: "alice", to: "alice2" }, "goose", TAGS);
     expect(server.bufferOrder).toEqual([STATUS_BUFFER, "alice2"]);
   });
 

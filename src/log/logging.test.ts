@@ -732,6 +732,55 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   expect(rows().filter((r) => r.text === "from 2099")).toHaveLength(1);
 });
 
+/** A time tag without its "Z": not the server-time format, so honk uses the time it came (#234). */
+const NO_ZONE = "2026-11-28T10:00:00";
+
+/** The Log's time of each message with `text`, and whether it is the server's. */
+function logTimes(query: <T>(sql: string) => T[], text: string) {
+  return query<{ ts: number; ts_server: number }>(`SELECT ts, ts_server FROM message WHERE text = '${text}'`);
+}
+
+test("a live line whose time tag has no Z shows and is logged at the time it came (#234)", async () => {
+  const { fake, server, rows, query } = await connect();
+  const before = Date.now();
+  fake.sendRaw(`@time=${NO_ZONE} :alice!a@h PRIVMSG #honk :no zone`);
+  await until(() => rows().some((r) => r.text === "no zone"));
+  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "no zone")!;
+  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBeUndefined();
+  const [row] = logTimes(query, "no zone");
+  expect(row!.ts).toBe(line.timestamp.getTime());
+  expect(row!.ts_server).toBe(0);
+});
+
+test("a draft/multiline message whose BATCH time has no Z shows and is logged at the time it came (#234)", async () => {
+  const { fake, server, rows, query } = await connect();
+  const before = Date.now();
+  fake.sendRaw(`@msgid=mz;time=${NO_ZONE} :alice!a@h BATCH +m draft/multiline #honk`);
+  // Without a time, fakeircd would give each line its own, and the message would take the first's.
+  fake.sendRaw(`@batch=m;time=${NO_ZONE} :alice!a@h PRIVMSG #honk :one`);
+  fake.sendRaw(`@batch=m;time=${NO_ZONE} :alice!a@h PRIVMSG #honk :two`);
+  fake.sendRaw(":fake.irc BATCH -m");
+  await until(() => rows().some((r) => r.text === "one\ntwo"));
+  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "one\ntwo")!;
+  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBeUndefined();
+  expect(logTimes(query, "one\ntwo")).toEqual([{ ts: line.timestamp.getTime(), ts_server: 0 }]);
+});
+
+test("a History line whose time tag has no Z shows and is logged at the time it came (#234)", async () => {
+  const { fake, server, rows, query } = await connect();
+  const before = Date.now();
+  fake.sendRaw(":fake.irc BATCH +h chathistory #honk");
+  fake.sendRaw(`@batch=h;msgid=hz;time=${NO_ZONE} :bob!b@h PRIVMSG #honk :old no zone`);
+  fake.sendRaw(":fake.irc BATCH -h");
+  await until(() => rows().some((r) => r.text === "old no zone"));
+  const line = server().buffers["#honk"]!.messages.find((x) => x.text === "old no zone")!;
+  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBeUndefined();
+  expect(logTimes(query, "old no zone")).toEqual([{ ts: line.timestamp.getTime(), ts_server: 0 }]);
+});
+
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {
   const { fake, texts, start } = await connect();
   quitSynced();

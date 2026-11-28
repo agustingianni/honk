@@ -69,7 +69,7 @@ describe("unreadAfter", () => {
   });
 
   test("a line from a server clock far ahead is not unread, as no marker can pass it", () => {
-    // lineTime gave it honk's time (2 minutes) and kept the 2099 time aside.
+    // Stream gave it honk's time (2 minutes) and kept the 2099 time aside.
     const lines = [line("read", 1), line("2099", 2, { serverTime: new Date("2099-01-01T00:00:00.000Z") })];
     // The marker honk sent for these lines (newestServerTime), as the server echoes it.
     expect(unreadAfter(lines, T + 60_000, forYou)).toEqual({

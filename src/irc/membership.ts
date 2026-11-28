@@ -11,7 +11,7 @@
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
-import { lineTime, type TimeTags } from "./ircLine.ts";
+import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import type { ViewOf } from "./protocol/index.ts";
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
@@ -24,7 +24,7 @@ export interface MembershipHost {
   /** Shows a Line in a Buffer, and opens the Buffer if it has to. */
   show(serverId: string, buffer: string, message: ChatMessage): void;
   /** Writes the Event `v` stands for to the Log, when honk keeps one. */
-  log(serverId: string, buffer: string, tags: TimeTags, v: EventView): void;
+  log(serverId: string, buffer: string, tags: LineTags, v: EventView): void;
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
@@ -35,33 +35,29 @@ export interface MembershipHost {
    * "You joined" Line and History are the manager's job. The Line is shown there, not
    * here, because the focus must move first: a Line in the Buffer on screen is read.
    */
-  ownJoin(serverId: string, channel: string, buf: BufferState | null, tags: JoinTags, replayed: boolean): void;
+  ownJoin(serverId: string, channel: string, buf: BufferState | null, tags: LineTags, replayed: boolean): void;
   /** Tells React the state changed. */
   emit(): void;
 }
-
-/** The time and msgid of a JOIN, for its Line. */
-export type JoinTags = Pick<ChatMessage, "timestamp" | "timeFromServer" | "msgid">;
 
 export class Membership {
   constructor(private readonly host: MembershipHost) {}
 
   /** A JOIN. `replayed`: a Bouncer replays our JOINs on connect, and nobody saw them (#51). */
-  join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: TimeTags, replayed: boolean): void {
+  join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: LineTags, replayed: boolean): void {
     const server = this.host.server(serverId);
     if (!server) return;
     users.join(v.channel, v.nick);
     const buf = this.host.openBuffer(serverId, v.channel, "channel");
     if (!replayed) this.host.log(serverId, v.channel, tags, v);
-    const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
     if (same(server, v.nick, server.nick)) {
-      this.host.ownJoin(serverId, v.channel, buf, joinTags, replayed);
+      this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }
-    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), joinTags));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), tags));
   }
 
-  part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: TimeTags): void {
+  part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: LineTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { nick, channel, reason } = v;
@@ -76,7 +72,7 @@ export class Membership {
   }
 
   /** A QUIT shows in each channel that person was in. */
-  quit(serverId: string, users: UserLists, v: ViewOf<"quit">, tags: TimeTags): void {
+  quit(serverId: string, users: UserLists, v: ViewOf<"quit">, tags: LineTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     for (const name of channelBuffers(server, users.quit(v.nick))) {
@@ -85,7 +81,7 @@ export class Membership {
     }
   }
 
-  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: TimeTags): void {
+  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: LineTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { channel, nick, reason } = v;
@@ -110,7 +106,7 @@ export class Membership {
    * A NICK. `nickBefore` is the Session's nick before this line: its nick after it is
    * already the new one, so this is how a NICK of ours is told apart.
    */
-  nick(serverId: string, users: UserLists, v: ViewOf<"nick">, nickBefore: string, tags: TimeTags): void {
+  nick(serverId: string, users: UserLists, v: ViewOf<"nick">, nickBefore: string, tags: LineTags): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { from: oldNick, to: newNick } = v;
@@ -145,7 +141,7 @@ export class Membership {
   }
 
   /** Someone set the topic: "alice changed the topic to: ...". */
-  topic(serverId: string, v: ViewOf<"topic">, tags: TimeTags): void {
+  topic(serverId: string, v: ViewOf<"topic">, tags: LineTags): void {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, v.channel, "channel");
     if (!server || !buf) return;

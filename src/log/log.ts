@@ -86,7 +86,7 @@ export interface LogLine {
   timeFromServer: boolean;
   /**
    * The server's time, when it was too far ahead and `time` holds honk's instead, as
-   * lineTime gives it (see schema.ts, version 2).
+   * Stream.receive gives it (timeFromTag; see schema.ts, version 2).
    */
   serverTime?: number;
   msgid?: string;
@@ -427,14 +427,14 @@ export class Log {
    * Adds one Line to Buffer `buffer` of Server `serverId`. A Line from History gets its
    * Replay check when it is written; `batch` holds the counts of its History batch for
    * this Buffer (see HistoryBatch). A Line from a broken server clock comes with
-   * honk's time and the server's in `serverTime` (lineTime), and both are stored.
+   * honk's time and the server's in `serverTime` (timeFromTag), and both are stored.
    */
   add(serverId: string, buffer: LogBuffer, line: LogLine, batch?: HistoryBatch): void {
     if (!this.writable) return;
     const net = this.networkOf(serverId);
     const key = nameKey(buffer.name, net.casemapping);
     if (net.excludeKeys.has(key)) return;
-    // lineTime has done this for every Line from the wire. A far-ahead time from
+    // Stream.receive has done this for every Line from the wire. A far-ahead time from
     // anywhere else would stay last and outlive retention, so the Log checks once more.
     const now = this.clock.now();
     if (line.serverTime === undefined && tooFarAhead(line.time, now)) {

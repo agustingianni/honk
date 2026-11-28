@@ -3,7 +3,7 @@ import {
   LineSplitter,
   MAX_LINE_BYTES,
   parseLine,
-  lineTime,
+  lineTags,
   parseTimestampParam,
   timestampParam,
 } from "./ircLine.ts";
@@ -100,30 +100,17 @@ test("timestampParam and parseTimestampParam write and read the IRCv3 timestamp"
   expect(parseTimestampParam(undefined)).toBeUndefined();
 });
 
-test("lineTime reads the server-time tag, and gives now when it is missing or does not parse", () => {
-  expect(lineTime({ time: "2026-11-26T22:00:00.000Z" })).toEqual({
-    timestamp: new Date("2026-11-26T22:00:00Z"),
+test("lineTags gives a Line's time as dates, with its msgid", () => {
+  const time = Date.parse("2026-11-26T22:00:00Z");
+  expect(lineTags({ time, timeFromServer: true }, "m1")).toEqual({
+    timestamp: new Date(time),
     timeFromServer: true,
+    msgid: "m1",
   });
-  for (const tags of [undefined, {}, { time: "garbage" }]) {
-    const before = Date.now();
-    const time = lineTime(tags);
-    expect(time.timeFromServer).toBeUndefined();
-    const ms = time.timestamp.getTime();
-    expect(ms).toBeGreaterThanOrEqual(before);
-    expect(ms).toBeLessThanOrEqual(Date.now());
-  }
-});
-
-test("lineTime gives now for a time more than an hour ahead of honk's clock, and keeps the server's aside (#230)", () => {
-  const now = Date.parse("2026-11-29T10:00:00Z");
-  expect(lineTime({ time: "2099-01-01T00:00:00.000Z" }, now)).toEqual({
-    timestamp: new Date(now),
-    serverTime: new Date("2099-01-01T00:00:00Z"),
-  });
-  // Up to an hour ahead is a clock a little off, and stays the server's.
-  expect(lineTime({ time: "2026-11-29T10:59:00.000Z" }, now)).toEqual({
-    timestamp: new Date("2026-11-29T10:59:00Z"),
-    timeFromServer: true,
+  // A broken server clock: the time it came, and the server's aside (#230).
+  const far = Date.parse("2099-01-01T00:00:00Z");
+  expect(lineTags({ time, timeFromServer: false, serverTime: far }, undefined)).toEqual({
+    timestamp: new Date(time),
+    serverTime: new Date(far),
   });
 });

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, makeMessage } from "./buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
-import type { Message } from "./protocol/index.ts";
+import type { Line } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { Redactions } from "./redaction.ts";
 import { MAX_EARLY_REDACTIONS } from "../log/log.ts";
@@ -15,13 +15,21 @@ function setup(...buffers: string[]) {
   const redactions = new Redactions({
     server: () => server,
     bufferKey: (_id, name) => bufferKey(server, name),
-    log: (_id, msg) => void logged.push(msg.params[1] ?? ""),
+    log: (_id, line) => void logged.push(line.msg.params[1] ?? ""),
     emit: () => {},
   });
   return { server, logged, redactions };
 }
 
-const redact = (line: string): Message => parseMessage(line)!;
+/** A raw IRC line as the protocol layer hands it over. */
+const redact = (raw: string): Line => ({
+  kind: "line",
+  msg: parseMessage(raw)!,
+  batch: undefined,
+  time: 0,
+  timeFromServer: false,
+  encoding: "utf-8",
+});
 const said = (text: string, msgid: string) => makeMessage("message", text, { from: "alice", msgid });
 
 test("a REDACT that comes before its Line deletes the Line once it comes, and only once", () => {

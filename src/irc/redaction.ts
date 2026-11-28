@@ -16,7 +16,7 @@
 import { dmNames, updateLines } from "./buffers.ts";
 import { redactedMessage } from "./eventText.ts";
 import { isChannelName } from "./names.ts";
-import { nickOf, type Message } from "./protocol/index.ts";
+import { type Line, nickOf } from "./protocol/index.ts";
 import { MAX_EARLY_REDACTIONS } from "../log/log.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
@@ -26,7 +26,7 @@ export interface RedactionHost {
   /** The key of the Buffer called `name`. See bufferKey. */
   bufferKey(serverId: string, name: string): string;
   /** Marks the Line in the Log, when honk keeps one. See LogRecorder.redact. */
-  log(serverId: string, msg: Message): void;
+  log(serverId: string, line: Line): void;
   /** Tells React the state changed. */
   emit(): void;
 }
@@ -42,12 +42,12 @@ export class Redactions {
    * target is your nick, and the one who deletes it may be an operator, so every DM is
    * searched. A Line no Buffer has yet waits for `apply`.
    */
-  redact(serverId: string, msg: Message): void {
-    this.host.log(serverId, msg);
+  redact(serverId: string, line: Line): void {
+    this.host.log(serverId, line);
     const server = this.host.server(serverId);
-    const [target, msgid] = msg.params;
+    const [target, msgid] = line.msg.params;
     if (!server || !target || !msgid) return;
-    const by = nickOf(msg);
+    const by = nickOf(line.msg);
     const names = isChannelName(target) ? [this.host.bufferKey(serverId, target)] : dmNames(server);
     let found = false;
     for (const name of names) found = redactLine(server, name, msgid, by) || found;

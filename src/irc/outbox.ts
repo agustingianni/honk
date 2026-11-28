@@ -18,7 +18,7 @@
 import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
-import { lineTime, type TimeTags } from "./ircLine.ts";
+import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
 import { formatMessage, InvalidLineError, isMarker, type Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -199,7 +199,7 @@ export class Outbox {
    * server's time it also moves to its place in time order: History is matched by the
    * server's time (see replay.ts), and honk's clock can be off.
    */
-  echo(serverId: string, target: string, part: SentPart, tags: TimeTags): boolean {
+  echo(serverId: string, target: string, part: SentPart, tags: LineTags): boolean {
     const server = this.host.server(serverId);
     if (!server) return false;
     const shownId = this.echoes.take(serverId, nameKey(target, casemappingOf(server)), part);
@@ -210,17 +210,16 @@ export class Outbox {
     // The echo names the nick the line was sent to, which may have changed since.
     const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
     if (!bufferName) return true;
-    const time = lineTime(tags);
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
       text: part.text,
-      ...(tags.msgid ? { msgid: tags.msgid } : {}),
-      ...(time.timeFromServer ? time : {}),
+      ...(tags.msgid && { msgid: tags.msgid }),
+      ...(tags.timeFromServer && { timestamp: tags.timestamp, timeFromServer: true }),
       // A broken server clock: the line keeps the time you sent it, and the echo's
       // time goes aside for the Replay rule (ADR 0003, rule 6).
-      ...(time.serverTime && { serverTime: time.serverTime }),
+      ...(tags.serverTime && { serverTime: tags.serverTime }),
     }));
-    if (time.timeFromServer) moveOwnLine(server, bufferName, shownId);
+    if (tags.timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);
     this.host.emit();
     return true;

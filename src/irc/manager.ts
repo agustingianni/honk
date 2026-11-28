@@ -36,7 +36,7 @@ import {
   requestHistory,
   takeFailedHistoryRequest,
 } from "./history.ts";
-import { type JoinTags, Membership } from "./membership.ts";
+import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
@@ -62,7 +62,7 @@ import {
   type Endpoint,
   type WhoisInfo,
 } from "./replies.ts";
-import { MAX_LINE_BYTES, timeTags, timestampParam } from "./ircLine.ts";
+import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
 import {
   isAfterMarker,
   isMarkedRead,
@@ -296,7 +296,7 @@ export class IrcManager {
   private redactions = new Redactions({
     server: (serverId) => this.servers.get(serverId),
     bufferKey: (serverId, name) => this.bufferKey(serverId, name),
-    log: (serverId, msg) => this.logRecorder?.redact(serverId, msg),
+    log: (serverId, line) => this.logRecorder?.redact(serverId, line),
     emit: () => this.emit(),
   });
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
@@ -326,7 +326,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
-    redact: (serverId, msg) => this.redactions.redact(serverId, msg),
+    redact: (serverId, line) => this.redactions.redact(serverId, line),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
   });
@@ -1083,7 +1083,7 @@ export class IrcManager {
     }
     // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
-      if (!ev.history) this.redactions.redact(serverId, msg);
+      if (!ev.history) this.redactions.redact(serverId, line);
       return;
     }
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
@@ -1099,24 +1099,25 @@ export class IrcManager {
         return this.onInvite(serverId, msg);
     }
     if (!v) return;
+    const tags = lineTags(line, msg.tags.get("msgid"));
     switch (v.type) {
       case "privmsg":
-        return this.chat.privmsg(serverId, v, timeTags(msg.tags));
+        return this.chat.privmsg(serverId, v, tags);
       case "notice":
-        return this.chat.notice(serverId, v, timeTags(msg.tags));
+        return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
+        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer);
       case "part":
-        return this.membership.part(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.part(serverId, conn.users, v, tags);
       case "quit":
-        return this.membership.quit(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.quit(serverId, conn.users, v, tags);
       case "kick":
-        return this.membership.kick(serverId, conn.users, v, timeTags(msg.tags));
+        return this.membership.kick(serverId, conn.users, v, tags);
       case "nick":
-        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, timeTags(msg.tags));
+        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
       case "topic":
-        return this.membership.topic(serverId, v, timeTags(msg.tags));
+        return this.membership.topic(serverId, v, tags);
       case "mode":
         return this.membership.mode(conn.users, v.target, v.modes);
       case "markread": {
@@ -1141,7 +1142,7 @@ export class IrcManager {
     serverId: string,
     channel: string,
     buf: BufferState | null,
-    joinTags: JoinTags,
+    joinTags: LineTags,
     replayed: boolean,
   ): void {
     const conn = this.conns.get(serverId);
@@ -1438,8 +1439,7 @@ export class IrcManager {
     if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
     const message = multilineMessage(batch);
     if (!message) return;
-    const tags = timeTags(message.tags);
-    if (batch.incomplete) delete tags.msgid;
+    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid);
     const v = message.view;
     if (v?.type === "privmsg") this.chat.privmsg(serverId, v, tags);
     else if (v?.type === "notice") this.chat.notice(serverId, v, tags);

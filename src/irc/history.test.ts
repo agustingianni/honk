@@ -32,6 +32,7 @@ function historyBatch(target: string, lines: string[], label?: string): Batch {
     type: "chathistory",
     params: [target],
     tags: new Map(label === undefined ? [] : [["label", label]]),
+    time: undefined,
     parent: undefined,
     items,
     closed: true,

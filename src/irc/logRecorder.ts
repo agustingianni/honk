@@ -16,17 +16,15 @@
 
 import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
 import type { ChatMessage } from "../types.ts";
-import { lineTime, timeTags, type TimeTags } from "./ircLine.ts";
-import { type Known, nickOf, type Message, type ViewOf } from "./protocol/index.ts";
+import type { LineTags } from "./ircLine.ts";
+import { type Known, type Line, nickOf, type ViewOf } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 
-type Tags = TimeTags | undefined;
-
-/** A shown Line's time (or lineTime's) as the Log keeps it. */
+/** A shown Line's time, or a line's LineTags, as the Log keeps it. */
 function toLogTime(t: {
   timestamp: Date;
   timeFromServer?: boolean;
@@ -39,17 +37,12 @@ function toLogTime(t: {
   };
 }
 
-/** A Line's time for the Log, from its time tag or honk's clock. */
-function logTime(tags: Tags): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
-  return toLogTime(lineTime(tags));
-}
-
 /** A Chat line as IrcManager hands it over. */
 export interface ChatInput {
   kind: "message" | "action" | "notice";
   from: string;
   text: string;
-  tags: Tags;
+  tags: LineTags;
   self: boolean;
 }
 
@@ -133,7 +126,7 @@ export interface LogHistory {
    * An Event or topic of the batch (any line but PRIVMSG and NOTICE). One with no
    * channel, such as a QUIT, goes in the batch's target. Other lines are left out.
    */
-  event(v: Known | undefined, tags: Tags): void;
+  event(v: Known | undefined, tags: LineTags): void;
   /**
    * Call after the last Line, with the number of lines the batch held in all, how many
    * a first page asked for (the server's page cap may lower it, #147), and whether honk
@@ -228,8 +221,8 @@ export class LogRecorder {
       kind: input.kind,
       nick: input.from,
       text: input.text,
-      ...logTime(input.tags),
-      msgid: input.tags?.msgid,
+      ...toLogTime(input.tags),
+      msgid: input.tags.msgid,
       self: input.self,
       mention: !input.self && this.host.isMentionIn(serverId, target, input.text),
     };
@@ -241,17 +234,17 @@ export class LogRecorder {
   }
 
   /** A live Event in `bufferName`, with the time and msgid tags of its IRC line. */
-  event(serverId: string, bufferName: string, tags: Tags, v: EventView): void {
+  event(serverId: string, bufferName: string, tags: LineTags, v: EventView): void {
     const found = eventOf(v);
     if (found) this.add(serverId, bufferName, this.eventLine(serverId, found.event, tags));
   }
 
   /** An Event as the Log stores it. */
-  private eventLine(serverId: string, event: EventInput, tags: Tags): LogLine {
+  private eventLine(serverId: string, event: EventInput, tags: LineTags): LogLine {
     return {
       ...event,
-      ...logTime(tags),
-      msgid: tags?.msgid,
+      ...toLogTime(tags),
+      msgid: tags.msgid,
       self: this.host.same(serverId, event.nick, this.host.nick(serverId)),
     };
   }
@@ -281,7 +274,7 @@ export class LogRecorder {
         // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
         // draft/event-playback. Its text is translated, so honk can't read the Event back
         // out of it. It still counts for the gap check.
-        if (isHistoryService(input.from)) noteTime(logTime(input.tags));
+        if (isHistoryService(input.from)) noteTime(toLogTime(input.tags));
         else addLine(lineTarget, this.chatLine(serverId, lineTarget, input));
       },
       event: (v, tags) => {
@@ -346,9 +339,10 @@ export class LogRecorder {
    * marks it and keeps it. One whose Line the Log does not have yet, such as a Line later
    * in the same History batch or in a later page, waits in the Log for it.
    */
-  redact(serverId: string, msg: Message): void {
+  redact(serverId: string, line: Line): void {
+    const msg = line.msg;
     const msgid = msg.params[1];
     if (!msgid) return;
-    this.log.redact(serverId, msgid, nickOf(msg), logTime(timeTags(msg.tags)).time);
+    this.log.redact(serverId, msgid, nickOf(msg), line.time);
   }
 }
