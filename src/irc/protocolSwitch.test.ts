@@ -426,4 +426,7 @@ test("an STS upgrade shows no reconnect attempt", async () => {
   off();
   expect(seen).not.toContain(0);
   expect(texts(STATUS_BUFFER).some((t) => t.includes("(attempt 0)"))).toBe(false);
+  // A failed try after the move names the port it tried.
+  await until(() => texts(STATUS_BUFFER).some((t) => t.includes("refused the connection")));
+  expect(texts(STATUS_BUFFER)).toContain("127.0.0.1:1 refused the connection. Check the host and port.");
 });

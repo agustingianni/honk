@@ -72,7 +72,7 @@ export interface LogHost {
   notice(serverId: string, text: string): void;
 }
 
-/** An IRC line inside a History batch: its command (any case), params, sender's nick and tags. */
+/** An IRC line inside a History batch: its command (uppercase), params, sender's nick and tags. */
 export interface HistoryLine {
   command: string;
   params: readonly string[];
@@ -95,7 +95,7 @@ function historyEvent(line: HistoryLine): { channel?: string; event: EventInput 
   const nick = line.nick;
   const [first, second, third] = line.params;
   if (!nick) return undefined;
-  switch (line.command.toUpperCase()) {
+  switch (line.command) {
     case "JOIN":
       return { channel: first, event: { kind: "join", nick, text: "" } };
     case "PART":

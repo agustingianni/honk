@@ -303,7 +303,7 @@ export function App({
               active={snapshot.active}
               onSelect={selectBuffer}
               onConnectServer={(serverId) =>
-                void manager.connectServer(serverId, { manual: true })
+                void manager.connectServer(serverId)
               }
             />
           )}

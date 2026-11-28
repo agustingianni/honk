@@ -70,21 +70,18 @@ export const TARGETS_BATCH_TYPES: ReadonlySet<string> = new Set([
  *
  *   CHATHISTORY TARGETS bob timestamp=2026-11-26T22:02:00.000Z
  *
- * A line with no command (undefined) is taken as CHATHISTORY too. They are recognized
- * by "TARGETS".
- *
  * Channels are left out: honk loads their history when it rejoins them. So is your own
  * nick (`ownNicks`), which some servers list for notes to yourself. Nicks are compared
  * with the server's casemapping.
  */
 export function dmTargets(
-  lines: readonly { command?: string; params: readonly string[] }[],
+  lines: readonly { command: string; params: readonly string[] }[],
   ownNicks: readonly string[],
   mapping: Casemapping,
 ): string[] {
   const nicks: string[] = [];
   for (const line of lines) {
-    if (line.command !== undefined && line.command.toUpperCase() !== "CHATHISTORY") continue;
+    if (line.command !== "CHATHISTORY") continue;
     const [sub, target] = line.params;
     if (sub?.toUpperCase() !== "TARGETS" || !target || isChannelName(target)) continue;
     if (ownNicks.some((n) => sameNick(n, target, mapping))) continue;

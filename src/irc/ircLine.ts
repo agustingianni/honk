@@ -104,26 +104,6 @@ export interface IrcLine {
 }
 
 /**
- * Only the command of an IRC line, uppercase, without parsing the rest:
- *
- *   "@time=x :srv 470 goose #old #new :Forwarding" -> "470"
- */
-export function commandOf(raw: string): string {
-  let start = 0;
-  // Skip "@tags " and ":source ", and the spaces after each.
-  for (const lead of ["@", ":"]) {
-    while (raw[start] === " ") start++;
-    if (raw[start] !== lead) continue;
-    const sp = raw.indexOf(" ", start);
-    if (sp === -1) return "";
-    start = sp + 1;
-  }
-  while (raw[start] === " ") start++;
-  const end = raw.indexOf(" ", start);
-  return raw.slice(start, end === -1 ? undefined : end).toUpperCase();
-}
-
-/**
  * Splits an IRC line into its parts:
  *
  *   "@time=x :srv 470 goose #old #new :Forwarding"

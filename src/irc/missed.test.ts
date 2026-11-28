@@ -82,9 +82,8 @@ describe("isMissedMention", () => {
 });
 
 describe("dmTargets", () => {
-  // A line with no command still counts.
   const target = (name: string) => ({
-    command: undefined,
+    command: "CHATHISTORY",
     params: ["TARGETS", name, "timestamp=2026-11-26T22:02:00.000Z"],
   });
 
@@ -96,11 +95,6 @@ describe("dmTargets", () => {
   test("leaves out your own nicks, old and new", () => {
     const lines = [target("Goose"), target("goose_"), target("alice")];
     expect(dmTargets(lines, ["goose", "goose_"], "rfc1459")).toEqual(["alice"]);
-  });
-
-  test("also reads lines from a parser that names the command", () => {
-    const line = { command: "CHATHISTORY", params: ["TARGETS", "alice", "timestamp=x"] };
-    expect(dmTargets([line], ["goose"], "rfc1459")).toEqual(["alice"]);
   });
 
   test("lists a nick once, as the server's casemapping folds it", () => {
@@ -116,9 +110,9 @@ describe("dmTargets", () => {
     expect(
       dmTargets(
         [
-          { command: "privmsg", params: ["goose", "hi"] },
-          { command: undefined, params: ["LATEST", "alice"] },
-          { command: undefined, params: ["TARGETS"] },
+          { command: "PRIVMSG", params: ["goose", "hi"] },
+          { command: "CHATHISTORY", params: ["LATEST", "alice"] },
+          { command: "CHATHISTORY", params: ["TARGETS"] },
         ],
         ["goose"],
         "rfc1459",

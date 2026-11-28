@@ -252,7 +252,7 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_usersdontmatch: () => "You can only change your own user modes.",
   err_nicklocked: () => "Login failed: your account's nick is locked.",
   // honk's SASL modes stop the connection on a failed login, and that connection error
-  // already says "Login failed" (see describeConnectionError).
+  // already says "Login failed" (see describeEnd).
   err_saslfail: () => null,
   err_sasltoolong: () => "Login failed: the SASL message was too long.",
   err_saslaborted: () => "Login was aborted.",
@@ -293,48 +293,33 @@ export const CERT_REASONS: Readonly<Record<string, string>> = {
 };
 
 /** One line for a rejected TLS certificate. honk stops reconnecting after it. */
-export function describeCertError(code: string, at: Endpoint): string {
+function describeCertError(code: string, at: Endpoint): string {
   const reason = CERT_REASONS[code] ?? `the check failed (${code})`;
   return `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting. Check the host and port, then type /connect.`;
 }
 
-/**
- * One line for a failed or lost connection, from a socket error or the server's ERROR
- * line ("ERROR: Closing link ..."). `fatal` adds why honk stopped reconnecting.
- */
-export function describeConnectionError(
-  err: { message?: string; code?: unknown },
-  at: Endpoint,
-  fatal = false,
-): string {
+/** One line for a socket error by its code, or null for a code honk has no words for. */
+function describeSocketError(code: string, at: Endpoint): string | null {
   const where = `${at.host}:${at.port}`;
-  const code = typeof err.code === "string" ? err.code : "";
-  const message = err.message ?? "";
-  let text: string;
-  if (code === "ECONNREFUSED") {
-    text = `${where} refused the connection. Check the host and port.`;
-  } else if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME") {
-    text = `Could not find the host ${at.host}. Check the name and your network.`;
-  } else if (code === "ETIMEDOUT") {
-    text = `${where} did not answer.`;
-  } else if (code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ENETDOWN") {
-    text = `Can't reach ${where}. Check your network.`;
-  } else if (code === "ECONNRESET" || code === "EPIPE") {
-    text = `${where} closed the connection.`;
-  } else if (/^ERROR: Ping timeout/i.test(message)) {
-    text = "The server stopped answering (ping timeout).";
-  } else if (/^ERROR: SASL auth failed/i.test(message)) {
-    const failed = "Login failed: the server rejected the account name or password.";
-    return fatal
-      ? `${failed} honk stopped reconnecting. Check the account and password in your config, then type /connect.`
-      : failed;
-  } else if (message.startsWith("ERROR: ")) {
-    text = `The server closed the connection: ${reasonOf(message.slice("ERROR: ".length))}.`;
-  } else {
-    text = `Connection problem with ${where}: ${reasonOf(message || String(err))}.`;
+  switch (code) {
+    case "ECONNREFUSED":
+      return `${where} refused the connection. Check the host and port.`;
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+    case "EAI_NONAME":
+      return `Could not find the host ${at.host}. Check the name and your network.`;
+    case "ETIMEDOUT":
+      return `${where} did not answer.`;
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+    case "ENETDOWN":
+      return `Can't reach ${where}. Check your network.`;
+    case "ECONNRESET":
+    case "EPIPE":
+      return `${where} closed the connection.`;
+    default:
+      return null;
   }
-  if (!fatal) return text;
-  return `${text} honk stopped reconnecting. Type /connect to try again.`;
 }
 
 /** How a connection attempt ended, as the protocol layer says it (SessionState "waiting" or "stopped"). */
@@ -364,7 +349,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at);
       case "sasl-failed":
-        return describeConnectionError({ message: "ERROR: SASL auth failed" }, at, true);
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
       case "sasl-unavailable":
         return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then type /connect.`;
       case "sasl-mech-unavailable":
@@ -378,11 +363,12 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
     }
   }
   const why = end.why;
-  if (end.code) return describeConnectionError({ code: end.code, message: why }, at);
+  const problem = `Connection problem with ${at.host}:${at.port}: ${reasonOf(why)}.`;
+  if (end.code) return describeSocketError(end.code, at) ?? problem;
   if (why.startsWith("server said: ")) {
-    return describeConnectionError({ message: `ERROR: ${why.slice("server said: ".length)}` }, at);
+    return `The server closed the connection: ${reasonOf(why.slice("server said: ".length))}.`;
   }
-  if (why.startsWith("ping timeout")) return describeConnectionError({ message: "ERROR: Ping timeout" }, at);
+  if (why.startsWith("ping timeout")) return "The server stopped answering (ping timeout).";
   let m = /^connect timed out after (\d+) s$/.exec(why);
   if (m) return `Connection timed out after ${m[1]}s.`;
   m = /^no welcome after (\d+) s$/.exec(why);
@@ -392,7 +378,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
   m = /^STS: moving to TLS on port (\d+)$/.exec(why);
   if (m) return `The server asks for TLS, so honk connects again on port ${m[1]}.`;
   if (why === "connection closed by the server") return null;
-  return describeConnectionError({ message: why }, at);
+  return problem;
 }
 
 /** "3 minutes", "1 hour", "2 days". */

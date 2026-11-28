@@ -3,24 +3,22 @@
  * another protocol event. IrcManager shows the text in *status, once per key.
  */
 
-import { commandOf } from "./ircLine.ts";
-
 /** The longest part of a line that a report shows. An IRC message is 512 bytes. */
 const MAX_LINE_IN_REPORT = 512;
 
 /**
- * How to report what honk's handling of `line` threw: the text for *status, and a key
- * that is the same for the same bug on the same kind of line.
+ * How to report what honk's handling of `line` (whose command is `command`) threw: the
+ * text for *status, and a key that is the same for the same bug on the same kind of line.
  *
  *   "A bug in honk: it could not handle this line from the server
  *    (no buffer, at onNumeric (manager.ts:1620:11)): :srv 470 goose #a #b :Forwarding"
  */
-export function describeLineError(line: string, err: unknown): { key: string; text: string } {
+export function describeLineError(command: string, line: string, err: unknown): { key: string; text: string } {
   const { reason, where } = describeError(err);
   const shown =
     line.length > MAX_LINE_IN_REPORT ? `${line.slice(0, MAX_LINE_IN_REPORT)}...` : line;
   return {
-    key: `${commandOf(line)} ${reason}`,
+    key: `${command} ${reason}`,
     text: `A bug in honk: it could not handle this line from the server (${reason}${where}): ${shown}`,
   };
 }

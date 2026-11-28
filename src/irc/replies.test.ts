@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  describeCertError,
-  describeConnectionError,
+  describeEnd,
   describeErrorReply,
   describeStandardReply,
   formatDuration,
@@ -100,46 +99,44 @@ describe("describeErrorReply", () => {
   });
 });
 
-describe("describeConnectionError", () => {
+describe("describeEnd", () => {
   test.each([
     [
-      { code: "ECONNREFUSED" },
+      { why: "connect ECONNREFUSED", code: "ECONNREFUSED" },
       "irc.example.org:6697 refused the connection. Check the host and port.",
     ],
     [
-      { code: "ENOTFOUND" },
+      { why: "getaddrinfo ENOTFOUND", code: "ENOTFOUND" },
       "Could not find the host irc.example.org. Check the name and your network.",
     ],
-    [{ code: "ENETUNREACH" }, "Can't reach irc.example.org:6697. Check your network."],
-    [{ message: "ERROR: Ping timeout" }, "The server stopped answering (ping timeout)."],
+    [{ why: "x", code: "ENETUNREACH" }, "Can't reach irc.example.org:6697. Check your network."],
+    [{ why: "odd socket error.", code: "EODD" }, "Connection problem with irc.example.org:6697: odd socket error."],
+    [{ why: "ping timeout after 120 s" }, "The server stopped answering (ping timeout)."],
     [
-      { message: "ERROR: Closing Link: x (Quit)" },
+      { why: "server said: Closing Link: x (Quit)" },
       "The server closed the connection: Closing Link: x (Quit).",
     ],
-    [{ message: "something odd" }, "Connection problem with irc.example.org:6697: something odd."],
-  ])("%o", (err, want) => {
-    expect(describeConnectionError(err, at)).toBe(want);
+    [{ why: "something odd" }, "Connection problem with irc.example.org:6697: something odd."],
+    [{ why: "connection closed by the server" }, null],
+  ])("%o", (end, want) => {
+    expect(describeEnd(end, at)).toBe(want);
   });
 
-  test("a fatal error says that honk stopped, and what to do", () => {
-    expect(describeConnectionError({ message: "ERROR: Closing Link: x (K-Lined)" }, at, true)).toBe(
-      "The server closed the connection: Closing Link: x (K-Lined). honk stopped reconnecting. Type /connect to try again.",
+  test("a fatal end says that honk stopped, and what to do", () => {
+    expect(describeEnd({ why: "banned", fatal: { code: "banned", text: "Closing Link: x (K-Lined)" } }, at)).toBe(
+      "You are banned from this server: Closing Link: x (K-Lined). honk stopped reconnecting. Type /connect to try again.",
     );
-    expect(describeConnectionError({ message: "ERROR: SASL auth failed" }, at, true)).toBe(
+    expect(describeEnd({ why: "sasl", fatal: { code: "sasl-failed", numeric: "904", text: "failed" } }, at)).toBe(
       "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then type /connect.",
     );
   });
-});
 
-describe("describeCertError", () => {
-  test("names the reason in words", () => {
-    expect(describeCertError("CERT_HAS_EXPIRED", at)).toBe(
+  test("a rejected certificate names the reason in words, and an unknown code is still shown", () => {
+    const cert = (code: string) => describeEnd({ why: "tls", code, fatal: { code: "tls-failed", text: code } }, at);
+    expect(cert("CERT_HAS_EXPIRED")).toBe(
       "The TLS certificate of irc.example.org:6697 was rejected: it has expired. honk stopped reconnecting. Check the host and port, then type /connect.",
     );
-  });
-
-  test("an unknown code is still shown", () => {
-    expect(describeCertError("ODD_CODE", at)).toContain("rejected: the check failed (ODD_CODE).");
+    expect(cert("ODD_CODE")).toContain("rejected: the check failed (ODD_CODE).");
   });
 });
 

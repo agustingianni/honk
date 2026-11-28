@@ -225,6 +225,8 @@ interface Connection {
   /** The bugs shown in *status for this attempt, by key. See MAX_BUG_REPORTS. */
   reported: Set<string>;
   reportedTooLong: boolean;
+  /** The port of the current attempt. An STS upgrade moves it off the config's port. */
+  port?: number;
 }
 
 /**
@@ -645,7 +647,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The computer woke from sleep. Reconnecting..."),
         );
-        void this.connectServer(id, { manual: true });
+        void this.connectServer(id);
       }
     }
   }
@@ -668,7 +670,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The network changed. Reconnecting now..."),
         );
-        void this.connectServer(id, { manual: true });
+        void this.connectServer(id);
       } else if (server.status === "connected") {
         const session = this.liveSession(id);
         if (session) this.delivery.probe(id, (token) => session.send("PING", [token]));
@@ -931,7 +933,7 @@ export class IrcManager {
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
-      void this.connectServer(config.id, { manual: true });
+      void this.connectServer(config.id);
     }
   }
 
@@ -939,7 +941,7 @@ export class IrcManager {
    * Connects, or connects again now: the Session's backoff starts over. The Session
    * reconnects by itself after a lost connection; see onEvent.
    */
-  async connectServer(serverId: string, _opts: { manual?: boolean } = {}): Promise<void> {
+  async connectServer(serverId: string): Promise<void> {
     const server = this.servers.get(serverId);
     if (!server || !server.config.host) return;
 
@@ -1091,7 +1093,7 @@ export class IrcManager {
     } catch (err) {
       this.reportBug(
         serverId,
-        ev.kind === "message" ? describeLineError(lineText(ev.line.msg), err) : describeEventError(ev.kind, err),
+        ev.kind === "message" ? describeLineError(ev.line.msg.command, lineText(ev.line.msg), err) : describeEventError(ev.kind, err),
       );
     }
   }
@@ -1117,6 +1119,7 @@ export class IrcManager {
     if (!server) return;
     switch (st.kind) {
       case "connecting":
+        conn.port = st.port;
         server.status = "connecting";
         server.reconnectInfo = undefined;
         server.tls = st.tls;
@@ -1166,7 +1169,7 @@ export class IrcManager {
     const wasUp = ctrl.linkUp;
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
-    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, this.endpoint(serverId));
+    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
 
@@ -1349,12 +1352,13 @@ export class IrcManager {
     const { line, view: v } = ev;
     const msg = line.msg;
     // Anything from the server shows the connection worked until now. See missed.ts.
-    ctrl.lastHeardAt = Date.now();
+    const now = Date.now();
+    ctrl.lastHeardAt = now;
     // For the Log's Sync marker: the newest server time of a line outside any batch.
     // History never moves it, or the marker would skip a gap. A time far ahead of honk's
     // clock is a broken server clock: not the newest.
     if (this.logRecorder && !line.batch && line.timeFromServer) {
-      if (line.time > (ctrl.newestServerTime ?? 0) && !tooFarAhead(line.time, Date.now())) {
+      if (line.time > (ctrl.newestServerTime ?? 0) && !tooFarAhead(line.time, now)) {
         ctrl.newestServerTime = line.time;
       }
     }
@@ -2652,7 +2656,7 @@ export class IrcManager {
   private loadMissedDms(
     serverId: string,
     session: Session,
-    lines: readonly { command?: string; params: readonly string[] }[],
+    lines: readonly Message[],
   ): void {
     const server = this.servers.get(serverId);
     const ctrl = this.controls.get(serverId);
@@ -3253,7 +3257,7 @@ export class IrcManager {
         const hostArg = args[0];
         if (!hostArg) {
           if (server && server.config.host) {
-            void this.connectServer(server.id, { manual: true });
+            void this.connectServer(server.id);
           } else {
             reply(`${usage("connect")} (port 6697, or +port, uses TLS)`, "error");
           }
@@ -3279,7 +3283,7 @@ export class IrcManager {
         if (known) {
           if (nickArg) known.config = { ...known.config, nick: nickArg };
           this.setActive(known.id, STATUS_BUFFER);
-          void this.connectServer(known.id, { manual: true });
+          void this.connectServer(known.id);
           return;
         }
 
