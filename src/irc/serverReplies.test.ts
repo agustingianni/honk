@@ -87,6 +87,33 @@ test("WHOIS shows one fact per line, with the away text once", async () => {
   ]);
 });
 
+test("/topic shows the topic and who set it, even when the topic did not change", async () => {
+  await inHonk();
+  irc.setTopic("#honk", "Rust talk", "alice");
+  await until(() => texts("#honk").includes("alice changed the topic to: Rust talk"));
+  m.handleInput("/topic");
+  await until(() => texts("#honk").some((t) => t.startsWith("Set by ")));
+  expect(texts("#honk").slice(-2)).toEqual([
+    "Topic: Rust talk",
+    expect.stringMatching(/^Set by alice on \d{4}-\d\d-\d\d \d\d:\d\d$/),
+  ]);
+});
+
+test("/topic in a channel with no topic says so", async () => {
+  await inHonk();
+  m.handleInput("/topic");
+  await until(() => texts("#honk").includes("No topic is set."));
+});
+
+test("the topic on join shows without who set it", async () => {
+  await inHonk();
+  irc.setTopic("#rust", "Rust talk", "alice");
+  m.handleInput("/join #rust");
+  await until(() => texts("#rust").includes("Topic: Rust talk"));
+  await Bun.sleep(100);
+  expect(texts("#rust").some((t) => t.startsWith("Set by"))).toBe(false);
+});
+
 test("/history with nothing older says so", async () => {
   await inHonk();
   m.handleInput("/history 5");

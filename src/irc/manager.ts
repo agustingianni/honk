@@ -156,6 +156,11 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
+  /**
+   * Channels (by nameKey) where you typed /topic, so their topic reply always shows,
+   * and their 333 says who set it. 331 or 333 ends the reply.
+   */
+  topicAsked: Set<string>;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
   /**
@@ -190,6 +195,7 @@ function createControl(): ServerControl {
     missedTimer: null,
     targetsAsked: false,
     pendingWhois: new Set(),
+    topicAsked: new Set(),
     historyRequests: [],
     awayShown: new Map(),
     markReadFailShown: false,
@@ -473,6 +479,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
+    ctrl.topicAsked.clear();
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);
     for (const key of this.requestedJoins.keys()) {
@@ -1273,8 +1280,20 @@ export class IrcManager {
         return;
       }
       case "331":
-      case "332":
-        return this.membership.topicReply(serverId, args[0] ?? "", code === "332" ? (args[1] ?? "") : "");
+      case "332": {
+        const channel = args[0] ?? "";
+        const key = this.key(serverId, channel);
+        const asked = ctrl.topicAsked.has(key);
+        // A topic is set: its 333 comes next, and ends the reply.
+        if (code === "331") ctrl.topicAsked.delete(key);
+        return this.membership.topicReply(serverId, channel, code === "332" ? (args[1] ?? "") : "", asked);
+      }
+      case "333": {
+        // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
+        const [channel = "", who = "", setAt = ""] = args;
+        if (ctrl.topicAsked.delete(this.key(serverId, channel))) this.membership.topicSetBy(serverId, channel, who, setAt);
+        return;
+      }
       case "353":
         // "= #honk :@alice +bob"
         conn.users.namesReply(args[1] ?? "", args[2] ?? "");
@@ -2010,6 +2029,7 @@ export class IrcManager {
     closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
+    askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.outbox.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
