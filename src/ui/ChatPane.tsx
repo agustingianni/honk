@@ -14,7 +14,7 @@ import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
-import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, truncate } from "./display.ts";
+import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { dayLabelBefore } from "./dayDivider.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -46,12 +46,10 @@ interface ChatPaneProps {
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: NickColumnMemory;
   /**
-   * A search hit opened here (#119): its Line is highlighted, and scrolled into view
-   * each time a new object comes, also for the same Line again.
+   * A search hit opened here (#119): its Line is highlighted and scrolled into view,
+   * each time a new object comes, also for the same Line again. Esc calls `onBack`.
    */
-  highlight?: { readonly lineId: string };
-  /** Esc while `highlight` is set: back to the search results. */
-  onBack?: () => void;
+  jump?: { readonly lineId: string; readonly onBack: () => void };
 }
 
 /** Undefined over SSH and on platforms honk cannot open a browser on. */
@@ -339,10 +337,9 @@ export function ChatPane({
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
-  highlight,
-  onBack,
+  jump,
 }: ChatPaneProps) {
-  const highlightId = highlight?.lineId;
+  const highlightId = jump?.lineId;
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
@@ -370,8 +367,8 @@ export function ChatPane({
 
   useKeyboard((key) => {
     if (!inputFocused) return;
-    if (key.name === "escape" && onBack) {
-      onBack();
+    if (key.name === "escape" && jump) {
+      jump.onBack();
       return;
     }
 
@@ -518,9 +515,8 @@ export function ChatPane({
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
-    if (!sb || !highlight) return;
-    sb.scrollChildIntoView(rowId(highlight.lineId), { align: "start", inset: Math.floor(sb.viewport.height / 3) });
-  }, [highlight]);
+    if (sb && jump) scrollHitIntoView(sb, rowId(jump.lineId));
+  }, [jump]);
   let newBelow = 0;
   if (lastSeenId !== null && buffer) {
     const at = buffer.messages.findIndex((m) => m.id === lastSeenId);

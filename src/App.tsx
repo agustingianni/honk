@@ -57,24 +57,15 @@ interface OmniboxOpen {
   hitId?: number;
 }
 
-/** A Context view on screen, and the search it came from, to go back to. */
-interface ContextOpen {
-  view: LogContext;
-  query: string;
-  hitId: number;
-}
-
 /**
- * A search hit opened in its real Buffer (#119): the Line on screen to highlight, and
- * the search to go back to with Esc. It ends when you send a line or go to a Buffer.
+ * A search hit opened from the results, and the search to go back to with Esc: in a
+ * Context view, or in its real Buffer (#119), where its Line on screen is highlighted.
+ * A jump ends when you send a line or go to another Buffer.
  */
-interface JumpOpen {
-  serverId: string;
-  buffer: string;
-  lineId: string;
-  query: string;
-  hitId: number;
-}
+type HitOpen = { query: string; hitId: number } & (
+  | { kind: "context"; view: LogContext }
+  | { kind: "jump"; serverId: string; buffer: string; lineId: string }
+);
 
 export function App({
   manager,
@@ -99,14 +90,15 @@ export function App({
     omniboxCount.current += 1;
     setOmnibox({ key: omniboxCount.current, ...how });
   }, []);
-  const [context, setContext] = useState<ContextOpen | null>(null);
-  const [jump, setJump] = useState<JumpOpen | null>(null);
+  const [hit, setHit] = useState<HitOpen | null>(null);
+  const context = hit?.kind === "context" ? hit : null;
+  const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
   const nickColumnMemory = useRef<NickColumnMemory["current"]>(null);
   /** Ctrl+F and /search: the search mode of the omnibox, over whatever is on screen. */
   const openSearch = useCallback(
     (text: string) => {
-      setContext(null);
+      setHit(null);
       openOmnibox({ search: text });
     },
     [openOmnibox],
@@ -179,7 +171,7 @@ export function App({
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
       // You are working in the Buffer now: Esc no longer goes back to the results.
-      setJump(null);
+      setHit(null);
       if (manager.handleInput(value) === "quit") quit();
     },
     [manager, quit, openSearch],
@@ -193,16 +185,14 @@ export function App({
   // Going to a buffer leaves a Context view, and ends a jump.
   const selectBuffer = useCallback(
     (serverId: string, buf: string) => {
-      setContext(null);
-      setJump(null);
+      setHit(null);
       manager.setActive(serverId, buf);
     },
     [manager],
   );
   const openDm = useCallback(
     (serverId: string, nick: string) => {
-      setContext(null);
-      setJump(null);
+      setHit(null);
       manager.openDm(serverId, nick);
     },
     [manager],
@@ -214,31 +204,23 @@ export function App({
       if (!view) return;
       const line = view.lines[view.match];
       const opened = line && manager.openLogLine(view.serverId, view.buffer, line);
-      if (opened) {
-        setContext(null);
-        setJump({ serverId: view.serverId, ...opened, query, hitId: id });
-      } else {
-        setJump(null);
-        setContext({ view, query, hitId: id });
-      }
+      setHit(
+        opened
+          ? { kind: "jump", serverId: view.serverId, ...opened, query, hitId: id }
+          : { kind: "context", view, query, hitId: id },
+      );
     },
     [logSearch, manager],
   );
-  // Esc after a jump: the results again, the hit still selected.
-  const closeJump = useCallback(() => {
-    if (!jump) return;
-    setJump(null);
-    openOmnibox({ search: jump.query, hitId: jump.hitId });
-  }, [jump, openOmnibox]);
-  // Esc in a Context view: the results again, the hit still selected.
-  const closeContext = useCallback(() => {
-    if (!context) return;
-    setContext(null);
-    openOmnibox({ search: context.query, hitId: context.hitId });
-  }, [context, openOmnibox]);
+  // Esc in a Context view or after a jump: the results again, the hit still selected.
+  const closeHit = useCallback(() => {
+    if (!hit) return;
+    setHit(null);
+    openOmnibox({ search: hit.query, hitId: hit.hitId });
+  }, [hit, openOmnibox]);
   const pasteLines = useCallback(
     (lines: string[]) => {
-      setJump(null);
+      setHit(null);
       manager.sendLines(lines);
     },
     [manager],
@@ -289,15 +271,19 @@ export function App({
 
   const activeBuffer =
     activeServer?.buffers[snapshot.active?.buffer ?? STATUS_BUFFER];
-  const jumpHere =
-    jump !== null && jump.serverId === snapshot.active?.serverId && jump.buffer === snapshot.active.buffer;
+  const activeId = snapshot.active?.serverId;
+  const activeName = snapshot.active?.buffer;
+  const jumpHere = jump !== null && jump.serverId === activeId && jump.buffer === activeName;
   // Going to another Buffer any way (Alt+Up, a /join) ends the jump. Only on a change of
   // Buffer: the switch to the jump's own Buffer may reach the snapshot after the jump.
-  const jumpHereRef = useRef(jumpHere);
-  jumpHereRef.current = jumpHere;
   useEffect(() => {
-    if (!jumpHereRef.current) setJump(null);
-  }, [snapshot.active?.serverId, snapshot.active?.buffer]);
+    setHit((h) => (h?.kind === "jump" && (h.serverId !== activeId || h.buffer !== activeName) ? null : h));
+  }, [activeId, activeName]);
+  // A new object for each jump, so the chat pane scrolls to it again.
+  const jumpShown = useMemo(
+    () => (jumpHere ? { lineId: jump.lineId, onBack: closeHit } : undefined),
+    [jumpHere, jump, closeHit],
+  );
   const activeServerId = activeServer?.id;
   const selectUser = useCallback(
     (nick: string) => {
@@ -360,7 +346,7 @@ export function App({
               context={context.view}
               focused={!omniboxOpen}
               paneWidth={chatWidth}
-              onBack={closeContext}
+              onBack={closeHit}
               nickColumnMax={nickColumnMax}
             />
           ) : (
@@ -376,8 +362,7 @@ export function App({
             onLoadOlder={loadOlder}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}
-            highlight={jumpHere ? jump : undefined}
-            onBack={jumpHere ? closeJump : undefined}
+            jump={jumpShown}
           />
           )}
 

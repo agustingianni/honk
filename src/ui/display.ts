@@ -1,4 +1,4 @@
-import { measureEditText, type WidthMethod } from "@opentui/core";
+import { measureEditText, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
 import { theme } from "../theme.ts";
 import type { BufferState, ConnectionStatus } from "../types.ts";
 import { glyphs } from "./glyphs.ts";
@@ -8,6 +8,11 @@ import { glyphs } from "./glyphs.ts";
  * headers line up as one bar: a row of padding, the text, a row of padding.
  */
 export const HEADER_HEIGHT = 3;
+
+/** Scrolls a search hit's row a third of the way down, with the Lines before it above. */
+export function scrollHitIntoView(sb: ScrollBoxRenderable, childId: string): void {
+  sb.scrollChildIntoView(childId, { align: "start", inset: Math.floor(sb.viewport.height / 3) });
+}
 
 const graphemes = new Intl.Segmenter();
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;

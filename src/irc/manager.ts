@@ -49,7 +49,7 @@ import {
   TARGETS_BATCH_TYPES,
 } from "./missed.ts";
 import { NetworkWatcher } from "./netwatch.ts";
-import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS } from "./replay.ts";
+import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS, sameLine } from "./replay.ts";
 import { DEMO_START } from "./demo.ts";
 import {
   describeEnd,
@@ -94,7 +94,7 @@ import {
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import type { StoredLine } from "../log/storedLine.ts";
+import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
 import {
   batchOf,
@@ -273,14 +273,12 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
 }
 
 /**
- * True if `m` on screen is the Log's Line `line`: loaded from it, or the same msgid, or
- * the same time, sender and text when only one of them has a msgid (the Log may have
- * got one later, from History). The Log keeps your own Lines with your nick.
+ * Where a Buffer's oldest Line stands among the Log's Lines, for "older than the Buffer".
+ * A Line not from the Log sorts after the Log's Lines of its millisecond.
  */
-function isStoredLine(m: ChatMessage, line: StoredLine, ownNick: string): boolean {
-  if (m.logId !== undefined) return m.logId === line.id;
-  if (m.msgid !== undefined && line.msgid !== undefined) return m.msgid === line.msgid;
-  return m.timestamp.getTime() === line.time && (m.from ?? ownNick) === line.nick && m.text === line.text;
+function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined {
+  const oldest = messages[0];
+  return oldest && { time: oldest.timestamp.getTime(), id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
 }
 
 export class IrcManager {
@@ -1586,11 +1584,10 @@ export class IrcManager {
     messages: ChatMessage[],
     limit: number,
   ): ChatMessage[] {
-    const oldest = messages[0]!;
-    const time = oldest.timestamp.getTime();
-    const before = { time, id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
+    const before = oldestCursor(messages)!;
+    const { time } = before;
     const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit));
-    if (oldest.logId !== undefined) return older;
+    if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
     const kept = messages.filter((m) => m.timestamp.getTime() <= time + LOCAL_CLOCK_WINDOW_MS);
     const batch = new HistoryBatch();
@@ -1613,20 +1610,26 @@ export class IrcManager {
   openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);
-    if (!this.log || !server?.buffers[name] || server.buffers[name].kind === "status") return undefined;
-    const messages = () => server.buffers[name]?.messages ?? [];
-    const find = () => messages().find((m) => isStoredLine(m, line, server.nick))?.id;
-    let id = find();
+    const buf = server?.buffers[name];
+    if (!this.log || !server || !buf || buf.kind === "status") return undefined;
+    const hit = storedMessages(name, [line])[0]!;
+    const find = () =>
+      server.buffers[name]!.messages.find((m) => (m.logId !== undefined ? m.logId === line.id : sameLine(m, hit)))?.id;
     // Older pages only while the hit is older than the Buffer's oldest Line: a hit that
     // should be there and does not match never comes from an older page.
     const olderThanBuffer = () => {
-      const oldest = messages()[0];
-      if (!oldest) return false;
-      const t = oldest.timestamp.getTime();
-      return line.time < t || (line.time === t && oldest.logId !== undefined && line.id < oldest.logId);
+      const oldest = oldestCursor(server.buffers[name]!.messages);
+      return oldest !== undefined && isBefore(line, oldest);
     };
-    if (id === undefined && olderThanBuffer() && this.log.linesAfter(line.id, MAX_MESSAGES_WITH_HISTORY) < MAX_MESSAGES_WITH_HISTORY) {
-      while (id === undefined && olderThanBuffer() && this.loadOlder(serverId, name) > 0) id = find();
+    let id = find();
+    if (id === undefined) {
+      if (!olderThanBuffer() || this.log.linesAfter(line.id, MAX_MESSAGES_WITH_HISTORY) >= MAX_MESSAGES_WITH_HISTORY) {
+        return undefined;
+      }
+      do {
+        if (this.loadOlder(serverId, name) === 0) break;
+        id = find();
+      } while (id === undefined && olderThanBuffer());
     }
     if (id === undefined) return undefined;
     this.setActive(serverId, name);
