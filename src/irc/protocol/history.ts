@@ -10,7 +10,7 @@
 
 import { nickOf } from "./message.ts";
 import type { Reply, RequestOptions } from "./requests.ts";
-import type { LineTime } from "../../clock.ts";
+import { type LineTime, timeOf } from "../../clock.ts";
 import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
 import { textView, view, type Known } from "./view.ts";
 
@@ -99,15 +99,6 @@ export function multilineMessage(b: Batch): HistoryMessage | undefined {
     ...timeOf(b.time ?? first),
     view: textView(type, nickOf(m), m.params[0] ?? "", text),
     lines,
-  };
-}
-
-/** Only the time of a Line or a Batch, to copy into a HistoryMessage. */
-function timeOf(t: LineTime): LineTime {
-  return {
-    time: t.time,
-    timeFromServer: t.timeFromServer,
-    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
   };
 }
 

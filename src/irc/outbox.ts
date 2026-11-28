@@ -15,7 +15,7 @@
  * leaves, not when you press Enter.
  */
 
-import { bufferKey, bufferWithLine, lineFields, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
+import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -210,17 +210,16 @@ export class Outbox {
     // The echo names the nick the line was sent to, which may have changed since.
     const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
     if (!bufferName) return true;
-    // `rest` is the msgid and, from a broken server clock, the echo's time: the line
-    // then keeps the time you sent it, and the echo's goes aside for the Replay rule
-    // (ADR 0003, rule 6).
-    const { timestamp, timeFromServer, ...rest } = lineFields(tags);
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
       text: part.text,
-      ...rest,
-      ...(timeFromServer && { timestamp, timeFromServer }),
+      ...(tags.msgid && { msgid: tags.msgid }),
+      ...(tags.timeFromServer && { timestamp: new Date(tags.time), timeFromServer: true }),
+      // A broken server clock: the line keeps the time you sent it, and the echo's
+      // time goes aside for the Replay rule (ADR 0003, rule 6).
+      ...(tags.serverTime !== undefined && { serverTime: new Date(tags.serverTime) }),
     }));
-    if (timeFromServer) moveOwnLine(server, bufferName, shownId);
+    if (tags.timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);
     this.host.emit();
     return true;

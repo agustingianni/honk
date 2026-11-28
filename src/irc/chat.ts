@@ -10,7 +10,7 @@
  *   :alice!a@h PRIVMSG goose :\x01VERSION\x01  -> not shown (honk never answers CTCP)
  */
 
-import { lineFields, makeMessage } from "./buffers.ts";
+import { makeMessage } from "./buffers.ts";
 import type { SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
@@ -71,7 +71,7 @@ export class Chat {
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", v.text, { from, ...lineFields(tags), isHistory: false }),
+      makeMessage("notice", v.text, { from, tags, isHistory: false }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text: v.text, tags, self });
@@ -111,7 +111,7 @@ export class Chat {
       target,
       makeMessage(kind, text, {
         from,
-        ...lineFields(tags),
+        tags,
         isMention,
         isSelf,
         isHistory: false,

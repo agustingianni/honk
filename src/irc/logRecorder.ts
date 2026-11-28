@@ -27,12 +27,10 @@ import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 /** The IRCv3 cap that sends REDACT, so the Log can mark a deleted Line. Asked for only when honk keeps a Log. */
 export const REDACTION_CAP = "draft/message-redaction";
 
-/** A shown Line's time as the Log keeps it, in ms. A line from the server comes in ms already (LineTags). */
-function toLogTime(t: {
-  timestamp: Date;
-  timeFromServer?: boolean;
-  serverTime?: Date;
-}): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
+/** A shown Line's time as the Log keeps it, in ms. */
+function toLogTime(
+  t: Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime">,
+): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
   return {
     time: t.timestamp.getTime(),
     timeFromServer: t.timeFromServer === true,

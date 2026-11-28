@@ -69,12 +69,12 @@ function same(server: ServerState, a: string, b: string): boolean {
 
 /**
  * A line's time and msgid as a ChatMessage holds them: the one place where the time of
- * a line from the server becomes a Date.
+ * a line from the server becomes a Date. makeMessage calls it for its `tags`.
  *
  *   lineFields({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" })
  *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
  */
-export function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime" | "msgid"> {
+function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime" | "msgid"> {
   return {
     timestamp: new Date(t.time),
     ...(t.timeFromServer && { timeFromServer: true }),
@@ -84,18 +84,27 @@ export function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFr
 }
 
 let nextMsgId = 1;
-/** A new Line for the screen, with the next id. Its time is now unless `extra` gives one. */
+/**
+ * A new Line for the screen, with the next id. A Line from the server passes its
+ * `tags` (time and msgid, see lineTags). Its time is now unless `tags` or `extra` gives one.
+ *
+ *   makeMessage("message", "hi", { from: "alice", tags: lineTags(line, "m1") })
+ */
 export function makeMessage(
   kind: MessageKind,
   text: string,
   extra?: Partial<Omit<ChatMessage, "id" | "timestamp" | "kind" | "text">> & {
     timestamp?: Date;
+    tags?: LineTags;
   },
 ): ChatMessage {
+  const { tags, ...rest } = extra ?? {};
+  const fromLine = tags && lineFields(tags);
   return {
-    ...extra,
+    ...rest,
+    ...fromLine,
     id: String(nextMsgId++),
-    timestamp: extra?.timestamp ?? new Date(),
+    timestamp: fromLine?.timestamp ?? rest.timestamp ?? new Date(),
     kind,
     text,
   };

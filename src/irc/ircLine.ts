@@ -4,7 +4,7 @@
  * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
-import type { LineTime } from "../clock.ts";
+import { type LineTime, timeOf } from "../clock.ts";
 
 /**
  * The longest line LineSplitter keeps, "\r\n" included. A normal IRC line is at most
@@ -151,7 +151,7 @@ export function timestampParam(ms: number): string {
 /**
  * The time and msgid of a line, in ms as a LogLine holds them. The time is the one
  * Stream decided (see LineTime): honk never parses a time tag a second time. A
- * ChatMessage takes them as Dates (lineFields in buffers.ts).
+ * ChatMessage takes them as Dates (makeMessage's `tags`).
  */
 export interface LineTags extends LineTime {
   readonly msgid?: string;
@@ -164,12 +164,7 @@ export interface LineTags extends LineTime {
  *   -> { time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
  */
 export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
-  return {
-    time: t.time,
-    timeFromServer: t.timeFromServer,
-    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
-    ...(msgid && { msgid }),
-  };
+  return { ...timeOf(t), ...(msgid && { msgid }) };
 }
 
 /** The time in ms of a "timestamp=..." parameter. Undefined for "*" or anything else. */
