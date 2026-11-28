@@ -99,7 +99,8 @@ export function useNickColumn(
   const fitted = useMemo(() => nickColumnWidth(messages, max), [messages, max, themeVersion]);
   // State set during render, as React suggests for a value that depends on earlier renders.
   const [seen, setSeen] = useState<NickColumnSeen>(() => memory?.current ?? { key, width: fitted });
-  const width = seen.key === key ? Math.max(seen.width, fitted) : fitted;
+  // `fitted` is at most `max`, and so is what was seen when `max` gets smaller.
+  const width = seen.key === key ? Math.max(Math.min(seen.width, max), fitted) : fitted;
   if (seen.key !== key || seen.width !== width) setSeen({ key, width });
   useEffect(() => {
     if (memory) memory.current = seen;

@@ -249,11 +249,14 @@ describe("the nick column after the pane unmounts", () => {
     let setMessages: (messages: ChatMessage[]) => void = () => {};
     let setShown: (shown: boolean) => void = () => {};
     let setName: (name: string) => void = () => {};
+    let setMax: (max: number) => void = () => {};
     const memory: NickColumnMemory = { current: null };
     function Pane() {
       const [messages, set] = useState<ChatMessage[]>([short, long]);
       const [shown, show] = useState(true);
       const [name, rename] = useState("#honk");
+      const [max, changeMax] = useState(16);
+      setMax = changeMax;
       setMessages = set;
       setShown = show;
       setName = rename;
@@ -277,6 +280,7 @@ describe("the nick column after the pane unmounts", () => {
           onPasteLines={() => {}}
           onSelectUser={() => {}}
           onJoinChannel={() => {}}
+          nickColumnMax={max}
           nickColumnMemory={memory}
         />
       );
@@ -298,6 +302,7 @@ describe("the nick column after the pane unmounts", () => {
       remount,
       setMessages: (messages: ChatMessage[]) => act(async () => setMessages(messages)),
       setName: (name: string) => act(async () => setName(name)),
+      setMax: (max: number) => act(async () => setMax(max)),
       destroy: () => act(() => renderer.destroy()),
     };
   }
@@ -312,7 +317,7 @@ describe("the nick column after the pane unmounts", () => {
       await pane.remount();
       expect(await pane.screen()).toEqual([" 12:00            al │"]);
     } finally {
-      pane.destroy();
+      await pane.destroy();
     }
   });
 
@@ -325,7 +330,21 @@ describe("the nick column after the pane unmounts", () => {
       await pane.setName("#other");
       expect(await pane.screen()).toEqual([" 12:00       al │"]);
     } finally {
-      pane.destroy();
+      await pane.destroy();
+    }
+  });
+
+  test("a smaller nickColumnMax limits the width it keeps", async () => {
+    const pane = await remountablePane();
+    try {
+      expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
+      await pane.setMessages([short]);
+      // The config changes while a Context view is open.
+      await pane.setMax(10);
+      await pane.remount();
+      expect(await pane.screen()).toEqual([" 12:00         al │"]);
+    } finally {
+      await pane.destroy();
     }
   });
 });

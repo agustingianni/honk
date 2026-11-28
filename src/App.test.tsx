@@ -250,8 +250,9 @@ test("the nick column keeps its width after a Context view opens and closes", as
   const app = await renderApp(log, manager);
   // The nick column's bar on the line that holds `text`.
   const barOf = (screen: string, text: string) => {
-    const line = screen.split("\n").find((l) => l.includes(text))!;
-    return line.indexOf("│", line.indexOf(":"));
+    const line = screen.split("\n").find((l) => l.includes(text));
+    expect(line).toBeDefined();
+    return line!.indexOf("│", line!.indexOf(":"));
   };
   try {
     const wide = barOf(await app.screen(), "the borrow checker");
