@@ -297,7 +297,7 @@ export class History {
         serverId,
         target,
         makeMessage(event ? "join" : msgKind, text, {
-          ...(event ? {} : { from }),
+          from: event ? undefined : from,
           msgid: tags.msgid,
           ...lineTime(tags),
           isSelf,
