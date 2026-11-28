@@ -101,6 +101,35 @@ describe("Membership", () => {
     expect(shown.length).toBe(1);
   });
 
+  test("a topic you asked for with /topic shows even when it did not change", () => {
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "Rust talk");
+    m.topicReply("lab", "#rust", "Rust talk", true);
+    expect(shown).toEqual(["#rust: Topic: Rust talk", "#rust: Topic: Rust talk"]);
+  });
+
+  test("no topic, when you asked with /topic, says so; on join it says nothing", () => {
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "");
+    m.topicReply("lab", "#rust", "", true);
+    expect(shown).toEqual(["#rust: No topic is set."]);
+  });
+
+  test("who set the topic, and when, shows after it", () => {
+    const { shown, m } = setup("#rust");
+    const setAt = new Date(2026, 10, 28, 14, 3).getTime() / 1000;
+    m.topicSetBy("lab", "#rust", "alice!a@example.org", String(setAt));
+    expect(shown).toEqual(["#rust: Set by alice on 2026-11-28 14:03"]);
+  });
+
+  test("a 333 without a time, or with one out of range, still says who set the topic", () => {
+    const { shown, m } = setup("#rust");
+    m.topicSetBy("lab", "#rust", "alice", "");
+    m.topicSetBy("lab", "#rust", "alice", "99999999999999999");
+    m.topicSetBy("lab", "#rust", "alice", "0");
+    expect(shown).toEqual(["#rust: Set by alice", "#rust: Set by alice", "#rust: Set by alice"]);
+  });
+
   test("NAMES fills the user list once its 366 comes", () => {
     const { server, users, m } = setup("#rust");
     users.namesReply("#rust", "@alice +bob carol");

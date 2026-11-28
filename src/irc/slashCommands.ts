@@ -59,6 +59,8 @@ export interface CommandHost {
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
   joining(serverId: string, channel: string): void;
+  /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
+  askingTopic(serverId: string, channel: string): void;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
   split(session: Session, target: string, kind: "message" | "action", text: string): string[] | string;
   /** Shows your chat line and sends its parts. */
@@ -293,10 +295,11 @@ export class Commands {
       }
 
       case "topic": {
-        if (!session || !isChannelName(activeBuffer)) {
+        if (!activeServerId || !session || !isChannelName(activeBuffer)) {
           return reply("Use /topic inside a channel.", "error");
         }
         if (!rest) {
+          this.host.askingTopic(activeServerId, activeBuffer);
           session.send("TOPIC", [activeBuffer]);
           return;
         }

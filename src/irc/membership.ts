@@ -157,18 +157,34 @@ export class Membership {
     this.host.show(serverId, channel, makeMessage("system", topicText(who, topic)));
   }
 
-  /** The topic the server says a channel has (332), or that it has none (331), as you join. */
-  topicReply(serverId: string, channel: string, topic: string): void {
+  /**
+   * The topic the server says a channel has (332), or that it has none (331). As you
+   * join it shows only a changed topic; `asked` (you typed /topic) always shows it,
+   * or "No topic is set.".
+   */
+  topicReply(serverId: string, channel: string, topic: string, asked = false): void {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!server || !buf) return;
     const changed = buf.topic !== topic;
     setTopic(server, channel, buf, topic);
-    if (topic && changed) {
-      this.host.show(serverId, channel, makeMessage("system", `Topic: ${topic}`));
+    if (asked || (topic && changed)) {
+      this.host.show(serverId, channel, makeMessage("system", topic ? `Topic: ${topic}` : "No topic is set."));
     } else {
       this.host.emit();
     }
+  }
+
+  /**
+   * 333, after the topic you asked for: "Set by alice on 2026-11-28 14:03". `who` may be
+   * a full mask (alice!a@host), and `setAt` is in Unix seconds.
+   */
+  topicSetBy(serverId: string, channel: string, who: string, setAt: string): void {
+    const nick = who.split("!")[0] || "someone";
+    const date = new Date(Number(setAt) * 1000);
+    // No time, 0, or one out of range: say only who.
+    const when = date.getTime() > 0 ? ` on ${dateTime(date)}` : "";
+    this.host.show(serverId, channel, makeMessage("system", `Set by ${nick}${when}`));
   }
 
   /** 366: the NAMES list of `channel` is complete. */
@@ -210,4 +226,11 @@ function channelBuffers(server: ServerState, keys: readonly string[]): string[] 
 /** A new Buffer object with the topic, so React sees the change. */
 function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
   putBuffer(server, bufferKey(server, channel), { ...buf, topic });
+}
+
+/** A local date and time, such as "2026-11-28 14:03". */
+function dateTime(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

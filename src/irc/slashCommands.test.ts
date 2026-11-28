@@ -24,6 +24,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const sent: string[] = [];
   const replies: string[] = [];
   const closed: string[] = [];
+  const asked: string[] = [];
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -50,6 +51,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     closeBuffer: (_id, name) => void closed.push(name),
     focus: () => {},
     joining: () => {},
+    askingTopic: (_id, channel) => void asked.push(channel),
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
@@ -61,7 +63,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     demoCommand: () => false,
     emit: () => {},
   };
-  return { server, sent, replies, closed, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -89,6 +91,13 @@ describe("Commands", () => {
     commands.run("topic Rust talk, all day");
     expect(sent).toEqual(["TOPIC #rust Rust "]);
     expect(replies).toEqual(["system: The topic was too long for one line, so honk cut it to 5 bytes."]);
+  });
+
+  test("/topic with no text asks for the topic and says that you asked", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("topic");
+    expect(sent).toEqual(["TOPIC #rust"]);
+    expect(asked).toEqual(["#rust"]);
   });
 
   test("/me in *status says to use it inside a channel or DM", () => {
