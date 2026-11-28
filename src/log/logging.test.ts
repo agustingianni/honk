@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
+import type { SessionOptions } from "../irc/protocol/index.ts";
 import type { Casemapping } from "../irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 
@@ -54,6 +55,7 @@ async function connect(
     channel?: string;
     /** Writes to the Log before honk connects, as a past run did. */
     seed?: (log: Log) => void;
+    protocol?: Partial<SessionOptions>;
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
@@ -66,7 +68,7 @@ async function connect(
   /** Starts honk on the Log at `path`, connects, and waits for the join. */
   const start = async () => {
     log = openLog(path, DEFAULT_LOG_SETTINGS).log!;
-    const manager = new IrcManager({ log });
+    const manager = new IrcManager({ log, protocol: opts.protocol });
     m = manager;
     manager.addServer({
       id: "net",
@@ -271,6 +273,20 @@ test("after a reconnect, honk asks for the History the Log misses and stores and
   const onScreen = shown(server().buffers["#honk"]!.messages);
   expect(onScreen.filter((t) => t.startsWith("away ")).toSorted()).toEqual(away.toSorted());
   checkIndex();
+});
+
+test("a History batch honk cut short on a limit still gets its gap filled", async () => {
+  // Every History batch is closed after 21 lines, as if the server sent too many.
+  const limits = { idleMs: 60_000, maxLines: 20, maxOpen: 64 };
+  const { fake, manager, texts } = await connect({ protocol: { limits } });
+  log!.setSyncMarker("net", Date.now());
+  await whileAway(manager, async () => {
+    for (let i = 1; i <= 60; i++) {
+      fake.say("alice", "#honk", `away ${i}`);
+      await Bun.sleep(2);
+    }
+  });
+  await until(() => texts().filter((t) => t.startsWith("away ")).length === 60, HISTORY_WAIT_MS);
 });
 
 test("after a reconnect, Lines in the same millisecond as the Sync marker are filled too", async () => {
@@ -572,9 +588,9 @@ async function replayHistory(fake: FakeIrcd, manager: IrcManager, start: number,
 }
 
 /** Disconnects, lets `away` happen on the server, and connects again. */
-async function whileAway(manager: IrcManager, away: () => void) {
+async function whileAway(manager: IrcManager, away: () => void | Promise<void>) {
   manager.disconnectServer("net");
-  away();
+  await away();
   await manager.connectServer("net");
 }
 

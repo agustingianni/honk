@@ -3,8 +3,8 @@
  *
  * Honk shows a line as soon as you send it. With IRCv3 echo-message the server sends
  * it back, and that echo must not show as a second line. The echo can differ from what
- * you typed, so honk remembers the text as it went out, after irc-client-ts split a
- * long line into several PRIVMSGs:
+ * you typed, so honk remembers the text as it went out, after the protocol layer split
+ * a long line into several PRIVMSGs:
  *
  *   you type:   "\x02brb\x02"            -> waiting: ["\x02brb\x02"]
  *   echo:       "brb" (channel is +c)    -> matches your line
@@ -13,7 +13,7 @@
  *   echoes:     part 0, then part 1      -> part 0 takes over your line, part 1 is a new line
  *
  * Texts are compared without IRC formatting and without spaces at either end: some
- * channels strip colors, and the library sends " ok" so that the server reads "ok".
+ * channels strip colors, and some servers trim the text they echo.
  *
  * Labels (IRCv3 labeled-response) would be exact, but soju doesn't pass them back.
  */

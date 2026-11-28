@@ -34,8 +34,10 @@ a token bucket plus a window of unconfirmed lines.
 These were open questions in the plan. Each one took the plan's
 recommendation, and each is easy to reverse:
 
-- A 432 at login stops honk with the server's reason. honk does not shorten
-  the nick.
+- A 432 at login for the configured nick stops honk with the server's
+  reason. honk does not shorten that nick. A 432 for a retry nick such as
+  "goose_" means it was too long, so the next tries keep the configured
+  length: "goos_", then "goo__".
 - A SASL failure stops honk. There is no option to go on without an
   account. The exceptions are a 906 that honk did not cause and a SASL
   exchange with no answer for 20 s: both mean the services are down, so honk

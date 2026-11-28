@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-  commandOf,
   LineSplitter,
   MAX_LINE_BYTES,
   parseLine,
@@ -89,19 +88,6 @@ describe("LineSplitter with a line that is too long", () => {
     expect(decode(split.push(encode("NG b")))).toBe("");
     expect(decode(split.push(encode("\r\n")))).toBe("PING b\r\n");
   });
-});
-
-test("commandOf finds the same command as parseLine", () => {
-  const lines = [
-    "@time=x;msgid=1 :a!b@c PRIVMSG #honk :hi there",
-    ":srv 470 goose #old #new :Forwarding",
-    "@time=x :srv 717 goose alice :has been informed",
-    "NICK goose",
-    "ping :123",
-    ":srv  433  *  goose :in use",
-    "",
-  ];
-  for (const line of lines) expect(commandOf(line)).toBe(parseLine(line).command);
 });
 
 test("timestampParam and parseTimestampParam write and read the IRCv3 timestamp", () => {

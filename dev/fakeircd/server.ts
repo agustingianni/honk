@@ -158,6 +158,14 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
   };
 }
 
+/** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
+const NICK_REFUSALS: Record<string, string> = {
+  "432": "Erroneous nickname",
+  "433": "Nickname is already in use",
+  "436": "Nickname collision KILL",
+  "437": "Nick/channel is temporarily unavailable",
+};
+
 export class FakeIrcd {
   readonly network: string;
   /** See FakeIrcdOptions.casemapping. Tests may change it; new clients see the change. */
@@ -198,6 +206,25 @@ export class FakeIrcd {
   ignoreMarkRead = false;
   /** MARKREAD from clients gets "FAIL MARKREAD INTERNAL_ERROR" while this is true, like a soju database error. */
   failMarkRead = false;
+  /**
+   * Send SAFERATE in 005, like ergo and soju: a client may send without a rate limit.
+   * Set it to false before a client connects to test honk's pacing.
+   */
+  safeRate = true;
+  /** PINGs get no PONG while this is true. The test answers them with sendRaw, in the order it wants. */
+  ignorePings = false;
+  /** Caps CAP LS offers but a CAP REQ that asks for one of them gets NAK, like a cap off by policy. */
+  readonly refusedCaps = new Set<string>();
+  /** Folded nicks NICK refuses, with the numeric: "432", "433", "436" or "437" (see NICK_REFUSALS). */
+  readonly refusedNicks = new Map<string, string>();
+  /**
+   * Act as a bouncer such as soju: BOUNCER_NETID in 005, and after the MOTD a JOIN (with
+   * NAMES) for each of `replayChannels`, as soju replays the channels it stayed in.
+   */
+  bouncerNetId: string | null = null;
+  replayChannels: string[] = [];
+  /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
+  chathistoryLimit = 200;
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
   rejectCap = false;
   /**
@@ -205,6 +232,8 @@ export class FakeIrcd {
    * it before a client connects.
    */
   readonly withheldCaps = new Set<string>();
+  /** Capabilities CAP LS offers on top of its own, such as "sts=port=6697". */
+  readonly extraCaps: string[] = [];
 
   private server: Server | null = null;
   /**
@@ -549,6 +578,11 @@ export class FakeIrcd {
     return n;
   }
 
+  /** Writes bytes as they are to every registered client, such as a Latin-1 line: "...\r\n" included. */
+  sendBytes(bytes: Uint8Array): void {
+    for (const c of this.clients) if (c.registered && !c.sock.destroyed) c.sock.write(bytes);
+  }
+
   /** Closes client connections without a QUIT, like a dropped link. All clients if no id. */
   drop(clientId?: number): number {
     let n = 0;
@@ -791,6 +825,7 @@ export class FakeIrcd {
         c.user = params[0] ?? "user";
         return this.tryRegister(c);
       case "PING":
+        if (this.ignorePings) return;
         return this.send(c, `:${SERVER_NAME} PONG ${SERVER_NAME} :${params[0] ?? ""}`);
       case "PONG":
         return;
@@ -837,12 +872,13 @@ export class FakeIrcd {
 
   /** The capabilities CAP LS offers. */
   private caps(): string[] {
-    return CAPS.filter(
+    const own = CAPS.filter(
       (x) =>
         !this.withheldCaps.has(x) &&
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
     );
+    return [...own, ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {
@@ -857,7 +893,7 @@ export class FakeIrcd {
     } else if (sub === "REQ") {
       c.capNegotiating = true;
       const wanted = (params[1] ?? "").split(" ").filter(Boolean);
-      const ok = wanted.every((w) => this.caps().includes(w.replace(/^-/, "")));
+      const ok = wanted.every((w) => this.caps().includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
       if (!ok) {
         this.send(c, `:${SERVER_NAME} CAP ${me} NAK :${wanted.join(" ")}`);
         return;
@@ -903,8 +939,10 @@ export class FakeIrcd {
   private onNick(c: Client, nick: string): void {
     if (!nick) return this.reply(c, "431", ":No nickname given");
     if (this.nickTaken(nick, c)) return this.reply(c, "433", `${nick} :Nickname is already in use`);
+    const refused = this.refusedNicks.get(this.lower(nick));
+    if (refused) return this.reply(c, refused, `${nick} :${NICK_REFUSALS[refused] ?? "Nickname is already in use"}`);
     if (this.held.has(this.lower(nick))) {
-      return this.reply(c, "437", `${nick} :Nick/channel is temporarily unavailable`);
+      return this.reply(c, "437", `${nick} :${NICK_REFUSALS["437"]}`);
     }
     if (!c.registered || !c.nick) {
       c.nick = nick;
@@ -941,12 +979,15 @@ export class FakeIrcd {
       [
         `NETWORK=${this.network}`,
         ...(this.casemapping ? [`CASEMAPPING=${this.casemapping}`] : []),
-        `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=200 :are supported by this server`,
+        ...(this.safeRate ? ["SAFERATE"] : []),
+        ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
+        `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} :are supported by this server`,
       ].join(" "),
     );
     this.reply(c, "375", `:- ${SERVER_NAME} Message of the day -`);
     this.reply(c, "372", `:- This is ${this.network}, a fake IRC server for testing honk.`);
     this.reply(c, "376", ":End of /MOTD command.");
+    for (const name of this.replayChannels) this.joinClient(c, name);
   }
 
   private onJoin(c: Client, params: string[]): void {
@@ -1157,7 +1198,7 @@ export class FakeIrcd {
     }
 
     const target = params[1] ?? "";
-    const limit = Math.min(200, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
+    const limit = Math.min(this.chathistoryLimit, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
     const inTarget = (m: StoredMessage) =>
       isChannel(target)
         ? this.lower(m.target) === this.lower(target)

@@ -127,4 +127,15 @@ describe("DeliveryTracker", () => {
     expect(delivered).toEqual([["libera", [line("2"), line("3", "#quiet")]]]);
     expect(tracker.reject("libera", "#quiet", "rfc1459")).toBeUndefined();
   });
+
+  test("an echo confirms its line, so a refusal after it is for a later line (#100)", () => {
+    const { tracker, delivered, send } = setup();
+    send("libera", "1", "bob");
+    send("libera", "2", "bob");
+    tracker.confirm("libera", "1");
+    expect(delivered).toEqual([["libera", [line("1", "bob")]]]);
+    expect(tracker.reject("libera", "bob", "rfc1459")).toEqual(line("2", "bob"));
+    tracker.pong("libera", "honk-2");
+    expect(delivered).toHaveLength(1);
+  });
 });

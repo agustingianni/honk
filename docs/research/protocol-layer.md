@@ -214,7 +214,7 @@ C: CAP END
 | SASL timeout | No answer to AUTHENTICATE within 20 s: end the attempt with "the services did not answer", and retry with backoff. | Atheme paused: Solanum closed the link after 38 s with "Connection timed out", and the user saw no reason |
 | 906 | A 906 that honk did not cause with `AUTHENTICATE *` means the services are down: retry with backoff, not a stop. | Atheme stopped: Solanum still offered sasl, sent no CAP DEL, and answered 906 (`atheme-down.txt`) |
 | Stop | No retry for: no `sasl` cap while a password is set (#151), mechanism not offered, 902, 904, 905, 907 and 908, 432 at login, the 4th 433 (#166), 464, 465 (also after 001), or an ERROR text matching `\bbanned\b` or `[kgzd]-lined` (#181). | ergo sends "You have been banned" as ERROR with no 465. Three servers send 465 to a client that is already registered, and Solanum's ERROR after it says only "Connection closed". Solanum offers sasl with no services and answers 906. |
-| 433 | Retry with `_` up to 3 times. Read the nick from `params[1]` only with 3 or more params. | InspIRCd: `433 old old :Nickname overruled.` |
+| 433 | Retry with `_` up to 3 times. Read the nick from `params[1]` only with 3 or more params. A 432 for a retry nick (too long) makes the next tries keep the configured length: `goos_`, `goo__`. | InspIRCd: `433 old old :Nickname overruled.` |
 | NickServ | Send identify after 001, never before (#152). Autojoin waits for 900, for at most 10 s. A wrong password gives only a NOTICE ("Invalid password for goose."), so the 10 s limit is what ends the wait. | 451 on 4 servers; soju drops it with no reply. Solanum + Atheme: 900 came 2.05 s after IDENTIFY; a `+r` JOIN sent with IDENTIFY got 477, and the same JOIN after 900 worked |
 
 ### 5. Session: the supervisor
@@ -712,3 +712,31 @@ Still to build when this moves into honk:
 - **No `using` for a long-lived Session.** At the top level of a module it
   disposes the session as soon as the module body ends. It still fits tests
   and short scopes.
+
+## Ported into honk
+
+The prototype now lives in `src/irc/protocol/`, with its tests next to each
+file, and is not used yet. `index.ts` is the surface the manager will use.
+The live scenarios moved to `dev/lab/scenarios/`; their last results are in
+`dev/lab/scenarios/README.md`.
+
+Built while porting, each with tests:
+
+- `draft/read-marker`: the cap is asked for, MARKREAD has a typed view
+  (`{ type: "markread", target, time }`), and `session.markRead(target, time?)`
+  sends `MARKREAD <target> timestamp=...`, or asks for the marker without a
+  time.
+- soju's and ZNC's replayed JOINs (#51): after 001 through a Bouncer the
+  session sends `PING :honk-replay-<n>`. Every JOIN of ours before its PONG is
+  `replayed: true`, and `ready` lists them in `restored`. In the lab, soju
+  sent 001, 005, 422, then the JOINs, then the PONG.
+- History messages get the same `view()` as live lines, CTCP included.
+- `join()` holds back channels past CHANLIMIT and says why.
+- SASL: a 906 retries with backoff; no SASL answer for 20 s ends the attempt
+  and retries; the NickServ method identifies after 001 and holds `ready`
+  until 900 or 10 s.
+- For the switch-over: PING tokens that don't clash with `delivery.ts`
+  (`honk-live-`, `honk-w`, `honk-replay-`), error codes on `waiting` and
+  `stopped`, `too-long`, `nick-retry` and `sent` events, `reconnect(why)`,
+  `sendRaw(line)`, `nickBefore` on message events, and folding with honk's
+  own `nameKey`.

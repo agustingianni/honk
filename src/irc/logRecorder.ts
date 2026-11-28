@@ -14,17 +14,17 @@
  * reconnect (see logSync.ts).
  */
 
-import { DEFAULT_CASEMAPPING, isChannelName, normalizeNick } from "./names.ts";
+import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
 import type { ChatMessage } from "../types.ts";
-import { lineTime, parseLine, tagsOf, type TimeTags } from "./ircLine.ts";
+import { lineTime, type TimeTags } from "./ircLine.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 
-/** The IRCv3 cap that sends REDACT, so the Log can mark a deleted Line. */
-const REDACTION_CAP = "draft/message-redaction";
+/** The IRCv3 cap that sends REDACT, so the Log can mark a deleted Line. Asked for only when honk keeps a Log. */
+export const REDACTION_CAP = "draft/message-redaction";
 
 type Tags = TimeTags | undefined;
 
@@ -72,11 +72,11 @@ export interface LogHost {
   notice(serverId: string, text: string): void;
 }
 
-/** An IRC line inside a CHATHISTORY batch, as irc-client-ts gives it. */
-interface HistoryLine {
-  command?: string;
+/** An IRC line inside a History batch: its command (uppercase), params, sender's nick and tags. */
+export interface HistoryLine {
+  command: string;
   params: readonly string[];
-  source?: { name?: string };
+  nick: string;
   tags?: Tags;
 }
 
@@ -92,21 +92,21 @@ type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
  *   :dave NICK dave_           -> nick change of dave to dave_, no channel
  */
 function historyEvent(line: HistoryLine): { channel?: string; event: EventInput } | undefined {
-  const nick = normalizeNick(line.source?.name);
+  const nick = line.nick;
   const [first, second, third] = line.params;
   if (!nick) return undefined;
   switch (line.command) {
-    case "join":
+    case "JOIN":
       return { channel: first, event: { kind: "join", nick, text: "" } };
-    case "part":
+    case "PART":
       return { channel: first, event: { kind: "part", nick, text: second ?? "" } };
-    case "kick":
+    case "KICK":
       return { channel: first, event: { kind: "kick", nick, subject: second, text: third ?? "" } };
-    case "topic":
+    case "TOPIC":
       return { channel: first, event: { kind: "topic", nick, text: second ?? "" } };
-    case "quit":
+    case "QUIT":
       return { event: { kind: "quit", nick, text: first ?? "" } };
-    case "nick":
+    case "NICK":
       return { event: { kind: "nick", nick, subject: first, text: "" } };
     default:
       return undefined;
@@ -122,10 +122,11 @@ export interface LogHistory {
    */
   event(line: HistoryLine): void;
   /**
-   * Call after the last Line, with the number of lines the batch held in all: asks for
-   * the next page of a gap, if one is open.
+   * Call after the last Line, with the number of lines the batch held in all, how many
+   * a first page asked for (the server's page cap may lower it, #147), and whether honk
+   * cut the batch short: asks for the next page of a gap, if one is open.
    */
-  end(lines: number): void;
+  end(page: Omit<HistoryPage, "times">): void;
 }
 
 export class LogRecorder {
@@ -136,11 +137,6 @@ export class LogRecorder {
     private readonly host: LogHost,
   ) {
     this.sync = new LogSync(log, (serverId) => host.newestServerTime(serverId));
-  }
-
-  /** Adds the caps the Log wants to a connection's list of requested caps. */
-  requestCaps(requested: string[]): void {
-    if (!requested.includes(REDACTION_CAP)) requested.push(REDACTION_CAP);
   }
 
   /** Updates what the Log knows about a Server's Network (see Log.setNetwork). */
@@ -231,9 +227,9 @@ export class LogRecorder {
     this.add(serverId, target, this.chatLine(serverId, target, input));
   }
 
-  /** An Event in `bufferName`, with the time and msgid of the IRC line `msg`. */
-  event(serverId: string, bufferName: string, msg: unknown, event: EventInput): void {
-    this.add(serverId, bufferName, this.eventLine(serverId, event, tagsOf(msg)));
+  /** An Event in `bufferName`, with the time and msgid tags of its IRC line. */
+  event(serverId: string, bufferName: string, tags: Tags, event: EventInput): void {
+    this.add(serverId, bufferName, this.eventLine(serverId, event, tags));
   }
 
   /** An Event as the Log stores it. */
@@ -279,8 +275,8 @@ export class LogRecorder {
         const lineTarget = found?.channel ?? target;
         if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, raw.tags));
       },
-      end: (lines) => {
-        if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { times, lines }, fill);
+      end: (page) => {
+        if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
       },
     };
   }
@@ -337,10 +333,9 @@ export class LogRecorder {
    * marks it and keeps it. A REDACT inside a History batch can come before the batch's
    * Lines reach the Log; the Log keeps it until the Line comes.
    */
-  redact(serverId: string, rawLine: string): void {
-    const { tags, source, params } = parseLine(rawLine);
-    const msgid = params[1];
+  redact(serverId: string, line: HistoryLine): void {
+    const msgid = line.params[1];
     if (!msgid) return;
-    this.log.redact(serverId, msgid, normalizeNick(source), logTime(tags).time);
+    this.log.redact(serverId, msgid, line.nick, logTime(line.tags).time);
   }
 }
