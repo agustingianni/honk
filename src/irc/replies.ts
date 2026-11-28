@@ -7,22 +7,124 @@
  * each line goes.
  */
 
+import type { Fatal } from "./protocol/registration.ts";
+
 /**
- * Numerics irc-client-ts doesn't know. It drops their number, so honk reads them off
- * the raw line instead (see runtime.ts). Names follow the usual ircd source names.
- * replies.test.ts checks that the library still doesn't know them, so an upgrade that
- * adds one can't show a line twice.
+ * The error numerics honk shows, by number, with the usual ircd source names that the
+ * texts below are keyed by. It is the error list honk showed before it had its own
+ * protocol layer, so no new kind of line shows up. A numeric not listed here shows
+ * nothing, unless the manager handles it on its own (WHOIS, NAMES, MOTD, ...).
  */
-export const NUMERICS_MISSING_FROM_LIBRARY: Readonly<Record<string, string>> = {
+export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
+  "400": "err_unknownerror",
+  "401": "err_nosuchnick",
+  "402": "err_nosuchserver",
+  "403": "err_nosuchchannel",
+  "404": "err_cannotsendtochan",
+  "405": "err_toomanychannels",
+  "406": "err_wasnosuchnick",
+  "407": "err_toomanytargets",
+  "408": "err_nosuchservice",
+  "409": "err_noorigin",
+  "411": "err_norecipient",
+  "412": "err_notexttosend",
+  "413": "err_notoplevel",
+  "414": "err_wildtoplevel",
+  "415": "err_badmask",
+  "416": "err_toomanymatches",
+  "419": "err_lengthtruncated",
+  "421": "err_unknowncommand",
+  "422": "err_nomotd",
+  "423": "err_noadmininfo",
+  "424": "err_fileerror",
+  "425": "err_noopermotd",
+  "429": "err_toomanyaway",
+  "430": "err_eventnickchange",
+  "431": "err_nonicknamegiven",
+  "432": "err_erroneusnickname",
+  "433": "err_nicknameinuse",
+  "436": "err_nickcollision",
   "437": "err_unavailresource",
   "438": "err_nicktoofast",
+  "439": "err_targettoofast",
+  "440": "err_servicesdown",
+  "441": "err_usernotinchannel",
+  "442": "err_notonchannel",
+  "443": "err_useronchannel",
+  "444": "err_nologin",
+  "445": "err_summondisabled",
+  "446": "err_usersdisabled",
+  "447": "err_nonickchange",
+  "449": "err_notimplemented",
+  "451": "err_notregistered",
+  "452": "err_idcollision",
+  "453": "err_nicklost",
+  "455": "err_hostilename",
+  "456": "err_acceptfull",
+  "457": "err_acceptexist",
+  "458": "err_acceptnot",
+  "459": "err_nohiding",
+  "460": "err_notforhalfops",
+  "461": "err_needmoreparams",
+  "462": "err_alreadyregistered",
+  "463": "err_nopermforhost",
+  "464": "err_passwdmismatch",
+  "465": "err_yourebannedcreep",
+  "467": "err_keyset",
+  "468": "err_invalidusername",
+  "469": "err_linkset",
   "470": "err_linkchannel",
+  "471": "err_channelisfull",
+  "472": "err_unknownmode",
+  "473": "err_inviteonlychan",
+  "474": "err_bannedfromchan",
+  "475": "err_badchannelkey",
+  "476": "err_badchanmask",
   "477": "err_needreggednick",
+  "478": "err_banlistfull",
+  "479": "err_badchanname",
+  "481": "err_noprivileges",
+  "482": "err_chanoprivsneeded",
+  "483": "err_cantkillserver",
   "484": "err_restricted",
+  "485": "err_uniqoprivsneeded",
   "486": "err_nononreg",
+  "488": "err_tslesschan",
   "489": "err_secureonlychan",
+  "491": "err_nooperhost",
+  "493": "err_nofeature",
+  "494": "err_badfeature",
+  "495": "err_badlogtype",
+  "496": "err_badlogsys",
+  "497": "err_badlogvalue",
+  "498": "err_isoperlchan",
+  "499": "err_chanownprivneeded",
+  "501": "err_umodeunknownflag",
+  "502": "err_usersdontmatch",
+  "503": "err_ghostedclient",
+  "504": "err_usernotonserv",
+  "511": "err_silelistfull",
+  "512": "err_toomanywatch",
+  "513": "err_badping",
+  "515": "err_badexpire",
+  "516": "err_dontcheat",
+  "517": "err_disabled",
+  "522": "err_whosyntax",
+  "523": "err_wholimexceed",
+  "525": "err_remotepfx",
+  "526": "err_pfxunroutable",
+  "550": "err_badhostmask",
+  "551": "err_hostunavail",
+  "552": "err_usingsline",
   "716": "err_targumodeg",
   "717": "rpl_targnotify",
+  "734": "err_monlistfull",
+  "902": "err_nicklocked",
+  "904": "err_saslfail",
+  "905": "err_sasltoolong",
+  "906": "err_saslaborted",
+  "907": "err_saslalready",
+  "908": "rpl_saslmechs",
 };
 
 /**
@@ -150,7 +252,7 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_usersdontmatch: () => "You can only change your own user modes.",
   err_nicklocked: () => "Login failed: your account's nick is locked.",
   // honk's SASL modes stop the connection on a failed login, and that connection error
-  // already says "Login failed" (see describeConnectionError).
+  // already says "Login failed" (see describeEnd).
   err_saslfail: () => null,
   err_sasltoolong: () => "Login failed: the SASL message was too long.",
   err_saslaborted: () => "Login was aborted.",
@@ -191,48 +293,92 @@ export const CERT_REASONS: Readonly<Record<string, string>> = {
 };
 
 /** One line for a rejected TLS certificate. honk stops reconnecting after it. */
-export function describeCertError(code: string, at: Endpoint): string {
+function describeCertError(code: string, at: Endpoint): string {
   const reason = CERT_REASONS[code] ?? `the check failed (${code})`;
   return `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting. Check the host and port, then type /connect.`;
 }
 
-/**
- * One line for a failed or lost connection, from a socket error or the server's ERROR
- * line ("ERROR: Closing link ..."). `fatal` adds why honk stopped reconnecting.
- */
-export function describeConnectionError(
-  err: { message?: string; code?: unknown },
-  at: Endpoint,
-  fatal = false,
-): string {
+/** One line for a socket error by its code, or null for a code honk has no words for. */
+function describeSocketError(code: string, at: Endpoint): string | null {
   const where = `${at.host}:${at.port}`;
-  const code = typeof err.code === "string" ? err.code : "";
-  const message = err.message ?? "";
-  let text: string;
-  if (code === "ECONNREFUSED") {
-    text = `${where} refused the connection. Check the host and port.`;
-  } else if (code === "ENOTFOUND" || code === "EAI_AGAIN" || code === "EAI_NONAME") {
-    text = `Could not find the host ${at.host}. Check the name and your network.`;
-  } else if (code === "ETIMEDOUT") {
-    text = `${where} did not answer.`;
-  } else if (code === "EHOSTUNREACH" || code === "ENETUNREACH" || code === "ENETDOWN") {
-    text = `Can't reach ${where}. Check your network.`;
-  } else if (code === "ECONNRESET" || code === "EPIPE") {
-    text = `${where} closed the connection.`;
-  } else if (/^ERROR: Ping timeout/i.test(message)) {
-    text = "The server stopped answering (ping timeout).";
-  } else if (/^ERROR: SASL auth failed/i.test(message)) {
-    const failed = "Login failed: the server rejected the account name or password.";
-    return fatal
-      ? `${failed} honk stopped reconnecting. Check the account and password in your config, then type /connect.`
-      : failed;
-  } else if (message.startsWith("ERROR: ")) {
-    text = `The server closed the connection: ${reasonOf(message.slice("ERROR: ".length))}.`;
-  } else {
-    text = `Connection problem with ${where}: ${reasonOf(message || String(err))}.`;
+  switch (code) {
+    case "ECONNREFUSED":
+      return `${where} refused the connection. Check the host and port.`;
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+    case "EAI_NONAME":
+      return `Could not find the host ${at.host}. Check the name and your network.`;
+    case "ETIMEDOUT":
+      return `${where} did not answer.`;
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+    case "ENETDOWN":
+      return `Can't reach ${where}. Check your network.`;
+    case "ECONNRESET":
+    case "EPIPE":
+      return `${where} closed the connection.`;
+    default:
+      return null;
   }
-  if (!fatal) return text;
-  return `${text} honk stopped reconnecting. Type /connect to try again.`;
+}
+
+/** How a connection attempt ended, as the protocol layer says it (SessionState "waiting" or "stopped"). */
+export interface SessionEnd {
+  why: string;
+  /** The socket or TLS error code. */
+  code?: string;
+  fatal?: Fatal;
+}
+
+const STOPPED = "honk stopped reconnecting.";
+
+/**
+ * One line for an attempt that ended, or null when there is nothing to say (the server
+ * closed the link with no reason: "Connection lost." says it). A fatal end says why
+ * honk stopped reconnecting, and what to do.
+ *
+ *   { why: "connect ECONNREFUSED", code: "ECONNREFUSED" }
+ *     -> "irc.example.org:6697 refused the connection. Check the host and port."
+ *   { why: "banned", fatal: { code: "banned", text: "K-lined" } }
+ *     -> "You are banned from this server: K-lined. honk stopped reconnecting. Type /connect to try again."
+ */
+export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
+  const f = end.fatal;
+  if (f) {
+    switch (f.code) {
+      case "tls-failed":
+        return describeCertError(end.code ?? f.text, at);
+      case "sasl-failed":
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
+      case "sasl-unavailable":
+        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then type /connect.`;
+      case "sasl-mech-unavailable":
+        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then type /connect.`;
+      case "nick-refused":
+        return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Set another nick in your config, then type /connect.`;
+      case "password-refused":
+        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then type /connect.`;
+      case "banned":
+        return `You are banned from this server${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Type /connect to try again.`;
+    }
+  }
+  const why = end.why;
+  const problem = `Connection problem with ${at.host}:${at.port}: ${reasonOf(why)}.`;
+  if (end.code) return describeSocketError(end.code, at) ?? problem;
+  if (why.startsWith("server said: ")) {
+    return `The server closed the connection: ${reasonOf(why.slice("server said: ".length))}.`;
+  }
+  if (why.startsWith("ping timeout")) return "The server stopped answering (ping timeout).";
+  let m = /^connect timed out after (\d+) s$/.exec(why);
+  if (m) return `Connection timed out after ${m[1]}s.`;
+  m = /^no welcome after (\d+) s$/.exec(why);
+  if (m) return `The server did not finish logging you in after ${m[1]}s.`;
+  m = /^SASL: the server's services did not answer in (\d+) s$/.exec(why);
+  if (m) return `Login failed: the server's login service did not answer in ${m[1]}s.`;
+  m = /^STS: moving to TLS on port (\d+)$/.exec(why);
+  if (m) return `The server asks for TLS, so honk connects again on port ${m[1]}.`;
+  if (why === "connection closed by the server") return null;
+  return problem;
 }
 
 /** "3 minutes", "1 hour", "2 days". */

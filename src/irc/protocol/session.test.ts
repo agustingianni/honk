@@ -632,6 +632,25 @@ describe("Session: what the switch-over needs", () => {
     expect(at).toEqual([0, 0, 0, 0, 0, 1000, 2000]);
   });
 
+  test("a window marker is a 'sent' event too, after the lines it confirms", async () => {
+    const { s, start, welcome, events } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.send("PRIVMSG", ["#c", "one"]);
+    s.send("PRIVMSG", ["#c", "two"]);
+    await flush();
+    const sent = events.flatMap((e) => (e.kind === "sent" ? [`${e.lane} ${e.line}`] : []));
+    expect(sent).toEqual(["user PRIVMSG #c one", "user PRIVMSG #c two", "immediate PING :honk-w1"]);
+  });
+
+  test("a waiting state counts the failures in a row", async () => {
+    const { s, srv, start } = setup();
+    await start();
+    srv.close();
+    await flush();
+    expect(s.state).toMatchObject({ kind: "waiting", failures: 1 });
+  });
+
   test("pacing can be turned off: 50 lines go out at once", async () => {
     const { s, srv, start, welcome } = setup({ rate: false, window: false });
     await start();

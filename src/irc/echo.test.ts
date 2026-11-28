@@ -127,7 +127,7 @@ describe("your own lines with echo-message", () => {
   });
 
   test("a line ending in a space shows once, as sent", async () => {
-    // irc-client-ts trims the line it sends, so the echo is "brb".
+    // handleInput drops the spaces at the end, so the line and its echo are "brb".
     m.handleInput("brb ");
     await echoed(1);
     expect(texts()).toEqual(["hi", "brb"]);
@@ -175,12 +175,14 @@ describe("your own lines with echo-message", () => {
     expect(texts()).toEqual(["hi", "between", "one", "two", "three"]);
   });
 
-  test("a line the library splits shows as its parts, as others see it", async () => {
+  test("a line honk splits shows as its parts, as others see it", async () => {
     const long = Array.from({ length: 90 }, (_, i) => `word${i}`).join(" ");
     m.handleInput(long);
     await echoed(2);
     expect(texts().length).toBe(3);
-    expect(texts().slice(1).join(" ")).toBe(long);
+    // The space where the line was cut stays at the end of the first part, so the
+    // parts put together are the line.
+    expect(texts().slice(1).join("")).toBe(long);
   });
 
   test("/me shows once", async () => {
@@ -200,11 +202,12 @@ describe("your own lines with echo-message", () => {
     expect(texts()).toEqual(["hi", "same text", "same text"]);
   });
 
-  test("a line that starts with a space shows once", async () => {
-    // irc-client-ts sends "PRIVMSG dave  ok" without ":", so the server reads "ok".
+  test("a line that starts with a space shows once, with its space (#183)", async () => {
+    // "PRIVMSG dave : ok": the server reads " ok".
     m.handleInput(" ok");
     await echoed(1);
-    expect(texts()).toEqual(["hi", "ok"]);
+    expect(texts()).toEqual(["hi", " ok"]);
+    expect(irc.received.some((l) => l.command === "PRIVMSG" && l.params[1] === " ok")).toBe(true);
   });
 
   test("a line the server refused doesn't hide the same text later", async () => {

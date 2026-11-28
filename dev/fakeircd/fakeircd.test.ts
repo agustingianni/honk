@@ -149,6 +149,17 @@ describe("FakeIrcd", () => {
     expect(await c.wait(/ 433 /)).toContain("alice :Nickname is already in use");
   });
 
+  test("refusedNicks answers with the real text of each numeric", async () => {
+    irc = await FakeIrcd.start();
+    irc.refusedNicks.set("a436", "436");
+    irc.refusedNicks.set("a437", "437");
+    const c = client();
+    c.send("NICK a436");
+    expect(await c.wait(/ 436 /)).toContain("a436 :Nickname collision KILL");
+    c.send("NICK a437");
+    expect(await c.wait(/ 437 /)).toContain("a437 :Nick/channel is temporarily unavailable");
+  });
+
   test("CHATHISTORY serves stored and filled lines in a batch", async () => {
     irc = await FakeIrcd.start();
     irc.fillHistory("#honk", 3);

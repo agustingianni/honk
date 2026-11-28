@@ -43,6 +43,9 @@ export const DEFAULT_WINDOW: Window = { bytes: 4096, lines: 10 };
 const markerToken = (seq: number): string => `honk-w${seq}`;
 const MARKER = /^honk-w(\d+)$/;
 
+/** True for a window marker line, "PING :honk-w7". */
+export const isMarker = (line: string): boolean => line.startsWith("PING :honk-w") && MARKER.test(line.slice(6));
+
 interface Segment {
   readonly seq: number;
   readonly bytes: number;

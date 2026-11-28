@@ -1,4 +1,3 @@
-import { Client } from "irc-client-ts";
 import { defaultNick, parsePortArg, sameHost, serverIdFromHost } from "../config.ts";
 import type {
   ActiveBuffer,
@@ -54,24 +53,17 @@ import {
   type DemoEvent,
 } from "./demo.ts";
 import {
-  describeCertError,
-  describeConnectionError,
+  describeEnd,
   describeErrorReply,
   describeStandardReply,
+  ERROR_NUMERICS,
   isErrorKind,
-  NUMERICS_MISSING_FROM_LIBRARY,
   replyKind,
   whoisLines,
   type Endpoint,
+  type WhoisInfo,
 } from "./replies.ts";
-import {
-  commandOf,
-  lineTime,
-  MAX_LINE_BYTES,
-  parseLine,
-  tagsOf,
-  timestampParam,
-} from "./ircLine.ts";
+import { lineTime, MAX_LINE_BYTES, timeTags, timestampParam, type TimeTags } from "./ircLine.ts";
 import {
   isAfterMarker,
   isMarkedRead,
@@ -82,11 +74,32 @@ import {
   ReadMarkerTracker,
   unreadAfter,
 } from "./readMarker.ts";
-import { createNodeRuntime, describeEventError, describeLineError, neverThrow } from "./runtime.ts";
+import { describeEventError, describeLineError, neverThrow } from "./runtime.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
 import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import { LogRecorder } from "./logRecorder.ts";
+import { type HistoryLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
+import {
+  byteLength,
+  clampLimit,
+  DEFAULT_CAPS,
+  formatMessage,
+  HISTORY_TYPES,
+  InvalidLineError,
+  isMarker,
+  linesOf,
+  nickOf,
+  parseCtcp,
+  Session,
+  type Batch,
+  type Known,
+  type Line,
+  type Message,
+  type ProtocolEvent,
+  type SessionOptions,
+  type SessionState,
+} from "./protocol/index.ts";
+import { UserLists } from "./userList.ts";
 
 /** Messages kept per buffer from live traffic. */
 const MAX_MESSAGES = 500;
@@ -94,11 +107,11 @@ const MAX_MESSAGES = 500;
 const MAX_MESSAGES_WITH_HISTORY = 5000;
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
-/**
- * Reports of a bug in honk per connection: in its line handling (see createNodeRuntime)
- * or in an event listener (see bindClientEvents).
- */
+/** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
+
+/** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
+const LOOKS_DEAD = "the connection looks dead";
 
 /** In the demo: how long someone takes to answer you, and the gap between ambient lines. */
 const DEMO_REPLY_DELAY_MS = 1_200;
@@ -106,11 +119,7 @@ const DEMO_AMBIENT_EVERY_MS = 7_000;
 /** Mode prefixes, highest first, for sorting the demo's user lists. */
 const PREFIX_ORDER = "~&@%+";
 
-// Reconnect & health tuning
-const CONNECT_TIMEOUT_MS = 15_000;
-const STABLE_RESET_MS = 10_000;
-const BACKOFF_BASE_MS = 2_000;
-const BACKOFF_MAX_MS = 60_000;
+// Wake from sleep. Reconnects, backoff and the liveness PING are the Session's (src/irc/protocol/).
 const WAKE_CHECK_INTERVAL_MS = 5_000;
 const WAKE_JUMP_THRESHOLD_MS = 15_000;
 /**
@@ -118,18 +127,19 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
  * errors and forwards end the request early; this limit covers a server that never answers.
  */
 const REQUESTED_JOIN_TTL_MS = 30_000;
-/** Nick errors at login that another nick can get past: 433 (in use) and 437 (held by the network). */
-const NICK_RETRY_ERRORS = new Set(["err_nicknameinuse", "err_unavailresource"]);
+/**
+ * Numerics that the protocol layer answers during login: a nick it retries or gives up
+ * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
+ * says it in words instead.
+ */
+const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 interface ServerControl {
   manualDisconnect: boolean;
   fatalError: boolean;
-  attempts: number;
   registered: boolean;
+  /** The socket of the current attempt is open: it reached "registering". */
+  linkUp: boolean;
   hasEverConnected: boolean;
-  nickCollisionTries: number;
-  reconnectTimer: ReturnType<typeof setTimeout> | null;
-  connectTimer: ReturnType<typeof setTimeout> | null;
-  stableTimer: ReturnType<typeof setTimeout> | null;
   /** When this connection last received anything from the server (local clock, ms). */
   lastHeardAt?: number;
   /** The server time of the newest live line on this connection, in ms. See logSync.ts. */
@@ -163,19 +173,30 @@ interface ServerControl {
    * and the read markers in ReadMarkerTracker, were made with. See settleCasemapping.
    */
   keyCasemapping: Casemapping;
+  /** WHOIS replies being collected, from 311 to 318, by nameKey. */
+  whois: Map<string, WhoisInfo>;
+  /** MOTD lines being collected, from 375 to 376. */
+  motd: string[];
+  /**
+   * The parts of your lines that wait in the send queue, oldest first. When the last
+   * part of a line leaves, its delivery check starts. See onSent.
+   */
+  outgoing: { wire: string; line?: SentLine }[];
+  /** Delivery tokens of lines sent since the last window marker. */
+  unmarked: string[];
+  /** Window markers sent ("honk-w3"), each with the newest delivery token its PONG confirms. */
+  markers: { token: string; confirms: string }[];
+  /** Ids of your lines sent as one PRIVMSG and not confirmed yet: their echo confirms them. */
+  oneLine: Set<string>;
 }
 
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
     fatalError: false,
-    attempts: 0,
     registered: false,
+    linkUp: false,
     hasEverConnected: false,
-    nickCollisionTries: 0,
-    reconnectTimer: null,
-    connectTimer: null,
-    stableTimer: null,
     missedMentions: [],
     missedTimer: null,
     targetsAsked: false,
@@ -184,7 +205,51 @@ function createControl(): ServerControl {
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
+    whois: new Map(),
+    motd: [],
+    outgoing: [],
+    unmarked: [],
+    markers: [],
+    oneLine: new Set(),
   };
+}
+
+/** One Session per Server, made from the config it was made with. */
+interface Connection {
+  readonly session: Session;
+  readonly config: ServerConfig;
+  readonly users: UserLists;
+  readonly unsubscribe: () => void;
+  /** True once this Session joined the config's channels, on its first `ready`. */
+  joined: boolean;
+  /** The bugs shown in *status for this attempt, by key. See MAX_BUG_REPORTS. */
+  reported: Set<string>;
+  reportedTooLong: boolean;
+  /** The port of the current attempt. An STS upgrade moves it off the config's port. */
+  port?: number;
+}
+
+/**
+ * A parsed line as text, for a bug report, close to how the server sent it: the last
+ * param always with ":". "@time=... :srv NOTICE goose :hi"
+ */
+function lineText(msg: Message): string {
+  const tags = msg.tags.size > 0 ? `${formatMessage("X", [], msg.tags).slice(0, -2)} ` : "";
+  const source = msg.source === undefined ? "" : `:${msg.source} `;
+  const params = msg.params.map((p, i) => (i === msg.params.length - 1 ? `:${p}` : p));
+  return `${tags}${source}${[msg.command, ...params].join(" ")}`;
+}
+
+/** A parsed line as the Log reads it. */
+function historyLine(msg: Message): HistoryLine {
+  return { command: msg.command, params: msg.params, nick: nickOf(msg), tags: timeTags(msg.tags) };
+}
+
+/** The label of a reply: on the line, or on a batch around it (labeled-response, #44). */
+function labelOf(tags: ReadonlyMap<string, string>, batch: Batch | undefined): string | undefined {
+  let label = tags.get("label");
+  for (let b = batch; label === undefined && b; b = b.parent) label = b.tags.get("label");
+  return label;
 }
 
 /**
@@ -192,32 +257,6 @@ function createControl(): ServerControl {
  * after the last missed mention before reporting them, so they go out as one summary.
  */
 const MISSED_REPORT_DELAY_MS = 3_000;
-
-/**
- * The TLS error code if the server's certificate was rejected (self-signed, expired,
- * wrong host...). Retrying can't fix these. Node and Bun put the reason only in `code`;
- * the message is free text such as "self signed certificate".
- */
-function tlsCertErrorCode(err: unknown): string | undefined {
-  const code = (err as { code?: unknown } | null)?.code;
-  if (typeof code !== "string") return undefined;
-  return /CERT|SELF_SIGNED|UNABLE_TO_VERIFY|UNABLE_TO_GET_ISSUER/.test(code)
-    ? code
-    : undefined;
-}
-
-function isFatalErrorMessage(message: string): boolean {
-  const m = message.toLowerCase();
-  return (
-    m.includes("sasl auth failed") ||
-    m.includes("sasl authentication failed") ||
-    m.includes("err_saslfail") ||
-    m.includes("k-lined") ||
-    m.includes("g-lined") ||
-    m.includes("z-lined") ||
-    m.includes("you are banned")
-  );
-}
 
 /** "Usage: /whois <nick>", from the command table, so it matches /help and the omnibox. */
 function usage(name: string): string {
@@ -230,11 +269,9 @@ function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;
 }
 
-function computeBackoffMs(attempt: number): number {
-  const exp = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * Math.pow(2, attempt));
-  // ±25% random jitter
-  const jitter = 0.75 + Math.random() * 0.5;
-  return Math.round(exp * jitter);
+/** Says that a topic or reason was cut to fit one line (see Session.fit). */
+function cutNote(what: string, sent: string): string {
+  return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
 /**
@@ -299,44 +336,21 @@ function makeMessage(
 }
 
 /**
- * MARKREAD for `target`: with a time, moves your read marker there; without one, asks
- * the server for it. See readMarker.ts.
+ * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
+ * clamped to the server's page cap already (#147).
  */
-function requestMarkRead(client: Client, target: string, time?: number): void {
-  void client.send(
-    "MARKREAD" as never,
-    target as never,
-    ...((time === undefined ? [] : [timestampParam(time)]) as never[]),
-  );
-}
-
-/** Cancels a pending connect for each client, so a dropped attempt can't register late. */
-const connectAborts = new WeakMap<Client, AbortController>();
-
-/** Closes the client's socket, or cancels its connect if the socket isn't open yet. */
-function safeDisconnect(client: Client): void {
-  connectAborts.get(client)?.abort();
-  try {
-    client.disconnect();
-  } catch {
-    // ignore
-  }
-}
-
 function requestHistory(
-  client: Client,
+  session: Session,
   subcommand: "LATEST" | "BEFORE" | "AFTER",
   target: string,
   anchor: string,
   limit: number,
   label?: string,
 ): void {
-  const command = "CHATHISTORY" as never;
-  const params = [subcommand, target, anchor, String(limit)] as never[];
-  // send writes a tag section for any object, also an empty one ("@ CHATHISTORY ..."),
-  // which the message-tags grammar does not allow. Pass tags only when there is a label.
-  if (label === undefined) void client.send(command, ...params);
-  else void client.send({ label }, command, ...params);
+  session.send("CHATHISTORY", [subcommand, target, anchor, String(limit)], {
+    ...(label === undefined ? {} : { tags: { label } }),
+    lane: "background",
+  });
 }
 
 /** A History request waiting for its reply: a /history, or a fill for the Log. */
@@ -363,8 +377,8 @@ interface HistoryRequest {
 let historyLabels = 0;
 
 /** A new label for a History request, or none if the server has no labeled-response. */
-function historyLabel(client: Client): string | undefined {
-  return client.state.caps.enabled.has("labeled-response")
+function historyLabel(session: Session): string | undefined {
+  return session.caps.has("labeled-response")
     ? `history-${++historyLabels}`
     : undefined;
 }
@@ -484,40 +498,6 @@ function routeTarget(rawTarget: string, from: string, isSelf: boolean): string {
   return isChannelName(rawTarget) || isSelf ? rawTarget : from;
 }
 
-/**
- * Calls `hook` with the arguments of every `client.send`, before the line goes out. The
- * first argument is the tags object when the call has tags.
- */
-function beforeSend(client: Client, hook: (...args: unknown[]) => void): void {
-  beforeCall(client, "send", hook);
-}
-
-/** Runs `hook` before each call of a client method. */
-function beforeCall(client: Client, key: "emit" | "send", hook: (...args: unknown[]) => void): void {
-  hookCall(client, key, (fn, ...args) => {
-    hook(...args);
-    return fn(...args);
-  });
-}
-
-type Method = (...args: unknown[]) => unknown;
-
-/**
- * Replaces a client method with `hook`, which gets the method and the arguments, through
- * irc-client-ts's own hooks.
- */
-function hookCall(
-  client: Client,
-  key: "emit" | "send",
-  hook: (fn: Method, ...args: unknown[]) => unknown,
-): void {
-  (
-    client as unknown as {
-      hooks: { hookCall(key: string, hook: (fn: Method, ...args: unknown[]) => unknown): void };
-    }
-  ).hooks.hookCall(key, hook);
-}
-
 /** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
 function sentPart(text: string): SentPart {
   if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
@@ -567,17 +547,9 @@ function joinKey(serverId: string, channelKey: string): string {
   return joinPrefix(serverId) + channelKey;
 }
 
-function channelsWithNick(server: ServerState, nick: string): string[] {
-  return server.bufferOrder.filter((name) => {
-    const buf = server.buffers[name];
-    return (
-      buf?.kind === "channel" && buf.users.some((u) => sameNick(u.nick, nick, server.casemapping))
-    );
-  });
-}
-
 export class IrcManager {
-  private clients = new Map<string, Client>();
+  /** The Session of each Server that has connected, with what honk keeps beside it. */
+  private conns = new Map<string, Connection>();
   private servers = new Map<string, ServerState>();
   private controls = new Map<string, ServerControl>();
   private serverOrder: string[] = [];
@@ -589,11 +561,11 @@ export class IrcManager {
   private readonly readMarkerTracker: ReadMarkerTracker;
   /** Matches the echo of each line you send to the line already shown. See echo.ts. */
   private echoes = new EchoTracker();
-  /** While pushSent sends one of your lines: each PRIVMSG that went out. See beforeSend. */
-  private outgoing: SentPart[] | null = null;
   /** Confirms that the lines you send reach the server. See delivery.ts. */
   private delivery = new DeliveryTracker({
     delivered: (serverId, lines) => {
+      const oneLine = this.controls.get(serverId)?.oneLine;
+      for (const l of lines) oneLine?.delete(l.messageId);
       this.setDelivery(serverId, lines, undefined);
       this.logRecorder?.delivered(serverId, lines);
     },
@@ -614,20 +586,27 @@ export class IrcManager {
   /** The Log that Buffers load their scrollback from. See src/log/scrollback.ts. */
   private readonly log: Log | undefined;
 
+  /** Session options that tests set, such as an extra CA, or `rate: false`. */
+  private readonly protocol: Partial<SessionOptions>;
+
   /**
    * `markReadDelayMs`: see MARK_READ_DELAY_MS in readMarker.ts. Tests pass a shorter one.
    * `log`: the Log to write Lines to; none keeps no Log.
+   * `protocol`: options for each Session, for tests. Real use keeps the defaults,
+   * pacing included.
    */
-  constructor(options: { markReadDelayMs?: number; log?: Log } = {}) {
+  constructor(
+    options: { markReadDelayMs?: number; log?: Log; protocol?: Partial<SessionOptions> } = {},
+  ) {
     this.log = options.log;
+    this.protocol = options.protocol ?? {};
     this.logRecorder = options.log && this.createLogRecorder(options.log);
     this.readMarkerTracker = new ReadMarkerTracker(
       {
         onScreen: () => this.active,
         newestTime: (serverId, bufferName) => this.markReadTime(serverId, bufferName),
         send: (serverId, bufferName, time) => {
-          const client = this.clients.get(serverId);
-          if (client) requestMarkRead(client, bufferName, time);
+          this.conns.get(serverId)?.session.markRead(bufferName, time);
         },
         casemapping: (serverId) => this.casemapping(serverId),
         markedRead: (serverId, bufferName) => this.markedRead(serverId, bufferName),
@@ -668,7 +647,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The computer woke from sleep. Reconnecting..."),
         );
-        void this.connectServer(id, { manual: true });
+        void this.connectServer(id);
       }
     }
   }
@@ -691,10 +670,10 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The network changed. Reconnecting now..."),
         );
-        void this.connectServer(id, { manual: true });
+        void this.connectServer(id);
       } else if (server.status === "connected") {
-        const client = this.clients.get(id);
-        if (client) this.delivery.probe(id, (token) => void client.send("PING", token));
+        const session = this.liveSession(id);
+        if (session) this.delivery.probe(id, (token) => session.send("PING", [token]));
       }
     }
   }
@@ -771,19 +750,10 @@ export class IrcManager {
     this.getControl(serverId).awayShown.delete(this.key(serverId, nick));
   }
 
-  private clearServerTimers(ctrl: ServerControl): void {
-    if (ctrl.reconnectTimer) {
-      clearTimeout(ctrl.reconnectTimer);
-      ctrl.reconnectTimer = null;
-    }
-    if (ctrl.connectTimer) {
-      clearTimeout(ctrl.connectTimer);
-      ctrl.connectTimer = null;
-    }
-    if (ctrl.stableTimer) {
-      clearTimeout(ctrl.stableTimer);
-      ctrl.stableTimer = null;
-    }
+  /** The Session of a server when it is registered, so it can send. */
+  private liveSession(serverId: string): Session | undefined {
+    const session = this.conns.get(serverId)?.session;
+    return session?.state.kind === "registered" ? session : undefined;
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -816,8 +786,29 @@ export class IrcManager {
     this.emitQueued = true;
     queueMicrotask(() => {
       this.emitQueued = false;
+      this.syncUsers();
       this.flush();
     });
+  }
+
+  /**
+   * Puts the user lists that changed into their channel buffers, sorted, once per
+   * render: a netsplit of 2000 QUITs sorts each channel once, not 2000 times (#204).
+   */
+  private syncUsers(): void {
+    for (const [serverId, conn] of this.conns) this.syncUsersOf(serverId, conn);
+  }
+
+  private syncUsersOf(serverId: string, conn: Connection): void {
+    const changed = conn.users.takeChanged();
+    const server = this.servers.get(serverId);
+    if (!server || changed.size === 0) return;
+    for (const [key, users] of changed) {
+      const name = this.bufferKey(serverId, key);
+      const buf = server.buffers[name];
+      if (buf?.kind !== "channel") continue;
+      server.buffers = { ...server.buffers, [name]: { ...buf, users } };
+    }
   }
 
   private flush(): void {
@@ -942,218 +933,114 @@ export class IrcManager {
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
-      void this.connectServer(config.id, { manual: true });
+      void this.connectServer(config.id);
     }
   }
 
-  async connectServer(
-    serverId: string,
-    opts: { manual?: boolean } = {},
-  ): Promise<void> {
+  /**
+   * Connects, or connects again now: the Session's backoff starts over. The Session
+   * reconnects by itself after a lost connection; see onEvent.
+   */
+  async connectServer(serverId: string): Promise<void> {
     const server = this.servers.get(serverId);
     if (!server || !server.config.host) return;
 
     const ctrl = this.getControl(serverId);
-    this.clearServerTimers(ctrl);
     ctrl.manualDisconnect = false;
     ctrl.fatalError = false;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
-    ctrl.nickCollisionTries = 0;
-    if (opts.manual) {
-      ctrl.attempts = 0;
-    }
-
-    // Tear down any previous client cleanly before replacing
+    ctrl.linkUp = false;
     this.failPendingLines(serverId);
-    const prev = this.clients.get(serverId);
-    this.clients.delete(serverId);
-    if (prev) safeDisconnect(prev);
 
-    const cfg = server.config;
-    const { port, tls } = this.endpoint(serverId);
-
-    // Determine channels to join:
-    // - On bouncers (soju), only send config.channels on first connect when no channels are open;
-    //   on reconnect, soju replays joined channels automatically.
-    // - On direct servers, rejoin all currently open channels merged with config.channels.
-    const openChannels = server.bufferOrder.filter(
-      (b) => server.buffers[b]?.kind === "channel",
-    );
-    const skipJoin =
-      Boolean(server.via) && ctrl.hasEverConnected && openChannels.length > 0;
-    const channelsToJoin = skipJoin
-      ? []
-      : [...new Set([...(cfg.channels ?? []), ...openChannels])];
-
-    server.status = "connecting";
-    server.reconnectInfo = undefined;
-    server.tls = tls;
-    this.pushMessage(
-      serverId,
-      STATUS_BUFFER,
-      makeMessage(
-        "system",
-        `Connecting to ${cfg.host}:${port} (${tls ? "TLS" : "no TLS"}) as ${cfg.nick}...`,
-      ),
-    );
-
-    const client = new Client({
-      nick: cfg.nick,
-      username: cfg.username ?? cfg.nick,
-      realname: cfg.realname ?? cfg.nick,
-      password: cfg.password,
-      serverPassword: cfg.serverPassword,
-      authMethod: cfg.authMethod ?? (cfg.password ? "sasl" : undefined),
-      // No automatic CTCP replies. Each request would get a NOTICE back with no rate
-      // limit, so a burst of requests from many users makes the server drop us for
-      // flooding ("RecvQ exceeded"). TIME also gives away the local time. /me (ACTION)
-      // and the server's PING/PONG keepalive don't use this option.
-      ctcpReplies: { version: false, time: false, ping: false, clientinfo: false },
-      ...(channelsToJoin.length > 0
-        ? { channels: channelsToJoin as [string, ...string[]] }
-        : {}),
-    });
-
-    // Use node:net / node:tls adapter for reliable TLS on Bun. safeDisconnect aborts
-    // a connect that is still pending (e.g. after the connect timeout below).
-    const abort = new AbortController();
-    connectAborts.set(client, abort);
-    // Each bug once per connection, and a few at most: a bug that hits every line of
-    // one kind, such as each NAMES reply, would otherwise push everything else out of
-    // *status.
-    const reported = new Set<string>();
-    const reportBug = neverThrow(({ key, text }: { key: string; text: string }) => {
-      if (this.clients.get(serverId) !== client) return;
-      if (reported.has(key) || reported.size >= MAX_BUG_REPORTS) return;
-      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
-      // Only now: if showing the report threw, the next one may still get through.
-      reported.add(key);
-    });
-    let reportedTooLong = false;
-    (client as unknown as { runtime: ReturnType<typeof createNodeRuntime> }).runtime =
-      createNodeRuntime(
-        abort.signal,
-        (line) => {
-          if (this.clients.get(serverId) === client) this.onRawLine(serverId, line);
-        },
-        // A bug in honk, not in the server: say so, show the line, and keep going.
-        // irc-client-ts still reads the line.
-        (line, err) => reportBug(describeLineError(line, err)),
-        // Once per connection: a broken server may send many.
-        () => {
-          if (this.clients.get(serverId) !== client || reportedTooLong) return;
-          reportedTooLong = true;
-          this.pushMessage(
-            serverId,
-            STATUS_BUFFER,
-            makeMessage(
-              "system",
-              `The server sent a line longer than ${MAX_LINE_BYTES} bytes. honk dropped it, and drops any more like it.`,
-            ),
-          );
-        },
-      );
-
-    // Request IRCv3 draft/chathistory when advertised by server/bouncer (e.g. soju)
-    if (!client.state.caps.requested.includes("draft/chathistory")) {
-      client.state.caps.requested.push("draft/chathistory");
+    let conn = this.conns.get(serverId);
+    // A Session keeps its config. A /connect with another nick needs a new one.
+    if (conn && conn.config !== server.config) {
+      this.closeConnection(serverId, "Reconnecting");
+      conn = undefined;
     }
-    // Without it, Ergo plays joins, parts and mode changes back as fake messages from
-    // "HistServ" ("alice joined the channel"). With it, they come as real JOIN and MODE
-    // lines inside the history batch, which the batch handler gives to the Log only.
-    if (!client.state.caps.requested.includes("draft/event-playback")) {
-      client.state.caps.requested.push("draft/event-playback");
-    }
-    // The server keeps how far you have read each buffer. See readMarker.ts.
-    if (!client.state.caps.requested.includes(READ_MARKER_CAP)) {
-      client.state.caps.requested.push(READ_MARKER_CAP);
-    }
-    // REDACT, so the Log marks a deleted Line. The screen does not show it yet.
-    this.logRecorder?.requestCaps(client.state.caps.requested);
-
-    // The text of each PRIVMSG as it goes out: irc-client-ts splits a long line into
-    // several. The echo has these parts, not what you typed.
-    beforeSend(client, (...args) => {
-      if (!this.outgoing) return;
-      const [command, , text] = typeof args[0] === "object" ? args.slice(1) : args;
-      if (command === "PRIVMSG" && typeof text === "string") this.outgoing.push(sentPart(text));
-    });
-
-    this.clients.set(serverId, client);
-    this.bindClientEvents(serverId, client, reportBug);
-
-    // Per-attempt connect + registration timeout (catches DNS/TCP/TLS blackholes)
-    ctrl.connectTimer = setTimeout(() => {
-      if (this.clients.get(serverId) !== client || ctrl.registered) return;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("error", `Connection timed out after ${CONNECT_TIMEOUT_MS / 1000}s.`),
-      );
-      this.clients.delete(serverId);
-      safeDisconnect(client);
-      this.scheduleReconnect(serverId);
-    }, CONNECT_TIMEOUT_MS);
-
-    const conn = await client.connect(cfg.host, { port, tls });
-    if (!conn && this.clients.get(serverId) === client) {
-      // connect() failed and emitted an error event; ensure reconnect is scheduled if non-fatal
-      this.scheduleReconnect(serverId);
-    }
+    conn ??= this.openConnection(serverId, server);
+    conn.users.clear();
+    // "Connecting to ..." comes with the Session's "connecting" state.
+    conn.session.connect();
   }
 
-  private scheduleReconnect(serverId: string): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.controls.get(serverId);
-    if (!server || !ctrl || !server.config.host) return;
-    if (ctrl.manualDisconnect || ctrl.fatalError) return;
-    // Idempotent: if a retry is already scheduled, don't double-schedule
-    if (ctrl.reconnectTimer) return;
-    this.clearServerTimers(ctrl);
+  /** A new Session for the server's config, with honk's listener on it. */
+  private openConnection(serverId: string, server: ServerState): Connection {
+    const cfg = server.config;
+    const { port, tls } = this.endpoint(serverId);
+    const session = new Session({
+      host: cfg.host,
+      port,
+      tls,
+      nick: cfg.nick,
+      username: cfg.username ?? cfg.nick,
+      // An empty realname would make USER fail with 461 (#183).
+      realname: cfg.realname || cfg.nick,
+      ...(cfg.password !== undefined ? { password: cfg.password } : {}),
+      ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+      ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
+      // REDACT is only for the Log, which marks a deleted Line.
+      caps: this.logRecorder ? DEFAULT_CAPS : DEFAULT_CAPS.filter((c) => c !== REDACTION_CAP),
+      // A listener of the layer threw, or the layer dropped a line.
+      onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
+      ...this.protocol,
+    });
+    const users = new UserLists({
+      fold: (name) => this.key(serverId, name),
+      prefix: () => session.isupport.get("PREFIX") ?? "(ov)@+",
+      chanmodes: () => session.isupport.chanmodes,
+    });
+    const conn: Connection = {
+      session,
+      config: cfg,
+      users,
+      joined: false,
+      reported: new Set(),
+      reportedTooLong: false,
+      unsubscribe: session.subscribe((ev) => this.onEvent(serverId, conn, ev)),
+    };
+    this.conns.set(serverId, conn);
+    return conn;
+  }
 
-    const delayMs = computeBackoffMs(ctrl.attempts);
-    ctrl.attempts += 1;
-    const attempt = ctrl.attempts;
-    const nextRetryAt = Date.now() + delayMs;
+  /** Stops and forgets the server's Session. Its events stop at once. */
+  private closeConnection(serverId: string, reason: string): void {
+    const conn = this.conns.get(serverId);
+    if (!conn) return;
+    this.conns.delete(serverId);
+    conn.unsubscribe();
+    conn.session.stop(reason);
+    // Its lists leave the screen now: the next Session starts with none.
+    conn.users.clear();
+    this.syncUsersOf(serverId, conn);
+  }
 
-    server.status = "reconnecting";
-    server.reconnectInfo = { attempt, nextRetryAt };
-
-    const secs = Math.max(1, Math.round(delayMs / 1000));
-    this.pushMessage(
-      serverId,
-      STATUS_BUFFER,
-      makeMessage("system", `Reconnecting in ${secs}s (attempt ${attempt})...`),
-    );
-
-    ctrl.reconnectTimer = setTimeout(() => {
-      ctrl.reconnectTimer = null;
-      if (ctrl.manualDisconnect || ctrl.fatalError) return;
-      void this.connectServer(serverId, { manual: false });
-    }, delayMs);
+  /**
+   * True while the server has a connection, an attempt, or a wait before the next one:
+   * not before the first /connect, and not after /disconnect.
+   */
+  private isTrying(serverId: string): boolean {
+    const st = this.conns.get(serverId)?.session.state;
+    return st !== undefined && st.kind !== "idle" && !(st.kind === "stopped" && !st.fatal);
   }
 
   disconnectServer(serverId: string, reason = "Leaving"): void {
     const ctrl = this.getControl(serverId);
+    const wasTrying = this.isTrying(serverId);
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
-    this.clearServerTimers(ctrl);
+    ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
-
-    const client = this.clients.get(serverId);
-    this.clients.delete(serverId);
     this.failPendingLines(serverId);
+
+    const conn = this.conns.get(serverId);
+    // Sends QUIT when registered. The Session stays, with the channels to rejoin and
+    // their keys, for the next /connect.
+    conn?.session.stop(reason);
+    conn?.users.clear();
     const server = this.servers.get(serverId);
-    if (client) {
-      try {
-        client.quit(reason);
-      } catch {
-        // ignore
-      }
-      safeDisconnect(client);
-    }
     if (server) {
       server.status = "disconnected";
       server.reconnectInfo = undefined;
@@ -1162,7 +1049,7 @@ export class IrcManager {
         STATUS_BUFFER,
         makeMessage("system", "Disconnected."),
       );
-      if (client) this.noteOffline(serverId, "Disconnected. Type /connect to reconnect.");
+      if (wasTrying) this.noteOffline(serverId, "Disconnected. Type /connect to reconnect.");
     }
   }
 
@@ -1174,794 +1061,934 @@ export class IrcManager {
     }
     this.netWatcher.stop();
     for (const id of [...this.serverOrder]) {
-      if (this.clients.has(id) || this.controls.get(id)?.reconnectTimer) {
-        this.disconnectServer(id);
+      if (this.isTrying(id)) this.disconnectServer(id);
+    }
+  }
+
+  /**
+   * Every event of a server's Session, in order: its lines, closed batches and state
+   * changes. A bug in honk's handling of one is shown in *status (see reportBug), and
+   * the next event goes on.
+   */
+  private onEvent(serverId: string, conn: Connection, ev: ProtocolEvent): void {
+    try {
+      switch (ev.kind) {
+        case "message":
+          return this.onMessage(serverId, conn, ev);
+        case "batch-end":
+          return this.onBatchEnd(serverId, conn, ev.batch);
+        case "state":
+          return this.onState(serverId, conn, ev.state);
+        case "registered":
+          return this.onRegistered(serverId, ev.nick);
+        case "ready":
+          return this.onReady(serverId, conn, ev.restored);
+        case "nick-retry":
+          return this.onNickRetry(serverId, ev.tried, ev.next);
+        case "too-long":
+          return this.onTooLong(serverId, conn);
+        case "sent":
+          return this.onSent(serverId, ev.line);
+      }
+    } catch (err) {
+      this.reportBug(
+        serverId,
+        ev.kind === "message" ? describeLineError(ev.line.msg.command, lineText(ev.line.msg), err) : describeEventError(ev.kind, err),
+      );
+    }
+  }
+
+  /**
+   * Shows a bug in honk in *status. Each bug once per connection, and a few at most: a
+   * bug that hits every line of one kind, such as each NAMES reply, would otherwise push
+   * everything else out of *status.
+   */
+  private reportBug(serverId: string, { key, text }: { key: string; text: string }): void {
+    const conn = this.conns.get(serverId);
+    if (!conn || conn.reported.has(key) || conn.reported.size >= MAX_BUG_REPORTS) return;
+    neverThrow(() => {
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
+      // Only now: if showing the report threw, the next one may still get through.
+      conn.reported.add(key);
+    })();
+  }
+
+  private onState(serverId: string, conn: Connection, st: SessionState): void {
+    const server = this.servers.get(serverId);
+    const ctrl = this.getControl(serverId);
+    if (!server) return;
+    switch (st.kind) {
+      case "connecting":
+        conn.port = st.port;
+        server.status = "connecting";
+        server.reconnectInfo = undefined;
+        server.tls = st.tls;
+        this.pushMessage(
+          serverId,
+          STATUS_BUFFER,
+          makeMessage(
+            "system",
+            `Connecting to ${server.config.host}:${st.port} (${st.tls ? "TLS" : "no TLS"}) as ${server.config.nick}...`,
+          ),
+        );
+        return;
+      case "registering":
+        ctrl.linkUp = true;
+        conn.reported.clear();
+        conn.reportedTooLong = false;
+        conn.users.clear();
+        ctrl.whois.clear();
+        ctrl.motd = [];
+        this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connected. Registering..."));
+        return;
+      case "waiting":
+        return this.onAttemptEnded(serverId, conn, st);
+      case "stopped":
+        // After /disconnect, disconnectServer has said it.
+        if (!ctrl.manualDisconnect) this.onAttemptEnded(serverId, conn, st);
+        return;
+      case "idle":
+      case "registered":
+        // "registered" has its own event.
+        return;
+    }
+  }
+
+  /**
+   * An attempt ended. "waiting": the Session tries again after its backoff. "stopped"
+   * with `fatal`: a retry would get the same answer, so honk stops until /connect.
+   */
+  private onAttemptEnded(
+    serverId: string,
+    conn: Connection,
+    st: Extract<SessionState, { kind: "waiting" | "stopped" }>,
+  ): void {
+    const server = this.servers.get(serverId);
+    const ctrl = this.getControl(serverId);
+    if (!server) return;
+    const wasUp = ctrl.linkUp;
+    ctrl.linkUp = false;
+    // The delivery check already said why (deliveryTimedOut).
+    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) });
+    const sts = st.why.startsWith("STS:");
+    if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
+
+    this.noteConnectionLost(serverId, ctrl);
+    ctrl.registered = false;
+    this.forgetPendingRequests(serverId);
+    this.failPendingLines(serverId);
+    conn.users.clear();
+
+    if (st.kind === "stopped") {
+      ctrl.fatalError = true;
+      server.status = "error";
+      server.reconnectInfo = undefined;
+      this.emit();
+      return;
+    }
+    // An STS upgrade said where it goes; nothing was lost.
+    if (wasUp && !sts) {
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
+      this.noteOffline(serverId, "Connection lost. Reconnecting...");
+    }
+    // An STS upgrade connects again at once, with TLS: no attempt to count.
+    if (sts) {
+      server.status = "connecting";
+      server.reconnectInfo = undefined;
+      return this.emit();
+    }
+    server.status = "reconnecting";
+    server.reconnectInfo = { attempt: st.failures, nextRetryAt: st.retryAt };
+    const secs = Math.max(1, Math.round((st.retryAt - Date.now()) / 1000));
+    this.pushMessage(
+      serverId,
+      STATUS_BUFFER,
+      makeMessage("system", `Reconnecting in ${secs}s (attempt ${st.failures})...`),
+    );
+  }
+
+  /** 001: logged in. A second one on the same link means a Bouncer's network came back (ZNC). */
+  private onRegistered(serverId: string, nick: string): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const ctrl = this.getControl(serverId);
+    ctrl.registered = true;
+    ctrl.targetsAsked = false;
+    // Each connection starts from the default, whatever an earlier one said: a server
+    // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
+    server.casemapping = DEFAULT_CASEMAPPING;
+    this.logRecorder?.registered(serverId);
+    const isReconnect = ctrl.hasEverConnected;
+    ctrl.hasEverConnected = true;
+    this.readMarkerTracker.onConnected(serverId);
+    ctrl.markReadFailShown = false;
+
+    server.status = "connected";
+    server.reconnectInfo = undefined;
+    server.nick = nick || server.nick;
+    this.pushMessage(
+      serverId,
+      STATUS_BUFFER,
+      makeMessage("system", `Registered as ${server.nick}.`),
+    );
+    // Channels show "You joined" when the server re-joins them; DMs get a line here.
+    if (isReconnect) {
+      for (const name of server.bufferOrder) {
+        if (server.buffers[name]?.kind === "dm") {
+          this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
+        }
       }
     }
   }
 
-  private bindClientEvents(
-    serverId: string,
-    client: Client,
-    reportBug: (report: { key: string; text: string }) => void,
-  ): void {
-    const isStale = () => this.clients.get(serverId) !== client;
-    /** The server state, or undefined if this client was replaced. */
-    const live = () => (isStale() ? undefined : this.servers.get(serverId));
-
-    // The channels a quitting/renamed nick was in, read before the nicklist plugin
-    // removes the nick. Keyed by the event payload.
-    const priorChannels = new WeakMap<object, string[]>();
-    // The privmsg/notice/join plugins emit { source, params } without the IRCv3 tags
-    // (server time, msgid). They emit inside the raw event, so link each payload to the
-    // raw tags.
-    type Tags = Record<string, string | undefined>;
-    const chatTags = new WeakMap<object, Tags>();
-    let rawChatTags: Tags | undefined;
-    // Runs before each event reaches any listener. The library's own plugins (nicklist)
-    // listen before the app does and change state first, so state "before the event"
-    // must be read here.
-    const notePayload = (event: string, payload: unknown) => {
-      const server = live();
-      if (!server || typeof payload !== "object" || payload === null) return;
-      if (event === "raw:privmsg" || event === "raw:notice" || event === "raw:join") {
-        rawChatTags = (payload as { tags?: Tags }).tags;
-        return;
-      }
-      if (/^(privmsg|notice):|^(ctcp_action|join)$/.test(event)) {
-        if (rawChatTags) chatTags.set(payload, rawChatTags);
-        return;
-      }
-      if (event === "quit" || event === "nick") {
-        const source = (payload as { source?: { name?: string } }).source;
-        priorChannels.set(payload, channelsWithNick(server, normalizeNick(source?.name)));
-      }
-    };
-
-    // irc-client-ts emits from its read loop, without await and without a catch: a
-    // listener that throws, honk's or one of the library's plugins, would end the loop,
-    // and nothing more would come from this server. So each emit is guarded. A nested
-    // emit, such as privmsg inside raw:privmsg, is caught at the inner one.
-    hookCall(client, "emit", (emit, event, payload) => {
-      try {
-        notePayload(event as string, payload);
-      } catch (err) {
-        reportBug(describeEventError(event as string, err));
-      }
-      try {
-        return emit(event, payload);
-      } catch (err) {
-        reportBug(describeEventError(event as string, err));
-      }
-    });
-
-    client.on("error", (err) => {
-      if (isStale()) return;
-      const server = this.servers.get(serverId);
-      const ctrl = this.getControl(serverId);
-      const errText = err.message || String(err);
-      const at = this.endpoint(serverId);
-      const certCode = tlsCertErrorCode(err);
-      const fatal = Boolean(certCode) || isFatalErrorMessage(errText);
+  /**
+   * The MOTD has ended, the NickServ login is over, and a Bouncer has replayed our
+   * channels: time to join. A server has sent all its 005 lines by now, so the
+   * casemapping is final, and the Log knows the Network (and its Sync marker).
+   */
+  private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
+    this.settleCasemapping(serverId);
+    if (restored.length > 0) {
       this.pushMessage(
         serverId,
         STATUS_BUFFER,
-        makeMessage(
-          "error",
-          certCode ? describeCertError(certCode, at) : describeConnectionError(err, at, fatal),
-        ),
+        makeMessage("system", `Rejoined ${restored.join(", ")} (restored by the bouncer).`),
       );
+    }
+    this.autojoin(serverId, conn, restored);
+    this.askMissedDms(serverId, conn.session);
+  }
 
-      if (fatal) {
-        ctrl.fatalError = true;
-        this.clearServerTimers(ctrl);
-        if (server) {
-          server.status = "error";
-          server.reconnectInfo = undefined;
-        }
-        return;
-      }
+  /**
+   * Joins the config's channels, and on a new Session also the channel buffers already
+   * open. A reconnect of the same Session rejoins its channels by itself, with their
+   * keys, so honk sends only what is missing: a config channel that failed to join, for
+   * example. Through a Bouncer that restored channels, the Bouncer owns the list (#52).
+   */
+  private autojoin(serverId: string, conn: Connection, restored: readonly string[]): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const session = conn.session;
+    const first = !conn.joined;
+    conn.joined = true;
+    if (session.isBouncer && restored.length > 0) return;
+    const pending = new Set(
+      [...session.channels, ...session.rejoining].map((c) => this.key(serverId, c.name)),
+    );
+    const open = first ? server.bufferOrder.filter((b) => server.buffers[b]?.kind === "channel") : [];
+    const want: { name: string }[] = [];
+    for (const name of [...(server.config.channels ?? []), ...open]) {
+      const key = this.key(serverId, name);
+      if (pending.has(key)) continue;
+      pending.add(key);
+      want.push({ name });
+    }
+    if (want.length === 0) return;
+    for (const r of session.join(want).refused) {
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
+    }
+  }
 
-      if (err.type === "connect" || errText.includes("Ping timeout")) {
-        this.scheduleReconnect(serverId);
-      }
-    });
+  /** At login, the server refused our nick: the Session tries the next one. */
+  private onNickRetry(serverId: string, tried: string, next: string): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    server.nick = next;
+    this.pushMessage(
+      serverId,
+      STATUS_BUFFER,
+      makeMessage("system", `Nick ${tried} is not available, trying ${next}...`),
+    );
+  }
 
+  /** Once per connection: a broken server may send many. */
+  private onTooLong(serverId: string, conn: Connection): void {
+    if (conn.reportedTooLong) return;
+    conn.reportedTooLong = true;
+    this.pushMessage(
+      serverId,
+      STATUS_BUFFER,
+      makeMessage(
+        "system",
+        `The server sent a line longer than ${MAX_LINE_BYTES} bytes. honk dropped it, and drops any more like it.`,
+      ),
+    );
+  }
+
+  /**
+   * A line left the send queue. The last part of one of your lines starts its delivery
+   * check now, not when you pressed Enter: pacing can hold a line for seconds. A window
+   * marker's PONG confirms every line sent before it (see onPong), so a line needs no
+   * PING of its own.
+   */
+  private onSent(serverId: string, line: string): void {
+    const ctrl = this.getControl(serverId);
+    if (isMarker(line)) {
+      const confirms = ctrl.unmarked.at(-1);
+      ctrl.unmarked = [];
+      if (confirms) ctrl.markers.push({ token: line.slice("PING :".length), confirms });
+      return;
+    }
+    const head = ctrl.outgoing[0];
+    if (head?.wire !== line) return;
+    ctrl.outgoing.shift();
+    if (head.line) this.delivery.track(serverId, head.line, (token) => ctrl.unmarked.push(token));
+  }
+
+  /** A PONG: for a window marker, or for the PING of a network change (delivery.probe). */
+  private onPong(serverId: string, msg: Message): void {
+    const ctrl = this.getControl(serverId);
+    const token = msg.params.at(-1) ?? "";
+    const i = ctrl.markers.findIndex((m) => m.token === token);
+    if (i === -1) return this.delivery.pong(serverId, token);
+    const { confirms } = ctrl.markers[i]!;
+    ctrl.markers.splice(0, i + 1);
+    this.delivery.pong(serverId, confirms);
+  }
+
+  /** One line from the server, in wire order. */
+  private onMessage(serverId: string, conn: Connection, ev: Extract<ProtocolEvent, { kind: "message" }>): void {
+    const ctrl = this.getControl(serverId);
+    const { line, view: v } = ev;
+    const msg = line.msg;
     // Anything from the server shows the connection worked until now. See missed.ts.
-    client.on("raw", (msg) => {
-      if (isStale()) return;
-      const ctrl = this.getControl(serverId);
-      ctrl.lastHeardAt = Date.now();
-      // For the Log's Sync marker. Lines inside a batch don't come here: the batch
-      // plugin keeps them.
-      const time = this.logRecorder && tagsOf(msg)?.time;
-      if (time) {
-        const ms = Date.parse(time);
-        // A time far ahead of honk's clock is a broken server clock: not the newest.
-        if (ms > (ctrl.newestServerTime ?? 0) && !tooFarAhead(ms, Date.now())) {
-          ctrl.newestServerTime = ms;
-        }
+    const now = Date.now();
+    ctrl.lastHeardAt = now;
+    // For the Log's Sync marker: the newest server time of a line outside any batch.
+    // History never moves it, or the marker would skip a gap. A time far ahead of honk's
+    // clock is a broken server clock: not the newest.
+    if (this.logRecorder && !line.batch && line.timeFromServer) {
+      if (line.time > (ctrl.newestServerTime ?? 0) && !tooFarAhead(line.time, now)) {
+        ctrl.newestServerTime = line.time;
       }
-    });
+    }
+    // A deleted Line, also inside History. The screen does not show it yet.
+    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, historyLine(msg));
+    // History comes whole at the end of its batch (onBatchEnd). Changes no live state.
+    if (ev.history) return;
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    switch (msg.command) {
+      case "PONG":
+        return this.onPong(serverId, msg);
+      case "TOPIC":
+        return this.onTopic(serverId, msg);
+      case "INVITE":
+        return this.onInvite(serverId, msg);
+    }
+    if (!v) return;
+    switch (v.type) {
+      case "privmsg": {
+        // /me is CTCP ACTION. The closing \x01 is optional (#172). Other CTCP queries
+        // are not shown, and honk never answers them.
+        if (v.ctcp && v.ctcp.command !== "ACTION") return;
+        const kind = v.ctcp ? "action" : "message";
+        return this.onChat(serverId, kind, v.from, v.target, v.ctcp ? v.ctcp.text : v.text, timeTags(msg.tags));
+      }
+      case "notice":
+        // A CTCP reply.
+        if (v.ctcp) return;
+        return this.onNotice(serverId, v.from, v.target, v.text, timeTags(msg.tags));
+      case "join":
+        // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
+        return this.onJoin(serverId, conn, v.nick, v.channel, timeTags(msg.tags), ev.replayed && ev.ctx.isBouncer);
+      case "part": {
+        const tags = timeTags(msg.tags);
+        this.logRecorder?.event(serverId, v.channel, tags, { kind: "part", nick: v.nick, text: v.reason });
+        if (this.same(serverId, v.nick, server.nick)) {
+          conn.users.forget(v.channel);
+          this.removeBuffer(serverId, v.channel);
+        } else {
+          conn.users.leave(v.channel, v.nick);
+          this.pushMessage(serverId, v.channel, makeMessage("part", partText(v.nick, v.channel, v.reason)));
+        }
+        return;
+      }
+      case "quit": {
+        const tags = timeTags(msg.tags);
+        for (const name of this.channelBuffers(serverId, conn.users.quit(v.nick))) {
+          this.pushMessage(serverId, name, makeMessage("part", quitText(v.nick, v.reason)));
+          this.logRecorder?.event(serverId, name, tags, { kind: "quit", nick: v.nick, text: v.reason });
+        }
+        return;
+      }
+      case "kick": {
+        const { channel, nick, reason } = v;
+        const by = v.by || "someone";
+        this.logRecorder?.event(serverId, channel, timeTags(msg.tags), { kind: "kick", nick: by, subject: nick, text: reason });
+        if (this.same(serverId, nick, server.nick)) {
+          conn.users.forget(channel);
+          // The channel's buffer goes away, so say why in *status, where the view lands.
+          this.removeBuffer(serverId, channel);
+          this.pushMessage(
+            serverId,
+            STATUS_BUFFER,
+            makeMessage("error", `You were kicked from ${channel} by ${by}${reason ? ` (${reason})` : ""}`),
+          );
+          return;
+        }
+        conn.users.leave(channel, nick);
+        this.pushMessage(serverId, channel, makeMessage("error", kickText(nick, by, reason)));
+        return;
+      }
+      case "nick":
+        return this.onNick(serverId, conn, v.from, v.to, ev.nickBefore, timeTags(msg.tags));
+      case "mode":
+        conn.users.mode(v.target, v.modes);
+        this.emit();
+        return;
+      case "markread": {
+        // The loose parse, as before: a server time with no fraction counts too.
+        const mark = parseMarkRead(msg.params);
+        if (mark) this.onReadMarker(serverId, mark.target, mark.time);
+        return;
+      }
+      case "standard-reply":
+        return this.onStandardReply(serverId, v, line);
+      case "numeric":
+        return this.onNumericLine(serverId, conn, v.code, v.args);
+      case "chghost":
+      case "error":
+        // An ERROR ends the attempt: onAttemptEnded says why.
+        return;
+    }
+  }
 
-    // The PONG for a PING sent after your line: the line reached the server.
-    client.on("pong", (msg) => {
-      if (isStale()) return;
-      this.delivery.pong(serverId, msg.params.key ?? msg.params.daemon);
+  /** The buffer names of channel keys from the user lists, for the channels honk shows. */
+  private channelBuffers(serverId: string, keys: readonly string[]): string[] {
+    const server = this.servers.get(serverId);
+    if (!server) return [];
+    return keys.flatMap((key) => {
+      const name = this.bufferKey(serverId, key);
+      return server.buffers[name]?.kind === "channel" ? [name] : [];
     });
+  }
 
-    client.on("connected", () => {
-      if (isStale()) return;
+  private onJoin(
+    serverId: string,
+    conn: Connection,
+    who: string,
+    channel: string,
+    tags: TimeTags,
+    replayed: boolean,
+  ): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    conn.users.join(channel, who);
+    const buf = this.ensureBuffer(serverId, channel, "channel");
+    // A JOIN a Bouncer replays is not a new join: nobody saw it (#51).
+    if (!replayed) this.logRecorder?.event(serverId, channel, tags, { kind: "join", nick: who, text: "" });
+    const joinTags = { ...lineTime(tags), ...(tags.msgid ? { msgid: tags.msgid } : {}) };
+    if (!this.same(serverId, who, server.nick)) {
+      this.pushMessage(serverId, channel, makeMessage("join", joinText(who, channel), joinTags));
+      return;
+    }
+    // Switch for a /join, or from this server's *status (auto-join at startup).
+    // Auto-joins and reconnect re-joins never take focus from another buffer.
+    const requested = this.takeRequestedJoin(serverId, channel);
+    if (requested || (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER)) {
+      this.setActive(serverId, channel);
+    }
+    // With the JOIN's msgid and time, the same Line from the Log is a Replay of
+    // this one, whatever the clocks say and however the server cases the name.
+    if (!replayed) {
+      this.pushMessage(
+        serverId,
+        channel,
+        makeMessage("join", selfJoinText(channel), { ...joinTags, isSelf: true }),
+      );
+    }
+    // Ask for the latest History. The Sync marker is for the whole Network: when the
+    // Buffer has Lines from the Log, the Log holds this channel up to the marker, so
+    // ask only for the newer ones. A channel the Log never held gets the latest 50.
+    // (/join opens the Buffer before the server's JOIN, so being open says nothing.)
+    const session = conn.session;
+    if (session.caps.has("draft/chathistory")) {
+      const held = buf?.messages.some((m) => m.logId !== undefined) === true;
+      const since = held ? this.logRecorder?.historySince(serverId) : undefined;
+      const anchor = since === undefined ? "*" : timestampParam(since);
+      requestHistory(session, "LATEST", channel, anchor, clampLimit(LATEST_LIMIT, session.chathistoryLimit));
+      this.logRecorder?.askedLatest(serverId, channel);
+    }
+  }
+
+  private onNick(
+    serverId: string,
+    conn: Connection,
+    oldNick: string,
+    newNick: string,
+    nickBefore: string,
+    tags: TimeTags,
+  ): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const chans = conn.users.rename(oldNick, newNick);
+    // Ours: the Session's nick before this line. Its nick after it is already the new one.
+    if (this.same(serverId, oldNick, nickBefore)) {
+      server.nick = newNick;
       this.pushMessage(
         serverId,
         STATUS_BUFFER,
-        makeMessage("system", "Connected. Registering..."),
+        makeMessage("system", `You are now known as ${newNick}`),
       );
-    });
-
-    client.on("register", (msg) => {
-      const server = live();
-      if (!server) return;
-      const ctrl = this.getControl(serverId);
-
-      if (ctrl.connectTimer) {
-        clearTimeout(ctrl.connectTimer);
-        ctrl.connectTimer = null;
+      return;
+    }
+    const line = nickText(oldNick, newNick);
+    const event = { kind: "nick", nick: oldNick, subject: newNick, text: "" } as const;
+    for (const name of this.channelBuffers(serverId, chans)) {
+      this.pushMessage(serverId, name, makeMessage("system", line));
+      this.logRecorder?.event(serverId, name, tags, event);
+    }
+    // An open DM follows the person to the new nick. If a DM with the new nick is
+    // already open, the old one is merged into it, so one person has one DM.
+    if (this.hasBuffer(serverId, oldNick)) {
+      if (this.hasBuffer(serverId, newNick) && !this.same(serverId, oldNick, newNick)) {
+        this.mergeBuffer(serverId, oldNick, newNick);
+      } else {
+        this.renameBuffer(serverId, oldNick, newNick);
       }
-      ctrl.registered = true;
-      ctrl.targetsAsked = false;
-      // Each connection starts from the default, whatever an earlier one said: a server
-      // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
-      server.casemapping = DEFAULT_CASEMAPPING;
-      this.logRecorder?.registered(serverId);
-      const isReconnect = ctrl.hasEverConnected;
-      ctrl.hasEverConnected = true;
-      this.readMarkerTracker.onConnected(serverId);
-      ctrl.markReadFailShown = false;
-      ctrl.nickCollisionTries = 0;
+      this.pushMessage(serverId, newNick, makeMessage("system", line));
+      this.logRecorder?.event(serverId, newNick, tags, event);
+    }
+  }
 
-      // Only reset backoff after staying registered stably for STABLE_RESET_MS
-      if (ctrl.stableTimer) clearTimeout(ctrl.stableTimer);
-      ctrl.stableTimer = setTimeout(() => {
-        ctrl.stableTimer = null;
-        if (this.clients.get(serverId) === client && ctrl.registered) {
-          ctrl.attempts = 0;
-        }
-      }, STABLE_RESET_MS);
+  private onTopic(serverId: string, msg: Message): void {
+    const channel = msg.params[0] ?? "";
+    const buf = this.ensureBuffer(serverId, channel, "channel");
+    if (!buf) return;
+    const who = nickOf(msg) || "someone";
+    buf.topic = msg.params[1] ?? "";
+    this.logRecorder?.event(serverId, channel, timeTags(msg.tags), { kind: "topic", nick: who, text: buf.topic });
+    this.pushMessage(serverId, channel, makeMessage("system", topicText(who, buf.topic)));
+  }
 
-      server.status = "connected";
-      server.reconnectInfo = undefined;
-      server.nick = msg.params.nick || server.nick;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", `Registered as ${server.nick}.`),
-      );
-      // Channels show "You joined" when the server re-joins them; DMs get a line here.
-      if (isReconnect) {
-        for (const name of server.bufferOrder) {
-          if (server.buffers[name]?.kind === "dm") {
-            this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
-          }
-        }
+  private onInvite(serverId: string, msg: Message): void {
+    const by = nickOf(msg) || "Someone";
+    const channel = msg.params[1] ?? "";
+    this.pushMessage(
+      serverId,
+      this.replyTarget(serverId),
+      makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`),
+    );
+  }
+
+  /**
+   * A chat line. With echo-message the server sends our own lines back (typed here, or
+   * sent from another client on the same bouncer account); the echo of a line this
+   * client already showed takes over that line. See echo.ts.
+   */
+  private onChat(
+    serverId: string,
+    kind: "message" | "action",
+    nick: string,
+    rawTarget: string,
+    text: string,
+    tags: TimeTags,
+  ): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const from = nick || UNKNOWN_SENDER;
+    const isSelf = this.same(serverId, from, server.nick);
+    const target = routeTarget(rawTarget, from, isSelf);
+    // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
+    if (!isSelf && !isChannelName(target)) this.renameBuffer(serverId, target, target);
+    // Someone who writes is back, so their next "is away" shows again, even with the same text.
+    if (!isSelf) this.forgetAwayShown(serverId, from);
+    const isMention = !isSelf && this.isMentionIn(serverId, target, text);
+
+    // The echo of a line you sent here takes over the line already shown, so it
+    // shows once, with the server's text and msgid. Only the first part of a split
+    // line does; the other parts are new lines, as everyone else sees them.
+    if (isSelf) {
+      const shownId = this.echoes.take(serverId, this.key(serverId, target), { kind, text });
+      if (shownId) {
+        // The echo of a whole line shows it reached the server, before the PONG that
+        // would also say so. A refusal that follows is then for a later line (#100).
+        if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
+        this.applyEcho(serverId, target, shownId, text, tags.msgid, lineTime(tags));
+        return;
       }
-    });
-
-    client.on("batch_end", (batch) => {
-      if (!TARGETS_BATCH_TYPES.has(batch.params.type) || !live()) return;
-      this.loadMissedDms(serverId, client, batch.params.messages);
-    });
-
-    client.on("isupport:network", (msg) => {
-      const server = live();
-      const net = msg.params.value?.trim();
-      if (!server || !net) return;
-      server.networkName = net;
-      server.name = net;
-      this.logRecorder?.setNetwork(serverId, { display: net });
-      this.emit();
-    });
-
-    // soju's id for the network behind this connection. Part of the Log's key for the
-    // Network (ADR 0002). Same event shape as isupport:network.
-    client.on("isupport:bouncer_netid" as "isupport:network", (msg) => {
-      if (!live()) return;
-      this.logRecorder?.setNetwork(serverId, { bouncerNetId: msg.params.value?.trim() ?? "" });
-    });
-
-    // Which names the server sees as the same (see nameKey). 005 comes right after 001,
-    // before any JOIN or message. "register" set the default first.
-    // irc-client-ts emits "isupport:<key>" for every token, but its types list only a
-    // few keys. The event is the same shape as isupport:network.
-    client.on("isupport:casemapping" as "isupport:network", (msg) => {
-      const server = live();
-      if (!server) return;
-      server.casemapping = parseCasemapping(msg.params.value);
-      this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
-      this.settleCasemapping(serverId);
-      this.emit();
-    });
-    // A server has sent all its 005 lines by the end of the MOTD. Without CASEMAPPING the
-    // default stands, and the Log knows the Network (and its Sync marker) by then.
-    for (const end of ["raw:rpl_endofmotd", "raw:err_nomotd"] as const) {
-      client.on(end, () => {
-        if (!live()) return;
-        this.settleCasemapping(serverId);
-        this.askMissedDms(serverId, client);
-      });
     }
 
-    client.on("disconnected", () => {
-      const server = live();
-      if (!server) return;
-      const ctrl = this.getControl(serverId);
+    this.pushMessage(
+      serverId,
+      target,
+      makeMessage(kind, text, {
+        from,
+        msgid: tags.msgid,
+        ...lineTime(tags),
+        isMention,
+        isSelf,
+        isHistory: false,
+      }),
+    );
+    this.logRecorder?.chat(serverId, target, { kind, from, text, tags, self: isSelf });
+  }
 
-      this.noteConnectionLost(serverId, ctrl);
-      ctrl.registered = false;
-      this.forgetPendingRequests(serverId);
-      this.failPendingLines(serverId);
-      if (ctrl.stableTimer) {
-        clearTimeout(ctrl.stableTimer);
-        ctrl.stableTimer = null;
+  private onNotice(serverId: string, nick: string, rawTarget: string, text: string, tags: TimeTags): void {
+    const from = nick || "server";
+    const target = isChannelName(rawTarget) ? rawTarget : STATUS_BUFFER;
+    const self = this.same(serverId, from, this.servers.get(serverId)?.nick);
+    const logTarget = this.noticeLogTarget(serverId, rawTarget, from, self);
+    this.pushMessage(
+      serverId,
+      target,
+      makeMessage("notice", text, {
+        from,
+        msgid: tags.msgid,
+        ...lineTime(tags),
+        isHistory: false,
+      }),
+    );
+    // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
+    if (logTarget) this.logRecorder?.chat(serverId, logTarget, { kind: "notice", from, text, tags, self });
+  }
+
+  /**
+   * IRCv3 FAIL, WARN and NOTE.
+   *
+   * A failed CHATHISTORY sends no batch, so its /history request waits for nothing. Its
+   * label (on the line, or on a labeled-response batch around it: #44), or without one
+   * the target it names, picks the request, so the error goes to the buffer where
+   * /history was typed, not the one you switched to since. The history honk fetches on
+   * join has no request, so its error goes to the target's buffer. When that buffer is
+   * closed, the error goes to the reply target like other errors. honk sends MARKREAD on
+   * its own, not because of something you typed, so its FAIL goes to *status, once per
+   * connection.
+   *   FAIL <command> <code> [<context>...] :<description>
+   */
+  private onStandardReply(
+    serverId: string,
+    v: Extract<Known, { type: "standard-reply" }>,
+    line: Line,
+  ): void {
+    if (v.level !== "FAIL") {
+      this.pushMessage(
+        serverId,
+        this.replyTarget(serverId),
+        makeMessage("system", describeStandardReply(v.command, v.text)),
+      );
+      return;
+    }
+    const params = line.msg.params;
+    const command = v.command;
+    const description = params.length > 2 ? v.text : "";
+    const ctrl = this.getControl(serverId);
+    let where = this.replyTarget(serverId);
+    if (command.toUpperCase() === "MARKREAD") {
+      if (ctrl.markReadFailShown) return;
+      ctrl.markReadFailShown = true;
+      where = STATUS_BUFFER;
+    } else if (command.toUpperCase() === "CHATHISTORY") {
+      const target = historyFailTarget(
+        params.slice(2, -1),
+        (name) =>
+          name !== STATUS_BUFFER &&
+          (this.hasBuffer(serverId, name) ||
+            ctrl.historyRequests.some((r) => r.target === this.key(serverId, name))),
+      );
+      const failed = takeFailedHistoryRequest(
+        ctrl.historyRequests,
+        labelOf(line.msg.tags, line.batch),
+        target === undefined ? undefined : this.key(serverId, target),
+      );
+      const buffer = failed?.target ?? target;
+      if (params[2]?.toUpperCase() === "TARGETS") {
+        // No list comes. The DMs open on screen still ask.
+        const session = this.liveSession(serverId);
+        if (session) this.loadMissedDms(serverId, session, []);
+      } else if (buffer !== undefined && (!failed || failed.fill)) {
+        // Not a /history you typed: the Log stops waiting for this History.
+        this.logRecorder?.historyFailed(serverId, buffer);
       }
+      if (buffer !== undefined && this.hasBuffer(serverId, buffer)) where = buffer;
+    }
+    this.pushMessage(serverId, where, makeMessage("error", describeStandardReply(command, description)));
+  }
 
-      if (ctrl.manualDisconnect || ctrl.fatalError) {
-        if (server.status !== "disconnected" && !ctrl.fatalError) {
-          server.status = "disconnected";
-          server.reconnectInfo = undefined;
+  /** A numeric reply. `args` are its params after your nick. */
+  private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
+    const ctrl = this.getControl(serverId);
+    const session = conn.session;
+    switch (code) {
+      case "005":
+        return this.onIsupport(serverId, session, args);
+      case "301":
+        return this.onAway(serverId, args[0], args[1]);
+      // A WHOIS reply runs from 311 to 318. Tracked by the reply itself, so a /raw WHOIS works the same.
+      case "311": {
+        const [nick = "", username, host, , realname] = args;
+        const key = this.key(serverId, nick);
+        ctrl.pendingWhois.add(key);
+        ctrl.whois.set(key, { ...ctrl.whois.get(key), nick, username, host, realname });
+        return;
+      }
+      case "312":
+        return this.addWhois(serverId, args[0], { server: args[1], serverInfo: args[2] });
+      case "313":
+        return this.addWhois(serverId, args[0], { operator: args[1] });
+      case "317":
+        return this.addWhois(serverId, args[0], { idle: parseInt(args[1] ?? "", 10) });
+      case "319": {
+        // A long channel list comes in several 319 lines.
+        const before = ctrl.whois.get(this.key(serverId, args[0] ?? ""))?.channels ?? [];
+        const channels = (args[1] ?? "").split(" ").filter(Boolean);
+        return this.addWhois(serverId, args[0], { channels: [...before, ...channels] });
+      }
+      case "318": {
+        const key = this.key(serverId, args[0] ?? "");
+        ctrl.pendingWhois.delete(key);
+        const info = ctrl.whois.get(key);
+        ctrl.whois.delete(key);
+        if (!info) return;
+        const target = this.replyTarget(serverId);
+        for (const text of whoisLines(info)) this.pushMessage(serverId, target, makeMessage("system", text));
+        return;
+      }
+      case "331":
+      case "332": {
+        const channel = args[0] ?? "";
+        const buf = this.ensureBuffer(serverId, channel, "channel");
+        if (!buf) return;
+        const nextTopic = code === "332" ? (args[1] ?? "") : "";
+        const changed = buf.topic !== nextTopic;
+        buf.topic = nextTopic;
+        if (nextTopic && changed) {
+          this.pushMessage(serverId, channel, makeMessage("system", `Topic: ${nextTopic}`));
+        } else {
           this.emit();
         }
         return;
       }
-
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", "Connection lost."),
-      );
-      this.noteOffline(serverId, "Connection lost. Reconnecting...");
-      this.scheduleReconnect(serverId);
-    });
-
-    client.on("motd_reply", (msg) => {
-      if (isStale()) return;
-      for (const line of msg.params.motd ?? []) {
-        if (line.trim()) {
-          this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", line));
+      case "353":
+        // "= #honk :@alice +bob"
+        conn.users.namesReply(args[1] ?? "", args[2] ?? "");
+        return;
+      case "366":
+        conn.users.endOfNames(args[0] ?? "");
+        this.emit();
+        return;
+      case "375":
+        ctrl.motd = [];
+        return;
+      case "372":
+        ctrl.motd.push(args[0] ?? "");
+        return;
+      case "376": {
+        const motd = ctrl.motd;
+        ctrl.motd = [];
+        for (const text of motd) {
+          if (text.trim()) this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
         }
-      }
-    });
-
-    client.on("error_reply", (msg) => {
-      if (isStale()) return;
-      // The first param is your own nick.
-      this.onNumeric(serverId, msg.command, msg.params.args.slice(1), msg.params.text ?? "");
-    });
-
-    client.on("join", (msg) => {
-      const server = live();
-      if (!server) return;
-      const channel = msg.params.channel;
-      const who = normalizeNick(msg.source?.name);
-      const buf = this.ensureBuffer(serverId, channel, "channel");
-      const tags = tagsOf(msg) ?? chatTags.get(msg);
-      this.logRecorder?.event(serverId, channel, { tags }, { kind: "join", nick: who, text: "" });
-      const joinTags = { ...lineTime(tags), ...(tags?.msgid ? { msgid: tags.msgid } : {}) };
-      if (this.same(serverId, who, server.nick)) {
-        // Switch for a /join, or from this server's *status (auto-join at startup).
-        // Auto-joins and reconnect re-joins never take focus from another buffer.
-        const requested = this.takeRequestedJoin(serverId, channel);
-        if (
-          requested ||
-          (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER)
-        ) {
-          this.setActive(serverId, channel);
-        }
-        // With the JOIN's msgid and time, the same Line from the Log is a Replay of
-        // this one, whatever the clocks say and however the server cases the name.
-        this.pushMessage(
-          serverId,
-          channel,
-          makeMessage("join", selfJoinText(channel), { ...joinTags, isSelf: true }),
-        );
-        // Ask for the latest History. The Sync marker is for the whole Network: when the
-        // Buffer has Lines from the Log, the Log holds this channel up to the marker, so
-        // ask only for the newer ones. A channel the Log never held gets the latest 50.
-        // (/join opens the Buffer before the server's JOIN, so being open says nothing.)
-        if (client.state.caps.enabled.has("draft/chathistory")) {
-          const held = buf?.messages.some((m) => m.logId !== undefined) === true;
-          const since = held ? this.logRecorder?.historySince(serverId) : undefined;
-          requestHistory(client, "LATEST", channel, since === undefined ? "*" : timestampParam(since), LATEST_LIMIT);
-          this.logRecorder?.askedLatest(serverId, channel);
-        }
-      } else {
-        this.pushMessage(serverId, channel, makeMessage("join", joinText(who, channel), joinTags));
-      }
-    });
-
-    client.on("part", (msg) => {
-      const server = live();
-      if (!server) return;
-      const channel = msg.params.channel;
-      const who = normalizeNick(msg.source?.name);
-      this.logRecorder?.event(serverId, channel, msg, { kind: "part", nick: who, text: msg.params.comment ?? "" });
-      if (this.same(serverId, who, server.nick)) {
-        this.removeBuffer(serverId, channel);
-      } else {
-        this.pushMessage(
-          serverId,
-          channel,
-          makeMessage("part", partText(who, channel, msg.params.comment)),
-        );
-      }
-    });
-
-    client.on("quit", (msg) => {
-      const server = live();
-      if (!server) return;
-      const who = normalizeNick(msg.source?.name);
-      for (const bufName of priorChannels.get(msg) ?? channelsWithNick(server, who)) {
-        this.pushMessage(serverId, bufName, makeMessage("part", quitText(who, msg.params.comment)));
-        this.logRecorder?.event(serverId, bufName, msg, { kind: "quit", nick: who, text: msg.params.comment ?? "" });
-      }
-    });
-
-    client.on("kick", (msg) => {
-      const server = live();
-      if (!server) return;
-      const { channel, nick, comment } = msg.params;
-      const by = normalizeNick(msg.source?.name) || "someone";
-      const reason = comment ? ` (${comment})` : "";
-      this.logRecorder?.event(serverId, channel, msg, { kind: "kick", nick: by, subject: nick, text: comment ?? "" });
-      if (this.same(serverId, nick, server.nick)) {
-        // The channel's buffer goes away, so say why in *status, where the view lands.
-        this.removeBuffer(serverId, channel);
-        this.pushMessage(
-          serverId,
-          STATUS_BUFFER,
-          makeMessage("error", `You were kicked from ${channel} by ${by}${reason}`),
-        );
+        this.settleCasemapping(serverId);
         return;
       }
-      this.pushMessage(
-        serverId,
-        channel,
-        makeMessage("error", kickText(nick, by, comment)),
-      );
-    });
-
-    client.on("nick", (msg) => {
-      const server = live();
-      if (!server) return;
-      const oldNick = normalizeNick(msg.source?.name);
-      const newNick = msg.params.nick;
-      if (this.same(serverId, oldNick, server.nick)) {
-        server.nick = newNick;
-        this.pushMessage(
-          serverId,
-          STATUS_BUFFER,
-          makeMessage("system", `You are now known as ${newNick}`),
-        );
+      case "900": {
+        // Logged in: worth saying, since a wrong password stops honk.
+        const account = args[1];
+        if (account) {
+          this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", `Logged in to the account ${account}.`));
+        }
         return;
       }
-      const line = nickText(oldNick, newNick);
-      const event = { kind: "nick", nick: oldNick, subject: newNick, text: "" } as const;
-      for (const bufName of priorChannels.get(msg) ?? channelsWithNick(server, oldNick)) {
-        this.pushMessage(serverId, bufName, makeMessage("system", line));
-        this.logRecorder?.event(serverId, bufName, msg, event);
-      }
-      // An open DM follows the person to the new nick. If a DM with the new nick is
-      // already open, the old one is merged into it, so one person has one DM.
-      if (this.hasBuffer(serverId, oldNick)) {
-        if (this.hasBuffer(serverId, newNick) && !this.same(serverId, oldNick, newNick)) {
-          this.mergeBuffer(serverId, oldNick, newNick);
-        } else {
-          this.renameBuffer(serverId, oldNick, newNick);
-        }
-        this.pushMessage(serverId, newNick, makeMessage("system", line));
-        this.logRecorder?.event(serverId, newNick, msg, event);
-      }
-    });
+    }
+    // The layer handles these at login, and a ban at any time: its event, or the end of
+    // the attempt, says it instead.
+    if (code === "465" || (!ctrl.registered && LOGIN_NUMERICS.has(code))) return;
+    const name = ERROR_NUMERICS[code];
+    // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
+    if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
+  }
 
-    client.on("topic_reply", (msg) => {
-      if (isStale()) return;
-      const buf = this.ensureBuffer(serverId, msg.params.channel, "channel");
-      if (!buf) return;
-      const nextTopic = msg.params.topic ?? "";
-      const changed = buf.topic !== nextTopic;
-      buf.topic = nextTopic;
-      if (nextTopic && changed) {
-        this.pushMessage(
-          serverId,
-          msg.params.channel,
-          makeMessage("system", `Topic: ${nextTopic}`),
-        );
-      } else {
+  private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
+    if (!nick) return;
+    const whois = this.getControl(serverId).whois;
+    const key = this.key(serverId, nick);
+    whois.set(key, { ...whois.get(key), nick: whois.get(key)?.nick ?? nick, ...fields });
+  }
+
+  /**
+   * 301, "alice is away": in a WHOIS reply it goes in the WHOIS lines. Otherwise the
+   * server answers a message to someone who is away. It says so on every message, so a
+   * DM shows it only when the away text changes.
+   */
+  private onAway(serverId: string, nick: string | undefined, away: string | undefined): void {
+    if (!nick) return;
+    const ctrl = this.getControl(serverId);
+    const key = this.key(serverId, nick);
+    if (ctrl.whois.has(key)) this.addWhois(serverId, nick, { away });
+    if (ctrl.pendingWhois.has(key)) return;
+    const where = this.hasBuffer(serverId, nick) ? nick : this.replyTarget(serverId);
+    const text = away ?? "";
+    let shown = ctrl.awayShown.get(key);
+    if (!shown) ctrl.awayShown.set(key, (shown = new Map()));
+    const whereKey = this.key(serverId, where);
+    if (shown.get(whereKey) === text) return;
+    shown.set(whereKey, text);
+    this.pushMessage(
+      serverId,
+      where,
+      makeMessage("system", text ? `${nick} is away: ${text}` : `${nick} is away.`),
+    );
+  }
+
+  /**
+   * 005. The Session has applied it already, values unescaped (#188). Only the tokens on
+   * this line count, as each one says something new.
+   */
+  private onIsupport(serverId: string, session: Session, args: readonly string[]): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    for (const token of args.slice(0, -1)) {
+      const key = token.split("=")[0]!.toUpperCase();
+      if (key === "NETWORK") {
+        const net = session.isupport.get("NETWORK")?.trim();
+        if (!net) continue;
+        server.networkName = net;
+        server.name = net;
+        this.logRecorder?.setNetwork(serverId, { display: net });
+        this.emit();
+      } else if (key === "BOUNCER_NETID") {
+        // soju's id for the network behind this connection. Part of the Log's key for
+        // the Network (ADR 0002).
+        this.logRecorder?.setNetwork(serverId, { bouncerNetId: session.isupport.get("BOUNCER_NETID")?.trim() ?? "" });
+      } else if (key === "CASEMAPPING") {
+        // Which names the server sees as the same (see nameKey). 005 comes right after
+        // 001, before any JOIN or message. onRegistered set the default first.
+        server.casemapping = parseCasemapping(session.isupport.get("CASEMAPPING"));
+        this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
+        this.settleCasemapping(serverId);
         this.emit();
       }
-    });
-
-    client.on("topic", (msg) => {
-      if (isStale()) return;
-      const buf = this.ensureBuffer(serverId, msg.params.channel, "channel");
-      if (!buf) return;
-      const who = msg.source?.name ?? "someone";
-      buf.topic = msg.params.topic ?? "";
-      this.logRecorder?.event(serverId, msg.params.channel, msg, { kind: "topic", nick: normalizeNick(msg.source?.name) || who, text: buf.topic });
-      this.pushMessage(
-        serverId,
-        msg.params.channel,
-        makeMessage(
-          "system",
-          topicText(who, buf.topic),
-        ),
-      );
-    });
-
-    client.on("nicklist", (msg) => {
-      if (isStale()) return;
-      const buf = this.ensureBuffer(serverId, msg.params.channel, "channel");
-      if (!buf) return;
-      // The plugin builds a fresh array on every change, so no copy is needed.
-      buf.users = msg.params.nicklist;
-      this.emit();
-    });
-
-    client.on("batch_end", (batch) => {
-      if (batch.params.type !== "chathistory") return;
-      const server = live();
-      if (!server) return;
-
-      const batchTarget = batch.params.params[0];
-      // The label is on this BATCH line, or on a labeled-response batch around it.
-      const parentRef = batch.params.tags?.batch;
-      const label =
-        batch.params.tags?.label ?? (parentRef && client.state.batches.get(parentRef)?.tags?.label);
-      const ctrl = this.getControl(serverId);
-      const request = batchTarget
-        ? takeHistoryRequest(ctrl.historyRequests, label, this.key(serverId, batchTarget))
-        : undefined;
-      // A request of the Log's own (a fill) goes to the screen too: the screen shows the
-      // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
-      const logHistory = this.logRecorder?.history(serverId, batchTarget ?? "", request?.fill);
-      // Whether the screen got a Line it did not have, and how many Lines came. A /history
-      // asks from the time of the oldest Line on screen, so it may bring only Replays.
-      let anyNew = false;
-      let lines = 0;
-      // The Replay counts of this batch, per buffer. See replay.ts.
-      const batchReplays = new Map<string, HistoryBatch>();
-      for (const raw of batch.params.messages) {
-        const cmd = raw.command;
-        // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
-        if (cmd !== "privmsg" && cmd !== "notice") {
-          logHistory?.event(raw);
-          continue;
-        }
-
-        lines++;
-        const from = normalizeNick(raw.source?.name) || UNKNOWN_SENDER;
-        const rawText = raw.params[1] ?? "";
-        const isSelf = this.same(serverId, from, server.nick);
-        const target =
-          batchTarget ||
-          routeTarget(raw.params[0] ?? STATUS_BUFFER, from, isSelf);
-
-        // Detect CTCP ACTION (\x01ACTION text\x01)
-        const actionMatch = /^\x01ACTION ([\s\S]*?)\x01?$/.exec(rawText);
-        const msgKind =
-          cmd === "notice" ? "notice" : actionMatch ? "action" : "message";
-        const text = actionMatch ? actionMatch[1]! : rawText;
-        const bufferKey = this.bufferKey(serverId, target);
-        let replays = batchReplays.get(bufferKey);
-        if (!replays) batchReplays.set(bufferKey, (replays = new HistoryBatch()));
-
-        const isNew = this.pushMessage(
-          serverId,
-          target,
-          makeMessage(msgKind, text, {
-            from,
-            msgid: raw.tags?.msgid,
-            ...lineTime(raw.tags),
-            isSelf,
-            isHistory: true,
-          }),
-          replays,
-          request?.history?.beforeLineId,
-        );
-        anyNew ||= isNew;
-        // After the screen: a Buffer this opens loads the Log, and must not find this
-        // Line there already, or the screen drops it as a Replay without its badge.
-        logHistory?.add(target, { kind: msgKind, from, text, tags: raw.tags, self: isSelf });
-      }
-      // A /history that found nothing older says so, instead of nothing happening. A full
-      // batch of Replays may have more behind it, so it does not say so.
-      const history = request?.history;
-      if (history && batchTarget && !anyNew && lines < history.asked) {
-        this.pushMessage(
-          serverId,
-          batchTarget,
-          makeMessage("system", `The server has no older messages in ${batchTarget}.`),
-        );
-      }
-      // Asks for the History the Log misses, if any. See logSync.ts.
-      logHistory?.end(batch.params.messages.length);
-    });
-
-    const isHistoryBatch = (tags?: Record<string, string | undefined>): boolean => {
-      const ref = tags?.batch;
-      if (!ref) return false;
-      const batch = client.state.batches.get(ref);
-      return batch?.type === "chathistory";
-    };
-
-    const onChat = (
-      kind: "message" | "action",
-      msg: {
-        source?: { name?: string };
-        params: { target: string; text: string };
-        tags?: Record<string, string | undefined>;
-      },
-    ) => {
-      const server = live();
-      if (!server) return;
-      const tags = msg.tags ?? chatTags.get(msg);
-      const from = normalizeNick(msg.source?.name) || UNKNOWN_SENDER;
-      const isSelf = this.same(serverId, from, server.nick);
-      const target = routeTarget(msg.params.target, from, isSelf);
-      // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
-      if (!isSelf && !isChannelName(target)) this.renameBuffer(serverId, target, target);
-      const isHistory = isHistoryBatch(tags);
-      // Someone who writes is back, so their next "is away" shows again, even with the same text.
-      if (!isSelf && !isHistory) this.forgetAwayShown(serverId, from);
-      const isMention = !isSelf && !isHistory && this.isMentionIn(serverId, target, msg.params.text);
-
-      // The echo of a line you sent here takes over the line already shown, so it
-      // shows once, with the server's text and msgid. Only the first part of a split
-      // line does; the other parts are new lines, as everyone else sees them.
-      if (isSelf && !isHistory) {
-        const echo = { kind, text: msg.params.text };
-        const shownId = this.echoes.take(serverId, this.key(serverId, target), echo);
-        if (shownId) {
-          this.applyEcho(serverId, target, shownId, msg.params.text, tags?.msgid, lineTime(tags));
-          return;
-        }
-      }
-
-      this.pushMessage(
-        serverId,
-        target,
-        makeMessage(kind, msg.params.text, {
-          from,
-          msgid: tags?.msgid,
-          ...lineTime(tags),
-          isMention,
-          isSelf,
-          isHistory,
-        }),
-      );
-      // History reaches the Log through the batch_end handler.
-      if (!isHistory) {
-        this.logRecorder?.chat(serverId, target, {
-          kind,
-          from,
-          text: msg.params.text,
-          tags,
-          self: isSelf,
-        });
-      }
-    };
-
-    client.on("privmsg", (msg) => onChat("message", msg));
-    client.on("ctcp_action", (msg) => onChat("action", msg));
-
-    // With echo-message, the library reports our own lines (typed here, or sent from
-    // another client on the same bouncer account) as echo:* instead of privmsg/notice.
-    // onChat merges the echo of a line this client already showed. See echo.ts.
-    client.on("echo:privmsg", (msg) => onChat("message", msg));
-
-    const onNotice = (msg: {
-      source?: { name?: string };
-      params: { target: string; text: string };
-      tags?: Record<string, string | undefined>;
-    }) => {
-      if (isStale()) return;
-      const tags = msg.tags ?? chatTags.get(msg);
-      const from = normalizeNick(msg.source?.name) || "server";
-      const target = isChannelName(msg.params.target)
-        ? msg.params.target
-        : STATUS_BUFFER;
-      const isHistory = isHistoryBatch(tags);
-      const self = this.same(serverId, from, this.servers.get(serverId)?.nick);
-      const logTarget = this.noticeLogTarget(serverId, msg.params.target, from, self);
-      this.pushMessage(
-        serverId,
-        target,
-        makeMessage("notice", msg.params.text, {
-          from,
-          msgid: tags?.msgid,
-          ...lineTime(tags),
-          isHistory,
-        }),
-      );
-      // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
-      if (!isHistory && logTarget) {
-        this.logRecorder?.chat(serverId, logTarget, {
-          kind: "notice",
-          from,
-          text: msg.params.text,
-          tags,
-          self,
-        });
-      }
-    };
-    client.on("notice", onNotice);
-    client.on("echo:notice", onNotice);
-
-    client.on("whois_reply", (msg) => {
-      if (isStale()) return;
-      const target = this.replyTarget(serverId);
-      for (const line of whoisLines(msg.params)) {
-        this.pushMessage(serverId, target, makeMessage("system", line));
-      }
-    });
-
-    // A WHOIS reply runs from 311 to 318. Its "is away" (301) goes in the WHOIS lines,
-    // not on its own. Tracked by the reply itself, so a /raw WHOIS works the same.
-    client.on("raw:rpl_whoisuser", (msg) => {
-      if (isStale()) return;
-      const nick = msg.params[1];
-      if (nick) this.getControl(serverId).pendingWhois.add(this.key(serverId, nick));
-    });
-    client.on("raw:rpl_endofwhois", (msg) => {
-      if (isStale()) return;
-      const nick = msg.params[1];
-      if (nick) this.getControl(serverId).pendingWhois.delete(this.key(serverId, nick));
-    });
-
-    // "alice is away": the server answers a message to someone who is away. It says so
-    // on every message, so a DM shows it only when the away text changes.
-    client.on("raw:rpl_away", (msg) => {
-      if (isStale()) return;
-      const [, nick, away] = msg.params;
-      if (!nick) return;
-      const ctrl = this.getControl(serverId);
-      const key = this.key(serverId, nick);
-      if (ctrl.pendingWhois.has(key)) return;
-      const where = this.hasBuffer(serverId, nick) ? nick : this.replyTarget(serverId);
-      const text = away ?? "";
-      let shown = ctrl.awayShown.get(key);
-      if (!shown) ctrl.awayShown.set(key, (shown = new Map()));
-      const whereKey = this.key(serverId, where);
-      if (shown.get(whereKey) === text) return;
-      shown.set(whereKey, text);
-      this.pushMessage(
-        serverId,
-        where,
-        makeMessage("system", text ? `${nick} is away: ${text}` : `${nick} is away.`),
-      );
-    });
-
-    // 900: the SASL login worked. Worth saying, since a wrong password stops honk.
-    client.on("raw:rpl_loggedin", (msg) => {
-      if (isStale()) return;
-      const account = msg.params[2];
-      if (!account) return;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", `Logged in to the account ${account}.`),
-      );
-    });
-
-    client.on("invite", (msg) => {
-      if (isStale()) return;
-      const by = normalizeNick(msg.source?.name) || "Someone";
-      const channel = msg.params.channel;
-      this.pushMessage(
-        serverId,
-        this.replyTarget(serverId),
-        makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`),
-      );
-    });
-
-    // IRCv3 FAIL, an error. This reads the raw line, not the "fail" event, because only
-    // the raw line has tags. A failed CHATHISTORY sends no batch, so its /history request
-    // waits for nothing. Its label, or without one the target it names, picks the request,
-    // so the error goes to the buffer where /history was typed, not the one you switched
-    // to since. The history honk fetches on join has no request, so its error goes to the
-    // target's buffer. When that buffer is closed, the error goes to the reply target like
-    // other errors. honk sends MARKREAD on its own, not because of something you typed,
-    // so its FAIL goes to *status, once per connection.
-    //   FAIL <command> <code> [<context>...] :<description>
-    client.on("raw:fail", (msg) => {
-      if (isStale()) return;
-      const command = msg.params[0] ?? "";
-      const description = msg.params.length > 2 ? (msg.params.at(-1) ?? "") : "";
-      const ctrl = this.getControl(serverId);
-      let where = this.replyTarget(serverId);
-      if (command.toUpperCase() === "MARKREAD") {
-        if (ctrl.markReadFailShown) return;
-        ctrl.markReadFailShown = true;
-        where = STATUS_BUFFER;
-      } else if (command.toUpperCase() === "CHATHISTORY") {
-        const label = msg.tags?.label;
-        const target = historyFailTarget(
-          msg.params.slice(2, -1),
-          (name) =>
-            name !== STATUS_BUFFER &&
-            (this.hasBuffer(serverId, name) ||
-              ctrl.historyRequests.some(
-                (r) => r.target === this.key(serverId, name),
-              )),
-        );
-        const failed = takeFailedHistoryRequest(
-          ctrl.historyRequests,
-          label,
-          target === undefined ? undefined : this.key(serverId, target),
-        );
-        const buffer = failed?.target ?? target;
-        if (msg.params[2]?.toUpperCase() === "TARGETS") {
-          // No list comes. The DMs open on screen still ask.
-          this.loadMissedDms(serverId, client, []);
-        } else if (buffer !== undefined && (!failed || failed.fill)) {
-          // Not a /history you typed: the Log stops waiting for this History.
-          this.logRecorder?.historyFailed(serverId, buffer);
-        }
-        if (buffer !== undefined && this.hasBuffer(serverId, buffer)) where = buffer;
-      }
-      this.pushMessage(
-        serverId,
-        where,
-        makeMessage("error", describeStandardReply(command, description)),
-      );
-    });
-
-    // Your read marker for a buffer, from the server. Not in onRawLine: that sees a whole
-    // network read first, so a MARKREAD would land before a PRIVMSG it covers in the same
-    // read. The event exists only through patches/irc-client-ts@0.23.1.patch. Like any raw
-    // event it skips lines inside a batch (#44); honk labels nothing a MARKREAD answers.
-    client.on("raw:markread" as never, (msg: { params: string[] }) => {
-      if (isStale()) return;
-      const mark = parseMarkRead(msg.params);
-      if (mark) this.onReadMarker(serverId, mark.target, mark.time);
-    });
-
-    // IRCv3 WARN and NOTE, information.
-    for (const kind of ["warn", "note"] as const) {
-      client.on(kind, (msg) => {
-        if (isStale()) return;
-        this.pushMessage(
-          serverId,
-          this.replyTarget(serverId),
-          makeMessage("system", describeStandardReply(msg.params.command, msg.params.description)),
-        );
-      });
     }
   }
 
   /**
-   * Tells every open channel and DM that the connection is gone, and empties the user
-   * lists, which are stale until the server re-joins (and sends NAMES again).
+   * A History batch (chathistory, or ZNC's znc.in/playback) closed. Its lines streamed
+   * live too, marked History, and changed nothing; here they go to the screen and the
+   * Log. A /history or a fill of the Log is found by label (on the batch, or on a
+   * labeled-response batch around it), or by target.
    */
+  private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
+    if (TARGETS_BATCH_TYPES.has(batch.type)) {
+      return this.loadMissedDms(serverId, conn.session, [...linesOf(batch)].map((l) => l.msg));
+    }
+    if (!HISTORY_TYPES.includes(batch.type)) return;
+    // An inner History batch is part of the outer one, which comes whole later.
+    for (let b = batch.parent; b; b = b.parent) if (HISTORY_TYPES.includes(b.type)) return;
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const session = conn.session;
+
+    const batchTarget = batch.params[0];
+    const ctrl = this.getControl(serverId);
+    const request = batchTarget
+      ? takeHistoryRequest(ctrl.historyRequests, labelOf(batch.tags, batch.parent), this.key(serverId, batchTarget))
+      : undefined;
+    // A request of the Log's own (a fill) goes to the screen too: the screen shows the
+    // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
+    const logHistory = this.logRecorder?.history(serverId, batchTarget ?? "", request?.fill);
+    // Whether the screen got a Line it did not have, and how many Lines came. A /history
+    // asks from the time of the oldest Line on screen, so it may bring only Replays.
+    let anyNew = false;
+    let lines = 0;
+    // The Replay counts of this batch, per buffer. See replay.ts.
+    const batchReplays = new Map<string, HistoryBatch>();
+    const all = [...linesOf(batch)];
+    for (const { msg } of all) {
+      const cmd = msg.command;
+      const tags = timeTags(msg.tags);
+      // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
+      if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
+        logHistory?.event(historyLine(msg));
+        continue;
+      }
+
+      lines++;
+      const from = nickOf(msg) || UNKNOWN_SENDER;
+      const rawText = msg.params[1] ?? "";
+      // The same rule as a live line (#172): ACTION with or without its closing \x01, and
+      // no other CTCP.
+      const ctcp = parseCtcp(rawText);
+      if (ctcp && (cmd === "NOTICE" || ctcp.command !== "ACTION")) continue;
+      const isSelf = this.same(serverId, from, server.nick);
+      const target = batchTarget || routeTarget(msg.params[0] ?? STATUS_BUFFER, from, isSelf);
+      const msgKind = cmd === "NOTICE" ? "notice" : ctcp ? "action" : "message";
+      const text = ctcp ? ctcp.text : rawText;
+      const bufferKey = this.bufferKey(serverId, target);
+      let replays = batchReplays.get(bufferKey);
+      if (!replays) batchReplays.set(bufferKey, (replays = new HistoryBatch()));
+
+      const isNew = this.pushMessage(
+        serverId,
+        target,
+        makeMessage(msgKind, text, {
+          from,
+          msgid: tags.msgid,
+          ...lineTime(tags),
+          isSelf,
+          isHistory: true,
+        }),
+        replays,
+        request?.history?.beforeLineId,
+      );
+      anyNew ||= isNew;
+      // After the screen: a Buffer this opens loads the Log, and must not find this
+      // Line there already, or the screen drops it as a Replay without its badge.
+      logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
+    }
+    // Asks for the History the Log misses, if any. See logSync.ts. A batch honk closed
+    // (a limit, or a disconnect) may have lost Lines after its cut, so its gap stays open.
+    logHistory?.end({
+      lines: all.length,
+      asked: clampLimit(LATEST_LIMIT, session.chathistoryLimit),
+      incomplete: batch.incomplete,
+    });
+    // It also says nothing about what is older.
+    if (batch.incomplete) return;
+    // A /history that found nothing older says so, instead of nothing happening. A full
+    // batch of Replays may have more behind it, so it does not say so.
+    const history = request?.history;
+    if (history && batchTarget && !anyNew && lines < history.asked) {
+      this.pushMessage(
+        serverId,
+        batchTarget,
+        makeMessage("system", `The server has no older messages in ${batchTarget}.`),
+      );
+    }
+  }
+
   /**
-   * Sends one of your lines, shows it as "sending", and starts confirming it with a
-   * PING (see delivery.ts). With echo-message, its echo is awaited (see echo.ts).
+   * The PRIVMSG parts of `text` to `target` as they go out: a long line is split into
+   * several. Or why it can't go out, to show instead of sending anything.
+   */
+  private splitForSend(session: Session, target: string, kind: "message" | "action", text: string): string[] | string {
+    try {
+      const parts = session.split(target, text, { action: kind === "action" });
+      // Throws as session.send would, before anything is shown or tracked.
+      for (const part of parts) formatMessage("PRIVMSG", [target, part]);
+      return parts;
+    } catch (err) {
+      // RangeError: a target so long that no text fits in the line.
+      if (err instanceof RangeError) return `Can't send to ${target.slice(0, 30)}...: the name is too long.`;
+      if (err instanceof InvalidLineError) return `Can't send that line: ${err.message}.`;
+      throw err;
+    }
+  }
+
+  /**
+   * Sends one of your lines in `parts` (from splitForSend), shows it as "sending", and
+   * starts confirming it with a PING (see delivery.ts). With echo-message, its echo is
+   * awaited (see echo.ts).
    */
   private pushSent(
     serverId: string,
-    client: Client,
+    session: Session,
     target: string,
     kind: "message" | "action",
     text: string,
+    parts: readonly string[],
   ): void {
-    const parts: SentPart[] = [];
-    this.outgoing = parts;
-    try {
-      if (kind === "action") client.action(target, text);
-      else client.privmsg(target, text);
-    } finally {
-      this.outgoing = null;
-    }
     const nick = this.servers.get(serverId)?.nick;
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
     message.delivery = "pending";
@@ -1969,11 +1996,16 @@ export class IrcManager {
     const bufferName = this.bufferKey(serverId, target);
     // With echo-message the server sends the line back. A line to yourself comes back
     // even without it; a second copy of it is dropped by msgid in pushMessage.
-    const echoed =
-      client.state.caps.enabled.has("echo-message") || this.same(serverId, target, nick);
+    const echoed = session.caps.has("echo-message") || this.same(serverId, target, nick);
     const line: SentLine = { bufferName, messageId: message.id, echoed };
-    this.delivery.track(serverId, line, (token) => void client.send("PING", token));
-    if (echoed) this.echoes.add(serverId, this.key(serverId, bufferName), message.id, parts);
+    if (echoed) this.echoes.add(serverId, this.key(serverId, bufferName), message.id, parts.map(sentPart));
+    // Its delivery check starts when its last part leaves the send queue. See onSent.
+    const ctrl = this.getControl(serverId);
+    parts.forEach((part, i) => {
+      ctrl.outgoing.push({ wire: formatMessage("PRIVMSG", [target, part]), ...(i === parts.length - 1 ? { line } : {}) });
+    });
+    if (parts.length === 1) ctrl.oneLine.add(message.id);
+    for (const part of parts) session.send("PRIVMSG", [target, part]);
   }
 
   /**
@@ -2049,19 +2081,24 @@ export class IrcManager {
     server.buffers = { ...server.buffers, [bufferName]: { ...buf, messages } };
   }
 
-  /** Lines still waiting for their PONG when the connection closes may not have arrived. */
+  /** Lines not sent yet, or still waiting for their PONG, when the connection closes may not have arrived. */
   private failPendingLines(serverId: string): void {
     this.echoes.drop(serverId);
-    const lines = this.delivery.drop(serverId);
-    this.setDelivery(serverId, lines, "failed");
+    const ctrl = this.getControl(serverId);
+    const unsent = ctrl.outgoing.flatMap((o) => (o.line ? [o.line] : []));
+    ctrl.outgoing = [];
+    ctrl.unmarked = [];
+    ctrl.markers = [];
+    ctrl.oneLine.clear();
+    this.setDelivery(serverId, [...this.delivery.drop(serverId), ...unsent], "failed");
   }
 
   /** No PONG in time: the connection is dead even though the socket looks open. */
   private deliveryTimedOut(serverId: string, lines: SentLine[]): void {
     this.setDelivery(serverId, lines, "failed");
-    const client = this.clients.get(serverId);
+    const session = this.liveSession(serverId);
     const server = this.servers.get(serverId);
-    if (!client || server?.status !== "connected") return;
+    if (!session || server?.status !== "connected") return;
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -2070,10 +2107,8 @@ export class IrcManager {
         `No reply from the server in ${DELIVERY_TIMEOUT_MS / 1000}s. The connection looks dead.`,
       ),
     );
-    // The "disconnected" handler notes the loss and schedules the reconnect. Schedule it
-    // here too, in case a dead socket never reports "disconnected".
-    safeDisconnect(client);
-    this.scheduleReconnect(serverId);
+    // Ends the attempt; the Session tries again after its backoff. See onAttemptEnded.
+    session.reconnect(LOOKS_DEAD);
   }
 
   private noteOffline(serverId: string, text: string): void {
@@ -2151,53 +2186,10 @@ export class IrcManager {
   }
 
   /**
-   * A raw line from the server, before irc-client-ts parses it. Handled here: numerics
-   * the library doesn't know, because it drops their number (see replies.ts).
-   */
-  private onRawLine(serverId: string, line: string): void {
-    // Every line passes here, so look at the command before parsing the whole line.
-    const command = commandOf(line);
-    if (command === "REDACT") {
-      this.logRecorder?.redact(serverId, line);
-      return;
-    }
-    const name = NUMERICS_MISSING_FROM_LIBRARY[command];
-    if (!name) return;
-    const { params } = parseLine(line);
-    // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
-    this.onNumeric(serverId, name, params.slice(1, -1), params.at(-1) ?? "");
-  }
-
-  /**
-   * A numeric reply by name, from either irc-client-ts ("error_reply") or onRawLine.
-   * `subject` is the words between your nick and the text.
+   * A numeric reply by name (see ERROR_NUMERICS). `subject` is the words between your
+   * nick and the text.
    */
   private onNumeric(serverId: string, name: string, subject: string[], text: string): void {
-    const server = this.servers.get(serverId);
-    const ctrl = this.getControl(serverId);
-    const client = this.clients.get(serverId);
-
-    // At login, a nick that is taken (433) or held by the network (437) is retried
-    // with "_" added, up to 3 times.
-    if (
-      NICK_RETRY_ERRORS.has(name) &&
-      !ctrl.registered &&
-      server &&
-      client &&
-      ctrl.nickCollisionTries < 3
-    ) {
-      ctrl.nickCollisionTries += 1;
-      const fallback = `${server.config.nick}${"_".repeat(ctrl.nickCollisionTries)}`;
-      server.nick = fallback;
-      this.pushMessage(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("system", `Nick ${subject[0] ?? ""} is not available, trying ${fallback}...`),
-      );
-      client.nick(fallback);
-      return;
-    }
-
     if (name === "err_linkchannel") {
       // "#old is forwarded to #new": the JOIN for #new follows. If you asked for #old,
       // treat it as a request for #new, so the view moves there.
@@ -2431,17 +2423,18 @@ export class IrcManager {
           .get(serverId)
           ?.buffers[bufferName]?.messages.findLast((m) => m.id === messageId),
       newestServerTime: (serverId) => this.controls.get(serverId)?.newestServerTime,
-      hasCap: (serverId, cap) => this.clients.get(serverId)?.state.caps.enabled.has(cap) === true,
+      hasCap: (serverId, cap) => this.conns.get(serverId)?.session.caps.has(cap) === true,
       requestFill: (serverId, target, fill) => {
-        const client = this.clients.get(serverId);
-        if (!client) return;
-        const label = historyLabel(client);
+        const session = this.liveSession(serverId);
+        if (!session) return;
+        const label = historyLabel(session);
         this.getControl(serverId).historyRequests.push({
           target: this.key(serverId, target),
           label,
           fill,
         });
-        requestHistory(client, "AFTER", target, timestampParam(fill.after), FILL_LIMIT, label);
+        const limit = clampLimit(FILL_LIMIT, session.chathistoryLimit);
+        requestHistory(session, "AFTER", target, timestampParam(fill.after), limit, label);
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
@@ -2621,11 +2614,11 @@ export class IrcManager {
    * else. Undefined when honk can't send MARKREAD for it now. See ReadMarkerTracker.
    */
   private markReadTime(serverId: string, bufferName: string): number | undefined {
-    const client = this.clients.get(serverId);
+    const session = this.liveSession(serverId);
     const ctrl = this.getControl(serverId);
     const buf = this.servers.get(serverId)?.buffers[bufferName];
-    if (!client || !ctrl.registered || !buf || buf.kind === "status") return undefined;
-    if (!client.state.caps.enabled.has(READ_MARKER_CAP)) return undefined;
+    if (!session || !ctrl.registered || !buf || buf.kind === "status") return undefined;
+    if (!session.caps.has(READ_MARKER_CAP)) return undefined;
     return newestServerTime(buf.messages);
   }
 
@@ -2635,10 +2628,10 @@ export class IrcManager {
    * reply is handled in the TARGETS batch_end. Once per connection: /motd ends with the
    * same reply.
    */
-  private askMissedDms(serverId: string, client: Client): void {
+  private askMissedDms(serverId: string, session: Session): void {
     const ctrl = this.getControl(serverId);
     const server = this.servers.get(serverId);
-    if (!server || ctrl.targetsAsked || !client.state.caps.enabled.has("draft/chathistory")) return;
+    if (!server || ctrl.targetsAsked || !session.caps.has("draft/chathistory")) return;
     ctrl.targetsAsked = true;
     const marker = this.logRecorder?.syncMarker(serverId);
     // The first connection of this run: what you missed is what the Log misses. No
@@ -2649,13 +2642,9 @@ export class IrcManager {
     if (!ctrl.missed) return;
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    void client.send(
-      "CHATHISTORY" as never,
-      "TARGETS" as never,
-      timestampParam(from) as never,
-      timestampParam(Date.now()) as never,
-      "50" as never,
-    );
+    session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(Date.now()), "50"], {
+      lane: "background",
+    });
     this.logRecorder?.askedTargets(serverId);
   }
 
@@ -2666,8 +2655,8 @@ export class IrcManager {
    */
   private loadMissedDms(
     serverId: string,
-    client: Client,
-    lines: readonly { command?: string; params: readonly string[] }[],
+    session: Session,
+    lines: readonly Message[],
   ): void {
     const server = this.servers.get(serverId);
     const ctrl = this.controls.get(serverId);
@@ -2684,13 +2673,14 @@ export class IrcManager {
     for (const nick of nicks) buffers.add(this.bufferKey(serverId, nick));
     ctrl.missed = { ...missed, buffers };
     const since = timestampParam(missed.since - MISSED_MARGIN_MS);
-    const markers = client.state.caps.enabled.has(READ_MARKER_CAP);
+    const limit = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
     for (const nick of nicks) {
-      // A DM has no JOIN to bring its marker, so ask for it. The server answers before
-      // the history, so a line you read on another client isn't counted as missed.
-      if (markers) requestMarkRead(client, nick);
+      // A DM has no JOIN to bring its marker, so ask for it (with draft/read-marker). The
+      // server answers before the history, so a line you read on another client isn't
+      // counted as missed.
+      session.markRead(nick);
       // The newest Lines, as on a join. The Log asks for the rest. See logSync.ts.
-      requestHistory(client, "LATEST", nick, since, LATEST_LIMIT);
+      requestHistory(session, "LATEST", nick, since, limit);
     }
     this.logRecorder?.answeredTargets(serverId, nicks);
   }
@@ -3159,8 +3149,8 @@ export class IrcManager {
       this.demoRespond(serverId, buffer);
       return true;
     }
-    const client = this.clients.get(serverId);
-    if (!server || !client || server.status !== "connected") {
+    const session = this.liveSession(serverId);
+    if (!server || !session || server.status !== "connected") {
       this.pushMessage(
         serverId,
         buffer,
@@ -3185,8 +3175,14 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
-    // The library would trim the end anyway; show what it sends.
-    this.pushSent(serverId, client, buffer, "message", raw.trimEnd());
+    // Spaces at the end are dropped, as they always were; one at the start is kept (#183).
+    const text = raw.trimEnd();
+    const parts = this.splitForSend(session, buffer, "message", text);
+    if (typeof parts === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", parts));
+      return false;
+    }
+    this.pushSent(serverId, session, buffer, "message", text, parts);
     return true;
   }
 
@@ -3200,7 +3196,27 @@ export class IrcManager {
     return this.handleCommand(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }
 
+  /**
+   * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
+   * that would change the line's meaning) is said in the buffer you are in. Nothing a
+   * command does throws to the screen.
+   */
   private handleCommand(line: string, on?: ActiveBuffer): "quit" | void {
+    try {
+      return this.runCommand(line, on);
+    } catch (err) {
+      const where = on ?? this.active;
+      if (!where) return;
+      const text =
+        err instanceof InvalidLineError
+          ? `Can't send that line: ${err.message}.`
+          : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
+      if (on && this.active && on.serverId !== this.active.serverId) this.showInActiveFrom(on.serverId, "error", text);
+      else this.pushMessage(where.serverId, where.buffer, makeMessage("error", text));
+    }
+  }
+
+  private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
     const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
     const rest = spaceIdx === -1 ? "" : line.slice(spaceIdx + 1).trim();
@@ -3210,7 +3226,8 @@ export class IrcManager {
     const activeServerId = target?.serverId;
     const activeBuffer = target?.buffer ?? STATUS_BUFFER;
     const server = activeServerId ? this.servers.get(activeServerId) : undefined;
-    const client = activeServerId ? this.clients.get(activeServerId) : undefined;
+    // Set while the server is registered, so a command can go out.
+    const session = activeServerId ? this.liveSession(activeServerId) : undefined;
     // A command for another server answers in the buffer you are in, not in its *status.
     const elsewhere = Boolean(on && this.active && on.serverId !== this.active.serverId);
 
@@ -3240,7 +3257,7 @@ export class IrcManager {
         const hostArg = args[0];
         if (!hostArg) {
           if (server && server.config.host) {
-            void this.connectServer(server.id, { manual: true });
+            void this.connectServer(server.id);
           } else {
             reply(`${usage("connect")} (port 6697, or +port, uses TLS)`, "error");
           }
@@ -3266,7 +3283,7 @@ export class IrcManager {
         if (known) {
           if (nickArg) known.config = { ...known.config, nick: nickArg };
           this.setActive(known.id, STATUS_BUFFER);
-          void this.connectServer(known.id, { manual: true });
+          void this.connectServer(known.id);
           return;
         }
 
@@ -3295,7 +3312,7 @@ export class IrcManager {
 
       case "j":
       case "join": {
-        if (!client || !server) return reply(this.notConnectedText(server), "error");
+        if (!session || !server) return reply(this.notConnectedText(server), "error");
         if (!args[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = args[1]?.split(",") ?? [];
@@ -3303,9 +3320,7 @@ export class IrcManager {
           .split(",")
           .filter(Boolean)
           .map((c) => (isChannelName(c) ? c : `#${c}`));
-        const descriptions = targets.map((target, i): string | [string, string] =>
-          keys[i] ? [target, keys[i]] : target,
-        );
+        const descriptions = targets.map((name, i) => (keys[i] ? { name, key: keys[i] } : { name }));
         if (descriptions.length === 0) return reply(usage("join"), "error");
         for (const target of targets) {
           // Already in it: the server sends no JOIN, so switch now.
@@ -3315,7 +3330,9 @@ export class IrcManager {
             this.noteRequestedJoin(server.id, target);
           }
         }
-        client.join(...(descriptions as [string, ...(string | [string, string])[]]));
+        // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
+        // keeps the keys, to rejoin after a reconnect (#165).
+        for (const r of session.join(descriptions).refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
         return;
       }
 
@@ -3332,78 +3349,92 @@ export class IrcManager {
           if (server) this.removeBuffer(server.id, target);
           return;
         }
-        if (!client || !server) return reply(this.notConnectedText(server), "error");
-        client.part(target, reason || undefined);
+        if (!session || !server) return reply(this.notConnectedText(server), "error");
+        const fitted = session.fit("PART", target, reason);
+        session.send("PART", fitted ? [target, fitted] : [target]);
+        // The channel's buffer closes with the PART, so this goes to *status.
+        if (fitted !== reason) this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", cutNote("part reason", fitted)));
         return;
       }
 
       case "msg":
       case "query": {
-        if (!client || !server) return reply(this.notConnectedText(server), "error");
-        // Before registration the server would not answer the delivery PING.
-        if (server.status !== "connected" && args.length > 1) {
+        if (!server || !activeServerId || !this.isTrying(activeServerId)) {
+          return reply(this.notConnectedText(server), "error");
+        }
+        // Before registration nothing can be sent.
+        if (!session && args.length > 1) {
           return reply(this.notConnectedText(server), "error");
         }
         const target = args[0];
         const text = args.slice(1).join(" ");
         if (!target)
           return reply(usage("msg"), "error");
+        // A middle param can't start with ":"; the server would read the rest as the text.
+        if (target.startsWith(":")) {
+          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
+        }
+        const parts = text && session ? this.splitForSend(session, target, "message", text) : [];
+        if (typeof parts === "string") return reply(parts, "error");
         this.ensureBuffer(server.id, target);
         this.setActive(server.id, target);
-        if (text) {
-          this.pushSent(server.id, client, target, "message", text);
-        }
+        if (text && session) this.pushSent(server.id, session, target, "message", text, parts);
         return;
       }
 
       case "me": {
-        if (!client || !server) return reply(this.notConnectedText(server), "error");
+        if (!session || !server) return reply(this.notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
         if (!rest) return reply(usage("me"), "error");
-        if (server.status !== "connected") {
-          return reply(this.notConnectedText(server), "error");
-        }
-        this.pushSent(server.id, client, activeBuffer, "action", rest);
+        // Split like any line, each part a whole action (#162).
+        const parts = this.splitForSend(session, activeBuffer, "action", rest);
+        if (typeof parts === "string") return reply(parts, "error");
+        this.pushSent(server.id, session, activeBuffer, "action", rest, parts);
         return;
       }
 
       case "nick": {
-        if (!client) return reply(this.notConnectedText(server), "error");
+        if (!session) return reply(this.notConnectedText(server), "error");
         if (!args[0]) return reply(usage("nick"), "error");
-        client.nick(args[0]);
+        session.send("NICK", [args[0]]);
         return;
       }
 
       case "topic": {
-        if (!client || !isChannelName(activeBuffer)) {
+        if (!session || !isChannelName(activeBuffer)) {
           return reply("Use /topic inside a channel.", "error");
         }
-        if (rest) {
-          client.topic(activeBuffer, rest);
-        } else {
-          client.topic(activeBuffer);
+        if (!rest) {
+          session.send("TOPIC", [activeBuffer]);
+          return;
         }
+        const topic = session.fit("TOPIC", activeBuffer, rest);
+        // Nothing fits: an empty TOPIC would clear the topic instead.
+        if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
+        session.send("TOPIC", [activeBuffer, topic]);
+        if (topic !== rest) reply(cutNote("topic", topic));
         return;
       }
 
       case "whois": {
-        if (!client) return reply(this.notConnectedText(server), "error");
+        if (!session) return reply(this.notConnectedText(server), "error");
         if (!args[0]) return reply(usage("whois"), "error");
-        client.whois(args[0]);
+        session.send("WHOIS", [args[0]]);
         return;
       }
 
       case "raw": {
-        if (!client) return reply(this.notConnectedText(server), "error");
+        if (!session) return reply(this.notConnectedText(server), "error");
         if (!rest) return reply(usage("raw"), "error");
-        const [rawCmd, ...rawParams] = rest.split(" ");
-        void client.send(rawCmd as never, ...(rawParams as never[]));
+        // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
+        // can't send is said by handleCommand.
+        session.sendRaw(rest);
         return;
       }
 
       case "history": {
-        if (!client || !server) return reply(this.notConnectedText(server), "error");
-        if (!client.state.caps.enabled.has("draft/chathistory")) {
+        if (!session || !server) return reply(this.notConnectedText(server), "error");
+        if (!session.caps.has("draft/chathistory")) {
           return reply("This server does not keep history, so /history can't load older messages.", "error");
         }
         if (activeBuffer === STATUS_BUFFER) {
@@ -3437,8 +3468,9 @@ export class IrcManager {
         const time = oldest?.timestamp.getTime();
         let replays = 0;
         while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
-        const asked = limit + replays;
-        const label = historyLabel(client);
+        // At most the server's page cap (#147), or a full page would look like the end.
+        const asked = clampLimit(limit + replays, session.chathistoryLimit);
+        const label = historyLabel(session);
         this.getControl(server.id).historyRequests.push({
           target: this.key(server.id, activeBuffer),
           label,
@@ -3448,7 +3480,7 @@ export class IrcManager {
           time !== undefined
             ? (["BEFORE", timestampParam(time + PAGE_OVERLAP_MS)] as const)
             : (["LATEST", "*"] as const);
-        requestHistory(client, subcommand, activeBuffer, anchor, asked, label);
+        requestHistory(session, subcommand, activeBuffer, anchor, asked, label);
         return;
       }
 

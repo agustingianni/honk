@@ -55,7 +55,8 @@ export type ProtocolEvent =
   /**
    * A line from the user or background lane left the send queue now. Pacing can hold
    * a line for seconds, so a delivery timer starts here, not when the manager calls
-   * send().
+   * send(). A window marker ("PING :honk-w7", lane "immediate") comes here too: its
+   * PONG confirms every line sent before it.
    */
   | (Base & { readonly kind: "sent"; readonly line: string; readonly lane: Lane })
   | (Base & { readonly kind: "registered"; readonly nick: string; readonly caps: ReadonlySet<string> })

@@ -90,7 +90,7 @@ export class DeliveryTracker {
     sendPing(`${TOKEN_PREFIX}${seq}`);
   }
 
-  /** Call for each PONG. A PONG that isn't ours (the library's keepalive) is ignored. */
+  /** Call for each PONG. A PONG that isn't ours (the protocol layer's keepalive, honk-live-1) is ignored. */
   pong(serverId: string, token: string | undefined): void {
     if (!token?.startsWith(TOKEN_PREFIX)) return;
     const seq = Number(token.slice(TOKEN_PREFIX.length));
@@ -119,6 +119,19 @@ export class DeliveryTracker {
     const line = probe?.line;
     if (probe) probe.line = undefined;
     return line;
+  }
+
+  /**
+   * The server's echo of line `messageId` came: it arrived. Its PING stays, to keep
+   * confirming the lines around it. Lines confirmed this way can't be taken by a
+   * refusal for a later line to the same buffer (#100).
+   */
+  confirm(serverId: string, messageId: string): void {
+    const probe = this.pending.get(serverId)?.find((p) => p.line?.messageId === messageId);
+    const line = probe?.line;
+    if (!probe || !line) return;
+    probe.line = undefined;
+    this.callbacks.delivered(serverId, [line]);
   }
 
   /**

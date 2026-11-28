@@ -74,6 +74,24 @@ export function splitText(text: string, budget: number): string[] {
 }
 
 /**
+ * The longest start of `text` that fits in `budget` bytes, ending on a grapheme
+ * boundary. For a reason or a topic, which can't be split over several lines.
+ *
+ *   cutText("👍🏽👍🏽👍🏽", 20) -> "👍🏽👍🏽"   (8 bytes each)
+ */
+export function cutText(text: string, budget: number): string {
+  if (byteLength(text) <= budget) return text;
+  let out = "";
+  let bytes = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    bytes += byteLength(segment);
+    if (bytes > budget) break;
+    out += segment;
+  }
+  return out;
+}
+
+/**
  * /me: each part wrapped in "\x01ACTION ...\x01" (9 bytes). senpai loses the wrapper
  * after the first part; honk wraps every part.
  */
