@@ -52,6 +52,18 @@ describe("checkReplay", () => {
     expect(summary(after)).toEqual(["alice lol AB12", "alice hi CD34"]);
   });
 
+  test("a kept Line that shows honk's time matches History by the server time it keeps", () => {
+    const year2099 = new Date("2099-01-01T00:00:00Z");
+    // The Log stored it with honk's time, because the server's was far ahead (#143).
+    const kept = [line({ timestamp: new Date(T), timeFromServer: false, serverTime: year2099 })];
+    // soju's file store plays it back with the 2099 time and no msgid.
+    expect(summary(receive(kept, [history({ timestamp: year2099 })]))).toEqual(["alice lol -"]);
+    // The same from both sides: a Line kept at 2099 matches one that keeps 2099 aside.
+    const at2099 = [line({ timestamp: year2099 })];
+    const incoming = history({ timestamp: new Date(T), timeFromServer: false, serverTime: year2099 });
+    expect(summary(receive(at2099, [incoming]))).toEqual(["alice lol -"]);
+  });
+
   test("Ergo: a History Line with a msgid honk does not have is new", () => {
     const kept = receive([], [line({ msgid: "AB12" })]);
     const after = receive(kept, [history({ msgid: "EF56" })]);

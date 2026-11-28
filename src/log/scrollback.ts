@@ -27,6 +27,7 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       msgid: row.msgid,
       timestamp: new Date(row.time),
       timeFromServer: row.timeFromServer,
+      ...(row.serverTime !== undefined && { serverTime: new Date(row.serverTime) }),
       kind,
       from,
       text,

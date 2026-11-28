@@ -180,6 +180,17 @@ test("a fill page that is short but does not reach the screen's batch asks for m
   expect(sync.batchEnded("libera", "#honk", short(T - 3_000_000), fill).type).toBe("next");
 });
 
+test("a time far ahead in a fill page does not end the fill (#143)", () => {
+  // One Line from a broken server clock among the real ones: the next page starts after
+  // the newest real time, as if it were not there.
+  const fill = startFill();
+  const year2099 = Date.parse("2099-01-01T00:00:00Z");
+  expect(sync.batchEnded("libera", "#honk", fullPage(T - 3_000_000, year2099, T - 2_000_000), fill)).toEqual({
+    type: "next",
+    request: { after: T - 2_000_000 - PAGE_OVERLAP_MS, until: T - 600_000, pages: 2 },
+  });
+});
+
 test("a fill page with lines but no server times gives up, and the marker stays", () => {
   const fill = startFill();
   expect(sync.batchEnded("libera", "#honk", { times: [], lines: FILL_LIMIT }, fill)).toEqual({ type: "gave-up" });

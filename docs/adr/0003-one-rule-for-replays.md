@@ -17,6 +17,18 @@ The screen and the **Log** use the same rule to decide whether an incoming
 5. Your own Line enters the Log when the server confirms it: its **Echo**,
    or, without echo-message, honk's delivery check. With an Echo it gets the
    server's text and msgid. A Line that never arrived is not logged.
+6. A server time more than an hour ahead of honk's clock (a broken server
+   clock) is stored as the time the Line came, so it neither sorts last
+   forever nor outlives **Retention**. The Log keeps the server's time aside
+   (`server_ts`), and rule 2 compares that time on both sides:
+
+   ```
+   kept:    "lol" at 21:35:07 (honk's clock), server time 2099-01-01T00:00:00
+   History: "lol" at 2099-01-01T00:00:00, no msgid     -> Replay
+   ```
+
+   So a Line from ZNC or soju's file store, which have no msgid, still matches
+   after a restart, when the screen has it from the Log (#143).
 
 honk asks for History only after each Network's **Sync marker**, so this rule
 is a safety net, not the main way to avoid copies. The one exception is on

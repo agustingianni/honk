@@ -84,6 +84,11 @@ export interface LogLine {
   time: number;
   /** True if `time` is the server's (a time tag), false if honk's clock. */
   timeFromServer: boolean;
+  /**
+   * The server's time, when it was too far ahead and `time` holds honk's instead. Set by
+   * Log.add, not by callers.
+   */
+  serverTime?: number;
   msgid?: string;
   /** Your own Line, confirmed by the server. */
   self?: boolean;
@@ -190,6 +195,7 @@ interface KeptRow {
   text: string;
   ts: number;
   ts_server: number;
+  server_ts: number | null;
   msgid: string | null;
 }
 
@@ -205,6 +211,7 @@ function keptLine(row: KeptRow): KeptLine {
     text: row.text,
     timestamp: new Date(row.ts),
     timeFromServer: row.ts_server === 1,
+    ...(row.server_ts !== null && { serverTime: new Date(row.server_ts) }),
     msgid: row.msgid ?? undefined,
   };
 }
@@ -418,13 +425,19 @@ export class Log {
   /**
    * Adds one Line to Buffer `buffer` of Server `serverId`. A Line from History gets its
    * Replay check when it is written; `batch` holds the counts of its History batch for
-   * this Buffer (see HistoryBatch).
+   * this Buffer (see HistoryBatch). A server time too far ahead of honk's clock is
+   * stored as the time the Line came, and kept aside for the Replay rule (see
+   * schema.ts, version 2).
    */
   add(serverId: string, buffer: LogBuffer, line: LogLine, batch?: HistoryBatch): void {
     if (!this.writable) return;
     const net = this.networkOf(serverId);
     const key = nameKey(buffer.name, net.casemapping);
     if (net.excludeKeys.has(key)) return;
+    const now = this.clock.now();
+    if (tooFarAhead(line.time, now)) {
+      line = { ...line, time: now, timeFromServer: false, serverTime: line.time };
+    }
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
 
@@ -702,15 +715,23 @@ export class Log {
     return id;
   }
 
-  /** The kept Lines that could match `line`: the same msgid, or the same nick near its time. */
+  /**
+   * The kept Lines that could match `line`: the same msgid, or the same nick near its
+   * time. Near the server's time on both sides when it was far ahead (see schema.ts).
+   */
   private keptNear(bufferId: number, line: LogLine): KeptLine[] {
-    const cols = "id, kind, nick, subject, text, ts, ts_server, msgid";
+    const cols = "id, kind, nick, subject, text, ts, ts_server, server_ts, msgid";
+    const time = line.serverTime ?? line.time;
+    // Two queries joined with UNION, so each one uses its own index. One WHERE with an
+    // OR would read every row of the nick.
     const rows = this.db
       .query(
-        `SELECT ${cols} FROM message WHERE buffer_id = ? AND nick = ? AND ts BETWEEN ? AND ?
+        `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4
+         UNION
+         SELECT ${cols} FROM message WHERE buffer_id = ?1 AND server_ts BETWEEN ?3 AND ?4 AND nick = ?2
          ORDER BY ts, id`,
       )
-      .all(bufferId, line.nick, line.time - MATCH_WINDOW_MS, line.time + MATCH_WINDOW_MS) as KeptRow[];
+      .all(bufferId, line.nick, time - MATCH_WINDOW_MS, time + MATCH_WINDOW_MS) as KeptRow[];
     if (line.msgid && !rows.some((r) => r.msgid === line.msgid)) {
       const same = this.db
         .query(`SELECT ${cols} FROM message WHERE buffer_id = ? AND msgid = ?`)
@@ -731,6 +752,7 @@ export class Log {
           text: line.text,
           timestamp: new Date(line.time),
           timeFromServer: line.timeFromServer,
+          ...(line.serverTime !== undefined && { serverTime: new Date(line.serverTime) }),
           msgid: line.msgid,
           isHistory: true,
         },
@@ -748,15 +770,16 @@ export class Log {
     this.db
       .query(
         `INSERT INTO message
-           (buffer_id, ts, ts_server, kind, nick, subject, text, plain, msgid, self, mention,
-            redacted_at, redacted_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (buffer_id, ts, ts_server, server_ts, kind, nick, subject, text, plain, msgid, self,
+            mention, redacted_at, redacted_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT DO NOTHING`,
       )
       .run(
         bufferId,
         line.time,
         line.timeFromServer ? 1 : 0,
+        line.serverTime ?? null,
         line.kind,
         line.nick,
         line.subject ?? null,
