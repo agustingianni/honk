@@ -140,7 +140,7 @@ export const DEFAULT_CAPS: readonly string[] = [
 ];
 
 // The PING tokens the layer uses and owns. A PONG with one of them is the layer's.
-// Others, such as delivery.ts's "honk-<n>", are left to the manager.
+// Others, such as delivery.ts's "honk-<n>", are left to the app (src/irc/outbox.ts).
 //
 //   honk-live-<n>     liveness, after 60 s of silence
 //   honk-w<n>         a window marker (sendQueue.ts)

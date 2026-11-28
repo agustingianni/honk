@@ -435,7 +435,7 @@ export class IrcManager {
     ctrl.keyCasemapping = server.casemapping;
     this.readMarkerTracker.forget(serverId);
     this.forgetPendingRequests(serverId);
-    this.outbox.forgetEchoes(serverId);
+    this.outbox.casemappingChanged(serverId);
   }
 
   /** True (and forgets the request) if the user ran /join for this channel and it hasn't expired. */

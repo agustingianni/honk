@@ -126,7 +126,7 @@ export class Outbox {
     this.host.show(serverId, target, message);
     const bufferName = bufferKey(server, target);
     // With echo-message the server sends the line back. A line to yourself comes back
-    // even without it; a second copy of it is dropped by msgid in pushMessage.
+    // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
     const line: SentLine = { bufferName, messageId: message.id, echoed };
     if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map(sentPart));
@@ -146,7 +146,9 @@ export class Outbox {
    * PING of its own.
    */
   sent(serverId: string, line: string): void {
-    const queue = this.queue(serverId);
+    // No queue: no line of yours was sent since the connection began.
+    const queue = this.queues.get(serverId);
+    if (!queue) return;
     if (isMarker(line)) {
       const confirms = queue.unmarked.at(-1);
       queue.unmarked = [];
@@ -161,9 +163,9 @@ export class Outbox {
 
   /** A PONG with `token`: for a window marker, or for the PING of a network change (see probe). */
   pong(serverId: string, token: string): void {
-    const queue = this.queue(serverId);
-    const i = queue.markers.findIndex((m) => m.token === token);
-    if (i === -1) return this.delivery.pong(serverId, token);
+    const queue = this.queues.get(serverId);
+    const i = queue ? queue.markers.findIndex((m) => m.token === token) : -1;
+    if (!queue || i === -1) return this.delivery.pong(serverId, token);
     const { confirms } = queue.markers[i]!;
     queue.markers.splice(0, i + 1);
     this.delivery.pong(serverId, confirms);
@@ -190,7 +192,7 @@ export class Outbox {
     if (!shownId) return false;
     // The echo of a whole line shows it reached the server, before the PONG that
     // would also say so. A refusal that follows is then for a later line (#100).
-    if (this.queue(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
+    if (this.queues.get(serverId)?.oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
     const bufferName = bufferKey(server, target);
     const time = lineTime(tags);
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
@@ -219,9 +221,9 @@ export class Outbox {
 
   /**
    * The server's casemapping changed: the echoes waiting are keyed by the old one, so
-   * they can't match any more. See IrcManager.settleCasemapping.
+   * they can't match any more, and are dropped. See IrcManager.settleCasemapping.
    */
-  forgetEchoes(serverId: string): void {
+  casemappingChanged(serverId: string): void {
     this.echoes.drop(serverId);
   }
 
@@ -233,6 +235,7 @@ export class Outbox {
     this.setDelivery(serverId, [...this.delivery.drop(serverId), ...unsent], "failed");
   }
 
+  /** The queue of a server, made on its first line sent. drop removes it. */
   private queue(serverId: string): Queue {
     let queue = this.queues.get(serverId);
     if (!queue) {
