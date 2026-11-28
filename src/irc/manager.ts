@@ -1172,7 +1172,8 @@ export class IrcManager {
       this.emit();
       return;
     }
-    if (wasUp) {
+    // An STS upgrade said where it goes; nothing was lost.
+    if (wasUp && !sts) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
       this.noteOffline(serverId, "Connection lost. Reconnecting...");
     }
