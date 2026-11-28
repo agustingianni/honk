@@ -47,15 +47,15 @@ function sortUsers(users: NickEntry[]): NickEntry[] {
   return [...users].sort((a, b) => rank(a.prefix) - rank(b.prefix) || a.nick.localeCompare(b.nick));
 }
 
-/** A demo channel's users from "@alice"-style entries, with the demo user added. */
-function demoUsers(entries: string[]): NickEntry[] {
+/** A demo channel's users from "@alice"-style entries, with you (`nick`) added. */
+function demoUsers(entries: string[], nick: string): NickEntry[] {
   const users = entries.map((entry): NickEntry => {
     const prefix = PREFIX_ORDER.includes(entry[0]!) ? entry[0]! : "";
     return { prefix, nick: entry.slice(prefix.length) };
   });
   // Demo servers never send a CASEMAPPING, so they keep the default.
-  if (!users.some((u) => sameNick(u.nick, DEMO_NICK, DEFAULT_CASEMAPPING))) {
-    users.push({ prefix: "", nick: DEMO_NICK });
+  if (!users.some((u) => sameNick(u.nick, nick, DEFAULT_CASEMAPPING))) {
+    users.push({ prefix: "", nick });
   }
   return sortUsers(users);
 }
@@ -83,7 +83,7 @@ export function demoServers(now: number): ServerState[] {
       const kind = bufferKindFor(def.name);
       const buf = createBuffer(def.name, kind);
       buf.topic = def.topic ?? "";
-      if (kind === "channel") buf.users = demoUsers(def.users ?? []);
+      if (kind === "channel") buf.users = demoUsers(def.users ?? [], DEMO_NICK);
       for (const line of def.lines) {
         const msg = makeMessage(line.kind, line.text, {
           from: line.from,
@@ -161,8 +161,7 @@ export class Demo {
     const server = this.host.server(serverId);
     if (!server) return;
     this.host.clearReadDivider(serverId, buffer);
-    this.host.show(serverId, buffer, makeMessage("message", text, { from: server.nick, isSelf: true }));
-    this.respond(serverId, buffer);
+    this.send(serverId, buffer, makeMessage("message", text, { from: server.nick, isSelf: true }));
   }
 
   /**
@@ -192,7 +191,7 @@ export class Demo {
         for (const target of targets) {
           if (!hasBuffer(server, target)) {
             const buf = this.host.openBuffer(id, target, "channel");
-            if (buf) putBuffer(server, target, { ...buf, users: demoUsers([]) });
+            if (buf) putBuffer(server, target, { ...buf, users: demoUsers([], server.nick) });
             this.host.show(id, target, makeMessage("join", selfJoinText(target)));
           }
           this.host.focus(id, target);
@@ -225,10 +224,7 @@ export class Demo {
         }
         this.host.openBuffer(id, target);
         this.host.focus(id, target);
-        if (text) {
-          this.host.show(id, target, makeMessage("message", text, { from: server.nick, isSelf: true }));
-          this.respond(id, target);
-        }
+        if (text) this.send(id, target, makeMessage("message", text, { from: server.nick, isSelf: true }));
         return true;
       }
 
@@ -241,8 +237,7 @@ export class Demo {
           reply(usage("me"), "error");
           return true;
         }
-        this.host.show(id, activeBuffer, makeMessage("action", rest, { from: server.nick, isSelf: true }));
-        this.respond(id, activeBuffer);
+        this.send(id, activeBuffer, makeMessage("action", rest, { from: server.nick, isSelf: true }));
         return true;
       }
 
@@ -342,6 +337,26 @@ export class Demo {
       default:
         return false;
     }
+  }
+
+  /**
+   * Shows a line of yours, and someone answers it later. In a channel you are not in,
+   * a real server refuses it with 404: the line is "not sent", and nobody answers.
+   */
+  private send(serverId: string, bufferName: string, line: ChatMessage): void {
+    const server = this.host.server(serverId);
+    if (!server) return;
+    const buf = server.buffers[bufferKey(server, bufferName)];
+    const notIn =
+      buf?.kind === "channel" && !buf.users.some((u) => sameNick(u.nick, server.nick, casemappingOf(server)));
+    if (notIn) {
+      this.host.show(serverId, bufferName, { ...line, delivery: "failed" });
+      const refusal = describeErrorReply("err_cannotsendtochan", [bufferName], "Cannot send to channel")!;
+      this.host.show(serverId, bufferName, makeMessage("error", refusal));
+      return;
+    }
+    this.host.show(serverId, bufferName, line);
+    this.respond(serverId, bufferName);
   }
 
   /** A Line from a demo person. Skipped if it is for a channel you have left. */

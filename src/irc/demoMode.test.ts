@@ -1,18 +1,22 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, removeBuffer } from "./buffers.ts";
 import { Demo, type DemoHost, demoServers } from "./demoMode.ts";
 import { DEMO_NETWORKS, DEMO_NICK, DEMO_START } from "./demo.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import type { MessageKind } from "../types.ts";
 
-/** A Demo on the first demo server, with a host that records each Line as "buffer: text". */
+/**
+ * A Demo on the first demo server, with a host that records each Line as "buffer: text",
+ * and "buffer: text (not sent)" for a line of yours that failed.
+ */
 function setup() {
   const server = demoServers(Date.now()).find((s) => s.id === DEMO_START.serverId)!;
   const shown: string[] = [];
   const focused: string[] = [];
   const host: DemoHost = {
     server: () => server,
-    show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
+    show: (_id, buffer, m) =>
+      void shown.push(`${bufferKey(server, buffer)}: ${m.text}${m.delivery === "failed" ? " (not sent)" : ""}`),
     openBuffer: (_id, name, kind) => {
       if (!server.buffers[bufferKey(server, name)]) addBuffer(server, createBuffer(name, kind ?? bufferKindFor(name)));
       return server.buffers[bufferKey(server, name)]!;
@@ -28,7 +32,7 @@ function setup() {
     const [cmd = "", ...args] = line.split(" ");
     return demo.command(cmd, args, args.join(" "), server, buffer, reply);
   };
-  return { server, shown, focused, replies, run };
+  return { server, shown, focused, replies, demo, run };
 }
 
 describe("demoServers", () => {
@@ -135,5 +139,48 @@ describe("Demo.command", () => {
     run("part bye");
     expect(server.buffers[DEMO_START.buffer]).toBeUndefined();
     expect(replies).toEqual([]);
+  });
+});
+
+describe("your lines in a channel you are not in", () => {
+  afterEach(() => jest.useRealTimers());
+  const refused = (buffer: string, text: string) => [
+    `${buffer}: ${text} (not sent)`,
+    `${buffer}: Your message was not sent to ${buffer}.`,
+  ];
+
+  test("/msg is refused, as a server does with 404, and nobody answers", () => {
+    jest.useFakeTimers();
+    const { server, shown, focused, run } = setup();
+    run("msg #newchan hello");
+    jest.advanceTimersByTime(5_000);
+    expect(server.buffers["#newchan"]?.users).toEqual([]);
+    expect(shown).toEqual(refused("#newchan", "hello"));
+    expect(focused).toEqual(["#newchan"]);
+  });
+
+  test("a line typed there and /me are refused too", () => {
+    const { server, shown, demo, run } = setup();
+    run("msg #newchan");
+    demo.say(server.id, "#newchan", "hi again");
+    run("me waves", "#newchan");
+    expect(shown).toEqual([...refused("#newchan", "hi again"), ...refused("#newchan", "waves")]);
+  });
+
+  test("/msg to a channel you are in is sent, and someone answers", () => {
+    jest.useFakeTimers();
+    const { shown, run } = setup();
+    run(`msg ${DEMO_START.buffer} hello`);
+    expect(shown).toEqual([`${DEMO_START.buffer}: hello`]);
+    jest.advanceTimersByTime(5_000);
+    expect(shown).toHaveLength(2);
+  });
+
+  test("/msg to a channel you joined after /nick is sent", () => {
+    const { shown, run } = setup();
+    run(`nick ${DEMO_NICK}_`);
+    run("join #x");
+    run("msg #x hello");
+    expect(shown).toEqual(["#x: You joined #x", "#x: hello"]);
   });
 });
