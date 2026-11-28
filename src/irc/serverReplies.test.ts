@@ -201,6 +201,20 @@ test("a message the server refuses is marked not sent, even after the PONG", asy
   expect(sent?.delivery).toBe("failed");
 });
 
+test("a line to a DM is delivered when the other person changes nick before the PONG", async () => {
+  await inHonk();
+  irc.holdEchoes = true;
+  irc.ignorePings = true;
+  m.handleInput("/msg bob hi");
+  const marker = await irc.waitFor((l) => l.command === "PING" && l.params[0]!.startsWith("honk-w"));
+  irc.sendRaw(":bob!b@fake.host NICK bobby");
+  await until(() => Boolean(server().buffers["bobby"]));
+  irc.sendRaw(`:fake.irc PONG fake.irc :${marker.params[0]}`);
+  const hi = () => server().buffers["bobby"]!.messages.find((x) => x.text === "hi");
+  await until(() => hi()?.delivery !== "pending");
+  expect(hi()?.delivery).toBeUndefined();
+});
+
 test("a nick error stays where you are, not in a DM with that nick", async () => {
   await inHonk();
   irc.join("alice", "#honk");
