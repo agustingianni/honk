@@ -28,7 +28,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { systemClock, type Clock } from "../clock.ts";
+import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
@@ -153,17 +153,6 @@ const PRUNE_EVERY_MS = 6 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The farthest apart a kept Line and History can be and still match (see replay.ts). */
 const MATCH_WINDOW_MS = 2000;
-/**
- * The farthest ahead of honk's clock a server time may be and still count for the Sync
- * marker. A broken server clock that sends 2099 would otherwise hold the marker there,
- * and honk would never again ask for the History it misses.
- */
-const MAX_AHEAD_MS = 60 * 60 * 1000;
-
-/** True if the server time `time` is too far ahead of honk's clock to trust. */
-export function tooFarAhead(time: number, now: number): boolean {
-  return time > now + MAX_AHEAD_MS;
-}
 
 interface NetworkSnapshot extends LogNetwork {
   serverId: string;

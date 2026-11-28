@@ -52,7 +52,7 @@ describe("unreadAfter", () => {
       line("notice", 4, { kind: "notice" }),
       line("carol", 5, { from: "carol", kind: "action" }),
     ];
-    expect(unreadAfter(lines, T, forYou)).toEqual({
+    expect(unreadAfter(lines, T, T, forYou)).toEqual({
       unread: 2,
       hasMention: false,
       firstUnreadId: "bob",
@@ -61,15 +61,25 @@ describe("unreadAfter", () => {
 
   test("a line for you after the marker gives a mention", () => {
     const lines = [line("before", -1, { text: "goose: old" }), line("after", 1, { text: "goose: new" })];
-    expect(unreadAfter(lines, T, forYou)).toEqual({
+    expect(unreadAfter(lines, T, T, forYou)).toEqual({
       unread: 1,
       hasMention: true,
       firstUnreadId: "after",
     });
   });
 
+  test("a line from a server clock far ahead is not unread, as no marker can pass it", () => {
+    const lines = [line("read", 1), line("2099", 0, { timestamp: new Date("2099-01-01T00:00:00.000Z") })];
+    // The marker honk sent for these lines (newestServerTime), as the server echoes it.
+    expect(unreadAfter(lines, T + 60_000, T + 2 * 60_000, forYou)).toEqual({
+      unread: 0,
+      hasMention: false,
+      firstUnreadId: undefined,
+    });
+  });
+
   test("a marker past every line leaves nothing unread", () => {
-    expect(unreadAfter([line("a", 1), line("b", 2)], T + 3 * 60_000, forYou)).toEqual({
+    expect(unreadAfter([line("a", 1), line("b", 2)], T + 3 * 60_000, T, forYou)).toEqual({
       unread: 0,
       hasMention: false,
       firstUnreadId: undefined,

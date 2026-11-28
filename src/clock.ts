@@ -12,6 +12,19 @@ export interface Clock {
   clearTimeout(handle: unknown): void;
 }
 
+/**
+ * The farthest ahead of honk's clock a server time may be and still be trusted. A
+ * broken server clock that sends 2099 would otherwise hold the Log's Sync marker there,
+ * so honk would never again ask for the History it misses, or set your read marker
+ * there, so every later line would count as read.
+ */
+export const MAX_AHEAD_MS = 60 * 60 * 1000;
+
+/** True if the server time `time` is too far ahead of honk's clock `now` to trust. */
+export function tooFarAhead(time: number, now: number): boolean {
+  return time > now + MAX_AHEAD_MS;
+}
+
 /** Real time: Date.now and the global timers. */
 export const systemClock: Clock = {
   now: () => Date.now(),

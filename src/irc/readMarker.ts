@@ -19,8 +19,7 @@
  */
 
 import type { ActiveBuffer, ChatMessage } from "../types.ts";
-import { systemClock, type Clock } from "../clock.ts";
-import { tooFarAhead } from "../log/log.ts";
+import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { parseTimestampParam } from "./ircLine.ts";
 import { type Casemapping, nameKey } from "./names.ts";
 
@@ -69,9 +68,22 @@ export function isMarkedRead(marker: number | undefined, message: ChatMessage): 
   return marker !== undefined && message.timestamp.getTime() <= marker;
 }
 
-/** True if `message` is chat from someone else that is newer than the marker. */
-export function isAfterMarker(marker: number | undefined, message: ChatMessage): boolean {
-  return marker !== undefined && isReadableLine(message) && !isMarkedRead(marker, message);
+/**
+ * True if `message` is chat from someone else that is newer than the marker. A line
+ * whose time is far ahead of honk's clock `now` is not: honk never sends a marker that
+ * far ahead (see newestServerTime), so no marker passes it and it would stay unread.
+ */
+export function isAfterMarker(
+  marker: number | undefined,
+  message: ChatMessage,
+  now: number,
+): boolean {
+  return (
+    marker !== undefined &&
+    isReadableLine(message) &&
+    !isMarkedRead(marker, message) &&
+    !tooFarAhead(message.timestamp.getTime(), now)
+  );
 }
 
 /**
@@ -109,8 +121,9 @@ export interface UnreadState {
 }
 
 /**
- * Counts the lines newer than `marker`. `isForYou` says whether one of them is a
- * mention, for the badge; it stops being asked once one is.
+ * Counts the lines newer than `marker` (isAfterMarker, with honk's clock `now`).
+ * `isForYou` says whether one of them is a mention, for the badge; it stops being
+ * asked once one is.
  *
  *   marker 10:00, lines [alice 09:59, bob 10:01, you 10:02, carol 10:03]
  *   -> { unread: 2, firstUnreadId: <bob's line> }
@@ -118,13 +131,14 @@ export interface UnreadState {
 export function unreadAfter(
   messages: readonly ChatMessage[],
   marker: number,
+  now: number,
   isForYou: (message: ChatMessage) => boolean,
 ): UnreadState {
   let unread = 0;
   let hasMention = false;
   let firstUnreadId: string | undefined;
   for (const m of messages) {
-    if (!isAfterMarker(marker, m)) continue;
+    if (!isAfterMarker(marker, m, now)) continue;
     unread++;
     firstUnreadId ??= m.id;
     hasMention ||= isForYou(m);

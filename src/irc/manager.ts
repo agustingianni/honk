@@ -89,7 +89,8 @@ import {
   renameBuffer,
   updateLines,
 } from "./buffers.ts";
-import { type Log, tooFarAhead } from "../log/log.ts";
+import { tooFarAhead } from "../clock.ts";
+import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
@@ -1663,7 +1664,7 @@ export class IrcManager {
     // while the connection was down. You see a line in the buffer on screen while you
     // are reading (see ReadMarkerTracker.isReading); it is read at once only if the
     // buffer has no badge. See markedRead.
-    const afterMarker = isAfterMarker(marker, message);
+    const afterMarker = isAfterMarker(marker, message, Date.now());
     const seen = isActive && this.readMarkerTracker.isReading();
     const readAtOnce = seen && !hasBadge(buf);
     const countsAsUnread =
@@ -1727,7 +1728,9 @@ export class IrcManager {
     if (!server || !buf) return;
     const isActive = this.active?.serverId === serverId && this.active.buffer === bufferName;
     if (isActive && !hasBadge(buf)) return;
-    const state = unreadAfter(buf.messages, time, (m) => this.isForYou(serverId, buf.kind, m));
+    const state = unreadAfter(buf.messages, time, Date.now(), (m) =>
+      this.isForYou(serverId, buf.kind, m),
+    );
     if (
       state.unread === buf.unread &&
       state.hasMention === buf.hasMention &&
