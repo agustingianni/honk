@@ -55,6 +55,14 @@ describe("parseSearch", () => {
     expect(query("lol after:2026-10-0")).toEqual({ words: [{ text: "lol", prefix: false }] });
   });
 
+  test("control characters and formatting are left out of words and filters", () => {
+    expect(query("\x02from:alice\x02 in:\x02#rust bor\x00row \x00")).toEqual({
+      words: [{ text: "borrow", prefix: false }],
+      from: "alice",
+      in: "#rust",
+    });
+  });
+
   test("a word that is only * means nothing", () => {
     expect(query("* lol")).toEqual({ words: [{ text: "lol", prefix: false }] });
   });
