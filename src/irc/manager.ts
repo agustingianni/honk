@@ -75,6 +75,21 @@ import {
   unreadAfter,
 } from "./readMarker.ts";
 import { describeEventError, describeLineError, neverThrow } from "./runtime.ts";
+import {
+  addBuffer,
+  bufferKey,
+  createBuffer,
+  hasBadge,
+  MAX_MESSAGES,
+  MAX_MESSAGES_WITH_HISTORY,
+  mergeBuffers,
+  placeLine,
+  placeOwnLine,
+  putBuffer,
+  removeBuffer,
+  renameBuffer,
+  sortBufferOrder,
+} from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
 import { FILL_LIMIT, type Fill, LATEST_LIMIT, PAGE_OVERLAP_MS } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -101,10 +116,6 @@ import {
 } from "./protocol/index.ts";
 import { UserLists } from "./userList.ts";
 
-/** Messages kept per buffer from live traffic. */
-const MAX_MESSAGES = 500;
-/** Hard cap once history (/history, CHATHISTORY playback) has grown a buffer past MAX_MESSAGES. */
-const MAX_MESSAGES_WITH_HISTORY = 5000;
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
@@ -274,50 +285,6 @@ function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
-/**
- * Where a line with time `t` goes in `messages`, which are in time order: after every
- * line that is not newer. The scan starts at the end, where new lines usually go.
- */
-function timeOrderIndex(messages: readonly ChatMessage[], t: number): number {
-  let at = messages.length;
-  while (at > 0 && messages[at - 1]!.timestamp.getTime() > t) at--;
-  return at;
-}
-
-/**
- * Moves your line `id`, whose time the Echo just set, to its place in time order among
- * other people's lines. It never passes another line of yours, because the server got
- * your lines in the order you sent them:
- *
- *   before: hi, one (t), two (t), between (t+3)      echoes say t+5
- *   after:  hi, between, one, two
- *
- * When the line moves, your line next to it on the side it left may now follow, so
- * that one is placed again too. Changes `messages`; returns true if a line moved.
- */
-function placeOwnLine(messages: ChatMessage[], id: string): boolean {
-  const from = messages.findLastIndex((m) => m.id === id);
-  if (from < 0) return false;
-  const line = messages[from]!;
-  const t = line.timestamp.getTime();
-  // How far it may go: up to, not past, your next line on either side.
-  let first = from;
-  while (first > 0 && !messages[first - 1]!.isSelf) first--;
-  let last = from;
-  while (last < messages.length - 1 && !messages[last + 1]!.isSelf) last++;
-
-  let at = from;
-  while (at < last && messages[at + 1]!.timestamp.getTime() <= t) at++;
-  if (at === from) while (at > first && messages[at - 1]!.timestamp.getTime() > t) at--;
-  if (at === from) return false;
-  messages.splice(from, 1);
-  messages.splice(at, 0, line);
-
-  const neighbor = at > from ? messages[first - 1] : messages[last + 1];
-  if (neighbor?.timeFromServer) placeOwnLine(messages, neighbor.id);
-  return true;
-}
-
 let nextMsgId = 1;
 function makeMessage(
   kind: MessageKind,
@@ -460,26 +427,6 @@ function takeFailedHistoryRequest(
   return undefined;
 }
 
-function createBuffer(name: string, kind: BufferKind): BufferState {
-  return {
-    name,
-    kind,
-    topic: "",
-    messages: [],
-    users: [],
-    unread: 0,
-    hasMention: false,
-  };
-}
-
-/**
- * True if the buffer still shows as unread: a count, or the mention mark. It clears
- * when the buffer counts as read (see IrcManager.markedRead).
- */
-function hasBadge(buf: BufferState): boolean {
-  return buf.unread > 0 || buf.hasMention;
-}
-
 /**
  * True if `text` contains `nick` as a whole word, touching no nick character on either
  * side. `\b` fails for nicks like `goose[m]`. Both are folded with the server's
@@ -502,18 +449,6 @@ function routeTarget(rawTarget: string, from: string, isSelf: boolean): string {
 function sentPart(text: string): SentPart {
   if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
   return { kind: "action", text: text.slice(8, text.endsWith("\x01") ? -1 : undefined) };
-}
-
-/** Buffer order for the sidebar: *status, then channels, then DMs, each sorted by name. */
-function sortBufferOrder(server: ServerState, order: string[]): string[] {
-  return order.sort((a, b) => {
-    if (a === STATUS_BUFFER) return -1;
-    if (b === STATUS_BUFFER) return 1;
-    const ka = server.buffers[a]?.kind ?? "dm";
-    const kb = server.buffers[b]?.kind ?? "dm";
-    if (ka !== kb) return ka === "channel" ? -1 : 1;
-    return a.localeCompare(b);
-  });
 }
 
 /** Sorts a user list by mode (ops, then voice, then everyone else), then by nick. */
@@ -807,7 +742,7 @@ export class IrcManager {
       const name = this.bufferKey(serverId, key);
       const buf = server.buffers[name];
       if (buf?.kind !== "channel") continue;
-      server.buffers = { ...server.buffers, [name]: { ...buf, users } };
+      putBuffer(server, name, { ...buf, users });
     }
   }
 
@@ -2041,7 +1976,7 @@ export class IrcManager {
     if (!server || !buf) return;
     const messages = [...buf.messages];
     if (!placeOwnLine(messages, messageId)) return;
-    server.buffers = { ...server.buffers, [bufferName]: { ...buf, messages } };
+    putBuffer(server, bufferName, { ...buf, messages });
   }
 
   /** Sets the delivery state of sent lines. `undefined` means the server has them. */
@@ -2078,7 +2013,7 @@ export class IrcManager {
     const buf = server?.buffers[bufferName];
     if (!server || !buf) return;
     const messages = buf.messages.map((m) => (ids.has(m.id) ? update(m) : m));
-    server.buffers = { ...server.buffers, [bufferName]: { ...buf, messages } };
+    putBuffer(server, bufferName, { ...buf, messages });
   }
 
   /** Lines not sent yet, or still waiting for their PONG, when the connection closes may not have arrived. */
@@ -2118,7 +2053,7 @@ export class IrcManager {
       const buf = server.buffers[name];
       if (!buf || buf.kind === "status") continue;
       if (buf.users.length > 0) {
-        server.buffers = { ...server.buffers, [name]: { ...buf, users: [] } };
+        putBuffer(server, name, { ...buf, users: [] });
       }
       this.pushMessage(serverId, name, makeMessage("system", text));
     }
@@ -2227,8 +2162,7 @@ export class IrcManager {
     if (this.log && kind !== "status") {
       buf.messages = storedMessages(name, this.log.scrollback(serverId, name));
     }
-    server.buffers = { ...server.buffers, [name]: buf };
-    server.bufferOrder = sortBufferOrder(server, [...server.bufferOrder, name]);
+    addBuffer(server, buf);
     return buf;
   }
 
@@ -2275,7 +2209,7 @@ export class IrcManager {
     const room = Math.min(SCROLLBACK_LINES, MAX_MESSAGES_WITH_HISTORY - buf.messages.length);
     if (room <= 0) {
       if (!buf.scrollbackFull) {
-        server.buffers = { ...server.buffers, [name]: { ...buf, scrollbackFull: true } };
+        putBuffer(server, name, { ...buf, scrollbackFull: true });
         this.emit();
       }
       return 0;
@@ -2284,7 +2218,7 @@ export class IrcManager {
     if (older.length === 0) return 0;
     const messages = [...older, ...buf.messages];
     const messageLimit = Math.max(buf.messageLimit ?? MAX_MESSAGES, messages.length);
-    server.buffers = { ...server.buffers, [name]: { ...buf, messages, messageLimit } };
+    putBuffer(server, name, { ...buf, messages, messageLimit });
     this.emit();
     return older.length;
   }
@@ -2295,8 +2229,7 @@ export class IrcManager {
    */
   private bufferKey(serverId: string, name: string): string {
     const server = this.servers.get(serverId);
-    if (!server || server.buffers[name]) return name;
-    return server.bufferOrder.find((b) => this.same(serverId, b, name)) ?? name;
+    return server ? bufferKey(server, name) : name;
   }
 
   private hasBuffer(serverId: string, name: string): boolean {
@@ -2304,80 +2237,36 @@ export class IrcManager {
     return Boolean(this.servers.get(serverId)?.buffers[key]);
   }
 
+  /** If Buffer `from` of this server is on screen, `to` is now. */
+  private moveActive(serverId: string, from: string, to: string): void {
+    if (this.active?.serverId === serverId && this.active.buffer === from) {
+      this.active = { serverId, buffer: to };
+    }
+  }
+
   /** Renames a buffer (a DM after a nick change). Does nothing if `to` already exists. */
   private renameBuffer(serverId: string, from: string, to: string): void {
     const server = this.servers.get(serverId);
-    const key = this.bufferKey(serverId, from);
-    const buf = server?.buffers[key];
-    if (!server || !buf || key === to) return;
-    // "*Status" from a bouncer matches "*status" ignoring case; the status buffer keeps its name.
-    if (key === STATUS_BUFFER || this.same(serverId, to, STATUS_BUFFER)) return;
-    const toKey = this.bufferKey(serverId, to);
-    if (toKey !== key && server.buffers[toKey]) return;
-
-    const { [key]: _, ...rest } = server.buffers;
-    server.buffers = { ...rest, [to]: { ...buf, name: to } };
-    server.bufferOrder = sortBufferOrder(
-      server,
-      server.bufferOrder.map((b) => (b === key ? to : b)),
-    );
-    if (this.active?.serverId === serverId && this.active.buffer === key) {
-      this.active = { serverId, buffer: to };
-    }
+    const old = server && renameBuffer(server, from, to);
+    if (old === undefined) return;
+    this.moveActive(serverId, old, to);
     this.emit();
   }
 
   /** Moves the lines of DM `from` into DM `into` (in time order) and removes `from`. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
     const server = this.servers.get(serverId);
-    const fromKey = this.bufferKey(serverId, from);
-    const intoKey = this.bufferKey(serverId, into);
-    const src = server?.buffers[fromKey];
-    const dst = server?.buffers[intoKey];
-    if (!server || !src || !dst || fromKey === intoKey) return;
-    if (fromKey === STATUS_BUFFER || intoKey === STATUS_BUFFER) return;
-
-    const limit = Math.max(
-      src.messageLimit ?? MAX_MESSAGES,
-      dst.messageLimit ?? MAX_MESSAGES,
-    );
-    // Array.prototype.sort is stable, so lines with the same time keep their order.
-    const messages = [...src.messages, ...dst.messages].sort(
-      (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
-    );
-    if (messages.length > limit) messages.splice(0, messages.length - limit);
-    const unreadIds = new Set([src.firstUnreadId, dst.firstUnreadId]);
-    const firstUnreadId = messages.find((m) => unreadIds.has(m.id))?.id;
-
-    const { [fromKey]: _, ...rest } = server.buffers;
-    server.buffers = {
-      ...rest,
-      [intoKey]: {
-        ...dst,
-        messages,
-        messageLimit: limit,
-        unread: src.unread + dst.unread,
-        hasMention: src.hasMention || dst.hasMention,
-        firstUnreadId,
-      },
-    };
-    server.bufferOrder = server.bufferOrder.filter((b) => b !== fromKey);
-    if (this.active?.serverId === serverId && this.active.buffer === fromKey) {
-      this.active = { serverId, buffer: intoKey };
-    }
+    const merged = server && mergeBuffers(server, from, into);
+    if (!merged) return;
+    this.moveActive(serverId, merged.from, merged.into);
     this.emit();
   }
 
   private removeBuffer(serverId: string, bufferName: string): void {
     const server = this.servers.get(serverId);
-    const name = this.bufferKey(serverId, bufferName);
-    if (!server || name === STATUS_BUFFER) return;
-    const { [name]: _, ...rest } = server.buffers;
-    server.buffers = rest;
-    server.bufferOrder = server.bufferOrder.filter((b) => b !== name);
-    if (this.active?.serverId === serverId && this.active.buffer === name) {
-      this.active = { serverId, buffer: STATUS_BUFFER };
-    }
+    const removed = server && removeBuffer(server, bufferName);
+    if (removed === undefined) return;
+    this.moveActive(serverId, removed, STATUS_BUFFER);
     this.emit();
   }
 
@@ -2481,26 +2370,7 @@ export class IrcManager {
       message = { ...message, isMention: true };
     }
 
-    // Live lines go at the end. History lines (CHATHISTORY playback, /history BEFORE)
-    // are inserted in time order; the scan from the end replaces a full re-sort.
-    // Lines with the same time keep the batch's order: a /history's Lines also go before
-    // the Line it was asked before, which is near the top.
-    const messages = [...buf.messages];
-    let at = messages.length;
-    if (message.isHistory) {
-      at = timeOrderIndex(messages, message.timestamp.getTime());
-      const askedBefore =
-        beforeLineId === undefined ? -1 : messages.findIndex((m) => m.id === beforeLineId);
-      if (askedBefore >= 0) at = Math.min(at, askedBefore);
-    }
-    messages.splice(at, 0, message);
-    // History lines go in front of older lines, so trimming the oldest would drop them
-    // right away. Grow the buffer's limit for them instead.
-    let limit = buf.messageLimit ?? MAX_MESSAGES;
-    if (message.isHistory && messages.length > limit) {
-      limit = Math.min(MAX_MESSAGES_WITH_HISTORY, messages.length);
-    }
-    if (messages.length > limit) messages.splice(0, messages.length - limit);
+    const { messages, messageLimit: limit } = placeLine(buf, message, beforeLineId);
 
     const isActive =
       this.active?.serverId === serverId && this.active.buffer === bufferName;
@@ -2529,17 +2399,14 @@ export class IrcManager {
         (Boolean(message.isMention) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
 
-    server.buffers = {
-      ...server.buffers,
-      [bufferName]: {
-        ...buf,
-        messages,
-        messageLimit: limit,
-        unread: countsAsUnread ? buf.unread + 1 : buf.unread,
-        hasMention,
-        firstUnreadId: movesDivider ? message.id : buf.firstUnreadId,
-      },
-    };
+    putBuffer(server, bufferName, {
+      ...buf,
+      messages,
+      messageLimit: limit,
+      unread: countsAsUnread ? buf.unread + 1 : buf.unread,
+      hasMention,
+      firstUnreadId: movesDivider ? message.id : buf.firstUnreadId,
+    });
     this.emit();
     if (isActive) this.readMarkerTracker.onNewLine();
 
@@ -2583,7 +2450,7 @@ export class IrcManager {
     ) {
       return;
     }
-    server.buffers = { ...server.buffers, [bufferName]: { ...buf, ...state } };
+    putBuffer(server, bufferName, { ...buf, ...state });
     this.emit();
   }
 
@@ -2724,7 +2591,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[bufferName];
     if (!server || !buf || !hasBadge(buf)) return;
-    server.buffers = { ...server.buffers, [bufferName]: { ...buf, unread: 0, hasMention: false } };
+    putBuffer(server, bufferName, { ...buf, unread: 0, hasMention: false });
     this.emit();
   }
 
@@ -2736,10 +2603,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[bufferName];
     if (server && buf?.firstUnreadId && !hasBadge(buf)) {
-      server.buffers = {
-        ...server.buffers,
-        [bufferName]: { ...buf, firstUnreadId: undefined },
-      };
+      putBuffer(server, bufferName, { ...buf, firstUnreadId: undefined });
     }
   }
 
@@ -2871,10 +2735,7 @@ export class IrcManager {
     // The start buffer is on screen, so it has no badge. Its divider stays until you leave.
     const start = this.servers.get(DEMO_START.serverId)!;
     const startBuf = start.buffers[DEMO_START.buffer]!;
-    start.buffers = {
-      ...start.buffers,
-      [DEMO_START.buffer]: { ...startBuf, unread: 0, hasMention: false },
-    };
+    putBuffer(start, DEMO_START.buffer, { ...startBuf, unread: 0, hasMention: false });
     if (this.active) this.clearReadDivider(this.active.serverId, this.active.buffer);
     this.active = { ...DEMO_START };
     this.emit();
@@ -2955,10 +2816,7 @@ export class IrcManager {
           if (!this.hasBuffer(id, target)) {
             this.ensureBuffer(id, target, "channel");
             const buf = server.buffers[target]!;
-            server.buffers = {
-              ...server.buffers,
-              [target]: { ...buf, users: demoUsers([]) },
-            };
+            putBuffer(server, target, { ...buf, users: demoUsers([]) });
             this.pushMessage(id, target, makeMessage("join", selfJoinText(target)));
           }
           this.setActive(id, target);
@@ -3046,7 +2904,7 @@ export class IrcManager {
           reply(buf.topic ? `Topic: ${buf.topic}` : "No topic is set.");
           return true;
         }
-        server.buffers = { ...server.buffers, [activeBuffer]: { ...buf, topic: rest } };
+        putBuffer(server, activeBuffer, { ...buf, topic: rest });
         reply(`${server.nick} changed the topic to: ${rest}`);
         return true;
       }
@@ -3488,10 +3346,7 @@ export class IrcManager {
         if (!server) return;
         const buf = server.buffers[activeBuffer];
         if (!buf) return;
-        server.buffers = {
-          ...server.buffers,
-          [activeBuffer]: { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined },
-        };
+        putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });
         this.emit();
         return;
       }
