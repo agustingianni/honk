@@ -77,6 +77,34 @@ describe("Demo.command", () => {
     expect(replies).toEqual([`system: You are now known as ${next}`]);
   });
 
+  test("/nick onto a nick in one of your channels is refused, as a server does with 433", () => {
+    const { server, replies, run } = setup();
+    const before = server.buffers[DEMO_START.buffer];
+    run("nick BOB");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(server.buffers[DEMO_START.buffer]).toBe(before);
+    expect(replies).toEqual(["error: The nick BOB is taken."]);
+  });
+
+  test("/nick onto the nick of someone you have a DM with is refused", () => {
+    const { server, replies, run } = setup();
+    removeBuffer(server, DEMO_START.buffer);
+    run("nick alice");
+    expect(server.nick).toBe(DEMO_NICK);
+    expect(replies).toEqual(["error: The nick alice is taken."]);
+  });
+
+  test("/nick may change only the case of your own nick", () => {
+    const { server, replies, run } = setup();
+    const next = DEMO_NICK.toUpperCase();
+    run(`nick ${next}`);
+    expect(server.nick).toBe(next);
+    const nicks = server.buffers[DEMO_START.buffer]!.users.map((u) => u.nick);
+    expect(nicks).toContain(next);
+    expect(nicks).not.toContain(DEMO_NICK);
+    expect(replies).toEqual([`system: You are now known as ${next}`]);
+  });
+
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
     const { replies, run } = setup();
     expect(run("connect irc.libera.chat")).toBe(true);

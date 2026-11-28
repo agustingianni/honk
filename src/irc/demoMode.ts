@@ -254,6 +254,19 @@ export class Demo {
         }
         const old = server.nick;
         const casemapping = casemappingOf(server);
+        // Someone in your channels or DMs has it: refuse, as a server does with 433.
+        // Changing only the case of your own nick is fine.
+        const taken =
+          !sameNick(next, old, casemapping) &&
+          server.bufferOrder.some((name) => {
+            const buf = server.buffers[name];
+            if (buf?.kind === "dm") return sameNick(buf.name, next, casemapping);
+            return buf?.users.some((u) => sameNick(u.nick, next, casemapping)) ?? false;
+          });
+        if (taken) {
+          reply(describeErrorReply("err_nicknameinuse", [next], "Nickname is already in use")!, "error");
+          return true;
+        }
         for (const name of server.bufferOrder) {
           const buf = server.buffers[name];
           if (buf?.kind !== "channel") continue;
