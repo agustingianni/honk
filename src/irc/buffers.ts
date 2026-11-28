@@ -9,6 +9,7 @@
 
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
+import type { LineTags } from "./ircLine.ts";
 
 /** Messages kept per buffer from live traffic. */
 export const MAX_MESSAGES = 500;
@@ -64,6 +65,22 @@ export function bufferKey(server: ServerState, name: string): string {
 /** True when this server sees two names as one: "#Rust" and "#rust". */
 function same(server: ServerState, a: string, b: string): boolean {
   return sameNick(a, b, casemappingOf(server));
+}
+
+/**
+ * A line's time and msgid as a ChatMessage holds them: the one place where the time of
+ * a line from the server becomes a Date.
+ *
+ *   lineFields({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" })
+ *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
+ */
+export function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime" | "msgid"> {
+  return {
+    timestamp: new Date(t.time),
+    ...(t.timeFromServer && { timeFromServer: true }),
+    ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+    ...(t.msgid && { msgid: t.msgid }),
+  };
 }
 
 let nextMsgId = 1;

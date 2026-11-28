@@ -149,29 +149,24 @@ export function timestampParam(ms: number): string {
 }
 
 /**
- * The time and msgid of a line, as a ChatMessage or a LogLine takes them. The time is
- * the one Stream decided (see LineTime): honk never parses a time tag a second time.
+ * The time and msgid of a line, in ms as a LogLine holds them. The time is the one
+ * Stream decided (see LineTime): honk never parses a time tag a second time. A
+ * ChatMessage takes them as Dates (lineFields in buffers.ts).
  */
-export interface LineTags {
-  timestamp: Date;
-  /** The time came from the line's server-time tag; honk's own clock can be a little off. See replay.ts. */
-  timeFromServer?: true;
-  /** The tag's time when it was too far ahead to trust (ADR 0003, rule 6). */
-  serverTime?: Date;
-  msgid?: string;
+export interface LineTags extends LineTime {
+  readonly msgid?: string;
 }
 
 /**
- * The LineTags of a Line or a HistoryMessage, with its msgid:
+ * The LineTags of a Line or a HistoryMessage, with its msgid, and without the rest of it:
  *
- *   lineTags({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01 }, "m1")
- *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
+ *   lineTags(line, "m1")  ->  { time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
  */
 export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
   return {
-    timestamp: new Date(t.time),
-    ...(t.timeFromServer && { timeFromServer: true }),
-    ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+    time: t.time,
+    timeFromServer: t.timeFromServer,
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
     ...(msgid && { msgid }),
   };
 }

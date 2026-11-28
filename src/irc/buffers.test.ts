@@ -3,6 +3,7 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
+  lineFields,
   MAX_MESSAGES,
   mergeBuffers,
   placeLine,
@@ -111,5 +112,22 @@ describe("placeOwnLine", () => {
   test("leaves a line that is already in order", () => {
     const messages = [line("a", 1), line("me", 2, { isSelf: true })];
     expect(placeOwnLine(messages, "me")).toBe(false);
+  });
+});
+
+describe("lineFields", () => {
+  test("gives a line's time and msgid as a ChatMessage holds them", () => {
+    const time = Date.parse("2026-11-26T22:00:00Z");
+    expect(lineFields({ time, timeFromServer: true, msgid: "m1" })).toEqual({
+      timestamp: new Date(time),
+      timeFromServer: true,
+      msgid: "m1",
+    });
+    // A broken server clock: the time it came, and the server's aside (#230).
+    const far = Date.parse("2099-01-01T00:00:00Z");
+    expect(lineFields({ time, timeFromServer: false, serverTime: far })).toEqual({
+      timestamp: new Date(time),
+      serverTime: new Date(far),
+    });
   });
 });

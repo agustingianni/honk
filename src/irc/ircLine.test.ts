@@ -100,17 +100,10 @@ test("timestampParam and parseTimestampParam write and read the IRCv3 timestamp"
   expect(parseTimestampParam(undefined)).toBeUndefined();
 });
 
-test("lineTags gives a Line's time as dates, with its msgid", () => {
+test("lineTags keeps only a Line's time, with its msgid", () => {
   const time = Date.parse("2026-11-26T22:00:00Z");
-  expect(lineTags({ time, timeFromServer: true }, "m1")).toEqual({
-    timestamp: new Date(time),
-    timeFromServer: true,
-    msgid: "m1",
-  });
-  // A broken server clock: the time it came, and the server's aside (#230).
   const far = Date.parse("2099-01-01T00:00:00Z");
-  expect(lineTags({ time, timeFromServer: false, serverTime: far }, undefined)).toEqual({
-    timestamp: new Date(time),
-    serverTime: new Date(far),
-  });
+  const line = { time, timeFromServer: false, serverTime: far, kind: "line" };
+  expect(lineTags(line, "m1")).toEqual({ time, timeFromServer: false, serverTime: far, msgid: "m1" });
+  expect(lineTags({ time, timeFromServer: true }, undefined)).toEqual({ time, timeFromServer: true });
 });

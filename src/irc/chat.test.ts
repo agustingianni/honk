@@ -6,7 +6,7 @@ import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
 
 /** The time and msgid of a line, where the test does not look at them. */
-const TAGS: LineTags = { timestamp: new Date(0) };
+const TAGS: LineTags = { time: 0, timeFromServer: false };
 
 /** A Chat whose host records each Line as "buffer: from text" and each Log row as "buffer: kind from". */
 function setup(echoes: string[] = [], nick = "goose") {

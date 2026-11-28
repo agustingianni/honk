@@ -9,7 +9,7 @@
  * shows "alice has quit" in both Buffers and writes a quit event to the Log for each.
  */
 
-import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, lineFields, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
@@ -54,7 +54,7 @@ export class Membership {
       this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }
-    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), tags));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), lineFields(tags)));
   }
 
   part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: LineTags): void {

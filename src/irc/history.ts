@@ -17,7 +17,7 @@
  * batch types.
  */
 
-import { bufferKey, makeMessage } from "./buffers.ts";
+import { bufferKey, lineFields, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
 import type { LogHistory } from "./logRecorder.ts";
@@ -302,7 +302,7 @@ export class History {
         target,
         makeMessage(event ? "join" : msgKind, text, {
           from: event ? undefined : from,
-          ...tags,
+          ...lineFields(tags),
           isSelf,
           isHistory: true,
         }),

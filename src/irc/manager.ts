@@ -79,6 +79,7 @@ import {
   dmNames,
   hasBadge,
   hasBuffer,
+  lineFields,
   makeMessage,
   MAX_MESSAGES,
   MAX_MESSAGES_WITH_HISTORY,
@@ -1148,7 +1149,7 @@ export class IrcManager {
       this.pushMessage(
         serverId,
         channel,
-        makeMessage("join", selfJoinText(channel), { ...joinTags, isSelf: true }),
+        makeMessage("join", selfJoinText(channel), { ...lineFields(joinTags), isSelf: true }),
       );
     }
     // Ask for the latest History. The Sync marker is for the whole Network: when the
