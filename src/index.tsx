@@ -12,7 +12,7 @@ import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
-import { defaultStatePath, loadState, saveState } from "./state.ts";
+import { defaultStatePath, type HonkState, loadState, saveState, saveStateSync, withOpenDms } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
@@ -86,14 +86,55 @@ if (!g.__ircHot) {
   if (log) process.on("exit", () => log.close());
   const manager = new IrcManager({ log });
 
+  // What honk remembers between runs (see state.ts). Each change writes the whole
+  // file, one write after another. A failure is said once in *status: honk works the
+  // same without the file.
+  const statePath = defaultStatePath();
+  let state: HonkState = loadState(statePath);
+  let stateWrites = Promise.resolve();
+  let stateWarned = false;
+  let stateChanged = false;
+  // /quit exits at once, and a write under way would be lost: a DM closed just before
+  // would open again. So the last state is written once more, synchronously.
+  process.on("exit", () => {
+    if (!stateChanged) return;
+    try {
+      saveStateSync(statePath, state);
+    } catch {
+      // Nothing can be said now, and the next run works without the file.
+    }
+  });
+  const saveChange = (change: Partial<HonkState>) => {
+    stateChanged = true;
+    state = { ...state, ...change };
+    const next = state;
+    stateWrites = stateWrites
+      .then(() => saveState(statePath, next))
+      .catch((err: Error) => {
+        if (stateWarned) return;
+        stateWarned = true;
+        manager.addAppNotice(`could not save honk's state in ${statePath}: ${err.message}`);
+      });
+  };
+
   if (demo) {
     manager.startDemo();
   } else if (config.servers.length === 0) {
     manager.initWelcome();
   } else {
+    // The DMs open when honk quit open again (#130), and the list is saved when it changes.
     for (const server of config.servers) {
-      manager.addServer(server);
+      manager.addServer(server, state.openDms[server.id]);
     }
+    const serverIds = config.servers.map((server) => server.id);
+    let savedDms = JSON.stringify(state.openDms);
+    manager.subscribe(() => {
+      const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
+      const json = JSON.stringify(openDms);
+      if (json === savedDms) return;
+      savedDms = json;
+      saveChange({ openDms });
+    });
   }
   // Before the first render. Problems go to *status, so they need a server.
   const userThemes = loadUserThemes();
@@ -167,20 +208,10 @@ if (!g.__ircHot) {
       manager.addAppNotice(`could not save the theme in ${path}: ${(err as Error).message}`);
     }
   };
-  // The actions used last, saved after each use. Writes go one after another, and a
-  // failure is said once in *status: honk works the same without the file.
-  const statePath = defaultStatePath();
-  let stateWrites = Promise.resolve();
-  let stateWarned = false;
+  // The actions used last, saved after each use.
   const saveRecentActions = (recent: Record<string, number>) => {
     hot.recentActions = recent;
-    stateWrites = stateWrites
-      .then(() => saveState(statePath, { recentActions: recent }))
-      .catch((err: Error) => {
-        if (stateWarned) return;
-        stateWarned = true;
-        manager.addAppNotice(`could not save recent actions in ${statePath}: ${err.message}`);
-      });
+    saveChange({ recentActions: recent });
   };
   const hot: HotState = {
     renderer,
@@ -192,7 +223,7 @@ if (!g.__ircHot) {
     ascii: wantsAscii(config.ascii, process.env),
     timeFormat: timeFormat.format,
     saveTheme,
-    recentActions: loadState(statePath).recentActions,
+    recentActions: state.recentActions,
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,

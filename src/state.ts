@@ -1,22 +1,29 @@
 /**
  * What honk remembers between runs that is not a setting: which omnibox actions you used
- * last, so they rank first among equal matches (see Omnibox.rankActions). It lives apart
- * from the config, which you edit by hand:
+ * last, so they rank first among equal matches (see Omnibox.rankActions), and the DMs
+ * that were open, so they open again at the next start. It lives apart from the config,
+ * which you edit by hand:
  *
  *   $XDG_STATE_HOME/honk/state.json, or ~/.local/state/honk/state.json
  *
- *   { "version": 1, "recentActions": { "cmd-clear": 3, "cmd-theme": 2, "cmd-reconnect": 1 } }
+ *   {
+ *     "version": 1,
+ *     "recentActions": { "cmd-clear": 3, "cmd-theme": 2, "cmd-reconnect": 1 },
+ *     "openDms": { "libera": ["erin", "NickServ"] }
+ *   }
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
  */
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 export interface HonkState {
   /** Action key -> when it was last used: 1 is the oldest, higher is more recent. */
   recentActions: Record<string, number>;
+  /** Server id -> the nicks of its open DMs, in sidebar order. */
+  openDms: Record<string, string[]>;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -28,7 +35,7 @@ export function defaultStatePath(env: Record<string, string | undefined> = proce
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {} };
+  return { recentActions: {}, openDms: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -39,12 +46,48 @@ export function loadState(path: string): HonkState {
   } catch {
     return emptyState();
   }
-  const recent = (parsed as { recentActions?: unknown } | null)?.recentActions;
-  if (!recent || typeof recent !== "object" || Array.isArray(recent)) return emptyState();
-  const entries = Object.entries(recent).filter(
+  if (!isRecord(parsed)) return emptyState();
+  return { recentActions: recentActionsOf(parsed.recentActions), openDms: openDmsOf(parsed.openDms) };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The actions with a number, renumbered. Anything else is none. */
+function recentActionsOf(value: unknown): Record<string, number> {
+  if (!isRecord(value)) return {};
+  const entries = Object.entries(value).filter(
     (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]),
   );
-  return { recentActions: renumber(entries) };
+  return renumber(entries);
+}
+
+/** The servers with a list of nicks. A value that is not a non-empty string is dropped. */
+function openDmsOf(value: unknown): Record<string, string[]> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, string[]> = {};
+  for (const [serverId, nicks] of Object.entries(value)) {
+    if (!Array.isArray(nicks)) continue;
+    const kept = nicks.filter((n): n is string => typeof n === "string" && n !== "");
+    if (kept.length > 0) result[serverId] = kept;
+  }
+  return result;
+}
+
+/**
+ * The open DMs to save: `now` for the servers of this run (`serverIds`), and the saved
+ * ones of every other server, so a server left out of this config, or used by another
+ * honk with another config, keeps its DMs.
+ */
+export function withOpenDms(
+  saved: Readonly<Record<string, string[]>>,
+  serverIds: readonly string[],
+  now: Readonly<Record<string, string[]>>,
+): Record<string, string[]> {
+  const ours = new Set(serverIds);
+  const kept = Object.entries(saved).filter(([id]) => !ours.has(id));
+  return { ...Object.fromEntries(kept), ...now };
 }
 
 /**
@@ -72,6 +115,21 @@ function renumber(entries: [string, number][]): Record<string, number> {
 export async function saveState(path: string, state: HonkState): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  await writeFile(tmp, `${JSON.stringify({ version: 1, ...state }, null, 2)}\n`);
+  await writeFile(tmp, stateText(state));
   await rename(tmp, path);
+}
+
+/**
+ * saveState for the exit handler, where a write that waits would never finish. Its
+ * temporary file has its own name, so a saveState still under way can't rename it.
+ */
+export function saveStateSync(path: string, state: HonkState): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.${process.pid}.exit.tmp`;
+  writeFileSync(tmp, stateText(state));
+  renameSync(tmp, path);
+}
+
+function stateText(state: HonkState): string {
+  return `${JSON.stringify({ version: 1, ...state }, null, 2)}\n`;
 }
