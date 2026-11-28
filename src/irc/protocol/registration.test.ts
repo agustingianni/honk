@@ -175,6 +175,35 @@ describe("Registration", () => {
     expect(events.map((e) => (e.kind === "nick-retry" ? e.tried : e.kind))).toEqual(["goose", "goose_", "goose__", "fatal"]);
   });
 
+  test("NICKLEN 5: a 432 for a retry nick tries the configured nick's length; a 432 for goose itself stays fatal", () => {
+    /** A server that refuses nicks over 5 characters with 432 and `taken` with 433. */
+    const nicklen5 = (taken: string[]) => {
+      const r = new Registration({ nick: "goose", username: "goose", realname: "Goose", tls: true, wanted: WANT });
+      const nicks: string[] = [];
+      const outs = [...r.start()];
+      for (let o = outs.shift(); o; o = outs.shift()) {
+        if (o.kind === "fatal") return [...nicks, o.reason.code];
+        if (o.kind === "registered") return [...nicks, `registered ${o.nick}`];
+        if (o.kind !== "send" || !o.line.startsWith("NICK ")) continue;
+        const nick = o.line.slice(5);
+        nicks.push(nick);
+        const reply =
+          nick.length > 5
+            ? `:s 432 * ${nick} :Erroneous nickname`
+            : taken.includes(nick)
+              ? `:s 433 * ${nick} :Nickname is already in use`
+              : `:s 001 ${nick} :Welcome`;
+        const m = parseMessage(reply);
+        if (m) outs.push(...r.handle(m));
+      }
+      return nicks;
+    };
+    expect(nicklen5(["goose"])).toEqual(["goose", "goose_", "goos_", "registered goos_"]);
+    expect(nicklen5(["goose", "goos_"])).toEqual(["goose", "goose_", "goos_", "goo__", "registered goo__"]);
+    expect(nicklen5(["goose", "goos_", "goo__"])).toEqual(["goose", "goose_", "goos_", "goo__", "nick-refused"]);
+    expect(talk({}, [":s 432 * goose :Erroneous nickname"]).fatalCode).toBe("nick-refused");
+  });
+
   test("433 with two params uses our own nick", () => {
     expect(talk({}, [":s 433 goose :Nickname overruled."]).events[0]).toMatchObject({ kind: "nick-retry", tried: "goose" });
   });

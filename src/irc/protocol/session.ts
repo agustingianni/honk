@@ -197,7 +197,7 @@ export interface RefusedJoin {
 }
 
 export interface JoinResult {
-  /** The JOIN lines, sent when registered. */
+  /** The JOIN lines sent. */
   readonly lines: readonly string[];
   /** Channels not sent, because the server would refuse them with 405. */
   readonly refused: readonly RefusedJoin[];
@@ -362,6 +362,7 @@ export class Session implements Disposable {
   connect(): void {
     this.failures = 0;
     this.current?.abort();
+    this.cleanup(new DisconnectedError("reconnecting"));
     this.startAttempt();
   }
 
@@ -419,8 +420,12 @@ export class Session implements Disposable {
     return true;
   }
 
-  /** PRIVMSG or NOTICE, split to fit; /me as CTCP ACTION. Returns the parts. */
+  /**
+   * PRIVMSG or NOTICE, split to fit; /me as CTCP ACTION. Returns the parts sent: none
+   * when not registered.
+   */
   say(target: string, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
+    if (this.st.kind !== "registered") return [];
     const cmd = o.notice ? "NOTICE" : "PRIVMSG";
     const budget = textBudget(this.self, cmd, target);
     const parts = o.action ? splitAction(text, budget) : splitText(text, budget);
@@ -431,13 +436,14 @@ export class Session implements Disposable {
   /**
    * JOIN lines of at most 510 bytes and TARGMAX JOIN channels. A channel past CHANLIMIT
    * is not sent: the server would refuse it with 405, and UnrealIRCd drops the rest of
-   * that JOIN line too.
+   * that JOIN line too. When not registered nothing is sent, and both lists are empty.
    *
    *   CHANLIMIT=#:2, in #a already
    *   join([{ name: "#b" }, { name: "#c" }])
    *   -> { lines: ["JOIN #b"], refused: [{ name: "#c", limit: 2, ... }] }
    */
   join(channels: readonly ChannelJoin[]): JoinResult {
+    if (this.st.kind !== "registered") return { lines: [], refused: [] };
     const sending: ChannelJoin[] = [];
     const refused: RefusedJoin[] = [];
     const counts = new Map<string, number>();
@@ -457,7 +463,7 @@ export class Session implements Disposable {
       sending.push(c);
     }
     const lines = packJoin(sending, { targmax: this.isupport.targmax("JOIN") });
-    if (this.st.kind === "registered") for (const l of lines) this.write(l, "user");
+    for (const l of lines) this.write(l, "user");
     return { lines, refused };
   }
 
@@ -557,7 +563,6 @@ export class Session implements Disposable {
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
     const target = this.target();
-    const stsActive = this.o.sts?.get(this.o.host, this.clock.now()) !== undefined;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
     let link: Link;
     try {
@@ -579,7 +584,9 @@ export class Session implements Disposable {
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       const code = errorCode(e);
-      if (target.tls && (isCertError(e) || stsActive)) return this.end(ac, text, { code: "tls-failed", text }, undefined, code);
+      // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
+      // and timeouts back off; with an STS policy the next try is TLS again, never plain.
+      if (target.tls && isCertError(e)) return this.end(ac, text, { code: "tls-failed", text }, undefined, code);
       return this.end(ac, text, undefined, undefined, code);
     }
     try {
@@ -609,6 +616,7 @@ export class Session implements Disposable {
       (l, lane) => {
         this.trace({ kind: "out", text: this.redact(l, sasl) });
         link.write(l);
+        this.requests.sent(l);
         if (lane !== "immediate") this.emit({ kind: "sent", line: l, lane });
       },
       this.clock,
@@ -658,7 +666,7 @@ export class Session implements Disposable {
             continue;
           }
           const { text, encoding } = decodeLine(ev.bytes);
-          this.trace({ kind: "in", text, encoding });
+          this.trace({ kind: "in", text: this.redact(text, sasl), encoding });
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
           if (signal.aborted) break;
@@ -821,6 +829,8 @@ export class Session implements Disposable {
   }
 
   private afterWelcome(a: Attempt, m: Message): Ending | undefined {
+    // History never changes live state: ergo's event-playback replays our old NICK and JOIN.
+    if (this.stream.inHistory(m)) return undefined;
     const from = m.source === undefined ? undefined : parseSource(m.source);
     const mine = from !== undefined && this.isupport.fold(from.name) === this.isupport.fold(this.me.nick);
     switch (m.command) {
@@ -939,12 +949,27 @@ export class Session implements Disposable {
     this.attempt?.queue.push(line, lane);
   }
 
-  /** A line for the trace, with passwords hidden. */
+  /**
+   * A line for the trace, sent or received (an echo), with passwords hidden: PASS,
+   * OPER, NickServ IDENTIFY (all after our account name: a password may have spaces)
+   * and the SASL payload.
+   *
+   *   PRIVMSG NickServ :IDENTIFY goose correct horse  ->  PRIVMSG NickServ :IDENTIFY goose <hidden>
+   */
   private redact(line: string, sasl: Mechanism | undefined): string {
-    if (line.startsWith("PASS ")) return "PASS <hidden>";
-    if (/^PRIVMSG NickServ :IDENTIFY /i.test(line)) return line.replace(/ \S+$/, " <hidden>");
-    const auth = /^AUTHENTICATE (\S+)$/.exec(line)?.[1];
-    if (auth !== undefined && auth !== "+" && auth !== sasl?.name) return "AUTHENTICATE <hidden>";
+    const prefix = /^(@\S+ )?(:\S+ )?/.exec(line)?.[0] ?? "";
+    const body = line.slice(prefix.length);
+    const hide = (kept: string) => `${prefix}${kept}<hidden>`;
+    if (/^PASS /i.test(body)) return hide(body.slice(0, 5));
+    const oper = /^OPER \S+ /i.exec(body);
+    if (oper) return hide(oper[0]);
+    const identify = /^(?:PRIVMSG NickServ :|NS |NICKSERV )IDENTIFY /i.exec(body);
+    if (identify) {
+      const rest = body.slice(identify[0].length);
+      return hide(identify[0] + (rest.startsWith(`${this.account} `) ? `${this.account} ` : ""));
+    }
+    const auth = /^AUTHENTICATE (\S+)$/.exec(body)?.[1];
+    if (auth !== undefined && auth !== "+" && auth !== sasl?.name) return hide("AUTHENTICATE ");
     return line;
   }
 

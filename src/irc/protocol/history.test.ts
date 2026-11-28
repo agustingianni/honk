@@ -12,7 +12,15 @@ function setup(labels = true, limit?: number) {
   const stream = new Stream(clock.now, (e) => {
     throw e;
   });
-  const req = new Requests((l) => sent.push(l), clock, () => labels);
+  // The line is sent at once: the timeout starts.
+  const req: Requests = new Requests(
+    (l) => {
+      sent.push(l);
+      req.sent(l);
+    },
+    clock,
+    () => labels,
+  );
   stream.listen(req.onIncoming);
   const closed: Batch[] = [];
   stream.listen((i) => {
@@ -94,6 +102,21 @@ describe("history", () => {
       ["1", "one", 1],
       ["ml", "part A and more\npart B", 3],
     ]);
+  });
+
+  test("a multiline message takes its time and msgid from its BATCH line (ergo), not the arrival time", () => {
+    const { feed, closed } = setup();
+    feed(
+      "BATCH +h chathistory #c",
+      "@batch=h;msgid=ml;time=2026-11-28T10:00:05.000Z BATCH +m draft/multiline #c",
+      "@batch=m :a!a@h PRIVMSG #c :part A",
+      "@batch=m :a!a@h PRIVMSG #c :part B",
+      "BATCH -m",
+      "BATCH -h",
+    );
+    const b = closed[0];
+    if (!b) throw new Error("no batch");
+    expect(historyMessages(b).map((m) => [m.msgid, m.time])).toEqual([["ml", Date.UTC(2026, 10, 28, 10, 0, 5)]]);
   });
 
   test("ZNC's znc.in/playback batch gives History messages too", () => {

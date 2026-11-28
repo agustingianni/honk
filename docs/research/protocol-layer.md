@@ -214,7 +214,7 @@ C: CAP END
 | SASL timeout | No answer to AUTHENTICATE within 20 s: end the attempt with "the services did not answer", and retry with backoff. | Atheme paused: Solanum closed the link after 38 s with "Connection timed out", and the user saw no reason |
 | 906 | A 906 that honk did not cause with `AUTHENTICATE *` means the services are down: retry with backoff, not a stop. | Atheme stopped: Solanum still offered sasl, sent no CAP DEL, and answered 906 (`atheme-down.txt`) |
 | Stop | No retry for: no `sasl` cap while a password is set (#151), mechanism not offered, 902, 904, 905, 907 and 908, 432 at login, the 4th 433 (#166), 464, 465 (also after 001), or an ERROR text matching `\bbanned\b` or `[kgzd]-lined` (#181). | ergo sends "You have been banned" as ERROR with no 465. Three servers send 465 to a client that is already registered, and Solanum's ERROR after it says only "Connection closed". Solanum offers sasl with no services and answers 906. |
-| 433 | Retry with `_` up to 3 times. Read the nick from `params[1]` only with 3 or more params. | InspIRCd: `433 old old :Nickname overruled.` |
+| 433 | Retry with `_` up to 3 times. Read the nick from `params[1]` only with 3 or more params. A 432 for a retry nick (too long) makes the next tries keep the configured length: `goos_`, `goo__`. | InspIRCd: `433 old old :Nickname overruled.` |
 | NickServ | Send identify after 001, never before (#152). Autojoin waits for 900, for at most 10 s. A wrong password gives only a NOTICE ("Invalid password for goose."), so the 10 s limit is what ends the wait. | 451 on 4 servers; soju drops it with no reply. Solanum + Atheme: 900 came 2.05 s after IDENTIFY; a `+r` JOIN sent with IDENTIFY got 477, and the same JOIN after 900 worked |
 
 ### 5. Session: the supervisor

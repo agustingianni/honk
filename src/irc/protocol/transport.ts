@@ -25,6 +25,7 @@ export interface Link {
   write(line: string): void;
   /** Socket chunks until the server closes. Throws on a socket error or an abort. */
   chunks(): AsyncIterable<Uint8Array>;
+  /** Sends what is still buffered (a QUIT), then closes. Aborting the signal does the same. */
   close(): void;
 }
 
@@ -42,6 +43,9 @@ const CERT_ERRORS = new Set([
   "CERT_NOT_YET_VALID",
   "ERR_TLS_CERT_ALTNAME_INVALID",
 ]);
+
+/** How long close() waits for the server to close after our last line, before it cuts the socket. */
+const CLOSE_GRACE_MS = 1_000;
 
 /** A certificate problem, which a retry won't fix. */
 export function isCertError(e: unknown): boolean {
@@ -75,10 +79,19 @@ export const tcpTransport: Transport = {
       sock.once(t.tls ? "secureConnect" : "connect", () => {
         sock.off("error", fail);
         sock.on("error", () => {}); // the read loop reports it instead
+        // destroy() would drop what is still buffered, such as the QUIT that stop()
+        // just wrote. end() sends it first; a server that doesn't close is cut off later.
+        const close = () => {
+          if (sock.destroyed || sock.writableEnded) return;
+          sock.end();
+          setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
+        };
+        signal.removeEventListener("abort", onAbort);
+        signal.addEventListener("abort", close, { once: true });
         resolve({
-          write: (line) => void (sock.destroyed || sock.write(line + "\r\n")),
+          write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
           chunks: () => sock,
-          close: () => sock.destroy(),
+          close,
         });
       });
     });

@@ -58,7 +58,10 @@ export type RegOut =
   | { readonly kind: "retry"; readonly why: string }
   | { readonly kind: "fatal"; readonly reason: Fatal };
 
-/** How many "_" honk adds to a taken nick before it gives up (#166). */
+/**
+ * How many other nicks honk tries before it gives up (#166): "_" added to a taken nick,
+ * or, after a 432 for such a nick (too long), its last letters replaced by "_".
+ */
 export const NICK_RETRIES = 3;
 const REQ_BYTES = 400;
 
@@ -111,6 +114,8 @@ export class Registration {
   private readonly retried = new Set<string>();
   private lsDone = false;
   private nickTries = 0;
+  /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
+  private sameLengthFrom: number | undefined;
   private saslDone = false;
   nick: string;
   account: string | undefined;
@@ -163,7 +168,7 @@ export class Registration {
       case "908":
         return [fatal({ code: "sasl-mech-unavailable", offered: (m.params[1] ?? "").split(",") })];
       case "432":
-        return [fatal({ code: "nick-refused", numeric: m.command, nick: this.nickParam(m), text: last(m) })];
+        return this.onNickInvalid(m);
       case "433":
       case "436":
       case "437":
@@ -299,13 +304,29 @@ export class Registration {
     return [send("CAP END")];
   }
 
+  /**
+   * 432 for the configured nick is fatal (ADR 0004). For one of our retry nicks it
+   * means the "_" made it too long (NICKLEN): the next tries keep the configured
+   * length, "goose" -> "goos_" -> "goo__".
+   */
+  private onNickInvalid(m: Message): RegOut[] {
+    const tried = this.nickParam(m);
+    if (this.nickTries === 0 || tried === this.cfg.nick) {
+      return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
+    }
+    this.sameLengthFrom ??= this.nickTries;
+    return this.onNickTaken(m);
+  }
+
   private onNickTaken(m: Message): RegOut[] {
     // InspIRCd's overrule has 3 params too: "433 old old :Nickname overruled."
     const tried = this.nickParam(m);
     if (++this.nickTries > NICK_RETRIES) {
       return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
     }
-    this.nick = this.cfg.nick + "_".repeat(this.nickTries);
+    const nick = this.cfg.nick;
+    const cut = this.sameLengthFrom === undefined ? 0 : Math.min(this.nickTries - this.sameLengthFrom, nick.length);
+    this.nick = cut === 0 ? nick + "_".repeat(this.nickTries) : nick.slice(0, nick.length - cut) + "_".repeat(cut);
     return [
       { kind: "nick-retry", tried, next: this.nick, numeric: m.command },
       send(formatMessage("NICK", [this.nick])),

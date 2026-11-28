@@ -73,21 +73,36 @@ describe("Stream", () => {
     expect(show()).toEqual(["PRIVMSG", "BATCH"]);
   });
 
-  test("idle for 60 s: closed as incomplete by sweep; later lines with its ref are plain (#167)", () => {
-    const { feed, show, clock, s } = setup();
-    feed("BATCH +p znc.in/playback", "@batch=p PRIVMSG #c :1");
+  test("idle for 60 s: closed as incomplete by sweep; its later lines stay History until BATCH -ref (#167)", () => {
+    const { feed, show, clock, s, seen } = setup();
+    feed("BATCH +h chathistory #c", "@batch=h BATCH +m draft/multiline #c", "@batch=m PRIVMSG #c :A");
     clock.advance(59_999);
     s.sweep();
-    expect(s.openBatches).toBe(1);
+    expect(s.openBatches).toBe(2);
     clock.advance(1);
     s.sweep();
-    feed("@batch=p PRIVMSG #c :2", "BATCH -p");
-    expect(show()).toEqual(["BATCH", "PRIVMSG[znc.in/playback]", "closed znc.in/playback incomplete 1", "PRIVMSG", "BATCH"]);
+    feed("@batch=m PRIVMSG #c :B", "BATCH -m", "BATCH -h", "@batch=h PRIVMSG #c :after");
+    expect(show()).toEqual([
+      "BATCH",
+      "BATCH[chathistory]",
+      "PRIVMSG[draft/multiline]",
+      "closed draft/multiline incomplete 1",
+      "closed chathistory incomplete 1",
+      "PRIVMSG[draft/multiline]",
+      "BATCH",
+      "BATCH",
+      // After its BATCH -ref the ref is forgotten: ZNC uses refs again.
+      "PRIVMSG",
+    ]);
+    const late = seen[5];
+    if (!late) throw new Error("no sixth delivery");
+    expect(historyOf(late)?.type).toBe("chathistory");
   });
 
-  test("over the line limit: closed as incomplete, nothing lost", () => {
-    const { feed, show } = setup({ idleMs: 60_000, maxLines: 3, maxOpen: 64 });
+  test("over the line limit: closed as incomplete, nothing lost; its later lines stay History until BATCH -ref", () => {
+    const { feed, show, seen } = setup({ idleMs: 60_000, maxLines: 3, maxOpen: 64 });
     feed("BATCH +h chathistory #c", ...[1, 2, 3, 4, 5].map((i) => `@batch=h PRIVMSG #c :${i}`));
+    feed("@batch=h BATCH +m draft/multiline #c", "@batch=m PRIVMSG #c :A", "BATCH -m", "BATCH -h");
     expect(show()).toEqual([
       "BATCH",
       "PRIVMSG[chathistory]",
@@ -95,8 +110,13 @@ describe("Stream", () => {
       "PRIVMSG[chathistory]",
       "PRIVMSG[chathistory]",
       "closed chathistory incomplete 4",
-      "PRIVMSG",
+      "PRIVMSG[chathistory]",
+      "BATCH[chathistory]",
+      "PRIVMSG[draft/multiline]",
+      "BATCH",
+      "BATCH",
     ]);
+    expect(seen.filter((i) => i.kind === "line" && i.msg.command === "PRIVMSG").every((i) => historyOf(i))).toBe(true);
   });
 
   test("more than 64 open: the oldest root is closed", () => {
@@ -107,6 +127,9 @@ describe("Stream", () => {
     }
     expect(s.openBatches).toBe(64);
     expect(seen.flatMap((i) => (i.kind === "batch" ? [i.batch.ref] : []))).toEqual(["r0"]);
+    feed("@batch=r0 PRIVMSG #c :late");
+    const late = seen.at(-1);
+    expect(late?.kind === "line" && late.batch?.type).toBe("t");
   });
 
   test("reset (a disconnect) closes every open batch as incomplete", () => {

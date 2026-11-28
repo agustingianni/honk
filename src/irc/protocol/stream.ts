@@ -10,6 +10,10 @@
  *   BATCH +h chathistory #honk      -> line (no batch)
  *   @batch=h PRIVMSG #honk :hi      -> line, batch "chathistory"
  *   BATCH -h                        -> line, then { kind: "batch", batch: <the tree> }
+ *
+ * A batch that honk closed on a limit keeps its ref until its "BATCH -ref" comes. Its
+ * later lines still carry it as their batch (closed, incomplete), so a late History
+ * line is never taken as a live one.
  */
 
 import type { Encoding } from "./framer.ts";
@@ -34,7 +38,10 @@ export interface Batch {
 export interface Line {
   readonly kind: "line";
   readonly msg: Message;
-  /** The innermost open batch this line belongs to. */
+  /**
+   * The innermost open batch this line belongs to, or the batch honk closed on a limit
+   * whose "BATCH -ref" has not come yet.
+   */
   readonly batch: Batch | undefined;
   /** server-time, or the time it arrived. */
   readonly time: number;
@@ -112,9 +119,11 @@ export class Stream {
   private readonly listeners = new Set<Listener>();
   /**
    * Open batches by ref. A ref is forgotten when its batch closes: ZNC uses a ref again
-   * (the md5 of the target), and later lines with a ref honk closed are plain lines.
+   * (the md5 of the target). A batch honk closed on a limit moves to `closedEarly`.
    */
   private readonly open = new Map<string, OpenBatch>();
+  /** Batches honk closed on a limit, by ref, until their "BATCH -ref". At most `maxOpen`. */
+  private readonly closedEarly = new Map<string, OpenBatch>();
 
   constructor(
     private readonly now: () => number,
@@ -132,15 +141,26 @@ export class Stream {
     return this.open.size;
   }
 
+  /** True when `msg` is in a History batch. For the session, which handles a line before the stream does. */
+  inHistory(msg: Message): boolean {
+    const ref = msg.tags.get("batch");
+    if (ref === undefined) return false;
+    for (let b = this.open.get(ref) ?? this.closedEarly.get(ref); b; b = b.parent) {
+      if (HISTORY_TYPES.includes(b.type)) return true;
+    }
+    return false;
+  }
+
   /** One parsed line from the server, in wire order. */
   receive(msg: Message, encoding: Encoding = "utf-8"): void {
     const ref = msg.tags.get("batch");
     const parent = ref === undefined ? undefined : this.open.get(ref);
+    const early = ref === undefined || parent ? undefined : this.closedEarly.get(ref);
     const serverTime = parseServerTime(msg.tags.get("time"));
     const line: Line = {
       kind: "line",
       msg,
-      batch: parent,
+      batch: parent ?? early,
       time: serverTime ?? this.now(),
       timeFromServer: serverTime !== undefined,
       encoding,
@@ -150,8 +170,15 @@ export class Stream {
     if (msg.command === "BATCH") {
       const sign = msg.params[0]?.charAt(0);
       const name = msg.params[0]?.slice(1) ?? "";
-      if (sign === "-") closing = this.open.get(name);
-      else if (sign === "+" && name !== "" && !this.open.has(name)) this.start(name, msg, parent);
+      if (sign === "-") {
+        closing = this.open.get(name);
+        this.closedEarly.delete(name);
+      } else if (sign === "+" && name !== "" && !this.open.has(name)) {
+        this.closedEarly.delete(name);
+        // A batch inside one honk closed early is closed too, so its lines stay marked.
+        if (early) this.remember({ ...this.batch(name, msg, early), closed: true, incomplete: true });
+        else this.start(name, msg, parent);
+      }
     } else if (parent) {
       parent.items.push(line);
       const root = rootOf(parent);
@@ -176,11 +203,12 @@ export class Stream {
   reset(): void {
     for (const b of [...this.open.values()]) if (!b.parent && !b.closed) this.close(b, true);
     this.open.clear();
+    this.closedEarly.clear();
   }
 
-  private start(ref: string, msg: Message, parent: OpenBatch | undefined): void {
+  private batch(ref: string, msg: Message, parent: OpenBatch | undefined): OpenBatch {
     const [, type = "", ...params] = msg.params;
-    const b: OpenBatch = {
+    return {
       ref,
       type,
       params,
@@ -192,6 +220,10 @@ export class Stream {
       lines: 0,
       lastSeen: this.now(),
     };
+  }
+
+  private start(ref: string, msg: Message, parent: OpenBatch | undefined): void {
+    const b = this.batch(ref, msg, parent);
     if (parent) {
       parent.items.push(b);
       rootOf(parent).lastSeen = this.now();
@@ -211,7 +243,16 @@ export class Stream {
     b.closed = true;
     b.incomplete = byClient;
     this.open.delete(b.ref);
+    if (byClient) this.remember(b);
     this.deliver({ kind: "batch", batch: b });
+  }
+
+  /** Keeps the ref of a batch honk closed early, so its later lines keep their batch. */
+  private remember(b: OpenBatch): void {
+    this.closedEarly.delete(b.ref);
+    this.closedEarly.set(b.ref, b);
+    const oldest = this.closedEarly.keys().next().value;
+    if (this.closedEarly.size > this.limits.maxOpen && oldest !== undefined) this.closedEarly.delete(oldest);
   }
 
   private deliver(i: Incoming): void {

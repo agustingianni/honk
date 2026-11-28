@@ -682,3 +682,128 @@ describe("Session: what the switch-over needs", () => {
     ]);
   });
 });
+
+describe("Session: review fixes", () => {
+  test("with an STS policy, only a certificate error is fatal; ECONNREFUSED and ENOTFOUND back off and stay on TLS", async () => {
+    const sts = memoryStsStore();
+    sts.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const { s, srv, start, advance } = setup({ sts });
+    srv.failNext(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6697"), { code: "ECONNREFUSED" }));
+    await start();
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNREFUSED" });
+    srv.failNext(Object.assign(new Error("getaddrinfo ENOTFOUND irc.test"), { code: "ENOTFOUND" }));
+    await advance(2_000);
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ENOTFOUND" });
+    srv.failNext(Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }));
+    await advance(4_000);
+    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6697, true],
+      [6697, true],
+      [6697, true],
+    ]);
+  });
+
+  test("our own JOIN, CHGHOST and NICK inside History change neither our nick nor our host", async () => {
+    const { s, srv, start, welcome } = setup();
+    await start();
+    await welcome();
+    srv.send(":goose!~goose@user/goose JOIN #honk");
+    srv.send("BATCH +h chathistory #honk");
+    srv.send("@batch=h :goose!~old@old.host JOIN #honk");
+    srv.send("@batch=h :goose!~old@old.host CHGHOST ~x other.host");
+    srv.send("@batch=h :goose!~old@old.host NICK goose_then");
+    srv.send("BATCH -h");
+    srv.send("BATCH +z znc.in/playback #honk");
+    srv.send("@batch=z :goose!~old@old.host NICK goose_znc");
+    srv.send("BATCH -z");
+    await flush();
+    expect(s.nick).toBe("goose");
+    expect(s.self).toEqual({ nick: "goose", user: "~goose", host: "user/goose" });
+  });
+
+  test("connect() during a live attempt rejects its requests and closes its open batches", async () => {
+    const { s, srv, start, welcome, events } = setup();
+    await start();
+    await welcome();
+    const r = s.request("WHOIS", ["bob"]).catch((e: unknown) => e);
+    srv.send("BATCH +n netsplit a b");
+    await flush();
+    s.connect();
+    await flush();
+    expect(await Promise.race([r, flush(1).then(() => "still pending")])).toBeInstanceOf(DisconnectedError);
+    const end = events.find((e) => e.kind === "batch-end");
+    expect(end?.kind === "batch-end" && end.batch.incomplete).toBe(true);
+  });
+
+  test("a request's timeout starts when its line is sent: a CHATHISTORY behind a 50-line paste", async () => {
+    const { s, srv, start, welcome, advance } = setup({ window: false });
+    await start();
+    await welcome();
+    for (let i = 0; i < 50; i++) s.send("PRIVMSG", ["#c", `l${i}`]);
+    let settled = false;
+    const r = s.request("CHATHISTORY", ["LATEST", "#c", "*", "10"], { lane: "background" });
+    void r.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    // A burst of 5, then 1 line per second: the 50th PRIVMSG leaves at 45 s.
+    await advance(44_000);
+    expect(settled).toBe(false);
+    expect(srv.written.some((l) => l.includes("CHATHISTORY"))).toBe(false);
+    await advance(3_000);
+    expect(srv.written.find((l) => l.includes("CHATHISTORY"))).toBe("@label=h1 CHATHISTORY LATEST #c * 10");
+    await advance(20_000);
+    srv.send("@label=h1 BATCH +x chathistory #c");
+    srv.send("BATCH -x");
+    await flush();
+    expect((await r).kind).toBe("batch");
+  });
+
+  test("the trace hides a NickServ password with spaces, its echo, a raw PASS or OPER, and every SASL chunk", async () => {
+    const nsTrace: Trace[] = [];
+    const ns = setup({
+      authMethod: "NickServ",
+      password: "correct horse battery",
+      username: "gooseacct",
+      rate: false,
+      window: false,
+      trace: (t) => nsTrace.push(t),
+    });
+    await ns.start();
+    await ns.welcome();
+    ns.srv.send(":goose!g@h PRIVMSG NickServ :IDENTIFY gooseacct correct horse battery");
+    await flush();
+    ns.s.sendRaw("pass hunter2");
+    ns.s.sendRaw("OPER admin s3cret");
+    ns.s.sendRaw("PRIVMSG NickServ :IDENTIFY just one secret phrase");
+    ns.s.sendRaw("NS IDENTIFY gooseacct correct horse");
+    const texts = nsTrace.flatMap((t) => (t.kind === "note" ? [] : [t.text]));
+    expect(texts).toContain("PRIVMSG NickServ :IDENTIFY gooseacct <hidden>");
+    expect(texts).toContain(":goose!g@h PRIVMSG NickServ :IDENTIFY gooseacct <hidden>");
+    expect(texts).toContain("pass <hidden>");
+    expect(texts).toContain("OPER admin <hidden>");
+    expect(texts).toContain("PRIVMSG NickServ :IDENTIFY <hidden>");
+    expect(texts).toContain("NS IDENTIFY gooseacct <hidden>");
+    expect(texts.filter((t) => /horse|hunter2|s3cret|secret phrase/.test(t))).toEqual([]);
+
+    // A long password: its SASL payload takes two AUTHENTICATE lines.
+    const traced: Trace[] = [];
+    const sasl = setup({ password: "p".repeat(400), trace: (t) => traced.push(t) });
+    await sasl.start();
+    sasl.srv.send(":s CAP * LS :sasl");
+    sasl.srv.send(":s CAP * ACK :sasl");
+    sasl.srv.send("AUTHENTICATE +");
+    await flush();
+    const auth = traced.flatMap((t) => (t.kind === "out" && t.text.startsWith("AUTHENTICATE") ? [t.text] : []));
+    expect(auth).toEqual(["AUTHENTICATE PLAIN", "AUTHENTICATE <hidden>", "AUTHENTICATE <hidden>"]);
+  });
+
+  test("say() and join() return nothing when not registered, since nothing was sent", async () => {
+    const { s, srv, start } = setup();
+    await start();
+    expect(s.say("#c", "hi")).toEqual([]);
+    expect(s.join([{ name: "#c", key: "k" }])).toEqual({ lines: [], refused: [] });
+    expect(srv.written.some((l) => l.startsWith("PRIVMSG") || l.startsWith("JOIN"))).toBe(false);
+  });
+});

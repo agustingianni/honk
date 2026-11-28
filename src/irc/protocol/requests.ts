@@ -2,7 +2,8 @@
  * request(): send a command and get a Promise of its reply. With labeled-response the
  * label alone picks the reply. Without it, a match function does. The waiter is
  * registered before the line goes out, and every request rejects on timeout, on abort
- * and on disconnect.
+ * and on disconnect. The timeout starts when the line leaves the send queue (`sent`),
+ * so a request behind a long paste is not timed out before the server has it.
  *
  *   const r = await session.request("WHOIS", ["bob"], {
  *     match: (r) => r.kind === "line" && r.line.msg.command === "318",
@@ -23,7 +24,7 @@ export type Reply =
 export interface RequestOptions {
   /** Used when the request can't be labeled. Ignored when it is. */
   readonly match?: (r: Reply) => boolean;
-  /** Default 30 s. */
+  /** Default 30 s, from the moment the line is sent. */
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly lane?: Lane;
@@ -59,6 +60,10 @@ export function canLabel(command: string, params: readonly string[]): boolean {
 
 interface Pending {
   readonly command: string;
+  readonly line: string;
+  readonly timeoutMs: number;
+  /** False until the line leaves the send queue. */
+  sent: boolean;
   readonly label: string | undefined;
   readonly match: ((r: Reply) => boolean) | undefined;
   readonly done: AbortController;
@@ -91,12 +96,30 @@ export class Requests {
     const line = formatMessage(command, params, label ? { label } : undefined);
     return new Promise<Reply>((resolve, reject) => {
       const done = new AbortController();
-      const p: Pending = { command: command.toUpperCase(), label, match: o.match, done, resolve, reject };
+      const p: Pending = {
+        command: command.toUpperCase(),
+        line,
+        timeoutMs: o.timeoutMs ?? 30_000,
+        sent: false,
+        label,
+        match: o.match,
+        done,
+        resolve,
+        reject,
+      };
       this.pending.push(p);
-      after(this.clock, o.timeoutMs ?? 30_000, () => this.finish(p, new RequestTimeoutError(`no reply to ${command} in time`)), done.signal);
       signal?.addEventListener("abort", () => this.finish(p, signal.reason), { once: true, signal: done.signal });
       this.send(line, o.lane ?? "user");
     });
+  }
+
+  /** A line left the send queue: the timeout of its request starts now. */
+  sent(line: string): void {
+    if (this.pending.length === 0) return;
+    const p = this.pending.find((x) => !x.sent && x.line === line);
+    if (!p) return;
+    p.sent = true;
+    after(this.clock, p.timeoutMs, () => this.finish(p, new RequestTimeoutError(`no reply to ${p.command} in time`)), p.done.signal);
   }
 
   /** A stream listener. Lines and batches that no request takes are left alone. */

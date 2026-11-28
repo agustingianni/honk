@@ -8,7 +8,7 @@
  *                         ctcp: { command: "ACTION", text: "waves" }, ... }
  */
 
-import { nickOf } from "./message.ts";
+import { nickOf, parseServerTime } from "./message.ts";
 import type { Reply, RequestOptions } from "./requests.ts";
 import { HISTORY_TYPES, linesOf, type Batch, type Line } from "./stream.ts";
 import { textView, view, type Known } from "./view.ts";
@@ -79,9 +79,9 @@ function multiline(b: Batch): HistoryMessage | undefined {
   const m = first.msg;
   const type = m.command === "NOTICE" ? "notice" : "privmsg";
   return {
-    // The msgid of a multiline message is on its BATCH line.
+    // The msgid and time of a multiline message are on its BATCH line (ergo).
     msgid: b.tags.get("msgid") ?? m.tags.get("msgid"),
-    time: first.time,
+    time: parseServerTime(b.tags.get("time")) ?? first.time,
     view: textView(type, nickOf(m), m.params[0] ?? "", text),
     lines,
   };

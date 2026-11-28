@@ -10,7 +10,15 @@ function setup(labels: boolean) {
   const stream = new Stream(clock.now, (e) => {
     throw e;
   });
-  const req = new Requests((l) => sent.push(l), clock, () => labels);
+  // The line is sent at once: the timeout starts.
+  const req: Requests = new Requests(
+    (l) => {
+      sent.push(l);
+      req.sent(l);
+    },
+    clock,
+    () => labels,
+  );
   stream.listen(req.onIncoming);
   const feed = (...lines: string[]) => {
     for (const l of lines) {
