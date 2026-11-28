@@ -1,0 +1,807 @@
+import { describe, expect, test } from "bun:test";
+import { fakeClock } from "../../fakeClock.ts";
+import type { ProtocolEvent } from "./events.ts";
+import { fakeServer, flush } from "./fakeServer.ts";
+import { InvalidLineError } from "./message.ts";
+import { DisconnectedError } from "./requests.ts";
+import { nameKey } from "../names.ts";
+import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
+import { memoryStsStore } from "./sts.ts";
+
+function setup(o: Partial<SessionOptions> = {}) {
+  const clock = fakeClock(1_000_000);
+  const srv = fakeServer();
+  const events: ProtocolEvent[] = [];
+  const bugs: unknown[] = [];
+  const s = new Session({
+    host: "irc.test",
+    port: 6667,
+    tls: false,
+    nick: "goose",
+    clock,
+    transport: srv.transport,
+    random: () => 0.5,
+    onBug: (e) => bugs.push(e),
+    ...o,
+  });
+  s.subscribe((ev) => events.push(ev));
+  const states = () => events.flatMap((e) => (e.kind === "state" ? [e.state.kind] : []));
+  const kinds = (...want: ProtocolEvent["kind"][]) => events.filter((e) => want.includes(e.kind));
+  /** Moves the clock in small steps, so the read loop keeps up. */
+  const advance = async (ms: number, step = 1000) => {
+    for (let t = 0; t < ms; t += step) {
+      clock.advance(Math.min(step, ms - t));
+      await flush();
+    }
+  };
+  const welcome = async (extra: string[] = [], caps = "batch server-time labeled-response") => {
+    srv.send(`:s CAP * LS :${caps}`);
+    srv.send(`:s CAP * ACK :${caps}`);
+    srv.send(":s 001 goose :Welcome");
+    for (const l of extra) srv.send(l);
+    srv.send(":s 376 goose :End of MOTD");
+    await flush();
+  };
+  const start = async () => {
+    s.connect();
+    await flush();
+  };
+  return { clock, srv, s, events, states, kinds, bugs, advance, welcome, start };
+}
+
+/** The "message" events for one command, as "COMMAND param0 replayed=..." */
+function messages(events: ProtocolEvent[], command: string): string[] {
+  return events.flatMap((e) =>
+    e.kind === "message" && e.line.msg.command === command
+      ? [`${command} ${e.line.msg.params[0] ?? ""} replayed=${e.replayed}`]
+      : [],
+  );
+}
+
+describe("Session", () => {
+  test("registers; PING is answered; ISUPPORT is applied", async () => {
+    const { s, srv, welcome, start } = setup();
+    await start();
+    expect(srv.written.slice(0, 3)).toEqual(["CAP LS 302", "NICK goose", "USER goose 0 * goose"]);
+    await welcome([":s 005 goose NETWORK=Lab CHATHISTORY=100 :are supported"]);
+    srv.send("PING :abc");
+    await flush();
+    expect(s.state.kind).toBe("registered");
+    expect(srv.written.at(-1)).toBe("PONG abc");
+    expect(s.isupport.get("NETWORK")).toBe("Lab");
+    expect(s.caps.has("labeled-response")).toBe(true);
+  });
+
+  test("silence: PING at 60 s, dead at 90 s, then a reconnect after the backoff", async () => {
+    const { srv, s, welcome, advance, states, start } = setup();
+    await start();
+    await welcome();
+    await advance(59_000);
+    expect(srv.written.some((l) => l.startsWith("PING :honk-"))).toBe(false);
+    await advance(6_000);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-")).length).toBe(1);
+    await advance(30_000);
+    expect(states()).toContain("waiting");
+    await advance(3_000);
+    expect(srv.targets.length).toBe(2);
+    expect(s.state.kind).toBe("registering");
+  });
+
+  test("any line answers our PING", async () => {
+    const { s, srv, welcome, advance, start } = setup();
+    await start();
+    await welcome();
+    await advance(65_000);
+    srv.send(":s NOTICE goose :still here");
+    await advance(40_000);
+    expect(s.state.kind).toBe("registered");
+  });
+
+  test("fatal: a 465 stops with no retry and no timers left", async () => {
+    const { s, srv, advance, clock, start } = setup();
+    await start();
+    srv.send(":s 465 * :You are banned");
+    srv.send("ERROR :Closing Link: (K-Lined)");
+    srv.close();
+    await advance(120_000);
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "banned" } });
+    expect(srv.targets.length).toBe(1);
+    expect(clock.active()).toBe(0);
+  });
+
+  test("a 465 after 001 is fatal too (Solanum's ERROR then says only 'Connection closed')", async () => {
+    const { s, srv, welcome, start, events } = setup();
+    await start();
+    await welcome();
+    srv.send(":s 465 goose :You are banned from this server- Temporary K-line 5 min.");
+    srv.send("ERROR :Closing Link: 172.18.0.8 (Connection closed)");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "banned" } });
+    // The manager got the 465 line before the state changed.
+    const at465 = events.findIndex((e) => e.kind === "message" && e.line.msg.command === "465");
+    const atStop = events.findIndex((e) => e.kind === "state" && e.state.kind === "stopped");
+    expect(at465).toBeGreaterThan(-1);
+    expect(at465).toBeLessThan(atStop);
+  });
+
+  test("an ERROR with a ban text is fatal (#181); other ERRORs retry", async () => {
+    const a = setup();
+    await a.start();
+    await a.welcome();
+    a.srv.send("ERROR :You have been banned from this server (spam)");
+    await flush();
+    expect(a.s.state.kind).toBe("stopped");
+    const b = setup();
+    await b.start();
+    await b.welcome();
+    b.srv.send("ERROR :Closing Link: (Server shutting down)");
+    await flush();
+    expect(b.s.state.kind).toBe("waiting");
+  });
+
+  test("a password and no sasl cap: stopped with sasl-unavailable, no reconnect (#151)", async () => {
+    const { s, srv, advance, start } = setup({ password: "pw" });
+    await start();
+    srv.send(":s CAP * LS :batch server-time");
+    await advance(120_000);
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "sasl-unavailable" } });
+    expect(srv.targets.length).toBe(1);
+  });
+
+  test("STS on a plain link: reconnect with TLS on its port at once; the policy comes from TLS", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start } = setup({ sts });
+    await start();
+    srv.send(":s CAP * LS :sts=port=6697,duration=300 batch");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6667, false],
+      [6697, true],
+    ]);
+    srv.send(":s CAP * LS :sts=duration=300 batch");
+    await flush();
+    expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
+  });
+
+  test("ergo offers znc.in/playback but is not a Bouncer", async () => {
+    const { s, srv, welcome, start } = setup();
+    await start();
+    srv.send(":ergo CAP * LS :batch znc.in/playback znc.in/self-message");
+    await welcome();
+    expect(s.isBouncer).toBe(false);
+  });
+
+  test("a reconnect rejoins with the key (#165); that JOIN is not a replay", async () => {
+    const { s, srv, welcome, advance, start, events } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.join([{ name: "#open" }, { name: "#locked", key: "sekrit" }]);
+    srv.send(":goose!~g@h JOIN #locked");
+    srv.send(":goose!~g@h JOIN #open");
+    srv.send(":op!o@h MODE #open +k other");
+    await flush();
+    srv.close();
+    await advance(3_000);
+    expect(s.channels).toEqual([]);
+    await welcome();
+    expect(srv.written.filter((l) => l.startsWith("JOIN")).at(-1)).toBe("JOIN #locked,#open sekrit,other");
+    srv.send(":goose!~g@h JOIN #locked");
+    await flush();
+    expect(messages(events, "JOIN").at(-1)).toBe("JOIN #locked replayed=false");
+    expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
+  });
+
+  test("History JOINs (event-playback) do not change the channel list", async () => {
+    const { s, srv, welcome, start, events } = setup();
+    await start();
+    await welcome();
+    srv.send("BATCH +h chathistory #old");
+    srv.send("@batch=h :goose!g@h JOIN #old");
+    srv.send("@batch=h :alice!a@h PRIVMSG #old :\x01ACTION waves\x01");
+    srv.send("BATCH -h");
+    await flush();
+    expect(s.channels).toEqual([]);
+    const inHistory = events.flatMap((e) => (e.kind === "message" && e.history ? [e.view?.type] : []));
+    expect(inHistory).toEqual(["join", "privmsg"]);
+    const end = events.find((e) => e.kind === "batch-end");
+    expect(end?.kind === "batch-end" && end.batch.type).toBe("chathistory");
+  });
+
+  test("open requests reject on disconnect", async () => {
+    const { s, srv, welcome, start } = setup();
+    await start();
+    await welcome();
+    const r = s.request("WHOIS", ["bob"]).catch((e: unknown) => e);
+    srv.close();
+    await flush();
+    expect(await r).toBeInstanceOf(DisconnectedError);
+  });
+
+  test("our own JOIN echo gives our prefix as others see it; the splitter uses it", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~goose@user/goose JOIN #honk");
+    await flush();
+    expect(s.self).toEqual({ nick: "goose", user: "~goose", host: "user/goose" });
+    const parts = s.say("#honk", "word ".repeat(200));
+    expect(parts.length).toBe(3);
+    expect(parts.join("")).toBe("word ".repeat(200));
+  });
+
+  test("send() refuses a line over 510 bytes instead of letting the server cut it", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    expect(() => s.send("PART", [Array.from({ length: 60 }, (_, i) => `#channel${i}`).join(",")])).toThrow(InvalidLineError);
+    expect(s.send("PART", ["#a"])).toBe(true);
+    expect(srv.written.at(-1)).toBe("PART #a");
+  });
+
+  test("a late line from an old socket changes nothing", async () => {
+    const { s, srv, welcome, start } = setup();
+    await start();
+    await welcome();
+    s.connect(); // a manual reconnect: the first link is aborted
+    await flush();
+    srv.send(":s 001 goose :a late welcome on the new link is fine");
+    await flush();
+    expect(s.state.kind).toBe("registered");
+  });
+
+  test("using: the end of the block stops the session", async () => {
+    const { s, clock } = setup();
+    {
+      using _ = s;
+      s.connect();
+      await flush();
+    }
+    expect(s.state.kind).toBe("stopped");
+    expect(clock.active()).toBe(0);
+  });
+
+  test("the trace hides PASS, the SASL payload and the IDENTIFY password", async () => {
+    const trace: Trace[] = [];
+    const { srv, start } = setup({ serverPassword: "srvpw", password: "pw", trace: (t) => trace.push(t) });
+    await start();
+    srv.send(":s CAP * LS :sasl");
+    srv.send(":s CAP * ACK :sasl");
+    srv.send("AUTHENTICATE +");
+    await flush();
+    const out = trace.flatMap((t) => (t.kind === "out" ? [t.text] : []));
+    expect(out).toEqual(["CAP LS 302", "PASS <hidden>", "NICK goose", "USER goose 0 * goose", "CAP REQ :sasl", "AUTHENTICATE PLAIN", "AUTHENTICATE <hidden>"]);
+    expect(srv.written).toContain("PASS srvpw");
+  });
+});
+
+describe("Session: subscribe()", () => {
+  test("sync, in order, once per event; the state is current when the event is made", async () => {
+    const { srv, s, start, welcome } = setup();
+    const got: string[] = [];
+    s.subscribe((e) => {
+      if (e.kind === "message" && e.line.msg.command === "PING") got.push(`PING seen, PONG sent: ${srv.written.at(-1) === "PONG x"}`);
+      if (e.kind === "message" && e.line.msg.command === "NICK") got.push(`NICK ctx.nick=${e.ctx.nick}`);
+    });
+    await start();
+    await welcome();
+    srv.send("PING :x");
+    srv.send(":goose!g@h NICK goose2");
+    await flush();
+    expect(got).toEqual(["PING seen, PONG sent: true", "NICK ctx.nick=goose2"]);
+  });
+
+  test("a subscriber that throws is reported and the others still run", async () => {
+    const { s, start, welcome, bugs, events } = setup();
+    s.subscribe(() => {
+      throw new Error("bug in the manager");
+    });
+    await start();
+    await welcome();
+    expect(bugs.length).toBeGreaterThan(5);
+    expect(events.some((e) => e.kind === "ready")).toBe(true);
+  });
+});
+
+describe("Session: SASL (the Atheme rules)", () => {
+  test("906 that honk did not cause: waiting with a reason, then a retry that logs in", async () => {
+    const { s, srv, start, advance, states } = setup({ password: "pw" });
+    await start();
+    srv.send(":s CAP * LS :sasl");
+    srv.send(":s CAP * ACK :sasl");
+    srv.send(":s 906 goose :SASL authentication aborted");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "waiting", why: "the server's SASL service is not answering (906 SASL authentication aborted)" });
+    await advance(2_000);
+    expect(srv.targets.length).toBe(2);
+    srv.send(":s CAP * LS :sasl");
+    srv.send(":s CAP * ACK :sasl");
+    srv.send("AUTHENTICATE +");
+    srv.send(":s 900 goose goose!g@h goose :You are now logged in");
+    srv.send(":s 903 goose :ok");
+    srv.send(":s 001 goose :Welcome");
+    await flush();
+    expect(s.state.kind).toBe("registered");
+    expect(states().filter((x) => x === "stopped")).toEqual([]);
+  });
+
+  test("no SASL answer for 20 s: the attempt ends with a reason and is retried", async () => {
+    const { s, srv, start, advance } = setup({ password: "pw" });
+    await start();
+    srv.send(":s CAP * LS :sasl");
+    srv.send(":s CAP * ACK :sasl");
+    await flush();
+    expect(srv.written.at(-1)).toBe("AUTHENTICATE PLAIN");
+    await advance(19_000);
+    expect(s.state.kind).toBe("registering");
+    await advance(1_000);
+    expect(s.state).toMatchObject({ kind: "waiting", why: "SASL: the server's services did not answer in 20 s" });
+    await advance(2_000);
+    expect(srv.targets.length).toBe(2);
+  });
+
+  test("each AUTHENTICATE from the server starts the 20 s over; a result stops the timer", async () => {
+    const { s, srv, start, advance } = setup({ password: "pw" });
+    await start();
+    srv.send(":s CAP * LS :sasl");
+    srv.send(":s CAP * ACK :sasl");
+    await advance(15_000);
+    srv.send("AUTHENTICATE +");
+    await advance(15_000);
+    expect(s.state.kind).toBe("registering");
+    srv.send(":s 903 goose :ok");
+    await advance(25_000);
+    expect(s.state.kind).toBe("registering");
+    srv.send(":s 001 goose :Welcome");
+    await flush();
+    expect(s.state.kind).toBe("registered");
+  });
+
+  test("NickServ: IDENTIFY after 001, never before; ready waits for 900", async () => {
+    const { srv, start, events, advance } = setup({ authMethod: "NickServ", password: "secret", username: "gooseacct" });
+    await start();
+    srv.send(":s CAP * LS :batch");
+    srv.send(":s CAP * ACK :batch");
+    await flush();
+    expect(srv.written.some((l) => l.includes("IDENTIFY"))).toBe(false);
+    expect(srv.written).not.toContain("CAP REQ :sasl");
+    srv.send(":s 001 goose :Welcome");
+    srv.send(":s 376 goose :End of MOTD");
+    await flush();
+    expect(srv.written).toContain("PRIVMSG NickServ :IDENTIFY gooseacct secret");
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    await advance(2_000);
+    srv.send(":s 900 goose goose!g@h gooseacct :You are now logged in as gooseacct");
+    await flush();
+    const atReady = events.findIndex((e) => e.kind === "ready");
+    const ready = events[atReady];
+    expect(ready?.kind === "ready" && ready.account).toBe("gooseacct");
+    // ready comes after the 900 line.
+    const at900 = events.findIndex((e) => e.kind === "message" && e.line.msg.command === "900");
+    expect(atReady).toBeGreaterThan(at900);
+  });
+
+  test("NickServ: a wrong password gets only a NOTICE, so ready comes after 10 s", async () => {
+    const { srv, start, events, advance } = setup({ authMethod: "NickServ", password: "wrong" });
+    await start();
+    srv.send(":s CAP * LS :batch");
+    srv.send(":s CAP * ACK :batch");
+    srv.send(":s 001 goose :Welcome");
+    srv.send(":s 376 goose :End of MOTD");
+    srv.send(":NickServ!s@services NOTICE goose :Invalid password for goose.");
+    await flush();
+    await advance(9_000);
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    await advance(1_000);
+    const ready = events.find((e) => e.kind === "ready");
+    expect(ready?.kind === "ready" && ready.account).toBeUndefined();
+  });
+
+  test("saslExternal asks for EXTERNAL and sends the client certificate", async () => {
+    const { srv, start } = setup({ authMethod: "saslExternal", tls: true, port: 6697, cert: "CERT", key: "KEY" });
+    await start();
+    srv.send(":s CAP * LS :sasl=PLAIN,EXTERNAL");
+    srv.send(":s CAP * ACK :sasl");
+    srv.send("AUTHENTICATE +");
+    await flush();
+    expect(srv.written.slice(-2)).toEqual(["AUTHENTICATE EXTERNAL", "AUTHENTICATE +"]);
+    expect(srv.targets[0]).toMatchObject({ cert: "CERT", key: "KEY", tls: true });
+  });
+});
+
+describe("Session: Bouncers", () => {
+  test("soju: a PING fence after 001; our JOINs before its PONG are replays (#51)", async () => {
+    const { s, srv, start, events } = setup({ rate: false });
+    await start();
+    // The order soju really sends (dev/lab results 18-soju-soju.txt): 001, 005, 422, then the JOINs.
+    srv.send(":soju.lab CAP * LS :batch server-time soju.im/bouncer-networks");
+    srv.send(":soju.lab CAP * ACK :batch server-time soju.im/bouncer-networks");
+    srv.send(":soju.lab 001 goose :Welcome to soju, goose");
+    await flush();
+    expect(srv.written.at(-1)).toBe("PING :honk-replay-1");
+    srv.send(":soju.lab 005 * BOUNCER_NETID=1 CASEMAPPING=ascii :are supported");
+    srv.send(":soju.lab 422 goose :Use /motd to read the message of the day");
+    srv.send(":goose!goose@h JOIN #honk");
+    srv.send(":goose!goose@h JOIN #rust");
+    await flush();
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    srv.send(":soju.lab PONG soju.lab honk-replay-1");
+    srv.send(":goose!goose@h JOIN #new");
+    await flush();
+    expect(messages(events, "JOIN")).toEqual(["JOIN #honk replayed=true", "JOIN #rust replayed=true", "JOIN #new replayed=false"]);
+    const ready = events.find((e) => e.kind === "ready");
+    expect(ready?.kind === "ready" && ready.restored).toEqual(["#honk", "#rust"]);
+    expect(s.channels.map((c) => c.name)).toEqual(["#honk", "#rust", "#new"]);
+    expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual([]);
+  });
+
+  test("a Bouncer known only by BOUNCER_NETID gets its fence at the end of the MOTD", async () => {
+    const { srv, start, events } = setup();
+    await start();
+    srv.send(":b CAP * LS :batch");
+    srv.send(":b CAP * ACK :batch");
+    srv.send(":b 001 goose :Welcome");
+    srv.send(":b 005 goose BOUNCER_NETID=7 :are supported");
+    await flush();
+    expect(srv.written.some((l) => l.startsWith("PING :honk-replay"))).toBe(false);
+    srv.send(":b 376 goose :End");
+    await flush();
+    expect(srv.written.at(-1)).toBe("PING :honk-replay-1");
+    srv.send(":goose!g@h JOIN #a");
+    srv.send(":b PONG b honk-replay-1");
+    await flush();
+    expect(messages(events, "JOIN")).toEqual(["JOIN #a replayed=true"]);
+    expect(events.filter((e) => e.kind === "ready").length).toBe(1);
+  });
+
+  test("no PONG for the fence: ready after 30 s anyway", async () => {
+    const { srv, start, events, advance } = setup();
+    await start();
+    srv.send(":soju.lab CAP * LS :soju.im/bouncer-networks");
+    srv.send(":soju.lab CAP * ACK :soju.im/bouncer-networks");
+    srv.send(":soju.lab 001 goose :Welcome");
+    srv.send(":soju.lab 422 goose :No MOTD");
+    await flush();
+    await advance(29_000);
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    await advance(1_000);
+    expect(events.some((e) => e.kind === "ready")).toBe(true);
+  });
+
+  test("a server that is not a Bouncer gets no fence; ready at the end of the MOTD", async () => {
+    const { srv, start, welcome, events } = setup();
+    await start();
+    await welcome();
+    expect(srv.written.some((l) => l.startsWith("PING"))).toBe(false);
+    expect(events.filter((e) => e.kind === "ready").length).toBe(1);
+  });
+
+  test("ZNC: a second 001 resets ISUPPORT, asks for caps again after CAP NEW, marks the JOINs, no rejoin", async () => {
+    const { s, srv, start, events } = setup({ rate: false, window: false });
+    await start();
+    srv.send(":irc.znc.in CAP unknown-nick LS :batch server-time echo-message znc.in/batch znc.in/playback znc.in/server-time-iso");
+    srv.send(":irc.znc.in CAP unknown-nick ACK :batch server-time echo-message");
+    srv.send(":ergo.lab 001 goose :Welcome");
+    srv.send(":ergo.lab 005 goose NETWORK=HonkLab CHATHISTORY=1000 :are supported");
+    srv.send(":ergo.lab 376 goose :End");
+    srv.send(":goose!~u@h JOIN #honk");
+    srv.send(":irc.znc.in PONG irc.znc.in honk-replay-1");
+    srv.send(":irc.znc.in CAP goose DEL :account-notify");
+    srv.send(":irc.znc.in CAP goose NEW :account-notify");
+    srv.send(":ergo.lab 001 goose :Welcome again");
+    await flush();
+    expect(s.isupport.has("CHATHISTORY")).toBe(false);
+    expect(srv.written).toContain("CAP REQ :account-notify");
+    srv.send(":ergo.lab 005 goose NETWORK=HonkLab :are supported");
+    srv.send(":ergo.lab 376 goose :End");
+    srv.send(":goose!~u@h JOIN #honk");
+    srv.send(":irc.znc.in PONG irc.znc.in honk-replay-2");
+    await flush();
+    expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual([]);
+    const got = events.flatMap((e) =>
+      e.kind === "message" && e.line.msg.command === "JOIN"
+        ? [`JOIN replayed=${e.replayed}`]
+        : e.kind === "registered" || e.kind === "ready"
+          ? [e.kind]
+          : [],
+    );
+    expect(got).toEqual(["registered", "JOIN replayed=true", "ready", "registered", "JOIN replayed=true", "ready"]);
+  });
+});
+
+describe("Session: join() and CHANLIMIT", () => {
+  test("a channel past CHANLIMIT is not sent; the result says why", async () => {
+    const { s, srv, start, welcome } = setup({ rate: false });
+    await start();
+    await welcome([":s 005 goose CHANLIMIT=#&:2 :are supported"]);
+    srv.send(":goose!g@h JOIN #a");
+    await flush();
+    const r = s.join([{ name: "#a" }, { name: "&b" }, { name: "#c" }, { name: "#d", key: "k" }]);
+    expect(r.lines).toEqual(["JOIN #a,&b"]);
+    expect(r.refused).toEqual([
+      { name: "#c", limit: 2, prefixes: "#&", reason: "You are in 2 channels that start with # or &, the most this server allows." },
+      { name: "#d", limit: 2, prefixes: "#&", reason: "You are in 2 channels that start with # or &, the most this server allows." },
+    ]);
+    expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual(["JOIN #a,&b"]);
+  });
+
+  test("without CHANLIMIT every channel is sent", async () => {
+    const { s, start, welcome } = setup();
+    await start();
+    await welcome();
+    expect(s.join([{ name: "#a" }, { name: "#b" }])).toEqual({ lines: ["JOIN #a,#b"], refused: [] });
+  });
+});
+
+describe("Session: read markers", () => {
+  test("markRead sends MARKREAD with a timestamp, or asks without one; only with draft/read-marker", async () => {
+    const a = setup({ rate: false, window: false });
+    await a.start();
+    await a.welcome([], "batch draft/read-marker");
+    expect(a.s.markRead("#honk", Date.UTC(2026, 10, 27, 9, 2, 41, 8))).toBe(true);
+    expect(a.s.markRead("bob")).toBe(true);
+    expect(a.srv.written.slice(-2)).toEqual(["MARKREAD #honk timestamp=2026-11-27T09:02:41.008Z", "MARKREAD bob"]);
+    a.srv.send(":goose!g@h MARKREAD #honk timestamp=2026-11-27T09:02:41.008Z");
+    await flush();
+    const mark = a.events.findLast((e) => e.kind === "message");
+    expect(mark?.kind === "message" && mark.view).toEqual({ type: "markread", target: "#honk", time: Date.UTC(2026, 10, 27, 9, 2, 41, 8) });
+
+    const b = setup();
+    await b.start();
+    await b.welcome();
+    expect(b.s.markRead("#honk", 0)).toBe(false);
+    expect(b.srv.written.some((l) => l.startsWith("MARKREAD"))).toBe(false);
+  });
+
+  test("draft/read-marker is in the caps honk asks for", async () => {
+    const { srv, start } = setup();
+    await start();
+    srv.send(":s CAP * LS :batch draft/read-marker ergo.chat/nope");
+    await flush();
+    expect(srv.written.at(-1)).toBe("CAP REQ :batch draft/read-marker");
+  });
+});
+
+describe("Session: what the switch-over needs", () => {
+  test("the layer's PING tokens never look like delivery.ts's honk-<n>", async () => {
+    const { srv, start, welcome, advance } = setup({ window: { bytes: 4096, lines: 1 }, rate: false });
+    await start();
+    srv.send(":s CAP * LS :soju.im/bouncer-networks");
+    srv.send(":s CAP * ACK :soju.im/bouncer-networks");
+    await welcome([], "batch");
+    await advance(65_000);
+    const tokens = srv.written.flatMap((l) => (l.startsWith("PING :") ? [l.slice(6)] : []));
+    expect(tokens).toEqual(["honk-replay-1", "honk-live-1"]);
+    expect(tokens.some((t) => /^honk-\d+$/.test(t))).toBe(false);
+  });
+
+  test("a failed connect keeps the error code: ECONNREFUSED, or a certificate code", async () => {
+    const a = setup();
+    a.srv.failNext(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6667"), { code: "ECONNREFUSED" }));
+    await a.start();
+    expect(a.s.state).toMatchObject({ kind: "waiting", code: "ECONNREFUSED" });
+    const b = setup({ tls: true, port: 6697 });
+    b.srv.failNext(Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }));
+    await b.start();
+    expect(b.s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
+  });
+
+  test("a line over 64 KiB is an event, not a bug", async () => {
+    const { srv, start, events, bugs } = setup();
+    await start();
+    srv.send(":s NOTICE * :" + "x".repeat(70_000));
+    srv.send("PING :after");
+    await flush();
+    expect(events.filter((e) => e.kind === "too-long").length).toBe(1);
+    expect(bugs).toEqual([]);
+    expect(srv.written.at(-1)).toBe("PONG after");
+  });
+
+  test("reconnect(why) ends the attempt and waits for the backoff", async () => {
+    const { s, srv, start, welcome, advance } = setup();
+    await start();
+    await welcome();
+    s.reconnect("the connection looks dead");
+    expect(s.state).toMatchObject({ kind: "waiting", why: "the connection looks dead" });
+    await advance(2_000);
+    expect(srv.targets.length).toBe(2);
+  });
+
+  test("each nick retry is an event", async () => {
+    const { srv, start, events } = setup();
+    await start();
+    srv.send(":s 433 * goose :Nickname is already in use");
+    await flush();
+    expect(events.find((e) => e.kind === "nick-retry")).toMatchObject({ tried: "goose", next: "goose_", numeric: "433" });
+  });
+
+  test("a 'sent' event says when a paced line really left the queue", async () => {
+    const { s, start, welcome, events, advance, clock } = setup({ window: false });
+    const at: number[] = [];
+    s.subscribe((e) => {
+      if (e.kind === "sent") at.push(clock.now() - 1_000_000);
+    });
+    await start();
+    await welcome();
+    for (let i = 0; i < 7; i++) s.send("PRIVMSG", ["#c", `line ${i}`]);
+    await advance(3_000);
+    const sent = events.flatMap((e) => (e.kind === "sent" ? [e.line] : []));
+    expect(sent).toEqual(Array.from({ length: 7 }, (_, i) => `PRIVMSG #c :line ${i}`));
+    // A burst of 5, then 1 per second: the last two left 1 s and 2 s later.
+    expect(at).toEqual([0, 0, 0, 0, 0, 1000, 2000]);
+  });
+
+  test("pacing can be turned off: 50 lines go out at once", async () => {
+    const { s, srv, start, welcome } = setup({ rate: false, window: false });
+    await start();
+    await welcome();
+    for (let i = 0; i < 50; i++) s.send("PRIVMSG", ["#c", `l${i}`]);
+    expect(srv.written.filter((l) => l.startsWith("PRIVMSG")).length).toBe(50);
+  });
+
+  test("sendRaw sends the text as typed; only CR, LF and NUL are refused", async () => {
+    const { s, srv, start, welcome } = setup({ rate: false, window: false });
+    await start();
+    await welcome();
+    expect(s.sendRaw("MODE #c +b :weird mask")).toBe(true);
+    expect(s.sendRaw("PRIVMSG #a b :c")).toBe(true);
+    expect(srv.written.slice(-2)).toEqual(["MODE #c +b :weird mask", "PRIVMSG #a b :c"]);
+    expect(() => s.sendRaw("PRIVMSG #a :x\r\nQUIT")).toThrow(InvalidLineError);
+  });
+
+  test("the default caps: read markers and redaction, not multiline or bouncer-networks yet", () => {
+    expect(DEFAULT_CAPS).toContain("draft/read-marker");
+    expect(DEFAULT_CAPS).toContain("draft/message-redaction");
+    expect(DEFAULT_CAPS).not.toContain("draft/multiline");
+    expect(DEFAULT_CAPS).not.toContain("soju.im/bouncer-networks");
+  });
+
+  test("ctx.fold matches honk's nameKey (ADR 0002): rfc1459 folds ^ to ~", async () => {
+    const { start, welcome, events } = setup();
+    await start();
+    await welcome([":s 005 goose CASEMAPPING=rfc1459 :are supported"]);
+    const ctx = events.at(-1)?.ctx;
+    expect(ctx?.fold("#Honk[^]")).toBe(nameKey("#Honk[^]", "rfc1459"));
+    expect(ctx?.fold("#Honk[^]")).toBe("#honk{~}");
+  });
+
+  test("our own NICK: nickBefore is the old nick, ctx.nick the new one", async () => {
+    const { srv, start, welcome, events } = setup();
+    await start();
+    await welcome();
+    srv.send(":goose!g@h NICK goose2");
+    srv.send(":goose2!g@h PRIVMSG #c :hi");
+    await flush();
+    const m = events.filter((e) => e.kind === "message").slice(-2);
+    expect(m.map((e) => e.kind === "message" && [e.nickBefore, e.ctx.nick])).toEqual([
+      ["goose", "goose2"],
+      ["goose2", "goose2"],
+    ]);
+  });
+});
+
+describe("Session: review fixes", () => {
+  test("with an STS policy, only a certificate error is fatal; ECONNREFUSED and ENOTFOUND back off and stay on TLS", async () => {
+    const sts = memoryStsStore();
+    sts.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const { s, srv, start, advance } = setup({ sts });
+    srv.failNext(Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:6697"), { code: "ECONNREFUSED" }));
+    await start();
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNREFUSED" });
+    srv.failNext(Object.assign(new Error("getaddrinfo ENOTFOUND irc.test"), { code: "ENOTFOUND" }));
+    await advance(2_000);
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ENOTFOUND" });
+    srv.failNext(Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }));
+    await advance(4_000);
+    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6697, true],
+      [6697, true],
+      [6697, true],
+    ]);
+  });
+
+  test("our own JOIN, CHGHOST and NICK inside History change neither our nick nor our host", async () => {
+    const { s, srv, start, welcome } = setup();
+    await start();
+    await welcome();
+    srv.send(":goose!~goose@user/goose JOIN #honk");
+    srv.send("BATCH +h chathistory #honk");
+    srv.send("@batch=h :goose!~old@old.host JOIN #honk");
+    srv.send("@batch=h :goose!~old@old.host CHGHOST ~x other.host");
+    srv.send("@batch=h :goose!~old@old.host NICK goose_then");
+    srv.send("BATCH -h");
+    srv.send("BATCH +z znc.in/playback #honk");
+    srv.send("@batch=z :goose!~old@old.host NICK goose_znc");
+    srv.send("BATCH -z");
+    await flush();
+    expect(s.nick).toBe("goose");
+    expect(s.self).toEqual({ nick: "goose", user: "~goose", host: "user/goose" });
+  });
+
+  test("connect() during a live attempt rejects its requests and closes its open batches", async () => {
+    const { s, srv, start, welcome, events } = setup();
+    await start();
+    await welcome();
+    const r = s.request("WHOIS", ["bob"]).catch((e: unknown) => e);
+    srv.send("BATCH +n netsplit a b");
+    await flush();
+    s.connect();
+    await flush();
+    expect(await Promise.race([r, flush(1).then(() => "still pending")])).toBeInstanceOf(DisconnectedError);
+    const end = events.find((e) => e.kind === "batch-end");
+    expect(end?.kind === "batch-end" && end.batch.incomplete).toBe(true);
+  });
+
+  test("a request's timeout starts when its line is sent: a CHATHISTORY behind a 50-line paste", async () => {
+    const { s, srv, start, welcome, advance } = setup({ window: false });
+    await start();
+    await welcome();
+    for (let i = 0; i < 50; i++) s.send("PRIVMSG", ["#c", `l${i}`]);
+    let settled = false;
+    const r = s.request("CHATHISTORY", ["LATEST", "#c", "*", "10"], { lane: "background" });
+    void r.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    // A burst of 5, then 1 line per second: the 50th PRIVMSG leaves at 45 s.
+    await advance(44_000);
+    expect(settled).toBe(false);
+    expect(srv.written.some((l) => l.includes("CHATHISTORY"))).toBe(false);
+    await advance(3_000);
+    expect(srv.written.find((l) => l.includes("CHATHISTORY"))).toBe("@label=h1 CHATHISTORY LATEST #c * 10");
+    await advance(20_000);
+    srv.send("@label=h1 BATCH +x chathistory #c");
+    srv.send("BATCH -x");
+    await flush();
+    expect((await r).kind).toBe("batch");
+  });
+
+  test("the trace hides a NickServ password with spaces, its echo, a raw PASS or OPER, and every SASL chunk", async () => {
+    const nsTrace: Trace[] = [];
+    const ns = setup({
+      authMethod: "NickServ",
+      password: "correct horse battery",
+      username: "gooseacct",
+      rate: false,
+      window: false,
+      trace: (t) => nsTrace.push(t),
+    });
+    await ns.start();
+    await ns.welcome();
+    ns.srv.send(":goose!g@h PRIVMSG NickServ :IDENTIFY gooseacct correct horse battery");
+    await flush();
+    ns.s.sendRaw("pass hunter2");
+    ns.s.sendRaw("OPER admin s3cret");
+    ns.s.sendRaw("PRIVMSG NickServ :IDENTIFY just one secret phrase");
+    ns.s.sendRaw("NS IDENTIFY gooseacct correct horse");
+    const texts = nsTrace.flatMap((t) => (t.kind === "note" ? [] : [t.text]));
+    expect(texts).toContain("PRIVMSG NickServ :IDENTIFY gooseacct <hidden>");
+    expect(texts).toContain(":goose!g@h PRIVMSG NickServ :IDENTIFY gooseacct <hidden>");
+    expect(texts).toContain("pass <hidden>");
+    expect(texts).toContain("OPER admin <hidden>");
+    expect(texts).toContain("PRIVMSG NickServ :IDENTIFY <hidden>");
+    expect(texts).toContain("NS IDENTIFY gooseacct <hidden>");
+    expect(texts.filter((t) => /horse|hunter2|s3cret|secret phrase/.test(t))).toEqual([]);
+
+    // A long password: its SASL payload takes two AUTHENTICATE lines.
+    const traced: Trace[] = [];
+    const sasl = setup({ password: "p".repeat(400), trace: (t) => traced.push(t) });
+    await sasl.start();
+    sasl.srv.send(":s CAP * LS :sasl");
+    sasl.srv.send(":s CAP * ACK :sasl");
+    sasl.srv.send("AUTHENTICATE +");
+    await flush();
+    const auth = traced.flatMap((t) => (t.kind === "out" && t.text.startsWith("AUTHENTICATE") ? [t.text] : []));
+    expect(auth).toEqual(["AUTHENTICATE PLAIN", "AUTHENTICATE <hidden>", "AUTHENTICATE <hidden>"]);
+  });
+
+  test("say() and join() return nothing when not registered, since nothing was sent", async () => {
+    const { s, srv, start } = setup();
+    await start();
+    expect(s.say("#c", "hi")).toEqual([]);
+    expect(s.join([{ name: "#c", key: "k" }])).toEqual({ lines: [], refused: [] });
+    expect(srv.written.some((l) => l.startsWith("PRIVMSG") || l.startsWith("JOIN"))).toBe(false);
+  });
+});

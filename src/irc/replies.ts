@@ -177,7 +177,8 @@ export interface Endpoint {
 
 const UNTRUSTED_ISSUER = "it is signed by an authority this computer does not trust";
 
-const CERT_REASONS: Record<string, string> = {
+/** The TLS certificate errors honk knows, and how it words each one. */
+export const CERT_REASONS: Readonly<Record<string, string>> = {
   DEPTH_ZERO_SELF_SIGNED_CERT: "it is self-signed",
   SELF_SIGNED_CERT_IN_CHAIN: "it is signed by a self-signed certificate",
   CERT_HAS_EXPIRED: "it has expired",
