@@ -1,3 +1,4 @@
+import { stripIrcFormatting } from "../notify.ts";
 import type { BufferKind } from "../types.ts";
 
 export const STATUS_BUFFER = "*status";
@@ -134,13 +135,15 @@ export function normalizeNick(name?: string): string {
 /**
  * True if `text` contains `nick` as a whole word, touching no nick character on either
  * side. `\b` fails for nicks like `goose[m]`. Both are folded with the server's
- * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m].
+ * casemapping first, so on rfc1459 "GOOSE{M}: hi" names goose[m]. Formatting codes are
+ * stripped before that, so in "\x0304goose\x03: hi" the color digit 4 does not touch
+ * the nick.
  */
 export function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
   if (!nick) return false;
   const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`).test(
-    nameKey(text, mapping),
+    nameKey(stripIrcFormatting(text), mapping),
   );
 }
 

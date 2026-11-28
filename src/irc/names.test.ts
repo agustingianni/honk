@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_CASEMAPPING,
   isUserSender,
+  mentionsNick,
   nameKey,
   parseCasemapping,
   sameNick,
@@ -80,5 +81,19 @@ describe("parseCasemapping", () => {
 
   test("an unknown mapping folds as ascii", () => {
     expect(parseCasemapping("made-up")).toBe("ascii");
+  });
+});
+
+describe("mentionsNick", () => {
+  test("a nick in bold or color is still a mention", () => {
+    expect(mentionsNick("goose: hi", "goose", "rfc1459")).toBe(true);
+    expect(mentionsNick("\x02goose\x02: hi", "goose", "rfc1459")).toBe(true);
+    expect(mentionsNick("\x0304goose\x03: hi", "goose", "rfc1459")).toBe(true);
+    expect(mentionsNick("\x04ff0000goose: hi", "goose", "rfc1459")).toBe(true);
+  });
+
+  test("a nick inside a longer word is no mention", () => {
+    expect(mentionsNick("gooseberry pie", "goose", "rfc1459")).toBe(false);
+    expect(mentionsNick("\x0304gooseberry\x03 pie", "goose", "rfc1459")).toBe(false);
   });
 });
