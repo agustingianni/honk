@@ -82,7 +82,7 @@ describe("isMissedMention", () => {
 });
 
 describe("dmTargets", () => {
-  // The shape irc-client-ts gives: CHATHISTORY is not in its command table.
+  // A line with no command still counts.
   const target = (name: string) => ({
     command: undefined,
     params: ["TARGETS", name, "timestamp=2026-11-26T22:02:00.000Z"],

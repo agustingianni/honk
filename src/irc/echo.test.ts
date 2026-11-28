@@ -127,7 +127,7 @@ describe("your own lines with echo-message", () => {
   });
 
   test("a line ending in a space shows once, as sent", async () => {
-    // irc-client-ts trims the line it sends, so the echo is "brb".
+    // handleInput drops the spaces at the end, so the line and its echo are "brb".
     m.handleInput("brb ");
     await echoed(1);
     expect(texts()).toEqual(["hi", "brb"]);

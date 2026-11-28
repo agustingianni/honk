@@ -70,8 +70,8 @@ export const TARGETS_BATCH_TYPES: ReadonlySet<string> = new Set([
  *
  *   CHATHISTORY TARGETS bob timestamp=2026-11-26T22:02:00.000Z
  *
- * irc-client-ts only names the commands in its own table, and CHATHISTORY isn't one,
- * so these lines arrive with `command` undefined. They are recognized by "TARGETS".
+ * A line with no command (undefined) is taken as CHATHISTORY too. They are recognized
+ * by "TARGETS".
  *
  * Channels are left out: honk loads their history when it rejoins them. So is your own
  * nick (`ownNicks`), which some servers list for notes to yourself. Nicks are compared
