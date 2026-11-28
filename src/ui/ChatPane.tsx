@@ -1,4 +1,4 @@
-import type { InputRenderable, ScrollBoxRenderable, TextRenderable } from "@opentui/core";
+import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -20,7 +20,7 @@ import {
   useOpenAfterClick,
   type NameActions,
 } from "./Clickable.tsx";
-import { NOT_SENT, tagBody, tagRow } from "./chatCopy.ts";
+import { BODY_ID, NOT_SENT, tagRow } from "./chatCopy.ts";
 import { getCompletions } from "./completion.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, truncate } from "./display.ts";
 import { dayLabelBefore } from "./dayDivider.ts";
@@ -203,8 +203,8 @@ export const MessageRow = memo(function MessageRow({
   }
 
   if (highlighted) bg = theme.bgOverlaySel;
-  // A copy finds the message of each selected piece of text through these tags.
-  const tagText = useCallback((text: TextRenderable | null) => tagBody(text, msg), [msg]);
+  // A copy finds the message of each selected piece of text through this tag.
+  const tag = useCallback((box: BoxRenderable | null) => tagRow(box, msg), [msg]);
 
   // After the message, so its words are not names.
   const notSent = msg.delivery === "failed" && <span fg={theme.red}>{NOT_SENT}</span>;
@@ -213,7 +213,7 @@ export const MessageRow = memo(function MessageRow({
   // continues down beside it.
   return (
     <box
-      ref={(box) => tagRow(box, msg)}
+      ref={tag}
       width="100%"
       flexDirection="row"
       paddingLeft={1}
@@ -246,7 +246,7 @@ export const MessageRow = memo(function MessageRow({
         borderColor={theme.gutter}
       >
         {segments && names ? (
-          <NameText names={names} namesEnd={segments.reduce((n, seg) => n + seg.text.length, 0)} textRef={tagText}>
+          <NameText names={names} namesEnd={segments.reduce((n, seg) => n + seg.text.length, 0)} id={BODY_ID}>
             {(hovered) => (
               <>
                 <Segments
@@ -259,11 +259,11 @@ export const MessageRow = memo(function MessageRow({
             )}
           </NameText>
         ) : segments ? (
-          <text ref={tagText}>
+          <text id={BODY_ID}>
             <Segments segments={segments} defaultFg={textFg} forceItalic={msg.kind === "action"} />
           </text>
         ) : (
-          <text ref={tagText}>
+          <text id={BODY_ID}>
             {body}
             {notSent}
           </text>

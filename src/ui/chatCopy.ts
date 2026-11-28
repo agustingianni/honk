@@ -1,11 +1,14 @@
 import type { Renderable, Selection, TextRenderable } from "@opentui/core";
 import type { ChatMessage } from "../types.ts";
+import { noticeLabel } from "./display.ts";
 import { chatTime } from "./timeFormat.ts";
 
-// The chat rows tag their renderables, so a copy can tell which message each
-// selected piece of text belongs to, and find the message body.
+// The chat rows tag their box, so a copy can tell which message each selected
+// piece of text belongs to.
 const rowMessages = new WeakMap<Renderable, ChatMessage>();
-const messageBodies = new WeakMap<ChatMessage, TextRenderable>();
+
+/** The `id` of the text that draws a message body, inside its row. */
+export const BODY_ID = "body";
 
 /** Drawn after the body of a message that failed to send. A copy leaves it out. */
 export const NOT_SENT = " (not sent)";
@@ -13,11 +16,6 @@ export const NOT_SENT = " (not sent)";
 /** Marks `box` as the row that draws `msg`. Call it from the row box's `ref`. */
 export function tagRow(box: Renderable | null, msg: ChatMessage): void {
   if (box) rowMessages.set(box, msg);
-}
-
-/** Marks `text` as the body of `msg`. Call it from the body text's `ref`. */
-export function tagBody(text: TextRenderable | null, msg: ChatMessage): void {
-  if (text) messageBodies.set(msg, text);
 }
 
 /** The row `piece` is in, and its message, if it is in a chat row. */
@@ -51,7 +49,7 @@ export function logLine(msg: ChatMessage, body: string): string {
       // The body starts with the sender already: "kai waves".
       return `${time}* ${body}`;
     case "notice":
-      return `${time}-${msg.from ?? "notice"}- ${body}`;
+      return `${time}${noticeLabel(msg.from)} ${body}`;
     default:
       return `${time}-!- ${body}`;
   }
@@ -89,11 +87,12 @@ export function selectionText(selection: Selection): string {
     else add(piece.y, piece.x, piece.getSelectedText());
   }
   for (const [row, msg] of messages) {
-    // A row whose body has no selected text (only its time or nick) adds nothing.
-    const body = messageBodies.get(msg);
+    // A row whose body has no selected text (only its time or nick) adds no line.
+    const body = row.findDescendantById(BODY_ID) as TextRenderable | undefined;
     const text = line ? wholeBody(body, msg) : body?.getSelectedText();
     if (text) add(row.y, row.x, logLine(msg, text));
   }
+  // Nothing but times and nicks: copy them as they show.
   if (rows.size === 0) return selection.getSelectedText();
   return [...rows.entries()]
     .sort(([a], [b]) => a - b)

@@ -88,15 +88,14 @@ async function setup(
   };
   const server = serverWith(buffer);
   const copyText = recordingCopy(copies);
-  const onCopied = () => {};
   function Screen() {
-    const onMouseUp = useSelectionCopy(copyText, onCopied);
+    useSelectionCopy(copyText);
     // As in App: a key that the copy handled is skipped.
     useKeyboard((key) => {
       if (!key.defaultPrevented) keys.push(key.ctrl ? `ctrl+${key.name}` : key.name);
     });
     return (
-      <box width="100%" height="100%" onMouseUp={onMouseUp}>
+      <box width="100%" height="100%">
         <ChatPane
           server={server}
           buffer={buffer}
@@ -312,9 +311,9 @@ describe("keys with a selection", () => {
       match: 1,
     };
     function Screen() {
-      const onMouseUp = useSelectionCopy(async () => "copied", () => {});
+      useSelectionCopy(async () => "copied");
       return (
-        <box width="100%" height="100%" onMouseUp={onMouseUp}>
+        <box width="100%" height="100%">
           <ContextView context={context} paneWidth={50} focused onBack={() => backs++} nickColumnMax={16} />
         </box>
       );
@@ -373,9 +372,9 @@ test("a click on a channel in the sidebar switches to it and selects nothing", a
   });
   const copyText = recordingCopy(copies);
   function Screen() {
-    const onMouseUp = useSelectionCopy(copyText, () => {});
+    useSelectionCopy(copyText);
     return (
-      <box width="100%" height="100%" onMouseUp={onMouseUp}>
+      <box width="100%" height="100%">
         <Sidebar
           width={30}
           servers={[server]}

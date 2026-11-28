@@ -1,10 +1,19 @@
-import { EditBufferRenderable, type KeyEvent, type MouseEvent, type Selection } from "@opentui/core";
-import { useRenderer } from "@opentui/react";
-import { useCallback, useEffect } from "react";
+import { EditBufferRenderable, type KeyEvent, type Selection } from "@opentui/core";
+import { useRenderer, useSelectionHandler } from "@opentui/react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { withoutBidiControls } from "../bidi.ts";
 import type { CopyResult, CopyText } from "../clipboard.ts";
 import { selectionText } from "./chatCopy.ts";
 import { isUnmovedSelection } from "./Clickable.tsx";
+
+/** How long the status line shows the copy notice. */
+const NOTICE_MS = 2000;
+
+const NOTICES: Record<CopyResult, string> = {
+  copied: "Copied",
+  sent: "Sent to the terminal clipboard",
+  failed: "Could not copy",
+};
 
 /**
  * True for text selected inside an input, with Shift+arrows or the mouse. The
@@ -15,30 +24,26 @@ function inEditor(selection: Selection): boolean {
 }
 
 /**
- * Copies selected text, as opencode and Claude Code do:
+ * Copies selected text, as opencode and Claude Code do, and returns a short
+ * notice for the status line ("Copied"), or null.
  *
- * - Releasing a drag, a double-click, or a triple-click copies what it
- *   selected. Give the returned handler to the `onMouseUp` of a box that holds
- *   the whole screen: mouse events bubble up to it.
+ * - Releasing a drag, a double-click, or a triple-click copies what it selected.
  * - Ctrl+C copies when text is selected and clears the selection, so a second
  *   Ctrl+C does its normal job. With nothing selected, it does its normal job.
  * - Esc clears the selection. Any other key clears it and then does its normal job.
+ *   Inside an input, only Ctrl+C is handled here; the input handles the rest.
  *
  * The selection stays on screen after a copy on release: clearing it would
  * also reset OpenTUI's click count, and double-click and triple-click would
  * stop working.
  *
- * A key that this handles (the Ctrl+C that copies, the Esc that clears) gets
- * `preventDefault()`, and the app's own key handlers skip such a key. Other
- * listeners still see it, such as the one that notes the user is active.
- * Inside an input with selected text, only Ctrl+C is handled here (it copies);
- * the input handles the other keys itself.
+ * A key handled here gets `preventDefault()`, and the app's key handlers skip it.
  */
-export function useSelectionCopy(
-  copyText: CopyText,
-  onCopied: (result: CopyResult) => void,
-): (event: MouseEvent) => void {
+export function useSelectionCopy(copyText: CopyText): string | null {
   const renderer = useRenderer();
+  const [notice, setNotice] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
 
   const copySelection = useCallback((): boolean => {
     const selection = renderer.getSelection();
@@ -46,9 +51,16 @@ export function useSelectionCopy(
     const text = selectionText(selection);
     if (!text) return false;
     // Other programs show text with bidi, and the text comes from other people.
-    void copyText(withoutBidiControls(text)).then(onCopied);
+    void copyText(withoutBidiControls(text)).then((result) => {
+      clearTimeout(timer.current);
+      setNotice(NOTICES[result]);
+      timer.current = setTimeout(() => setNotice(null), NOTICE_MS);
+    });
     return true;
-  }, [renderer, copyText, onCopied]);
+  }, [renderer, copyText]);
+
+  // OpenTUI sends this when the mouse button goes up after a selection.
+  useSelectionHandler(() => copySelection());
 
   // This listener goes before the ones from useKeyboard, so they can see that
   // it handled the key.
@@ -65,8 +77,8 @@ export function useSelectionCopy(
         return;
       }
       const handled = ctrlC
-          ? copySelection()
-          : key.name === "escape" && !isUnmovedSelection(selection) && selection.getSelectedText() !== "";
+        ? copySelection()
+        : key.name === "escape" && !isUnmovedSelection(selection) && selection.getSelectedText() !== "";
       renderer.clearSelection();
       if (handled) key.preventDefault();
     };
@@ -76,10 +88,5 @@ export function useSelectionCopy(
     };
   }, [renderer, copySelection]);
 
-  return useCallback(
-    (event: MouseEvent) => {
-      if (event.isDragging) copySelection();
-    },
-    [copySelection],
-  );
+  return notice;
 }

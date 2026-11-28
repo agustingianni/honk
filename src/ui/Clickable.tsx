@@ -334,8 +334,8 @@ type NameTextProps = {
   children: (hovered: TextRange | undefined) => ReactNode;
   /** How long a click waits for a second one. The tests make it short. */
   doubleClickMs?: number;
-  /** Also gets the text renderable, as a `ref` would. */
-  textRef?: (text: TextRenderable | null) => void;
+  /** The `id` of the text. */
+  id?: string;
 };
 
 /**
@@ -355,17 +355,10 @@ export function NameText({
   namesEnd,
   children,
   doubleClickMs = DOUBLE_CLICK_MS,
-  textRef,
+  id,
 }: NameTextProps) {
   const renderer = useRenderer();
-  const ref = useRef<TextRenderable | null>(null);
-  const setRef = useCallback(
-    (text: TextRenderable | null) => {
-      ref.current = text;
-      textRef?.(text);
-    },
-    [textRef],
-  );
+  const ref = useRef<TextRenderable>(null);
   const [hovered, setHovered] = useState<TextRange | undefined>(undefined);
   const clear = useCallback(() => setHovered(undefined), []);
   usePointer(hovered !== undefined, clear);
@@ -385,7 +378,8 @@ export function NameText({
 
   return (
     <text
-      ref={setRef}
+      ref={ref}
+      id={id}
       onMouseOver={check}
       onMouseMove={check}
       onMouseOut={clear}

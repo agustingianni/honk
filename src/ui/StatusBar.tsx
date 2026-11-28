@@ -94,20 +94,15 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update, no
         )}
       </text>
 
-      {shownNotice ? (
-        <text fg={theme.accent} flexShrink={0} wrapMode="none">
-          {shownNotice}
-        </text>
-      ) : (
-        <text fg={theme.fgMuted} flexShrink={0} wrapMode="none">
-          {hints.map((h, i) => (
+      <text fg={shownNotice ? theme.accent : theme.fgMuted} flexShrink={0} wrapMode="none">
+        {shownNotice ||
+          hints.map((h, i) => (
             <span key={h.key}>
               {i > 0 ? "  " : ""}
               <span fg={theme.accent}>{h.key}</span> {h.label}
             </span>
           ))}
-        </text>
-      )}
+      </text>
     </box>
   );
 }
