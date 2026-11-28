@@ -20,7 +20,7 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTime, timeTags, timestampParam } from "./ircLine.ts";
-import { historyLine, type LogHistory } from "./logRecorder.ts";
+import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
@@ -273,7 +273,7 @@ export class History {
       const tags = timeTags(message.tags);
       // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
       if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
-        logHistory?.event(historyLine(msg));
+        logHistory?.event(message.view, tags);
         continue;
       }
 

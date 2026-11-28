@@ -22,6 +22,16 @@ describe("view", () => {
     expect(viewOf(":a!a@h JOIN #c * :Real Name")).toEqual({ type: "join", nick: "a", channel: "#c" });
   });
 
+  test("TOPIC gives who set it and the text; a topic cleared is empty text", () => {
+    expect(viewOf(":alice!a@h TOPIC #honk :new topic")).toEqual({
+      type: "topic",
+      nick: "alice",
+      channel: "#honk",
+      text: "new topic",
+    });
+    expect(viewOf(":alice!a@h TOPIC #honk :")).toEqual({ type: "topic", nick: "alice", channel: "#honk", text: "" });
+  });
+
   test("FAIL is a standard reply with its context", () => {
     expect(viewOf("FAIL MARKREAD INTERNAL_ERROR #honk :could not save")).toEqual({
       type: "standard-reply",

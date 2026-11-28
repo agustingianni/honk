@@ -17,7 +17,7 @@
 import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
 import type { ChatMessage } from "../types.ts";
 import { lineTime, timeTags, type TimeTags } from "./ircLine.ts";
-import { nickOf, type Message } from "./protocol/index.ts";
+import { type Known, nickOf, type Message, type ViewOf } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
@@ -73,50 +73,48 @@ export interface LogHost {
   notice(serverId: string, text: string): void;
 }
 
-/** An IRC line inside a History batch: its command (uppercase), params, sender's nick and tags. */
-export interface HistoryLine {
-  command: string;
-  params: readonly string[];
-  nick: string;
-  tags?: Tags;
-}
-
-/** A parsed line as the Log reads it. */
-export function historyLine(msg: Message): HistoryLine {
-  return { command: msg.command, params: msg.params, nick: nickOf(msg), tags: timeTags(msg.tags) };
-}
-
 /** What an Event is, without its time. */
 export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
 
+/** The typed views of the IRC lines that are Events or topics. */
+export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic">;
+
 /**
- * The Event (or topic) a History line stands for, and the channel it names. A QUIT or
- * NICK names no channel. Undefined for a line that is not an Event or a topic.
+ * The Event (or topic) an IRC line stands for, and the channel it names. A QUIT or
+ * NICK names no channel; the caller picks its Buffers. Undefined for a line that is
+ * not an Event or a topic, or that has no sender.
  *
  *   :dave JOIN #honk           -> join by dave, in #honk
  *   :alice KICK #honk dave :x  -> kick by alice of dave, reason "x", in #honk
  *   :dave NICK dave_           -> nick change of dave to dave_, no channel
+ *
+ * Live lines and History both go through here. The Replay check (ADR 0003) merges a
+ * live Event with its History copy only when kind, nick, subject and text match, so
+ * the two must never be built apart (#133).
  */
-function historyEvent(line: HistoryLine): { channel?: string; event: EventInput } | undefined {
-  const nick = line.nick;
-  const [first, second, third] = line.params;
-  if (!nick) return undefined;
-  switch (line.command) {
-    case "JOIN":
-      return { channel: first, event: { kind: "join", nick, text: "" } };
-    case "PART":
-      return { channel: first, event: { kind: "part", nick, text: second ?? "" } };
-    case "KICK":
-      return { channel: first, event: { kind: "kick", nick, subject: second, text: third ?? "" } };
-    case "TOPIC":
-      return { channel: first, event: { kind: "topic", nick, text: second ?? "" } };
-    case "QUIT":
-      return { event: { kind: "quit", nick, text: first ?? "" } };
-    case "NICK":
-      return { event: { kind: "nick", nick, subject: first, text: "" } };
-    default:
-      return undefined;
+export function eventOf(v: Known | undefined): { channel?: string; event: EventInput } | undefined {
+  let found: { channel?: string; event: EventInput } | undefined;
+  switch (v?.type) {
+    case "join":
+      found = { channel: v.channel, event: { kind: "join", nick: v.nick, text: "" } };
+      break;
+    case "part":
+      found = { channel: v.channel, event: { kind: "part", nick: v.nick, text: v.reason } };
+      break;
+    case "kick":
+      found = { channel: v.channel, event: { kind: "kick", nick: v.by, subject: v.nick, text: v.reason } };
+      break;
+    case "topic":
+      found = { channel: v.channel, event: { kind: "topic", nick: v.nick, text: v.text } };
+      break;
+    case "quit":
+      found = { event: { kind: "quit", nick: v.nick, text: v.reason } };
+      break;
+    case "nick":
+      found = { event: { kind: "nick", nick: v.from, subject: v.to, text: "" } };
+      break;
   }
+  return found?.event.nick ? found : undefined;
 }
 
 /** One CHATHISTORY batch on its way to the Log. */
@@ -126,7 +124,7 @@ export interface LogHistory {
    * An Event or topic of the batch (any line but PRIVMSG and NOTICE). One with no
    * channel, such as a QUIT, goes in the batch's target. Other lines are left out.
    */
-  event(line: HistoryLine): void;
+  event(v: Known | undefined, tags: Tags): void;
   /**
    * Call after the last Line, with the number of lines the batch held in all, how many
    * a first page asked for (the server's page cap may lower it, #147), and whether honk
@@ -233,9 +231,10 @@ export class LogRecorder {
     this.add(serverId, target, this.chatLine(serverId, target, input));
   }
 
-  /** An Event in `bufferName`, with the time and msgid tags of its IRC line. */
-  event(serverId: string, bufferName: string, tags: Tags, event: EventInput): void {
-    this.add(serverId, bufferName, this.eventLine(serverId, event, tags));
+  /** A live Event in `bufferName`, with the time and msgid tags of its IRC line. */
+  event(serverId: string, bufferName: string, tags: Tags, v: EventView): void {
+    const found = eventOf(v);
+    if (found) this.add(serverId, bufferName, this.eventLine(serverId, found.event, tags));
   }
 
   /** An Event as the Log stores it. */
@@ -276,10 +275,10 @@ export class LogRecorder {
         if (isHistoryService(input.from)) noteTime(logTime(input.tags));
         else addLine(lineTarget, this.chatLine(serverId, lineTarget, input));
       },
-      event: (raw) => {
-        const found = historyEvent(raw);
-        const lineTarget = found?.channel ?? target;
-        if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, raw.tags));
+      event: (v, tags) => {
+        const found = eventOf(v);
+        const lineTarget = found?.channel || target;
+        if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, tags));
       },
       end: (page) => {
         if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
@@ -339,9 +338,9 @@ export class LogRecorder {
    * marks it and keeps it. A REDACT inside a History batch can come before the batch's
    * Lines reach the Log; the Log keeps it until the Line comes.
    */
-  redact(serverId: string, line: HistoryLine): void {
-    const msgid = line.params[1];
+  redact(serverId: string, msg: Message): void {
+    const msgid = msg.params[1];
     if (!msgid) return;
-    this.log.redact(serverId, msgid, line.nick, logTime(line.tags).time);
+    this.log.redact(serverId, msgid, nickOf(msg), logTime(timeTags(msg.tags)).time);
   }
 }
