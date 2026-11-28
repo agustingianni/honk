@@ -13,6 +13,7 @@ step, and the plan cites them.
 | `prototype.md` | The prototype of the whole layer and its live scenarios |
 | `boundary.md` | Five ways to connect the layer to honk's app code |
 | `reducer-cost.md` | What an immutable app state costs with honk's real shapes |
+| `switch-over-map.md` | Every place honk uses irc-client-ts, and the order of the switch |
 
 The notes cite code as `client/file:line`, and their paths start at
 `vendor/`. That folder is ignored by git. To read the cited code, recreate
