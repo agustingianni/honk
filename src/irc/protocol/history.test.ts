@@ -1,37 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { fakeClock } from "../../fakeClock.ts";
 import { clampLimit, fetchHistory, historyBatch, historyMessages } from "./history.ts";
 import { parseMessage } from "./message.ts";
-import { Requests, type RequestOptions } from "./requests.ts";
-import { Stream, type Batch } from "./stream.ts";
+import type { RequestOptions } from "./requests.ts";
+import type { Batch } from "./stream.ts";
+import { requestRig } from "./testing.ts";
 import { view } from "./view.ts";
 
 function setup(labels = true, limit?: number) {
-  const clock = fakeClock();
-  const sent: string[] = [];
-  const stream = new Stream(clock.now, (e) => {
-    throw e;
-  });
-  // The line is sent at once: the timeout starts.
-  const req: Requests = new Requests(
-    (l) => {
-      sent.push(l);
-      req.sent(l);
-    },
-    clock,
-    () => labels,
-  );
-  stream.listen(req.onIncoming);
+  const { sent, stream, req, feed } = requestRig(labels);
   const closed: Batch[] = [];
   stream.listen((i) => {
     if (i.kind === "batch" && !i.batch.parent) closed.push(i.batch);
   });
-  const feed = (...lines: string[]) => {
-    for (const l of lines) {
-      const m = parseMessage(l);
-      if (m) stream.receive(m);
-    }
-  };
   const client = {
     request: (command: string, params: readonly string[], o?: RequestOptions) => req.request(command, params, o),
     chathistoryLimit: limit,

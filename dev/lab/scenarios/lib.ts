@@ -25,7 +25,7 @@ import {
 
 export const ROOT = resolve(import.meta.dir, "../../..");
 export const RESULTS = resolve(process.env.HONK_LAB_RESULTS ?? join(ROOT, "dev/lab/scenarios/results"));
-const CA_PATH = resolve(process.env.HONK_LAB_CA ?? join(ROOT, "dev/lab/certs/cert.pem"));
+export const CA_PATH = resolve(process.env.HONK_LAB_CA ?? join(ROOT, "dev/lab/certs/cert.pem"));
 if (!existsSync(CA_PATH)) throw new Error(`no lab CA at ${CA_PATH}; set HONK_LAB_CA`);
 export const CA = readFileSync(CA_PATH, "utf8");
 mkdirSync(RESULTS, { recursive: true });

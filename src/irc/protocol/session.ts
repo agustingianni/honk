@@ -136,15 +136,12 @@ export const DEFAULT_CAPS: readonly string[] = [
   READ_MARKER_CAP,
 ];
 
-/**
- * The PING tokens the layer uses and owns. A PONG with one of them is the layer's.
- * Others, such as delivery.ts's "honk-<n>", are left to the manager.
- *
- *   honk-live-<n>     liveness, after 60 s of silence
- *   honk-w<n>         a window marker (sendQueue.ts)
- *   honk-replay-<n>   the fence after a Bouncer's replay (#51)
- */
-export const LAYER_TOKEN = /^honk-(live-\d+|w\d+|replay-\d+)$/;
+// The PING tokens the layer uses and owns. A PONG with one of them is the layer's.
+// Others, such as delivery.ts's "honk-<n>", are left to the manager.
+//
+//   honk-live-<n>     liveness, after 60 s of silence
+//   honk-w<n>         a window marker (sendQueue.ts)
+//   honk-replay-<n>   the fence after a Bouncer's replay (#51)
 
 export interface SessionOptions {
   readonly host: string;

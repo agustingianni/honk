@@ -1,37 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { fakeClock } from "../../fakeClock.ts";
-import { parseMessage } from "./message.ts";
-import { canLabel, DisconnectedError, ReplyError, Requests, RequestTimeoutError } from "./requests.ts";
-import { Stream } from "./stream.ts";
-
-function setup(labels: boolean) {
-  const clock = fakeClock();
-  const sent: string[] = [];
-  const stream = new Stream(clock.now, (e) => {
-    throw e;
-  });
-  // The line is sent at once: the timeout starts.
-  const req: Requests = new Requests(
-    (l) => {
-      sent.push(l);
-      req.sent(l);
-    },
-    clock,
-    () => labels,
-  );
-  stream.listen(req.onIncoming);
-  const feed = (...lines: string[]) => {
-    for (const l of lines) {
-      const m = parseMessage(l);
-      if (m) stream.receive(m);
-    }
-  };
-  return { clock, sent, req, feed };
-}
+import { canLabel, DisconnectedError, ReplyError, RequestTimeoutError } from "./requests.ts";
+import { requestRig } from "./testing.ts";
 
 describe("request", () => {
   test("labeled: the waiter exists before the line is sent; replies in reverse order", async () => {
-    const { req, sent, feed } = setup(true);
+    const { req, sent, feed } = requestRig(true);
     const a = req.request("CHATHISTORY", ["BEFORE", "#c", "*", "10"]);
     const b = req.request("CHATHISTORY", ["LATEST", "#c", "*", "10"]);
     expect(sent).toEqual(["@label=h1 CHATHISTORY BEFORE #c * 10", "@label=h2 CHATHISTORY LATEST #c * 10"]);
@@ -43,7 +16,7 @@ describe("request", () => {
   });
 
   test("a labeled FAIL rejects; ACK resolves; one labeled line resolves", async () => {
-    const { req, feed } = setup(true);
+    const { req, feed } = requestRig(true);
     const f = req.request("CHATHISTORY", ["BEFORE", "#nope", "*", "1"]);
     const k = req.request("MARKREAD", ["#c"]);
     const w = req.request("WHOIS", ["bob"]);
@@ -58,7 +31,7 @@ describe("request", () => {
   });
 
   test("unlabeled: the match function decides; FAIL <command> rejects the oldest", async () => {
-    const { req, sent, feed } = setup(false);
+    const { req, sent, feed } = requestRig(false);
     const a = req.request("CHATHISTORY", ["LATEST", "#rust", "*", "5"], {
       match: (r) => r.kind === "batch" && r.batch.params[0] === "#rust",
     });
@@ -79,12 +52,12 @@ describe("request", () => {
       canLabel("PRIVMSG", ["a,b", "x"]),
       canLabel("LIST", []),
     ]).toEqual([false, true, false, false, false]);
-    const { req } = setup(true);
+    const { req } = requestRig(true);
     await expect(req.request("PART", ["#a"])).rejects.toBeInstanceOf(TypeError);
   });
 
   test("timeout, abort, disconnect", async () => {
-    const { req, clock } = setup(true);
+    const { req, clock } = requestRig(true);
     const t = req.request("WHO", ["#big"], { timeoutMs: 50 });
     const ac = new AbortController();
     const a = req.request("WHOIS", ["dave"], { signal: ac.signal });

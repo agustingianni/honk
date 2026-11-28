@@ -2,7 +2,7 @@
  * Scenario h, the ban part: an oper on the host K-lines a client that runs in a
  * container (victim.ts), then removes the K-line. Usage: bun dev/lab/scenarios/bans.ts [servers]
  */
-import { check, LAB_SERVERS, MAIN, na, nick, Raw, RESULTS, ROOT, scenario, sleep, type ServerName } from "./lib.ts";
+import { CA_PATH, check, LAB_SERVERS, MAIN, na, nick, Raw, RESULTS, ROOT, scenario, sleep, type ServerName } from "./lib.ts";
 
 const BAN: Partial<Record<ServerName, { k: (ip: string) => string; unk: (ip: string) => string }>> = {
   ergo: { k: (ip) => `KLINE ANDKILL *!*@${ip} :lab kline test`, unk: (ip) => `UNKLINE *!*@${ip}` },
@@ -24,7 +24,7 @@ await Promise.all(
       // The container sees the repo at /honk and writes its transcript to RESULTS.
       const proc = Bun.spawn(
         ["docker", "run", "--rm", "--name", name, "--network", "honklab_default", "-v", `${ROOT}:/honk:ro`, "-v", `${RESULTS}:/results`,
-          "-e", "HONK_LAB_RESULTS=/results", "-e", "HONK_LAB_CA=/honk-ca.pem", "-v", `${process.env.HONK_LAB_CA ?? `${ROOT}/dev/lab/certs/cert.pem`}:/honk-ca.pem:ro`,
+          "-e", "HONK_LAB_RESULTS=/results", "-e", "HONK_LAB_CA=/honk-ca.pem", "-v", `${CA_PATH}:/honk-ca.pem:ro`,
           "-w", "/honk", "oven/bun:1.4.5", "bun", "dev/lab/scenarios/victim.ts", s, `h-${s}-victim.txt`],
         { stdout: "pipe", stderr: "inherit" },
       );

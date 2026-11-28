@@ -1,0 +1,41 @@
+/**
+ * For tests: a Stream with Requests on it, and a way to feed it server lines.
+ *
+ *   const { req, sent, feed } = requestRig(true);
+ *   const p = req.request("CHATHISTORY", ["LATEST", "#c", "*", "10"]);
+ *   feed(`@label=${label(sent[0])} :srv BATCH +b chathistory #c`, ...);
+ */
+
+import { fakeClock } from "../../fakeClock.ts";
+import { parseMessage } from "./message.ts";
+import { Requests } from "./requests.ts";
+import { Stream } from "./stream.ts";
+
+/** Parses each line and hands it to `stream`, as the session does. */
+export function feeder(stream: Stream): (...lines: string[]) => void {
+  return (...lines) => {
+    for (const l of lines) {
+      const m = parseMessage(l);
+      if (m) stream.receive(m);
+    }
+  };
+}
+
+/** A Stream whose listener bugs throw, with Requests listening. Each line is sent at once. */
+export function requestRig(labels: boolean) {
+  const clock = fakeClock();
+  const sent: string[] = [];
+  const stream = new Stream(clock.now, (e) => {
+    throw e;
+  });
+  const req: Requests = new Requests(
+    (l) => {
+      sent.push(l);
+      req.sent(l); // the line left at once: its timeout starts
+    },
+    clock,
+    () => labels,
+  );
+  stream.listen(req.onIncoming);
+  return { clock, sent, stream, req, feed: feeder(stream) };
+}

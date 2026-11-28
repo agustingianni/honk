@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeClock } from "../../fakeClock.ts";
-import { parseMessage } from "./message.ts";
+import { feeder } from "./testing.ts";
 import { batchOf, DEFAULT_LIMITS, historyOf, linesOf, Stream, type Incoming, type StreamLimits } from "./stream.ts";
 
 function setup(limits: StreamLimits = DEFAULT_LIMITS) {
@@ -9,12 +9,7 @@ function setup(limits: StreamLimits = DEFAULT_LIMITS) {
   const s = new Stream(clock.now, (e) => bugs.push(e), limits);
   const seen: Incoming[] = [];
   s.listen((i) => seen.push(i));
-  const feed = (...lines: string[]) => {
-    for (const l of lines) {
-      const m = parseMessage(l);
-      if (m) s.receive(m);
-    }
-  };
+  const feed = feeder(s);
   /** One word per delivery: "PRIVMSG[chathistory]", or "closed chathistory 3". */
   const show = () =>
     seen.map((i) =>

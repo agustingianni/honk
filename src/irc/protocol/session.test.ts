@@ -5,7 +5,7 @@ import { fakeServer, flush } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, LAYER_TOKEN, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -573,9 +573,7 @@ describe("Session: what the switch-over needs", () => {
     await advance(65_000);
     const tokens = srv.written.flatMap((l) => (l.startsWith("PING :") ? [l.slice(6)] : []));
     expect(tokens).toEqual(["honk-replay-1", "honk-live-1"]);
-    expect(tokens.every((t) => LAYER_TOKEN.test(t) && !/^honk-\d+$/.test(t))).toBe(true);
-    expect(LAYER_TOKEN.test("honk-w3")).toBe(true);
-    expect(LAYER_TOKEN.test("honk-7")).toBe(false);
+    expect(tokens.some((t) => /^honk-\d+$/.test(t))).toBe(false);
   });
 
   test("a failed connect keeps the error code: ECONNREFUSED, or a certificate code", async () => {
