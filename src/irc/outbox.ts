@@ -254,15 +254,15 @@ export class Outbox {
   private setDelivery(serverId: string, lines: SentLine[], state: ChatMessage["delivery"]): SentLine[] {
     const server = this.host.server(serverId);
     if (!server || lines.length === 0) return [];
-    const shown = lines.flatMap((l) => {
-      const bufferName = bufferWithLine(server, l.bufferName, l.messageId);
-      return bufferName ? [{ ...l, bufferName }] : [];
-    });
+    const shown: SentLine[] = [];
     const idsByBuffer = new Map<string, Set<string>>();
-    for (const l of shown) {
-      const ids = idsByBuffer.get(l.bufferName) ?? new Set<string>();
+    for (const l of lines) {
+      const bufferName = bufferWithLine(server, l.bufferName, l.messageId);
+      if (!bufferName) continue;
+      shown.push({ ...l, bufferName });
+      const ids = idsByBuffer.get(bufferName) ?? new Set<string>();
       ids.add(l.messageId);
-      idsByBuffer.set(l.bufferName, ids);
+      idsByBuffer.set(bufferName, ids);
     }
     for (const [name, ids] of idsByBuffer) {
       updateLines(server, name, ids, (m) => {

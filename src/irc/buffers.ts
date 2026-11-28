@@ -253,7 +253,8 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
  * confirms it.
  */
 export function bufferWithLine(server: ServerState, name: string, id: string): string | undefined {
-  const has = (key: string) => server.buffers[key]?.messages.some((m) => m.id === id) === true;
+  // From the newest Line: a line you just sent is near the end.
+  const has = (key: string) => server.buffers[key]?.messages.findLast((m) => m.id === id) !== undefined;
   return has(name) ? name : server.bufferOrder.find(has);
 }
 
