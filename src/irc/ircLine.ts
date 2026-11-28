@@ -1,7 +1,7 @@
 /**
  * Reading raw IRC lines: cutting a byte stream into lines, and splitting a line into its
- * parts. honk uses it for the numerics irc-client-ts drops (IrcManager.onRawLine); the
- * fake server in dev/fakeircd and its tests use it too.
+ * parts, for the fake server in dev/fakeircd and its tests. honk itself reads lines with
+ * its protocol layer (src/irc/protocol/); it uses the time helpers below.
  */
 
 /**
@@ -169,9 +169,11 @@ export function timestampParam(ms: number): string {
 /** The IRCv3 tags honk reads from a line. */
 export type TimeTags = { time?: string; msgid?: string };
 
-/** The tags of an event payload from irc-client-ts. Its types leave them out. */
-export function tagsOf(msg: unknown): TimeTags | undefined {
-  return (msg as { tags?: TimeTags }).tags;
+/** The time and msgid tags of a parsed line. */
+export function timeTags(tags: ReadonlyMap<string, string>): TimeTags {
+  const time = tags.get("time");
+  const msgid = tags.get("msgid");
+  return { ...(time ? { time } : {}), ...(msgid ? { msgid } : {}) };
 }
 
 /**

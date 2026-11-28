@@ -35,7 +35,7 @@ import { redact } from "./redact.ts";
 import { pong, Registration, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
-import { DEFAULT_RATE, DEFAULT_WINDOW, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
+import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
 import {
   byteLength,
   MAX_SEND_BYTES,
@@ -68,6 +68,8 @@ export type SessionState =
       readonly attempt: number;
       readonly retryAt: number;
       readonly why: string;
+      /** Failed attempts in a row, this one included: 1 for the first retry. Starts over after a stable connection. */
+      readonly failures: number;
       /** The socket or TLS error code, such as "ECONNREFUSED" or "CERT_HAS_EXPIRED". */
       readonly code?: string;
     }
@@ -335,6 +337,11 @@ export class Session implements Disposable {
     return this.channelState.list();
   }
 
+  /** The channels from an earlier connection that wait for their JOIN to come back (or a Bouncer's replay). */
+  get rejoining(): ChannelJoin[] {
+    return this.channelState.toRejoin();
+  }
+
   get chathistoryLimit(): number | undefined {
     return this.isupport.chathistoryLimit;
   }
@@ -416,11 +423,18 @@ export class Session implements Disposable {
    */
   say(target: string, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
     if (this.st.kind !== "registered") return [];
-    const cmd = o.notice ? "NOTICE" : "PRIVMSG";
-    const budget = textBudget(this.self, cmd, target);
-    const parts = o.action ? splitAction(text, budget) : splitText(text, budget);
-    for (const p of parts) this.send(cmd, [target, p]);
+    const parts = this.split(target, text, o);
+    for (const p of parts) this.send(o.notice ? "NOTICE" : "PRIVMSG", [target, p]);
     return parts;
+  }
+
+  /**
+   * The parts say() would send, without sending them: each one fits one line. For a
+   * caller that must know the lines before they go out, then sends each with send().
+   */
+  split(target: string, text: string, o: { action?: boolean; notice?: boolean } = {}): string[] {
+    const budget = textBudget(this.self, o.notice ? "NOTICE" : "PRIVMSG", target);
+    return o.action ? splitAction(text, budget) : splitText(text, budget);
   }
 
   /**
@@ -591,7 +605,7 @@ export class Session implements Disposable {
         if (this.o.trace) this.trace({ kind: "out", text: redact(l, this.account, sasl) });
         link.write(l);
         this.requests.sent(l);
-        if (lane !== "immediate") this.emit({ kind: "sent", line: l, lane });
+        if (lane !== "immediate" || isMarker(l)) this.emit({ kind: "sent", line: l, lane });
       },
       this.clock,
       signal,
@@ -901,7 +915,14 @@ export class Session implements Disposable {
     const ms = delay ?? this.backoff(++this.failures);
     const wait = new AbortController();
     this.current = wait;
-    this.set({ kind: "waiting", attempt: this.attempts + 1, retryAt: this.clock.now() + ms, why, ...(code ? { code } : {}) });
+    this.set({
+      kind: "waiting",
+      attempt: this.attempts + 1,
+      retryAt: this.clock.now() + ms,
+      why,
+      failures: this.failures,
+      ...(code ? { code } : {}),
+    });
     this.trace({ kind: "note", text: `next attempt in ${(ms / 1000).toFixed(1)} s` });
     after(this.clock, ms, () => this.startAttempt(), wait.signal);
   }

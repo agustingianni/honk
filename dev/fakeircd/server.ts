@@ -198,6 +198,13 @@ export class FakeIrcd {
   ignoreMarkRead = false;
   /** MARKREAD from clients gets "FAIL MARKREAD INTERNAL_ERROR" while this is true, like a soju database error. */
   failMarkRead = false;
+  /**
+   * Send SAFERATE in 005, like ergo and soju: a client may send without a rate limit.
+   * Set it to false before a client connects to test honk's pacing.
+   */
+  safeRate = true;
+  /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
+  chathistoryLimit = 200;
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
   rejectCap = false;
   /**
@@ -941,7 +948,8 @@ export class FakeIrcd {
       [
         `NETWORK=${this.network}`,
         ...(this.casemapping ? [`CASEMAPPING=${this.casemapping}`] : []),
-        `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=200 :are supported by this server`,
+        ...(this.safeRate ? ["SAFERATE"] : []),
+        `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} :are supported by this server`,
       ].join(" "),
     );
     this.reply(c, "375", `:- ${SERVER_NAME} Message of the day -`);
@@ -1157,7 +1165,7 @@ export class FakeIrcd {
     }
 
     const target = params[1] ?? "";
-    const limit = Math.min(200, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
+    const limit = Math.min(this.chathistoryLimit, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
     const inTarget = (m: StoredMessage) =>
       isChannel(target)
         ? this.lower(m.target) === this.lower(target)

@@ -12,7 +12,7 @@ import { nickOf } from "./message.ts";
 import type { ChannelJoin } from "./splitter.ts";
 import { historyOf, type Incoming, type Line } from "./stream.ts";
 
-interface ModeChange {
+export interface ModeChange {
   readonly add: boolean;
   readonly mode: string;
   readonly arg: string | undefined;
@@ -26,7 +26,7 @@ interface ModeChange {
  *   parseModes(["+kl-o", "key", "10", "bob"], "beI,k,l,imnpst", "ov")
  *   -> [+k key, +l 10, -o bob]
  */
-function parseModes(args: readonly string[], chanmodes: string, prefixModes: string): ModeChange[] {
+export function parseModes(args: readonly string[], chanmodes: string, prefixModes: string): ModeChange[] {
   const [a = "", b = "", c = ""] = chanmodes.split(",");
   const out: ModeChange[] = [];
   let next = 1;

@@ -1,0 +1,242 @@
+/**
+ * The users of each channel on one connection, as honk shows them in the user list.
+ *
+ * Each channel is a Map keyed by the nick's nameKey, and an index maps each nick to
+ * its channels. So a QUIT or a NICK touches only the channels of that nick, not every
+ * user of every channel: a netsplit of 2000 QUITs in a channel of 5000 used to freeze
+ * honk for 17 s (#204). A channel's sorted list is made only when the screen asks for
+ * it, once per change, not once per line.
+ *
+ *   353 goose = #honk :@alice +bob carol     (NAMES, kept until 366)
+ *   366 goose #honk :End of /NAMES list.     -> #honk: alice (@), bob (+), carol
+ *   :bob!b@h QUIT :bye                       -> #honk: alice (@), carol
+ *
+ * The order on screen: the highest mode first (in PREFIX order: ~ & @ % +), then the
+ * nick without case, as the server folds it (#187).
+ */
+
+import type { NickEntry } from "../types.ts";
+import { parseModes } from "./protocol/channels.ts";
+
+interface Member {
+  nick: string;
+  /** The prefix symbols this user has, such as "@+". In any order. */
+  prefixes: string;
+}
+
+/** What the user lists need to know about the server, read when they need it. */
+export interface UserListServer {
+  /** A nick or channel name folded with the server's casemapping. See nameKey. */
+  fold(name: string): string;
+  /** ISUPPORT PREFIX, such as "(ov)@+". */
+  prefix(): string;
+  /** ISUPPORT CHANMODES, such as "beI,k,l,imnpst". */
+  chanmodes(): string;
+}
+
+/** "(qaohv)~&@%+" -> { modes: "qaohv", symbols: "~&@%+" }. The RFC default is "(ov)@+". */
+function parsePrefix(value: string): { modes: string; symbols: string } {
+  const m = /^\(([^)]*)\)(.*)$/.exec(value);
+  return m ? { modes: m[1]!, symbols: m[2]! } : { modes: "ov", symbols: "@+" };
+}
+
+export class UserLists {
+  /** Channel key -> its members by nick key. */
+  private readonly channels = new Map<string, Map<string, Member>>();
+  /** Nick key -> the keys of the channels that nick is in. */
+  private readonly nicks = new Map<string, Set<string>>();
+  /** NAMES replies (353) that wait for their 366, by channel key. */
+  private readonly names = new Map<string, Map<string, Member>>();
+  /** Channel keys whose sorted list must be made again. */
+  private readonly dirty = new Set<string>();
+  /** The sorted list of each channel, as last made. */
+  private readonly sorted = new Map<string, NickEntry[]>();
+
+  constructor(private readonly server: UserListServer) {}
+
+  /** The channels `nick` is in, as channel keys. */
+  channelsOf(nick: string): string[] {
+    return [...(this.nicks.get(this.server.fold(nick)) ?? [])];
+  }
+
+  /** True if `nick` is in `channel`. */
+  has(channel: string, nick: string): boolean {
+    return this.channels.get(this.server.fold(channel))?.has(this.server.fold(nick)) === true;
+  }
+
+  /** 353: "= #honk :@alice +bob carol!c@host". Kept until the 366 for the channel. */
+  namesReply(channel: string, text: string): void {
+    const key = this.server.fold(channel);
+    let list = this.names.get(key);
+    if (!list) this.names.set(key, (list = new Map()));
+    const { symbols } = parsePrefix(this.server.prefix());
+    for (const word of text.split(" ")) {
+      let i = 0;
+      while (i < word.length && symbols.includes(word[i]!)) i++;
+      const rest = word.slice(i);
+      // userhost-in-names: "nick!user@host".
+      const bang = rest.indexOf("!");
+      const nick = bang === -1 ? rest : rest.slice(0, bang);
+      if (nick) list.set(this.server.fold(nick), { nick, prefixes: word.slice(0, i) });
+    }
+  }
+
+  /** 366: the NAMES reply is complete, and replaces what honk had for the channel. */
+  endOfNames(channel: string): void {
+    const key = this.server.fold(channel);
+    const list = this.names.get(key);
+    if (!list) return;
+    this.names.delete(key);
+    this.dropMembers(key);
+    this.channels.set(key, list);
+    for (const nickKey of list.keys()) this.index(nickKey, key);
+    this.dirty.add(key);
+  }
+
+  join(channel: string, nick: string): void {
+    const key = this.server.fold(channel);
+    let list = this.channels.get(key);
+    if (!list) this.channels.set(key, (list = new Map()));
+    const nickKey = this.server.fold(nick);
+    list.set(nickKey, { nick, prefixes: "" });
+    this.index(nickKey, key);
+    this.dirty.add(key);
+  }
+
+  /** A PART or KICK of someone else. */
+  leave(channel: string, nick: string): void {
+    const key = this.server.fold(channel);
+    const nickKey = this.server.fold(nick);
+    if (!this.channels.get(key)?.delete(nickKey)) return;
+    this.unindex(nickKey, key);
+    this.dirty.add(key);
+  }
+
+  /** We left the channel: its list goes. */
+  forget(channel: string): void {
+    const key = this.server.fold(channel);
+    this.dropMembers(key);
+    this.channels.delete(key);
+    this.names.delete(key);
+    this.sorted.delete(key);
+    this.dirty.delete(key);
+  }
+
+  /** A QUIT. Returns the keys of the channels the nick was in. */
+  quit(nick: string): string[] {
+    const nickKey = this.server.fold(nick);
+    const chans = [...(this.nicks.get(nickKey) ?? [])];
+    for (const key of chans) {
+      this.channels.get(key)?.delete(nickKey);
+      this.dirty.add(key);
+    }
+    this.nicks.delete(nickKey);
+    return chans;
+  }
+
+  /** A NICK. Returns the keys of the channels the nick is in. */
+  rename(from: string, to: string): string[] {
+    const fromKey = this.server.fold(from);
+    const toKey = this.server.fold(to);
+    const chans = [...(this.nicks.get(fromKey) ?? [])];
+    for (const key of chans) {
+      const list = this.channels.get(key);
+      const m = list?.get(fromKey);
+      if (!list || !m) continue;
+      list.delete(fromKey);
+      list.set(toKey, { ...m, nick: to });
+      this.dirty.add(key);
+    }
+    this.nicks.delete(fromKey);
+    if (chans.length > 0) this.nicks.set(toKey, new Set([...(this.nicks.get(toKey) ?? []), ...chans]));
+    return chans;
+  }
+
+  /** A channel MODE: "+o-v alice bob" gives alice "@" and takes "+" from bob. */
+  mode(channel: string, args: readonly string[]): void {
+    const key = this.server.fold(channel);
+    const list = this.channels.get(key);
+    if (!list) return;
+    const { modes, symbols } = parsePrefix(this.server.prefix());
+    for (const c of parseModes(args, this.server.chanmodes(), modes)) {
+      const at = modes.indexOf(c.mode);
+      if (at === -1 || c.arg === undefined) continue;
+      const m = list.get(this.server.fold(c.arg));
+      const symbol = symbols[at];
+      if (!m || symbol === undefined) continue;
+      const without = m.prefixes.replace(symbol, "");
+      m.prefixes = c.add ? without + symbol : without;
+      this.dirty.add(key);
+    }
+  }
+
+  /** Every list is gone: the connection closed. */
+  clear(): void {
+    this.channels.clear();
+    this.nicks.clear();
+    this.names.clear();
+    this.sorted.clear();
+    this.dirty.clear();
+  }
+
+  /**
+   * The channels whose list changed since the last call, each with its new sorted list
+   * (a new array). For the screen, once per render.
+   */
+  takeChanged(): Map<string, NickEntry[]> {
+    const out = new Map<string, NickEntry[]>();
+    for (const key of this.dirty) {
+      const list = this.channels.get(key);
+      if (!list) continue;
+      const entries = this.sort(list);
+      this.sorted.set(key, entries);
+      out.set(key, entries);
+    }
+    this.dirty.clear();
+    return out;
+  }
+
+  /** The sorted list of `channel` (empty if honk has none). */
+  list(channel: string): NickEntry[] {
+    const key = this.server.fold(channel);
+    if (this.dirty.has(key) || !this.sorted.has(key)) {
+      const list = this.channels.get(key);
+      if (!list) return [];
+      this.sorted.set(key, this.sort(list));
+      this.dirty.delete(key);
+    }
+    return this.sorted.get(key)!;
+  }
+
+  private sort(list: Map<string, Member>): NickEntry[] {
+    const { symbols } = parsePrefix(this.server.prefix());
+    const rank = (prefixes: string): number => {
+      let best = symbols.length;
+      for (const p of prefixes) {
+        const r = symbols.indexOf(p);
+        if (r !== -1 && r < best) best = r;
+      }
+      return best;
+    };
+    const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick }));
+    rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
+    return rows.map((r) => ({ prefix: symbols[r.rank] ?? "", nick: r.nick }));
+  }
+
+  private index(nickKey: string, channelKey: string): void {
+    let set = this.nicks.get(nickKey);
+    if (!set) this.nicks.set(nickKey, (set = new Set()));
+    set.add(channelKey);
+  }
+
+  private unindex(nickKey: string, channelKey: string): void {
+    const set = this.nicks.get(nickKey);
+    if (!set) return;
+    set.delete(channelKey);
+    if (set.size === 0) this.nicks.delete(nickKey);
+  }
+
+  private dropMembers(channelKey: string): void {
+    for (const nickKey of this.channels.get(channelKey)?.keys() ?? []) this.unindex(nickKey, channelKey);
+  }
+}

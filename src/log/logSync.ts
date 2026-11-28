@@ -73,6 +73,8 @@ export interface HistoryPage {
   times: number[];
   /** Every line of the batch, also those with no server time or that are not Lines. */
   lines: number;
+  /** How many lines a first page asked for: LATEST_LIMIT, or less under the server's page cap (#147). */
+  asked?: number;
 }
 
 /** What `batchEnded` says to do next. */
@@ -227,7 +229,7 @@ export class LogSync {
   ): FillStep {
     if (!s.pending.has(target)) return { type: "done" };
     // Fewer lines than asked for: the server had no more, so nothing is missing.
-    if (page.lines < LATEST_LIMIT) return { type: "done" };
+    if (page.lines < (page.asked ?? LATEST_LIMIT)) return { type: "done" };
     const marker = this.marker(serverId, s);
     const oldest = page.times.length > 0 ? Math.min(...page.times) : undefined;
     // A full batch may have cut off older Lines. It reaches back far enough only past the

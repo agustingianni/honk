@@ -456,11 +456,11 @@ test("717 (they were told you wrote) is an ordinary line, not an error", async (
 test("a line honk cannot handle is shown once in *status, and the connection goes on", async () => {
   await inHonk();
   // Make honk's own line handling throw on one line, like a bug would.
-  const raw = m as unknown as { onRawLine(serverId: string, line: string): void };
-  const onRawLine = raw.onRawLine.bind(m);
-  raw.onRawLine = (serverId, line) => {
-    if (line.includes("trigger")) throw new Error("cannot handle it");
-    onRawLine(serverId, line);
+  const raw = m as unknown as { onMessage(serverId: string, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
+  const onMessage = raw.onMessage.bind(m);
+  raw.onMessage = (serverId, conn, ev) => {
+    if (ev.line.msg.params.at(-1)?.includes("trigger")) throw new Error("cannot handle it");
+    onMessage(serverId, conn, ev);
   };
 
   irc.sendRaw(":irc.alpha NOTICE $NICK :trigger");
@@ -473,14 +473,11 @@ test("a line honk cannot handle is shown once in *status, and the connection goe
   const report = reports[0];
   expect(report).toStartWith("A bug in honk: it could not handle this line from the server (cannot handle it, at ");
   expect(report).toEndWith(":irc.alpha NOTICE goose :trigger"); // after the @time tag
-  // irc-client-ts still read the line: the notice itself is shown too.
-  expect(texts(STATUS_BUFFER)).toContain("trigger");
 });
 
-test("an event listener that throws is shown once in *status, and the connection goes on", async () => {
+test("a bug in showing a line is shown once in *status, and the connection goes on", async () => {
   await inHonk();
-  // Make the privmsg listener throw on one text, like a bug would. irc-client-ts calls
-  // it from its read loop, which would end without the guard.
+  // Make showing one text throw, like a bug would.
   const raw = m as unknown as { pushMessage(serverId: string, buffer: string, msg: { text: string }): void };
   const pushMessage = raw.pushMessage.bind(m);
   raw.pushMessage = (serverId, buffer, msg) => {
@@ -494,15 +491,15 @@ test("an event listener that throws is shown once in *status, and the connection
   await until(() => texts("#honk").includes("still connected"));
   const reports = texts(STATUS_BUFFER).filter((t) => t.startsWith("A bug in honk:"));
   expect(reports).toHaveLength(1);
-  expect(reports[0]).toStartWith("A bug in honk: it could not handle the privmsg:channel event (cannot show it, at ");
+  expect(reports[0]).toStartWith("A bug in honk: it could not handle this line from the server (cannot show it, at ");
+  expect(reports[0]).toEndWith(":alice!a@host PRIVMSG #honk :trigger");
 });
 
-test("a library listener that throws is shown in *status, and the connection goes on", async () => {
+test("another listener on the session that throws is shown in *status, and the connection goes on", async () => {
   await inHonk();
-  // A listener that honk did not add, as one of irc-client-ts's plugins adds it.
-  const clients = (m as unknown as { clients: Map<string, { on(e: string, l: (p: { params: string[] }) => void): void }> }).clients;
-  clients.get("alpha")!.on("raw:privmsg", (msg) => {
-    if (msg.params[1] === "trigger") throw new Error("plugin broke");
+  const conns = (m as unknown as { conns: Map<string, { session: { subscribe(fn: (ev: { kind: string; line?: { msg: { params: string[] } } }) => void): void } }> }).conns;
+  conns.get("alpha")!.session.subscribe((ev) => {
+    if (ev.kind === "message" && ev.line?.msg.params[1] === "trigger") throw new Error("listener broke");
   });
 
   irc.sendRaw(":alice!a@host PRIVMSG #honk :trigger");
@@ -510,15 +507,18 @@ test("a library listener that throws is shown in *status, and the connection goe
   await until(() => texts("#honk").includes("still connected"));
   const reports = texts(STATUS_BUFFER).filter((t) => t.startsWith("A bug in honk:"));
   expect(reports).toHaveLength(1);
-  expect(reports[0]).toStartWith("A bug in honk: it could not handle the raw:privmsg event (plugin broke, at ");
+  expect(reports[0]).toStartWith("A bug in honk: it could not handle the message event (listener broke, at ");
 });
 
 test("a bug that hits many lines is reported 5 times at most", async () => {
   await inHonk();
-  const raw = m as unknown as { onRawLine(serverId: string, line: string): void };
-  raw.onRawLine = (_serverId, line) => {
+  const raw = m as unknown as { onMessage(serverId: string, conn: unknown, ev: { line: { msg: { params: string[] } } }): void };
+  const onMessage = raw.onMessage.bind(m);
+  raw.onMessage = (serverId, conn, ev) => {
+    const text = ev.line.msg.params.at(-1) ?? "";
     // A different message each time, so each line looks like a new bug.
-    if (line.includes("trigger")) throw new Error(`cannot handle ${line.slice(-2)}`);
+    if (text.includes("trigger")) throw new Error(`cannot handle ${text.slice(-2)}`);
+    onMessage(serverId, conn, ev);
   };
   for (let i = 10; i < 20; i++) irc.sendRaw(`:irc.alpha NOTICE $NICK :trigger ${i}`);
   irc.sendRaw(":alice!a@host PRIVMSG #honk :still connected");

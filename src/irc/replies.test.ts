@@ -1,24 +1,28 @@
 import { describe, expect, test } from "bun:test";
-// Not exported by the package. Read here only to check the list below against it.
-import { PROTOCOL } from "../../node_modules/irc-client-ts/dist/core/protocol.js";
 import {
   describeCertError,
   describeConnectionError,
   describeErrorReply,
   describeStandardReply,
   formatDuration,
-  NUMERICS_MISSING_FROM_LIBRARY,
+  ERROR_NUMERICS,
   whoisLines,
 } from "./replies.ts";
 
 const at = { host: "irc.example.org", port: 6697 };
 
-describe("NUMERICS_MISSING_FROM_LIBRARY", () => {
-  test("irc-client-ts still doesn't know them, so no line is shown twice", () => {
-    const known = (PROTOCOL as { ALL: Record<string, string> }).ALL;
-    for (const numeric of Object.keys(NUMERICS_MISSING_FROM_LIBRARY)) {
-      expect(known[numeric]).toBeUndefined();
+describe("ERROR_NUMERICS", () => {
+  test("names the numerics honk words, including the ones the old library did not know", () => {
+    expect(ERROR_NUMERICS["474"]).toBe("err_bannedfromchan");
+    for (const n of ["437", "438", "470", "477", "484", "486", "489", "716", "717"]) {
+      expect(ERROR_NUMERICS[n]).toBeDefined();
     }
+  });
+
+  test("every numeric is a three-digit code, and no name is used twice", () => {
+    const names = Object.values(ERROR_NUMERICS);
+    expect(new Set(names).size).toBe(names.length);
+    for (const code of Object.keys(ERROR_NUMERICS)) expect(code).toMatch(/^\d{3}$/);
   });
 });
 
