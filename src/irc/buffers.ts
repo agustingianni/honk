@@ -8,7 +8,7 @@
  */
 
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
-import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
+import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
 
 /** Messages kept per buffer from live traffic. */
 export const MAX_MESSAGES = 500;
@@ -59,6 +59,24 @@ export function bufferKey(server: ServerState, name: string): string {
 /** True when this server sees two names as one: "#Rust" and "#rust". */
 function same(server: ServerState, a: string, b: string): boolean {
   return sameNick(a, b, casemappingOf(server));
+}
+
+let nextMsgId = 1;
+/** A new Line for the screen, with the next id. Its time is now unless `extra` gives one. */
+export function makeMessage(
+  kind: MessageKind,
+  text: string,
+  extra?: Partial<Omit<ChatMessage, "id" | "timestamp" | "kind" | "text">> & {
+    timestamp?: Date;
+  },
+): ChatMessage {
+  return {
+    ...extra,
+    id: String(nextMsgId++),
+    timestamp: extra?.timestamp ?? new Date(),
+    kind,
+    text,
+  };
 }
 
 /** Replaces Buffer `name` by `buf`. A new object, so React sees the change. */
