@@ -22,6 +22,11 @@ export const DELIVERY_TIMEOUT_MS = 15_000;
 
 /** One line the user sent, as shown in a buffer. */
 export interface SentLine {
+  /**
+   * The key of the Buffer the line was sent to, when you sent it. It matches the
+   * name in the server's replies by casemapping ("Bob" and a 401 for "bob"). A DM can
+   * be renamed after that (a NICK), so the Line itself is found by `messageId`.
+   */
   bufferName: string;
   messageId: string;
   /** The server sends the line back (echo-message, or a line to yourself). */

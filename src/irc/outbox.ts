@@ -15,7 +15,7 @@
  * leaves, not when you press Enter.
  */
 
-import { bufferKey, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
+import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { EchoTracker, type SentPart } from "./echo.ts";
 import { lineTime, type TimeTags } from "./ircLine.ts";
@@ -94,8 +94,7 @@ export class Outbox {
       delivered: (serverId, lines) => {
         const oneLine = this.queues.get(serverId)?.oneLine;
         for (const l of lines) oneLine?.delete(l.messageId);
-        this.setDelivery(serverId, lines, undefined);
-        this.host.logDelivered(serverId, lines);
+        this.host.logDelivered(serverId, this.setDelivery(serverId, lines, undefined));
       },
       timedOut: (serverId, lines) => {
         this.setDelivery(serverId, lines, "failed");
@@ -193,7 +192,9 @@ export class Outbox {
     // The echo of a whole line shows it reached the server, before the PONG that
     // would also say so. A refusal that follows is then for a later line (#100).
     if (this.queues.get(serverId)?.oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
-    const bufferName = bufferKey(server, target);
+    // The echo names the nick the line was sent to, which may have changed since.
+    const bufferName = bufferWithLine(server, bufferKey(server, target), shownId);
+    if (!bufferName) return true;
     const time = lineTime(tags);
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
@@ -245,15 +246,23 @@ export class Outbox {
     return queue;
   }
 
-  /** Sets the delivery state of sent lines. `undefined` means the server has them. */
-  private setDelivery(serverId: string, lines: SentLine[], state: ChatMessage["delivery"]): void {
+  /**
+   * Sets the delivery state of sent lines. `undefined` means the server has them.
+   * Returns the lines still shown, each with the Buffer it is in now (see
+   * bufferWithLine).
+   */
+  private setDelivery(serverId: string, lines: SentLine[], state: ChatMessage["delivery"]): SentLine[] {
     const server = this.host.server(serverId);
-    if (!server || lines.length === 0) return;
+    if (!server || lines.length === 0) return [];
+    const shown: SentLine[] = [];
     const idsByBuffer = new Map<string, Set<string>>();
     for (const l of lines) {
-      const ids = idsByBuffer.get(l.bufferName) ?? new Set<string>();
+      const bufferName = bufferWithLine(server, l.bufferName, l.messageId);
+      if (!bufferName) continue;
+      shown.push({ ...l, bufferName });
+      const ids = idsByBuffer.get(bufferName) ?? new Set<string>();
       ids.add(l.messageId);
-      idsByBuffer.set(l.bufferName, ids);
+      idsByBuffer.set(bufferName, ids);
     }
     for (const [name, ids] of idsByBuffer) {
       updateLines(server, name, ids, (m) => {
@@ -262,5 +271,6 @@ export class Outbox {
       });
     }
     this.host.emit();
+    return shown;
   }
 }
