@@ -29,16 +29,19 @@ sock.on("data", (chunk: Buffer) => {
     log("<-", l);
     lines.push(l);
     const m = l.match(/^(?:@\S+ )?PING (.*)$/);
-    if (m) send(`PONG ${m[1]}`);
+    if (m) { log("->", `PONG ${m[1]}`); sock.write(`PONG ${m[1]}\r\n`); } // not send(): a PONG must not move the mark
     for (const w of [...waiters]) if (w.re.test(l)) { waiters.splice(waiters.indexOf(w), 1); w.res(l); }
   }
 });
 sock.on("close", () => { log("--", "closed"); finish(); });
 sock.on("error", (e) => log("--", `error ${e.message}`));
 
-function send(l: string) { log("->", l); sock.write(l + "\r\n"); }
+// expect() looks only at lines that arrive after the last send, so an old reply
+// to an earlier step can not satisfy a later step.
+let mark = 0;
+function send(l: string) { log("->", l); mark = lines.length; sock.write(l + "\r\n"); }
 function expect(re: RegExp, ms = 15000): Promise<string> {
-  const hit = lines.find((l) => re.test(l));
+  const hit = lines.slice(mark).find((l) => re.test(l));
   if (hit) return Promise.resolve(hit);
   return new Promise((res, rej) => {
     waiters.push({ re, res });
