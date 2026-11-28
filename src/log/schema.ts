@@ -120,21 +120,22 @@ CREATE TABLE writer (
  * drops a Sync marker that such a time put in the future before #135: History could
  * never catch up past it, and without a marker honk starts that Network's sync over.
  */
-const SCHEMA_V2 = `
+const schemaV2 = (now: number) => `
 ALTER TABLE message ADD COLUMN server_ts INTEGER;
 
 CREATE INDEX message_buffer_server_ts ON message (buffer_id, server_ts)
   WHERE server_ts IS NOT NULL;
 
-UPDATE message SET server_ts = ts, ts = CAST(strftime('%s', 'now') AS INTEGER) * 1000, ts_server = 0
-  WHERE ts > CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ${MAX_AHEAD_MS};
+UPDATE message SET server_ts = ts, ts = ${now}, ts_server = 0 WHERE ts > ${now + MAX_AHEAD_MS};
 
-UPDATE network SET synced_until = NULL
-  WHERE synced_until > CAST(strftime('%s', 'now') AS INTEGER) * 1000 + ${MAX_AHEAD_MS};
+UPDATE network SET synced_until = NULL WHERE synced_until > ${now + MAX_AHEAD_MS};
 `;
 
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
-const MIGRATIONS: ((db: Database) => void)[] = [(db) => db.run(SCHEMA_V1), (db) => db.run(SCHEMA_V2)];
+const MIGRATIONS: ((db: Database) => void)[] = [
+  (db) => db.run(SCHEMA_V1),
+  (db) => db.run(schemaV2(Date.now())),
+];
 
 /**
  * Why this SQLite can't hold the Log, or undefined if it can: too old, or built

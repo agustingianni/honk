@@ -65,11 +65,8 @@ function wholeSecond(time: Date): number {
 }
 
 /**
- * The time rule 2 compares, and whether the server gave it. A Line that shows honk's
- * time because the server's was far ahead (#143) still matches by the server's:
- *
- *   kept:    "lol" at 21:35:07 (honk's), server time 2099-01-01T00:00:00
- *   History: "lol" at 2099-01-01T00:00:00, no msgid                   -> Replay
+ * The time rule 2 compares, and whether the server gave it: the server's time that a
+ * Line keeps aside when it was far ahead, else its own (ADR 0003, rule 6).
  */
 function matchTime(line: ReplayLine): { time: Date; fromServer: boolean } {
   return line.serverTime

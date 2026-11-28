@@ -139,6 +139,8 @@ function quitSynced() {
 }
 
 /** A time tag in the whole second `s` seconds after a fixed start. */
+/** A time from a broken server clock. */
+const YEAR_2099 = Date.parse("2099-01-01T00:00:00Z");
 const at = (s: number, ms = 0) => new Date(Date.parse("2026-11-27T21:35:00Z") + s * 1000 + ms).toISOString();
 
 test("live lines, Events, and your line with its Echo each enter the Log once", async () => {
@@ -582,8 +584,7 @@ test("the DMs to save follow a nick change and a closed DM", async () => {
 test("a line from a server clock far ahead shows once after a restart, and the Log keeps it once (#143)", async () => {
   // No msgids, as ZNC: only the time can match the Replay to the Line.
   const { fake, texts, start } = await connect({ withhold: ["message-tags"] });
-  const year2099 = Date.parse("2099-01-01T00:00:00Z");
-  fake.now = () => year2099;
+  fake.now = () => YEAR_2099;
   fake.say("alice", "#honk", "from 2099");
   await until(() => texts().includes("from 2099"));
   fake.now = () => Date.now();
@@ -603,7 +604,7 @@ test("load older does not show a line from a server clock far ahead a second tim
   // The server clock runs a little ahead for one line, then far ahead for the next.
   fake.now = () => Date.now() + 10_000;
   fake.say("alice", "#honk", "a little ahead");
-  fake.now = () => Date.parse("2099-01-01T00:00:00Z");
+  fake.now = () => YEAR_2099;
   fake.say("alice", "#honk", "from 2099");
   fake.now = () => Date.now();
   await until(() => texts().includes("from 2099"));

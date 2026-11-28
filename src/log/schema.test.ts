@@ -27,12 +27,11 @@ test("prepare brings a new file to the current schema, with incremental vacuum",
 test("the upgrade to version 2 gives honk's time to a Line stuck far in the future, and keeps the old time aside", () => {
   const db = new Database(":memory:");
   prepare(db, 1);
-  const year2099Marker = Date.parse("2099-01-01T00:00:00Z");
-  db.run("INSERT INTO network (id, config_id, display, synced_until) VALUES (1, 'libera', 'Libera', ?)", [year2099Marker]);
-  db.run("INSERT INTO network (id, config_id, display, synced_until) VALUES (2, 'oftc', 'OFTC', ?)", [Date.parse("2026-11-01T00:00:00Z")]);
-  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
   const year2099 = Date.parse("2099-01-01T00:00:00Z");
   const earlier = Date.parse("2026-11-01T00:00:00Z");
+  db.run("INSERT INTO network (id, config_id, display, synced_until) VALUES (1, 'libera', 'Libera', ?)", [year2099]);
+  db.run("INSERT INTO network (id, config_id, display, synced_until) VALUES (2, 'oftc', 'OFTC', ?)", [earlier]);
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
   for (const [text, ts] of [["from 2099", year2099], ["real", earlier]] as const) {
     db.run(
       "INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain) VALUES (1, ?, 1, 'message', 'alice', ?, ?)",
@@ -51,10 +50,10 @@ test("the upgrade to version 2 gives honk's time to a Line stuck far in the futu
   // Without a marker, honk starts that Network's sync over; a real one stays.
   expect(db.query("SELECT config_id, synced_until FROM network ORDER BY id").all()).toEqual([
     { config_id: "libera", synced_until: null },
-    { config_id: "oftc", synced_until: Date.parse("2026-11-01T00:00:00Z") },
+    { config_id: "oftc", synced_until: earlier },
   ]);
-  // Whole seconds of the upgrade's clock.
-  expect(rows[0]!.ts).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
+  // The time of the upgrade.
+  expect(rows[0]!.ts).toBeGreaterThanOrEqual(before);
   expect(rows[0]!.ts).toBeLessThanOrEqual(Date.now());
 });
 

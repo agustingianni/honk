@@ -1518,15 +1518,14 @@ export class IrcManager {
     const before = { time, id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
     const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit));
     if (oldest.logId !== undefined) return older;
-    // Only Lines near that time can match. They are the first ones, and the Lines from a
+    // Only Lines near that time can match: the first ones, and the Lines from a
     // broken server clock: the screen shows those at their far-ahead time, while the
     // Log stores them at the time they came, so they can be in an older page (#143).
-    const end = messages.findIndex((m) => m.timestamp.getTime() > time + LOCAL_CLOCK_WINDOW_MS);
     const now = Date.now();
-    const kept =
-      end === -1
-        ? messages
-        : [...messages.slice(0, end), ...messages.slice(end).filter((m) => tooFarAhead(m.timestamp.getTime(), now))];
+    const kept = messages.filter((m) => {
+      const t = m.timestamp.getTime();
+      return t <= time + LOCAL_CLOCK_WINDOW_MS || tooFarAhead(t, now);
+    });
     const batch = new HistoryBatch();
     return older.filter(
       (m) => checkReplay(kept, { ...m, isHistory: true }, batch).type === "new",
