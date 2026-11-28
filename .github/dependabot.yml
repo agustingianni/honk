@@ -9,6 +9,13 @@ updates:
     # same wait for bun add and bun update, so change both together.
     cooldown:
       default-days: 7
+    ignore:
+      # TypeScript 7 ships no tsserver.js, which typescript-language-server
+      # needs, so editors that use it stop type checking. bun check does not
+      # use this package. Move to 7 when editors run tsc --lsp, see
+      # https://github.com/anthropics/claude-plugins-official/issues/7197
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       opentui:
         patterns: ["@opentui/*"]
