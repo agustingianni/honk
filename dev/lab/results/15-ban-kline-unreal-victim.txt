@@ -1,0 +1,44 @@
+# ban victim on unrealircd:6667
+# started 2026-11-28T12:48:01.379Z
+# v = unrealircd:6667 unrealircd:6667 plain
++   0.004 v ** connected
++   0.004 v -> NICK victim383
++   0.004 v -> USER banme 0 * :victim383 probe
++   0.004 v <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.004 v <- :irc.unreal.lab NOTICE * :*** Found your hostname (cached)
++   0.004 v <- PING :EF855743
++   0.004 v -> PONG :EF855743
++   0.005 v <- :irc.unreal.lab 001 victim383 :Welcome to the Unreal Lab IRC Network victim383!banme@honklab-victim-unreal.honklab_default
++   0.005 v <- :irc.unreal.lab 002 victim383 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.005 v <- :irc.unreal.lab 003 victim383 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.005 v <- :irc.unreal.lab 004 victim383 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.005 v <- :irc.unreal.lab 005 victim383 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim383 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim383 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim383 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.005 v <- :irc.unreal.lab 396 victim383 Clk-F88BFE90.honklab_default :is now your displayed host
++   0.005 v <- :irc.unreal.lab 251 victim383 :There are 1 users and 1 invisible on 1 servers
++   0.005 v <- :irc.unreal.lab 252 victim383 1 :operator(s) online
++   0.005 v <- :irc.unreal.lab 254 victim383 1 :channels formed
++   0.005 v <- :irc.unreal.lab 255 victim383 :I have 2 clients and 0 servers
++   0.005 v <- :irc.unreal.lab 265 victim383 2 2 :Current local users 2, max 2
++   0.005 v <- :irc.unreal.lab 266 victim383 2 2 :Current global users 2, max 2
++   0.005 v <- :irc.unreal.lab 422 victim383 :MOTD File is missing
++   0.005 v <- :victim383 MODE victim383 :+iwx
++   3.416 v <- :irc.unreal.lab 465 victim383 :You are not welcome on this server. K-Lined: lab kline test. Email lab@localhost for more information. [ID: KED3QSW45VB]
++   3.417 v <- :irc.unreal.lab NOTICE victim383 :You are not welcome on this server. K-Lined: lab kline test. Email lab@localhost for more information. [ID: KED3QSW45VB]
++   3.417 v <- ERROR :Closing Link: victim383[honklab-victim-unreal.honklab_default] (Banned (K-Lined): lab kline test [ID: KED3QSW45VB])
++   3.423 v ** connection closed
+# --- reconnect while the ban is set
+# v2 = unrealircd:6667 unrealircd:6667 plain
++   4.432 v2 ** connected
++   4.432 v2 -> NICK victim2811
++   4.432 v2 -> USER banme 0 * :victim2811 probe
++   4.432 v2 <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   4.432 v2 <- :irc.unreal.lab NOTICE * :*** Found your hostname (cached)
++   4.432 v2 <- PING :4E752C0B
++   4.432 v2 -> PONG :4E752C0B
++   4.433 v2 <- :irc.unreal.lab 465 victim2811 :You are not welcome on this server. K-Lined: lab kline test. Email lab@localhost for more information. [ID: KED3QSW45VB]
++   4.433 v2 <- :irc.unreal.lab NOTICE victim2811 :You are not welcome on this server. K-Lined: lab kline test. Email lab@localhost for more information. [ID: KED3QSW45VB]
++   4.433 v2 <- ERROR :Closing Link: victim2811[honklab-victim-unreal.honklab_default] (Banned (K-Lined): lab kline test [ID: KED3QSW45VB])
++   4.433 v2 ** connection closed

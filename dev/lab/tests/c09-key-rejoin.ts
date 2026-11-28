@@ -1,0 +1,50 @@
+// Claim 9: after a reconnect, JOIN of a +k channel without the key gives 475.
+import { run, servers, client, nick, chan, sleep } from "./lib.ts";
+await Promise.all(servers().filter((s) => s !== "soju" && !process.env.SOJU_ONLY).map((s) => run("09-key-rejoin", s, async (t) => {
+  const ch = chan("key");
+  const op = await client(t, "op", s, nick("ko"));
+  op.send(`JOIN ${ch}`);
+  await op.waitFor(/ 366 /);
+  op.send(`MODE ${ch} +k sekrit`);
+  await op.waitFor(/ MODE /);
+  const n = nick("kb");
+  const b1 = await client(t, "b1", s, n);
+  b1.send(`JOIN ${ch} sekrit`);
+  await b1.waitFor(/ 366 | 475 /);
+  b1.close("reconnecting");
+  await b1.done;
+  await sleep(1000);
+  const b2 = await client(t, "b2", s, n);
+  b2.send(`JOIN ${ch}`);
+  await b2.waitFor(/ 366 | 475 /);
+  await sleep(300);
+  op.destroy(); b2.destroy();
+})));
+// soju: the bouncer stays in the channel, so a client reconnect is not a rejoin.
+await run("09-key-rejoin", "soju", async (t) => {
+  const ch = chan("key");
+  const op = await client(t, "op", "ergo", nick("ko"));
+  op.send(`JOIN ${ch}`);
+  await op.waitFor(/ 366 /);
+  op.send(`MODE ${ch} +k sekrit`);
+  await op.waitFor(/ MODE /);
+  const b1 = await client(t, "b1", "soju", "goose");
+  b1.send(`JOIN ${ch} sekrit`);
+  await b1.waitFor((l) => l.includes(` 366 goose ${ch}`) || / 475 /.test(l), 10000);
+  b1.close("reconnecting");
+  await b1.done;
+  t.note("--- now make soju itself reconnect to ergo: kill goose on ergo with an oper");
+  op.send("OPER admin labpass");
+  await op.waitFor(/ 381 /);
+  op.send("KILL goose :lab reconnect test");
+  await sleep(3000);
+  op.send(`NAMES ${ch}`);
+  await op.waitFor(/ 366 /);
+  await sleep(70000);
+  const b2 = await client(t, "b2", "soju", "goose");
+  b2.send(`JOIN ${ch}`);
+  await b2.waitFor((l) => l.includes(` 366 goose ${ch}`) || / 475 /.test(l), 10000);
+  op.send(`NAMES ${ch}`);
+  await op.waitFor(/ 366 /);
+  op.destroy(); b2.destroy();
+});

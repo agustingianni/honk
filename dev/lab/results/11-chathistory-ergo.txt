@@ -1,0 +1,180 @@
+# claim 11-chathistory on ergo
+# started 2026-11-28T12:38:39.801Z
+# a = ergo 127.0.0.1:16667 plain
++   0.003 a ** connected
++   0.003 a -> CAP LS 302
++   0.003 a -> NICK chfa20
++   0.003 a -> USER chfa20 0 * :chfa20 probe
++   0.008 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.008 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.008 a -> CAP REQ :batch server-time message-tags draft/chathistory labeled-response echo-message draft/multiline draft/event-playback
++   0.009 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab CAP * ACK :batch server-time message-tags draft/chathistory labeled-response echo-message draft/multiline draft/event-playback
++   0.009 a -> CAP END
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 001 chfa20 :Welcome to the HonkLab IRC Network chfa20
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 002 chfa20 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 003 chfa20 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 004 chfa20 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 005 chfa20 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 005 chfa20 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 005 chfa20 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 251 chfa20 :There are 0 users and 2 invisible on 1 server(s)
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 252 chfa20 0 :IRC Operators online
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 253 chfa20 0 :unregistered connections
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 254 chfa20 61 :channels formed
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 255 chfa20 :I have 2 clients and 0 servers
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 265 chfa20 2 4 :Current local users 2, max 4
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 266 chfa20 2 4 :Current global users 2, max 4
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 375 chfa20 :- ergo.lab Message of the day - 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :-      __ __  ______ ___  ______ ___ 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- This is the default Ergo MOTD.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- create special formatting such as bold, italics and color codes.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- - this is \x02bold text\x0f.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- - this is \x1ditalics text\x0f.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- - this is \x034,12red text with a light blue background\x03.
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- - this is a normal escaped dollarsign: $
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- And now a few fun colour charts!
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- 
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 372 chfa20 :- For more information on using these, see MOTDFORMATTING.md
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 376 chfa20 :End of MOTD command
++   0.010 a <- @time=2026-11-28T12:38:39.809Z :ergo.lab 221 chfa20 +i
++   0.010 a -> JOIN #histfab
++   0.011 a <- @msgid=ynbmr295xway6ts7rp3bycudri;time=2026-11-28T12:38:39.810Z :chfa20!~u@2sqdpjtrqbdtu.irc JOIN #histfab
++   0.011 a <- @time=2026-11-28T12:38:39.810Z :ergo.lab 353 chfa20 = #histfab :@chfa20
++   0.011 a <- @time=2026-11-28T12:38:39.810Z :ergo.lab 366 chfa20 #histfab :End of NAMES list
+# --- one multiline message first (for batches claim 13)
++   0.011 a -> BATCH +ml1 draft/multiline #histfab
++   0.011 a -> @batch=ml1 PRIVMSG #histfab :multiline part one
++   0.011 a -> @batch=ml1 PRIVMSG #histfab :multiline part two
++   0.011 a -> BATCH -ml1
++   0.011 a <- @time=2026-11-28T12:38:39.811Z;msgid=gs2dy43qbfxe4prj76v9zdaqc2 :chfa20!~u@2sqdpjtrqbdtu.irc BATCH +1 draft/multiline #histfab
++   0.011 a <- @batch=1 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part one
++   0.011 a <- @batch=1 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part two
++   0.011 a <- :chfa20!~u@2sqdpjtrqbdtu.irc BATCH -1
++   0.011 a -> PRIVMSG #histfab :history line 0 😀
++   0.012 a <- @msgid=64dhgpwguimhuv766ttct56vtn;time=2026-11-28T12:38:39.811Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 0 😀
++   0.012 a -> PRIVMSG #histfab :history line 1 😀
++   0.012 a <- @msgid=iv5pzr7k8fw5r6nu6ehymhc7t6;time=2026-11-28T12:38:39.812Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 1 😀
++   0.012 a -> PRIVMSG #histfab :history line 2 😀
++   0.515 a <- @msgid=jjqfvdfwq2mw9yz3x4cbe56qn6;time=2026-11-28T12:38:40.313Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 2 😀
++   0.515 a -> PRIVMSG #histfab :history line 3 😀
++   1.027 a <- @msgid=d7sgu4qxcwa37xsanr7rb55yci;time=2026-11-28T12:38:40.823Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 3 😀
++   1.027 a -> PRIVMSG #histfab :history line 4 😀
++   1.536 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   1.536 a -> PRIVMSG #histfab :history line 5 😀
++   2.037 a <- @msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   2.038 a -> PRIVMSG #histfab :history line 6 😀
++   2.546 a <- @msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   2.547 a -> PRIVMSG #histfab :history line 7 😀
++   3.053 a <- @msgid=8ynvsd6f9j5fytr893m2pdmsbi;time=2026-11-28T12:38:42.850Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 7 😀
++   3.053 a -> PRIVMSG #histfab :history line 8 😀
++   3.554 a <- @msgid=46ya6dcy874x7ccs972n6syyzn;time=2026-11-28T12:38:43.351Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 8 😀
++   3.554 a -> PRIVMSG #histfab :history line 9 😀
++   4.054 a <- @msgid=2vgdrk3h5hqjbyvikdmfn52qna;time=2026-11-28T12:38:43.853Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 9 😀
++   5.057 a -> CHATHISTORY LATEST #histfab * 5
++   5.062 a <- @time=2026-11-28T12:38:44.860Z :ergo.lab BATCH +2 chathistory #histfab
++   5.062 a <- @msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z;batch=2 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   5.062 a <- @msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z;batch=2 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   5.062 a <- @msgid=8ynvsd6f9j5fytr893m2pdmsbi;time=2026-11-28T12:38:42.850Z;batch=2 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 7 😀
++   5.062 a <- @msgid=46ya6dcy874x7ccs972n6syyzn;time=2026-11-28T12:38:43.351Z;batch=2 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 8 😀
++   5.062 a <- @msgid=2vgdrk3h5hqjbyvikdmfn52qna;time=2026-11-28T12:38:43.853Z;batch=2 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 9 😀
++   5.062 a <- @time=2026-11-28T12:38:44.860Z :ergo.lab BATCH -2
++   5.565 a -> CHATHISTORY BEFORE #histfab msgid=8ynvsd6f9j5fytr893m2pdmsbi 3
++   5.569 a <- @time=2026-11-28T12:38:45.367Z :ergo.lab BATCH +3 chathistory #histfab
++   5.569 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z;batch=3 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   5.569 a <- @batch=3;msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   5.569 a <- @msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z;batch=3 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   5.569 a <- @time=2026-11-28T12:38:45.367Z :ergo.lab BATCH -3
++   6.072 a -> CHATHISTORY BEFORE #histfab timestamp=2026-11-28T12:38:42.850Z 3
++   6.075 a <- @time=2026-11-28T12:38:45.873Z :ergo.lab BATCH +4 chathistory #histfab
++   6.075 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z;batch=4 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   6.075 a <- @msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z;batch=4 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   6.075 a <- @time=2026-11-28T12:38:42.343Z;batch=4;msgid=pyeynbh36spvtpf9cscwsv5ytw :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   6.075 a <- @time=2026-11-28T12:38:45.873Z :ergo.lab BATCH -4
++   6.577 a -> CHATHISTORY AFTER #histfab msgid=jjqfvdfwq2mw9yz3x4cbe56qn6 2
++   6.580 a <- @time=2026-11-28T12:38:46.379Z :ergo.lab BATCH +5 chathistory #histfab
++   6.580 a <- @msgid=d7sgu4qxcwa37xsanr7rb55yci;time=2026-11-28T12:38:40.823Z;batch=5 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 3 😀
++   6.580 a <- @time=2026-11-28T12:38:41.333Z;batch=5;msgid=zukguwak8tbvcxwj4apatqn2ns :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   6.580 a <- @time=2026-11-28T12:38:46.379Z :ergo.lab BATCH -5
++   7.081 a -> CHATHISTORY BETWEEN #histfab timestamp=2026-11-28T12:38:39.812Z timestamp=2026-11-28T12:38:41.835Z 10
++   7.085 a <- @draft/chathistory-end;time=2026-11-28T12:38:46.883Z :ergo.lab BATCH +6 chathistory #histfab
++   7.085 a <- @msgid=jjqfvdfwq2mw9yz3x4cbe56qn6;time=2026-11-28T12:38:40.313Z;batch=6 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 2 😀
++   7.085 a <- @msgid=d7sgu4qxcwa37xsanr7rb55yci;time=2026-11-28T12:38:40.823Z;batch=6 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 3 😀
++   7.085 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z;batch=6 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   7.085 a <- @time=2026-11-28T12:38:46.883Z :ergo.lab BATCH -6
++   7.586 a -> CHATHISTORY AROUND #histfab msgid=acfpix5b698zdz7t8f6rdmwcvi 3
++   7.590 a <- @time=2026-11-28T12:38:47.388Z :ergo.lab BATCH +7 chathistory #histfab
++   7.590 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z;batch=7 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   7.590 a <- @batch=7;msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   7.590 a <- @batch=7;msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   7.590 a <- @time=2026-11-28T12:38:47.388Z :ergo.lab BATCH -7
++   8.092 a -> @label=L1 CHATHISTORY LATEST #histfab * 3
++   8.096 a <- @label=L1;time=2026-11-28T12:38:47.894Z :ergo.lab BATCH +8 chathistory #histfab
++   8.096 a <- @msgid=8ynvsd6f9j5fytr893m2pdmsbi;time=2026-11-28T12:38:42.850Z;batch=8 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 7 😀
++   8.096 a <- @time=2026-11-28T12:38:43.351Z;batch=8;msgid=46ya6dcy874x7ccs972n6syyzn :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 8 😀
++   8.096 a <- @time=2026-11-28T12:38:43.853Z;batch=8;msgid=2vgdrk3h5hqjbyvikdmfn52qna :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 9 😀
++   8.096 a <- @time=2026-11-28T12:38:47.894Z :ergo.lab BATCH -8
++   8.597 a -> CHATHISTORY LATEST #histfab * 2000
++   8.602 a <- @time=2026-11-28T12:38:48.399Z;draft/chathistory-end :ergo.lab BATCH +9 chathistory #histfab
++   8.602 a <- @msgid=ynbmr295xway6ts7rp3bycudri;time=2026-11-28T12:38:39.810Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc JOIN #histfab
++   8.602 a <- @time=2026-11-28T12:38:39.811Z;msgid=gs2dy43qbfxe4prj76v9zdaqc2;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc BATCH +a draft/multiline #histfab
++   8.602 a <- @batch=a :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part one
++   8.602 a <- @batch=a :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part two
++   8.602 a <- @batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc BATCH -a
++   8.602 a <- @msgid=64dhgpwguimhuv766ttct56vtn;time=2026-11-28T12:38:39.811Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 0 😀
++   8.602 a <- @msgid=iv5pzr7k8fw5r6nu6ehymhc7t6;time=2026-11-28T12:38:39.812Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 1 😀
++   8.602 a <- @time=2026-11-28T12:38:40.313Z;batch=9;msgid=jjqfvdfwq2mw9yz3x4cbe56qn6 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 2 😀
++   8.602 a <- @msgid=d7sgu4qxcwa37xsanr7rb55yci;time=2026-11-28T12:38:40.823Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 3 😀
++   8.602 a <- @msgid=zukguwak8tbvcxwj4apatqn2ns;time=2026-11-28T12:38:41.333Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   8.602 a <- @msgid=acfpix5b698zdz7t8f6rdmwcvi;time=2026-11-28T12:38:41.835Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   8.602 a <- @msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   8.602 a <- @msgid=8ynvsd6f9j5fytr893m2pdmsbi;time=2026-11-28T12:38:42.850Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 7 😀
++   8.602 a <- @msgid=46ya6dcy874x7ccs972n6syyzn;time=2026-11-28T12:38:43.351Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 8 😀
++   8.602 a <- @msgid=2vgdrk3h5hqjbyvikdmfn52qna;time=2026-11-28T12:38:43.853Z;batch=9 :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 9 😀
++   8.602 a <- @time=2026-11-28T12:38:48.399Z :ergo.lab BATCH -9
++   9.106 a -> CHATHISTORY LATEST #histfab * 0
++   9.110 a <- @draft/chathistory-end;time=2026-11-28T12:38:48.908Z :ergo.lab BATCH +b chathistory #histfab
++   9.110 a <- @msgid=ynbmr295xway6ts7rp3bycudri;time=2026-11-28T12:38:39.810Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc JOIN #histfab
++   9.110 a <- @time=2026-11-28T12:38:39.811Z;msgid=gs2dy43qbfxe4prj76v9zdaqc2;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc BATCH +c draft/multiline #histfab
++   9.111 a <- @batch=c :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part one
++   9.111 a <- @batch=c :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :multiline part two
++   9.111 a <- @batch=b :chfa20!~u@2sqdpjtrqbdtu.irc BATCH -c
++   9.111 a <- @time=2026-11-28T12:38:39.811Z;batch=b;msgid=64dhgpwguimhuv766ttct56vtn :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 0 😀
++   9.111 a <- @msgid=iv5pzr7k8fw5r6nu6ehymhc7t6;time=2026-11-28T12:38:39.812Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 1 😀
++   9.111 a <- @msgid=jjqfvdfwq2mw9yz3x4cbe56qn6;time=2026-11-28T12:38:40.313Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 2 😀
++   9.111 a <- @msgid=d7sgu4qxcwa37xsanr7rb55yci;time=2026-11-28T12:38:40.823Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 3 😀
++   9.111 a <- @time=2026-11-28T12:38:41.333Z;batch=b;msgid=zukguwak8tbvcxwj4apatqn2ns :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 4 😀
++   9.111 a <- @time=2026-11-28T12:38:41.835Z;batch=b;msgid=acfpix5b698zdz7t8f6rdmwcvi :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 5 😀
++   9.111 a <- @msgid=pyeynbh36spvtpf9cscwsv5ytw;time=2026-11-28T12:38:42.343Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 6 😀
++   9.111 a <- @msgid=8ynvsd6f9j5fytr893m2pdmsbi;time=2026-11-28T12:38:42.850Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 7 😀
++   9.111 a <- @msgid=46ya6dcy874x7ccs972n6syyzn;time=2026-11-28T12:38:43.351Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 8 😀
++   9.111 a <- @msgid=2vgdrk3h5hqjbyvikdmfn52qna;time=2026-11-28T12:38:43.853Z;batch=b :chfa20!~u@2sqdpjtrqbdtu.irc PRIVMSG #histfab :history line 9 😀
++   9.111 a <- @time=2026-11-28T12:38:48.908Z :ergo.lab BATCH -b
++   9.608 a -> CHATHISTORY TARGETS timestamp=2020-01-01T00:00:00.000Z timestamp=2030-01-01T00:00:00.000Z 10
++   9.613 a <- @draft/chathistory-end;time=2026-11-28T12:38:49.410Z :ergo.lab BATCH +d draft/chathistory-targets
++   9.613 a <- @batch=d;time=2026-11-28T12:38:49.410Z :ergo.lab CHATHISTORY TARGETS #histfab 2026-11-28T12:38:43.853Z
++   9.613 a <- @time=2026-11-28T12:38:49.410Z :ergo.lab BATCH -d

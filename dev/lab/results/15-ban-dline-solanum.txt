@@ -1,0 +1,40 @@
+# claim 15-ban-dline on solanum
+# started 2026-11-28T12:46:35.616Z
+# op = solanum 127.0.0.1:16671 plain
++   0.003 op ** connected
++   0.003 op -> NICK bo21s07
++   0.003 op -> USER bo21s07 0 * :bo21s07 probe
++   0.005 op <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.005 op <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.017 op <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.017 op <- :irc.solanum.lab 001 bo21s07 :Welcome to the Solanum Internet Relay Chat Network bo21s07
++   0.017 op <- :irc.solanum.lab 002 bo21s07 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.017 op <- :irc.solanum.lab 003 bo21s07 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.017 op <- :irc.solanum.lab 004 bo21s07 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.017 op <- :irc.solanum.lab 005 bo21s07 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.017 op <- :irc.solanum.lab 005 bo21s07 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.017 op <- :irc.solanum.lab 005 bo21s07 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.017 op <- :irc.solanum.lab 251 bo21s07 :There are 0 users and 1 invisible on 1 servers
++   0.017 op <- :irc.solanum.lab 255 bo21s07 :I have 1 clients and 0 servers
++   0.017 op <- :irc.solanum.lab 265 bo21s07 1 2 :Current local users 1, max 2
++   0.017 op <- :irc.solanum.lab 266 bo21s07 1 2 :Current global users 1, max 2
++   0.017 op <- :irc.solanum.lab 250 bo21s07 :Highest connection count: 2 (2 clients) (15 connections received)
++   0.017 op <- :irc.solanum.lab 422 bo21s07 :MOTD File is missing
++   0.017 op <- :bo21s07 MODE bo21s07 :+i
++   0.017 op -> OPER admin labpass
++   2.032 op <- :irc.solanum.lab NOTICE * :*** Notice -- admin (bo21s07!~bo21s07@172.18.0.1) is now an operator
++   2.080 op <- :bo21s07 MODE bo21s07 :+aoswz
++   2.080 op <- :irc.solanum.lab 008 bo21s07 +Zbfkrsuy :Server notice mask
++   2.080 op <- :irc.solanum.lab 381 bo21s07 :We would like to take this moment to remind you that we accept absolutely no liability for the insanity you're about to endure.
++   2.080 op <- :irc.solanum.lab NOTICE bo21s07 :*** Oper privilege set is admin
++   2.080 op <- :irc.solanum.lab NOTICE bo21s07 :*** Oper privs are auspex:cmodes auspex:hostname auspex:oper auspex:umodes oper:admin oper:cmodes oper:die oper:general oper:grant oper:kill oper:kline oper:mass_notice oper:message oper:operwall oper:privs oper:rehash oper:remoteban oper:resv oper:routing oper:spy oper:testline oper:unkline oper:wallops oper:xline usermode:servnotice
+# oper: :irc.solanum.lab 381 bo21s07 :We would like to take this moment to remind you that we accept absolutely no liability for the insanity you're about to endure.
+# victim container IP: 172.18.0.8
++   5.378 op -> DLINE 5 172.18.0.8 :lab dline test
++   5.384 op <- :irc.solanum.lab NOTICE * :*** Notice -- bo21s07!~bo21s07@172.18.0.1{admin} added temporary 5 min. D-Line for [172.18.0.8] [lab dline test]
++   5.384 op <- :irc.solanum.lab NOTICE bo21s07 :Added temporary 5 min. D-Line for [172.18.0.8]
++   5.385 op <- :irc.solanum.lab NOTICE * :*** Notice -- Disconnecting D-Lined user victim859[~banme@172.18.0.8] (172.18.0.8)
++  14.354 op -> UNDLINE 172.18.0.8
++  14.355 op <- :irc.solanum.lab NOTICE bo21s07 :Un-dlined [172.18.0.8] from temporary D-lines
++  14.355 op <- :irc.solanum.lab NOTICE * :*** Notice -- bo21s07!~bo21s07@172.18.0.1{admin} has removed the temporary D-Line for: [172.18.0.8]
+# victim transcript: results/15-ban-dline-solanum-victim.txt

@@ -1,0 +1,7 @@
+# Made by make-certs.sh. The keys stay on this machine.
+/certs/
+# The Libera transcripts hold the client's public IP address.
+/libera/results/
+# 3.6 MB; tests/c12-read-split.ts writes it again. Summary: claim 12 in
+# docs/research/protocol-notes/live-results.md.
+/results/12-read-split-ergo.txt

@@ -1,0 +1,200 @@
+# claim 08-join-many on solanum
+# started 2026-11-28T13:14:06.576Z
+# a = solanum 127.0.0.1:16671 plain
++   0.003 a ** connected
++   0.003 a -> NICK jmzxs3
++   0.003 a -> USER jmzxs3 0 * :jmzxs3 probe
++   0.006 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.006 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.010 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.010 a <- :irc.solanum.lab 001 jmzxs3 :Welcome to the Solanum Internet Relay Chat Network jmzxs3
++   0.010 a <- :irc.solanum.lab 002 jmzxs3 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.010 a <- :irc.solanum.lab 003 jmzxs3 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.010 a <- :irc.solanum.lab 004 jmzxs3 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.010 a <- :irc.solanum.lab 005 jmzxs3 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.010 a <- :irc.solanum.lab 005 jmzxs3 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.010 a <- :irc.solanum.lab 005 jmzxs3 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.010 a <- :irc.solanum.lab 251 jmzxs3 :There are 0 users and 1 invisible on 1 servers
++   0.010 a <- :irc.solanum.lab 255 jmzxs3 :I have 1 clients and 0 servers
++   0.010 a <- :irc.solanum.lab 265 jmzxs3 1 1 :Current local users 1, max 1
++   0.010 a <- :irc.solanum.lab 266 jmzxs3 1 1 :Current global users 1, max 1
++   0.010 a <- :irc.solanum.lab 250 jmzxs3 :Highest connection count: 1 (1 clients) (1 connections received)
++   0.010 a <- :irc.solanum.lab 422 jmzxs3 :MOTD File is missing
+# === 45 channels of 12 chars; first #j58600xxxxx, last #j58644xxxxx
++   0.010 a -> JOIN #j58600xxxxx,#j58601xxxxx,#j58602xxxxx,#j58603xxxxx,#j58604xxxxx,#j58605xxxxx,#j58606xxxxx,#j58607xxxxx,#j58608xxxxx,#j58609xxxxx,#j58610xxxxx,#j58611xxxxx,#j58612xxxxx,#j58613xxxxx,#j58614xxxxx,#j58615xxxxx,#j58616xxxxx,#j58617xxxxx,#j58618xxxxx,#j58619xxxxx,#j58620xxxxx,#j58621xxxxx,#j58622xxxxx,#j58623xxxxx,#j58624xxxxx,#j58625xxxxx,#j58626xxxxx,#j58627xxxxx,#j58628xxxxx,#j58629xxxxx,#j58630xxxxx,#j58631xxxxx,#j58632xxxxx,#j58633xxxxx,#j58634xxxxx,#j58635xxxxx,#j58636xxxxx,#j58637xxxxx,#j58638xxxxx,#j58639xxxxx,#j58640xxxxx,#j58641xxxxx,#j58642xxxxx,#j58643xxxxx,#j58644xxxxx   [591 bytes with CRLF]
++   0.010 a <- :jmzxs3 MODE jmzxs3 :+i
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58600xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58600xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58600xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58600xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58601xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58601xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58601xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58601xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58602xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58602xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58602xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58602xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58603xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58603xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58603xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58603xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58604xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58604xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58604xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58604xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58605xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58605xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58605xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58605xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58606xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58606xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58606xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58606xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58607xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58607xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58607xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58607xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58608xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58608xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58608xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58608xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58609xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58609xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58609xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58609xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58610xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58610xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58610xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58610xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58611xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58611xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58611xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58611xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58612xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58612xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58612xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58612xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58613xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58613xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58613xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58613xxxxx :End of /NAMES list.
++   2.034 a <- :jmzxs3!~jmzxs3@172.18.0.1 JOIN #j58614xxxxx
++   2.034 a <- :irc.solanum.lab MODE #j58614xxxxx +nt
++   2.034 a <- :irc.solanum.lab 353 jmzxs3 = #j58614xxxxx :@jmzxs3
++   2.034 a <- :irc.solanum.lab 366 jmzxs3 #j58614xxxxx :End of /NAMES list.
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58615xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58616xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58617xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58618xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58619xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58620xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58621xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58622xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58623xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58624xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58625xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58626xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58627xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58628xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58629xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58630xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58631xxxxx :You have joined too many channels
++   2.034 a <- :irc.solanum.lab 405 jmzxs3 #j58632xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58633xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58634xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58635xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58636xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58637xxxxx :You have joined too many channels
++   2.075 a <- :irc.solanum.lab 405 jmzxs3 #j58638xxxx :You have joined too many channels
+# joined 15: #j58600xxxxx,#j58601xxxxx,#j58602xxxxx,#j58603xxxxx,#j58604xxxxx,#j58605xxxxx,#j58606xxxxx,#j58607xxxxx,#j58608xxxxx,#j58609xxxxx,#j58610xxxxx,#j58611xxxxx,#j58612xxxxx,#j58613xxxxx,#j58614xxxxx
+# errors: 24; first: :irc.solanum.lab 405 jmzxs3 #j58615xxxxx :You have joined too many channels
+# joined names that were not asked for: none
++  21.010 a ** connection closed
+# a = solanum 127.0.0.1:16671 plain
++  21.320 a ** connected
++  21.320 a -> NICK jm1gdz7
++  21.320 a -> USER jm1gdz7 0 * :jm1gdz7 probe
++  21.323 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++  21.323 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++  21.330 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++  21.330 a <- :irc.solanum.lab 001 jm1gdz7 :Welcome to the Solanum Internet Relay Chat Network jm1gdz7
++  21.330 a <- :irc.solanum.lab 002 jm1gdz7 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++  21.330 a <- :irc.solanum.lab 003 jm1gdz7 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++  21.330 a <- :irc.solanum.lab 004 jm1gdz7 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++  21.331 a <- :irc.solanum.lab 005 jm1gdz7 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++  21.331 a <- :irc.solanum.lab 005 jm1gdz7 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++  21.331 a <- :irc.solanum.lab 005 jm1gdz7 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++  21.331 a <- :irc.solanum.lab 251 jm1gdz7 :There are 0 users and 1 invisible on 1 servers
++  21.331 a <- :irc.solanum.lab 255 jm1gdz7 :I have 1 clients and 0 servers
++  21.331 a <- :irc.solanum.lab 265 jm1gdz7 1 1 :Current local users 1, max 1
++  21.331 a <- :irc.solanum.lab 266 jm1gdz7 1 1 :Current global users 1, max 1
++  21.331 a <- :irc.solanum.lab 250 jm1gdz7 :Highest connection count: 1 (1 clients) (2 connections received)
++  21.331 a <- :irc.solanum.lab 422 jm1gdz7 :MOTD File is missing
++  21.331 a <- :jm1gdz7 MODE jm1gdz7 :+i
+# === 15 channels of 8 chars; first #j90700x, last #j90714x
++  21.331 a -> JOIN #j90700x,#j90701x,#j90702x,#j90703x,#j90704x,#j90705x,#j90706x,#j90707x,#j90708x,#j90709x,#j90710x,#j90711x,#j90712x,#j90713x,#j90714x
++  23.339 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90700x
++  23.340 a <- :irc.solanum.lab MODE #j90700x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90700x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90700x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90701x
++  23.340 a <- :irc.solanum.lab MODE #j90701x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90701x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90701x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90702x
++  23.340 a <- :irc.solanum.lab MODE #j90702x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90702x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90702x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90703x
++  23.340 a <- :irc.solanum.lab MODE #j90703x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90703x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90703x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90704x
++  23.340 a <- :irc.solanum.lab MODE #j90704x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90704x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90704x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90705x
++  23.340 a <- :irc.solanum.lab MODE #j90705x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90705x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90705x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90706x
++  23.340 a <- :irc.solanum.lab MODE #j90706x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90706x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90706x :End of /NAMES list.
++  23.340 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90707x
++  23.340 a <- :irc.solanum.lab MODE #j90707x +nt
++  23.340 a <- :irc.solanum.lab 353 jm1gdz7 = #j90707x :@jm1gdz7
++  23.340 a <- :irc.solanum.lab 366 jm1gdz7 #j90707x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90708x
++  23.387 a <- :irc.solanum.lab MODE #j90708x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90708x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90708x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90709x
++  23.387 a <- :irc.solanum.lab MODE #j90709x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90709x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90709x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90710x
++  23.387 a <- :irc.solanum.lab MODE #j90710x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90710x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90710x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90711x
++  23.387 a <- :irc.solanum.lab MODE #j90711x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90711x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90711x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90712x
++  23.387 a <- :irc.solanum.lab MODE #j90712x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90712x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90712x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90713x
++  23.387 a <- :irc.solanum.lab MODE #j90713x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90713x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90713x :End of /NAMES list.
++  23.387 a <- :jm1gdz7!~jm1gdz7@172.18.0.1 JOIN #j90714x
++  23.387 a <- :irc.solanum.lab MODE #j90714x +nt
++  23.387 a <- :irc.solanum.lab 353 jm1gdz7 = #j90714x :@jm1gdz7
++  23.387 a <- :irc.solanum.lab 366 jm1gdz7 #j90714x :End of /NAMES list.
+# joined 15: #j90700x,#j90701x,#j90702x,#j90703x,#j90704x,#j90705x,#j90706x,#j90707x,#j90708x,#j90709x,#j90710x,#j90711x,#j90712x,#j90713x,#j90714x
+# errors: 0; first: none
+# joined names that were not asked for: none
++  30.331 a ** connection closed

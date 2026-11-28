@@ -1,0 +1,15 @@
+# claim s04-s06-cap-ack-split on ergo
+# started 2026-11-28T12:59:44.684Z
+# a = ergo 127.0.0.1:16667 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK ack1tce0
++   0.002 a -> USER ack1tce0 0 * :x
++   0.005 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.005 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
+# REQ of 498 bytes of caps
++   0.006 a -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages draft/metadata-2 draft/metadata-3 draft/multiline draft/persistence draft/pre-away draft/read-marker draft/relaymsg draft/whoami echo-message extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl server-time setname standard-replies userhost-in-names
++   0.006 a <- @time=2026-11-28T12:59:44.688Z :ergo.lab CAP * ACK :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages draft/metadata-2 draft/metadata-3 draft/multiline draft/persistence draft/pre-away draft/read-marker draft/relaymsg draft/whoami echo-message extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl server-time setname standard-replies
++   0.006 a <- @time=2026-11-28T12:59:44.688Z :ergo.lab CAP * ACK userhost-in-names
++   1.510 a -> CAP REQ :sts
++   1.514 a <- @time=2026-11-28T12:59:46.195Z :ergo.lab CAP * ACK sts

@@ -1,0 +1,28 @@
+# claim s20-ping-not-pong on insp-a
+# started 2026-11-28T12:57:52.368Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> NICK np1jua0
++   0.002 a -> USER np1jua0 0 * :np1jua0 probe
++   1.020 a <- :irc.a.lab 001 np1jua0 :Welcome to the Insp Lab IRC Network np1jua0!np1jua0@172.18.0.1
++   1.020 a <- :irc.a.lab 002 np1jua0 :Your host is irc.a.lab, running version InspIRCd-4
++   1.020 a <- :irc.a.lab 003 np1jua0 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.020 a <- :irc.a.lab 004 np1jua0 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.020 a <- :irc.a.lab 005 np1jua0 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.020 a <- :irc.a.lab 005 np1jua0 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.020 a <- :irc.a.lab 005 np1jua0 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.020 a <- :irc.a.lab 251 np1jua0 :There are 0 users and 0 invisible on 2 servers
++   1.020 a <- :irc.a.lab 253 np1jua0 1 :unknown connections
++   1.020 a <- :irc.a.lab 254 np1jua0 0 :channels formed
++   1.020 a <- :irc.a.lab 255 np1jua0 :I have 0 clients and 1 servers
++   1.020 a <- :irc.a.lab 265 np1jua0 :Current local users: 0  Max: 2
++   1.020 a <- :irc.a.lab 266 np1jua0 :Current global users: 0  Max: 5
++   1.020 a <- :irc.a.lab 250 np1jua0 :Highest connection count: 3 (2 clients) (26 connections received)
++   1.020 a <- :irc.a.lab 422 np1jua0 :There is no message of the day.
+# autoPong off. Each server PING is answered with "PING :notpong" (not PONG). Unreal's cookie PING before 001 is answered with PONG.
++ 120.877 a <- PING :irc.a.lab
++ 120.878 a -> PING :notpong
++ 120.880 a <- :irc.a.lab PONG irc.a.lab :notpong
++ 240.979 a <- ERROR :Closing link: (np1jua0@172.18.0.1) [Ping timeout: 2 minutes]
++ 240.981 a ** connection closed
+# server closed after 240.0 s

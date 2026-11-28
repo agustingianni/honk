@@ -1,0 +1,157 @@
+# claim 13-16-session on solanum
+# started 2026-11-28T12:17:46.538Z
+# a = solanum 127.0.0.1:16671 plain
++   0.001 a ** connected
++   0.001 a -> CAP LS 302
++   0.001 a -> NICK sess1fcb0
++   0.001 a -> USER sess1fcb0 0 * :session probe
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.009 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.009 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.009 a -> CAP REQ :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify userhost-in-names account-tag
++   0.010 a <- :irc.solanum.lab CAP sess1fcb0 ACK :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify userhost-in-names account-tag
++   0.010 a -> CAP END
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 001 sess1fcb0 :Welcome to the Solanum Internet Relay Chat Network sess1fcb0
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 002 sess1fcb0 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 003 sess1fcb0 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 004 sess1fcb0 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 005 sess1fcb0 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 005 sess1fcb0 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 005 sess1fcb0 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 251 sess1fcb0 :There are 0 users and 1 invisible on 1 servers
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 255 sess1fcb0 :I have 1 clients and 0 servers
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 265 sess1fcb0 1 1 :Current local users 1, max 1
++   0.010 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 266 sess1fcb0 1 1 :Current global users 1, max 1
++   0.053 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 250 sess1fcb0 :Highest connection count: 1 (1 clients) (1 connections received)
++   0.053 a <- @time=2026-11-28T12:17:46.547Z :irc.solanum.lab 422 sess1fcb0 :MOTD File is missing
++   0.053 a <- @time=2026-11-28T12:17:46.547Z :sess1fcb0 MODE sess1fcb0 :+i
++   0.053 a -> JOIN #sess6591
++   0.754 a -> MODE #sess6591
++   1.455 a -> TOPIC #sess6591 :hello topic
++   2.156 a -> TOPIC #sess6591
++   2.158 a <- @time=2026-11-28T12:17:48.694Z :sess1fcb0!~sess1fcb0@172.18.0.1 JOIN #sess6591 * :session probe
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab MODE #sess6591 +nt
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 353 sess1fcb0 = #sess6591 :@sess1fcb0!~sess1fcb0@172.18.0.1
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 366 sess1fcb0 #sess6591 :End of /NAMES list.
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 324 sess1fcb0 #sess6591 +nt
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 329 sess1fcb0 #sess6591 1795868268
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :sess1fcb0!~sess1fcb0@172.18.0.1 TOPIC #sess6591 :hello topic
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 332 sess1fcb0 #sess6591 :hello topic
++   2.199 a <- @time=2026-11-28T12:17:48.694Z :irc.solanum.lab 333 sess1fcb0 #sess6591 sess1fcb0!~sess1fcb0@172.18.0.1 1795868268
++   2.857 a -> NAMES #sess6591
++   2.859 a <- @time=2026-11-28T12:17:49.395Z :irc.solanum.lab 353 sess1fcb0 = #sess6591 :@sess1fcb0!~sess1fcb0@172.18.0.1
++   2.859 a <- @time=2026-11-28T12:17:49.396Z :irc.solanum.lab 366 sess1fcb0 #sess6591 :End of /NAMES list.
++   3.558 a -> WHO #sess6591
++   3.560 a <- @time=2026-11-28T12:17:50.096Z :irc.solanum.lab 352 sess1fcb0 #sess6591 ~sess1fcb0 172.18.0.1 irc.solanum.lab sess1fcb0 H@ :0 session probe
++   3.560 a <- @time=2026-11-28T12:17:50.096Z :irc.solanum.lab 315 sess1fcb0 #sess6591 :End of /WHO list.
++   4.258 a -> WHOIS sess1fcb0
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 311 sess1fcb0 sess1fcb0 ~sess1fcb0 172.18.0.1 * :session probe
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 319 sess1fcb0 sess1fcb0 :@#sess6591
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 312 sess1fcb0 sess1fcb0 irc.solanum.lab :honk lab solanum
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 338 sess1fcb0 sess1fcb0 172.18.0.1 :actually using host
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 317 sess1fcb0 sess1fcb0 4 1795868266 :seconds idle, signon time
++   4.260 a <- @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 318 sess1fcb0 sess1fcb0 :End of /WHOIS list.
++   4.959 a -> WHOWAS nosuchnick
++   4.962 a <- @time=2026-11-28T12:17:51.497Z :irc.solanum.lab 406 sess1fcb0 nosuchnick :There was no such nickname
++   4.962 a <- @time=2026-11-28T12:17:51.497Z :irc.solanum.lab 369 sess1fcb0 nosuchnick :End of WHOWAS
++   5.660 a -> MODE sess1fcb0
++   5.663 a <- @time=2026-11-28T12:17:52.199Z :irc.solanum.lab 221 sess1fcb0 +i
++   6.362 a -> MODE #sess6591 +b
++   6.363 a <- @time=2026-11-28T12:17:52.899Z :irc.solanum.lab 368 sess1fcb0 #sess6591 :End of Channel Ban List
++   7.063 a -> AWAY :gone
++   7.066 a <- @time=2026-11-28T12:17:53.602Z :irc.solanum.lab 306 sess1fcb0 :You have been marked as being away
++   7.764 a -> AWAY
++   7.766 a <- @time=2026-11-28T12:17:54.302Z :irc.solanum.lab 305 sess1fcb0 :You are no longer marked as being away
++   8.465 a -> MONITOR + nosuchnick
++   8.467 a <- @time=2026-11-28T12:17:55.003Z :irc.solanum.lab 731 sess1fcb0 :nosuchnick
++   9.166 a -> LUSERS
++   9.167 a <- @time=2026-11-28T12:17:55.703Z :irc.solanum.lab 251 sess1fcb0 :There are 0 users and 1 invisible on 1 servers
++   9.167 a <- @time=2026-11-28T12:17:55.703Z :irc.solanum.lab 254 sess1fcb0 1 :channels formed
++   9.167 a <- @time=2026-11-28T12:17:55.703Z :irc.solanum.lab 255 sess1fcb0 :I have 1 clients and 0 servers
++   9.167 a <- @time=2026-11-28T12:17:55.703Z :irc.solanum.lab 265 sess1fcb0 1 1 :Current local users 1, max 1
++   9.167 a <- @time=2026-11-28T12:17:55.703Z :irc.solanum.lab 266 sess1fcb0 1 1 :Current global users 1, max 1
++   9.167 a <- @time=2026-11-28T12:17:55.704Z :irc.solanum.lab 250 sess1fcb0 :Highest connection count: 1 (1 clients) (1 connections received)
++   9.867 a -> VERSION
++   9.869 a <- @time=2026-11-28T12:17:56.405Z :irc.solanum.lab 351 sess1fcb0 solanum-1.0-dev(20261127-b87fc7bb). irc.solanum.lab :eIKMp6 TS6ow
++   9.869 a <- @time=2026-11-28T12:17:56.405Z :irc.solanum.lab 005 sess1fcb0 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   9.869 a <- @time=2026-11-28T12:17:56.405Z :irc.solanum.lab 005 sess1fcb0 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   9.869 a <- @time=2026-11-28T12:17:56.405Z :irc.solanum.lab 005 sess1fcb0 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++  10.568 a -> TIME
++  10.570 a <- @time=2026-11-28T12:17:57.106Z :irc.solanum.lab 391 sess1fcb0 irc.solanum.lab :Saturday November 28 2026 -- 12:17:57 +00:00
++  11.269 a -> ADMIN
++  11.272 a <- @time=2026-11-28T12:17:57.808Z :irc.solanum.lab 256 sess1fcb0 irc.solanum.lab :Administrative info
++  11.272 a <- @time=2026-11-28T12:17:57.808Z :irc.solanum.lab 257 sess1fcb0 :Lab Admin
++  11.272 a <- @time=2026-11-28T12:17:57.808Z :irc.solanum.lab 258 sess1fcb0 :honk lab
++  11.272 a <- @time=2026-11-28T12:17:57.808Z :irc.solanum.lab 259 sess1fcb0 :lab@localhost
++  11.970 a -> INFO
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :solanum --
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Based on the original code written by Jarkko Oikarinen
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Copyright (c) 1988-1991 University of Oulu, Computing Center
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Copyright (c) 1996-2001 Hybrid Development Team
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Copyright (c) 2002-2009 ircd-ratbox Development Team
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Copyright (c) 2005-2016 charybdis development team
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :This program is free software; you can redistribute it and/or
++  11.973 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :modify it under the terms of the GNU General Public License as
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :published by the Free Software Foundation; either version 2, or
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :(at your option) any later version.
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Solanum is based on Charybdis, which was based on ircd-ratbox.
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :Development is led by a group of representatives from Libera Chat
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 :and OFTC:
++  11.974 a <- @time=2026-11-28T12:17:58.509Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :amdj, Aaron Jones <amdj@libera.chat>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :dwfreed, Doug Freed <dwfreed@mtu.edu>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :ilbelkyr, Nicole Kleinhoff <ilbelkyr@libera.chat>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :mcintosh, Richie McIntosh <richiemcintosh@gmail.com>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Myon, Christoph Berg <myon@oftc.net>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :spb, Stephen Bennet <spb@libera.chat>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :tomaw, Tom Wesley <tom@tomaw.net>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :The Charybdis team was:
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :amdj, Aaron Jones <aaronmdjones -at- gmail.com>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Ariadne, Ariadne Conill <ariadne -at- dereferenced.org>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Elizafox, Elizabeth Myers <elizabeth -at- interlinked.me>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :jdhore, JD Horelick <jdhore1 -at- gmail.com>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :jilles, Jilles Tjoelker <jilles -at- stack.nl>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :mr_flea, Keith Buck <mr_flea -at- esper.net>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :viatsko, Valerii Iatsko <dwr -at- codingbox.io>
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :A full list of contributors to Charybdis and its predecessors
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :is in doc/credits-past.txt.
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Visit the Solanum website at: https://solanum.chat/
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Visit us on IRC at: irc.libera.chat #solanum
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 : 
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :Birth Date: Sat Nov 28 2026 at 12:17:34 UTC, compile # 1
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 371 sess1fcb0 :On-line since Sat Nov 28 12:17:36 2026
++  11.974 a <- @time=2026-11-28T12:17:58.510Z :irc.solanum.lab 374 sess1fcb0 :End of /INFO list.
++  12.671 a -> LIST
++  12.673 a <- @time=2026-11-28T12:17:59.209Z :irc.solanum.lab 321 sess1fcb0 Channel :Users  Name
++  12.673 a <- @time=2026-11-28T12:17:59.209Z :irc.solanum.lab 323 sess1fcb0 :End of /LIST
++  13.372 a -> STATS u
++  13.375 a <- @time=2026-11-28T12:17:59.911Z :irc.solanum.lab 242 sess1fcb0 :Server Up 0 days, 0:00:23
++  13.375 a <- @time=2026-11-28T12:17:59.911Z :irc.solanum.lab 250 sess1fcb0 :Highest connection count: 1 (1 clients) (1 connections received)
++  13.375 a <- @time=2026-11-28T12:17:59.911Z :irc.solanum.lab 219 sess1fcb0 u :End of /STATS report
++  14.074 a -> USERHOST sess1fcb0
++  14.075 a <- @time=2026-11-28T12:18:00.611Z :irc.solanum.lab 302 sess1fcb0 :sess1fcb0=+~sess1fcb0@172.18.0.1 
++  14.775 a -> ISON sess1fcb0
++  14.777 a <- @time=2026-11-28T12:18:01.313Z :irc.solanum.lab 303 sess1fcb0 :sess1fcb0 
++  15.476 a -> PRIVMSG nosuchnick :hi
++  15.477 a <- @time=2026-11-28T12:18:02.013Z :irc.solanum.lab 401 sess1fcb0 nosuchnick :No such nick/channel
++  16.177 a -> KICK #sess6591 nosuchnick
++  16.179 a <- @time=2026-11-28T12:18:02.715Z :irc.solanum.lab 401 sess1fcb0 nosuchnick :No such nick/channel
++  16.878 a -> INVITE nosuchnick #sess6591
++  16.880 a <- @time=2026-11-28T12:18:03.416Z :irc.solanum.lab 401 sess1fcb0 nosuchnick :No such nick/channel
++  17.579 a -> BOGUSCMD
++  17.582 a <- @time=2026-11-28T12:18:04.118Z :irc.solanum.lab 421 sess1fcb0 BOGUSCMD :Unknown command
++  18.280 a -> PART #sess6591
++  18.282 a <- @time=2026-11-28T12:18:04.818Z :sess1fcb0!~sess1fcb0@172.18.0.1 PART #sess6591
++  20.482 a -> QUIT :bye
++  20.486 a <- @time=2026-11-28T12:18:07.022Z :sess1fcb0!~sess1fcb0@172.18.0.1 QUIT :Client Quit
++  20.486 a <- @time=2026-11-28T12:18:07.022Z ERROR :Closing Link: 172.18.0.1 (Client Quit)
++  20.486 a ** connection closed

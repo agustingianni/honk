@@ -1,0 +1,36 @@
+# atheme claim capend-first on solanum + atheme
+# started 2026-11-28T14:52:04.235Z
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK athip8k
++   0.003 a -> USER athip8k 0 * :atheme probe
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.020 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.020 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.020 a -> CAP REQ :sasl
++   0.021 a <- :irc.solanum.lab CAP athip8k ACK :sasl
++   0.021 a -> CAP END
++   0.022 a <- :irc.solanum.lab 001 athip8k :Welcome to the Solanum Internet Relay Chat Network athip8k
++   0.037 a <- :irc.solanum.lab 002 athip8k :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.037 a <- :irc.solanum.lab 003 athip8k :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.037 a <- :irc.solanum.lab 004 athip8k irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.037 a <- :irc.solanum.lab 005 athip8k ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.037 a <- :irc.solanum.lab 005 athip8k CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.037 a <- :irc.solanum.lab 005 athip8k TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.037 a <- :irc.solanum.lab 251 athip8k :There are 0 users and 5 invisible on 2 servers
++   0.037 a <- :irc.solanum.lab 255 athip8k :I have 1 clients and 1 servers
++   0.037 a <- :irc.solanum.lab 265 athip8k 1 1 :Current local users 1, max 1
++   0.037 a <- :irc.solanum.lab 266 athip8k 5 5 :Current global users 5, max 5
++   0.037 a <- :irc.solanum.lab 250 athip8k :Highest connection count: 2 (1 clients) (25 connections received)
++   0.037 a <- :irc.solanum.lab 422 athip8k :MOTD File is missing
++   0.037 a <- :athip8k MODE athip8k :+i
++   0.037 a <- :NickServ!NickServ@services.lab NOTICE athip8k :Welcome to \x02Solanum Lab\x02, \x02athip8k\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
++   0.037 a -> AUTHENTICATE PLAIN
++   2.091 a <- AUTHENTICATE +
++   2.091 a -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   2.158 a <- :SaslServ!SaslServ@services.lab NOTICE athip8k :Last login from: \x02~athg1ej@172.18.0.1\x02 on Nov 28 14:52:02 2026 +0000.
++   2.204 a <- :irc.solanum.lab 900 athip8k athip8k!~athip8k@172.18.0.1 goose :You are now logged in as goose
++   2.204 a <- :irc.solanum.lab 903 athip8k :SASL authentication successful
++   3.205 a -> QUIT :bye

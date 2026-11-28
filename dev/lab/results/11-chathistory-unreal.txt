@@ -1,0 +1,120 @@
+# claim 11-chathistory on unreal
+# started 2026-11-28T12:56:14.362Z
+# a = unreal 127.0.0.1:16670 plain
++   0.003 a ** connected
++   0.003 a -> CAP LS 302
++   0.003 a -> NICK ch1ldm0
++   0.003 a -> USER ch1ldm0 0 * :ch1ldm0 probe
++   0.008 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.093 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.609 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.609 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.609 a <- PING :E92587BF
++   0.609 a -> PONG :E92587BF
++   0.609 a -> CAP REQ :batch server-time message-tags draft/chathistory labeled-response echo-message draft/multiline
++   0.610 a <- :irc.unreal.lab CAP ch1ldm0 ACK :batch server-time message-tags draft/chathistory labeled-response echo-message draft/multiline 
++   0.610 a -> CAP END
++   0.612 a <- :irc.unreal.lab 001 ch1ldm0 :Welcome to the Unreal Lab IRC Network ch1ldm0!ch1ldm0@172.18.0.1
++   0.612 a <- :irc.unreal.lab 002 ch1ldm0 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.612 a <- :irc.unreal.lab 003 ch1ldm0 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.612 a <- :irc.unreal.lab 004 ch1ldm0 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.612 a <- :irc.unreal.lab 005 ch1ldm0 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.612 a <- :irc.unreal.lab 005 ch1ldm0 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.612 a <- :irc.unreal.lab 005 ch1ldm0 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.612 a <- :irc.unreal.lab 005 ch1ldm0 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.612 a <- :irc.unreal.lab 396 ch1ldm0 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.612 a <- :irc.unreal.lab 251 ch1ldm0 :There are 1 users and 0 invisible on 1 servers
++   0.612 a <- :irc.unreal.lab 255 ch1ldm0 :I have 1 clients and 0 servers
++   0.612 a <- :irc.unreal.lab 265 ch1ldm0 1 3 :Current local users 1, max 3
++   0.612 a <- :irc.unreal.lab 266 ch1ldm0 1 3 :Current global users 1, max 3
++   0.612 a <- :irc.unreal.lab 422 ch1ldm0 :MOTD File is missing
++   0.612 a <- :ch1ldm0 MODE ch1ldm0 :+iwx
++   0.612 a -> JOIN #hist1lum
++   0.613 a <- @msgid=eCSthhZp6eKIrk8xAcgdLH-GQLlBeR2BYHwMeZNt3SRPA;time=2026-11-28T12:56:14.972Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#hist1lum
++   0.613 a <- @msgid=eCSthhZp6eKIrk8xAcgdLH-o2bBknw76SkHD8dD16mgmw;time=2026-11-28T12:56:14.972Z :irc.unreal.lab MODE #hist1lum +nt 
++   0.613 a <- :irc.unreal.lab 353 ch1ldm0 = #hist1lum :@ch1ldm0
++   0.613 a <- :irc.unreal.lab 366 ch1ldm0 #hist1lum :End of /NAMES list.
+# --- UnrealIRCd keeps history only for channels with mode +H
++   0.613 a -> MODE #hist1lum +H 100:1d
++   0.614 a <- @msgid=IEkJywepqa9Wa2Zf4w07q7;time=2026-11-28T12:56:14.974Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP MODE #hist1lum +H 100:1d
++   0.614 a -> PRIVMSG #hist1lum :history line 0 😀
++   0.615 a <- @msgid=SRG5m2TRVlFc7O2nhNeV1G;time=2026-11-28T12:56:14.975Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 0 😀
++   0.615 a -> PRIVMSG #hist1lum :history line 1 😀
++   0.616 a <- @msgid=tOgzKtcqEAcUoJeiO6nxH8;time=2026-11-28T12:56:14.976Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 1 😀
++   0.616 a -> PRIVMSG #hist1lum :history line 2 😀
++   0.617 a <- @msgid=jlhcJCVYd0Cxiz6ZU1zZZe;time=2026-11-28T12:56:14.977Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 2 😀
++   0.617 a -> PRIVMSG #hist1lum :history line 3 😀
++   0.618 a <- @msgid=Bkfvyl9O4PgCekofEnCp8r;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 3 😀
++   0.618 a -> PRIVMSG #hist1lum :history line 4 😀
++   0.619 a <- @msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   0.619 a -> PRIVMSG #hist1lum :history line 5 😀
++   0.620 a <- @msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++   0.620 a -> PRIVMSG #hist1lum :history line 6 😀
++   0.621 a <- @msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++   0.621 a -> PRIVMSG #hist1lum :history line 7 😀
++   0.621 a <- @msgid=ngi4qcp5ktsqREwOhYhdju;time=2026-11-28T12:56:14.981Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 7 😀
++   0.621 a -> PRIVMSG #hist1lum :history line 8 😀
++   1.140 a <- @msgid=hnkbkstQ8DmuOSB7IJ2ZL4;time=2026-11-28T12:56:15.498Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 8 😀
++   1.141 a -> PRIVMSG #hist1lum :history line 9 😀
++   1.919 a <- @msgid=3bIm4kxXhxW1vWqNh935Hp;time=2026-11-28T12:56:16.277Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 9 😀
++   2.923 a -> CHATHISTORY LATEST #hist1lum * 5
++   2.927 a <- :irc.unreal.lab BATCH +8We1g7B37JH4OV7qxRBgz0 chathistory #hist1lum
++   2.927 a <- @batch=8We1g7B37JH4OV7qxRBgz0;msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++   2.927 a <- @batch=8We1g7B37JH4OV7qxRBgz0;msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++   2.927 a <- @batch=8We1g7B37JH4OV7qxRBgz0;msgid=ngi4qcp5ktsqREwOhYhdju;time=2026-11-28T12:56:14.981Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 7 😀
++   2.927 a <- @batch=8We1g7B37JH4OV7qxRBgz0;msgid=hnkbkstQ8DmuOSB7IJ2ZL4;time=2026-11-28T12:56:15.498Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 8 😀
++   2.927 a <- @batch=8We1g7B37JH4OV7qxRBgz0;msgid=3bIm4kxXhxW1vWqNh935Hp;time=2026-11-28T12:56:16.277Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 9 😀
++   2.927 a <- :irc.unreal.lab BATCH -8We1g7B37JH4OV7qxRBgz0
++   3.430 a -> CHATHISTORY BEFORE #hist1lum msgid=ngi4qcp5ktsqREwOhYhdju 3
++   3.952 a <- :irc.unreal.lab BATCH +pslzoPxxp9HWaamyOqGhrO chathistory #hist1lum
++   3.952 a <- @batch=pslzoPxxp9HWaamyOqGhrO;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   3.952 a <- @batch=pslzoPxxp9HWaamyOqGhrO;msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++   3.952 a <- @batch=pslzoPxxp9HWaamyOqGhrO;msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++   3.952 a <- :irc.unreal.lab BATCH -pslzoPxxp9HWaamyOqGhrO
++   4.454 a -> CHATHISTORY BEFORE #hist1lum timestamp=2026-11-28T12:56:14.981Z 3
++   4.972 a <- :irc.unreal.lab BATCH +FnBjhYMmmnnyRdCOabb2pv chathistory #hist1lum
++   4.972 a <- @batch=FnBjhYMmmnnyRdCOabb2pv;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   4.972 a <- @batch=FnBjhYMmmnnyRdCOabb2pv;msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++   4.972 a <- @batch=FnBjhYMmmnnyRdCOabb2pv;msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++   4.972 a <- :irc.unreal.lab BATCH -FnBjhYMmmnnyRdCOabb2pv
++   5.473 a -> CHATHISTORY AFTER #hist1lum msgid=jlhcJCVYd0Cxiz6ZU1zZZe 2
++   5.995 a <- :irc.unreal.lab BATCH +OskYsIDnvtAeEbNThT26rY chathistory #hist1lum
++   5.995 a <- @batch=OskYsIDnvtAeEbNThT26rY;msgid=Bkfvyl9O4PgCekofEnCp8r;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 3 😀
++   5.995 a <- @batch=OskYsIDnvtAeEbNThT26rY;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   5.995 a <- :irc.unreal.lab BATCH -OskYsIDnvtAeEbNThT26rY
++   6.498 a -> CHATHISTORY BETWEEN #hist1lum timestamp=2026-11-28T12:56:14.976Z timestamp=2026-11-28T12:56:14.979Z 10
++   7.028 a <- @draft/chathistory-end :irc.unreal.lab BATCH +k4CdJX1inzGFmssbZiTIm6 chathistory #hist1lum
++   7.028 a <- @batch=k4CdJX1inzGFmssbZiTIm6;msgid=jlhcJCVYd0Cxiz6ZU1zZZe;time=2026-11-28T12:56:14.977Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 2 😀
++   7.028 a <- @batch=k4CdJX1inzGFmssbZiTIm6;msgid=Bkfvyl9O4PgCekofEnCp8r;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 3 😀
++   7.028 a <- @batch=k4CdJX1inzGFmssbZiTIm6;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   7.028 a <- :irc.unreal.lab BATCH -k4CdJX1inzGFmssbZiTIm6
++   7.531 a -> CHATHISTORY AROUND #hist1lum msgid=IbLKuhPKLXmn7pk3XueObK 3
++   9.084 a <- :irc.unreal.lab BATCH +wmwFZbc9Z62wIk1GbNJKVT chathistory #hist1lum
++   9.084 a <- @batch=wmwFZbc9Z62wIk1GbNJKVT;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++   9.084 a <- @batch=wmwFZbc9Z62wIk1GbNJKVT;msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++   9.084 a <- @batch=wmwFZbc9Z62wIk1GbNJKVT;msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++   9.084 a <- :irc.unreal.lab BATCH -wmwFZbc9Z62wIk1GbNJKVT
++   9.587 a -> @label=L1 CHATHISTORY LATEST #hist1lum * 3
++  10.108 a <- @label=L1 :irc.unreal.lab BATCH +ZynuWxFk03b0JuoW0nzFCl labeled-response
++  10.108 a <- @batch=ZynuWxFk03b0JuoW0nzFCl :irc.unreal.lab BATCH +Xuun37gauQE2IZrVjTelsu chathistory #hist1lum
++  10.108 a <- @batch=Xuun37gauQE2IZrVjTelsu;msgid=ngi4qcp5ktsqREwOhYhdju;time=2026-11-28T12:56:14.981Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 7 😀
++  10.108 a <- @batch=Xuun37gauQE2IZrVjTelsu;msgid=hnkbkstQ8DmuOSB7IJ2ZL4;time=2026-11-28T12:56:15.498Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 8 😀
++  10.108 a <- @batch=Xuun37gauQE2IZrVjTelsu;msgid=3bIm4kxXhxW1vWqNh935Hp;time=2026-11-28T12:56:16.277Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 9 😀
++  10.108 a <- @batch=ZynuWxFk03b0JuoW0nzFCl :irc.unreal.lab BATCH -Xuun37gauQE2IZrVjTelsu
++  10.108 a <- :irc.unreal.lab BATCH -ZynuWxFk03b0JuoW0nzFCl
++  10.611 a -> CHATHISTORY LATEST #hist1lum * 2000
++  11.115 a -> CHATHISTORY LATEST #hist1lum * 0
++  11.119 a <- @draft/chathistory-end :irc.unreal.lab BATCH +JXuJZ3fB1fEMMYjMN2nBry chathistory #hist1lum
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=SRG5m2TRVlFc7O2nhNeV1G;time=2026-11-28T12:56:14.975Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 0 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=tOgzKtcqEAcUoJeiO6nxH8;time=2026-11-28T12:56:14.976Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 1 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=jlhcJCVYd0Cxiz6ZU1zZZe;time=2026-11-28T12:56:14.977Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 2 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=Bkfvyl9O4PgCekofEnCp8r;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 3 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=cSUBiQluEMZ5SFmglf2msp;time=2026-11-28T12:56:14.978Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 4 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=IbLKuhPKLXmn7pk3XueObK;time=2026-11-28T12:56:14.979Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 5 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=cLUGnEXtQkPTX4Knq0m0VL;time=2026-11-28T12:56:14.980Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 6 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=ngi4qcp5ktsqREwOhYhdju;time=2026-11-28T12:56:14.981Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 7 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=hnkbkstQ8DmuOSB7IJ2ZL4;time=2026-11-28T12:56:15.498Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 8 😀
++  11.119 a <- @batch=JXuJZ3fB1fEMMYjMN2nBry;msgid=3bIm4kxXhxW1vWqNh935Hp;time=2026-11-28T12:56:16.277Z :ch1ldm0!ch1ldm0@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #hist1lum :history line 9 😀
++  11.119 a <- :irc.unreal.lab BATCH -JXuJZ3fB1fEMMYjMN2nBry
++  11.621 a -> CHATHISTORY TARGETS timestamp=2020-01-01T00:00:00.000Z timestamp=2030-01-01T00:00:00.000Z 10
++  12.140 a <- :irc.unreal.lab FAIL CHATHISTORY INVALID_PARAMS LATEST 0 :Specified limit is =<0

@@ -1,0 +1,33 @@
+# ban victim on insp-a:6667
+# started 2026-11-28T12:44:59.065Z
+# v = insp-a:6667 insp-a:6667 plain
++   0.003 v ** connected
++   0.004 v -> NICK victim69
++   0.004 v -> USER banme 0 * :victim69 probe
++   1.007 v <- :irc.a.lab 001 victim69 :Welcome to the Insp Lab IRC Network victim69!banme@172.18.0.8
++   1.007 v <- :irc.a.lab 002 victim69 :Your host is irc.a.lab, running version InspIRCd-4
++   1.007 v <- :irc.a.lab 003 victim69 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.007 v <- :irc.a.lab 004 victim69 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.007 v <- :irc.a.lab 005 victim69 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.007 v <- :irc.a.lab 005 victim69 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.007 v <- :irc.a.lab 005 victim69 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.007 v <- :irc.a.lab 251 victim69 :There are 1 users and 0 invisible on 2 servers
++   1.007 v <- :irc.a.lab 252 victim69 1 :operator(s) online
++   1.007 v <- :irc.a.lab 253 victim69 1 :unknown connections
++   1.007 v <- :irc.a.lab 254 victim69 0 :channels formed
++   1.007 v <- :irc.a.lab 255 victim69 :I have 1 clients and 1 servers
++   1.007 v <- :irc.a.lab 265 victim69 :Current local users: 1  Max: 2
++   1.007 v <- :irc.a.lab 266 victim69 :Current global users: 1  Max: 5
++   1.007 v <- :irc.a.lab 250 victim69 :Highest connection count: 3 (2 clients) (23 connections received)
++   1.007 v <- :irc.a.lab 422 victim69 :There is no message of the day.
++   3.162 v <- :irc.a.lab 465 victim69 :You're banned! Email lab@localhost with the ERROR line below for help.
++   3.163 v <- ERROR :Closing link: (banme@172.18.0.8) [K-lined: lab kline test]
++   3.167 v ** connection closed
+# --- reconnect while the ban is set
+# v2 = insp-a:6667 insp-a:6667 plain
++   4.184 v2 ** connected
++   4.184 v2 -> NICK victim2249
++   4.184 v2 -> USER banme 0 * :victim2249 probe
++   4.185 v2 <- :irc.a.lab 465 * :You're banned! Email lab@localhost with the ERROR line below for help.
++   4.185 v2 <- ERROR :Closing link: (386AAAAB0@172.18.0.8) [K-lined: lab kline test]
++   4.185 v2 ** connection closed

@@ -1,0 +1,26 @@
+# claim 02-14-caps on unreal
+# started 2026-11-28T12:14:59.977Z
+# --- CAP LS 302 on unreal
+# a = unreal 127.0.0.1:16670 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.006 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.083 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.593 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.593 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.594 a -> CAP LS
++   0.597 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.597 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.599 a ** connection closed
+# --- CAP LS 302 on unreal-tls
+# a = unreal-tls 127.0.0.1:16700 tls
++   0.816 a ** connected
++   0.816 a -> CAP LS 302
++   0.864 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.864 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.864 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.864 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.864 a -> CAP LS
++   0.868 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.868 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.869 a ** connection closed

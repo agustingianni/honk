@@ -1,0 +1,10 @@
+# claim s03-cap-req-sts on insp-a
+# started 2026-11-28T12:59:01.394Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.005 a ** connected
++   0.005 a -> CAP LS 302
++   0.006 a -> NICK stsvxz1
++   0.006 a -> USER stsvxz1 0 * :x
++   0.007 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   0.015 a -> CAP REQ :sts
++   0.017 a <- :irc.a.lab CAP stsvxz1 NAK :sts

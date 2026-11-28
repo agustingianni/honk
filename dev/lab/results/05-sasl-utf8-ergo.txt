@@ -1,0 +1,177 @@
+# claim 05-sasl-utf8 on ergo
+# started 2026-11-28T12:19:07.825Z
+# reg = ergo 127.0.0.1:16667 plain
++   0.002 reg ** connected
++   0.002 reg -> NICK utf10wi0
++   0.002 reg -> USER utf10wi0 0 * :utf10wi0 probe
++   0.005 reg <- :ergo.lab 001 utf10wi0 :Welcome to the HonkLab IRC Network utf10wi0
++   0.005 reg <- :ergo.lab 002 utf10wi0 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.005 reg <- :ergo.lab 003 utf10wi0 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   0.005 reg <- :ergo.lab 004 utf10wi0 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.005 reg <- :ergo.lab 005 utf10wi0 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.005 reg <- :ergo.lab 005 utf10wi0 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.005 reg <- :ergo.lab 005 utf10wi0 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.006 reg <- :ergo.lab 251 utf10wi0 :There are 0 users and 2 invisible on 1 server(s)
++   0.006 reg <- :ergo.lab 252 utf10wi0 0 :IRC Operators online
++   0.006 reg <- :ergo.lab 253 utf10wi0 1 :unregistered connections
++   0.006 reg <- :ergo.lab 254 utf10wi0 0 :channels formed
++   0.006 reg <- :ergo.lab 255 utf10wi0 :I have 2 clients and 0 servers
++   0.006 reg <- :ergo.lab 265 utf10wi0 2 2 :Current local users 2, max 2
++   0.006 reg <- :ergo.lab 266 utf10wi0 2 2 :Current global users 2, max 2
++   0.006 reg <- :ergo.lab 375 utf10wi0 :- ergo.lab Message of the day - 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :-      __ __  ______ ___  ______ ___ 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.006 reg <- :ergo.lab 372 utf10wi0 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- This is the default Ergo MOTD.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- create special formatting such as bold, italics and color codes.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- - this is \x02bold text\x0f.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- - this is \x1ditalics text\x0f.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- - this is \x034,12red text with a light blue background\x03.
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- - this is a normal escaped dollarsign: $
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- And now a few fun colour charts!
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- 
++   0.006 reg <- :ergo.lab 372 utf10wi0 :- For more information on using these, see MOTDFORMATTING.md
++   0.006 reg <- :ergo.lab 376 utf10wi0 :End of MOTD command
++   0.006 reg <- :ergo.lab 221 utf10wi0 +i
++   0.006 reg -> PRIVMSG NickServ :REGISTER pässwörd-日本
++   0.009 reg <- :NickServ!NickServ@localhost NOTICE utf10wi0 :Account created
++   0.009 reg <- :NickServ!NickServ@localhost NOTICE utf10wi0 :You're now logged in as utf10wi0
++   5.006 reg ** timeout after 5000 ms waiting for /NickServ.*(registered|already|fail)/i
++   5.006 reg -> QUIT :done
++   5.008 reg <- :utf10wi0!~u@2sqdpjtrqbdtu.irc QUIT :Quit: done
++   5.009 reg <- ERROR :Quit: done
++   5.009 reg ** connection closed
+# reg = ergo 127.0.0.1:16667 plain
++   5.009 reg ** connected
++   5.009 reg -> NICK lat10wi1
++   5.009 reg -> USER lat10wi1 0 * :lat10wi1 probe
++   5.012 reg <- :ergo.lab 001 lat10wi1 :Welcome to the HonkLab IRC Network lat10wi1
++   5.012 reg <- :ergo.lab 002 lat10wi1 :Your host is ergo.lab, running version ergo-v2.19.1
++   5.012 reg <- :ergo.lab 003 lat10wi1 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   5.012 reg <- :ergo.lab 004 lat10wi1 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   5.012 reg <- :ergo.lab 005 lat10wi1 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   5.012 reg <- :ergo.lab 005 lat10wi1 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   5.012 reg <- :ergo.lab 005 lat10wi1 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   5.012 reg <- :ergo.lab 251 lat10wi1 :There are 0 users and 2 invisible on 1 server(s)
++   5.012 reg <- :ergo.lab 252 lat10wi1 0 :IRC Operators online
++   5.012 reg <- :ergo.lab 253 lat10wi1 1 :unregistered connections
++   5.012 reg <- :ergo.lab 254 lat10wi1 0 :channels formed
++   5.012 reg <- :ergo.lab 255 lat10wi1 :I have 2 clients and 0 servers
++   5.012 reg <- :ergo.lab 265 lat10wi1 2 2 :Current local users 2, max 2
++   5.012 reg <- :ergo.lab 266 lat10wi1 2 2 :Current global users 2, max 2
++   5.012 reg <- :ergo.lab 375 lat10wi1 :- ergo.lab Message of the day - 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :-      __ __  ______ ___  ______ ___ 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   5.012 reg <- :ergo.lab 372 lat10wi1 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- This is the default Ergo MOTD.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- create special formatting such as bold, italics and color codes.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- - this is \x02bold text\x0f.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- - this is \x1ditalics text\x0f.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- - this is \x034red\x03 and \x032blue\x03 text.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- - this is \x034,12red text with a light blue background\x03.
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- - this is a normal escaped dollarsign: $
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- And now a few fun colour charts!
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- 
++   5.012 reg <- :ergo.lab 372 lat10wi1 :- For more information on using these, see MOTDFORMATTING.md
++   5.012 reg <- :ergo.lab 376 lat10wi1 :End of MOTD command
++   5.012 reg <- :ergo.lab 221 lat10wi1 +i
++   5.012 reg -> PRIVMSG NickServ :REGISTER pässwörd
++   5.015 reg <- :NickServ!NickServ@localhost NOTICE lat10wi1 :Account created
++   5.015 reg <- :NickServ!NickServ@localhost NOTICE lat10wi1 :You're now logged in as lat10wi1
++  10.012 reg ** timeout after 5000 ms waiting for /NickServ.*(registered|already|fail)/i
++  10.012 reg -> QUIT :done
++  10.014 reg <- :lat10wi1!~u@2sqdpjtrqbdtu.irc QUIT :Quit: done
++  10.014 reg <- ERROR :Quit: done
++  10.014 reg ** connection closed
+# a = ergo 127.0.0.1:16667 plain
++  10.014 a ** connected
+# a: utf10wi0 with "pässwörd-日本" as UTF-8; payload bytes: 75746631307769300075746631307769300070c3a4737377c3b672642de697a5e69cac
++  10.014 a -> CAP LS 302
++  10.014 a -> NICK sx18mo2
++  10.014 a -> USER sx 0 * :x
++  10.018 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++  10.018 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++  10.018 a -> CAP REQ :sasl
++  10.019 a <- :ergo.lab CAP * ACK sasl
++  10.019 a -> AUTHENTICATE PLAIN
++  10.019 a <- AUTHENTICATE +
++  10.019 a -> AUTHENTICATE dXRmMTB3aTAAdXRmMTB3aTAAcMOkc3N3w7ZyZC3ml6XmnKw=
++  10.023 a <- :ergo.lab 900 * * utf10wi0 :You are now logged in as utf10wi0
++  10.023 a <- :ergo.lab 903 * :Authentication successful
+# b = ergo 127.0.0.1:16667 plain
++  10.224 a ** connection closed
++  10.225 b ** connected
+# b: lat10wi1 with "pässwörd" as UTF-8; payload bytes: 6c61743130776931006c617431307769310070c3a4737377c3b67264
++  10.225 b -> CAP LS 302
++  10.225 b -> NICK sx18si3
++  10.225 b -> USER sx 0 * :x
++  10.227 b <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++  10.227 b <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++  10.227 b -> CAP REQ :sasl
++  10.228 b <- :ergo.lab CAP * ACK sasl
++  10.228 b -> AUTHENTICATE PLAIN
++  10.229 b <- AUTHENTICATE +
++  10.229 b -> AUTHENTICATE bGF0MTB3aTEAbGF0MTB3aTEAcMOkc3N3w7ZyZA==
++  10.231 b <- :ergo.lab 900 * * lat10wi1 :You are now logged in as lat10wi1
++  10.231 b <- :ergo.lab 903 * :Authentication successful
+# c = ergo 127.0.0.1:16667 plain
++  10.433 b ** connection closed
++  10.433 c ** connected
+# c: lat10wi1 with "pässwörd" as Latin-1 (btoa); payload bytes: 6c61743130776931006c617431307769310070e4737377f67264
++  10.433 c -> CAP LS 302
++  10.433 c -> NICK sx18ya4
++  10.433 c -> USER sx 0 * :x
++  10.438 c <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++  10.438 c <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++  10.438 c -> CAP REQ :sasl
++  10.438 c <- :ergo.lab CAP * ACK sasl
++  10.438 c -> AUTHENTICATE PLAIN
++  10.439 c <- AUTHENTICATE +
++  10.439 c -> AUTHENTICATE bGF0MTB3aTEAbGF0MTB3aTEAcORzc3f2cmQ=
++  10.440 c <- :ergo.lab 904 * :SASL authentication failed: Invalid account credentials
+# btoa() of the "pässwörd-日本" payload in Bun: InvalidCharacterError: The string contains invalid characters.

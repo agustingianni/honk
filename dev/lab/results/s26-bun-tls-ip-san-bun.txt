@@ -1,0 +1,7 @@
+# session claim 26, Bun 1.4.5
+# started 2026-11-28T13:00:17.635Z
+# cert with IP SAN; host 127.0.0.1; no servername -> connected, authorized=true
+# cert with IP SAN; host 127.0.0.1; servername "localhost" -> connected, authorized=true
+# servername "127.0.0.1" (what honk does today) -> throws ERR_INVALID_ARG_VALUE: The property 'options.servername' Setting the TLS ServerName to an IP address is not permitted.. Received '127.0.0.1'
+# cert without IP SAN; host 127.0.0.1; no servername -> error ERR_TLS_CERT_ALTNAME_INVALID: Hostname/IP does not match certificate's altnames: IP: 127.0.0.1 is not in the cert's list: 
+# cert without IP SAN; host 127.0.0.1; servername "localhost" -> connected, authorized=true

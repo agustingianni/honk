@@ -1,0 +1,120 @@
+# atheme claim nickserv on solanum + atheme
+# started 2026-11-28T14:55:58.434Z
+# holder = solanum 127.0.0.1:16671 plain
++   0.002 holder ** connected
++   0.002 holder -> CAP LS 302
++   0.003 holder -> NICK ath19360
++   0.003 holder -> USER ath19360 0 * :atheme probe
++   0.010 holder <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.010 holder <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.014 holder <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.014 holder <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.014 holder -> CAP REQ :sasl
++   0.014 holder <- :irc.solanum.lab CAP ath19360 ACK :sasl
++   0.014 holder -> AUTHENTICATE PLAIN
++   0.015 holder <- AUTHENTICATE +
++   0.015 holder -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   1.068 holder <- :irc.solanum.lab 900 ath19360 ath19360!ath19360@172.18.0.1 goose :You are now logged in as goose
++   1.109 holder <- :irc.solanum.lab 903 ath19360 :SASL authentication successful
++   1.109 holder -> CAP END
++   2.117 holder <- :irc.solanum.lab 001 ath19360 :Welcome to the Solanum Internet Relay Chat Network ath19360
++   2.118 holder <- :irc.solanum.lab 002 ath19360 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   2.118 holder <- :irc.solanum.lab 003 ath19360 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.118 holder <- :irc.solanum.lab 004 ath19360 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.118 holder <- :irc.solanum.lab 005 ath19360 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.118 holder <- :irc.solanum.lab 005 ath19360 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.118 holder <- :irc.solanum.lab 005 ath19360 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.118 holder <- :irc.solanum.lab 251 ath19360 :There are 0 users and 5 invisible on 2 servers
++   2.118 holder <- :irc.solanum.lab 255 ath19360 :I have 1 clients and 1 servers
++   2.118 holder <- :irc.solanum.lab 265 ath19360 1 2 :Current local users 1, max 2
++   2.118 holder <- :irc.solanum.lab 266 ath19360 5 6 :Current global users 5, max 6
++   2.118 holder <- :irc.solanum.lab 250 ath19360 :Highest connection count: 3 (2 clients) (40 connections received)
++   2.118 holder <- :irc.solanum.lab 422 ath19360 :MOTD File is missing
++   2.118 holder <- :ath19360 MODE ath19360 :+i
++   2.118 holder <- :SaslServ!SaslServ@services.lab NOTICE ath19360 :Last login from: \x02~ns1wrg0@172.18.0.1\x02 on Nov 28 14:54:56 2026 +0000.
++   2.160 holder <- :SaslServ!SaslServ@services.lab NOTICE ath19360 :\x021\x02 failed login since last login.
++   2.160 holder <- :SaslServ!SaslServ@services.lab NOTICE ath19360 :Last failed attempt from: \x02ns1z6n1!~ns1z6n1@172.18.0.1\x02 on Nov 28 14:54:52 2026 +0000.
++   4.219 holder -> JOIN #honk-reg
++   4.221 holder <- :ath19360!~ath19360@172.18.0.1 JOIN #honk-reg
++   4.221 holder <- :irc.solanum.lab MODE #honk-reg +nt
++   4.221 holder <- :irc.solanum.lab 353 ath19360 = #honk-reg :@ath19360
++   4.221 holder <- :irc.solanum.lab 366 ath19360 #honk-reg :End of /NAMES list.
++   4.222 holder <- :ChanServ!ChanServ@services.lab JOIN #honk-reg
++   4.222 holder <- :services.lab MODE #honk-reg +o ChanServ
++   4.222 holder <- :ChanServ!ChanServ@services.lab MODE #honk-reg +r
++   4.222 holder -> QUIT :bye
++   4.223 holder <- :ath19360!~ath19360@172.18.0.1 QUIT :Client Quit
++   4.223 holder <- ERROR :Closing Link: 172.18.0.1 (Client Quit)
++   4.224 holder ** connection closed
+# a = solanum 127.0.0.1:16671 plain
++   4.224 a ** connected
++   4.224 a -> NICK ns1cci1
++   4.224 a -> USER ns1cci1 0 * :atheme probe
++   4.225 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   4.225 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   4.229 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   4.229 a <- :irc.solanum.lab 001 ns1cci1 :Welcome to the Solanum Internet Relay Chat Network ns1cci1
++   4.229 a <- :irc.solanum.lab 002 ns1cci1 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   4.229 a <- :irc.solanum.lab 003 ns1cci1 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   4.229 a <- :irc.solanum.lab 004 ns1cci1 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   4.229 a <- :irc.solanum.lab 005 ns1cci1 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   4.229 a <- :irc.solanum.lab 005 ns1cci1 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   4.229 a <- :irc.solanum.lab 005 ns1cci1 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   4.229 a <- :irc.solanum.lab 251 ns1cci1 :There are 0 users and 5 invisible on 2 servers
++   4.229 a <- :irc.solanum.lab 254 ns1cci1 1 :channels formed
++   4.229 a <- :irc.solanum.lab 255 ns1cci1 :I have 1 clients and 1 servers
++   4.229 a <- :irc.solanum.lab 265 ns1cci1 1 2 :Current local users 1, max 2
++   4.229 a <- :irc.solanum.lab 266 ns1cci1 5 6 :Current global users 5, max 6
++   4.229 a <- :irc.solanum.lab 250 ns1cci1 :Highest connection count: 3 (2 clients) (41 connections received)
++   4.229 a <- :irc.solanum.lab 422 ns1cci1 :MOTD File is missing
++   4.229 a <- :ns1cci1 MODE ns1cci1 :+i
++   4.229 a -> PRIVMSG NickServ :IDENTIFY goose labpass
++   4.229 a -> JOIN #honk-reg
++   4.265 a <- :NickServ!NickServ@services.lab NOTICE ns1cci1 :Welcome to \x02Solanum Lab\x02, \x02ns1cci1\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
++   6.281 a <- :irc.solanum.lab 477 ns1cci1 #honk-reg :Cannot join channel (+r) - you need to be logged into your NickServ account
+# JOIN right after IDENTIFY: :irc.solanum.lab 477 ns1cci1 #honk-reg :Cannot join channel (+r) - you need to be logged into your NickServ account
++   6.320 a <- :NickServ!NickServ@services.lab NOTICE ns1cci1 :You are now identified for \x02goose\x02.
++   6.321 a <- :NickServ!NickServ@services.lab NOTICE ns1cci1 :Last login from: \x02~ath19360@172.18.0.1\x02 on Nov 28 14:56:02 2026 +0000.
++   6.321 a <- :irc.solanum.lab 900 ns1cci1 ns1cci1!~ns1cci1@172.18.0.1 goose :You are now logged in as goose
+# 900 after 2092 ms: :irc.solanum.lab 900 ns1cci1 ns1cci1!~ns1cci1@172.18.0.1 goose :You are now logged in as goose
++   6.321 a -> PART #honk-reg
++   6.321 a -> JOIN #honk-reg
++   6.321 a <- :irc.solanum.lab 442 ns1cci1 #honk-reg :You're not on that channel
++   6.363 a <- :ns1cci1!~ns1cci1@172.18.0.1 JOIN #honk-reg
++   6.363 a <- :irc.solanum.lab 353 ns1cci1 = #honk-reg :ns1cci1 @ChanServ
++   6.363 a <- :irc.solanum.lab 366 ns1cci1 #honk-reg :End of /NAMES list.
++   6.363 a <- :ChanServ!ChanServ@services.lab MODE #honk-reg +o ns1cci1
+# JOIN after 900: :irc.solanum.lab 366 ns1cci1 #honk-reg :End of /NAMES list.
+# b = solanum 127.0.0.1:16671 plain
++   7.365 b ** connected
++   7.365 b -> NICK ns1err2
++   7.365 b -> USER ns1err2 0 * :atheme probe
++   7.368 b <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   7.368 b <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   7.373 b <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   7.373 b <- :irc.solanum.lab 001 ns1err2 :Welcome to the Solanum Internet Relay Chat Network ns1err2
++   7.373 b <- :irc.solanum.lab 002 ns1err2 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   7.373 b <- :irc.solanum.lab 003 ns1err2 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   7.373 b <- :irc.solanum.lab 004 ns1err2 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   7.373 b <- :irc.solanum.lab 005 ns1err2 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   7.373 b <- :irc.solanum.lab 005 ns1err2 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   7.373 b <- :irc.solanum.lab 005 ns1err2 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   7.373 b <- :irc.solanum.lab 251 ns1err2 :There are 0 users and 6 invisible on 2 servers
++   7.373 b <- :irc.solanum.lab 254 ns1err2 1 :channels formed
++   7.373 b <- :irc.solanum.lab 255 ns1err2 :I have 2 clients and 1 servers
++   7.373 b <- :irc.solanum.lab 265 ns1err2 2 2 :Current local users 2, max 2
++   7.373 b <- :irc.solanum.lab 266 ns1err2 6 6 :Current global users 6, max 6
++   7.373 b <- :irc.solanum.lab 250 ns1err2 :Highest connection count: 3 (2 clients) (42 connections received)
++   7.373 b <- :irc.solanum.lab 422 ns1err2 :MOTD File is missing
++   7.373 b <- :ns1err2 MODE ns1err2 :+i
++   7.374 b <- :NickServ!NickServ@services.lab NOTICE ns1err2 :Welcome to \x02Solanum Lab\x02, \x02ns1err2\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
++   7.875 b -> PRIVMSG NickServ :IDENTIFY goose wrong
++   8.924 b <- :NickServ!NickServ@services.lab NOTICE ns1err2 :Invalid password for \x02goose\x02.
++  10.425 a -> QUIT :bye
++  10.425 b -> QUIT :bye
++  10.428 b <- :ns1err2!~ns1err2@172.18.0.1 QUIT :Client Quit
++  10.428 b <- ERROR :Closing Link: 172.18.0.1 (Client Quit)
++  10.428 a <- :ns1cci1!~ns1cci1@172.18.0.1 QUIT :Client Quit
++  10.429 a <- ERROR :Closing Link: 172.18.0.1 (Client Quit)
++  10.429 a ** connection closed
++  10.429 b ** connection closed

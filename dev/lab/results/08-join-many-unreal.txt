@@ -1,0 +1,142 @@
+# claim 08-join-many on unreal
+# started 2026-11-28T13:14:06.576Z
+# a = unreal 127.0.0.1:16670 plain
++   0.003 a ** connected
++   0.003 a -> NICK jmzxs2
++   0.003 a -> USER jmzxs2 0 * :jmzxs2 probe
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.005 a <- PING :99772916
++   0.005 a -> PONG :99772916
++   0.007 a <- :irc.unreal.lab 001 jmzxs2 :Welcome to the Unreal Lab IRC Network jmzxs2!jmzxs2@172.18.0.1
++   0.007 a <- :irc.unreal.lab 002 jmzxs2 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.007 a <- :irc.unreal.lab 003 jmzxs2 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.007 a <- :irc.unreal.lab 004 jmzxs2 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.007 a <- :irc.unreal.lab 005 jmzxs2 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.007 a <- :irc.unreal.lab 005 jmzxs2 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.007 a <- :irc.unreal.lab 005 jmzxs2 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.007 a <- :irc.unreal.lab 005 jmzxs2 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.007 a <- :irc.unreal.lab 396 jmzxs2 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.007 a <- :irc.unreal.lab 251 jmzxs2 :There are 1 users and 0 invisible on 1 servers
++   0.007 a <- :irc.unreal.lab 255 jmzxs2 :I have 1 clients and 0 servers
++   0.007 a <- :irc.unreal.lab 265 jmzxs2 1 1 :Current local users 1, max 1
++   0.007 a <- :irc.unreal.lab 266 jmzxs2 1 1 :Current global users 1, max 1
++   0.007 a <- :irc.unreal.lab 422 jmzxs2 :MOTD File is missing
++   0.007 a <- :jmzxs2 MODE jmzxs2 :+iwx
+# === 45 channels of 12 chars; first #j58300xxxxx, last #j58344xxxxx
++   0.007 a -> JOIN #j58300xxxxx,#j58301xxxxx,#j58302xxxxx,#j58303xxxxx,#j58304xxxxx,#j58305xxxxx,#j58306xxxxx,#j58307xxxxx,#j58308xxxxx,#j58309xxxxx,#j58310xxxxx,#j58311xxxxx,#j58312xxxxx,#j58313xxxxx,#j58314xxxxx,#j58315xxxxx,#j58316xxxxx,#j58317xxxxx,#j58318xxxxx,#j58319xxxxx,#j58320xxxxx,#j58321xxxxx,#j58322xxxxx,#j58323xxxxx,#j58324xxxxx,#j58325xxxxx,#j58326xxxxx,#j58327xxxxx,#j58328xxxxx,#j58329xxxxx,#j58330xxxxx,#j58331xxxxx,#j58332xxxxx,#j58333xxxxx,#j58334xxxxx,#j58335xxxxx,#j58336xxxxx,#j58337xxxxx,#j58338xxxxx,#j58339xxxxx,#j58340xxxxx,#j58341xxxxx,#j58342xxxxx,#j58343xxxxx,#j58344xxxxx   [591 bytes with CRLF]
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58300xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58300xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58300xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58300xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58301xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58301xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58301xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58301xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58302xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58302xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58302xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58302xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58303xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58303xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58303xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58303xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58304xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58304xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58304xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58304xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58305xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58305xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58305xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58305xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58306xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58306xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58306xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58306xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58307xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58307xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58307xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58307xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58308xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58308xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58308xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58308xxxxx :End of /NAMES list.
++   0.009 a <- :jmzxs2!jmzxs2@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j58309xxxxx
++   0.009 a <- :irc.unreal.lab MODE #j58309xxxxx +nt 
++   0.009 a <- :irc.unreal.lab 353 jmzxs2 = #j58309xxxxx :@jmzxs2
++   0.009 a <- :irc.unreal.lab 366 jmzxs2 #j58309xxxxx :End of /NAMES list.
++   0.009 a <- :irc.unreal.lab 405 jmzxs2 #j58310xxxxx :You have joined too many channels
+# joined 10: #j58300xxxxx,#j58301xxxxx,#j58302xxxxx,#j58303xxxxx,#j58304xxxxx,#j58305xxxxx,#j58306xxxxx,#j58307xxxxx,#j58308xxxxx,#j58309xxxxx
+# errors: 1; first: :irc.unreal.lab 405 jmzxs2 #j58310xxxxx :You have joined too many channels
+# joined names that were not asked for: none
++  21.010 a ** connection closed
+# a = unreal 127.0.0.1:16670 plain
++  21.320 a ** connected
++  21.320 a -> NICK jm1gdv6
++  21.320 a -> USER jm1gdv6 0 * :jm1gdv6 probe
++  21.322 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++  21.322 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++  21.322 a <- PING :B9773621
++  21.322 a -> PONG :B9773621
++  21.325 a <- :irc.unreal.lab 001 jm1gdv6 :Welcome to the Unreal Lab IRC Network jm1gdv6!jm1gdv6@172.18.0.1
++  21.325 a <- :irc.unreal.lab 002 jm1gdv6 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++  21.325 a <- :irc.unreal.lab 003 jm1gdv6 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++  21.325 a <- :irc.unreal.lab 004 jm1gdv6 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++  21.325 a <- :irc.unreal.lab 005 jm1gdv6 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++  21.325 a <- :irc.unreal.lab 005 jm1gdv6 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++  21.325 a <- :irc.unreal.lab 005 jm1gdv6 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++  21.325 a <- :irc.unreal.lab 005 jm1gdv6 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++  21.325 a <- :irc.unreal.lab 396 jm1gdv6 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++  21.325 a <- :irc.unreal.lab 251 jm1gdv6 :There are 1 users and 0 invisible on 1 servers
++  21.325 a <- :irc.unreal.lab 255 jm1gdv6 :I have 1 clients and 0 servers
++  21.325 a <- :irc.unreal.lab 265 jm1gdv6 1 1 :Current local users 1, max 1
++  21.325 a <- :irc.unreal.lab 266 jm1gdv6 1 1 :Current global users 1, max 1
++  21.325 a <- :irc.unreal.lab 422 jm1gdv6 :MOTD File is missing
++  21.325 a <- :jm1gdv6 MODE jm1gdv6 :+iwx
+# === 15 channels of 8 chars; first #j90100x, last #j90114x
++  21.325 a -> JOIN #j90100x,#j90101x,#j90102x,#j90103x,#j90104x,#j90105x,#j90106x,#j90107x,#j90108x,#j90109x,#j90110x,#j90111x,#j90112x,#j90113x,#j90114x
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90100x
++  21.327 a <- :irc.unreal.lab MODE #j90100x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90100x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90100x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90101x
++  21.327 a <- :irc.unreal.lab MODE #j90101x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90101x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90101x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90102x
++  21.327 a <- :irc.unreal.lab MODE #j90102x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90102x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90102x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90103x
++  21.327 a <- :irc.unreal.lab MODE #j90103x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90103x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90103x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90104x
++  21.327 a <- :irc.unreal.lab MODE #j90104x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90104x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90104x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90105x
++  21.327 a <- :irc.unreal.lab MODE #j90105x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90105x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90105x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90106x
++  21.327 a <- :irc.unreal.lab MODE #j90106x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90106x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90106x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90107x
++  21.327 a <- :irc.unreal.lab MODE #j90107x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90107x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90107x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90108x
++  21.327 a <- :irc.unreal.lab MODE #j90108x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90108x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90108x :End of /NAMES list.
++  21.327 a <- :jm1gdv6!jm1gdv6@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#j90109x
++  21.327 a <- :irc.unreal.lab MODE #j90109x +nt 
++  21.327 a <- :irc.unreal.lab 353 jm1gdv6 = #j90109x :@jm1gdv6
++  21.327 a <- :irc.unreal.lab 366 jm1gdv6 #j90109x :End of /NAMES list.
++  21.327 a <- :irc.unreal.lab 405 jm1gdv6 #j90110x :You have joined too many channels
+# joined 10: #j90100x,#j90101x,#j90102x,#j90103x,#j90104x,#j90105x,#j90106x,#j90107x,#j90108x,#j90109x
+# errors: 1; first: :irc.unreal.lab 405 jm1gdv6 #j90110x :You have joined too many channels
+# joined names that were not asked for: none
++  30.331 a ** connection closed

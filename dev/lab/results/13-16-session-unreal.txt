@@ -1,0 +1,144 @@
+# claim 13-16-session on unreal
+# started 2026-11-28T12:15:20.406Z
+# a = unreal 127.0.0.1:16670 plain
++   0.009 a ** connected
++   0.009 a -> CAP LS 302
++   0.009 a -> NICK sessfr32
++   0.009 a -> USER sessfr32 0 * :session probe
++   0.009 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.009 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.009 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.009 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.009 a <- PING :CC24C00
++   0.009 a -> PONG :CC24C00
++   0.010 a -> CAP REQ :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname userhost-in-names account-tag draft/chathistory draft/multiline standard-replies
++   0.010 a <- :irc.unreal.lab CAP sessfr32 ACK :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname userhost-in-names account-tag draft/chathistory draft/multiline standard-replies 
++   0.010 a -> CAP END
++   0.011 a <- :irc.unreal.lab 001 sessfr32 :Welcome to the Unreal Lab IRC Network sessfr32!sessfr32@172.18.0.1
++   0.011 a <- :irc.unreal.lab 002 sessfr32 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.011 a <- :irc.unreal.lab 003 sessfr32 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.011 a <- :irc.unreal.lab 004 sessfr32 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.011 a <- :irc.unreal.lab 005 sessfr32 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.011 a <- :irc.unreal.lab 005 sessfr32 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.011 a <- :irc.unreal.lab 005 sessfr32 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.011 a <- :irc.unreal.lab 005 sessfr32 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.011 a <- :irc.unreal.lab 396 sessfr32 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.011 a <- :irc.unreal.lab 251 sessfr32 :There are 1 users and 0 invisible on 1 servers
++   0.011 a <- :irc.unreal.lab 255 sessfr32 :I have 1 clients and 0 servers
++   0.011 a <- :irc.unreal.lab 265 sessfr32 1 1 :Current local users 1, max 1
++   0.011 a <- :irc.unreal.lab 266 sessfr32 1 1 :Current global users 1, max 1
++   0.011 a <- :irc.unreal.lab 422 sessfr32 :MOTD File is missing
++   0.011 a <- :sessfr32 MODE sessfr32 :+iwx
++   0.011 a -> JOIN #sess417
++   0.013 a <- @msgid=IZHS4kpzoNrAg7ArfhbOu4-9WqKuUTLc14tuOuP93oJ0g;time=2026-11-28T12:15:20.417Z :sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN #sess417 * :session probe
++   0.013 a <- @msgid=IZHS4kpzoNrAg7ArfhbOu4-xS3iumQxKxh6H3GsakP+Wg;time=2026-11-28T12:15:20.417Z :irc.unreal.lab MODE #sess417 +nt 
++   0.013 a <- :irc.unreal.lab 353 sessfr32 = #sess417 :@sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP
++   0.013 a <- :irc.unreal.lab 366 sessfr32 #sess417 :End of /NAMES list.
++   0.713 a -> MODE #sess417
++   0.719 a <- :irc.unreal.lab 324 sessfr32 #sess417 +nt 
++   0.719 a <- :irc.unreal.lab 329 sessfr32 #sess417 1795868120
++   1.415 a -> TOPIC #sess417 :hello topic
++   1.420 a <- @msgid=eY7jON3D3Kr1zKRdvHSb6p;time=2026-11-28T12:15:21.823Z :sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP TOPIC #sess417 :hello topic
++   2.116 a -> TOPIC #sess417
++   2.117 a <- :irc.unreal.lab 332 sessfr32 #sess417 :hello topic
++   2.117 a <- :irc.unreal.lab 333 sessfr32 #sess417 sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP 1795868121
++   2.819 a -> NAMES #sess417
++   2.825 a <- :irc.unreal.lab 353 sessfr32 = #sess417 :@sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP
++   2.825 a <- :irc.unreal.lab 366 sessfr32 #sess417 :End of /NAMES list.
++   3.520 a -> WHO #sess417
++   3.527 a <- :irc.unreal.lab 352 sessfr32 #sess417 sessfr32 B0DC7036.3B8B7DBA.EDCEA732.IP irc.unreal.lab sessfr32 H@ :0 session probe
++   3.527 a <- :irc.unreal.lab 315 sessfr32 #sess417 :End of /WHO list.
++   4.227 a -> WHOIS sessfr32
++   4.230 a <- :irc.unreal.lab 311 sessfr32 sessfr32 sessfr32 B0DC7036.3B8B7DBA.EDCEA732.IP * :session probe
++   4.230 a <- :irc.unreal.lab 379 sessfr32 sessfr32 :is using modes +iwx 
++   4.230 a <- :irc.unreal.lab 378 sessfr32 sessfr32 :is connecting from *@172.18.0.1 172.18.0.1
++   4.230 a <- :irc.unreal.lab 319 sessfr32 sessfr32 :@#sess417 
++   4.230 a <- :irc.unreal.lab 312 sessfr32 sessfr32 irc.unreal.lab :honk lab UnrealIRCd
++   4.230 a <- :irc.unreal.lab 317 sessfr32 sessfr32 4 1795868120 :seconds idle, signon time
++   4.230 a <- :irc.unreal.lab 318 sessfr32 sessfr32 :End of /WHOIS list.
++   4.929 a -> WHOWAS nosuchnick
++   4.931 a <- :irc.unreal.lab 406 sessfr32 nosuchnick :There was no such nickname
++   4.932 a <- :irc.unreal.lab 369 sessfr32 nosuchnick :End of WHOWAS
++   5.632 a -> MODE sessfr32
++   5.634 a <- :irc.unreal.lab 221 sessfr32 +iwx
++   6.333 a -> MODE #sess417 +b
++   6.336 a <- :irc.unreal.lab 368 sessfr32 #sess417 :End of Channel Ban List
++   7.035 a -> AWAY :gone
++   7.037 a <- :irc.unreal.lab 306 sessfr32 :You have been marked as being away
++   7.737 a -> AWAY
++   7.740 a <- :irc.unreal.lab 305 sessfr32 :You are no longer marked as being away
++   8.438 a -> MONITOR + nosuchnick
++   8.442 a <- :irc.unreal.lab 731 sessfr32 :nosuchnick
++   9.140 a -> LUSERS
++   9.145 a <- :irc.unreal.lab 251 sessfr32 :There are 0 users and 1 invisible on 1 servers
++   9.145 a <- :irc.unreal.lab 254 sessfr32 1 :channels formed
++   9.145 a <- :irc.unreal.lab 255 sessfr32 :I have 1 clients and 0 servers
++   9.145 a <- :irc.unreal.lab 265 sessfr32 1 1 :Current local users 1, max 1
++   9.145 a <- :irc.unreal.lab 266 sessfr32 1 1 :Current global users 1, max 1
++   9.841 a -> VERSION
++   9.847 a <- :irc.unreal.lab 351 sessfr32 UnrealIRCd-6.2.8. irc.unreal.lab :0 [*=6100]
++   9.847 a <- :irc.unreal.lab 005 sessfr32 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   9.847 a <- :irc.unreal.lab 005 sessfr32 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   9.847 a <- :irc.unreal.lab 005 sessfr32 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   9.847 a <- :irc.unreal.lab 005 sessfr32 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++  10.542 a -> TIME
++  10.546 a <- :irc.unreal.lab 391 sessfr32 irc.unreal.lab :Saturday November 28 2026 -- 12:15 +00:00
++  11.244 a -> ADMIN
++  11.248 a <- :irc.unreal.lab 256 sessfr32 :Administrative info about irc.unreal.lab
++  11.248 a <- :irc.unreal.lab 257 sessfr32 :Lab Admin
++  11.248 a <- :irc.unreal.lab 258 sessfr32 :lab
++  11.248 a <- :irc.unreal.lab 259 sessfr32 :lab@localhost
++  11.946 a -> INFO
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :========== UnrealIRCd-6.2.8 ==========
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| This release was brought to you by the following people:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| 
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| Head coder:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * Bram Matthys (Syzop) <syzop@unrealircd.org>
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| 
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| Coders:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * Krzysztof Beresztant (k4be) <k4be@unrealircd.org>
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * Gottem <gottem@unrealircd.org>
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * i <i@unrealircd.org>
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| 
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| Past UnrealIRCd 4.x coders/contributors:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * Heero, binki, nenolod, ..
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| 
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| Past UnrealIRCd 3.2.x coders/contributors:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * Stskeeps (ret. head coder / project leader)
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * codemastr (ret. u3.2 head coder)
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * aquanight, WolfSage, ..
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| * McSkaf, Zogg, NiQuiL, chasm, llthangel, nighthawk, ..
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :|
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :|
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| Credits - Type /CREDITS
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :|
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| This is an UnrealIRCd-style server
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| If you find any bugs, please report them at:
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :|  https://bugs.unrealircd.org/
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :| UnrealIRCd Homepage: https://www.unrealircd.org
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :============================================
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :Birth Date: Sat Nov 28 2026 at 12:08:13 UTC, compile # 1
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :On-line since Sat Nov 28 12:11:18 2026
++  11.951 a <- :irc.unreal.lab 371 sessfr32 :ReleaseID (6.2.8)
++  11.951 a <- :irc.unreal.lab 374 sessfr32 :End of /INFO list.
++  12.646 a -> LIST
++  12.649 a <- :irc.unreal.lab 421 sessfr32 LIST :You must be connected for at least 60 seconds before you can use this command
++  13.347 a -> STATS u
++  13.351 a <- :irc.unreal.lab 481 sessfr32 :Permission Denied- You do not have the correct IRC operator privileges
++  14.049 a -> USERHOST sessfr32
++  14.053 a <- :irc.unreal.lab 302 sessfr32 :sessfr32=+sessfr32@172.18.0.1    
++  14.750 a -> ISON sessfr32
++  14.752 a <- :irc.unreal.lab 303 sessfr32 :sessfr32 
++  15.451 a -> PRIVMSG nosuchnick :hi
++  15.458 a <- :irc.unreal.lab 401 sessfr32 nosuchnick :No such nick/channel
++  16.153 a -> KICK #sess417 nosuchnick
++  16.156 a <- :irc.unreal.lab 401 sessfr32 nosuchnick :No such nick/channel
++  16.854 a -> INVITE nosuchnick #sess417
++  16.861 a <- :irc.unreal.lab 421 sessfr32 INVITE :You must be connected for at least 120 seconds before you can use this command
++  17.557 a -> BOGUSCMD
++  17.563 a <- :irc.unreal.lab 421 sessfr32 BOGUSCMD :Unknown command
++  18.259 a -> PART #sess417
++  18.264 a <- @msgid=QgSlL5ex2KXvVjG8Y3JgOB-Tcdhf1+FLU/FeQZYt/ZuZA;time=2026-11-28T12:15:38.667Z :sessfr32!sessfr32@B0DC7036.3B8B7DBA.EDCEA732.IP PART #sess417
++  20.462 a -> QUIT :bye
++  20.468 a <- ERROR :Closing Link: sessfr32[172.18.0.1] (Quit: bye)
++  20.468 a ** connection closed

@@ -1,0 +1,1072 @@
+# claim 07-flood on ergo
+# started 2026-11-28T12:21:23.518Z
+# === variant: 50 short PRIVMSG at once
+# a = ergo 127.0.0.1:16667 plain
++   0.002 a ** connected
++   0.003 a -> NICK pa1sfz0
++   0.003 a -> USER pa1sfz0 0 * :pa1sfz0 probe
++   0.008 a <- :ergo.lab 001 pa1sfz0 :Welcome to the HonkLab IRC Network pa1sfz0
++   0.008 a <- :ergo.lab 002 pa1sfz0 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.008 a <- :ergo.lab 003 pa1sfz0 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   0.008 a <- :ergo.lab 004 pa1sfz0 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.008 a <- :ergo.lab 005 pa1sfz0 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.008 a <- :ergo.lab 005 pa1sfz0 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.008 a <- :ergo.lab 005 pa1sfz0 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.008 a <- :ergo.lab 251 pa1sfz0 :There are 0 users and 2 invisible on 1 server(s)
++   0.008 a <- :ergo.lab 252 pa1sfz0 0 :IRC Operators online
++   0.008 a <- :ergo.lab 253 pa1sfz0 0 :unregistered connections
++   0.008 a <- :ergo.lab 254 pa1sfz0 1 :channels formed
++   0.008 a <- :ergo.lab 255 pa1sfz0 :I have 2 clients and 0 servers
++   0.008 a <- :ergo.lab 265 pa1sfz0 2 4 :Current local users 2, max 4
++   0.008 a <- :ergo.lab 266 pa1sfz0 2 4 :Current global users 2, max 4
++   0.008 a <- :ergo.lab 375 pa1sfz0 :- ergo.lab Message of the day - 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :-      __ __  ______ ___  ______ ___ 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.008 a <- :ergo.lab 372 pa1sfz0 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- This is the default Ergo MOTD.
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- create special formatting such as bold, italics and color codes.
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- - this is \x02bold text\x0f.
++   0.008 a <- :ergo.lab 372 pa1sfz0 :- - this is \x1ditalics text\x0f.
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- - this is \x034,12red text with a light blue background\x03.
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- - this is a normal escaped dollarsign: $
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- And now a few fun colour charts!
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- 
++   0.009 a <- :ergo.lab 372 pa1sfz0 :- For more information on using these, see MOTDFORMATTING.md
++   0.009 a <- :ergo.lab 376 pa1sfz0 :End of MOTD command
++   0.009 a <- :ergo.lab 221 pa1sfz0 +i
++   0.009 a -> JOIN #fl1sfz
++   0.009 a <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc JOIN #fl1sfz
++   0.009 a <- :ergo.lab 353 pa1sfz0 = #fl1sfz :@pa1sfz0
++   0.009 a <- :ergo.lab 366 pa1sfz0 #fl1sfz :End of NAMES list
+# b = ergo 127.0.0.1:16667 plain
++   0.009 b ** connected
++   0.009 b -> NICK pb1sg85
++   0.009 b -> USER pb1sg85 0 * :pb1sg85 probe
++   0.010 b <- :ergo.lab 001 pb1sg85 :Welcome to the HonkLab IRC Network pb1sg85
++   0.010 b <- :ergo.lab 002 pb1sg85 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.010 b <- :ergo.lab 003 pb1sg85 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   0.010 b <- :ergo.lab 004 pb1sg85 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.010 b <- :ergo.lab 005 pb1sg85 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.010 b <- :ergo.lab 005 pb1sg85 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.010 b <- :ergo.lab 005 pb1sg85 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.010 b <- :ergo.lab 251 pb1sg85 :There are 0 users and 3 invisible on 1 server(s)
++   0.010 b <- :ergo.lab 252 pb1sg85 0 :IRC Operators online
++   0.010 b <- :ergo.lab 253 pb1sg85 0 :unregistered connections
++   0.010 b <- :ergo.lab 254 pb1sg85 2 :channels formed
++   0.010 b <- :ergo.lab 255 pb1sg85 :I have 3 clients and 0 servers
++   0.010 b <- :ergo.lab 265 pb1sg85 3 4 :Current local users 3, max 4
++   0.010 b <- :ergo.lab 266 pb1sg85 3 4 :Current global users 3, max 4
++   0.010 b <- :ergo.lab 375 pb1sg85 :- ergo.lab Message of the day - 
++   0.010 b <- :ergo.lab 372 pb1sg85 :-      __ __  ______ ___  ______ ___ 
++   0.010 b <- :ergo.lab 372 pb1sg85 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.010 b <- :ergo.lab 372 pb1sg85 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.010 b <- :ergo.lab 372 pb1sg85 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.010 b <- :ergo.lab 372 pb1sg85 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- This is the default Ergo MOTD.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.010 b <- :ergo.lab 372 pb1sg85 :- create special formatting such as bold, italics and color codes.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- - this is \x02bold text\x0f.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- - this is \x1ditalics text\x0f.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- - this is \x034,12red text with a light blue background\x03.
++   0.010 b <- :ergo.lab 372 pb1sg85 :- - this is a normal escaped dollarsign: $
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- And now a few fun colour charts!
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- 
++   0.010 b <- :ergo.lab 372 pb1sg85 :- For more information on using these, see MOTDFORMATTING.md
++   0.010 b <- :ergo.lab 376 pb1sg85 :End of MOTD command
++   0.010 b -> JOIN #fl1sfz
++   0.010 b <- :ergo.lab 221 pb1sg85 +i
++   0.011 b <- :pb1sg85!~u@2sqdpjtrqbdtu.irc JOIN #fl1sfz
++   0.011 b <- :ergo.lab 353 pb1sg85 = #fl1sfz :@pa1sfz0 pb1sg85
++   0.011 b <- :ergo.lab 366 pb1sg85 #fl1sfz :End of NAMES list
++   0.011 a <- :pb1sg85!~u@2sqdpjtrqbdtu.irc JOIN #fl1sfz
++   0.312 a -> PRIVMSG #fl1sfz :flood line 0
++   0.312 a -> PRIVMSG #fl1sfz :flood line 1
++   0.312 a -> PRIVMSG #fl1sfz :flood line 2
++   0.312 a -> PRIVMSG #fl1sfz :flood line 3
++   0.312 a -> PRIVMSG #fl1sfz :flood line 4
++   0.312 a -> PRIVMSG #fl1sfz :flood line 5
++   0.312 a -> PRIVMSG #fl1sfz :flood line 6
++   0.312 a -> PRIVMSG #fl1sfz :flood line 7
++   0.312 a -> PRIVMSG #fl1sfz :flood line 8
++   0.312 a -> PRIVMSG #fl1sfz :flood line 9
++   0.312 a -> PRIVMSG #fl1sfz :flood line 10
++   0.312 a -> PRIVMSG #fl1sfz :flood line 11
++   0.312 a -> PRIVMSG #fl1sfz :flood line 12
++   0.312 a -> PRIVMSG #fl1sfz :flood line 13
++   0.312 a -> PRIVMSG #fl1sfz :flood line 14
++   0.312 a -> PRIVMSG #fl1sfz :flood line 15
++   0.312 a -> PRIVMSG #fl1sfz :flood line 16
++   0.312 a -> PRIVMSG #fl1sfz :flood line 17
++   0.312 a -> PRIVMSG #fl1sfz :flood line 18
++   0.312 a -> PRIVMSG #fl1sfz :flood line 19
++   0.312 a -> PRIVMSG #fl1sfz :flood line 20
++   0.312 a -> PRIVMSG #fl1sfz :flood line 21
++   0.312 a -> PRIVMSG #fl1sfz :flood line 22
++   0.312 a -> PRIVMSG #fl1sfz :flood line 23
++   0.312 a -> PRIVMSG #fl1sfz :flood line 24
++   0.312 a -> PRIVMSG #fl1sfz :flood line 25
++   0.312 a -> PRIVMSG #fl1sfz :flood line 26
++   0.312 a -> PRIVMSG #fl1sfz :flood line 27
++   0.312 a -> PRIVMSG #fl1sfz :flood line 28
++   0.312 a -> PRIVMSG #fl1sfz :flood line 29
++   0.312 a -> PRIVMSG #fl1sfz :flood line 30
++   0.312 a -> PRIVMSG #fl1sfz :flood line 31
++   0.312 a -> PRIVMSG #fl1sfz :flood line 32
++   0.312 a -> PRIVMSG #fl1sfz :flood line 33
++   0.312 a -> PRIVMSG #fl1sfz :flood line 34
++   0.312 a -> PRIVMSG #fl1sfz :flood line 35
++   0.312 a -> PRIVMSG #fl1sfz :flood line 36
++   0.312 a -> PRIVMSG #fl1sfz :flood line 37
++   0.312 a -> PRIVMSG #fl1sfz :flood line 38
++   0.312 a -> PRIVMSG #fl1sfz :flood line 39
++   0.312 a -> PRIVMSG #fl1sfz :flood line 40
++   0.312 a -> PRIVMSG #fl1sfz :flood line 41
++   0.312 a -> PRIVMSG #fl1sfz :flood line 42
++   0.312 a -> PRIVMSG #fl1sfz :flood line 43
++   0.312 a -> PRIVMSG #fl1sfz :flood line 44
++   0.312 a -> PRIVMSG #fl1sfz :flood line 45
++   0.312 a -> PRIVMSG #fl1sfz :flood line 46
++   0.312 a -> PRIVMSG #fl1sfz :flood line 47
++   0.312 a -> PRIVMSG #fl1sfz :flood line 48
++   0.312 a -> PRIVMSG #fl1sfz :flood line 49
++   0.312 a -> PING :burstdone
++   0.314 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 0
++   0.314 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 1
++   0.314 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 2
++   0.314 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 3
++   0.818 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 4
++   1.321 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 5
++   1.824 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 6
++   2.325 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 7
++   2.825 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 8
++   3.327 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 9
++   3.826 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 10
++   4.326 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 11
++   4.826 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 12
++   5.330 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 13
++   5.832 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 14
++   6.334 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 15
++   6.835 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 16
++   7.338 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 17
++   7.838 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 18
++   8.340 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 19
++   8.841 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 20
++   9.342 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 21
++   9.843 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 22
++  10.344 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 23
++  10.846 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 24
++  11.354 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 25
++  11.858 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 26
++  12.359 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 27
++  12.860 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 28
++  13.360 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 29
++  13.867 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 30
++  14.367 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 31
++  14.868 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 32
++  15.369 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 33
++  15.874 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 34
++  16.374 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 35
++  16.875 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 36
++  17.375 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 37
++  17.877 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 38
++  18.377 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 39
++  18.879 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 40
++  19.383 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 41
++  19.885 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 42
++  20.385 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 43
++  20.890 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 44
++  21.391 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 45
++  21.894 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 46
++  22.396 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 47
++  22.898 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 48
++  23.404 b <- :pa1sfz0!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl1sfz :flood line 49
++  23.904 a <- :ergo.lab PONG ergo.lab burstdone
+# 50 short PRIVMSG at once: a still connected; PONG for the burst after 23.59 s; b got 50 PRIVMSG
++  25.405 a ** connection closed
++  25.405 b ** connection closed
+# === variant: 200 short PRIVMSG at once
+# a = ergo 127.0.0.1:16667 plain
++  25.906 a ** connected
++  25.906 a -> NICK pa79sa
++  25.906 a -> USER pa79sa 0 * :pa79sa probe
++  25.910 a <- :ergo.lab 001 pa79sa :Welcome to the HonkLab IRC Network pa79sa
++  25.910 a <- :ergo.lab 002 pa79sa :Your host is ergo.lab, running version ergo-v2.19.1
++  25.910 a <- :ergo.lab 003 pa79sa :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++  25.910 a <- :ergo.lab 004 pa79sa ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++  25.910 a <- :ergo.lab 005 pa79sa AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++  25.910 a <- :ergo.lab 005 pa79sa KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++  25.910 a <- :ergo.lab 005 pa79sa TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++  25.910 a <- :ergo.lab 251 pa79sa :There are 0 users and 2 invisible on 1 server(s)
++  25.910 a <- :ergo.lab 252 pa79sa 0 :IRC Operators online
++  25.910 a <- :ergo.lab 253 pa79sa 0 :unregistered connections
++  25.910 a <- :ergo.lab 254 pa79sa 2 :channels formed
++  25.910 a <- :ergo.lab 255 pa79sa :I have 2 clients and 0 servers
++  25.910 a <- :ergo.lab 265 pa79sa 2 4 :Current local users 2, max 4
++  25.910 a <- :ergo.lab 266 pa79sa 2 4 :Current global users 2, max 4
++  25.910 a <- :ergo.lab 375 pa79sa :- ergo.lab Message of the day - 
++  25.910 a <- :ergo.lab 372 pa79sa :-      __ __  ______ ___  ______ ___ 
++  25.910 a <- :ergo.lab 372 pa79sa :-   __/ // /_/ ____/ __ \/ ____/ __ \
++  25.910 a <- :ergo.lab 372 pa79sa :-  /_  // __/ __/ / /_/ / / __/ / / /
++  25.910 a <- :ergo.lab 372 pa79sa :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++  25.910 a <- :ergo.lab 372 pa79sa :-  /_//_/ /_____/_/ |_|\____/\____/  
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- This is the default Ergo MOTD.
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++  25.910 a <- :ergo.lab 372 pa79sa :- create special formatting such as bold, italics and color codes.
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- - this is \x02bold text\x0f.
++  25.910 a <- :ergo.lab 372 pa79sa :- - this is \x1ditalics text\x0f.
++  25.910 a <- :ergo.lab 372 pa79sa :- - this is \x034red\x03 and \x032blue\x03 text.
++  25.910 a <- :ergo.lab 372 pa79sa :- - this is \x034,12red text with a light blue background\x03.
++  25.910 a <- :ergo.lab 372 pa79sa :- - this is a normal escaped dollarsign: $
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- And now a few fun colour charts!
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++  25.910 a <- :ergo.lab 372 pa79sa :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++  25.910 a <- :ergo.lab 372 pa79sa :- 
++  25.910 a <- :ergo.lab 372 pa79sa :- For more information on using these, see MOTDFORMATTING.md
++  25.910 a <- :ergo.lab 376 pa79sa :End of MOTD command
++  25.910 a <- :ergo.lab 221 pa79sa +i
++  25.910 a -> JOIN #fl79s
++  25.911 a <- :pa79sa!~u@2sqdpjtrqbdtu.irc JOIN #fl79s
++  25.911 a <- :ergo.lab 353 pa79sa = #fl79s :@pa79sa
++  25.911 a <- :ergo.lab 366 pa79sa #fl79s :End of NAMES list
+# b = ergo 127.0.0.1:16667 plain
++  25.911 b ** connected
++  25.911 b -> NICK pb79yb
++  25.911 b -> USER pb79yb 0 * :pb79yb probe
++  25.912 b <- :ergo.lab 001 pb79yb :Welcome to the HonkLab IRC Network pb79yb
++  25.912 b <- :ergo.lab 002 pb79yb :Your host is ergo.lab, running version ergo-v2.19.1
++  25.912 b <- :ergo.lab 003 pb79yb :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++  25.912 b <- :ergo.lab 004 pb79yb ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++  25.912 b <- :ergo.lab 005 pb79yb AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++  25.912 b <- :ergo.lab 005 pb79yb KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++  25.912 b <- :ergo.lab 005 pb79yb TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++  25.912 b <- :ergo.lab 251 pb79yb :There are 0 users and 3 invisible on 1 server(s)
++  25.912 b <- :ergo.lab 252 pb79yb 0 :IRC Operators online
++  25.912 b <- :ergo.lab 253 pb79yb 0 :unregistered connections
++  25.912 b <- :ergo.lab 254 pb79yb 3 :channels formed
++  25.912 b <- :ergo.lab 255 pb79yb :I have 3 clients and 0 servers
++  25.912 b <- :ergo.lab 265 pb79yb 3 4 :Current local users 3, max 4
++  25.912 b <- :ergo.lab 266 pb79yb 3 4 :Current global users 3, max 4
++  25.912 b <- :ergo.lab 375 pb79yb :- ergo.lab Message of the day - 
++  25.912 b <- :ergo.lab 372 pb79yb :-      __ __  ______ ___  ______ ___ 
++  25.912 b <- :ergo.lab 372 pb79yb :-   __/ // /_/ ____/ __ \/ ____/ __ \
++  25.912 b <- :ergo.lab 372 pb79yb :-  /_  // __/ __/ / /_/ / / __/ / / /
++  25.912 b <- :ergo.lab 372 pb79yb :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++  25.912 b <- :ergo.lab 372 pb79yb :-  /_//_/ /_____/_/ |_|\____/\____/  
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.912 b <- :ergo.lab 372 pb79yb :- This is the default Ergo MOTD.
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.912 b <- :ergo.lab 372 pb79yb :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++  25.912 b <- :ergo.lab 372 pb79yb :- create special formatting such as bold, italics and color codes.
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.912 b <- :ergo.lab 372 pb79yb :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++  25.912 b <- :ergo.lab 372 pb79yb :- 
++  25.913 b <- :ergo.lab 372 pb79yb :- - this is \x02bold text\x0f.
++  25.913 b <- :ergo.lab 372 pb79yb :- - this is \x1ditalics text\x0f.
++  25.913 b <- :ergo.lab 372 pb79yb :- - this is \x034red\x03 and \x032blue\x03 text.
++  25.913 b <- :ergo.lab 372 pb79yb :- - this is \x034,12red text with a light blue background\x03.
++  25.913 b <- :ergo.lab 372 pb79yb :- - this is a normal escaped dollarsign: $
++  25.913 b <- :ergo.lab 372 pb79yb :- 
++  25.913 b <- :ergo.lab 372 pb79yb :- And now a few fun colour charts!
++  25.913 b <- :ergo.lab 372 pb79yb :- 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++  25.913 b <- :ergo.lab 372 pb79yb :- 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++  25.913 b <- :ergo.lab 372 pb79yb :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++  25.913 b <- :ergo.lab 372 pb79yb :- 
++  25.913 b <- :ergo.lab 372 pb79yb :- For more information on using these, see MOTDFORMATTING.md
++  25.913 b <- :ergo.lab 376 pb79yb :End of MOTD command
++  25.913 b <- :ergo.lab 221 pb79yb +i
++  25.913 b -> JOIN #fl79s
++  25.913 a <- :pb79yb!~u@2sqdpjtrqbdtu.irc JOIN #fl79s
++  25.913 b <- :pb79yb!~u@2sqdpjtrqbdtu.irc JOIN #fl79s
++  25.913 b <- :ergo.lab 353 pb79yb = #fl79s :@pa79sa pb79yb
++  25.913 b <- :ergo.lab 366 pb79yb #fl79s :End of NAMES list
++  26.214 a -> PRIVMSG #fl79s :flood line 0
++  26.214 a -> PRIVMSG #fl79s :flood line 1
++  26.214 a -> PRIVMSG #fl79s :flood line 2
++  26.214 a -> PRIVMSG #fl79s :flood line 3
++  26.214 a -> PRIVMSG #fl79s :flood line 4
++  26.214 a -> PRIVMSG #fl79s :flood line 5
++  26.214 a -> PRIVMSG #fl79s :flood line 6
++  26.214 a -> PRIVMSG #fl79s :flood line 7
++  26.214 a -> PRIVMSG #fl79s :flood line 8
++  26.214 a -> PRIVMSG #fl79s :flood line 9
++  26.214 a -> PRIVMSG #fl79s :flood line 10
++  26.214 a -> PRIVMSG #fl79s :flood line 11
++  26.214 a -> PRIVMSG #fl79s :flood line 12
++  26.214 a -> PRIVMSG #fl79s :flood line 13
++  26.214 a -> PRIVMSG #fl79s :flood line 14
++  26.214 a -> PRIVMSG #fl79s :flood line 15
++  26.214 a -> PRIVMSG #fl79s :flood line 16
++  26.214 a -> PRIVMSG #fl79s :flood line 17
++  26.214 a -> PRIVMSG #fl79s :flood line 18
++  26.214 a -> PRIVMSG #fl79s :flood line 19
++  26.214 a -> PRIVMSG #fl79s :flood line 20
++  26.214 a -> PRIVMSG #fl79s :flood line 21
++  26.214 a -> PRIVMSG #fl79s :flood line 22
++  26.214 a -> PRIVMSG #fl79s :flood line 23
++  26.214 a -> PRIVMSG #fl79s :flood line 24
++  26.214 a -> PRIVMSG #fl79s :flood line 25
++  26.214 a -> PRIVMSG #fl79s :flood line 26
++  26.214 a -> PRIVMSG #fl79s :flood line 27
++  26.214 a -> PRIVMSG #fl79s :flood line 28
++  26.214 a -> PRIVMSG #fl79s :flood line 29
++  26.214 a -> PRIVMSG #fl79s :flood line 30
++  26.214 a -> PRIVMSG #fl79s :flood line 31
++  26.214 a -> PRIVMSG #fl79s :flood line 32
++  26.214 a -> PRIVMSG #fl79s :flood line 33
++  26.214 a -> PRIVMSG #fl79s :flood line 34
++  26.214 a -> PRIVMSG #fl79s :flood line 35
++  26.214 a -> PRIVMSG #fl79s :flood line 36
++  26.214 a -> PRIVMSG #fl79s :flood line 37
++  26.214 a -> PRIVMSG #fl79s :flood line 38
++  26.214 a -> PRIVMSG #fl79s :flood line 39
++  26.214 a -> PRIVMSG #fl79s :flood line 40
++  26.214 a -> PRIVMSG #fl79s :flood line 41
++  26.214 a -> PRIVMSG #fl79s :flood line 42
++  26.214 a -> PRIVMSG #fl79s :flood line 43
++  26.214 a -> PRIVMSG #fl79s :flood line 44
++  26.214 a -> PRIVMSG #fl79s :flood line 45
++  26.214 a -> PRIVMSG #fl79s :flood line 46
++  26.214 a -> PRIVMSG #fl79s :flood line 47
++  26.214 a -> PRIVMSG #fl79s :flood line 48
++  26.214 a -> PRIVMSG #fl79s :flood line 49
++  26.214 a -> PRIVMSG #fl79s :flood line 50
++  26.214 a -> PRIVMSG #fl79s :flood line 51
++  26.214 a -> PRIVMSG #fl79s :flood line 52
++  26.214 a -> PRIVMSG #fl79s :flood line 53
++  26.214 a -> PRIVMSG #fl79s :flood line 54
++  26.214 a -> PRIVMSG #fl79s :flood line 55
++  26.214 a -> PRIVMSG #fl79s :flood line 56
++  26.214 a -> PRIVMSG #fl79s :flood line 57
++  26.214 a -> PRIVMSG #fl79s :flood line 58
++  26.214 a -> PRIVMSG #fl79s :flood line 59
++  26.214 a -> PRIVMSG #fl79s :flood line 60
++  26.214 a -> PRIVMSG #fl79s :flood line 61
++  26.214 a -> PRIVMSG #fl79s :flood line 62
++  26.214 a -> PRIVMSG #fl79s :flood line 63
++  26.214 a -> PRIVMSG #fl79s :flood line 64
++  26.214 a -> PRIVMSG #fl79s :flood line 65
++  26.214 a -> PRIVMSG #fl79s :flood line 66
++  26.214 a -> PRIVMSG #fl79s :flood line 67
++  26.214 a -> PRIVMSG #fl79s :flood line 68
++  26.214 a -> PRIVMSG #fl79s :flood line 69
++  26.214 a -> PRIVMSG #fl79s :flood line 70
++  26.215 a -> PRIVMSG #fl79s :flood line 71
++  26.215 a -> PRIVMSG #fl79s :flood line 72
++  26.215 a -> PRIVMSG #fl79s :flood line 73
++  26.215 a -> PRIVMSG #fl79s :flood line 74
++  26.215 a -> PRIVMSG #fl79s :flood line 75
++  26.215 a -> PRIVMSG #fl79s :flood line 76
++  26.215 a -> PRIVMSG #fl79s :flood line 77
++  26.215 a -> PRIVMSG #fl79s :flood line 78
++  26.215 a -> PRIVMSG #fl79s :flood line 79
++  26.215 a -> PRIVMSG #fl79s :flood line 80
++  26.215 a -> PRIVMSG #fl79s :flood line 81
++  26.215 a -> PRIVMSG #fl79s :flood line 82
++  26.215 a -> PRIVMSG #fl79s :flood line 83
++  26.215 a -> PRIVMSG #fl79s :flood line 84
++  26.215 a -> PRIVMSG #fl79s :flood line 85
++  26.215 a -> PRIVMSG #fl79s :flood line 86
++  26.215 a -> PRIVMSG #fl79s :flood line 87
++  26.215 a -> PRIVMSG #fl79s :flood line 88
++  26.215 a -> PRIVMSG #fl79s :flood line 89
++  26.215 a -> PRIVMSG #fl79s :flood line 90
++  26.215 a -> PRIVMSG #fl79s :flood line 91
++  26.215 a -> PRIVMSG #fl79s :flood line 92
++  26.215 a -> PRIVMSG #fl79s :flood line 93
++  26.215 a -> PRIVMSG #fl79s :flood line 94
++  26.215 a -> PRIVMSG #fl79s :flood line 95
++  26.215 a -> PRIVMSG #fl79s :flood line 96
++  26.215 a -> PRIVMSG #fl79s :flood line 97
++  26.215 a -> PRIVMSG #fl79s :flood line 98
++  26.215 a -> PRIVMSG #fl79s :flood line 99
++  26.215 a -> PRIVMSG #fl79s :flood line 100
++  26.215 a -> PRIVMSG #fl79s :flood line 101
++  26.215 a -> PRIVMSG #fl79s :flood line 102
++  26.215 a -> PRIVMSG #fl79s :flood line 103
++  26.215 a -> PRIVMSG #fl79s :flood line 104
++  26.215 a -> PRIVMSG #fl79s :flood line 105
++  26.215 a -> PRIVMSG #fl79s :flood line 106
++  26.215 a -> PRIVMSG #fl79s :flood line 107
++  26.215 a -> PRIVMSG #fl79s :flood line 108
++  26.215 a -> PRIVMSG #fl79s :flood line 109
++  26.215 a -> PRIVMSG #fl79s :flood line 110
++  26.215 a -> PRIVMSG #fl79s :flood line 111
++  26.215 a -> PRIVMSG #fl79s :flood line 112
++  26.215 a -> PRIVMSG #fl79s :flood line 113
++  26.215 a -> PRIVMSG #fl79s :flood line 114
++  26.215 a -> PRIVMSG #fl79s :flood line 115
++  26.215 a -> PRIVMSG #fl79s :flood line 116
++  26.215 a -> PRIVMSG #fl79s :flood line 117
++  26.215 a -> PRIVMSG #fl79s :flood line 118
++  26.215 a -> PRIVMSG #fl79s :flood line 119
++  26.215 a -> PRIVMSG #fl79s :flood line 120
++  26.215 a -> PRIVMSG #fl79s :flood line 121
++  26.215 a -> PRIVMSG #fl79s :flood line 122
++  26.215 a -> PRIVMSG #fl79s :flood line 123
++  26.215 a -> PRIVMSG #fl79s :flood line 124
++  26.215 a -> PRIVMSG #fl79s :flood line 125
++  26.215 a -> PRIVMSG #fl79s :flood line 126
++  26.215 a -> PRIVMSG #fl79s :flood line 127
++  26.215 a -> PRIVMSG #fl79s :flood line 128
++  26.215 a -> PRIVMSG #fl79s :flood line 129
++  26.215 a -> PRIVMSG #fl79s :flood line 130
++  26.215 a -> PRIVMSG #fl79s :flood line 131
++  26.215 a -> PRIVMSG #fl79s :flood line 132
++  26.215 a -> PRIVMSG #fl79s :flood line 133
++  26.215 a -> PRIVMSG #fl79s :flood line 134
++  26.215 a -> PRIVMSG #fl79s :flood line 135
++  26.215 a -> PRIVMSG #fl79s :flood line 136
++  26.215 a -> PRIVMSG #fl79s :flood line 137
++  26.215 a -> PRIVMSG #fl79s :flood line 138
++  26.215 a -> PRIVMSG #fl79s :flood line 139
++  26.215 a -> PRIVMSG #fl79s :flood line 140
++  26.215 a -> PRIVMSG #fl79s :flood line 141
++  26.215 a -> PRIVMSG #fl79s :flood line 142
++  26.215 a -> PRIVMSG #fl79s :flood line 143
++  26.215 a -> PRIVMSG #fl79s :flood line 144
++  26.215 a -> PRIVMSG #fl79s :flood line 145
++  26.215 a -> PRIVMSG #fl79s :flood line 146
++  26.215 a -> PRIVMSG #fl79s :flood line 147
++  26.215 a -> PRIVMSG #fl79s :flood line 148
++  26.215 a -> PRIVMSG #fl79s :flood line 149
++  26.215 a -> PRIVMSG #fl79s :flood line 150
++  26.215 a -> PRIVMSG #fl79s :flood line 151
++  26.215 a -> PRIVMSG #fl79s :flood line 152
++  26.215 a -> PRIVMSG #fl79s :flood line 153
++  26.215 a -> PRIVMSG #fl79s :flood line 154
++  26.215 a -> PRIVMSG #fl79s :flood line 155
++  26.215 a -> PRIVMSG #fl79s :flood line 156
++  26.215 a -> PRIVMSG #fl79s :flood line 157
++  26.215 a -> PRIVMSG #fl79s :flood line 158
++  26.215 a -> PRIVMSG #fl79s :flood line 159
++  26.215 a -> PRIVMSG #fl79s :flood line 160
++  26.215 a -> PRIVMSG #fl79s :flood line 161
++  26.215 a -> PRIVMSG #fl79s :flood line 162
++  26.215 a -> PRIVMSG #fl79s :flood line 163
++  26.215 a -> PRIVMSG #fl79s :flood line 164
++  26.215 a -> PRIVMSG #fl79s :flood line 165
++  26.215 a -> PRIVMSG #fl79s :flood line 166
++  26.215 a -> PRIVMSG #fl79s :flood line 167
++  26.215 a -> PRIVMSG #fl79s :flood line 168
++  26.215 a -> PRIVMSG #fl79s :flood line 169
++  26.215 a -> PRIVMSG #fl79s :flood line 170
++  26.215 a -> PRIVMSG #fl79s :flood line 171
++  26.215 a -> PRIVMSG #fl79s :flood line 172
++  26.215 a -> PRIVMSG #fl79s :flood line 173
++  26.215 a -> PRIVMSG #fl79s :flood line 174
++  26.215 a -> PRIVMSG #fl79s :flood line 175
++  26.215 a -> PRIVMSG #fl79s :flood line 176
++  26.215 a -> PRIVMSG #fl79s :flood line 177
++  26.215 a -> PRIVMSG #fl79s :flood line 178
++  26.215 a -> PRIVMSG #fl79s :flood line 179
++  26.215 a -> PRIVMSG #fl79s :flood line 180
++  26.215 a -> PRIVMSG #fl79s :flood line 181
++  26.215 a -> PRIVMSG #fl79s :flood line 182
++  26.215 a -> PRIVMSG #fl79s :flood line 183
++  26.215 a -> PRIVMSG #fl79s :flood line 184
++  26.215 a -> PRIVMSG #fl79s :flood line 185
++  26.215 a -> PRIVMSG #fl79s :flood line 186
++  26.215 a -> PRIVMSG #fl79s :flood line 187
++  26.215 a -> PRIVMSG #fl79s :flood line 188
++  26.215 a -> PRIVMSG #fl79s :flood line 189
++  26.215 a -> PRIVMSG #fl79s :flood line 190
++  26.215 a -> PRIVMSG #fl79s :flood line 191
++  26.215 a -> PRIVMSG #fl79s :flood line 192
++  26.215 a -> PRIVMSG #fl79s :flood line 193
++  26.215 a -> PRIVMSG #fl79s :flood line 194
++  26.215 a -> PRIVMSG #fl79s :flood line 195
++  26.215 a -> PRIVMSG #fl79s :flood line 196
++  26.215 a -> PRIVMSG #fl79s :flood line 197
++  26.215 a -> PRIVMSG #fl79s :flood line 198
++  26.215 a -> PRIVMSG #fl79s :flood line 199
++  26.215 a -> PING :burstdone
++  26.217 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 0
++  26.217 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 1
++  26.217 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 2
++  26.217 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 3
++  26.720 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 4
++  27.224 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 5
++  27.725 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 6
++  28.226 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 7
++  28.728 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 8
++  29.229 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 9
++  29.732 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 10
++  30.233 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 11
++  30.737 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 12
++  31.242 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 13
++  31.744 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 14
++  32.247 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 15
++  32.751 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 16
++  33.253 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 17
++  33.754 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 18
++  34.258 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 19
++  34.760 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 20
++  35.260 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 21
++  35.762 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 22
++  36.265 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 23
++  36.766 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 24
++  37.270 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 25
++  37.775 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 26
++  38.277 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 27
++  38.779 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 28
++  39.280 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 29
++  39.784 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 30
++  40.285 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 31
++  40.788 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 32
++  41.292 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 33
++  41.794 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 34
++  42.294 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 35
++  42.798 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 36
++  43.301 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 37
++  43.804 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 38
++  44.305 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 39
++  44.806 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 40
++  45.307 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 41
++  45.811 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 42
++  46.315 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 43
++  46.820 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 44
++  47.323 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 45
++  47.828 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 46
++  48.331 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 47
++  48.835 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 48
++  49.340 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 49
++  49.841 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 50
++  50.343 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 51
++  50.844 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 52
++  51.350 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 53
++  51.852 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 54
++  52.354 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 55
++  52.858 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 56
++  53.360 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 57
++  53.861 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 58
++  54.365 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 59
++  54.869 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 60
++  55.371 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 61
++  55.871 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 62
++  56.372 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 63
++  56.872 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 64
++  57.373 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 65
++  57.874 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 66
++  58.374 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 67
++  58.878 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 68
++  59.380 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 69
++  59.882 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 70
++  60.386 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 71
++  60.886 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 72
++  61.387 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 73
++  61.887 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 74
++  62.387 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 75
++  62.890 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 76
++  63.391 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 77
++  63.892 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 78
++  64.393 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 79
++  64.899 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 80
++  65.402 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 81
++  65.904 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 82
++  66.406 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 83
++  66.906 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 84
++  67.408 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 85
++  67.908 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 86
++  68.409 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 87
++  68.910 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 88
++  69.411 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 89
++  69.912 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 90
++  70.413 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 91
++  70.915 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 92
++  71.419 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 93
++  71.920 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 94
++  72.423 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 95
++  72.924 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 96
++  73.428 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 97
++  73.930 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 98
++  74.432 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 99
++  74.936 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 100
++  75.443 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 101
++  75.945 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 102
++  76.449 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 103
++  76.953 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 104
++  77.459 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 105
++  77.963 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 106
++  78.467 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 107
++  78.971 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 108
++  79.475 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 109
++  79.979 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 110
++  80.484 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 111
++  80.986 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 112
++  81.491 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 113
++  81.992 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 114
++  82.493 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 115
++  82.994 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 116
++  83.499 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 117
++  84.003 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 118
++  84.504 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 119
++  85.006 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 120
++  85.507 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 121
++  86.012 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 122
++  86.513 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 123
++  87.014 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 124
++  87.515 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 125
++  88.020 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 126
++  88.522 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 127
++  89.024 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 128
++  89.529 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 129
++  90.031 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 130
++  90.533 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 131
++  91.042 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 132
++  91.546 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 133
++  92.046 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 134
++  92.552 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 135
++  93.061 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 136
++  93.564 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 137
++  94.073 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 138
++  94.579 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 139
++  95.085 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 140
++  95.592 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 141
++  96.094 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 142
++  96.596 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 143
++  97.104 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 144
++  97.615 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 145
++  98.124 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 146
++  98.632 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 147
++  99.142 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 148
++  99.647 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 149
++ 100.149 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 150
++ 100.650 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 151
++ 101.151 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 152
++ 101.653 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 153
++ 102.155 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 154
++ 102.664 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 155
++ 103.167 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 156
++ 103.672 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 157
++ 104.173 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 158
++ 104.682 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 159
++ 105.184 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 160
++ 105.689 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 161
++ 106.196 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 162
++ 106.705 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 163
++ 107.214 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 164
++ 107.725 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 165
++ 108.231 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 166
++ 108.735 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 167
++ 109.242 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 168
++ 109.743 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 169
++ 110.245 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 170
++ 110.754 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 171
++ 111.264 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 172
++ 111.773 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 173
++ 112.281 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 174
++ 112.787 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 175
++ 113.297 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 176
++ 113.801 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 177
++ 114.306 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 178
++ 114.808 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 179
++ 115.316 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 180
++ 115.821 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 181
++ 115.913 b <- PING pb79yb
++ 115.914 b -> PONG pb79yb
++ 116.329 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 182
++ 116.838 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 183
++ 117.348 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 184
++ 117.859 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 185
++ 118.358 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 186
++ 118.864 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 187
++ 119.374 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 188
++ 119.883 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 189
++ 120.389 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 190
++ 120.890 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 191
++ 121.397 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 192
++ 121.902 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 193
++ 122.406 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 194
++ 122.907 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 195
++ 123.415 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 196
++ 123.918 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 197
++ 124.418 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 198
++ 124.919 b <- :pa79sa!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl79s :flood line 199
++ 125.424 a <- :ergo.lab PONG ergo.lab burstdone
+# 200 short PRIVMSG at once: a still connected; PONG for the burst after 99.21 s; b got 200 PRIVMSG
++ 126.927 a ** connection closed
++ 126.927 b ** connection closed
+# === variant: 5 PRIVMSG then 5 PING then 5 PRIVMSG at once
+# a = ergo 127.0.0.1:16667 plain
++ 127.429 a ** connected
++ 127.429 a -> NICK pa8g3k
++ 127.429 a -> USER pa8g3k 0 * :pa8g3k probe
++ 127.433 a <- :ergo.lab 001 pa8g3k :Welcome to the HonkLab IRC Network pa8g3k
++ 127.433 a <- :ergo.lab 002 pa8g3k :Your host is ergo.lab, running version ergo-v2.19.1
++ 127.433 a <- :ergo.lab 003 pa8g3k :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++ 127.433 a <- :ergo.lab 004 pa8g3k ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++ 127.433 a <- :ergo.lab 005 pa8g3k AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++ 127.433 a <- :ergo.lab 005 pa8g3k KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++ 127.433 a <- :ergo.lab 005 pa8g3k TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++ 127.433 a <- :ergo.lab 251 pa8g3k :There are 0 users and 2 invisible on 1 server(s)
++ 127.433 a <- :ergo.lab 252 pa8g3k 0 :IRC Operators online
++ 127.433 a <- :ergo.lab 253 pa8g3k 0 :unregistered connections
++ 127.433 a <- :ergo.lab 254 pa8g3k 2 :channels formed
++ 127.433 a <- :ergo.lab 255 pa8g3k :I have 2 clients and 0 servers
++ 127.433 a <- :ergo.lab 265 pa8g3k 2 4 :Current local users 2, max 4
++ 127.433 a <- :ergo.lab 266 pa8g3k 2 4 :Current global users 2, max 4
++ 127.433 a <- :ergo.lab 375 pa8g3k :- ergo.lab Message of the day - 
++ 127.433 a <- :ergo.lab 372 pa8g3k :-      __ __  ______ ___  ______ ___ 
++ 127.433 a <- :ergo.lab 372 pa8g3k :-   __/ // /_/ ____/ __ \/ ____/ __ \
++ 127.433 a <- :ergo.lab 372 pa8g3k :-  /_  // __/ __/ / /_/ / / __/ / / /
++ 127.433 a <- :ergo.lab 372 pa8g3k :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++ 127.433 a <- :ergo.lab 372 pa8g3k :-  /_//_/ /_____/_/ |_|\____/\____/  
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- This is the default Ergo MOTD.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++ 127.433 a <- :ergo.lab 372 pa8g3k :- create special formatting such as bold, italics and color codes.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- - this is \x02bold text\x0f.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- - this is \x1ditalics text\x0f.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- - this is \x034red\x03 and \x032blue\x03 text.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- - this is \x034,12red text with a light blue background\x03.
++ 127.433 a <- :ergo.lab 372 pa8g3k :- - this is a normal escaped dollarsign: $
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- And now a few fun colour charts!
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- 
++ 127.433 a <- :ergo.lab 372 pa8g3k :- For more information on using these, see MOTDFORMATTING.md
++ 127.433 a <- :ergo.lab 376 pa8g3k :End of MOTD command
++ 127.433 a <- :ergo.lab 221 pa8g3k +i
++ 127.433 a -> JOIN #fl8g3
++ 127.434 a <- :pa8g3k!~u@2sqdpjtrqbdtu.irc JOIN #fl8g3
++ 127.434 a <- :ergo.lab 353 pa8g3k = #fl8g3 :@pa8g3k
++ 127.434 a <- :ergo.lab 366 pa8g3k #fl8g3 :End of NAMES list
+# b = ergo 127.0.0.1:16667 plain
++ 127.434 b ** connected
++ 127.434 b -> NICK pb8g8l
++ 127.434 b -> USER pb8g8l 0 * :pb8g8l probe
++ 127.437 b <- :ergo.lab 001 pb8g8l :Welcome to the HonkLab IRC Network pb8g8l
++ 127.437 b <- :ergo.lab 002 pb8g8l :Your host is ergo.lab, running version ergo-v2.19.1
++ 127.437 b <- :ergo.lab 003 pb8g8l :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++ 127.437 b <- :ergo.lab 004 pb8g8l ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++ 127.437 b <- :ergo.lab 005 pb8g8l AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++ 127.437 b <- :ergo.lab 005 pb8g8l KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++ 127.437 b <- :ergo.lab 005 pb8g8l TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++ 127.437 b <- :ergo.lab 251 pb8g8l :There are 0 users and 3 invisible on 1 server(s)
++ 127.437 b <- :ergo.lab 252 pb8g8l 0 :IRC Operators online
++ 127.437 b <- :ergo.lab 253 pb8g8l 0 :unregistered connections
++ 127.437 b <- :ergo.lab 254 pb8g8l 3 :channels formed
++ 127.437 b <- :ergo.lab 255 pb8g8l :I have 3 clients and 0 servers
++ 127.437 b <- :ergo.lab 265 pb8g8l 3 4 :Current local users 3, max 4
++ 127.437 b <- :ergo.lab 266 pb8g8l 3 4 :Current global users 3, max 4
++ 127.437 b <- :ergo.lab 375 pb8g8l :- ergo.lab Message of the day - 
++ 127.437 b <- :ergo.lab 372 pb8g8l :-      __ __  ______ ___  ______ ___ 
++ 127.437 b <- :ergo.lab 372 pb8g8l :-   __/ // /_/ ____/ __ \/ ____/ __ \
++ 127.437 b <- :ergo.lab 372 pb8g8l :-  /_  // __/ __/ / /_/ / / __/ / / /
++ 127.437 b <- :ergo.lab 372 pb8g8l :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++ 127.437 b <- :ergo.lab 372 pb8g8l :-  /_//_/ /_____/_/ |_|\____/\____/  
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- This is the default Ergo MOTD.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++ 127.437 b <- :ergo.lab 372 pb8g8l :- create special formatting such as bold, italics and color codes.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- - this is \x02bold text\x0f.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- - this is \x1ditalics text\x0f.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- - this is \x034red\x03 and \x032blue\x03 text.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- - this is \x034,12red text with a light blue background\x03.
++ 127.437 b <- :ergo.lab 372 pb8g8l :- - this is a normal escaped dollarsign: $
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- And now a few fun colour charts!
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- 
++ 127.437 b <- :ergo.lab 372 pb8g8l :- For more information on using these, see MOTDFORMATTING.md
++ 127.437 b <- :ergo.lab 376 pb8g8l :End of MOTD command
++ 127.437 b <- :ergo.lab 221 pb8g8l +i
++ 127.437 b -> JOIN #fl8g3
++ 127.438 a <- :pb8g8l!~u@2sqdpjtrqbdtu.irc JOIN #fl8g3
++ 127.438 b <- :pb8g8l!~u@2sqdpjtrqbdtu.irc JOIN #fl8g3
++ 127.438 b <- :ergo.lab 353 pb8g8l = #fl8g3 :@pa8g3k pb8g8l
++ 127.438 b <- :ergo.lab 366 pb8g8l #fl8g3 :End of NAMES list
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 0
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 1
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 2
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 3
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 4
++ 127.740 a -> PING :p5
++ 127.740 a -> PING :p6
++ 127.740 a -> PING :p7
++ 127.740 a -> PING :p8
++ 127.740 a -> PING :p9
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 10
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 11
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 12
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 13
++ 127.740 a -> PRIVMSG #fl8g3 :flood line 14
++ 127.740 a -> PING :burstdone
++ 127.746 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 0
++ 127.746 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 1
++ 127.746 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 2
++ 127.746 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 3
++ 128.252 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 4
++ 128.757 a <- :ergo.lab PONG ergo.lab p5
++ 129.266 a <- :ergo.lab PONG ergo.lab p6
++ 129.775 a <- :ergo.lab PONG ergo.lab p7
++ 130.276 a <- :ergo.lab PONG ergo.lab p8
++ 130.783 a <- :ergo.lab PONG ergo.lab p9
++ 131.294 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 10
++ 131.802 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 11
++ 132.312 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 12
++ 132.820 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 13
++ 133.322 b <- :pa8g3k!~u@2sqdpjtrqbdtu.irc PRIVMSG #fl8g3 :flood line 14
++ 133.822 a <- :ergo.lab PONG ergo.lab burstdone
+# 5 PRIVMSG then 5 PING then 5 PRIVMSG at once: a still connected; PONG for the burst after 6.08 s; b got 10 PRIVMSG
++ 135.325 a ** connection closed
++ 135.325 b ** connection closed
+# === variant: 15 PRIVMSG at once (compare with the PING line above)
+# a = ergo 127.0.0.1:16667 plain
++ 135.827 a ** connected
++ 135.827 a -> NICK paexcm
++ 135.827 a -> USER paexcm 0 * :paexcm probe
++ 135.831 a <- :ergo.lab 001 paexcm :Welcome to the HonkLab IRC Network paexcm
++ 135.831 a <- :ergo.lab 002 paexcm :Your host is ergo.lab, running version ergo-v2.19.1
++ 135.831 a <- :ergo.lab 003 paexcm :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++ 135.831 a <- :ergo.lab 004 paexcm ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++ 135.831 a <- :ergo.lab 005 paexcm AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++ 135.831 a <- :ergo.lab 005 paexcm KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++ 135.831 a <- :ergo.lab 005 paexcm TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++ 135.831 a <- :ergo.lab 251 paexcm :There are 0 users and 2 invisible on 1 server(s)
++ 135.831 a <- :ergo.lab 252 paexcm 0 :IRC Operators online
++ 135.831 a <- :ergo.lab 253 paexcm 0 :unregistered connections
++ 135.831 a <- :ergo.lab 254 paexcm 2 :channels formed
++ 135.831 a <- :ergo.lab 255 paexcm :I have 2 clients and 0 servers
++ 135.831 a <- :ergo.lab 265 paexcm 2 4 :Current local users 2, max 4
++ 135.831 a <- :ergo.lab 266 paexcm 2 4 :Current global users 2, max 4
++ 135.831 a <- :ergo.lab 375 paexcm :- ergo.lab Message of the day - 
++ 135.831 a <- :ergo.lab 372 paexcm :-      __ __  ______ ___  ______ ___ 
++ 135.831 a <- :ergo.lab 372 paexcm :-   __/ // /_/ ____/ __ \/ ____/ __ \
++ 135.831 a <- :ergo.lab 372 paexcm :-  /_  // __/ __/ / /_/ / / __/ / / /
++ 135.831 a <- :ergo.lab 372 paexcm :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++ 135.831 a <- :ergo.lab 372 paexcm :-  /_//_/ /_____/_/ |_|\____/\____/  
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- This is the default Ergo MOTD.
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++ 135.831 a <- :ergo.lab 372 paexcm :- create special formatting such as bold, italics and color codes.
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- - this is \x02bold text\x0f.
++ 135.831 a <- :ergo.lab 372 paexcm :- - this is \x1ditalics text\x0f.
++ 135.831 a <- :ergo.lab 372 paexcm :- - this is \x034red\x03 and \x032blue\x03 text.
++ 135.831 a <- :ergo.lab 372 paexcm :- - this is \x034,12red text with a light blue background\x03.
++ 135.831 a <- :ergo.lab 372 paexcm :- - this is a normal escaped dollarsign: $
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- And now a few fun colour charts!
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++ 135.831 a <- :ergo.lab 372 paexcm :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++ 135.831 a <- :ergo.lab 372 paexcm :- 
++ 135.831 a <- :ergo.lab 372 paexcm :- For more information on using these, see MOTDFORMATTING.md
++ 135.831 a <- :ergo.lab 376 paexcm :End of MOTD command
++ 135.831 a <- :ergo.lab 221 paexcm +i
++ 135.831 a -> JOIN #flexc
++ 135.832 a <- :paexcm!~u@2sqdpjtrqbdtu.irc JOIN #flexc
++ 135.832 a <- :ergo.lab 353 paexcm = #flexc :@paexcm
++ 135.832 a <- :ergo.lab 366 paexcm #flexc :End of NAMES list
+# b = ergo 127.0.0.1:16667 plain
++ 135.832 b ** connected
++ 135.832 b -> NICK pbexin
++ 135.832 b -> USER pbexin 0 * :pbexin probe
++ 135.833 b <- :ergo.lab 001 pbexin :Welcome to the HonkLab IRC Network pbexin
++ 135.833 b <- :ergo.lab 002 pbexin :Your host is ergo.lab, running version ergo-v2.19.1
++ 135.833 b <- :ergo.lab 003 pbexin :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++ 135.833 b <- :ergo.lab 004 pbexin ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++ 135.833 b <- :ergo.lab 005 pbexin AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++ 135.833 b <- :ergo.lab 005 pbexin KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++ 135.833 b <- :ergo.lab 005 pbexin TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++ 135.833 b <- :ergo.lab 251 pbexin :There are 0 users and 3 invisible on 1 server(s)
++ 135.833 b <- :ergo.lab 252 pbexin 0 :IRC Operators online
++ 135.833 b <- :ergo.lab 253 pbexin 0 :unregistered connections
++ 135.833 b <- :ergo.lab 254 pbexin 3 :channels formed
++ 135.833 b <- :ergo.lab 255 pbexin :I have 3 clients and 0 servers
++ 135.833 b <- :ergo.lab 265 pbexin 3 4 :Current local users 3, max 4
++ 135.833 b <- :ergo.lab 266 pbexin 3 4 :Current global users 3, max 4
++ 135.833 b <- :ergo.lab 375 pbexin :- ergo.lab Message of the day - 
++ 135.833 b <- :ergo.lab 372 pbexin :-      __ __  ______ ___  ______ ___ 
++ 135.833 b <- :ergo.lab 372 pbexin :-   __/ // /_/ ____/ __ \/ ____/ __ \
++ 135.833 b <- :ergo.lab 372 pbexin :-  /_  // __/ __/ / /_/ / / __/ / / /
++ 135.833 b <- :ergo.lab 372 pbexin :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++ 135.833 b <- :ergo.lab 372 pbexin :-  /_//_/ /_____/_/ |_|\____/\____/  
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- This is the default Ergo MOTD.
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++ 135.833 b <- :ergo.lab 372 pbexin :- create special formatting such as bold, italics and color codes.
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- - this is \x02bold text\x0f.
++ 135.833 b <- :ergo.lab 372 pbexin :- - this is \x1ditalics text\x0f.
++ 135.833 b <- :ergo.lab 372 pbexin :- - this is \x034red\x03 and \x032blue\x03 text.
++ 135.833 b <- :ergo.lab 372 pbexin :- - this is \x034,12red text with a light blue background\x03.
++ 135.833 b <- :ergo.lab 372 pbexin :- - this is a normal escaped dollarsign: $
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- And now a few fun colour charts!
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++ 135.833 b <- :ergo.lab 372 pbexin :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++ 135.833 b <- :ergo.lab 372 pbexin :- 
++ 135.833 b <- :ergo.lab 372 pbexin :- For more information on using these, see MOTDFORMATTING.md
++ 135.833 b <- :ergo.lab 376 pbexin :End of MOTD command
++ 135.833 b -> JOIN #flexc
++ 135.833 b <- :ergo.lab 221 pbexin +i
++ 135.834 a <- :pbexin!~u@2sqdpjtrqbdtu.irc JOIN #flexc
++ 135.834 b <- :pbexin!~u@2sqdpjtrqbdtu.irc JOIN #flexc
++ 135.834 b <- :ergo.lab 353 pbexin = #flexc :@paexcm pbexin
++ 135.834 b <- :ergo.lab 366 pbexin #flexc :End of NAMES list
++ 136.136 a -> PRIVMSG #flexc :flood line 0
++ 136.136 a -> PRIVMSG #flexc :flood line 1
++ 136.136 a -> PRIVMSG #flexc :flood line 2
++ 136.136 a -> PRIVMSG #flexc :flood line 3
++ 136.136 a -> PRIVMSG #flexc :flood line 4
++ 136.136 a -> PRIVMSG #flexc :flood line 5
++ 136.136 a -> PRIVMSG #flexc :flood line 6
++ 136.136 a -> PRIVMSG #flexc :flood line 7
++ 136.136 a -> PRIVMSG #flexc :flood line 8
++ 136.136 a -> PRIVMSG #flexc :flood line 9
++ 136.136 a -> PRIVMSG #flexc :flood line 10
++ 136.136 a -> PRIVMSG #flexc :flood line 11
++ 136.136 a -> PRIVMSG #flexc :flood line 12
++ 136.136 a -> PRIVMSG #flexc :flood line 13
++ 136.136 a -> PRIVMSG #flexc :flood line 14
++ 136.136 a -> PING :burstdone
++ 136.137 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 0
++ 136.137 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 1
++ 136.137 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 2
++ 136.137 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 3
++ 136.639 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 4
++ 137.144 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 5
++ 137.650 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 6
++ 138.158 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 7
++ 138.659 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 8
++ 139.166 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 9
++ 139.676 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 10
++ 140.182 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 11
++ 140.691 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 12
++ 141.196 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 13
++ 141.705 b <- :paexcm!~u@2sqdpjtrqbdtu.irc PRIVMSG #flexc :flood line 14
++ 142.210 a <- :ergo.lab PONG ergo.lab burstdone
+# 15 PRIVMSG at once (compare with the PING line above): a still connected; PONG for the burst after 6.08 s; b got 15 PRIVMSG
++ 143.712 a ** connection closed
++ 143.712 b ** connection closed

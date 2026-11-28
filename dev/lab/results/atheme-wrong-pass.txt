@@ -1,0 +1,109 @@
+# atheme claim wrong-pass on solanum + atheme
+# started 2026-11-28T14:53:31.245Z
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK ath8od0
++   0.002 a -> USER ath8od0 0 * :atheme probe
++   0.008 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.008 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.049 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.049 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.049 a -> CAP REQ :sasl
++   0.049 a <- :irc.solanum.lab CAP ath8od0 ACK :sasl
++   0.049 a -> AUTHENTICATE PLAIN
++   0.050 a <- AUTHENTICATE +
++   0.051 a -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++   1.122 a <- :irc.solanum.lab 904 ath8od0 :SASL authentication failed
+# failure 1 at 1.1 s: :irc.solanum.lab 904 ath8od0 :SASL authentication failed
++   1.122 a -> AUTHENTICATE PLAIN
++   2.129 a <- AUTHENTICATE +
++   2.130 a -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++   3.201 a <- :irc.solanum.lab 904 ath8od0 :SASL authentication failed
+# failure 2 at 3.2 s: :irc.solanum.lab 904 ath8od0 :SASL authentication failed
++   3.201 a -> AUTHENTICATE PLAIN
++   4.208 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++   6.209 a -> AUTHENTICATE PLAIN
++   6.211 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++   8.212 a -> AUTHENTICATE PLAIN
++   8.215 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  10.216 a -> AUTHENTICATE PLAIN
++  10.220 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  12.221 a -> AUTHENTICATE PLAIN
++  12.229 a <- AUTHENTICATE +
++  12.229 a -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++  12.292 a <- :irc.solanum.lab 904 ath8od0 :SASL authentication failed
+# failure 3 at 12.2 s: :irc.solanum.lab 904 ath8od0 :SASL authentication failed
++  12.292 a -> AUTHENTICATE PLAIN
++  12.292 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  14.294 a -> AUTHENTICATE PLAIN
++  14.299 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  16.301 a -> AUTHENTICATE PLAIN
++  16.306 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  18.311 a -> AUTHENTICATE PLAIN
++  18.314 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  20.315 a -> AUTHENTICATE PLAIN
++  20.317 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  22.318 a -> AUTHENTICATE PLAIN
++  22.320 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  24.321 a -> AUTHENTICATE PLAIN
++  24.324 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  26.325 a -> AUTHENTICATE PLAIN
++  26.328 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  28.329 a -> AUTHENTICATE PLAIN
++  28.332 a <- AUTHENTICATE +
++  28.332 a -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++  28.374 a <- :irc.solanum.lab 904 ath8od0 :SASL authentication failed
+# failure 4 at 28.3 s: :irc.solanum.lab 904 ath8od0 :SASL authentication failed
++  28.374 a -> AUTHENTICATE PLAIN
++  28.375 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  30.376 a -> AUTHENTICATE PLAIN
++  30.378 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  32.379 a -> AUTHENTICATE PLAIN
++  32.380 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  34.381 a -> AUTHENTICATE PLAIN
++  34.383 a <- :irc.solanum.lab 263 ath8od0 AUTHENTICATE :This command could not be completed because it has been used recently, and is rate-limited.
++  35.388 a <- ERROR :Closing Link: 172.18.0.1 (Connection timed out)
++  36.384 a -> AUTHENTICATE PLAIN
+# no AUTHENTICATE +, got ERROR :Closing Link: 172.18.0.1 (Connection timed out)
+# failures: 4; closed by server: false
++  36.384 a -> CAP END
++  36.393 a ** connection closed
+# after CAP END: null
+# b = solanum 127.0.0.1:16671 plain
++  36.393 b ** connected
++  36.393 b -> CAP LS 302
++  36.393 b -> NICK ath10r91
++  36.393 b -> USER ath10r91 0 * :atheme probe
++  36.395 b <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++  36.395 b <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++  36.399 b <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++  36.399 b <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++  36.399 b -> CAP REQ :sasl
++  36.400 b <- :irc.solanum.lab CAP ath10r91 ACK :sasl
++  36.400 b -> AUTHENTICATE PLAIN
++  36.400 b <- AUTHENTICATE +
++  36.400 b -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++  37.448 b <- :irc.solanum.lab 904 ath10r91 :SASL authentication failed
++  37.448 b -> AUTHENTICATE PLAIN
++  38.451 b <- AUTHENTICATE +
++  38.452 b -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++  39.499 b <- :irc.solanum.lab 904 ath10r91 :SASL authentication failed
++  39.499 b -> CAP END
++  40.505 b <- :irc.solanum.lab 001 ath10r91 :Welcome to the Solanum Internet Relay Chat Network ath10r91
+# b after 2 failures and CAP END: :irc.solanum.lab 001 ath10r91 :Welcome to the Solanum Internet Relay Chat Network ath10r91
++  40.506 b <- :irc.solanum.lab 002 ath10r91 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++  40.506 b <- :irc.solanum.lab 003 ath10r91 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++  40.506 b <- :irc.solanum.lab 004 ath10r91 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++  40.506 b <- :irc.solanum.lab 005 ath10r91 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++  40.506 b <- :irc.solanum.lab 005 ath10r91 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++  40.506 b <- :irc.solanum.lab 005 ath10r91 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++  40.506 b <- :irc.solanum.lab 251 ath10r91 :There are 0 users and 5 invisible on 2 servers
++  40.506 b <- :irc.solanum.lab 255 ath10r91 :I have 1 clients and 1 servers
++  40.506 b <- :irc.solanum.lab 265 ath10r91 1 2 :Current local users 1, max 2
++  40.506 b <- :irc.solanum.lab 266 ath10r91 5 6 :Current global users 5, max 6
++  40.506 b <- :irc.solanum.lab 250 ath10r91 :Highest connection count: 3 (2 clients) (31 connections received)
++  40.506 b <- :irc.solanum.lab 422 ath10r91 :MOTD File is missing
++  40.506 b <- :ath10r91 MODE ath10r91 :+i
++  40.506 b <- :NickServ!NickServ@services.lab NOTICE ath10r91 :Welcome to \x02Solanum Lab\x02, \x02ath10r91\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
++  40.506 b -> QUIT :bye

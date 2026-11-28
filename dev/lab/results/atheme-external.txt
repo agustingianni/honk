@@ -1,0 +1,71 @@
+# atheme claim external on solanum + atheme
+# started 2026-11-28T14:52:21.220Z
+# cert = solanum-tls 127.0.0.1:16701 tls
++   0.020 cert ** connected
++   0.020 cert -> CAP LS 302
++   0.020 cert -> NICK athvt1n
++   0.020 cert -> USER athvt1n 0 * :atheme probe
++   0.064 cert <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.064 cert <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.064 cert <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.064 cert <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.064 cert -> CAP REQ :sasl
++   0.066 cert <- :irc.solanum.lab CAP athvt1n ACK :sasl
++   0.066 cert -> AUTHENTICATE EXTERNAL
++   0.068 cert <- AUTHENTICATE +
++   0.068 cert -> AUTHENTICATE +
++   1.083 cert <- :irc.solanum.lab 900 athvt1n athvt1n!athvt1n@172.18.0.1 goose :You are now logged in as goose
++   1.083 cert <- :irc.solanum.lab 903 athvt1n :SASL authentication successful
++   1.083 cert -> CAP END
++   2.091 cert <- :irc.solanum.lab 001 athvt1n :Welcome to the Solanum Internet Relay Chat Network athvt1n
++   2.091 cert <- :irc.solanum.lab 002 athvt1n :Your host is irc.solanum.lab[0.0.0.0/6697], running version solanum-1.0-dev
++   2.092 cert <- :irc.solanum.lab 003 athvt1n :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.092 cert <- :irc.solanum.lab 004 athvt1n irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.092 cert <- :irc.solanum.lab 005 athvt1n ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.092 cert <- :irc.solanum.lab 005 athvt1n CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.092 cert <- :irc.solanum.lab 005 athvt1n TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.131 cert <- :irc.solanum.lab 251 athvt1n :There are 0 users and 5 invisible on 2 servers
++   2.131 cert <- :irc.solanum.lab 255 athvt1n :I have 1 clients and 1 servers
++   2.131 cert <- :irc.solanum.lab 265 athvt1n 1 1 :Current local users 1, max 1
++   2.131 cert <- :irc.solanum.lab 266 athvt1n 5 5 :Current global users 5, max 5
++   2.131 cert <- :irc.solanum.lab 250 athvt1n :Highest connection count: 2 (1 clients) (27 connections received)
++   2.131 cert <- :irc.solanum.lab 422 athvt1n :MOTD File is missing
++   2.131 cert <- :athvt1n MODE athvt1n :+Zi
++   2.131 cert <- :SaslServ!SaslServ@services.lab NOTICE athvt1n :Last login from: \x02~athip8k@172.18.0.1\x02 on Nov 28 14:52:06 2026 +0000.
++   2.131 cert <- :SaslServ!SaslServ@services.lab NOTICE athvt1n :\x022\x02 failed logins since last login.
++   2.131 cert <- :SaslServ!SaslServ@services.lab NOTICE athvt1n :Last failed attempt from: \x02<Unknown user on irc.solanum.lab (via SASL):172.18.0.1>\x02 on Nov 28 14:52:09 2026 +0000.
+# cert: order: 900 < 903 < 001
++   2.131 cert -> QUIT :bye
++   2.136 cert ** connection closed
+# nocert = solanum-tls 127.0.0.1:16701 tls
++   2.149 nocert ** connected
++   2.149 nocert -> CAP LS 302
++   2.150 nocert -> NICK athxgco
++   2.150 nocert -> USER athxgco 0 * :atheme probe
++   2.151 nocert <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   2.151 nocert <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   2.192 nocert <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   2.192 nocert <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   2.193 nocert -> CAP REQ :sasl
++   2.198 nocert <- :irc.solanum.lab CAP athxgco ACK :sasl
++   2.198 nocert -> AUTHENTICATE EXTERNAL
++   2.199 nocert <- :irc.solanum.lab 904 athxgco :SASL authentication failed
++   2.199 nocert -> CAP END
++   3.207 nocert <- :irc.solanum.lab 001 athxgco :Welcome to the Solanum Internet Relay Chat Network athxgco
++   3.207 nocert <- :irc.solanum.lab 002 athxgco :Your host is irc.solanum.lab[0.0.0.0/6697], running version solanum-1.0-dev
++   3.207 nocert <- :irc.solanum.lab 003 athxgco :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   3.207 nocert <- :irc.solanum.lab 004 athxgco irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   3.207 nocert <- :irc.solanum.lab 005 athxgco ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   3.207 nocert <- :irc.solanum.lab 005 athxgco CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   3.207 nocert <- :irc.solanum.lab 005 athxgco TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   3.248 nocert <- :irc.solanum.lab 251 athxgco :There are 0 users and 5 invisible on 2 servers
++   3.248 nocert <- :irc.solanum.lab 255 athxgco :I have 1 clients and 1 servers
++   3.248 nocert <- :irc.solanum.lab 265 athxgco 1 1 :Current local users 1, max 1
++   3.248 nocert <- :irc.solanum.lab 266 athxgco 5 5 :Current global users 5, max 5
++   3.248 nocert <- :irc.solanum.lab 250 athxgco :Highest connection count: 2 (1 clients) (28 connections received)
++   3.248 nocert <- :irc.solanum.lab 422 athxgco :MOTD File is missing
++   3.248 nocert <- :athxgco MODE athxgco :+Zi
++   3.248 nocert <- :NickServ!NickServ@services.lab NOTICE athxgco :Welcome to \x02Solanum Lab\x02, \x02athxgco\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
+# nocert: order: 001
++   3.248 nocert -> QUIT :bye
++   3.252 nocert ** connection closed

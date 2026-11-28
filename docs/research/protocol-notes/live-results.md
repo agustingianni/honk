@@ -1,8 +1,8 @@
 # Live results from the IRC lab
 
 Every result below comes from a real run against the servers in
-`vendor/lab/` (see `vendor/lab/README.md`). The full transcripts are in
-`vendor/lab/results/`. Each section names its files. Runs were made on
+`dev/lab/` (see `dev/lab/README.md`). The full transcripts are in
+`dev/lab/results/`. Each section names its files. Runs were made on
 2026-11-28.
 
 Servers: ergo 2.19.1, InspIRCd 4.12.1 (two linked servers, insp-a and
@@ -782,9 +782,9 @@ same shape as Libera.Chat. Atheme 7.2.12 has no `protocol/solanum` and no
 SCRAM, so the lab builds Atheme master at commit bf55352 (7.3.0-rc2). SaslServ
 has PLAIN, EXTERNAL, ECDSA-NIST256P-CHALLENGE and SCRAM-SHA-512 (Atheme
 offers one SCRAM digest; 512 is what Libera offers). Accounts: `goose` /
-`labpass` (with the cert in `vendor/lab/certs/client/`), `umlaut` /
-`pässwörd-日本`. Setup and ports: `vendor/lab/README.md`, section "Atheme".
-Tests: `vendor/lab/tests/atheme.ts` (raw probe) and
+`labpass` (with the cert in `dev/lab/certs/client/`), `umlaut` /
+`pässwörd-日本`. Setup and ports: `dev/lab/README.md`, section "Atheme".
+Tests: `dev/lab/tests/atheme.ts` (raw probe) and
 `vendor/experiments/protocol/live/atheme.ts` (the prototype). Runs were made
 on 2026-11-28.
 
@@ -881,4 +881,4 @@ protocol-layer.md layer 4):
 - SCRAM, if it comes: Libera's shape needs SCRAM-SHA-512. The prototype's
   SCRAM-SHA-256 gets 908 here.
 
-Files: `vendor/lab/results/atheme-*.txt`.
+Files: `dev/lab/results/atheme-*.txt`.

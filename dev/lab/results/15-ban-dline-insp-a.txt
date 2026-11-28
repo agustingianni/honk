@@ -1,0 +1,30 @@
+# claim 15-ban-dline on insp-a
+# started 2026-11-28T12:45:13.693Z
+# op = insp-a 127.0.0.1:16668 plain
++   0.002 op ** connected
++   0.002 op -> NICK boake3
++   0.002 op -> USER boake3 0 * :boake3 probe
++   1.015 op <- :irc.a.lab 001 boake3 :Welcome to the Insp Lab IRC Network boake3!boake3@172.18.0.1
++   1.015 op <- :irc.a.lab 002 boake3 :Your host is irc.a.lab, running version InspIRCd-4
++   1.016 op <- :irc.a.lab 003 boake3 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.016 op <- :irc.a.lab 004 boake3 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.016 op <- :irc.a.lab 005 boake3 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.016 op <- :irc.a.lab 005 boake3 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.016 op <- :irc.a.lab 005 boake3 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.016 op <- :irc.a.lab 251 boake3 :There are 0 users and 0 invisible on 2 servers
++   1.016 op <- :irc.a.lab 253 boake3 1 :unknown connections
++   1.016 op <- :irc.a.lab 254 boake3 0 :channels formed
++   1.016 op <- :irc.a.lab 255 boake3 :I have 0 clients and 1 servers
++   1.016 op <- :irc.a.lab 265 boake3 :Current local users: 0  Max: 2
++   1.016 op <- :irc.a.lab 266 boake3 :Current global users: 0  Max: 5
++   1.016 op <- :irc.a.lab 250 boake3 :Highest connection count: 3 (2 clients) (24 connections received)
++   1.016 op <- :irc.a.lab 422 boake3 :There is no message of the day.
++   1.016 op -> OPER admin labpass
++   1.021 op <- :irc.a.lab MODE boake3 :+o
++   1.021 op <- :irc.a.lab 381 boake3 :You are now an Admin
++   1.021 op <- :irc.a.lab 396 boake3 admin.lab :is now your displayed host
+# oper: :irc.a.lab 381 boake3 :You are now an Admin
+# victim container IP: 172.18.0.8
++   4.329 op -> ZLINE 172.18.0.8 5m :lab zline test
++  14.303 op -> ZLINE 172.18.0.8
+# victim transcript: results/15-ban-dline-insp-a-victim.txt

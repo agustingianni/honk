@@ -1,0 +1,37 @@
+# atheme claim plain on solanum + atheme
+# started 2026-11-28T14:50:33.216Z
+# a = solanum 127.0.0.1:16671 plain
++   0.001 a ** connected
++   0.001 a -> CAP LS 302
++   0.001 a -> NICK athpmo0
++   0.001 a -> USER athpmo0 0 * :atheme probe
++   0.003 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.003 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.010 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.010 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.010 a -> CAP REQ :sasl
++   0.010 a <- :irc.solanum.lab CAP athpmo0 ACK :sasl
++   0.010 a -> AUTHENTICATE PLAIN
++   0.011 a <- AUTHENTICATE +
++   0.012 a -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   1.080 a <- :irc.solanum.lab 900 athpmo0 athpmo0!athpmo0@172.18.0.1 goose :You are now logged in as goose
++   1.125 a <- :irc.solanum.lab 903 athpmo0 :SASL authentication successful
++   1.126 a -> CAP END
++   2.136 a <- :irc.solanum.lab 001 athpmo0 :Welcome to the Solanum Internet Relay Chat Network athpmo0
++   2.178 a <- :irc.solanum.lab 002 athpmo0 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   2.178 a <- :irc.solanum.lab 003 athpmo0 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.178 a <- :irc.solanum.lab 004 athpmo0 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.178 a <- :irc.solanum.lab 005 athpmo0 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.178 a <- :irc.solanum.lab 005 athpmo0 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.178 a <- :irc.solanum.lab 005 athpmo0 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.178 a <- :irc.solanum.lab 251 athpmo0 :There are 0 users and 5 invisible on 2 servers
++   2.178 a <- :irc.solanum.lab 255 athpmo0 :I have 1 clients and 1 servers
++   2.178 a <- :irc.solanum.lab 265 athpmo0 1 1 :Current local users 1, max 1
++   2.178 a <- :irc.solanum.lab 266 athpmo0 5 5 :Current global users 5, max 5
++   2.178 a <- :irc.solanum.lab 250 athpmo0 :Highest connection count: 2 (1 clients) (3 connections received)
++   2.178 a <- :irc.solanum.lab 422 athpmo0 :MOTD File is missing
++   2.178 a <- :athpmo0 MODE athpmo0 :+i
++   2.179 a <- :SaslServ!SaslServ@services.lab NOTICE athpmo0 :Last login from: \x02~goose@172.18.0.1\x02 on Nov 28 14:48:33 2026 +0000.
+# result: :irc.solanum.lab 903 athpmo0 :SASL authentication successful
+# order: 900 < 903 < 001
++   2.182 a -> QUIT :bye

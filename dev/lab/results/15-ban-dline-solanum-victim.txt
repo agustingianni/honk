@@ -1,0 +1,37 @@
+# ban victim on solanum:6667
+# started 2026-11-28T12:46:37.856Z
+# v = solanum:6667 solanum:6667 plain
++   0.003 v ** connected
++   0.004 v -> NICK victim859
++   0.004 v -> USER banme 0 * :victim859 probe
++   0.004 v <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.004 v <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.004 v <- :irc.solanum.lab NOTICE * :*** Found your hostname: honklab-victim-solanum.honklab_default
++   0.004 v <- :irc.solanum.lab NOTICE victim859 :*** Notice -- You have an illegal character in your hostname.
++   0.004 v <- :irc.solanum.lab 001 victim859 :Welcome to the Solanum Internet Relay Chat Network victim859
++   0.004 v <- :irc.solanum.lab 002 victim859 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.004 v <- :irc.solanum.lab 003 victim859 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.004 v <- :irc.solanum.lab 004 victim859 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.004 v <- :irc.solanum.lab 005 victim859 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.004 v <- :irc.solanum.lab 005 victim859 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.004 v <- :irc.solanum.lab 005 victim859 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.004 v <- :irc.solanum.lab 251 victim859 :There are 0 users and 2 invisible on 1 servers
++   0.004 v <- :irc.solanum.lab 252 victim859 1 :IRC Operators online
++   0.004 v <- :irc.solanum.lab 255 victim859 :I have 2 clients and 0 servers
++   0.004 v <- :irc.solanum.lab 265 victim859 2 2 :Current local users 2, max 2
++   0.004 v <- :irc.solanum.lab 266 victim859 2 2 :Current global users 2, max 2
++   0.004 v <- :irc.solanum.lab 250 victim859 :Highest connection count: 2 (2 clients) (16 connections received)
++   0.005 v <- :irc.solanum.lab 422 victim859 :MOTD File is missing
++   0.005 v <- :victim859 MODE victim859 :+i
++   3.143 v <- :irc.solanum.lab 465 victim859 :You are banned from this server- Temporary D-line 5 min. - lab dline test (2026/11/28 12.46)
++   3.143 v <- :victim859!~banme@172.18.0.8 QUIT :Connection closed
++   3.143 v <- ERROR :Closing Link: 172.18.0.8 (Connection closed)
++   3.146 v ** connection closed
+# --- reconnect while the ban is set
+# v2 = solanum:6667 solanum:6667 plain
++   4.159 v2 ** connected
++   4.159 v2 -> NICK victim214
++   4.159 v2 -> USER banme 0 * :victim214 probe
++   4.159 v2 <- ERROR :*** Banned: Temporary D-line 5 min. - lab dline test (2026/11/28 12.46)
++   4.161 v2 ** socket error: read ECONNRESET
++   4.161 v2 ** connection closed

@@ -1,0 +1,502 @@
+# claim 07-flood on insp-a
+# started 2026-11-28T12:21:23.520Z
+# === variant: 50 short PRIVMSG at once
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> NICK pa1sg01
++   0.002 a -> USER pa1sg01 0 * :pa1sg01 probe
++   1.011 a <- :irc.a.lab 001 pa1sg01 :Welcome to the Insp Lab IRC Network pa1sg01!pa1sg01@172.18.0.1
++   1.011 a <- :irc.a.lab 002 pa1sg01 :Your host is irc.a.lab, running version InspIRCd-4
++   1.011 a <- :irc.a.lab 003 pa1sg01 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.011 a <- :irc.a.lab 004 pa1sg01 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.011 a <- :irc.a.lab 005 pa1sg01 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.011 a <- :irc.a.lab 005 pa1sg01 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.011 a <- :irc.a.lab 005 pa1sg01 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.011 a <- :irc.a.lab 251 pa1sg01 :There are 0 users and 0 invisible on 2 servers
++   1.011 a <- :irc.a.lab 253 pa1sg01 1 :unknown connections
++   1.011 a <- :irc.a.lab 254 pa1sg01 0 :channels formed
++   1.011 a <- :irc.a.lab 255 pa1sg01 :I have 0 clients and 1 servers
++   1.011 a <- :irc.a.lab 265 pa1sg01 :Current local users: 0  Max: 2
++   1.011 a <- :irc.a.lab 266 pa1sg01 :Current global users: 0  Max: 2
++   1.011 a <- :irc.a.lab 250 pa1sg01 :Highest connection count: 3 (2 clients) (5 connections received)
++   1.011 a <- :irc.a.lab 422 pa1sg01 :There is no message of the day.
++   1.011 a -> JOIN #fl1sg0
++   1.013 a <- :pa1sg01!pa1sg01@172.18.0.1 JOIN :#fl1sg0
++   1.013 a <- :irc.a.lab 353 pa1sg01 = #fl1sg0 :@pa1sg01
++   1.013 a <- :irc.a.lab 366 pa1sg01 #fl1sg0 :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++   1.013 b ** connected
++   1.013 b -> NICK pb1t858
++   1.013 b -> USER pb1t858 0 * :pb1t858 probe
++   2.019 b <- :irc.a.lab 001 pb1t858 :Welcome to the Insp Lab IRC Network pb1t858!pb1t858@172.18.0.1
++   2.019 b <- :irc.a.lab 002 pb1t858 :Your host is irc.a.lab, running version InspIRCd-4
++   2.019 b <- :irc.a.lab 003 pb1t858 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   2.019 b <- :irc.a.lab 004 pb1t858 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   2.019 b <- :irc.a.lab 005 pb1t858 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   2.019 b <- :irc.a.lab 005 pb1t858 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   2.019 b <- :irc.a.lab 005 pb1t858 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   2.019 b <- :irc.a.lab 251 pb1t858 :There are 1 users and 0 invisible on 2 servers
++   2.019 b <- :irc.a.lab 253 pb1t858 1 :unknown connections
++   2.019 b <- :irc.a.lab 254 pb1t858 1 :channels formed
++   2.019 b <- :irc.a.lab 255 pb1t858 :I have 1 clients and 1 servers
++   2.019 b <- :irc.a.lab 265 pb1t858 :Current local users: 1  Max: 2
++   2.019 b <- :irc.a.lab 266 pb1t858 :Current global users: 1  Max: 2
++   2.019 b <- :irc.a.lab 250 pb1t858 :Highest connection count: 3 (2 clients) (6 connections received)
++   2.019 b <- :irc.a.lab 422 pb1t858 :There is no message of the day.
++   2.019 b -> JOIN #fl1sg0
++   2.020 b <- :pb1t858!pb1t858@172.18.0.1 JOIN :#fl1sg0
++   2.020 b <- :irc.a.lab 353 pb1t858 = #fl1sg0 :pb1t858 @pa1sg01
++   2.020 b <- :irc.a.lab 366 pb1t858 #fl1sg0 :End of /NAMES list.
++   2.020 a <- :pb1t858!pb1t858@172.18.0.1 JOIN :#fl1sg0
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 0
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 1
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 2
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 3
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 4
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 5
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 6
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 7
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 8
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 9
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 10
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 11
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 12
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 13
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 14
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 15
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 16
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 17
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 18
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 19
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 20
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 21
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 22
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 23
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 24
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 25
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 26
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 27
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 28
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 29
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 30
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 31
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 32
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 33
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 34
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 35
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 36
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 37
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 38
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 39
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 40
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 41
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 42
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 43
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 44
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 45
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 46
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 47
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 48
++   2.321 a -> PRIVMSG #fl1sg0 :flood line 49
++   2.321 a -> PING :burstdone
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 0
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 1
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 2
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 3
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 4
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 5
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 6
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 7
++   2.324 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 8
++   3.326 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 9
++   4.326 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 10
++   5.329 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 11
++   6.332 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 12
++   7.337 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 13
++   8.339 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 14
++   9.343 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 15
++  10.344 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 16
++  11.353 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 17
++  12.354 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 18
++  13.357 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 19
++  14.360 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 20
++  15.366 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 21
++  16.370 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 22
++  17.372 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 23
++  18.374 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 24
++  19.381 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 25
++  20.382 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 26
++  21.388 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 27
++  22.268 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 28
++  23.271 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 29
++  24.273 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 30
++  25.280 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 31
++  26.286 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 32
++  27.103 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 33
++  28.107 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 34
++  29.110 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 35
++  30.115 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 36
++  31.120 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 37
++  32.124 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 38
++  33.129 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 39
++  34.134 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 40
++  35.137 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 41
++  36.141 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 42
++  37.144 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 43
++  38.149 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 44
++  39.154 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 45
++  40.157 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 46
++  41.163 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 47
++  42.165 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 48
++  43.169 b <- :pa1sg01!pa1sg01@172.18.0.1 PRIVMSG #fl1sg0 :flood line 49
++  44.170 a <- :irc.a.lab PONG irc.a.lab :burstdone
+# 50 short PRIVMSG at once: a still connected; PONG for the burst after 41.85 s; b got 50 PRIVMSG
++  45.671 a ** connection closed
++  45.671 b ** connection closed
+# === variant: 15 PRIVMSG of 510 bytes at once
+# a = insp-a 127.0.0.1:16668 plain
++  46.173 a ** connected
++  46.173 a -> NICK pamwsc
++  46.173 a -> USER pamwsc 0 * :pamwsc probe
++  47.179 a <- :irc.a.lab 001 pamwsc :Welcome to the Insp Lab IRC Network pamwsc!pamwsc@172.18.0.1
++  47.179 a <- :irc.a.lab 002 pamwsc :Your host is irc.a.lab, running version InspIRCd-4
++  47.179 a <- :irc.a.lab 003 pamwsc :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  47.179 a <- :irc.a.lab 004 pamwsc irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  47.179 a <- :irc.a.lab 005 pamwsc ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  47.179 a <- :irc.a.lab 005 pamwsc LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  47.179 a <- :irc.a.lab 005 pamwsc TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  47.179 a <- :irc.a.lab 251 pamwsc :There are 0 users and 0 invisible on 2 servers
++  47.179 a <- :irc.a.lab 253 pamwsc 1 :unknown connections
++  47.179 a <- :irc.a.lab 254 pamwsc 0 :channels formed
++  47.179 a <- :irc.a.lab 255 pamwsc :I have 0 clients and 1 servers
++  47.179 a <- :irc.a.lab 265 pamwsc :Current local users: 0  Max: 2
++  47.179 a <- :irc.a.lab 266 pamwsc :Current global users: 0  Max: 2
++  47.179 a <- :irc.a.lab 250 pamwsc :Highest connection count: 3 (2 clients) (7 connections received)
++  47.179 a <- :irc.a.lab 422 pamwsc :There is no message of the day.
++  47.179 a -> JOIN #flmws
++  47.180 a <- :pamwsc!pamwsc@172.18.0.1 JOIN :#flmws
++  47.180 a <- :irc.a.lab 353 pamwsc = #flmws :@pamwsc
++  47.180 a <- :irc.a.lab 366 pamwsc #flmws :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++  47.180 b ** connected
++  47.180 b -> NICK pbnosd
++  47.180 b -> USER pbnosd 0 * :pbnosd probe
++  48.189 b <- :irc.a.lab 001 pbnosd :Welcome to the Insp Lab IRC Network pbnosd!pbnosd@172.18.0.1
++  48.189 b <- :irc.a.lab 002 pbnosd :Your host is irc.a.lab, running version InspIRCd-4
++  48.189 b <- :irc.a.lab 003 pbnosd :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  48.189 b <- :irc.a.lab 004 pbnosd irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  48.189 b <- :irc.a.lab 005 pbnosd ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  48.189 b <- :irc.a.lab 005 pbnosd LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  48.189 b <- :irc.a.lab 005 pbnosd TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  48.189 b <- :irc.a.lab 251 pbnosd :There are 1 users and 0 invisible on 2 servers
++  48.189 b <- :irc.a.lab 253 pbnosd 1 :unknown connections
++  48.189 b <- :irc.a.lab 254 pbnosd 1 :channels formed
++  48.189 b <- :irc.a.lab 255 pbnosd :I have 1 clients and 1 servers
++  48.189 b <- :irc.a.lab 265 pbnosd :Current local users: 1  Max: 2
++  48.189 b <- :irc.a.lab 266 pbnosd :Current global users: 1  Max: 2
++  48.189 b <- :irc.a.lab 250 pbnosd :Highest connection count: 3 (2 clients) (8 connections received)
++  48.189 b <- :irc.a.lab 422 pbnosd :There is no message of the day.
++  48.189 b -> JOIN #flmws
++  48.191 b <- :pbnosd!pbnosd@172.18.0.1 JOIN :#flmws
++  48.191 b <- :irc.a.lab 353 pbnosd = #flmws :pbnosd @pamwsc
++  48.191 b <- :irc.a.lab 366 pbnosd #flmws :End of /NAMES list.
++  48.191 a <- :pbnosd!pbnosd@172.18.0.1 JOIN :#flmws
++  48.492 a -> PRIVMSG #flmws :0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :12 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :13 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PRIVMSG #flmws :14 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.492 a -> PING :burstdone
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  48.495 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  49.501 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  50.503 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  51.506 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :12 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  52.509 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :13 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  53.513 b <- :pamwsc!pamwsc@172.18.0.1 PRIVMSG #flmws :14 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  54.517 a <- :irc.a.lab PONG irc.a.lab :burstdone
+# 15 PRIVMSG of 510 bytes at once: a still connected; PONG for the burst after 6.03 s; b got 15 PRIVMSG
++  56.018 a ** connection closed
++  56.018 b ** connection closed
+# === variant: 30 PRIVMSG of 510 bytes at once
+# a = insp-a 127.0.0.1:16668 plain
++  56.520 a ** connected
++  56.520 a -> NICK pauw7e
++  56.520 a -> USER pauw7e 0 * :pauw7e probe
++  57.525 a <- :irc.a.lab 001 pauw7e :Welcome to the Insp Lab IRC Network pauw7e!pauw7e@172.18.0.1
++  57.525 a <- :irc.a.lab 002 pauw7e :Your host is irc.a.lab, running version InspIRCd-4
++  57.525 a <- :irc.a.lab 003 pauw7e :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  57.525 a <- :irc.a.lab 004 pauw7e irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  57.525 a <- :irc.a.lab 005 pauw7e ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  57.525 a <- :irc.a.lab 005 pauw7e LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  57.525 a <- :irc.a.lab 005 pauw7e TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  57.525 a <- :irc.a.lab 251 pauw7e :There are 0 users and 0 invisible on 2 servers
++  57.525 a <- :irc.a.lab 253 pauw7e 1 :unknown connections
++  57.525 a <- :irc.a.lab 254 pauw7e 0 :channels formed
++  57.525 a <- :irc.a.lab 255 pauw7e :I have 0 clients and 1 servers
++  57.525 a <- :irc.a.lab 265 pauw7e :Current local users: 0  Max: 2
++  57.525 a <- :irc.a.lab 266 pauw7e :Current global users: 0  Max: 2
++  57.525 a <- :irc.a.lab 250 pauw7e :Highest connection count: 3 (2 clients) (9 connections received)
++  57.525 a <- :irc.a.lab 422 pauw7e :There is no message of the day.
++  57.525 a -> JOIN #fluw7
++  57.526 a <- :pauw7e!pauw7e@172.18.0.1 JOIN :#fluw7
++  57.526 a <- :irc.a.lab 353 pauw7e = #fluw7 :@pauw7e
++  57.526 a <- :irc.a.lab 366 pauw7e #fluw7 :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++  57.526 b ** connected
++  57.526 b -> NICK pbvo6f
++  57.526 b -> USER pbvo6f 0 * :pbvo6f probe
++  58.531 b <- :irc.a.lab 001 pbvo6f :Welcome to the Insp Lab IRC Network pbvo6f!pbvo6f@172.18.0.1
++  58.531 b <- :irc.a.lab 002 pbvo6f :Your host is irc.a.lab, running version InspIRCd-4
++  58.531 b <- :irc.a.lab 003 pbvo6f :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  58.531 b <- :irc.a.lab 004 pbvo6f irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  58.531 b <- :irc.a.lab 005 pbvo6f ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  58.531 b <- :irc.a.lab 005 pbvo6f LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  58.531 b <- :irc.a.lab 005 pbvo6f TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  58.531 b <- :irc.a.lab 251 pbvo6f :There are 1 users and 0 invisible on 2 servers
++  58.531 b <- :irc.a.lab 253 pbvo6f 1 :unknown connections
++  58.531 b <- :irc.a.lab 254 pbvo6f 1 :channels formed
++  58.531 b <- :irc.a.lab 255 pbvo6f :I have 1 clients and 1 servers
++  58.531 b <- :irc.a.lab 265 pbvo6f :Current local users: 1  Max: 2
++  58.531 b <- :irc.a.lab 266 pbvo6f :Current global users: 1  Max: 2
++  58.531 b <- :irc.a.lab 250 pbvo6f :Highest connection count: 3 (2 clients) (10 connections received)
++  58.531 b <- :irc.a.lab 422 pbvo6f :There is no message of the day.
++  58.531 b -> JOIN #fluw7
++  58.532 b <- :pbvo6f!pbvo6f@172.18.0.1 JOIN :#fluw7
++  58.532 b <- :irc.a.lab 353 pbvo6f = #fluw7 :pbvo6f @pauw7e
++  58.532 b <- :irc.a.lab 366 pbvo6f #fluw7 :End of /NAMES list.
++  58.532 a <- :pbvo6f!pbvo6f@172.18.0.1 JOIN :#fluw7
++  58.832 a -> PRIVMSG #fluw7 :0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :9 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :10 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :11 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :12 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :13 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :14 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :15 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :16 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :17 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :18 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :19 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :20 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :21 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :22 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :23 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :24 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :25 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :26 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :27 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :28 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PRIVMSG #fluw7 :29 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.832 a -> PING :burstdone
++  58.835 a <- ERROR :Closing link: (pauw7e@172.18.0.1) [RecvQ exceeded]
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :0 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :1 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :2 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :3 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :4 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :5 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :6 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :7 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 PRIVMSG #fluw7 :8 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
++  58.835 b <- :pauw7e!pauw7e@172.18.0.1 QUIT :RecvQ exceeded
++  58.835 a ** connection closed
+# 30 PRIVMSG of 510 bytes at once: a WAS DISCONNECTED; PONG for the burst never came; b got 9 PRIVMSG
+# 30 PRIVMSG of 510 bytes at once: a got: ERROR :Closing link: (pauw7e@172.18.0.1) [RecvQ exceeded]
++  60.336 b ** connection closed
+# === variant: 20 PONG at once, then 1 PRIVMSG
+# a = insp-a 127.0.0.1:16668 plain
++  60.837 a ** connected
++  60.837 a -> NICK pay84g
++  60.837 a -> USER pay84g 0 * :pay84g probe
++  61.843 a <- :irc.a.lab 001 pay84g :Welcome to the Insp Lab IRC Network pay84g!pay84g@172.18.0.1
++  61.843 a <- :irc.a.lab 002 pay84g :Your host is irc.a.lab, running version InspIRCd-4
++  61.843 a <- :irc.a.lab 003 pay84g :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  61.843 a <- :irc.a.lab 004 pay84g irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  61.843 a <- :irc.a.lab 005 pay84g ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  61.843 a <- :irc.a.lab 005 pay84g LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  61.843 a <- :irc.a.lab 005 pay84g TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  61.843 a <- :irc.a.lab 251 pay84g :There are 0 users and 0 invisible on 2 servers
++  61.843 a <- :irc.a.lab 253 pay84g 1 :unknown connections
++  61.843 a <- :irc.a.lab 254 pay84g 0 :channels formed
++  61.843 a <- :irc.a.lab 255 pay84g :I have 0 clients and 1 servers
++  61.843 a <- :irc.a.lab 265 pay84g :Current local users: 0  Max: 2
++  61.843 a <- :irc.a.lab 266 pay84g :Current global users: 0  Max: 2
++  61.843 a <- :irc.a.lab 250 pay84g :Highest connection count: 3 (2 clients) (11 connections received)
++  61.843 a <- :irc.a.lab 422 pay84g :There is no message of the day.
++  61.843 a -> JOIN #fly84
++  61.844 a <- :pay84g!pay84g@172.18.0.1 JOIN :#fly84
++  61.844 a <- :irc.a.lab 353 pay84g = #fly84 :@pay84g
++  61.844 a <- :irc.a.lab 366 pay84g #fly84 :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++  61.844 b ** connected
++  61.845 b -> NICK pbz04h
++  61.845 b -> USER pbz04h 0 * :pbz04h probe
++  62.852 b <- :irc.a.lab 001 pbz04h :Welcome to the Insp Lab IRC Network pbz04h!pbz04h@172.18.0.1
++  62.852 b <- :irc.a.lab 002 pbz04h :Your host is irc.a.lab, running version InspIRCd-4
++  62.852 b <- :irc.a.lab 003 pbz04h :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  62.852 b <- :irc.a.lab 004 pbz04h irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  62.852 b <- :irc.a.lab 005 pbz04h ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  62.852 b <- :irc.a.lab 005 pbz04h LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  62.852 b <- :irc.a.lab 005 pbz04h TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  62.852 b <- :irc.a.lab 251 pbz04h :There are 1 users and 0 invisible on 2 servers
++  62.852 b <- :irc.a.lab 253 pbz04h 1 :unknown connections
++  62.852 b <- :irc.a.lab 254 pbz04h 1 :channels formed
++  62.852 b <- :irc.a.lab 255 pbz04h :I have 1 clients and 1 servers
++  62.852 b <- :irc.a.lab 265 pbz04h :Current local users: 1  Max: 2
++  62.852 b <- :irc.a.lab 266 pbz04h :Current global users: 1  Max: 2
++  62.852 b <- :irc.a.lab 250 pbz04h :Highest connection count: 3 (2 clients) (12 connections received)
++  62.852 b <- :irc.a.lab 422 pbz04h :There is no message of the day.
++  62.852 b -> JOIN #fly84
++  62.856 a <- :pbz04h!pbz04h@172.18.0.1 JOIN :#fly84
++  62.856 b <- :pbz04h!pbz04h@172.18.0.1 JOIN :#fly84
++  62.856 b <- :irc.a.lab 353 pbz04h = #fly84 :pbz04h @pay84g
++  62.856 b <- :irc.a.lab 366 pbz04h #fly84 :End of /NAMES list.
++  63.157 a -> PONG :x0
++  63.157 a -> PONG :x1
++  63.157 a -> PONG :x2
++  63.157 a -> PONG :x3
++  63.157 a -> PONG :x4
++  63.157 a -> PONG :x5
++  63.157 a -> PONG :x6
++  63.157 a -> PONG :x7
++  63.157 a -> PONG :x8
++  63.157 a -> PONG :x9
++  63.157 a -> PONG :x10
++  63.157 a -> PONG :x11
++  63.157 a -> PONG :x12
++  63.157 a -> PONG :x13
++  63.157 a -> PONG :x14
++  63.157 a -> PONG :x15
++  63.157 a -> PONG :x16
++  63.157 a -> PONG :x17
++  63.157 a -> PONG :x18
++  63.157 a -> PONG :x19
++  63.157 a -> PRIVMSG #fly84 :flood line 20
++  63.157 a -> PING :burstdone
++  75.195 b <- :pay84g!pay84g@172.18.0.1 PRIVMSG #fly84 :flood line 20
++  76.196 a <- :irc.a.lab PONG irc.a.lab :burstdone
+# 20 PONG at once, then 1 PRIVMSG: a still connected; PONG for the burst after 13.04 s; b got 1 PRIVMSG
++  77.697 a ** connection closed
++  77.697 b ** connection closed
+# === variant: 20 PING at once, then 1 PRIVMSG
+# a = insp-a 127.0.0.1:16668 plain
++  78.198 a ** connected
++  78.198 a -> NICK pa1bmdi
++  78.198 a -> USER pa1bmdi 0 * :pa1bmdi probe
++  79.203 a <- :irc.a.lab 001 pa1bmdi :Welcome to the Insp Lab IRC Network pa1bmdi!pa1bmdi@172.18.0.1
++  79.203 a <- :irc.a.lab 002 pa1bmdi :Your host is irc.a.lab, running version InspIRCd-4
++  79.203 a <- :irc.a.lab 003 pa1bmdi :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  79.203 a <- :irc.a.lab 004 pa1bmdi irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  79.203 a <- :irc.a.lab 005 pa1bmdi ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  79.203 a <- :irc.a.lab 005 pa1bmdi LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  79.203 a <- :irc.a.lab 005 pa1bmdi TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  79.203 a <- :irc.a.lab 251 pa1bmdi :There are 0 users and 0 invisible on 2 servers
++  79.203 a <- :irc.a.lab 253 pa1bmdi 1 :unknown connections
++  79.203 a <- :irc.a.lab 254 pa1bmdi 0 :channels formed
++  79.203 a <- :irc.a.lab 255 pa1bmdi :I have 0 clients and 1 servers
++  79.203 a <- :irc.a.lab 265 pa1bmdi :Current local users: 0  Max: 2
++  79.203 a <- :irc.a.lab 266 pa1bmdi :Current global users: 0  Max: 2
++  79.203 a <- :irc.a.lab 250 pa1bmdi :Highest connection count: 3 (2 clients) (13 connections received)
++  79.203 a <- :irc.a.lab 422 pa1bmdi :There is no message of the day.
++  79.203 a -> JOIN #fl1bmd
++  79.205 a <- :pa1bmdi!pa1bmdi@172.18.0.1 JOIN :#fl1bmd
++  79.205 a <- :irc.a.lab 353 pa1bmdi = #fl1bmd :@pa1bmdi
++  79.205 a <- :irc.a.lab 366 pa1bmdi #fl1bmd :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++  79.205 b ** connected
++  79.205 b -> NICK pb1cedj
++  79.205 b -> USER pb1cedj 0 * :pb1cedj probe
++  80.209 b <- :irc.a.lab 001 pb1cedj :Welcome to the Insp Lab IRC Network pb1cedj!pb1cedj@172.18.0.1
++  80.209 b <- :irc.a.lab 002 pb1cedj :Your host is irc.a.lab, running version InspIRCd-4
++  80.209 b <- :irc.a.lab 003 pb1cedj :This server was created on 28 Nov 2026 at 12:11:41 UTC
++  80.209 b <- :irc.a.lab 004 pb1cedj irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  80.209 b <- :irc.a.lab 005 pb1cedj ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  80.209 b <- :irc.a.lab 005 pb1cedj LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  80.209 b <- :irc.a.lab 005 pb1cedj TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  80.209 b <- :irc.a.lab 251 pb1cedj :There are 1 users and 0 invisible on 2 servers
++  80.209 b <- :irc.a.lab 253 pb1cedj 1 :unknown connections
++  80.209 b <- :irc.a.lab 254 pb1cedj 1 :channels formed
++  80.209 b <- :irc.a.lab 255 pb1cedj :I have 1 clients and 1 servers
++  80.209 b <- :irc.a.lab 265 pb1cedj :Current local users: 1  Max: 2
++  80.209 b <- :irc.a.lab 266 pb1cedj :Current global users: 1  Max: 2
++  80.209 b <- :irc.a.lab 250 pb1cedj :Highest connection count: 3 (2 clients) (14 connections received)
++  80.209 b <- :irc.a.lab 422 pb1cedj :There is no message of the day.
++  80.209 b -> JOIN #fl1bmd
++  80.210 b <- :pb1cedj!pb1cedj@172.18.0.1 JOIN :#fl1bmd
++  80.210 b <- :irc.a.lab 353 pb1cedj = #fl1bmd :pb1cedj @pa1bmdi
++  80.210 b <- :irc.a.lab 366 pb1cedj #fl1bmd :End of /NAMES list.
++  80.210 a <- :pb1cedj!pb1cedj@172.18.0.1 JOIN :#fl1bmd
++  80.511 a -> PING :x0
++  80.511 a -> PING :x1
++  80.511 a -> PING :x2
++  80.511 a -> PING :x3
++  80.511 a -> PING :x4
++  80.511 a -> PING :x5
++  80.511 a -> PING :x6
++  80.511 a -> PING :x7
++  80.511 a -> PING :x8
++  80.511 a -> PING :x9
++  80.511 a -> PING :x10
++  80.511 a -> PING :x11
++  80.511 a -> PING :x12
++  80.511 a -> PING :x13
++  80.511 a -> PING :x14
++  80.511 a -> PING :x15
++  80.511 a -> PING :x16
++  80.511 a -> PING :x17
++  80.511 a -> PING :x18
++  80.511 a -> PING :x19
++  80.511 a -> PRIVMSG #fl1bmd :flood line 20
++  80.511 a -> PING :burstdone
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x0
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x1
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x2
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x3
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x4
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x5
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x6
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x7
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x8
++  80.513 a <- :irc.a.lab PONG irc.a.lab :x9
++  81.518 a <- :irc.a.lab PONG irc.a.lab :x10
++  83.291 a <- :irc.a.lab PONG irc.a.lab :x11
++  84.294 a <- :irc.a.lab PONG irc.a.lab :x12
++  85.299 a <- :irc.a.lab PONG irc.a.lab :x13
++  86.305 a <- :irc.a.lab PONG irc.a.lab :x14
++  87.126 a <- :irc.a.lab PONG irc.a.lab :x15
++  88.127 a <- :irc.a.lab PONG irc.a.lab :x16
++  89.129 a <- :irc.a.lab PONG irc.a.lab :x17
++  90.131 a <- :irc.a.lab PONG irc.a.lab :x18
++  91.136 a <- :irc.a.lab PONG irc.a.lab :x19
++  92.145 b <- :pa1bmdi!pa1bmdi@172.18.0.1 PRIVMSG #fl1bmd :flood line 20
++  93.153 a <- :irc.a.lab PONG irc.a.lab :burstdone
+# 20 PING at once, then 1 PRIVMSG: a still connected; PONG for the burst after 12.64 s; b got 1 PRIVMSG
++  94.655 a ** connection closed
++  94.655 b ** connection closed

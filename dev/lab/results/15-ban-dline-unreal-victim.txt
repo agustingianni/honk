@@ -1,0 +1,38 @@
+# ban victim on unrealircd:6667
+# started 2026-11-28T12:48:15.224Z
+# v = unrealircd:6667 unrealircd:6667 plain
++   0.004 v ** connected
++   0.004 v -> NICK victim228
++   0.004 v -> USER banme 0 * :victim228 probe
++   0.004 v <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.004 v <- :irc.unreal.lab NOTICE * :*** Found your hostname (cached)
++   0.004 v <- PING :46C67EEB
++   0.004 v -> PONG :46C67EEB
++   0.005 v <- :irc.unreal.lab 001 victim228 :Welcome to the Unreal Lab IRC Network victim228!banme@honklab-victim-unreal.honklab_default
++   0.005 v <- :irc.unreal.lab 002 victim228 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.005 v <- :irc.unreal.lab 003 victim228 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.005 v <- :irc.unreal.lab 004 victim228 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.005 v <- :irc.unreal.lab 005 victim228 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim228 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim228 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.005 v <- :irc.unreal.lab 005 victim228 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.005 v <- :irc.unreal.lab 396 victim228 Clk-F88BFE90.honklab_default :is now your displayed host
++   0.005 v <- :irc.unreal.lab 251 victim228 :There are 1 users and 1 invisible on 1 servers
++   0.005 v <- :irc.unreal.lab 252 victim228 1 :operator(s) online
++   0.005 v <- :irc.unreal.lab 254 victim228 1 :channels formed
++   0.005 v <- :irc.unreal.lab 255 victim228 :I have 2 clients and 0 servers
++   0.005 v <- :irc.unreal.lab 265 victim228 2 2 :Current local users 2, max 2
++   0.005 v <- :irc.unreal.lab 266 victim228 2 2 :Current global users 2, max 2
++   0.005 v <- :irc.unreal.lab 422 victim228 :MOTD File is missing
++   0.005 v <- :victim228 MODE victim228 :+iwx
++   3.405 v <- :irc.unreal.lab 465 victim228 :You are not welcome on this server. Z-Lined: lab zline test. Email lab@localhost for more information. [ID: Z8YTG20E5AV]
++   3.405 v <- :irc.unreal.lab NOTICE victim228 :You are not welcome on this server. Z-Lined: lab zline test. Email lab@localhost for more information. [ID: Z8YTG20E5AV]
++   3.405 v <- ERROR :Closing Link: victim228[honklab-victim-unreal.honklab_default] (Banned (Z-Lined): lab zline test [ID: Z8YTG20E5AV])
++   3.410 v ** connection closed
+# --- reconnect while the ban is set
+# v2 = unrealircd:6667 unrealircd:6667 plain
++   4.421 v2 ** connected
++   4.421 v2 -> NICK victim2645
++   4.421 v2 -> USER banme 0 * :victim2645 probe
++   4.426 v2 ** socket error: write EPIPE
++   4.426 v2 ** connection closed

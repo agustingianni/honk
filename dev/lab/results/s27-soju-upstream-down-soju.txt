@@ -1,0 +1,44 @@
+# claim s27-soju-upstream-down on soju
+# started 2026-11-28T13:00:32.163Z
+# ergo stopped
+# a = soju 127.0.0.1:16672 plain
++   3.237 a ** connected
++   3.237 a -> CAP LS 302
++   3.238 a -> PASS labpass
++   3.239 a -> NICK goose
++   3.239 a -> USER goose/ergo 0 * :x
++   3.240 a <- :soju.lab CAP * LS :labeled-response server-time batch cap-notify soju.im/no-implicit-names soju.im/search draft/extended-monitor draft/pre-away setname sasl=PLAIN account-notify chghost extended-monitor draft/no-implicit-names invite-notify soju.im/account-required soju.im/bouncer-networks-notify away-notify message-tags account-tag draft/read-marker echo-message draft/extended-isupport soju.im/webpush draft/chathistory draft/message-redaction soju.im/bouncer-networks draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 multi-prefix soju.im/read extended-join
++   3.241 a -> CAP REQ :server-time batch message-tags draft/extended-isupport
++   3.242 a <- :soju.lab CAP * ACK :server-time batch message-tags draft/extended-isupport
++   3.242 a -> CAP END
++   3.327 a <- :soju.lab CAP * DEL sasl
++   3.327 a <- :soju.lab CAP * NEW draft/event-playback
++   3.327 a <- :soju.lab 001 goose :Welcome to soju, goose
++   3.327 a <- :soju.lab 002 goose :Your host is soju.lab
++   3.327 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   3.327 a <- BATCH +1 draft/isupport
++   3.327 a <- @batch=1 :soju.lab 005 * BOUNCER_NETID=1 CHATHISTORY=1000 MSGREFTYPES=timestamp draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   3.327 a <- BATCH -1
++   3.327 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   3.327 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :disconnected from ergo: connection error: failed to connect: dial tcp 172.18.0.5:6667: connect: connection refused
+# ergo started again; waiting up to 90 s for soju to reconnect
++  60.170 a <- :soju.lab CAP goose DEL draft/extended-monitor
++  60.170 a <- :soju.lab CAP goose DEL draft/message-redaction
++  60.170 a <- :soju.lab CAP goose NEW sasl=PLAIN,ANONYMOUS
++  60.170 a <- :soju.lab CAP goose NEW draft/account-registration
++  60.170 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :connected to ergo
++  60.170 a <- BATCH +2 draft/isupport
++  60.170 a <- @batch=2 :soju.lab 005 * AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++  60.171 a <- BATCH -2
++  60.171 a <- BATCH +3 draft/isupport
++  60.171 a <- @batch=3 :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported
++  60.171 a <- BATCH -3
++  60.171 a <- BATCH +4 draft/isupport
++  60.171 a <- @batch=4 :soju.lab 005 * TOPICLEN=390 UTF8ONLY WHOX :are supported
++  60.171 a <- BATCH -4
++  60.171 a <- @time=2026-11-28T13:01:32.331Z :ergo.lab 221 goose +i
++  60.172 a <- @msgid=qkjajjrhfdcyxg53xt86cs9jcn;time=2026-11-28T13:01:32.331Z :goose!~u@izsqe3sa8e9w2.irc JOIN #hist1lga
++  60.172 a <- :soju.lab 353 * = #hist1lga @goose
++  60.172 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++  60.172 a <- @time=2026-11-28T13:01:32.331Z :ergo.lab 324 goose #hist1lga +Cnt
++  60.172 a <- @time=2026-11-28T13:01:32.331Z :ergo.lab 329 goose #hist1lga 1795870892

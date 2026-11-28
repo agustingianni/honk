@@ -1,0 +1,40 @@
+# prototype case plain on solanum + atheme
+# started 2026-11-28T15:00:34.636Z
+# plain = solanum plain
++   0.000 plain ** state connecting #1 localhost:16671
++   0.002 plain ** state registering #1
++   0.002 plain -> CAP LS 302
++   0.003 plain -> NICK plainqq41
++   0.003 plain -> USER plainqq41 0 * plainqq41
++   0.014 plain <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.014 plain <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.019 plain <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.019 plain <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.019 plain -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.019 plain <- :irc.solanum.lab CAP plainqq41 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.019 plain -> AUTHENTICATE PLAIN
++   0.020 plain <- @time=2026-11-28T15:00:34.655Z AUTHENTICATE +
++   0.020 plain -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   1.090 plain <- @time=2026-11-28T15:00:35.724Z :irc.solanum.lab 900 plainqq41 plainqq41!plainqq41@172.18.0.1 goose :You are now logged in as goose
++   1.131 plain <- @time=2026-11-28T15:00:35.724Z :irc.solanum.lab 903 plainqq41 :SASL authentication successful
++   1.131 plain -> CAP END
++   2.141 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 001 plainqq41 :Welcome to the Solanum Internet Relay Chat Network plainqq41
++   2.141 plain ** state registered as plainqq41
++   2.141 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 002 plainqq41 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 003 plainqq41 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 004 plainqq41 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 005 plainqq41 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 005 plainqq41 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 005 plainqq41 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 251 plainqq41 :There are 0 users and 5 invisible on 2 servers
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 255 plainqq41 :I have 1 clients and 1 servers
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 265 plainqq41 1 2 :Current local users 1, max 2
++   2.142 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 266 plainqq41 5 6 :Current global users 5, max 6
++   2.184 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 250 plainqq41 :Highest connection count: 3 (2 clients) (47 connections received)
++   2.185 plain <- @time=2026-11-28T15:00:36.773Z :irc.solanum.lab 422 plainqq41 :MOTD File is missing
++   2.185 plain <- @time=2026-11-28T15:00:36.773Z :plainqq41 MODE plainqq41 :+i
++   2.185 plain <- :SaslServ!SaslServ@services.lab NOTICE plainqq41 :Last login from: \x02~ns1cci1@172.18.0.1\x02 on Nov 28 14:56:07 2026 +0000.
++   2.185 plain <- :SaslServ!SaslServ@services.lab NOTICE plainqq41 :\x022\x02 failed logins since last login.
++   2.185 plain <- :SaslServ!SaslServ@services.lab NOTICE plainqq41 :Last failed attempt from: \x02<Unknown user on irc.solanum.lab (via SASL):172.18.0.1>\x02 on Nov 28 15:00:23 2026 +0000.
++   2.187 plain ** state stopped (done)
+# RESULT registered as plainqq41; numerics 900 < 903 < 001; sent CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl > AUTHENTICATE PLAIN > AUTHENTICATE <payload> > CAP END

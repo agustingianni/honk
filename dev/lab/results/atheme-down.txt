@@ -1,0 +1,91 @@
+# atheme claim down on solanum + atheme
+# started 2026-11-28T14:58:03.772Z
+# watch = solanum 127.0.0.1:16671 plain
++   0.002 watch ** connected
++   0.002 watch -> CAP LS 302
++   0.002 watch -> CAP REQ :cap-notify
++   0.002 watch -> NICK w1sn30
++   0.002 watch -> USER w1sn30 0 * :watcher
++   0.004 watch <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.005 watch <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.083 watch <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.083 watch <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.083 watch <- :irc.solanum.lab CAP * ACK :cap-notify
++   0.083 watch -> CAP END
++   0.084 watch <- :irc.solanum.lab 001 w1sn30 :Welcome to the Solanum Internet Relay Chat Network w1sn30
++   0.084 watch <- :irc.solanum.lab 002 w1sn30 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.084 watch <- :irc.solanum.lab 003 w1sn30 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.084 watch <- :irc.solanum.lab 004 w1sn30 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.084 watch <- :irc.solanum.lab 005 w1sn30 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.084 watch <- :irc.solanum.lab 005 w1sn30 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.084 watch <- :irc.solanum.lab 005 w1sn30 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.084 watch <- :irc.solanum.lab 251 w1sn30 :There are 0 users and 5 invisible on 2 servers
++   0.084 watch <- :irc.solanum.lab 255 w1sn30 :I have 1 clients and 1 servers
++   0.084 watch <- :irc.solanum.lab 265 w1sn30 1 2 :Current local users 1, max 2
++   0.084 watch <- :irc.solanum.lab 266 w1sn30 5 6 :Current global users 5, max 6
++   0.084 watch <- :irc.solanum.lab 250 w1sn30 :Highest connection count: 3 (2 clients) (45 connections received)
++   0.084 watch <- :irc.solanum.lab 422 w1sn30 :MOTD File is missing
++   0.084 watch <- :w1sn30 MODE w1sn30 :+i
++   0.084 watch <- :NickServ!NickServ@services.lab NOTICE w1sn30 :Welcome to \x02Solanum Lab\x02, \x02w1sn30\x02! Here on \x02Solanum Lab\x02, we provide services to enable the registration of nicknames and channels! For details, type \x02/msg NickServ HELP\x02 and \x02/msg ChanServ HELP\x02
++   2.185 watch -> OPER admin labpass
++   2.187 watch <- :irc.solanum.lab NOTICE * :*** Notice -- admin (w1sn30!~w1sn30@172.18.0.1) is now an operator
++   2.187 watch <- :w1sn30 MODE w1sn30 :+aoswz
++   2.187 watch <- :irc.solanum.lab 008 w1sn30 +Zbfkrsuy :Server notice mask
++   2.187 watch <- :irc.solanum.lab 381 w1sn30 :We would like to take this moment to remind you that we accept absolutely no liability for the insanity you're about to endure.
++   2.187 watch <- :irc.solanum.lab NOTICE w1sn30 :*** Oper privilege set is admin
++   2.187 watch <- :irc.solanum.lab NOTICE w1sn30 :*** Oper privs are auspex:cmodes auspex:hostname auspex:oper auspex:umodes oper:admin oper:cmodes oper:die oper:general oper:grant oper:kill oper:kline oper:mass_notice oper:message oper:operwall oper:privs oper:rehash oper:remoteban oper:resv oper:routing oper:spy oper:testline oper:unkline oper:wallops oper:xline usermode:servnotice
++   2.187 watch -> MODE w1sn30 +s +Zbfkrsuyx
+# docker stop honklab-atheme-1
+# stopped after 0.1 s
+# d1 = solanum 127.0.0.1:16671 plain
++   2.278 watch <- :irc.solanum.lab 008 w1sn30 +Zbfkrsuxy :Server notice mask
++   2.278 watch <- :services.lab NOTICE * :*** Notice -- Exiting on signal 15.
++   2.278 watch <- :irc.solanum.lab NOTICE * :*** Notice -- Server services.lab closed the connection
++   2.278 watch <- :irc.solanum.lab NOTICE * :*** Notice -- Netsplit irc.solanum.lab <-> services.lab (1S 3C) (Remote host closed the connection)
++   2.278 watch <- :irc.solanum.lab NOTICE * :*** Notice -- services.lab was connected for 62 seconds.  0/0 sendK/recvK.
++   2.278 watch <- :irc.solanum.lab NOTICE * :*** Notice -- Server services.lab split from irc.solanum.lab
++   2.278 d1 ** connected
++   2.278 d1 -> CAP LS 302
++   2.278 d1 -> NICK dn1uea1
++   2.278 d1 -> USER dn1uea1 0 * :atheme probe
++   2.279 d1 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   2.279 d1 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   2.284 d1 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   2.284 d1 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   2.284 d1 -> CAP REQ :sasl
++   2.285 d1 <- :irc.solanum.lab CAP dn1uea1 ACK :sasl
++   2.285 d1 -> AUTHENTICATE PLAIN
++   2.285 d1 <- :irc.solanum.lab 906 dn1uea1 :SASL authentication aborted
+# try 1 at 0.1 s: sasl token sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512; AUTHENTICATE PLAIN -> :irc.solanum.lab 906 dn1uea1 :SASL authentication aborted
++   2.286 d1 ** connection closed
+# d2 = solanum 127.0.0.1:16671 plain
++   4.287 d2 ** connected
++   4.287 d2 -> CAP LS 302
++   4.287 d2 -> NICK dn1vy32
++   4.287 d2 -> USER dn1vy32 0 * :atheme probe
++   4.290 d2 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   4.290 d2 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   4.294 d2 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   4.294 d2 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   4.294 d2 -> CAP REQ :sasl
++   4.295 d2 <- :irc.solanum.lab CAP dn1vy32 ACK :sasl
++   4.295 d2 -> AUTHENTICATE PLAIN
++   4.295 d2 <- :irc.solanum.lab 906 dn1vy32 :SASL authentication aborted
+# try 2 at 2.1 s: sasl token sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512; AUTHENTICATE PLAIN -> :irc.solanum.lab 906 dn1vy32 :SASL authentication aborted
++   4.295 d2 ** connection closed
+# split seen by the watcher: true
+# docker start honklab-atheme-1
++   6.390 watch <- :irc.solanum.lab NOTICE * :*** Notice -- Link with services.lab established: (TS6 ENCAP EOPMOD EUID EX IE KLN MLOCK QS SERVICES TB UNKLN) link
+# CAP NEW or DEL to the watcher during all this: none
++   6.433 watch <- :irc.solanum.lab NOTICE * :*** Notice -- End of burst (emulated) from services.lab (0 seconds)
++   6.433 watch <- :irc.solanum.lab NOTICE * :*** Notice -- Netjoin irc.solanum.lab <-> services.lab (1S 4C)
++   6.433 watch <- :services.lab NOTICE * :*** Notice -- Finished synchronizing with network in 43 ms.
+# after = solanum 127.0.0.1:16671 plain
++   7.392 after ** connected
++   7.392 after -> CAP LS 302
++   7.396 after <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   7.396 after <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   7.400 after <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   7.400 after <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
+# sasl token after the restart: sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512
++   7.400 watch -> QUIT :bye

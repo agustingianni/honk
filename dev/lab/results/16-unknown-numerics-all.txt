@@ -1,0 +1,21 @@
+# claim 16: replies seen in results/*.txt that protocol.js does not list
+# protocol.js lists 283 names
+## ergo: 338 379 417 CHATHISTORY
+  338  e.g. 13-16-session-ergo.txt: @time=2026-11-28T12:15:24.634Z :ergo.lab 338 sessfr20 sessfr20 ~u@172.18.0.1 172.18.0.1 :Actual user@host, Actual IP
+  379  e.g. 13-16-session-ergo.txt: @time=2026-11-28T12:15:24.634Z :ergo.lab 379 sessfr20 sessfr20 :is using modes +i
+  417  e.g. 08-join-many-ergo.txt: :ergo.lab 417 jmz8x0 :Input line too long
+  CHATHISTORY  e.g. 11-chathistory-ergo.txt: @batch=d;time=2026-11-28T12:38:49.410Z :ergo.lab CHATHISTORY TARGETS #histfab 2026-11-28T12:38:43.853Z
+## insp-a: 338 379
+  338  e.g. 13-16-session-insp-a.txt: @time=2026-11-28T12:15:25.636Z :irc.a.lab 338 sessfr31 sessfr31 sessfr31@172.18.0.1 172.18.0.1 :is connecting from
+  379  e.g. 13-16-session-insp-a.txt: @time=2026-11-28T12:15:25.636Z :irc.a.lab 379 sessfr31 sessfr31 :is using modes +
+## unreal: 378 379
+  378  e.g. 13-16-session-unreal.txt: :irc.unreal.lab 378 sessfr32 sessfr32 :is connecting from *@172.18.0.1 172.18.0.1
+  379  e.g. 13-16-session-unreal.txt: :irc.unreal.lab 379 sessfr32 sessfr32 :is using modes +iwx 
+## solanum: 338
+  338  e.g. 13-16-session-solanum.txt: @time=2026-11-28T12:17:50.796Z :irc.solanum.lab 338 sess1fcb0 sess1fcb0 172.18.0.1 :actually using host
+## soju: 338 379 417 BOUNCER CHATHISTORY
+  338  e.g. 13-16-session-soju.txt: @time=2026-11-28T12:15:22.913Z :ergo.lab 338 goose goose ~u@172.18.0.6 172.18.0.6 :Actual user@host, Actual IP
+  379  e.g. 13-16-session-soju.txt: @time=2026-11-28T12:15:22.913Z :ergo.lab 379 goose goose :is using modes +i
+  417  e.g. 06-long-line-soju.txt: :ergo.lab 417 goose :Line too long to be relayed without truncation
+  BOUNCER  e.g. 18-soju-soju.txt: @batch=1 BOUNCER NETWORK 1 realname=goose;tls=0;host=ergo;port=6667;name=ergo;state=connected;nickname=goose
+  CHATHISTORY  e.g. 18-soju-soju.txt: @batch=2 CHATHISTORY TARGETS #histfcl 2026-11-28T12:43:09.912Z

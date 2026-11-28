@@ -1,0 +1,165 @@
+# claim 07-flood on unreal
+# started 2026-11-28T12:21:23.520Z
+# === variant: 50 short PRIVMSG at once
+# a = unreal 127.0.0.1:16670 plain
++   0.002 a ** connected
++   0.002 a -> NICK pa1sg02
++   0.002 a -> USER pa1sg02 0 * :pa1sg02 probe
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.081 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.125 a <- PING :7A223741
++   0.125 a -> PONG :7A223741
++   0.126 a <- :irc.unreal.lab 001 pa1sg02 :Welcome to the Unreal Lab IRC Network pa1sg02!pa1sg02@172.18.0.1
++   0.126 a <- :irc.unreal.lab 002 pa1sg02 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.126 a <- :irc.unreal.lab 003 pa1sg02 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.126 a <- :irc.unreal.lab 004 pa1sg02 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.126 a <- :irc.unreal.lab 005 pa1sg02 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.126 a <- :irc.unreal.lab 005 pa1sg02 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.126 a <- :irc.unreal.lab 005 pa1sg02 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.126 a <- :irc.unreal.lab 005 pa1sg02 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.126 a <- :irc.unreal.lab 396 pa1sg02 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.126 a <- :irc.unreal.lab 251 pa1sg02 :There are 1 users and 0 invisible on 1 servers
++   0.126 a <- :irc.unreal.lab 255 pa1sg02 :I have 1 clients and 0 servers
++   0.126 a <- :irc.unreal.lab 265 pa1sg02 1 2 :Current local users 1, max 2
++   0.126 a <- :irc.unreal.lab 266 pa1sg02 1 2 :Current global users 1, max 2
++   0.126 a <- :irc.unreal.lab 422 pa1sg02 :MOTD File is missing
++   0.126 a <- :pa1sg02 MODE pa1sg02 :+iwx
++   0.126 a -> JOIN #fl1sg0
++   0.127 a <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#fl1sg0
++   0.127 a <- :irc.unreal.lab MODE #fl1sg0 +nt 
++   0.127 a <- :irc.unreal.lab 353 pa1sg02 = #fl1sg0 :@pa1sg02
++   0.127 a <- :irc.unreal.lab 366 pa1sg02 #fl1sg0 :End of /NAMES list.
+# b = unreal 127.0.0.1:16670 plain
++   0.127 b ** connected
++   0.127 b -> NICK pb1sji7
++   0.127 b -> USER pb1sji7 0 * :pb1sji7 probe
++   0.127 b <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.127 b <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.127 b <- PING :441121AC
++   0.128 b -> PONG :441121AC
++   0.128 b <- :irc.unreal.lab 001 pb1sji7 :Welcome to the Unreal Lab IRC Network pb1sji7!pb1sji7@172.18.0.1
++   0.128 b <- :irc.unreal.lab 002 pb1sji7 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.128 b <- :irc.unreal.lab 003 pb1sji7 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.128 b <- :irc.unreal.lab 004 pb1sji7 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.128 b <- :irc.unreal.lab 005 pb1sji7 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.128 b <- :irc.unreal.lab 005 pb1sji7 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.128 b <- :irc.unreal.lab 005 pb1sji7 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.128 b <- :irc.unreal.lab 005 pb1sji7 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.128 b <- :irc.unreal.lab 396 pb1sji7 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.128 b <- :irc.unreal.lab 251 pb1sji7 :There are 1 users and 1 invisible on 1 servers
++   0.128 b <- :irc.unreal.lab 254 pb1sji7 1 :channels formed
++   0.128 b <- :irc.unreal.lab 255 pb1sji7 :I have 2 clients and 0 servers
++   0.128 b <- :irc.unreal.lab 265 pb1sji7 2 2 :Current local users 2, max 2
++   0.128 b <- :irc.unreal.lab 266 pb1sji7 2 2 :Current global users 2, max 2
++   0.128 b <- :irc.unreal.lab 422 pb1sji7 :MOTD File is missing
++   0.128 b <- :pb1sji7 MODE pb1sji7 :+iwx
++   0.128 b -> JOIN #fl1sg0
++   0.129 b <- :pb1sji7!pb1sji7@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#fl1sg0
++   0.129 b <- :irc.unreal.lab 353 pb1sji7 = #fl1sg0 :pb1sji7 @pa1sg02
++   0.129 b <- :irc.unreal.lab 366 pb1sji7 #fl1sg0 :End of /NAMES list.
++   0.168 a <- :pb1sji7!pb1sji7@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#fl1sg0
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 0
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 1
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 2
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 3
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 4
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 5
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 6
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 7
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 8
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 9
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 10
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 11
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 12
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 13
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 14
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 15
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 16
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 17
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 18
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 19
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 20
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 21
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 22
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 23
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 24
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 25
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 26
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 27
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 28
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 29
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 30
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 31
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 32
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 33
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 34
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 35
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 36
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 37
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 38
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 39
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 40
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 41
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 42
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 43
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 44
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 45
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 46
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 47
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 48
++   0.430 a -> PRIVMSG #fl1sg0 :flood line 49
++   0.430 a -> PING :burstdone
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 0
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 1
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 2
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 3
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 4
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 5
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 6
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 7
++   0.432 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 8
++   0.940 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 9
++   1.957 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 10
++   2.968 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 11
++   3.981 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 12
++   4.743 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 13
++   5.760 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 14
++   6.773 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 15
++   7.785 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 16
++   8.793 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 17
++   9.806 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 18
++  10.818 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 19
++  11.832 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 20
++  12.848 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 21
++  13.866 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 22
++  14.878 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 23
++  15.893 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 24
++  16.905 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 25
++  17.916 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 26
++  18.932 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 27
++  19.941 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 28
++  20.957 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 29
++  21.969 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 30
++  22.976 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 31
++  23.737 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 32
++  24.749 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 33
++  25.765 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 34
++  26.777 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 35
++  27.790 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 36
++  28.809 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 37
++  29.822 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 38
++  30.833 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 39
++  31.851 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 40
++  32.870 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 41
++  33.880 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 42
++  34.889 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 43
++  35.902 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 44
++  36.915 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 45
++  37.929 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 46
++  38.934 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 47
++  39.946 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 48
++  40.958 b <- :pa1sg02!pa1sg02@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #fl1sg0 :flood line 49
++  41.966 a <- :irc.unreal.lab PONG irc.unreal.lab :burstdone
+# 50 short PRIVMSG at once: a still connected; PONG for the burst after 41.54 s; b got 50 PRIVMSG
++  43.468 a ** connection closed
++  43.468 b ** connection closed

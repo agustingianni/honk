@@ -1,0 +1,125 @@
+# claim 07-flood on solanum
+# started 2026-11-28T12:21:23.520Z
+# === variant: 50 short PRIVMSG at once
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> NICK pa1sg03
++   0.002 a -> USER pa1sg03 0 * :pa1sg03 probe
++   0.007 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.007 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.081 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.081 a <- :irc.solanum.lab 001 pa1sg03 :Welcome to the Solanum Internet Relay Chat Network pa1sg03
++   0.081 a <- :irc.solanum.lab 002 pa1sg03 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.081 a <- :irc.solanum.lab 003 pa1sg03 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.081 a <- :irc.solanum.lab 004 pa1sg03 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.081 a <- :irc.solanum.lab 005 pa1sg03 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.081 a <- :irc.solanum.lab 005 pa1sg03 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.081 a <- :irc.solanum.lab 005 pa1sg03 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.081 a <- :irc.solanum.lab 251 pa1sg03 :There are 0 users and 1 invisible on 1 servers
++   0.081 a <- :irc.solanum.lab 255 pa1sg03 :I have 1 clients and 0 servers
++   0.081 a <- :irc.solanum.lab 265 pa1sg03 1 2 :Current local users 1, max 2
++   0.081 a <- :irc.solanum.lab 266 pa1sg03 1 2 :Current global users 1, max 2
++   0.081 a <- :irc.solanum.lab 250 pa1sg03 :Highest connection count: 2 (2 clients) (6 connections received)
++   0.081 a <- :irc.solanum.lab 422 pa1sg03 :MOTD File is missing
++   0.081 a <- :pa1sg03 MODE pa1sg03 :+i
++   0.081 a -> JOIN #fl1sg0
++   2.088 a <- :pa1sg03!~pa1sg03@172.18.0.1 JOIN #fl1sg0
++   2.129 a <- :irc.solanum.lab MODE #fl1sg0 +nt
++   2.129 a <- :irc.solanum.lab 353 pa1sg03 = #fl1sg0 :@pa1sg03
++   2.129 a <- :irc.solanum.lab 366 pa1sg03 #fl1sg0 :End of /NAMES list.
+# b = solanum 127.0.0.1:16671 plain
++   2.129 b ** connected
++   2.129 b -> NICK pb1u359
++   2.129 b -> USER pb1u359 0 * :pb1u359 probe
++   2.134 b <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   2.134 b <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   2.138 b <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   2.138 b <- :irc.solanum.lab 001 pb1u359 :Welcome to the Solanum Internet Relay Chat Network pb1u359
++   2.138 b <- :irc.solanum.lab 002 pb1u359 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   2.138 b <- :irc.solanum.lab 003 pb1u359 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.138 b <- :irc.solanum.lab 004 pb1u359 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.138 b <- :irc.solanum.lab 005 pb1u359 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.138 b <- :irc.solanum.lab 005 pb1u359 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.138 b <- :irc.solanum.lab 005 pb1u359 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.138 b <- :irc.solanum.lab 251 pb1u359 :There are 0 users and 2 invisible on 1 servers
++   2.138 b <- :irc.solanum.lab 254 pb1u359 1 :channels formed
++   2.138 b <- :irc.solanum.lab 255 pb1u359 :I have 2 clients and 0 servers
++   2.138 b <- :irc.solanum.lab 265 pb1u359 2 2 :Current local users 2, max 2
++   2.138 b <- :irc.solanum.lab 266 pb1u359 2 2 :Current global users 2, max 2
++   2.138 b <- :irc.solanum.lab 250 pb1u359 :Highest connection count: 2 (2 clients) (7 connections received)
++   2.138 b <- :irc.solanum.lab 422 pb1u359 :MOTD File is missing
++   2.138 b <- :pb1u359 MODE pb1u359 :+i
++   2.138 b -> JOIN #fl1sg0
++   4.144 b <- :pb1u359!~pb1u359@172.18.0.1 JOIN #fl1sg0
++   4.144 a <- :pb1u359!~pb1u359@172.18.0.1 JOIN #fl1sg0
++   4.186 b <- :irc.solanum.lab 353 pb1u359 = #fl1sg0 :pb1u359 @pa1sg03
++   4.186 b <- :irc.solanum.lab 366 pb1u359 #fl1sg0 :End of /NAMES list.
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 0
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 1
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 2
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 3
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 4
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 5
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 6
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 7
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 8
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 9
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 10
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 11
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 12
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 13
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 14
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 15
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 16
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 17
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 18
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 19
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 20
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 21
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 22
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 23
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 24
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 25
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 26
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 27
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 28
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 29
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 30
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 31
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 32
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 33
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 34
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 35
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 36
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 37
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 38
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 39
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 40
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 41
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 42
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 43
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 44
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 45
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 46
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 47
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 48
++   4.487 a -> PRIVMSG #fl1sg0 :flood line 49
++   4.487 a -> PING :burstdone
++   4.488 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 0
++   4.488 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 1
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 2
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 3
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 4
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 5
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 6
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 7
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 8
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 9
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 PRIVMSG #fl1sg0 :flood line 10
++   4.489 b <- :pa1sg03!~pa1sg03@172.18.0.1 QUIT :Excess Flood
++   4.489 a <- :pa1sg03!~pa1sg03@172.18.0.1 QUIT :Excess Flood
++   4.489 a <- ERROR :Closing Link: 172.18.0.1 (Excess Flood)
++   4.490 a ** connection closed
+# 50 short PRIVMSG at once: a WAS DISCONNECTED; PONG for the burst never came; b got 11 PRIVMSG
+# 50 short PRIVMSG at once: a got: ERROR :Closing Link: 172.18.0.1 (Excess Flood)
++   5.991 b ** connection closed

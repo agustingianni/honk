@@ -1,0 +1,284 @@
+# claim 18-soju on soju
+# started 2026-11-28T12:55:16.576Z
+# --- control connection (USER goose, no network), SASL PLAIN login
+# ctl = soju 127.0.0.1:16672 plain
++   0.002 ctl ** connected
++   0.003 ctl -> CAP LS 302
++   0.003 ctl -> NICK goose
++   0.003 ctl -> USER goose 0 * :goose probe
++   0.006 ctl <- :soju.lab CAP * LS :draft/extended-monitor extended-join invite-notify draft/pre-away draft/extended-isupport soju.im/search soju.im/webpush echo-message draft/chathistory message-tags multi-prefix draft/read-marker soju.im/read sasl=PLAIN draft/message-redaction chghost soju.im/bouncer-networks draft/no-implicit-names soju.im/account-required soju.im/bouncer-networks-notify cap-notify setname draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 labeled-response server-time batch account-tag away-notify account-notify soju.im/no-implicit-names extended-monitor
++   0.006 ctl -> CAP REQ :soju.im/bouncer-networks soju.im/bouncer-networks-notify batch server-time labeled-response message-tags echo-message draft/chathistory sasl
++   0.007 ctl <- :soju.lab CAP * ACK :soju.im/bouncer-networks soju.im/bouncer-networks-notify batch server-time labeled-response message-tags echo-message draft/chathistory sasl
++   0.007 ctl -> AUTHENTICATE PLAIN
++   0.008 ctl <- AUTHENTICATE +
++   0.008 ctl -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   0.092 ctl <- :soju.lab 903 * :SASL authentication successful
++   0.092 ctl -> CAP END
++   0.093 ctl <- :soju.lab 001 goose :Welcome to soju, goose
++   0.093 ctl <- :soju.lab 002 goose :Your host is soju.lab
++   0.093 ctl <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.093 ctl <- :soju.lab 005 * BOT=B CASEMAPPING=ascii CHANTYPES= LINELEN=4096 WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.093 ctl <- :soju.lab 221 goose +o
++   0.093 ctl <- :soju.lab 900 goose goose!goose@172.18.0.1 goose :You are logged in as goose
++   0.093 ctl <- :soju.lab 422 goose :No MOTD
++   0.093 ctl <- BATCH +1 soju.im/bouncer-networks
++   0.093 ctl <- @batch=1 BOUNCER NETWORK 1 realname=goose;tls=0;host=ergo;port=6667;name=ergo;state=connected;nickname=goose
++   0.093 ctl <- BATCH -1
++   0.093 ctl -> BOUNCER LISTNETWORKS
++   0.093 ctl -> @label=ln1 BOUNCER LISTNETWORKS
++   0.094 ctl <- BATCH +2 soju.im/bouncer-networks
++   0.094 ctl <- @batch=2 BOUNCER NETWORK 1 tls=0;host=ergo;port=6667;name=ergo;state=connected;nickname=goose;realname=goose
++   0.094 ctl <- BATCH -2
++   0.094 ctl <- @label=ln1 BATCH +4 labeled-response
++   0.094 ctl <- @batch=4 BATCH +3 soju.im/bouncer-networks
++   0.094 ctl <- @batch=3 BOUNCER NETWORK 1 nickname=goose;realname=goose;tls=0;host=ergo;port=6667;name=ergo;state=connected
++   0.094 ctl <- @batch=4 BATCH -3
++   0.094 ctl <- BATCH -4
++   0.094 ctl -> CHATHISTORY TARGETS timestamp=2020-01-01T00:00:00.000Z timestamp=2030-01-01T00:00:00.000Z 10
++   0.094 ctl <- BATCH +5 draft/chathistory-targets
++   0.094 ctl <- BATCH -5
+# --- bound connection (USER goose/ergo, NICK somethingelse): replayed JOINs and BOUNCER_NETID
+# b = soju 127.0.0.1:16672 plain
++   2.103 ctl ** connection closed
++   2.103 b ** connected
++   2.103 b -> PASS labpass
++   2.103 b -> CAP LS 302
++   2.104 b -> NICK notgoose
++   2.104 b -> USER goose/ergo 0 * :notgoose probe
++   2.107 b <- :soju.lab CAP * LS :cap-notify draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 soju.im/bouncer-networks sasl=PLAIN draft/extended-isupport message-tags soju.im/read setname draft/no-implicit-names account-notify invite-notify draft/message-redaction batch draft/read-marker draft/chathistory soju.im/search chghost labeled-response draft/extended-monitor echo-message soju.im/account-required server-time soju.im/webpush multi-prefix draft/pre-away extended-join soju.im/no-implicit-names soju.im/bouncer-networks-notify account-tag away-notify extended-monitor
++   2.107 b -> CAP REQ :soju.im/bouncer-networks soju.im/bouncer-networks-notify batch server-time labeled-response message-tags echo-message draft/chathistory
++   2.108 b <- :soju.lab CAP * ACK :soju.im/bouncer-networks soju.im/bouncer-networks-notify batch server-time labeled-response message-tags echo-message draft/chathistory
++   2.108 b -> CAP END
++   2.192 b <- :soju.lab CAP * DEL draft/extended-monitor
++   2.192 b <- :soju.lab CAP * DEL draft/message-redaction
++   2.192 b <- :soju.lab CAP * NEW sasl=PLAIN,ANONYMOUS
++   2.192 b <- :soju.lab CAP * NEW draft/account-registration
++   2.192 b <- :soju.lab CAP * NEW draft/event-playback
++   2.192 b <- :soju.lab 001 goose :Welcome to soju, goose
++   2.192 b <- :soju.lab 002 goose :Your host is soju.lab
++   2.192 b <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   2.192 b <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   2.192 b <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   2.192 b <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   2.192 b <- :soju.lab 221 goose +i
++   2.192 b <- :soju.lab 422 goose :Use /motd to read the message of the day
++   2.192 b <- BATCH +1 soju.im/bouncer-networks
++   2.192 b <- @batch=1 BOUNCER NETWORK 1 tls=0;host=ergo;port=6667;name=ergo;state=connected;nickname=goose;realname=goose
++   2.192 b <- BATCH -1
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22419xxxxx
++   2.192 b <- :soju.lab 353 * = #j22419xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22419xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22428xxxxx
++   2.192 b <- :soju.lab 353 * = #j22428xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22428xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22438xxxxx
++   2.192 b <- :soju.lab 353 * = #j22438xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22438xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #key1hkc
++   2.192 b <- :soju.lab 353 * = #key1hkc @goose
++   2.192 b <- :soju.lab 366 * #key1hkc :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j13501x
++   2.192 b <- :soju.lab 353 * = #j13501x @goose
++   2.192 b <- :soju.lab 366 * #j13501x :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j13510x
++   2.192 b <- :soju.lab 353 * = #j13510x @goose
++   2.192 b <- :soju.lab 366 * #j13510x :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j13513x
++   2.192 b <- :soju.lab 353 * = #j13513x @goose
++   2.192 b <- :soju.lab 366 * #j13513x :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22433xxxxx
++   2.192 b <- :soju.lab 353 * = #j22433xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22433xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22403xxxxx
++   2.192 b <- :soju.lab 353 * = #j22403xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22403xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22430xxxxx
++   2.192 b <- :soju.lab 353 * = #j22430xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22430xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #histfcl
++   2.192 b <- :soju.lab 353 * = #histfcl @goose
++   2.192 b <- :soju.lab 366 * #histfcl :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22402xxxxx
++   2.192 b <- :soju.lab 353 * = #j22402xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22402xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22406xxxxx
++   2.192 b <- :soju.lab 353 * = #j22406xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22406xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22427xxxxx
++   2.192 b <- :soju.lab 353 * = #j22427xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22427xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22435xxxxx
++   2.192 b <- :soju.lab 353 * = #j22435xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22435xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22443xxxxx
++   2.192 b <- :soju.lab 353 * = #j22443xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22443xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22414xxxxx
++   2.192 b <- :soju.lab 353 * = #j22414xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22414xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22431xxxxx
++   2.192 b <- :soju.lab 353 * = #j22431xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22431xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22436xxxxx
++   2.192 b <- :soju.lab 353 * = #j22436xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22436xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22441xxxxx
++   2.192 b <- :soju.lab 353 * = #j22441xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22441xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22444xxxxx
++   2.192 b <- :soju.lab 353 * = #j22444xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22444xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j13506x
++   2.192 b <- :soju.lab 353 * = #j13506x @goose
++   2.192 b <- :soju.lab 366 * #j13506x :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j13512x
++   2.192 b <- :soju.lab 353 * = #j13512x @goose
++   2.192 b <- :soju.lab 366 * #j13512x :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22405xxxxx
++   2.192 b <- :soju.lab 353 * = #j22405xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22405xxxxx :End of /NAMES list
++   2.192 b <- :goose!goose@172.18.0.1 JOIN #j22407xxxxx
++   2.192 b <- :soju.lab 353 * = #j22407xxxxx @goose
++   2.192 b <- :soju.lab 366 * #j22407xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22421xxxxx
++   2.193 b <- :soju.lab 353 * = #j22421xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22421xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13502x
++   2.193 b <- :soju.lab 353 * = #j13502x @goose
++   2.193 b <- :soju.lab 366 * #j13502x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22411xxxxx
++   2.193 b <- :soju.lab 353 * = #j22411xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22411xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22415xxxxx
++   2.193 b <- :soju.lab 353 * = #j22415xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22415xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22422xxxxx
++   2.193 b <- :soju.lab 353 * = #j22422xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22422xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22425xxxxx
++   2.193 b <- :soju.lab 353 * = #j22425xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22425xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13511x
++   2.193 b <- :soju.lab 353 * = #j13511x @goose
++   2.193 b <- :soju.lab 366 * #j13511x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13503x
++   2.193 b <- :soju.lab 353 * = #j13503x @goose
++   2.193 b <- :soju.lab 366 * #j13503x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22404xxxxx
++   2.193 b <- :soju.lab 353 * = #j22404xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22404xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22410xxxxx
++   2.193 b <- :soju.lab 353 * = #j22410xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22410xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22417xxxxx
++   2.193 b <- :soju.lab 353 * = #j22417xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22417xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #key1lmd
++   2.193 b <- :soju.lab 353 * = #key1lmd @goose
++   2.193 b <- :soju.lab 366 * #key1lmd :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13504x
++   2.193 b <- :soju.lab 353 * = #j13504x @goose
++   2.193 b <- :soju.lab 366 * #j13504x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22416xxxxx
++   2.193 b <- :soju.lab 353 * = #j22416xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22416xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22442xxxxx
++   2.193 b <- :soju.lab 353 * = #j22442xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22442xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13505x
++   2.193 b <- :soju.lab 353 * = #j13505x @goose
++   2.193 b <- :soju.lab 366 * #j13505x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22401xxxxx
++   2.193 b <- :soju.lab 353 * = #j22401xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22401xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22423xxxxx
++   2.193 b <- :soju.lab 353 * = #j22423xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22423xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22437xxxxx
++   2.193 b <- :soju.lab 353 * = #j22437xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22437xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22408xxxxx
++   2.193 b <- :soju.lab 353 * = #j22408xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22408xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22412xxxxx
++   2.193 b <- :soju.lab 353 * = #j22412xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22412xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22432xxxxx
++   2.193 b <- :soju.lab 353 * = #j22432xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22432xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22434xxxxx
++   2.193 b <- :soju.lab 353 * = #j22434xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22434xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22424xxxxx
++   2.193 b <- :soju.lab 353 * = #j22424xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22424xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13508x
++   2.193 b <- :soju.lab 353 * = #j13508x @goose
++   2.193 b <- :soju.lab 366 * #j13508x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13509x
++   2.193 b <- :soju.lab 353 * = #j13509x @goose
++   2.193 b <- :soju.lab 366 * #j13509x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13514x
++   2.193 b <- :soju.lab 353 * = #j13514x @goose
++   2.193 b <- :soju.lab 366 * #j13514x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22409xxxxx
++   2.193 b <- :soju.lab 353 * = #j22409xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22409xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22413xxxxx
++   2.193 b <- :soju.lab 353 * = #j22413xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22413xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22418xxxxx
++   2.193 b <- :soju.lab 353 * = #j22418xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22418xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22440xxxxx
++   2.193 b <- :soju.lab 353 * = #j22440xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22440xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13500x
++   2.193 b <- :soju.lab 353 * = #j13500x @goose
++   2.193 b <- :soju.lab 366 * #j13500x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j13507x
++   2.193 b <- :soju.lab 353 * = #j13507x @goose
++   2.193 b <- :soju.lab 366 * #j13507x :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22400xxxxx
++   2.193 b <- :soju.lab 353 * = #j22400xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22400xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22420xxxxx
++   2.193 b <- :soju.lab 353 * = #j22420xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22420xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22426xxxxx
++   2.193 b <- :soju.lab 353 * = #j22426xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22426xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22429xxxxx
++   2.193 b <- :soju.lab 353 * = #j22429xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22429xxxxx :End of /NAMES list
++   2.193 b <- :goose!goose@172.18.0.1 JOIN #j22439xxxxx
++   2.193 b <- :soju.lab 353 * = #j22439xxxxx @goose
++   2.193 b <- :soju.lab 366 * #j22439xxxxx :End of /NAMES list
+# --- labeled JOIN of two channels (batches 11)
++   3.194 b -> @label=j1 JOIN #saees,#sbees
++   3.202 b <- @time=2026-11-28T12:55:19.773Z;msgid=jbkcgayf9dwz3vau4girrfemsa :goose!~u@izsqe3sa8e9w2.irc JOIN #saees
++   3.202 b <- :soju.lab 353 * = #saees @goose
++   3.202 b <- :soju.lab 366 * #saees :End of /NAMES list
++   3.202 b <- @time=2026-11-28T12:55:19.774Z;msgid=9r8vuztbwpc65bwf8jsdzud52e :goose!~u@izsqe3sa8e9w2.irc JOIN #sbees
++   3.202 b <- :soju.lab 353 * = #sbees @goose
++   3.202 b <- :soju.lab 366 * #sbees :End of /NAMES list
++   3.202 b <- @time=2026-11-28T12:55:19.774Z :ergo.lab 324 goose #saees +Cnt
++   3.202 b <- @time=2026-11-28T12:55:19.774Z :ergo.lab 329 goose #saees 1795870519
++   3.203 b <- @time=2026-11-28T12:55:19.776Z :ergo.lab 324 goose #sbees +Cnt
++   3.203 b <- @time=2026-11-28T12:55:19.776Z :ergo.lab 329 goose #sbees 1795870519
+# --- labeled PRIVMSG to one target, then to two targets (batches 10)
++   7.197 b -> @label=p1 PRIVMSG #saees :one target
++   7.204 b <- @msgid=ussidt469tupceki82jsimm4da;time=2026-11-28T12:55:23.775Z;label=p1 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #saees :one target
++  11.198 b -> @label=p2 PRIVMSG #saees,#sbees :two targets
++  11.203 b <- @msgid=pzz3kqz3t3dtdrc2jsiww34ugs;time=2026-11-28T12:55:27.775Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #saees :two targets
++  11.203 b <- @msgid=vneuw84fq86we37nsffhtc53zs;time=2026-11-28T12:55:27.775Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #sbees :two targets
++  17.200 b -> @label=t1 CHATHISTORY TARGETS timestamp=2020-01-01T00:00:00.000Z timestamp=2030-01-01T00:00:00.000Z 5
++  17.207 b <- @label=t1 BATCH +3 labeled-response
++  17.207 b <- @batch=3 BATCH +2 draft/chathistory-targets
++  17.207 b <- @batch=2 CHATHISTORY TARGETS #histfcl 2026-11-28T12:43:09.912Z
++  17.207 b <- @batch=2 CHATHISTORY TARGETS #saees 2026-11-28T12:55:27.775Z
++  17.207 b <- @batch=2 CHATHISTORY TARGETS #sbees 2026-11-28T12:55:27.775Z
++  17.207 b <- @batch=3 BATCH -2
++  17.207 b <- BATCH -3
++  19.203 b -> @label=pt1 PART #saees
++  19.210 b <- @msgid=vhf7bqcynuast4yfttgascgb4a;time=2026-11-28T12:55:35.782Z;label=pt1 :goose!~u@izsqe3sa8e9w2.irc PART #saees

@@ -1,0 +1,12 @@
+# claim 04-no-cap-end on ergo
+# started 2026-11-28T12:18:52.548Z
+# a = ergo 127.0.0.1:16667 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.003 a -> NICK ncep460
++   0.003 a -> USER ncep460 0 * :x
++   0.008 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.008 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++  60.007 a <- ERROR :Registration timeout: 1m0s
++  60.007 a ** connection closed
+# server closed after 60.0 s

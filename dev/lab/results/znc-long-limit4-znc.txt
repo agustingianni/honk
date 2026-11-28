@@ -1,0 +1,657 @@
+# znc-long-limit: the longest client line ZNC accepts (target *status, so nothing goes upstream)
+# started 2026-11-28T13:51:09.974Z
+# n4096 = znc 127.0.0.1:16673 plain
++   0.002 n4096 ** connected
++   0.003 n4096 -> PASS goose/ergo:labpass
++   0.003 n4096 -> NICK zgoose
++   0.003 n4096 -> USER zgoose 0 * :zgoose probe
++   0.028 n4096 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   0.028 n4096 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   0.028 n4096 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.028 n4096 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   0.028 n4096 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   0.028 n4096 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   0.028 n4096 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   0.028 n4096 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   0.028 n4096 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   0.028 n4096 <- :ergo.lab 254 zgoose 2 :channels formed
++   0.028 n4096 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   0.028 n4096 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   0.028 n4096 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   0.028 n4096 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   0.028 n4096 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   0.028 n4096 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.028 n4096 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.028 n4096 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.028 n4096 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   0.028 n4096 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   0.028 n4096 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.028 n4096 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   0.028 n4096 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   0.028 n4096 <- :ergo.lab 372 zgoose :- 
++   0.028 n4096 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   0.028 n4096 <- :ergo.lab 376 zgoose :End of MOTD command
++   0.028 n4096 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   0.028 n4096 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   0.028 n4096 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   0.028 n4096 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   0.028 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   0.028 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   0.028 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   0.028 n4096 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   0.028 n4096 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   0.028 n4096 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   0.028 n4096 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   0.028 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   0.028 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   0.028 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   0.028 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   0.028 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   0.028 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   0.028 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   0.029 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   0.029 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   0.029 n4096 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   0.029 n4096 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   0.029 n4096 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   0.029 n4096 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   0.029 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   0.029 n4096 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   0.029 n4096 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   0.029 n4096 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   0.029 n4096 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   0.029 n4096 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   0.029 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   0.029 n4096 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   0.029 n4096 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   0.029 n4096 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   0.029 n4096 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   0.529 n4096 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4096 bytes with CRLF]
++   0.533 n4096 <- :*status!status@znc.in PRIVMSG zgoose :Unknown command, try 'Help'
+# 4096 bytes with CRLF: still open
+# n4097 = znc 127.0.0.1:16673 plain
++   2.039 n4096 ** connection closed
++   2.039 n4097 ** connected
++   2.039 n4097 -> PASS goose/ergo:labpass
++   2.039 n4097 -> NICK zgoose
++   2.039 n4097 -> USER zgoose 0 * :zgoose probe
++   2.076 n4097 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   2.076 n4097 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   2.076 n4097 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   2.076 n4097 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   2.076 n4097 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   2.076 n4097 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   2.076 n4097 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   2.076 n4097 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   2.076 n4097 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   2.076 n4097 <- :ergo.lab 254 zgoose 2 :channels formed
++   2.076 n4097 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   2.076 n4097 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   2.076 n4097 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   2.076 n4097 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   2.076 n4097 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   2.076 n4097 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   2.076 n4097 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   2.076 n4097 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   2.076 n4097 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   2.076 n4097 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   2.076 n4097 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   2.076 n4097 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   2.076 n4097 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   2.076 n4097 <- :ergo.lab 372 zgoose :- 
++   2.077 n4097 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   2.077 n4097 <- :ergo.lab 376 zgoose :End of MOTD command
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   2.077 n4097 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   2.077 n4097 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   2.077 n4097 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   2.077 n4097 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   2.077 n4097 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   2.077 n4097 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   2.077 n4097 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   2.077 n4097 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   2.077 n4097 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   2.077 n4097 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   2.077 n4097 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   2.077 n4097 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   2.077 n4097 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   2.077 n4097 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   2.077 n4097 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   2.077 n4097 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   2.578 n4097 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4097 bytes with CRLF]
++   2.580 n4097 <- ERROR :Closing link: Too long raw line
++   2.581 n4097 ** connection closed
+# 4097 bytes with CRLF: CLOSED
+# n4098 = znc 127.0.0.1:16673 plain
++   2.581 n4098 ** connected
++   2.581 n4098 -> PASS goose/ergo:labpass
++   2.581 n4098 -> NICK zgoose
++   2.581 n4098 -> USER zgoose 0 * :zgoose probe
++   2.615 n4098 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   2.615 n4098 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   2.615 n4098 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   2.615 n4098 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   2.615 n4098 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   2.615 n4098 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   2.615 n4098 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   2.615 n4098 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   2.615 n4098 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   2.615 n4098 <- :ergo.lab 254 zgoose 2 :channels formed
++   2.615 n4098 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   2.615 n4098 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   2.615 n4098 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   2.615 n4098 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   2.615 n4098 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   2.615 n4098 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   2.615 n4098 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   2.616 n4098 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   2.616 n4098 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   2.616 n4098 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   2.616 n4098 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   2.616 n4098 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   2.616 n4098 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   2.616 n4098 <- :ergo.lab 372 zgoose :- 
++   2.616 n4098 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   2.616 n4098 <- :ergo.lab 376 zgoose :End of MOTD command
++   2.616 n4098 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   2.616 n4098 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   2.616 n4098 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   2.616 n4098 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   2.616 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   2.616 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   2.616 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   2.616 n4098 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   2.616 n4098 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   2.616 n4098 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   2.616 n4098 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   2.616 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   2.616 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   2.616 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   2.616 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   2.616 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   2.616 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   2.617 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   2.617 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   2.617 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   2.617 n4098 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   2.617 n4098 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   2.617 n4098 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   2.617 n4098 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   2.617 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   2.617 n4098 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   2.617 n4098 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   2.617 n4098 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   2.617 n4098 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   2.617 n4098 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   2.617 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   2.617 n4098 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   2.617 n4098 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   2.617 n4098 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   2.617 n4098 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   3.116 n4098 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4098 bytes with CRLF]
++   3.121 n4098 <- ERROR :Closing link: Too long raw line
++   3.123 n4098 ** connection closed
+# 4098 bytes with CRLF: CLOSED
+# n4099 = znc 127.0.0.1:16673 plain
++   3.125 n4099 ** connected
++   3.125 n4099 -> PASS goose/ergo:labpass
++   3.125 n4099 -> NICK zgoose
++   3.125 n4099 -> USER zgoose 0 * :zgoose probe
++   3.158 n4099 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   3.158 n4099 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   3.158 n4099 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   3.158 n4099 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   3.158 n4099 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   3.158 n4099 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   3.158 n4099 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   3.158 n4099 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   3.158 n4099 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   3.158 n4099 <- :ergo.lab 254 zgoose 2 :channels formed
++   3.158 n4099 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   3.158 n4099 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   3.158 n4099 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   3.158 n4099 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   3.158 n4099 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   3.158 n4099 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   3.158 n4099 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   3.158 n4099 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   3.158 n4099 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   3.158 n4099 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   3.158 n4099 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   3.158 n4099 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   3.158 n4099 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   3.158 n4099 <- :ergo.lab 372 zgoose :- 
++   3.158 n4099 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   3.158 n4099 <- :ergo.lab 376 zgoose :End of MOTD command
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   3.158 n4099 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   3.158 n4099 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   3.158 n4099 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   3.158 n4099 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   3.158 n4099 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   3.158 n4099 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   3.158 n4099 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   3.158 n4099 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   3.158 n4099 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   3.158 n4099 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   3.158 n4099 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   3.158 n4099 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   3.158 n4099 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   3.158 n4099 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   3.158 n4099 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   3.158 n4099 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   3.659 n4099 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4099 bytes with CRLF]
++   3.665 n4099 <- ERROR :Closing link: Too long raw line
++   3.667 n4099 ** connection closed
+# 4099 bytes with CRLF: CLOSED
+# n4100 = znc 127.0.0.1:16673 plain
++   3.668 n4100 ** connected
++   3.668 n4100 -> PASS goose/ergo:labpass
++   3.668 n4100 -> NICK zgoose
++   3.668 n4100 -> USER zgoose 0 * :zgoose probe
++   3.700 n4100 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   3.700 n4100 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   3.700 n4100 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   3.700 n4100 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   3.700 n4100 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   3.700 n4100 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   3.700 n4100 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   3.700 n4100 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   3.700 n4100 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   3.700 n4100 <- :ergo.lab 254 zgoose 2 :channels formed
++   3.700 n4100 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   3.700 n4100 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   3.700 n4100 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   3.700 n4100 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   3.700 n4100 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   3.700 n4100 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   3.700 n4100 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   3.700 n4100 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   3.700 n4100 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   3.700 n4100 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   3.700 n4100 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   3.700 n4100 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   3.700 n4100 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   3.700 n4100 <- :ergo.lab 372 zgoose :- 
++   3.700 n4100 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   3.701 n4100 <- :ergo.lab 376 zgoose :End of MOTD command
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   3.701 n4100 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   3.701 n4100 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   3.701 n4100 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   3.701 n4100 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   3.701 n4100 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   3.701 n4100 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   3.701 n4100 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   3.701 n4100 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   3.701 n4100 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   3.701 n4100 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   3.701 n4100 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   3.701 n4100 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   3.701 n4100 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   3.701 n4100 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   3.701 n4100 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   3.701 n4100 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   4.201 n4100 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4100 bytes with CRLF]
++   4.207 n4100 <- ERROR :Closing link: Too long raw line
++   4.207 n4100 ** connection closed
+# 4100 bytes with CRLF: CLOSED
+# n4150 = znc 127.0.0.1:16673 plain
++   4.210 n4150 ** connected
++   4.210 n4150 -> PASS goose/ergo:labpass
++   4.210 n4150 -> NICK zgoose
++   4.210 n4150 -> USER zgoose 0 * :zgoose probe
++   4.241 n4150 <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   4.241 n4150 <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   4.241 n4150 <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   4.241 n4150 <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabef [... 88 bytes in all]
++   4.241 n4150 <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMOD [... 220 bytes in all]
++   4.241 n4150 <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100  [... 309 bytes in all]
++   4.241 n4150 <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supp [... 102 bytes in all]
++   4.241 n4150 <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   4.242 n4150 <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   4.242 n4150 <- :ergo.lab 254 zgoose 2 :channels formed
++   4.242 n4150 <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   4.242 n4150 <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   4.242 n4150 <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   4.242 n4150 <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   4.242 n4150 <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   4.242 n4150 <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   4.242 n4150 <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   4.242 n4150 <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   4.242 n4150 <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you ca [... 115 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and colo [... 90 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd [... 118 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   4.242 n4150 <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   4.242 n4150 <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   4.242 n4150 <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   4.242 n4150 <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06  [... 90 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,1 [... 96 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031 [... 134 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030 [... 135 bytes in all]
++   4.242 n4150 <- :ergo.lab 372 zgoose :- 
++   4.242 n4150 <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING. [... 84 bytes in all]
++   4.242 n4150 <- :ergo.lab 376 zgoose :End of MOTD command
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   4.242 n4150 <- :ergo.lab 353 zgoose = #honk :@zgoose
++   4.242 n4150 <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   4.242 n4150 <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn [... 93 bytes in all]
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   4.242 n4150 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   4.242 n4150 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   4.242 n4150 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   4.242 n4150 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdt [... 94 bytes in all]
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away [... 83 bytes in all]
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdt [... 103 bytes in all]
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu [... 93 bytes in all]
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu [... 102 bytes in all]
++   4.242 n4150 <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   4.242 n4150 <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   4.242 n4150 <- :ergo.lab 353 zgoose = #znc :@zgoose
++   4.242 n4150 <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   4.242 n4150 <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn. [... 92 bytes in all]
++   4.242 n4150 <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   4.242 n4150 <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   4.242 n4150 <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playbac [... 83 bytes in all]
++   4.242 n4150 <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while [... 87 bytes in all]
++   4.741 n4150 -> PRIVMSG *status :yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy [...]   [4150 bytes with CRLF]
++   4.746 n4150 <- ERROR :Closing link: Too long raw line
++   4.746 n4150 ** connection closed
+# 4150 bytes with CRLF: CLOSED
+# --- second round done
+# c = znc 127.0.0.1:16673 plain
++   4.746 c ** connected
++   4.746 c -> PASS goose/ergo:labpass
++   4.746 c -> NICK zgoose
++   4.746 c -> USER zgoose 0 * :zgoose probe
++   4.778 c <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   4.778 c <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   4.778 c <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   4.778 c <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   4.778 c <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are suppor [... 220 bytes in all]
++   4.778 c <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAM [... 309 bytes in all]
++   4.778 c <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   4.778 c <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   4.778 c <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   4.778 c <- :ergo.lab 254 zgoose 2 :channels formed
++   4.778 c <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   4.778 c <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   4.778 c <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   4.778 c <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   4.778 c <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   4.779 c <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   4.779 c <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   4.779 c <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   4.779 c <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   4.779 c <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and color codes.
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   4.779 c <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   4.779 c <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   4.779 c <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   4.779 c <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   4.779 c <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   4.779 c <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   4.779 c <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   4.779 c <- :ergo.lab 372 zgoose :- 
++   4.779 c <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING.md
++   4.779 c <- :ergo.lab 376 zgoose :End of MOTD command
++   4.779 c <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   4.779 c <- :ergo.lab 353 zgoose = #honk :@zgoose
++   4.779 c <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   4.779 c <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   4.779 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   4.779 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   4.779 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:45:38] zetlt0!~u@2sqdpjtrqbdtu.irc joined
++   4.779 c <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:38] playback line 1
++   4.779 c <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:39] playback line 2
++   4.779 c <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:45:40] playback line 3
++   4.779 c <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:06] live line
++   4.779 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:06] zetlt0!~u@2sqdpjtrqbdtu.irc quit: Quit: bye
++   4.779 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:10] za1in11!~u@2sqdpjtrqbdtu.irc joined
++   4.779 c <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:10] while you were away 1
++   4.779 c <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:11] while you were away 2
++   4.779 c <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :[13:46:12] while you were away 3
++   4.780 c <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :[13:46:12] a notice while away
++   4.780 c <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION [13:46:13] waves while away\x01
++   4.780 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:14] za1in11!~u@2sqdpjtrqbdtu.irc parted: leaving
++   4.780 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:44] zx3mr0!~u@2sqdpjtrqbdtu.irc joined
++   4.780 c <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:47] from a to channel
++   4.780 c <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:51] from c to channel
++   4.780 c <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :[13:46:53] notice from d
++   4.780 c <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :[13:46:55] labeled from a
++   4.780 c <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:46:57] zx3mr0!~u@2sqdpjtrqbdtu.irc quit: Quit: bye
++   4.780 c <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   4.780 c <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   4.780 c <- :ergo.lab 353 zgoose = #znc :@zgoose
++   4.780 c <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   4.780 c <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   4.780 c <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   4.780 c <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   4.780 c <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   4.780 c <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:45:41] private line for playback
++   4.780 c <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :[13:46:13] a private message while away

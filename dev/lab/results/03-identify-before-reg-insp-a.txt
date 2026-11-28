@@ -1,0 +1,50 @@
+# claim 03-identify-before-reg on insp-a
+# started 2026-11-28T12:18:37.029Z
+# --- variant 1: inside CAP negotiation (what irc-client-ts does)
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK idfd531
++   0.002 a -> USER idfd531 0 * :x
++   0.002 a -> PRIVMSG NickServ :identify someaccount somepassword
++   0.006 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   0.006 a <- :irc.a.lab 451 idfd531 PRIVMSG :You must be fully connected to use this command.
++   2.003 a -> CAP END
++   2.007 a <- :irc.a.lab 001 idfd531 :Welcome to the Insp Lab IRC Network idfd531!idfd531@172.18.0.1
++   2.007 a <- :irc.a.lab 002 idfd531 :Your host is irc.a.lab, running version InspIRCd-4
++   2.007 a <- :irc.a.lab 003 idfd531 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   2.007 a <- :irc.a.lab 004 idfd531 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   2.007 a <- :irc.a.lab 005 idfd531 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   2.007 a <- :irc.a.lab 005 idfd531 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   2.007 a <- :irc.a.lab 005 idfd531 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   2.007 a <- :irc.a.lab 251 idfd531 :There are 0 users and 0 invisible on 2 servers
++   2.007 a <- :irc.a.lab 253 idfd531 1 :unknown connections
++   2.007 a <- :irc.a.lab 254 idfd531 0 :channels formed
++   2.007 a <- :irc.a.lab 255 idfd531 :I have 0 clients and 1 servers
++   2.007 a <- :irc.a.lab 265 idfd531 :Current local users: 0  Max: 1
++   2.007 a <- :irc.a.lab 266 idfd531 :Current global users: 0  Max: 1
++   2.007 a <- :irc.a.lab 250 idfd531 :Highest connection count: 2 (1 clients) (1 connections received)
++   2.007 a <- :irc.a.lab 422 idfd531 :There is no message of the day.
+# --- variant 2: no CAP, PRIVMSG right after NICK/USER, before 001 arrives
+# b = insp-a 127.0.0.1:16668 plain
++   3.009 a ** connection closed
++   3.009 b ** connected
++   3.009 b -> NICK idgfgm5
++   3.009 b -> USER idgfgm5 0 * :x
++   3.009 b -> PRIVMSG NickServ :identify someaccount somepassword
++   3.013 b <- :irc.a.lab 451 idgfgm5 PRIVMSG :You must be fully connected to use this command.
++   4.018 b <- :irc.a.lab 001 idgfgm5 :Welcome to the Insp Lab IRC Network idgfgm5!idgfgm5@172.18.0.1
++   4.018 b <- :irc.a.lab 002 idgfgm5 :Your host is irc.a.lab, running version InspIRCd-4
++   4.018 b <- :irc.a.lab 003 idgfgm5 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   4.018 b <- :irc.a.lab 004 idgfgm5 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   4.018 b <- :irc.a.lab 005 idgfgm5 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   4.018 b <- :irc.a.lab 005 idgfgm5 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   4.018 b <- :irc.a.lab 005 idgfgm5 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   4.018 b <- :irc.a.lab 251 idgfgm5 :There are 0 users and 0 invisible on 2 servers
++   4.018 b <- :irc.a.lab 253 idgfgm5 1 :unknown connections
++   4.018 b <- :irc.a.lab 254 idgfgm5 0 :channels formed
++   4.018 b <- :irc.a.lab 255 idgfgm5 :I have 0 clients and 1 servers
++   4.018 b <- :irc.a.lab 265 idgfgm5 :Current local users: 0  Max: 1
++   4.018 b <- :irc.a.lab 266 idgfgm5 :Current global users: 0  Max: 1
++   4.018 b <- :irc.a.lab 250 idgfgm5 :Highest connection count: 2 (1 clients) (2 connections received)
++   4.018 b <- :irc.a.lab 422 idgfgm5 :There is no message of the day.

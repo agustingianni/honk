@@ -1,0 +1,31 @@
+# claim s20-ping-not-pong on solanum
+# started 2026-11-28T12:57:52.368Z
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> NICK np1jua3
++   0.002 a -> USER np1jua3 0 * :np1jua3 probe
++   0.009 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.009 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.071 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.071 a <- :irc.solanum.lab 001 np1jua3 :Welcome to the Solanum Internet Relay Chat Network np1jua3
++   0.071 a <- :irc.solanum.lab 002 np1jua3 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.071 a <- :irc.solanum.lab 003 np1jua3 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.071 a <- :irc.solanum.lab 004 np1jua3 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.071 a <- :irc.solanum.lab 005 np1jua3 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.071 a <- :irc.solanum.lab 005 np1jua3 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.071 a <- :irc.solanum.lab 005 np1jua3 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.071 a <- :irc.solanum.lab 251 np1jua3 :There are 0 users and 1 invisible on 1 servers
++   0.071 a <- :irc.solanum.lab 255 np1jua3 :I have 1 clients and 0 servers
++   0.071 a <- :irc.solanum.lab 265 np1jua3 1 2 :Current local users 1, max 2
++   0.071 a <- :irc.solanum.lab 266 np1jua3 1 2 :Current global users 1, max 2
++   0.071 a <- :irc.solanum.lab 250 np1jua3 :Highest connection count: 2 (2 clients) (17 connections received)
++   0.071 a <- :irc.solanum.lab 422 np1jua3 :MOTD File is missing
++   0.071 a <- :np1jua3 MODE np1jua3 :+i
+# autoPong off. Each server PING is answered with "PING :notpong" (not PONG). Unreal's cookie PING before 001 is answered with PONG.
++ 122.716 a <- PING :irc.solanum.lab
++ 122.717 a -> PING :notpong
++ 122.719 a <- :irc.solanum.lab PONG irc.solanum.lab :notpong
++ 270.848 a <- PING :irc.solanum.lab
++ 270.848 a -> PING :notpong
++ 270.850 a <- :irc.solanum.lab PONG irc.solanum.lab :notpong
+# still open after 6 min

@@ -1,0 +1,138 @@
+# claim 13-16-session on soju
+# started 2026-11-28T12:15:20.406Z
+# a = soju 127.0.0.1:16672 plain
++   0.009 a ** connected
++   0.009 a -> CAP LS 302
++   0.009 a -> PASS labpass
++   0.009 a -> NICK sessfr34
++   0.009 a -> USER goose/ergo 0 * :session probe
++   0.010 a <- :soju.lab CAP * LS :draft/chathistory account-tag draft/no-implicit-names soju.im/webpush soju.im/account-required server-time soju.im/bouncer-networks-notify cap-notify soju.im/read echo-message draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 draft/extended-isupport soju.im/search extended-join draft/message-redaction invite-notify draft/pre-away labeled-response message-tags account-notify draft/extended-monitor away-notify batch soju.im/no-implicit-names draft/read-marker chghost soju.im/bouncer-networks setname sasl=PLAIN extended-monitor multi-prefix
++   0.010 a -> CAP REQ :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname account-tag draft/chathistory soju.im/bouncer-networks
++   0.011 a <- :soju.lab CAP * ACK :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname account-tag draft/chathistory soju.im/bouncer-networks
++   0.011 a -> CAP END
++   0.095 a <- :soju.lab CAP * DEL draft/message-redaction
++   0.095 a <- :soju.lab CAP * DEL draft/extended-monitor
++   0.095 a <- :soju.lab CAP * NEW sasl=PLAIN,ANONYMOUS
++   0.095 a <- :soju.lab CAP * NEW draft/account-registration
++   0.095 a <- :soju.lab CAP * NEW draft/event-playback
++   0.095 a <- :soju.lab 001 goose :Welcome to soju, goose
++   0.095 a <- :soju.lab 002 goose :Your host is soju.lab
++   0.095 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.095 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.095 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.095 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.095 a <- :soju.lab 221 goose +i
++   0.095 a <- :goose!goose@172.18.0.1 SETNAME goose
++   0.095 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.095 a -> JOIN #sess501
++   0.096 a <- @msgid=qvx26hebab4qb29gdibxkr28ww;time=2026-11-28T12:15:20.501Z :goose!~u@izsqe3sa8e9w2.irc JOIN #sess501 * goose
++   0.096 a <- :soju.lab 353 * = #sess501 @goose
++   0.096 a <- :soju.lab 366 * #sess501 :End of /NAMES list
++   0.096 a <- @time=2026-11-28T12:15:20.501Z :ergo.lab 324 goose #sess501 +Cnt
++   0.096 a <- @time=2026-11-28T12:15:20.501Z :ergo.lab 329 goose #sess501 1795868120
++   0.496 a -> MODE #sess501
++   0.499 a <- :soju.lab 324 goose #sess501 +Cnt
++   0.499 a <- :soju.lab 329 goose #sess501 1795868120
++   0.897 a -> TOPIC #sess501 :hello topic
++   0.911 a <- @time=2026-11-28T12:15:21.307Z;msgid=dn4sn4b3us48vee4t7qkafjtun :goose!~u@izsqe3sa8e9w2.irc TOPIC #sess501 :hello topic
++   1.299 a -> TOPIC #sess501
++   1.304 a <- :soju.lab 332 goose #sess501 :hello topic
++   1.304 a <- :soju.lab 333 goose #sess501 goose!~u@izsqe3sa8e9w2.irc 1795868121
++   1.702 a -> NAMES #sess501
++   1.706 a <- :soju.lab 353 * = #sess501 @goose
++   1.706 a <- :soju.lab 366 * #sess501 :End of /NAMES list
++   2.104 a -> WHO #sess501
++   2.105 a <- @time=2026-11-28T12:15:22.510Z :ergo.lab 352 goose #sess501 ~u izsqe3sa8e9w2.irc ergo.lab goose H@ :0 goose
++   2.105 a <- @time=2026-11-28T12:15:22.510Z :ergo.lab 315 goose #sess501 :End of WHO list
++   2.505 a -> WHOIS goose
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 311 goose goose ~u izsqe3sa8e9w2.irc * goose
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 319 goose goose @#sess501
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 338 goose goose ~u@172.18.0.6 172.18.0.6 :Actual user@host, Actual IP
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 379 goose goose :is using modes +i
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 317 goose goose 162 1795867960 :seconds idle, signon time
++   2.510 a <- @time=2026-11-28T12:15:22.913Z :ergo.lab 318 goose goose :End of /WHOIS list
++   2.907 a -> WHOWAS nosuchnick
++   3.015 a <- @time=2026-11-28T12:15:23.417Z :ergo.lab 406 goose nosuchnick :There was no such nickname
++   3.015 a <- @time=2026-11-28T12:15:23.417Z :ergo.lab 369 goose nosuchnick :End of WHOWAS
++   3.313 a -> MODE goose
++   3.316 a <- :soju.lab 221 goose +i
++   3.716 a -> MODE #sess501 +b
++   3.722 a <- @time=2026-11-28T12:15:24.125Z :ergo.lab 368 goose #sess501 :End of list
++   4.117 a -> AWAY :gone
++   4.124 a <- :soju.lab 306 * :You have been marked as being away
++   4.519 a -> AWAY
++   4.524 a <- :soju.lab 305 * :You are no longer marked as being away
++   4.926 a -> MONITOR + nosuchnick
++   4.931 a <- :soju.lab 731 goose nosuchnick
++   5.329 a -> LUSERS
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 251 goose :There are 0 users and 2 invisible on 1 server(s)
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 252 goose 0 :IRC Operators online
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 253 goose 0 :unregistered connections
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 254 goose 2 :channels formed
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 255 goose :I have 2 clients and 0 servers
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 265 goose 2 2 :Current local users 2, max 2
++   5.332 a <- @time=2026-11-28T12:15:25.736Z :ergo.lab 266 goose 2 2 :Current global users 2, max 2
++   5.730 a -> VERSION
++   6.100 a <- @time=2026-11-28T12:15:26.503Z :ergo.lab 351 goose ergo-v2.19.1 ergo.lab
++   6.131 a -> TIME
++   6.532 a -> ADMIN
++   6.933 a -> INFO
++   7.336 a -> LIST
++   7.737 a -> STATS u
++   8.097 a <- @time=2026-11-28T12:15:28.501Z :ergo.lab 391 goose ergo.lab :Sat, 28 Nov 2026 12:15:28 UTC
++   8.138 a -> USERHOST goose
++   8.540 a -> ISON goose
++   8.941 a -> PRIVMSG nosuchnick :hi
++   9.347 a -> KICK #sess501 nosuchnick
++   9.753 a -> INVITE nosuchnick #sess501
++  10.102 a <- @time=2026-11-28T12:15:30.505Z :ergo.lab 421 goose ADMIN :Unknown command
++  10.154 a -> BOGUSCMD
++  10.559 a -> PART #sess501
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :      __ __  ______ ___  ______ ___ 
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :   __/ // /_/ ____/ __ \/ ____/ __ \
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :  /_  // __/ __/ / /_/ / / __/ / / /
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose : /_  // __/ /___/ _, _/ /_/ / /_/ / 
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :  /_//_/ /_____/_/ |_|\____/\____/  
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :         https://ergo.chat/
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :  https://github.com/ergochat/ergo  
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :This is Ergo version 2.19.1.
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :It was built from git hash 63c743a70644f0f19109508ade8580bf37f7d23d.
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :It was compiled using go1.26.4.
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :This server has been running since Sat, 28 Nov 2026 12:11:40 UTC.
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :Ergo is released under the MIT license.
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :Core Developers:
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Daniel Oakley,          DanielOaks,    <daniel@danieloaks.net>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Shivaram Lingamneni,    slingamn,      <slingamn@cs.stanford.edu>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :Former Core Developers:
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Jeremy Latt,            jlatt
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Edmund Huber,           edmund-huber
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :For a more complete list of contributors, see our changelog:
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    https://github.com/ergochat/ergo/blob/master/CHANGELOG.md
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose Translators:
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Albanian (sq-AL): Arianit Kukaj <tinaira>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Aussie (en-AU): Daniel Oaks <daniel@danieloaks.net>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Bosanski (bs): Elvedin Husic <elvedinhusiccontact@gmail.com>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Deutsch (de): streaps
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Español (es): Mauropek, UnLokitoFeliz <unlokitofeliz@gmail.com>, René Montes <contacto@partidopirata.com.ar>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Français (fr-FR): Nuve <hello@nuveance.net>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Italiano (it): Vegax87 <vegax987@gmail.com>
++  12.105 a <- @time=2026-11-28T12:15:32.506Z :ergo.lab 371 goose :    Nederlands (nl): Jan de Vries <example@example.com>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Norsk (no): Morten <moocow@ircfreakz.net>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Polski (pl): Sebastian Korotkiewicz (modinfi)
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Português (Brasil) (pt-BR): Alexandre Oliveira <rockytvbr@gmail.com>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Română (ro): Bogdan Mințoi <mintoi.bogdan@gmail.com>, Ene Alin Gabriel <zmeu@whitehat.ro>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Suomalainen (fi): Cookie Dough
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Türkçe (tr-TR): Apsimati <utopian.io/@kedi>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    Ελληνικά (el): Nicholas Kyriakides (Shillos) <shillos5@gmail.com>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :    简体中文 (zh-CN): Tony Chen <phtan90@gmail.com>, Remini <i@iaside.com>
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 371 goose :
++  12.105 a <- @time=2026-11-28T12:15:32.507Z :ergo.lab 374 goose :End of /INFO
++  12.460 a -> QUIT :bye
++  12.466 a ** connection closed

@@ -1,0 +1,86 @@
+# claim 09-key-rejoin on solanum
+# started 2026-11-28T12:31:07.109Z
+# op = solanum 127.0.0.1:16671 plain
++   0.002 op ** connected
++   0.002 op -> NICK ko1fs53
++   0.002 op -> USER ko1fs53 0 * :ko1fs53 probe
++   0.007 op <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.007 op <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.078 op <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.078 op <- :irc.solanum.lab 001 ko1fs53 :Welcome to the Solanum Internet Relay Chat Network ko1fs53
++   0.078 op <- :irc.solanum.lab 002 ko1fs53 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.078 op <- :irc.solanum.lab 003 ko1fs53 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.078 op <- :irc.solanum.lab 004 ko1fs53 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.078 op <- :irc.solanum.lab 005 ko1fs53 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.078 op <- :irc.solanum.lab 005 ko1fs53 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.078 op <- :irc.solanum.lab 005 ko1fs53 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.078 op <- :irc.solanum.lab 251 ko1fs53 :There are 0 users and 1 invisible on 1 servers
++   0.078 op <- :irc.solanum.lab 255 ko1fs53 :I have 1 clients and 0 servers
++   0.078 op <- :irc.solanum.lab 265 ko1fs53 1 2 :Current local users 1, max 2
++   0.078 op <- :irc.solanum.lab 266 ko1fs53 1 2 :Current global users 1, max 2
++   0.078 op <- :irc.solanum.lab 250 ko1fs53 :Highest connection count: 2 (2 clients) (10 connections received)
++   0.078 op <- :irc.solanum.lab 422 ko1fs53 :MOTD File is missing
++   0.078 op <- :ko1fs53 MODE ko1fs53 :+i
++   0.078 op -> JOIN #key1fs5
++   2.094 op <- :ko1fs53!~ko1fs53@172.18.0.1 JOIN #key1fs5
++   2.140 op <- :irc.solanum.lab MODE #key1fs5 +nt
++   2.140 op <- :irc.solanum.lab 353 ko1fs53 = #key1fs5 :@ko1fs53
++   2.140 op <- :irc.solanum.lab 366 ko1fs53 #key1fs5 :End of /NAMES list.
++   2.140 op -> MODE #key1fs5 +k sekrit
++   2.142 op <- :ko1fs53!~ko1fs53@172.18.0.1 MODE #key1fs5 +k sekrit
+# b1 = solanum 127.0.0.1:16671 plain
++   2.144 b1 ** connected
++   2.144 b1 -> NICK kb1hfn7
++   2.144 b1 -> USER kb1hfn7 0 * :kb1hfn7 probe
++   2.148 b1 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   2.148 b1 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   2.154 b1 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   2.154 b1 <- :irc.solanum.lab 001 kb1hfn7 :Welcome to the Solanum Internet Relay Chat Network kb1hfn7
++   2.154 b1 <- :irc.solanum.lab 002 kb1hfn7 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   2.154 b1 <- :irc.solanum.lab 003 kb1hfn7 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.154 b1 <- :irc.solanum.lab 004 kb1hfn7 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.154 b1 <- :irc.solanum.lab 005 kb1hfn7 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.154 b1 <- :irc.solanum.lab 005 kb1hfn7 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.154 b1 <- :irc.solanum.lab 005 kb1hfn7 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.154 b1 <- :irc.solanum.lab 251 kb1hfn7 :There are 0 users and 2 invisible on 1 servers
++   2.154 b1 <- :irc.solanum.lab 254 kb1hfn7 1 :channels formed
++   2.154 b1 <- :irc.solanum.lab 255 kb1hfn7 :I have 2 clients and 0 servers
++   2.154 b1 <- :irc.solanum.lab 265 kb1hfn7 2 2 :Current local users 2, max 2
++   2.154 b1 <- :irc.solanum.lab 266 kb1hfn7 2 2 :Current global users 2, max 2
++   2.154 b1 <- :irc.solanum.lab 250 kb1hfn7 :Highest connection count: 2 (2 clients) (11 connections received)
++   2.154 b1 <- :irc.solanum.lab 422 kb1hfn7 :MOTD File is missing
++   2.154 b1 <- :kb1hfn7 MODE kb1hfn7 :+i
++   2.154 b1 -> JOIN #key1fs5 sekrit
++   4.164 b1 <- :kb1hfn7!~kb1hfn7@172.18.0.1 JOIN #key1fs5
++   4.165 op <- :kb1hfn7!~kb1hfn7@172.18.0.1 JOIN #key1fs5
++   4.216 b1 <- :irc.solanum.lab 353 kb1hfn7 = #key1fs5 :kb1hfn7 @ko1fs53
++   4.216 b1 <- :irc.solanum.lab 366 kb1hfn7 #key1fs5 :End of /NAMES list.
++   4.216 b1 -> QUIT :reconnecting
++   4.220 b1 <- :kb1hfn7!~kb1hfn7@172.18.0.1 QUIT :Client Quit
++   4.220 b1 <- ERROR :Closing Link: 172.18.0.1 (Client Quit)
++   4.221 op <- :kb1hfn7!~kb1hfn7@172.18.0.1 QUIT :Client Quit
++   4.221 b1 ** connection closed
+# b2 = solanum 127.0.0.1:16671 plain
++   5.226 b2 ** connected
++   5.226 b2 -> NICK kb1hfn7
++   5.226 b2 -> USER kb1hfn7 0 * :kb1hfn7 probe
++   5.231 b2 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   5.231 b2 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   5.244 b2 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   5.244 b2 <- :irc.solanum.lab 001 kb1hfn7 :Welcome to the Solanum Internet Relay Chat Network kb1hfn7
++   5.245 b2 <- :irc.solanum.lab 002 kb1hfn7 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   5.245 b2 <- :irc.solanum.lab 003 kb1hfn7 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   5.245 b2 <- :irc.solanum.lab 004 kb1hfn7 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   5.245 b2 <- :irc.solanum.lab 005 kb1hfn7 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   5.245 b2 <- :irc.solanum.lab 005 kb1hfn7 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   5.245 b2 <- :irc.solanum.lab 005 kb1hfn7 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   5.245 b2 <- :irc.solanum.lab 251 kb1hfn7 :There are 0 users and 2 invisible on 1 servers
++   5.245 b2 <- :irc.solanum.lab 254 kb1hfn7 1 :channels formed
++   5.245 b2 <- :irc.solanum.lab 255 kb1hfn7 :I have 2 clients and 0 servers
++   5.245 b2 <- :irc.solanum.lab 265 kb1hfn7 2 2 :Current local users 2, max 2
++   5.245 b2 <- :irc.solanum.lab 266 kb1hfn7 2 2 :Current global users 2, max 2
++   5.245 b2 <- :irc.solanum.lab 250 kb1hfn7 :Highest connection count: 2 (2 clients) (12 connections received)
++   5.245 b2 <- :irc.solanum.lab 422 kb1hfn7 :MOTD File is missing
++   5.245 b2 <- :kb1hfn7 MODE kb1hfn7 :+i
++   5.245 b2 -> JOIN #key1fs5
++   7.261 b2 <- :irc.solanum.lab 475 kb1hfn7 #key1fs5 :Cannot join channel (+k) - bad key

@@ -1,0 +1,163 @@
+# claim 10-netsplit on insp-a
+# started 2026-11-28T12:38:01.413Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.003 a -> NICK sa1qti0
++   0.003 a -> USER sa1qti0 0 * :sa1qti0 probe
++   0.003 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   0.004 a -> CAP REQ :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   0.004 a <- @time=2026-11-28T12:38:01.416Z :irc.a.lab CAP sa1qti0 ACK :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   0.004 a -> CAP END
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 001 sa1qti0 :Welcome to the Insp Lab IRC Network sa1qti0!sa1qti0@172.18.0.1
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 002 sa1qti0 :Your host is irc.a.lab, running version InspIRCd-4
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 003 sa1qti0 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 004 sa1qti0 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 005 sa1qti0 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 005 sa1qti0 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 005 sa1qti0 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 251 sa1qti0 :There are 0 users and 0 invisible on 2 servers
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 253 sa1qti0 1 :unknown connections
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 254 sa1qti0 0 :channels formed
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 255 sa1qti0 :I have 0 clients and 1 servers
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 265 sa1qti0 :Current local users: 0  Max: 2
++   1.009 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 266 sa1qti0 :Current global users: 0  Max: 2
++   1.010 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 250 sa1qti0 :Highest connection count: 3 (2 clients) (20 connections received)
++   1.010 a <- @time=2026-11-28T12:38:02.419Z :irc.a.lab 422 sa1qti0 :There is no message of the day.
++   1.010 a -> JOIN #split1qti
++   1.011 a <- @time=2026-11-28T12:38:02.423Z :sa1qti0!sa1qti0@172.18.0.1 JOIN #split1qti * :sa1qti0 probe
++   1.012 a <- @time=2026-11-28T12:38:02.423Z :irc.a.lab 353 sa1qti0 = #split1qti :@sa1qti0
++   1.012 a <- @time=2026-11-28T12:38:02.423Z :irc.a.lab 366 sa1qti0 #split1qti :End of /NAMES list.
+# b0 = insp-b 127.0.0.1:16669 plain
++   1.014 b0 ** connected
++   1.014 b0 -> CAP LS 302
++   1.015 b0 -> NICK sb1rll1
++   1.015 b0 -> USER sb1rll1 0 * :sb1rll1 probe
++   1.016 b0 <- :irc.b.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   1.016 b0 -> CAP REQ :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   1.017 b0 <- @time=2026-11-28T12:38:02.428Z :irc.b.lab CAP sb1rll1 ACK :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   1.017 b0 -> CAP END
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 001 sb1rll1 :Welcome to the Insp Lab IRC Network sb1rll1!sb1rll1@172.18.0.1
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 002 sb1rll1 :Your host is irc.b.lab, running version InspIRCd-4
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 003 sb1rll1 :This server was created on 28 Nov 2026 at 12:11:40 UTC
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 004 sb1rll1 irc.b.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 005 sb1rll1 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 005 sb1rll1 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 005 sb1rll1 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 251 sb1rll1 :There are 1 users and 0 invisible on 2 servers
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 253 sb1rll1 1 :unknown connections
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 254 sb1rll1 1 :channels formed
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 255 sb1rll1 :I have 0 clients and 1 servers
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 265 sb1rll1 :Current local users: 0  Max: 0
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 266 sb1rll1 :Current global users: 1  Max: 2
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 250 sb1rll1 :Highest connection count: 1 (0 clients) (0 connections received)
++   2.062 b0 <- @time=2026-11-28T12:38:03.470Z :irc.b.lab 422 sb1rll1 :There is no message of the day.
++   2.062 b0 -> JOIN #split1qti
++   2.064 b0 <- @time=2026-11-28T12:38:03.475Z :sb1rll1!sb1rll1@172.18.0.1 JOIN #split1qti * :sb1rll1 probe
++   2.064 b0 <- @time=2026-11-28T12:38:03.475Z :irc.b.lab 353 sb1rll1 = #split1qti :sb1rll1 @sa1qti0
++   2.064 b0 <- @time=2026-11-28T12:38:03.475Z :irc.b.lab 366 sb1rll1 #split1qti :End of /NAMES list.
+# b1 = insp-b 127.0.0.1:16669 plain
++   2.066 a <- @time=2026-11-28T12:38:03.476Z :sb1rll1!sb1rll1@172.18.0.1 JOIN #split1qti * :sb1rll1 probe
++   2.066 b1 ** connected
++   2.066 b1 -> CAP LS 302
++   2.066 b1 -> NICK sb1seu2
++   2.066 b1 -> USER sb1seu2 0 * :sb1seu2 probe
++   2.068 b1 <- :irc.b.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   2.068 b1 -> CAP REQ :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   2.069 b1 <- @time=2026-11-28T12:38:03.480Z :irc.b.lab CAP sb1seu2 ACK :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   2.069 b1 -> CAP END
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 001 sb1seu2 :Welcome to the Insp Lab IRC Network sb1seu2!sb1seu2@172.18.0.1
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 002 sb1seu2 :Your host is irc.b.lab, running version InspIRCd-4
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 003 sb1seu2 :This server was created on 28 Nov 2026 at 12:11:40 UTC
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 004 sb1seu2 irc.b.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 005 sb1seu2 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 005 sb1seu2 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 005 sb1seu2 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 251 sb1seu2 :There are 2 users and 0 invisible on 2 servers
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 253 sb1seu2 1 :unknown connections
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 254 sb1seu2 1 :channels formed
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 255 sb1seu2 :I have 1 clients and 1 servers
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 265 sb1seu2 :Current local users: 1  Max: 1
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 266 sb1seu2 :Current global users: 2  Max: 2
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 250 sb1seu2 :Highest connection count: 2 (1 clients) (1 connections received)
++   3.082 b1 <- @time=2026-11-28T12:38:04.491Z :irc.b.lab 422 sb1seu2 :There is no message of the day.
++   3.083 b1 -> JOIN #split1qti
++   3.085 b1 <- @time=2026-11-28T12:38:04.496Z :sb1seu2!sb1seu2@172.18.0.1 JOIN #split1qti * :sb1seu2 probe
++   3.085 b1 <- @time=2026-11-28T12:38:04.496Z :irc.b.lab 353 sb1seu2 = #split1qti :sb1seu2 sb1rll1 @sa1qti0
++   3.085 b1 <- @time=2026-11-28T12:38:04.496Z :irc.b.lab 366 sb1seu2 #split1qti :End of /NAMES list.
+# b2 = insp-b 127.0.0.1:16669 plain
++   3.086 b0 <- @time=2026-11-28T12:38:04.496Z :sb1seu2!sb1seu2@172.18.0.1 JOIN #split1qti * :sb1seu2 probe
++   3.086 a <- @time=2026-11-28T12:38:04.496Z :sb1seu2!sb1seu2@172.18.0.1 JOIN #split1qti * :sb1seu2 probe
++   3.086 b2 ** connected
++   3.086 b2 -> CAP LS 302
++   3.086 b2 -> NICK sb1t763
++   3.086 b2 -> USER sb1t763 0 * :sb1t763 probe
++   3.088 b2 <- :irc.b.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   3.088 b2 -> CAP REQ :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   3.089 b2 <- @time=2026-11-28T12:38:04.500Z :irc.b.lab CAP sb1t763 ACK :batch server-time message-tags multi-prefix away-notify extended-join account-notify
++   3.089 b2 -> CAP END
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 001 sb1t763 :Welcome to the Insp Lab IRC Network sb1t763!sb1t763@172.18.0.1
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 002 sb1t763 :Your host is irc.b.lab, running version InspIRCd-4
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 003 sb1t763 :This server was created on 28 Nov 2026 at 12:11:40 UTC
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 004 sb1t763 irc.b.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 005 sb1t763 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 005 sb1t763 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 005 sb1t763 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 251 sb1t763 :There are 3 users and 0 invisible on 2 servers
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 253 sb1t763 1 :unknown connections
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 254 sb1t763 1 :channels formed
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 255 sb1t763 :I have 2 clients and 1 servers
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 265 sb1t763 :Current local users: 2  Max: 2
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 266 sb1t763 :Current global users: 3  Max: 3
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 250 sb1t763 :Highest connection count: 3 (2 clients) (2 connections received)
++   4.103 b2 <- @time=2026-11-28T12:38:05.512Z :irc.b.lab 422 sb1t763 :There is no message of the day.
++   4.103 b2 -> JOIN #split1qti
++   4.107 b0 <- @time=2026-11-28T12:38:05.516Z :sb1t763!sb1t763@172.18.0.1 JOIN #split1qti * :sb1t763 probe
++   4.107 a <- @time=2026-11-28T12:38:05.517Z :sb1t763!sb1t763@172.18.0.1 JOIN #split1qti * :sb1t763 probe
++   4.107 b1 <- @time=2026-11-28T12:38:05.516Z :sb1t763!sb1t763@172.18.0.1 JOIN #split1qti * :sb1t763 probe
++   4.107 b2 <- @time=2026-11-28T12:38:05.516Z :sb1t763!sb1t763@172.18.0.1 JOIN #split1qti * :sb1t763 probe
++   4.107 b2 <- @time=2026-11-28T12:38:05.516Z :irc.b.lab 353 sb1t763 = #split1qti :sb1t763 sb1seu2 sb1rll1 @sa1qti0
++   4.107 b2 <- @time=2026-11-28T12:38:05.516Z :irc.b.lab 366 sb1t763 #split1qti :End of /NAMES list.
+# op = insp-a 127.0.0.1:16668 plain
++   4.610 op ** connected
++   4.610 op -> NICK so1udi4
++   4.611 op -> USER so1udi4 0 * :so1udi4 probe
++   5.623 op <- :irc.a.lab 001 so1udi4 :Welcome to the Insp Lab IRC Network so1udi4!so1udi4@172.18.0.1
++   5.624 op <- :irc.a.lab 002 so1udi4 :Your host is irc.a.lab, running version InspIRCd-4
++   5.624 op <- :irc.a.lab 003 so1udi4 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   5.624 op <- :irc.a.lab 004 so1udi4 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   5.624 op <- :irc.a.lab 005 so1udi4 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   5.624 op <- :irc.a.lab 005 so1udi4 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   5.624 op <- :irc.a.lab 005 so1udi4 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   5.624 op <- :irc.a.lab 251 so1udi4 :There are 4 users and 0 invisible on 2 servers
++   5.624 op <- :irc.a.lab 253 so1udi4 1 :unknown connections
++   5.624 op <- :irc.a.lab 254 so1udi4 1 :channels formed
++   5.624 op <- :irc.a.lab 255 so1udi4 :I have 1 clients and 1 servers
++   5.624 op <- :irc.a.lab 265 so1udi4 :Current local users: 1  Max: 2
++   5.624 op <- :irc.a.lab 266 so1udi4 :Current global users: 4  Max: 4
++   5.624 op <- :irc.a.lab 250 so1udi4 :Highest connection count: 3 (2 clients) (21 connections received)
++   5.624 op <- :irc.a.lab 422 so1udi4 :There is no message of the day.
++   5.625 op -> OPER admin labpass
++   5.628 op <- :irc.a.lab MODE so1udi4 :+o
++   5.628 op <- :irc.a.lab 381 so1udi4 :You are now an Admin
++   5.628 op <- :irc.a.lab 396 so1udi4 admin.lab :is now your displayed host
+# --- op sends SQUIT; autoconnect brings the link back within about 5 s
++   5.628 op -> SQUIT irc.b.lab :lab netsplit test
++   5.630 a <- @time=2026-11-28T12:38:07.041Z :sb1t763!sb1t763@172.18.0.1 QUIT :irc.a.lab irc.b.lab
++   5.630 a <- @time=2026-11-28T12:38:07.041Z :sb1seu2!sb1seu2@172.18.0.1 QUIT :irc.a.lab irc.b.lab
++   5.630 a <- @time=2026-11-28T12:38:07.041Z :sb1rll1!sb1rll1@172.18.0.1 QUIT :irc.a.lab irc.b.lab
++   5.630 b1 <- @time=2026-11-28T12:38:07.041Z :sa1qti0!sa1qti0@172.18.0.1 QUIT :irc.b.lab irc.a.lab
++   5.630 b0 <- @time=2026-11-28T12:38:07.041Z :sa1qti0!sa1qti0@172.18.0.1 QUIT :irc.b.lab irc.a.lab
++   5.630 b2 <- @time=2026-11-28T12:38:07.041Z :sa1qti0!sa1qti0@172.18.0.1 QUIT :irc.b.lab irc.a.lab
++   8.703 a <- @time=2026-11-28T12:38:10.113Z :sb1t763!sb1t763@172.18.0.1 JOIN #split1qti * :sb1t763 probe
++   8.703 a <- @time=2026-11-28T12:38:10.113Z :sb1seu2!sb1seu2@172.18.0.1 JOIN #split1qti * :sb1seu2 probe
++   8.703 a <- @time=2026-11-28T12:38:10.113Z :sb1rll1!sb1rll1@172.18.0.1 JOIN #split1qti * :sb1rll1 probe
++   8.703 b2 <- @time=2026-11-28T12:38:10.112Z :sa1qti0!sa1qti0@172.18.0.1 JOIN #split1qti * :sa1qti0 probe
++   8.703 b2 <- @time=2026-11-28T12:38:10.112Z :irc.a.lab MODE #split1qti +o :sa1qti0
++   8.703 b1 <- @time=2026-11-28T12:38:10.112Z :sa1qti0!sa1qti0@172.18.0.1 JOIN #split1qti * :sa1qti0 probe
++   8.703 b1 <- @time=2026-11-28T12:38:10.112Z :irc.a.lab MODE #split1qti +o :sa1qti0
++   8.703 b0 <- @time=2026-11-28T12:38:10.112Z :sa1qti0!sa1qti0@172.18.0.1 JOIN #split1qti * :sa1qti0 probe
++   8.703 b0 <- @time=2026-11-28T12:38:10.112Z :irc.a.lab MODE #split1qti +o :sa1qti0
++  20.631 a -> NAMES #split1qti
++  20.636 a <- @time=2026-11-28T12:38:22.046Z :irc.a.lab 353 sa1qti0 = #split1qti :sb1rll1 sb1seu2 sb1t763 @sa1qti0
++  20.636 a <- @time=2026-11-28T12:38:22.046Z :irc.a.lab 366 sa1qti0 #split1qti :End of /NAMES list.

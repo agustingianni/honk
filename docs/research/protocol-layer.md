@@ -50,7 +50,7 @@ honk uses only about 33 library events and 10 methods.
    UnrealIRCd 6.2.8, Solanum (what Libera.Chat runs) and soju in front of
    ergo, all in Docker on localhost. 18 planned claims, 6 extra claims and
    44 claims from the code reading were checked there. Start it with
-   `cd dev/lab && docker compose up -d --build`.
+   `cd dev/lab && ./make-certs.sh && docker compose up -d --build`.
 5. **Experiments:** small bun prototypes for each layer, then one prototype of
    the whole module, run against every lab server.
 

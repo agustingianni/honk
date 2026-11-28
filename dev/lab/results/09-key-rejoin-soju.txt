@@ -1,0 +1,124 @@
+# claim 09-key-rejoin on soju
+# started 2026-11-28T13:01:43.748Z
+# op = ergo 127.0.0.1:16667 plain
++   0.002 op ** connected
++   0.003 op -> NICK ko2w40
++   0.003 op -> USER ko2w40 0 * :ko2w40 probe
++   0.006 op <- :ergo.lab 001 ko2w40 :Welcome to the HonkLab IRC Network ko2w40
++   0.006 op <- :ergo.lab 002 ko2w40 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.006 op <- :ergo.lab 003 ko2w40 :This server was created Sat, 28 Nov 2026 13:00:37 UTC
++   0.006 op <- :ergo.lab 004 ko2w40 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.006 op <- :ergo.lab 005 ko2w40 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.006 op <- :ergo.lab 005 ko2w40 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.006 op <- :ergo.lab 005 ko2w40 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.006 op <- :ergo.lab 251 ko2w40 :There are 0 users and 2 invisible on 1 server(s)
++   0.006 op <- :ergo.lab 252 ko2w40 0 :IRC Operators online
++   0.006 op <- :ergo.lab 253 ko2w40 0 :unregistered connections
++   0.006 op <- :ergo.lab 254 ko2w40 1 :channels formed
++   0.006 op <- :ergo.lab 255 ko2w40 :I have 2 clients and 0 servers
++   0.006 op <- :ergo.lab 265 ko2w40 2 2 :Current local users 2, max 2
++   0.006 op <- :ergo.lab 266 ko2w40 2 2 :Current global users 2, max 2
++   0.006 op <- :ergo.lab 375 ko2w40 :- ergo.lab Message of the day - 
++   0.006 op <- :ergo.lab 372 ko2w40 :-      __ __  ______ ___  ______ ___ 
++   0.006 op <- :ergo.lab 372 ko2w40 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.006 op <- :ergo.lab 372 ko2w40 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.006 op <- :ergo.lab 372 ko2w40 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.006 op <- :ergo.lab 372 ko2w40 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- This is the default Ergo MOTD.
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.006 op <- :ergo.lab 372 ko2w40 :- create special formatting such as bold, italics and color codes.
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- - this is \x02bold text\x0f.
++   0.006 op <- :ergo.lab 372 ko2w40 :- - this is \x1ditalics text\x0f.
++   0.006 op <- :ergo.lab 372 ko2w40 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.006 op <- :ergo.lab 372 ko2w40 :- - this is \x034,12red text with a light blue background\x03.
++   0.006 op <- :ergo.lab 372 ko2w40 :- - this is a normal escaped dollarsign: $
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- And now a few fun colour charts!
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.006 op <- :ergo.lab 372 ko2w40 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.006 op <- :ergo.lab 372 ko2w40 :- 
++   0.006 op <- :ergo.lab 372 ko2w40 :- For more information on using these, see MOTDFORMATTING.md
++   0.006 op <- :ergo.lab 376 ko2w40 :End of MOTD command
++   0.006 op <- :ergo.lab 221 ko2w40 +i
++   0.006 op -> JOIN #key2w4
++   0.007 op <- :ko2w40!~u@2sqdpjtrqbdtu.irc JOIN #key2w4
++   0.007 op <- :ergo.lab 353 ko2w40 = #key2w4 :@ko2w40
++   0.007 op <- :ergo.lab 366 ko2w40 #key2w4 :End of NAMES list
++   0.007 op -> MODE #key2w4 +k sekrit
++   0.008 op <- :ko2w40!~u@2sqdpjtrqbdtu.irc MODE #key2w4 +k sekrit
+# b1 = soju 127.0.0.1:16672 plain
++   0.008 b1 ** connected
++   0.008 b1 -> PASS labpass
++   0.008 b1 -> NICK goose
++   0.008 b1 -> USER goose/ergo 0 * :goose probe
++   0.085 b1 <- :soju.lab 001 goose :Welcome to soju, goose
++   0.085 b1 <- :soju.lab 002 goose :Your host is soju.lab
++   0.085 b1 <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.085 b1 <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.085 b1 <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.085 b1 <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.085 b1 <- :soju.lab 221 goose +i
++   0.085 b1 <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.085 b1 <- :goose!goose@172.18.0.1 JOIN #hist1lga
++   0.085 b1 <- :soju.lab 353 * = #hist1lga @goose
++   0.085 b1 <- :soju.lab 366 * #hist1lga :End of /NAMES list
++   0.085 b1 -> JOIN #key2w4 sekrit
++   0.086 op <- :goose!~u@izsqe3sa8e9w2.irc JOIN #key2w4
++   0.086 b1 <- :goose!~u@izsqe3sa8e9w2.irc JOIN #key2w4
++   0.086 b1 <- :soju.lab 353 * = #key2w4 :@ko2w40 goose
++   0.086 b1 <- :soju.lab 366 * #key2w4 :End of /NAMES list
++   0.086 b1 <- :ergo.lab 324 goose #key2w4 +kCnt sekrit
++   0.086 b1 <- :ergo.lab 329 goose #key2w4 1795870903
++  10.086 b1 ** timeout after 10000 ms waiting for (l) => l.includes(` 366 goose ${ch}`) || / 475 /.test(l)
++  10.087 b1 -> QUIT :reconnecting
++  10.094 b1 ** connection closed
+# --- now make soju itself reconnect to ergo: kill goose on ergo with an oper
++  10.094 op -> OPER admin labpass
++  10.099 op <- :ergo.lab 381 ko2w40 :You are now an IRC operator
++  10.099 op <- :ergo.lab MODE ko2w40 +o
++  10.099 op -> KILL goose :lab reconnect test
++  10.100 op <- :goose!~u@izsqe3sa8e9w2.irc QUIT :Killed by ko2w40: lab reconnect test
++  10.104 op <- :goose!~u@izsqe3sa8e9w2.irc JOIN #key2w4
++  13.102 op -> NAMES #key2w4
++  13.106 op <- :ergo.lab 353 ko2w40 = #key2w4 :@ko2w40 goose
++  13.106 op <- :ergo.lab 366 ko2w40 #key2w4 :End of NAMES list
+# b2 = soju 127.0.0.1:16672 plain
++  83.111 b2 ** connected
++  83.111 b2 -> PASS labpass
++  83.112 b2 -> NICK goose
++  83.112 b2 -> USER goose/ergo 0 * :goose probe
++  83.207 b2 <- :soju.lab 001 goose :Welcome to soju, goose
++  83.207 b2 <- :soju.lab 002 goose :Your host is soju.lab
++  83.207 b2 <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++  83.207 b2 <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++  83.207 b2 <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++  83.208 b2 <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++  83.208 b2 <- :soju.lab 221 goose +i
++  83.208 b2 <- :soju.lab 422 goose :Use /motd to read the message of the day
++  83.208 b2 <- :goose!goose@172.18.0.1 JOIN #hist1lga
++  83.208 b2 <- :soju.lab 353 * = #hist1lga @goose
++  83.208 b2 <- :soju.lab 366 * #hist1lga :End of /NAMES list
++  83.208 b2 <- :goose!goose@172.18.0.1 JOIN #key2w4
++  83.208 b2 <- :soju.lab 353 * = #key2w4 :@ko2w40 goose
++  83.208 b2 <- :soju.lab 366 * #key2w4 :End of /NAMES list
++  83.208 b2 -> JOIN #key2w4
++  93.209 b2 ** timeout after 10000 ms waiting for (l) => l.includes(` 366 goose ${ch}`) || / 475 /.test(l)
++  93.209 op -> NAMES #key2w4
++  93.214 op <- :ergo.lab 353 ko2w40 = #key2w4 :@ko2w40 goose
++  93.214 op <- :ergo.lab 366 ko2w40 #key2w4 :End of NAMES list

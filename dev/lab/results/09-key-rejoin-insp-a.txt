@@ -1,0 +1,76 @@
+# claim 09-key-rejoin on insp-a
+# started 2026-11-28T12:31:07.109Z
+# op = insp-a 127.0.0.1:16668 plain
++   0.002 op ** connected
++   0.002 op -> NICK ko1fs51
++   0.002 op -> USER ko1fs51 0 * :ko1fs51 probe
++   1.019 op <- :irc.a.lab 001 ko1fs51 :Welcome to the Insp Lab IRC Network ko1fs51!ko1fs51@172.18.0.1
++   1.019 op <- :irc.a.lab 002 ko1fs51 :Your host is irc.a.lab, running version InspIRCd-4
++   1.019 op <- :irc.a.lab 003 ko1fs51 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.019 op <- :irc.a.lab 004 ko1fs51 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.019 op <- :irc.a.lab 005 ko1fs51 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.019 op <- :irc.a.lab 005 ko1fs51 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.019 op <- :irc.a.lab 005 ko1fs51 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.019 op <- :irc.a.lab 251 ko1fs51 :There are 0 users and 0 invisible on 2 servers
++   1.019 op <- :irc.a.lab 253 ko1fs51 1 :unknown connections
++   1.019 op <- :irc.a.lab 254 ko1fs51 0 :channels formed
++   1.019 op <- :irc.a.lab 255 ko1fs51 :I have 0 clients and 1 servers
++   1.020 op <- :irc.a.lab 265 ko1fs51 :Current local users: 0  Max: 2
++   1.020 op <- :irc.a.lab 266 ko1fs51 :Current global users: 0  Max: 2
++   1.020 op <- :irc.a.lab 250 ko1fs51 :Highest connection count: 3 (2 clients) (17 connections received)
++   1.020 op <- :irc.a.lab 422 ko1fs51 :There is no message of the day.
++   1.020 op -> JOIN #key1fs5
++   1.022 op <- :ko1fs51!ko1fs51@172.18.0.1 JOIN :#key1fs5
++   1.022 op <- :irc.a.lab 353 ko1fs51 = #key1fs5 :@ko1fs51
++   1.022 op <- :irc.a.lab 366 ko1fs51 #key1fs5 :End of /NAMES list.
++   1.022 op -> MODE #key1fs5 +k sekrit
++   1.024 op <- :ko1fs51!ko1fs51@172.18.0.1 MODE #key1fs5 +k :sekrit
+# b1 = insp-a 127.0.0.1:16668 plain
++   1.025 b1 ** connected
++   1.025 b1 -> NICK kb1gkl6
++   1.025 b1 -> USER kb1gkl6 0 * :kb1gkl6 probe
++   2.031 b1 <- :irc.a.lab 001 kb1gkl6 :Welcome to the Insp Lab IRC Network kb1gkl6!kb1gkl6@172.18.0.1
++   2.031 b1 <- :irc.a.lab 002 kb1gkl6 :Your host is irc.a.lab, running version InspIRCd-4
++   2.031 b1 <- :irc.a.lab 003 kb1gkl6 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   2.031 b1 <- :irc.a.lab 004 kb1gkl6 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   2.031 b1 <- :irc.a.lab 005 kb1gkl6 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   2.031 b1 <- :irc.a.lab 005 kb1gkl6 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   2.031 b1 <- :irc.a.lab 005 kb1gkl6 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   2.031 b1 <- :irc.a.lab 251 kb1gkl6 :There are 1 users and 0 invisible on 2 servers
++   2.031 b1 <- :irc.a.lab 253 kb1gkl6 1 :unknown connections
++   2.031 b1 <- :irc.a.lab 254 kb1gkl6 1 :channels formed
++   2.031 b1 <- :irc.a.lab 255 kb1gkl6 :I have 1 clients and 1 servers
++   2.031 b1 <- :irc.a.lab 265 kb1gkl6 :Current local users: 1  Max: 2
++   2.031 b1 <- :irc.a.lab 266 kb1gkl6 :Current global users: 1  Max: 2
++   2.031 b1 <- :irc.a.lab 250 kb1gkl6 :Highest connection count: 3 (2 clients) (18 connections received)
++   2.031 b1 <- :irc.a.lab 422 kb1gkl6 :There is no message of the day.
++   2.031 b1 -> JOIN #key1fs5 sekrit
++   2.033 op <- :kb1gkl6!kb1gkl6@172.18.0.1 JOIN :#key1fs5
++   2.034 b1 <- :kb1gkl6!kb1gkl6@172.18.0.1 JOIN :#key1fs5
++   2.034 b1 <- :irc.a.lab 353 kb1gkl6 = #key1fs5 :kb1gkl6 @ko1fs51
++   2.034 b1 <- :irc.a.lab 366 kb1gkl6 #key1fs5 :End of /NAMES list.
++   2.034 b1 -> QUIT :reconnecting
++   2.035 b1 <- ERROR :Closing link: (kb1gkl6@172.18.0.1) [Quit: reconnecting]
++   2.035 b1 ** connection closed
++   2.035 op <- :kb1gkl6!kb1gkl6@172.18.0.1 QUIT :Quit: reconnecting
+# b2 = insp-a 127.0.0.1:16668 plain
++   3.039 b2 ** connected
++   3.039 b2 -> NICK kb1gkl6
++   3.039 b2 -> USER kb1gkl6 0 * :kb1gkl6 probe
++   4.055 b2 <- :irc.a.lab 001 kb1gkl6 :Welcome to the Insp Lab IRC Network kb1gkl6!kb1gkl6@172.18.0.1
++   4.055 b2 <- :irc.a.lab 002 kb1gkl6 :Your host is irc.a.lab, running version InspIRCd-4
++   4.055 b2 <- :irc.a.lab 003 kb1gkl6 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   4.055 b2 <- :irc.a.lab 004 kb1gkl6 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   4.056 b2 <- :irc.a.lab 005 kb1gkl6 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   4.056 b2 <- :irc.a.lab 005 kb1gkl6 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   4.056 b2 <- :irc.a.lab 005 kb1gkl6 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   4.056 b2 <- :irc.a.lab 251 kb1gkl6 :There are 1 users and 0 invisible on 2 servers
++   4.056 b2 <- :irc.a.lab 253 kb1gkl6 1 :unknown connections
++   4.056 b2 <- :irc.a.lab 254 kb1gkl6 1 :channels formed
++   4.056 b2 <- :irc.a.lab 255 kb1gkl6 :I have 1 clients and 1 servers
++   4.056 b2 <- :irc.a.lab 265 kb1gkl6 :Current local users: 1  Max: 2
++   4.056 b2 <- :irc.a.lab 266 kb1gkl6 :Current global users: 1  Max: 2
++   4.056 b2 <- :irc.a.lab 250 kb1gkl6 :Highest connection count: 3 (2 clients) (19 connections received)
++   4.056 b2 <- :irc.a.lab 422 kb1gkl6 :There is no message of the day.
++   4.056 b2 -> JOIN #key1fs5
++   4.058 b2 <- :irc.a.lab 475 kb1gkl6 #key1fs5 :Cannot join channel (incorrect channel key)
