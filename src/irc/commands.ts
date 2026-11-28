@@ -1,4 +1,4 @@
-/** The slash commands that IrcManager.handleCommand runs, for completion, /help and the omnibox. */
+/** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
   name: string;
   /** Argument syntax. An argument in <angle brackets> is required. */

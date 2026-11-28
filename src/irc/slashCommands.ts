@@ -71,7 +71,7 @@ export interface CommandHost {
     parts: readonly string[],
   ): void;
   /** The History requests of this server that wait for their reply. See history.ts. */
-  historyRequests(serverId: string): HistoryRequest[];
+  pending(serverId: string): HistoryRequest[];
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -319,7 +319,7 @@ export class Commands {
         if (!session) return reply(notConnectedText(server), "error");
         if (!rest) return reply(usage("raw"), "error");
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
-        // can't send is said by handleCommand.
+        // can't send is said by Commands.run.
         session.sendRaw(rest);
         return;
       }
@@ -349,7 +349,7 @@ export class Commands {
             `Fetching only ${limit} lines: scrollback holds at most ${MAX_MESSAGES_WITH_HISTORY}.`,
           );
         }
-        const pending = this.host.historyRequests(server.id);
+        const pending = this.host.pending(server.id);
         askOlder(session, pending, activeBuffer, nameKey(activeBuffer, casemappingOf(server)), buf?.messages ?? [], limit);
         return;
       }

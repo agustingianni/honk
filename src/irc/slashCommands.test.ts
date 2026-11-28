@@ -52,7 +52,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     joining: () => {},
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
-    historyRequests: () => [],
+    pending: () => [],
     connect: () => {},
     addServer: () => {},
     disconnect: () => {},
