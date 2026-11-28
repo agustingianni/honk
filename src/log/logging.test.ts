@@ -56,6 +56,8 @@ async function connect(
     /** Writes to the Log before honk connects, as a past run did. */
     seed?: (log: Log) => void;
     protocol?: Partial<SessionOptions>;
+    /** The DMs open when the last run quit. */
+    openDms?: string[];
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
@@ -65,8 +67,11 @@ async function connect(
   const path = join(dir, "logs.db");
   const channel = opts.channel ?? "#honk";
   const port = irc.port;
-  /** Starts honk on the Log at `path`, connects, and waits for the join. */
-  const start = async () => {
+  /**
+   * Starts honk on the Log at `path`, with the DMs `openDms` open from the last run,
+   * connects, and waits for the join.
+   */
+  const start = async (openDms: readonly string[] = []) => {
     log = openLog(path, DEFAULT_LOG_SETTINGS).log!;
     const manager = new IrcManager({ log, protocol: opts.protocol });
     m = manager;
@@ -79,7 +84,7 @@ async function connect(
       nick: "goose",
       channels: [channel],
       autoConnect: false,
-    });
+    }, openDms);
     await manager.connectServer("net");
     await until(() => server().buffers[channel]?.messages.some((x) => x.kind === "join") === true);
     manager.setActive("net", channel);
@@ -91,7 +96,7 @@ async function connect(
     opts.seed(seeding);
     seeding.close();
   }
-  const manager = await start();
+  const manager = await start(opts.openDms);
 
   const query = <T>(sql: string): T[] => {
     log!.flush();
@@ -538,6 +543,42 @@ test("a DM sent while honk was closed enters the Log once after the next start, 
   expect(dm()!.hasMention).toBe(true);
 });
 
+test("a quiet DM open when honk quit opens again with its Lines, its read marker and its History", async () => {
+  const { fake, manager, server, start } = await connect();
+  fake.say("erin", "goose", "hello");
+  await until(() => server().buffers["erin"]?.messages.some((x) => x.text === "hello") === true);
+  manager.openDm("net", "bob");
+  const openDms = manager.openDms();
+  expect(openDms).toEqual({ net: ["bob", "erin"] });
+  quitSynced();
+
+  await start(openDms.net);
+  // Before any History: the Buffers come back with what the Log has.
+  expect(server().bufferOrder).toEqual(["*status", "#honk", "bob", "erin"]);
+  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
+  const asked = (command: string, sub: string, target: string) =>
+    fake.received.some((l) => l.command === command && l.params[0] === sub && l.params[1] === target);
+  const markRead = (target: string) =>
+    fake.received.some((l) => l.command === "MARKREAD" && l.params[0] === target && l.params.length === 1);
+  await until(() => markRead("erin") && markRead("bob"), HISTORY_WAIT_MS);
+  await until(() => asked("CHATHISTORY", "LATEST", "erin") && asked("CHATHISTORY", "LATEST", "bob"), HISTORY_WAIT_MS);
+});
+
+test("the DMs to save follow a nick change and a closed DM", async () => {
+  const { fake, manager, server } = await connect();
+  manager.openDm("net", "bob");
+  manager.openDm("net", "erin");
+  fake.sendRaw(":bob!b@fake.host NICK bobby");
+  await until(() => Boolean(server().buffers["bobby"]));
+  expect(manager.openDms()).toEqual({ net: ["bobby", "erin"] });
+  manager.setActive("net", "erin");
+  manager.handleInput("/part");
+  expect(manager.openDms()).toEqual({ net: ["bobby"] });
+  manager.setActive("net", "bobby");
+  manager.handleInput("/part");
+  expect(manager.openDms()).toEqual({});
+});
+
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {
   const { fake, texts, start } = await connect();
   quitSynced();
@@ -556,6 +597,13 @@ test("on the first start, with no Sync marker, honk does not ask who wrote to yo
   fake.say("alice", "#honk", "a live line after the MOTD");
   await until(() => shown(server().buffers["#honk"]!.messages).includes("a live line after the MOTD"));
   expect(fake.received.some((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS")).toBe(false);
+});
+
+test("on the first start, with no Sync marker, a reopened DM still asks for its read marker and History", async () => {
+  const { fake } = await connect({ openDms: ["erin"] });
+  const sent = (command: string, params: string[]) =>
+    fake.received.some((l) => l.command === command && l.params.join(" ") === params.join(" "));
+  await until(() => sent("MARKREAD", ["erin"]) && sent("CHATHISTORY", ["LATEST", "erin", "*", "50"]), HISTORY_WAIT_MS);
 });
 
 test.each([

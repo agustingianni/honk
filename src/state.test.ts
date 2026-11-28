@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   defaultStatePath,
+  emptyState,
   loadState,
   MAX_RECENT_ACTIONS,
   saveState,
+  withOpenDms,
   withActionUsed,
 } from "./state.ts";
 
@@ -37,24 +39,53 @@ test("only the newest actions are kept, and the numbers stay small", () => {
   expect(recent[`a${MAX_RECENT_ACTIONS + 9}`]).toBe(MAX_RECENT_ACTIONS);
 });
 
-test("saved state loads back", async () => {
+test("saved state loads back", () => {
   const path = join(dir, "nested", "honk", "state.json");
-  await saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 } });
-  expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 } });
+  saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
+  expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
   expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);
 });
 
 test("a missing or broken file is an empty state", () => {
-  expect(loadState(join(dir, "none.json"))).toEqual({ recentActions: {} });
+  expect(loadState(join(dir, "none.json"))).toEqual(emptyState());
   const path = join(dir, "state.json");
   for (const text of ["{oops", "null", "[]", '{"recentActions": [1]}', '{"recentActions": "x"}']) {
     writeFileSync(path, text);
-    expect(loadState(path)).toEqual({ recentActions: {} });
+    expect(loadState(path)).toEqual(emptyState());
   }
 });
 
 test("entries that are not numbers are dropped, the rest renumbered", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ recentActions: { a: 7, b: "x", c: 3, d: null } }));
-  expect(loadState(path)).toEqual({ recentActions: { c: 1, a: 2 } });
+  expect(loadState(path).recentActions).toEqual({ c: 1, a: 2 });
 });
+
+test("the open DMs of each server load back, in their order", () => {
+  const path = join(dir, "state.json");
+  const openDms = { libera: ["erin", "NickServ"], oftc: ["bob"] };
+  saveState(path, { recentActions: {}, openDms });
+  expect(loadState(path).openDms).toEqual(openDms);
+});
+
+test("a broken openDms keeps the recent actions and drops what is not a nick", () => {
+  const path = join(dir, "state.json");
+  writeFileSync(path, JSON.stringify({ recentActions: { a: 1 }, openDms: ["erin"] }));
+  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {} });
+  writeFileSync(
+    path,
+    JSON.stringify({ recentActions: {}, openDms: { libera: ["erin", 3, "", null], oftc: "bob", x: [] } }),
+  );
+  expect(loadState(path).openDms).toEqual({ libera: ["erin"] });
+});
+
+test("new open DMs replace only the servers of this run, so another config keeps its DMs", () => {
+  const saved = { libera: ["erin"], oftc: ["bob"] };
+  expect(withOpenDms(saved, ["libera"], { libera: ["dave", "erin"] })).toEqual({
+    libera: ["dave", "erin"],
+    oftc: ["bob"],
+  });
+  // A server of this run with no DM open now loses its entry.
+  expect(withOpenDms(saved, ["libera", "oftc"], { libera: ["erin"] })).toEqual({ libera: ["erin"] });
+});
+
