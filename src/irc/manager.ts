@@ -5,7 +5,6 @@ import type {
   BufferState,
   ChatMessage,
   MessageKind,
-  NickEntry,
   ServerConfig,
   ServerState,
   StoreSnapshot,
@@ -25,7 +24,8 @@ import {
   STATUS_BUFFER,
 } from "./names.ts";
 import type { MentionEvent } from "../notify.ts";
-import { findSlashCommand, SLASH_COMMANDS, syntax } from "./commands.ts";
+import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
+import { Demo, demoServers } from "./demoMode.ts";
 import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
@@ -51,17 +51,7 @@ import {
 } from "./missed.ts";
 import { NetworkWatcher } from "./netwatch.ts";
 import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS } from "./replay.ts";
-import {
-  DEMO_AMBIENT,
-  DEMO_HISTORY,
-  DEMO_NETWORKS,
-  DEMO_NICK,
-  DEMO_REPLIES,
-  DEMO_START,
-  DEMO_TIMELINE,
-  demoWhois,
-  type DemoEvent,
-} from "./demo.ts";
+import { DEMO_START } from "./demo.ts";
 import {
   describeEnd,
   describeErrorReply,
@@ -100,7 +90,6 @@ import {
   putBuffer,
   removeBuffer,
   renameBuffer,
-  sortBufferOrder,
   updateLines,
 } from "./buffers.ts";
 import { type Log, tooFarAhead } from "../log/log.ts";
@@ -134,12 +123,6 @@ const MAX_BUG_REPORTS = 5;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
-
-/** In the demo: how long someone takes to answer you, and the gap between ambient lines. */
-const DEMO_REPLY_DELAY_MS = 1_200;
-const DEMO_AMBIENT_EVERY_MS = 7_000;
-/** Mode prefixes, highest first, for sorting the demo's user lists. */
-const PREFIX_ORDER = "~&@%+";
 
 // Wake from sleep. Reconnects, backoff and the liveness PING are the Session's (src/irc/protocol/).
 const WAKE_CHECK_INTERVAL_MS = 5_000;
@@ -268,17 +251,6 @@ function lineText(msg: Message): string {
  */
 const MISSED_REPORT_DELAY_MS = 3_000;
 
-/** "Usage: /whois <nick>", from the command table, so it matches /help and the omnibox. */
-function usage(name: string): string {
-  const cmd = findSlashCommand(name);
-  return `Usage: ${cmd ? syntax(cmd) : `/${name}`}`;
-}
-
-/** The error for a command that needs a channel or DM, used from *status. */
-function insideOnly(name: string): string {
-  return `Use /${name} inside a channel or DM.`;
-}
-
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
 function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
@@ -288,27 +260,6 @@ function cutNote(what: string, sent: string): string {
 function sentPart(text: string): SentPart {
   if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
   return { kind: "action", text: text.slice(8, text.endsWith("\x01") ? -1 : undefined) };
-}
-
-/** Sorts a user list by mode (ops, then voice, then everyone else), then by nick. */
-function sortUsers(users: NickEntry[]): NickEntry[] {
-  const rank = (p: string) => (p ? PREFIX_ORDER.indexOf(p[0]!) : PREFIX_ORDER.length);
-  return [...users].sort(
-    (a, b) => rank(a.prefix) - rank(b.prefix) || a.nick.localeCompare(b.nick),
-  );
-}
-
-/** A demo channel's users from "@alice"-style entries, with the demo user added. */
-function demoUsers(entries: string[]): NickEntry[] {
-  const users = entries.map((entry): NickEntry => {
-    const prefix = PREFIX_ORDER.includes(entry[0]!) ? entry[0]! : "";
-    return { prefix, nick: entry.slice(prefix.length) };
-  });
-  // Demo servers never send a CASEMAPPING, so they keep the default.
-  if (!users.some((u) => sameNick(u.nick, DEMO_NICK, DEFAULT_CASEMAPPING))) {
-    users.push({ prefix: "", nick: DEMO_NICK });
-  }
-  return sortUsers(users);
 }
 
 /** The start of every joinKey on a server. */
@@ -2184,15 +2135,21 @@ export class IrcManager {
     this.setActive(next.serverId, next.buffer);
   }
 
-  // ---- The offline demo (honk --demo, /demo). The data is in demo.ts. ----
+  // ---- The offline demo (honk --demo, /demo). See demoMode.ts. ----
 
-  /** Servers that belong to the demo. They have no client; the methods below answer for them. */
-  private demoServers = new Set<string>();
-  private demoReplyCount = 0;
+  /** The demo: it answers for its servers, which have no connection. */
+  private demo = new Demo({
+    server: (serverId) => this.servers.get(serverId),
+    show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
+    openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
+    closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    focus: (serverId, name) => this.setActive(serverId, name),
+    clearReadDivider: (serverId, name) => this.clearReadDivider(serverId, name),
+  });
 
   /** Adds the demo networks, opens #honk, and starts the timeline of incoming messages. */
   startDemo(): void {
-    if (this.demoServers.size > 0) {
+    if (this.demo.started) {
       this.setActive(DEMO_START.serverId, DEMO_START.buffer);
       return;
     }
@@ -2204,49 +2161,11 @@ export class IrcManager {
       this.serverOrder = [];
     }
 
-    const now = Date.now();
-    for (const net of DEMO_NETWORKS) {
-      const buffers: Record<string, BufferState> = {};
-      for (const def of net.buffers) {
-        const kind = bufferKindFor(def.name);
-        const buf = createBuffer(def.name, kind);
-        buf.topic = def.topic ?? "";
-        if (kind === "channel") buf.users = demoUsers(def.users ?? []);
-        for (const line of def.lines) {
-          const msg = makeMessage(line.kind, line.text, {
-            from: line.from,
-            timestamp: new Date(now - line.mins * 60_000),
-            isMention:
-              line.from !== undefined &&
-              (kind === "dm" || mentionsNick(line.text, DEMO_NICK, DEFAULT_CASEMAPPING)),
-          });
-          buf.messages.push(msg);
-          if (line.unread) {
-            buf.unread += 1;
-            buf.hasMention ||= Boolean(msg.isMention);
-            buf.firstUnreadId ??= msg.id;
-          }
-        }
-        buffers[def.name] = buf;
-      }
-      const server: ServerState = {
-        id: net.id,
-        name: net.name,
-        via: net.via,
-        // No host: nothing can connect it, and the wake check skips it.
-        config: { id: net.id, host: "", nick: DEMO_NICK, autoConnect: false },
-        status: "connected",
-        nick: DEMO_NICK,
-        casemapping: DEFAULT_CASEMAPPING,
-        tls: true,
-        buffers,
-        bufferOrder: [],
-      };
-      server.bufferOrder = sortBufferOrder(server, Object.keys(buffers));
-      this.servers.set(net.id, server);
-      this.controls.set(net.id, createControl());
-      this.serverOrder.push(net.id);
-      this.demoServers.add(net.id);
+    const servers = demoServers(Date.now());
+    for (const server of servers) {
+      this.servers.set(server.id, server);
+      this.controls.set(server.id, createControl());
+      this.serverOrder.push(server.id);
     }
 
     // The start buffer is on screen, so it has no badge. Its divider stays until you leave.
@@ -2256,225 +2175,7 @@ export class IrcManager {
     if (this.active) this.clearReadDivider(this.active.serverId, this.active.buffer);
     this.active = { ...DEMO_START };
     this.emit();
-
-    for (const event of DEMO_TIMELINE) {
-      setTimeout(() => this.demoIncoming(event), event.afterMs);
-    }
-    const lastMs = Math.max(...DEMO_TIMELINE.map((e) => e.afterMs));
-    let next = 0;
-    setTimeout(() => {
-      setInterval(() => {
-        this.demoIncoming(DEMO_AMBIENT[next % DEMO_AMBIENT.length]!);
-        next += 1;
-      }, DEMO_AMBIENT_EVERY_MS);
-    }, lastMs);
-  }
-
-  /** A message from a demo person. Skipped if it is for a channel you have left. */
-  private demoIncoming(event: DemoEvent): void {
-    const server = this.servers.get(event.serverId);
-    if (!server) return;
-    const isDm = bufferKindFor(event.buffer) === "dm";
-    if (!isDm && !this.hasBuffer(event.serverId, event.buffer)) return;
-    this.pushMessage(
-      event.serverId,
-      event.buffer,
-      makeMessage(event.kind ?? "message", event.text, {
-        from: event.from,
-        isMention: isDm || mentionsNick(event.text, server.nick, this.casemapping(event.serverId)),
-      }),
-    );
-  }
-
-  /** Someone answers what you said: the other person in a DM, someone in the channel otherwise. */
-  private demoRespond(serverId: string, bufferName: string): void {
-    const server = this.servers.get(serverId);
-    const buf = server?.buffers[this.bufferKey(serverId, bufferName)];
-    if (!server || !buf) return;
-    let from = bufferName;
-    if (buf.kind === "channel") {
-      const others = buf.users.filter((u) => !this.same(serverId, u.nick, server.nick));
-      if (others.length === 0) return;
-      from = others[this.demoReplyCount % others.length]!.nick;
-    }
-    const text = DEMO_REPLIES[this.demoReplyCount % DEMO_REPLIES.length]!;
-    this.demoReplyCount += 1;
-    setTimeout(
-      () => this.demoIncoming({ serverId, buffer: bufferName, from, text }),
-      DEMO_REPLY_DELAY_MS,
-    );
-  }
-
-  /**
-   * Runs a command on a demo server without a connection. True if it handled the command;
-   * false lets the normal handler run it (/help, /clear, /quit...).
-   */
-  private demoCommand(
-    cmd: string,
-    args: string[],
-    rest: string,
-    server: ServerState,
-    activeBuffer: string,
-    reply: (text: string, kind?: MessageKind) => void,
-  ): boolean {
-    const id = server.id;
-    switch (cmd) {
-      case "j":
-      case "join": {
-        if (!args[0]) {
-          reply(usage("join"), "error");
-          return true;
-        }
-        const targets = args[0]
-          .split(",")
-          .filter(Boolean)
-          .map((c) => (isChannelName(c) ? c : `#${c}`));
-        for (const target of targets) {
-          if (!this.hasBuffer(id, target)) {
-            this.ensureBuffer(id, target, "channel");
-            const buf = server.buffers[target]!;
-            putBuffer(server, target, { ...buf, users: demoUsers([]) });
-            this.pushMessage(id, target, makeMessage("join", selfJoinText(target)));
-          }
-          this.setActive(id, target);
-        }
-        return true;
-      }
-
-      case "p":
-      case "part":
-      case "leave": {
-        const target = args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
-        if (target === STATUS_BUFFER) {
-          reply(insideOnly("part"), "error");
-        } else {
-          this.removeBuffer(id, target);
-        }
-        return true;
-      }
-
-      case "msg":
-      case "query": {
-        const target = args[0];
-        const text = args.slice(1).join(" ");
-        if (!target) {
-          reply(usage("msg"), "error");
-          return true;
-        }
-        this.ensureBuffer(id, target);
-        this.setActive(id, target);
-        if (text) {
-          this.pushMessage(id, target, makeMessage("message", text, { from: server.nick, isSelf: true }));
-          this.demoRespond(id, target);
-        }
-        return true;
-      }
-
-      case "me": {
-        if (activeBuffer === STATUS_BUFFER) {
-          reply(insideOnly("me"), "error");
-          return true;
-        }
-        if (!rest) {
-          reply(usage("me"), "error");
-          return true;
-        }
-        this.pushMessage(id, activeBuffer, makeMessage("action", rest, { from: server.nick, isSelf: true }));
-        this.demoRespond(id, activeBuffer);
-        return true;
-      }
-
-      case "nick": {
-        const next = args[0];
-        if (!next) {
-          reply(usage("nick"), "error");
-          return true;
-        }
-        const old = server.nick;
-        const buffers = { ...server.buffers };
-        for (const name of server.bufferOrder) {
-          const buf = buffers[name];
-          if (buf?.kind !== "channel") continue;
-          buffers[name] = {
-            ...buf,
-            users: sortUsers(
-              buf.users.map((u) =>
-                this.same(server.id, u.nick, old) ? { ...u, nick: next } : u,
-              ),
-            ),
-          };
-        }
-        server.buffers = buffers;
-        server.nick = next;
-        server.config = { ...server.config, nick: next };
-        reply(`You are now known as ${next}`);
-        return true;
-      }
-
-      case "topic": {
-        const buf = server.buffers[activeBuffer];
-        if (buf?.kind !== "channel") {
-          reply("Use /topic inside a channel.", "error");
-          return true;
-        }
-        if (!rest) {
-          reply(buf.topic ? `Topic: ${buf.topic}` : "No topic is set.");
-          return true;
-        }
-        putBuffer(server, activeBuffer, { ...buf, topic: rest });
-        reply(`${server.nick} changed the topic to: ${rest}`);
-        return true;
-      }
-
-      case "whois": {
-        if (!args[0]) {
-          reply(usage("whois"), "error");
-          return true;
-        }
-        // The channels the nick is in, as a real WHOIS lists them: "@#honk #bun".
-        const channels = server.bufferOrder.flatMap((name) => {
-          const user = server.buffers[name]?.users.find((u) =>
-            this.same(server.id, u.nick, args[0]),
-          );
-          return user ? [`${user.prefix}${name}`] : [];
-        });
-        for (const line of whoisLines(demoWhois(args[0], server.name, channels))) reply(line);
-        return true;
-      }
-
-      case "history": {
-        const buf = server.buffers[activeBuffer];
-        if (!buf || buf.kind === "status") {
-          reply(insideOnly("history"), "error");
-          return true;
-        }
-        const oldest = buf.messages[0]?.timestamp.getTime() ?? Date.now();
-        DEMO_HISTORY.forEach((line, i) => {
-          const minsBefore = DEMO_HISTORY.length - i;
-          this.pushMessage(
-            id,
-            activeBuffer,
-            makeMessage("message", line.text, {
-              from: line.from,
-              timestamp: new Date(oldest - minsBefore * 60_000),
-              isHistory: true,
-            }),
-          );
-        });
-        return true;
-      }
-
-      case "connect":
-      case "server":
-      case "disconnect":
-      case "raw": {
-        reply(`/${cmd} does not work in the offline demo. Quit and start honk without --demo.`, "error");
-        return true;
-      }
-
-      default:
-        return false;
-    }
+    this.demo.start(servers.map((server) => server.id));
   }
 
   handleInput(raw: string): "quit" | void {
@@ -2514,14 +2215,8 @@ export class IrcManager {
     if (!raw.trim() || !this.active) return false;
     const { serverId, buffer } = this.active;
     const server = this.servers.get(serverId);
-    if (server && this.demoServers.has(serverId) && buffer !== STATUS_BUFFER) {
-      this.clearReadDivider(serverId, buffer);
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage("message", raw, { from: server.nick, isSelf: true }),
-      );
-      this.demoRespond(serverId, buffer);
+    if (server && this.demo.has(serverId) && buffer !== STATUS_BUFFER) {
+      this.demo.say(serverId, buffer, raw);
       return true;
     }
     const session = this.liveSession(serverId);
@@ -2612,8 +2307,8 @@ export class IrcManager {
       else this.pushMessage(activeServerId, activeBuffer, makeMessage(kind, text));
     };
 
-    if (server && this.demoServers.has(server.id)) {
-      if (this.demoCommand(cmd, args, rest, server, activeBuffer, reply)) return;
+    if (server && this.demo.has(server.id)) {
+      if (this.demo.command(cmd, args, rest, server, activeBuffer, reply)) return;
     }
 
     switch (cmd) {
