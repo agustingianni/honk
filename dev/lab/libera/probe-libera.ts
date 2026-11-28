@@ -96,7 +96,7 @@ async function main() {
   await sleep(1500);
   // 7. Own channel. Learn our own prefix from the JOIN echo.
   send(`JOIN ${CHAN}`);
-  const join = await expect(new RegExp(`JOIN :?${CHAN.replace(/[#-]/g, "\\$&")}`));
+  const join = await expect(new RegExp(`JOIN :?${CHAN.replace(/[.*+?^${}()|[\]\\#-]/g, "\\$&")}`));
   log("--", `own prefix: ${join.replace(/^@\S+ /, "").split(" ")[0]}`);
   await expect(/ 366 /);
   // 8. A labeled PRIVMSG: does the echo carry the label?

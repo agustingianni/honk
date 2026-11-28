@@ -78,6 +78,17 @@ export function partialUtf8Tail(b: Uint8Array): number {
   return 0;
 }
 
+/**
+ * Hides passwords in a transcript line: PASS, OPER, NickServ IDENTIFY and SASL
+ * payloads. Set PROBE_SHOW_SECRETS=1 to keep them, for a claim about the payload.
+ */
+export function hideSecrets(text: string): string {
+  return text
+    .replace(/^((?:@\S+ )?(?::\S+ )?(?:PASS|OPER \S+) :?).*/i, "$1<hidden>")
+    .replace(/^((?:@\S+ )?AUTHENTICATE )(?!\+$|PLAIN$|EXTERNAL$|SCRAM-\S+$|\*$)\S+$/i, "$1<hidden>")
+    .replace(/^((?:@\S+ )?(?::\S+ )?PRIVMSG NickServ :(?:IDENTIFY|REGISTER) \S+ ).*/i, "$1<hidden>");
+}
+
 export class Transcript {
   readonly t0 = performance.now();
   readonly out: string[] = [];
@@ -90,7 +101,7 @@ export class Transcript {
   }
   log(who: string, dir: string, text: string) {
     const t = ((performance.now() - this.t0) / 1000).toFixed(3).padStart(8);
-    const row = `+${t} ${who} ${dir} ${text}`;
+    const row = `+${t} ${who} ${dir} ${process.env.PROBE_SHOW_SECRETS ? text : hideSecrets(text)}`;
     this.out.push(row);
     if (process.env.PROBE_ECHO) console.log(row);
   }
