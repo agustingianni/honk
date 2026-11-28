@@ -43,6 +43,7 @@ async function renderApp(logSearch: LogSearch, manager = welcome()) {
       onRecentActionsChanged={() => {}}
       logSearch={logSearch}
       nickColumnMax={16}
+      copyText={async () => "copied"}
     />,
     { width: 100, height: 30 },
   );

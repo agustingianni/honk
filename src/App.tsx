@@ -6,6 +6,7 @@ import {
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { searchCommand } from "./irc/commands.ts";
+import type { CopyResult, CopyText } from "./clipboard.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -28,6 +29,17 @@ import {
 import type { LogSearch } from "./ui/logSearch.ts";
 import { Sidebar } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
+import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
+
+/** How long the status line shows "Copied". */
+const COPY_NOTICE_MS = 2000;
+
+const COPY_NOTICES: Record<CopyResult, string> = {
+  copied: "Copied",
+  // Over SSH: the terminal may still ignore it, and honk cannot tell.
+  sent: "Sent to the terminal clipboard",
+  failed: "Could not copy",
+};
 
 interface AppProps {
   manager: IrcManager;
@@ -45,6 +57,8 @@ interface AppProps {
   logSearch: LogSearch;
   /** The most cells the nick column in the chat takes, from the config. */
   nickColumnMax: number;
+  /** Puts text on the clipboard. See src/clipboard.ts. */
+  copyText: CopyText;
 }
 
 /**
@@ -73,6 +87,7 @@ export function App({
   onRecentActionsChanged,
   logSearch,
   nickColumnMax,
+  copyText,
 }: AppProps) {
   const renderer = useRenderer();
   const { width } = useTerminalDimensions();
@@ -158,6 +173,18 @@ export function App({
     process.exit(0);
   }, [manager, renderer]);
 
+  // A short message in the status line after a copy.
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  const showCopyNotice = useCallback((result: CopyResult) => {
+    clearTimeout(noticeTimer.current);
+    setCopyNotice(COPY_NOTICES[result]);
+    noticeTimer.current = setTimeout(() => setCopyNotice(null), COPY_NOTICE_MS);
+  }, []);
+
+  const copyOnRelease = useSelectionCopy(copyText, showCopyNotice);
+
   // Stable handlers, so memoized children (Nicklist, the Omnibox item list) skip work.
   const submit = useCallback(
     (value: string) => {
@@ -210,6 +237,8 @@ export function App({
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
 
   useKeyboard((key) => {
+    // A Ctrl+C that copied the selected text, or an Esc that cleared it. See useSelectionCopy.
+    if (key.defaultPrevented) return;
     if (key.ctrl && key.name === "c") {
       quit();
       return;
@@ -294,6 +323,8 @@ export function App({
         width="100%"
         height="100%"
         backgroundColor={theme.bgBase}
+        // Mouse events bubble up to here, so a selection anywhere is copied.
+        onMouseUp={copyOnRelease}
       >
         <box flexDirection="row" flexGrow={1} width="100%">
           {showSidebar && (
@@ -348,6 +379,7 @@ export function App({
           sidebarFits={sidebarFits}
           nicklistFits={nicklistFits}
           update={snapshot.update}
+          notice={copyNotice}
         />
 
         {omnibox && (

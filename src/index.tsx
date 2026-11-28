@@ -1,6 +1,7 @@
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
+import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
@@ -57,6 +58,8 @@ interface HotState {
   logSearch: LogSearch;
   /** The most cells the nick column takes, from the config. */
   nickColumnMax: number;
+  /** One clipboard for the life of the program. See src/clipboard.ts. */
+  copyText: CopyText;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -196,6 +199,7 @@ if (!g.__ircHot) {
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
+    copyText: createCopyText(renderer),
   };
   g.__ircHot = hot;
 }
@@ -216,6 +220,7 @@ hot.root.render(
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
+    copyText={hot.copyText}
   />,
 );
 hot.renderer.requestRender();

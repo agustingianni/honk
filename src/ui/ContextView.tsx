@@ -47,7 +47,8 @@ export function ContextView({
   }, [matchId]);
 
   useKeyboard((key) => {
-    if (!focused) return;
+    // An Esc that only cleared selected text. See useSelectionCopy.
+    if (!focused || key.defaultPrevented) return;
     const sb = scrollRef.current;
     if (key.name === "escape") onBack();
     else if (key.name === "pageup" || key.name === "pagedown") {
