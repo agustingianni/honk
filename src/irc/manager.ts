@@ -1,4 +1,4 @@
-import { defaultNick, parsePortArg, sameHost, serverIdFromHost } from "../config.ts";
+import { defaultNick } from "../config.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -15,7 +15,6 @@ import {
   bufferKindFor,
   casemappingOf,
   DEFAULT_CASEMAPPING,
-  isChannelName,
   mentionsNick,
   normalizeNick,
   nameKey,
@@ -24,13 +23,12 @@ import {
   STATUS_BUFFER,
 } from "./names.ts";
 import type { MentionEvent } from "../notify.ts";
-import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { Demo, demoServers } from "./demoMode.ts";
+import { Commands, notConnectedText } from "./slashCommands.ts";
 import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
   askFill,
-  askOlder,
   History,
   type HistoryRequest,
   historyFailTarget,
@@ -97,7 +95,6 @@ import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { historyLine, LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
 import {
-  byteLength,
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
@@ -250,11 +247,6 @@ function lineText(msg: Message): string {
  * after the last missed mention before reporting them, so they go out as one summary.
  */
 const MISSED_REPORT_DELAY_MS = 3_000;
-
-/** Says that a topic or reason was cut to fit one line (see Session.fit). */
-function cutNote(what: string, sent: string): string {
-  return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
-}
 
 /** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
 function sentPart(text: string): SentPart {
@@ -1568,21 +1560,6 @@ export class IrcManager {
     return { host: cfg?.host || serverId, port: cfg?.port ?? (tls ? 6697 : 6667), tls };
   }
 
-  /** Why a command or a message can't go out now, and what to do about it. */
-  private notConnectedText(server: ServerState | undefined): string {
-    if (!server?.config.host) {
-      return "Not connected. Connect with /connect <host> [port] [nick].";
-    }
-    switch (server.status) {
-      case "connecting":
-        return `Still connecting to ${server.name}. Wait a moment and try again.`;
-      case "reconnecting":
-        return `Reconnecting to ${server.name}. Wait a moment, or type /connect to retry now.`;
-      default:
-        return `Not connected to ${server.name}. Type /connect to reconnect.`;
-    }
-  }
-
   /**
    * Shows a numeric reply in plain words (see replies.ts), as an error or, for one that
    * reports something that worked, as a normal line. It goes to the buffer it is
@@ -2110,7 +2087,7 @@ export class IrcManager {
       return;
     }
     const on = this.active?.serverId === serverId ? this.active : undefined;
-    this.handleCommand(`join ${channel}`, on);
+    this.commands.run(`join ${channel}`, on);
   }
 
   cycleBuffer(delta: 1 | -1): void {
@@ -2147,6 +2124,32 @@ export class IrcManager {
     clearReadDivider: (serverId, name) => this.clearReadDivider(serverId, name),
   });
 
+  /** The slash commands. See slashCommands.ts. */
+  private commands = new Commands({
+    active: () => this.active ?? undefined,
+    server: (serverId) => this.servers.get(serverId),
+    servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
+    session: (serverId) => this.liveSession(serverId),
+    isTrying: (serverId) => this.isTrying(serverId),
+    show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
+    showFrom: (serverId, kind, text) => this.showInActiveFrom(serverId, kind, text),
+    openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name),
+    closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    focus: (serverId, name) => this.setActive(serverId, name),
+    joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
+    split: (session, target, kind, text) => this.splitForSend(session, target, kind, text),
+    send: (serverId, session, target, kind, text, parts) => this.pushSent(serverId, session, target, kind, text, parts),
+    historyRequests: (serverId) => this.getControl(serverId).historyRequests,
+    connect: (serverId) => void this.connectServer(serverId),
+    addServer: (config) => this.addServer(config),
+    disconnect: (serverId, reason) => this.disconnectServer(serverId, reason),
+    disconnectAll: () => this.disconnectAll(),
+    startDemo: () => this.startDemo(),
+    demoCommand: (cmd, args, rest, server, activeBuffer, reply) =>
+      this.demo.has(server.id) && this.demo.command(cmd, args, rest, server, activeBuffer, reply),
+    emit: () => this.emit(),
+  });
+
   /** Adds the demo networks, opens #honk, and starts the timeline of incoming messages. */
   startDemo(): void {
     if (this.demo.started) {
@@ -2179,7 +2182,7 @@ export class IrcManager {
     if (!trimmed) return;
 
     if (trimmed.startsWith("/")) {
-      return this.handleCommand(trimmed.slice(1));
+      return this.commands.run(trimmed.slice(1));
     }
     this.sendText(raw);
   }
@@ -2222,7 +2225,7 @@ export class IrcManager {
         buffer,
         makeMessage(
           "error",
-          this.notConnectedText(server),
+          notConnectedText(server),
         ),
       );
       return false;
@@ -2259,300 +2262,7 @@ export class IrcManager {
    */
   runCommandOn(serverId: string, line: string): "quit" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
-    return this.handleCommand(line.slice(1), { serverId, buffer: STATUS_BUFFER });
+    return this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }
 
-  /**
-   * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
-   * that would change the line's meaning) is said in the buffer you are in. Nothing a
-   * command does throws to the screen.
-   */
-  private handleCommand(line: string, on?: ActiveBuffer): "quit" | void {
-    try {
-      return this.runCommand(line, on);
-    } catch (err) {
-      const where = on ?? this.active;
-      if (!where) return;
-      const text =
-        err instanceof InvalidLineError
-          ? `Can't send that line: ${err.message}.`
-          : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
-      if (on && this.active && on.serverId !== this.active.serverId) this.showInActiveFrom(on.serverId, "error", text);
-      else this.pushMessage(where.serverId, where.buffer, makeMessage("error", text));
-    }
-  }
-
-  private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
-    const spaceIdx = line.indexOf(" ");
-    const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
-    const rest = spaceIdx === -1 ? "" : line.slice(spaceIdx + 1).trim();
-    const args = rest ? rest.split(/\s+/) : [];
-
-    const target = on ?? this.active;
-    const activeServerId = target?.serverId;
-    const activeBuffer = target?.buffer ?? STATUS_BUFFER;
-    const server = activeServerId ? this.servers.get(activeServerId) : undefined;
-    // Set while the server is registered, so a command can go out.
-    const session = activeServerId ? this.liveSession(activeServerId) : undefined;
-    // A command for another server answers in the buffer you are in, not in its *status.
-    const elsewhere = Boolean(on && this.active && on.serverId !== this.active.serverId);
-
-    const reply = (text: string, kind: MessageKind = "system") => {
-      if (!activeServerId) return;
-      if (elsewhere) this.showInActiveFrom(activeServerId, kind, text);
-      else this.pushMessage(activeServerId, activeBuffer, makeMessage(kind, text));
-    };
-
-    if (server && this.demo.has(server.id)) {
-      if (this.demo.command(cmd, args, rest, server, activeBuffer, reply)) return;
-    }
-
-    switch (cmd) {
-      case "help": {
-        // One line per command. No padding: the chat column can be narrow, and padded
-        // columns would wrap every line.
-        reply("Commands:");
-        for (const c of SLASH_COMMANDS) {
-          reply(`${syntax(c)} - ${c.summary}`);
-        }
-        reply("Press Ctrl+K for the omnibox, then ? to see what it does. Ctrl+F searches your chat logs.");
-        return;
-      }
-
-      case "connect": {
-        const hostArg = args[0];
-        if (!hostArg) {
-          if (server && server.config.host) {
-            void this.connectServer(server.id);
-          } else {
-            reply(`${usage("connect")} (port 6697, or +port, uses TLS)`, "error");
-          }
-          return;
-        }
-        const [host = "", inlinePort] = hostArg.split(":");
-        const portArg = inlinePort ?? (parsePortArg(args[1]) ? args[1] : undefined);
-        const parsedPort = parsePortArg(portArg);
-        if (portArg !== undefined && !parsedPort) {
-          return reply(`Invalid port: ${portArg}`, "error");
-        }
-        const nickArg = inlinePort || !parsedPort ? args[1] : args[2];
-
-        // Reconnect a known server rather than replace its config (SASL, channels...).
-        const known = this.serverOrder
-          .map((id) => this.servers.get(id))
-          .find(
-            (s) =>
-              s &&
-              sameHost(s.config.host, host) &&
-              (!parsedPort || s.config.port === parsedPort.port),
-          );
-        if (known) {
-          if (nickArg) known.config = { ...known.config, nick: nickArg };
-          this.setActive(known.id, STATUS_BUFFER);
-          void this.connectServer(known.id);
-          return;
-        }
-
-        const { port, tls } = parsedPort ?? { port: 6697, tls: true };
-        let id = serverIdFromHost(host);
-        if (this.servers.has(id)) id = `${id}:${port}`;
-        this.addServer({
-          id,
-          name: host,
-          host,
-          port,
-          tls,
-          nick: nickArg || server?.nick || defaultNick(),
-          autoConnect: true,
-        });
-        this.setActive(id, STATUS_BUFFER);
-        return;
-      }
-
-      case "disconnect": {
-        if (activeServerId) {
-          this.disconnectServer(activeServerId, rest || "Leaving");
-        }
-        return;
-      }
-
-      case "j":
-      case "join": {
-        if (!session || !server) return reply(this.notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("join"), "error");
-        // "/join #a,#b keyA": the server sends one JOIN per channel.
-        const keys = args[1]?.split(",") ?? [];
-        const targets = args[0]
-          .split(",")
-          .filter(Boolean)
-          .map((c) => (isChannelName(c) ? c : `#${c}`));
-        const descriptions = targets.map((name, i) => (keys[i] ? { name, key: keys[i] } : { name }));
-        if (descriptions.length === 0) return reply(usage("join"), "error");
-        for (const target of targets) {
-          // Already in it: the server sends no JOIN, so switch now.
-          if (server.buffers[this.bufferKey(server.id, target)]?.kind === "channel") {
-            this.setActive(server.id, target);
-          } else {
-            this.noteRequestedJoin(server.id, target);
-          }
-        }
-        // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
-        // keeps the keys, to rejoin after a reconnect (#165).
-        for (const r of session.join(descriptions).refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
-        return;
-      }
-
-      case "p":
-      case "part":
-      case "leave": {
-        const target =
-          args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
-        const reason =
-          args[0] && isChannelName(args[0]) ? args.slice(1).join(" ") : rest;
-        if (target === STATUS_BUFFER) return reply(insideOnly("part"), "error");
-        // Closing a DM is local, so it works offline too.
-        if (!isChannelName(target)) {
-          if (server) this.removeBuffer(server.id, target);
-          return;
-        }
-        if (!session || !server) return reply(this.notConnectedText(server), "error");
-        const fitted = session.fit("PART", target, reason);
-        session.send("PART", fitted ? [target, fitted] : [target]);
-        // The channel's buffer closes with the PART, so this goes to *status.
-        if (fitted !== reason) this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", cutNote("part reason", fitted)));
-        return;
-      }
-
-      case "msg":
-      case "query": {
-        if (!server || !activeServerId || !this.isTrying(activeServerId)) {
-          return reply(this.notConnectedText(server), "error");
-        }
-        // Before registration nothing can be sent.
-        if (!session && args.length > 1) {
-          return reply(this.notConnectedText(server), "error");
-        }
-        const target = args[0];
-        const text = args.slice(1).join(" ");
-        if (!target)
-          return reply(usage("msg"), "error");
-        // A middle param can't start with ":"; the server would read the rest as the text.
-        if (target.startsWith(":")) {
-          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
-        }
-        const parts = text && session ? this.splitForSend(session, target, "message", text) : [];
-        if (typeof parts === "string") return reply(parts, "error");
-        this.ensureBuffer(server.id, target);
-        this.setActive(server.id, target);
-        if (text && session) this.pushSent(server.id, session, target, "message", text, parts);
-        return;
-      }
-
-      case "me": {
-        if (!session || !server) return reply(this.notConnectedText(server), "error");
-        if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
-        if (!rest) return reply(usage("me"), "error");
-        // Split like any line, each part a whole action (#162).
-        const parts = this.splitForSend(session, activeBuffer, "action", rest);
-        if (typeof parts === "string") return reply(parts, "error");
-        this.pushSent(server.id, session, activeBuffer, "action", rest, parts);
-        return;
-      }
-
-      case "nick": {
-        if (!session) return reply(this.notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("nick"), "error");
-        session.send("NICK", [args[0]]);
-        return;
-      }
-
-      case "topic": {
-        if (!session || !isChannelName(activeBuffer)) {
-          return reply("Use /topic inside a channel.", "error");
-        }
-        if (!rest) {
-          session.send("TOPIC", [activeBuffer]);
-          return;
-        }
-        const topic = session.fit("TOPIC", activeBuffer, rest);
-        // Nothing fits: an empty TOPIC would clear the topic instead.
-        if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
-        session.send("TOPIC", [activeBuffer, topic]);
-        if (topic !== rest) reply(cutNote("topic", topic));
-        return;
-      }
-
-      case "whois": {
-        if (!session) return reply(this.notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("whois"), "error");
-        session.send("WHOIS", [args[0]]);
-        return;
-      }
-
-      case "raw": {
-        if (!session) return reply(this.notConnectedText(server), "error");
-        if (!rest) return reply(usage("raw"), "error");
-        // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
-        // can't send is said by handleCommand.
-        session.sendRaw(rest);
-        return;
-      }
-
-      case "history": {
-        if (!session || !server) return reply(this.notConnectedText(server), "error");
-        if (!session.caps.has("draft/chathistory")) {
-          return reply("This server does not keep history, so /history can't load older messages.", "error");
-        }
-        if (activeBuffer === STATUS_BUFFER) {
-          return reply(insideOnly("history"), "error");
-        }
-        const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));
-        const buf = server.buffers[activeBuffer];
-        // Older lines past the cap would be fetched and then trimmed right away.
-        // When the request must shrink, the notice below takes one line of the room too.
-        const room = MAX_MESSAGES_WITH_HISTORY - (buf?.messages.length ?? 0);
-        const limit = wanted <= room ? wanted : room - 1;
-        if (limit <= 0) {
-          return reply(
-            `Scrollback is full (${MAX_MESSAGES_WITH_HISTORY} lines). Use /clear to start over.`,
-            "error",
-          );
-        }
-        if (limit < wanted) {
-          reply(
-            `Fetching only ${limit} lines: scrollback holds at most ${MAX_MESSAGES_WITH_HISTORY}.`,
-          );
-        }
-        const pending = this.getControl(server.id).historyRequests;
-        askOlder(session, pending, activeBuffer, this.key(server.id, activeBuffer), buf?.messages ?? [], limit);
-        return;
-      }
-
-      case "clear": {
-        if (!server) return;
-        const buf = server.buffers[activeBuffer];
-        if (!buf) return;
-        putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });
-        this.emit();
-        return;
-      }
-
-      case "demo": {
-        this.startDemo();
-        return;
-      }
-
-      case "quit":
-      case "exit": {
-        this.disconnectAll();
-        return "quit";
-      }
-
-      default:
-        reply(
-          `/${cmd} is not a command. Type /help to list the commands.`,
-          "error",
-        );
-    }
-  }
 }
