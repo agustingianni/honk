@@ -32,7 +32,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
-import { whoisLines } from "./replies.ts";
+import { describeErrorReply, whoisLines } from "./replies.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 
 /** How long someone takes to answer you, and the gap between ambient lines. */
@@ -206,6 +206,9 @@ export class Demo {
         const target = args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
         if (target === STATUS_BUFFER) {
           reply(insideOnly("part"), "error");
+        } else if (!hasBuffer(server, target)) {
+          // What a real server answers: 442 ERR_NOTONCHANNEL.
+          reply(describeErrorReply("err_notonchannel", [target], "")!, "error");
         } else {
           this.host.closeBuffer(id, target);
         }
