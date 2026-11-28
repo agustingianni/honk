@@ -1,0 +1,21 @@
+# prototype case wrong-pass on solanum + atheme
+# started 2026-11-28T15:00:46.227Z
+# bad = solanum plain
++   0.003 bad ** state connecting #1 localhost:16671
++   0.014 bad ** state registering #1
++   0.014 bad -> CAP LS 302
++   0.014 bad -> NICK badzo65
++   0.014 bad -> USER badzo65 0 * badzo65
++   0.017 bad <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.017 bad <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.023 bad <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.023 bad <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.023 bad -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.024 bad <- :irc.solanum.lab CAP badzo65 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.024 bad -> AUTHENTICATE PLAIN
++   0.025 bad <- @time=2026-11-28T15:00:46.250Z AUTHENTICATE +
++   0.025 bad -> AUTHENTICATE Z29vc2UAZ29vc2UAd3Jvbmc=
++   1.097 bad <- @time=2026-11-28T15:00:47.320Z :irc.solanum.lab 904 badzo65 :SASL authentication failed
++   1.098 bad ** state stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}
++   6.100 bad ** state stopped (done)
+# RESULT stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}; 1 connect(s)

@@ -1,0 +1,181 @@
+# claim 08-join-many on soju
+# started 2026-11-28T13:14:06.576Z
+# a = soju 127.0.0.1:16672 plain
++   0.003 a ** connected
++   0.003 a -> PASS labpass
++   0.003 a -> NICK jmzxs4
++   0.003 a -> USER goose/ergo 0 * :jmzxs4 probe
++   0.090 a <- :soju.lab 001 goose :Welcome to soju, goose
++   0.090 a <- :soju.lab 002 goose :Your host is soju.lab
++   0.090 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.090 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.090 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.090 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.090 a <- :soju.lab 221 goose +i
++   0.090 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.090 a <- :goose!goose@172.18.0.1 JOIN #hist1lga
++   0.090 a <- :soju.lab 353 * = #hist1lga @goose
++   0.090 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++   0.090 a <- :goose!goose@172.18.0.1 JOIN #key2w4
++   0.090 a <- :soju.lab 353 * = #key2w4 @goose
++   0.090 a <- :soju.lab 366 * #key2w4 :End of /NAMES list
+# === 45 channels of 12 chars; first #j66700xxxxx, last #j66744xxxxx
++   0.091 a -> JOIN #j66700xxxxx,#j66701xxxxx,#j66702xxxxx,#j66703xxxxx,#j66704xxxxx,#j66705xxxxx,#j66706xxxxx,#j66707xxxxx,#j66708xxxxx,#j66709xxxxx,#j66710xxxxx,#j66711xxxxx,#j66712xxxxx,#j66713xxxxx,#j66714xxxxx,#j66715xxxxx,#j66716xxxxx,#j66717xxxxx,#j66718xxxxx,#j66719xxxxx,#j66720xxxxx,#j66721xxxxx,#j66722xxxxx,#j66723xxxxx,#j66724xxxxx,#j66725xxxxx,#j66726xxxxx,#j66727xxxxx,#j66728xxxxx,#j66729xxxxx,#j66730xxxxx,#j66731xxxxx,#j66732xxxxx,#j66733xxxxx,#j66734xxxxx,#j66735xxxxx,#j66736xxxxx,#j66737xxxxx,#j66738xxxxx,#j66739xxxxx,#j66740xxxxx,#j66741xxxxx,#j66742xxxxx,#j66743xxxxx,#j66744xxxxx   [591 bytes with CRLF]
++   0.094 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66700xxxxx
++   0.094 a <- :soju.lab 353 * = #j66700xxxxx @goose
++   0.094 a <- :soju.lab 366 * #j66700xxxxx :End of /NAMES list
++   0.094 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66701xxxxx
++   0.094 a <- :soju.lab 353 * = #j66701xxxxx @goose
++   0.094 a <- :soju.lab 366 * #j66701xxxxx :End of /NAMES list
++   0.094 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66702xxxxx
++   0.094 a <- :soju.lab 353 * = #j66702xxxxx @goose
++   0.094 a <- :soju.lab 366 * #j66702xxxxx :End of /NAMES list
++   0.094 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66703xxxxx
++   0.094 a <- :soju.lab 353 * = #j66703xxxxx @goose
++   0.094 a <- :soju.lab 366 * #j66703xxxxx :End of /NAMES list
++   0.602 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66704xxxxx
++   0.602 a <- :soju.lab 353 * = #j66704xxxxx @goose
++   0.602 a <- :soju.lab 366 * #j66704xxxxx :End of /NAMES list
++   1.103 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66705xxxxx
++   1.104 a <- :soju.lab 353 * = #j66705xxxxx @goose
++   1.104 a <- :soju.lab 366 * #j66705xxxxx :End of /NAMES list
++   1.608 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66706xxxxx
++   1.608 a <- :soju.lab 353 * = #j66706xxxxx @goose
++   1.608 a <- :soju.lab 366 * #j66706xxxxx :End of /NAMES list
++   2.108 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66707xxxxx
++   2.108 a <- :soju.lab 353 * = #j66707xxxxx @goose
++   2.108 a <- :soju.lab 366 * #j66707xxxxx :End of /NAMES list
++   2.618 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66708xxxxx
++   2.618 a <- :soju.lab 353 * = #j66708xxxxx @goose
++   2.618 a <- :soju.lab 366 * #j66708xxxxx :End of /NAMES list
++   3.120 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66709xxxxx
++   3.120 a <- :soju.lab 353 * = #j66709xxxxx @goose
++   3.120 a <- :soju.lab 366 * #j66709xxxxx :End of /NAMES list
++   4.098 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66710xxxxx
++   4.098 a <- :soju.lab 353 * = #j66710xxxxx @goose
++   4.098 a <- :soju.lab 366 * #j66710xxxxx :End of /NAMES list
++   6.102 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66711xxxxx
++   6.102 a <- :soju.lab 353 * = #j66711xxxxx @goose
++   6.102 a <- :soju.lab 366 * #j66711xxxxx :End of /NAMES list
++   8.105 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66712xxxxx
++   8.105 a <- :soju.lab 353 * = #j66712xxxxx @goose
++   8.105 a <- :soju.lab 366 * #j66712xxxxx :End of /NAMES list
++  10.093 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66713xxxxx
++  10.093 a <- :soju.lab 353 * = #j66713xxxxx @goose
++  10.093 a <- :soju.lab 366 * #j66713xxxxx :End of /NAMES list
++  12.100 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66714xxxxx
++  12.100 a <- :soju.lab 353 * = #j66714xxxxx @goose
++  12.100 a <- :soju.lab 366 * #j66714xxxxx :End of /NAMES list
++  14.103 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66715xxxxx
++  14.103 a <- :soju.lab 353 * = #j66715xxxxx @goose
++  14.103 a <- :soju.lab 366 * #j66715xxxxx :End of /NAMES list
++  16.105 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66716xxxxx
++  16.105 a <- :soju.lab 353 * = #j66716xxxxx @goose
++  16.105 a <- :soju.lab 366 * #j66716xxxxx :End of /NAMES list
++  18.097 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66717xxxxx
++  18.097 a <- :soju.lab 353 * = #j66717xxxxx @goose
++  18.097 a <- :soju.lab 366 * #j66717xxxxx :End of /NAMES list
++  20.103 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66718xxxxx
++  20.103 a <- :soju.lab 353 * = #j66718xxxxx @goose
++  20.103 a <- :soju.lab 366 * #j66718xxxxx :End of /NAMES list
+# joined 19: #j66700xxxxx,#j66701xxxxx,#j66702xxxxx,#j66703xxxxx,#j66704xxxxx,#j66705xxxxx,#j66706xxxxx,#j66707xxxxx,#j66708xxxxx,#j66709xxxxx,#j66710xxxxx,#j66711xxxxx,#j66712xxxxx,#j66713xxxxx,#j66714xxxxx,#j66715xxxxx,#j66716xxxxx,#j66717xxxxx,#j66718xxxxx
+# errors: 0; first: none
+# joined names that were not asked for: none
++  21.093 a ** connection closed
+# a = soju 127.0.0.1:16672 plain
++  21.400 a ** connected
++  21.401 a -> PASS labpass
++  21.401 a -> NICK jm1gg38
++  21.401 a -> USER goose/ergo 0 * :jm1gg38 probe
++  21.492 a <- :soju.lab 001 goose :Welcome to soju, goose
++  21.492 a <- :soju.lab 002 goose :Your host is soju.lab
++  21.492 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++  21.493 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++  21.493 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++  21.493 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++  21.493 a <- :soju.lab 221 goose +i
++  21.493 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #hist1lga
++  21.493 a <- :soju.lab 353 * = #hist1lga @goose
++  21.493 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66700xxxxx
++  21.493 a <- :soju.lab 353 * = #j66700xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66700xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66708xxxxx
++  21.493 a <- :soju.lab 353 * = #j66708xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66708xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66713xxxxx
++  21.493 a <- :soju.lab 353 * = #j66713xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66713xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66702xxxxx
++  21.493 a <- :soju.lab 353 * = #j66702xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66702xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66706xxxxx
++  21.493 a <- :soju.lab 353 * = #j66706xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66706xxxxx :End of /NAMES list
+# === 15 channels of 8 chars; first #j06900x, last #j06914x
++  21.493 a -> JOIN #j06900x,#j06901x,#j06902x,#j06903x,#j06904x,#j06905x,#j06906x,#j06907x,#j06908x,#j06909x,#j06910x,#j06911x,#j06912x,#j06913x,#j06914x
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66709xxxxx
++  21.493 a <- :soju.lab 353 * = #j66709xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66709xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66711xxxxx
++  21.493 a <- :soju.lab 353 * = #j66711xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66711xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66712xxxxx
++  21.493 a <- :soju.lab 353 * = #j66712xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66712xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66714xxxxx
++  21.493 a <- :soju.lab 353 * = #j66714xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66714xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66715xxxxx
++  21.493 a <- :soju.lab 353 * = #j66715xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66715xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #key2w4
++  21.493 a <- :soju.lab 353 * = #key2w4 @goose
++  21.493 a <- :soju.lab 366 * #key2w4 :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66703xxxxx
++  21.493 a <- :soju.lab 353 * = #j66703xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66703xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66705xxxxx
++  21.493 a <- :soju.lab 353 * = #j66705xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66705xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66707xxxxx
++  21.493 a <- :soju.lab 353 * = #j66707xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66707xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66710xxxxx
++  21.493 a <- :soju.lab 353 * = #j66710xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66710xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66717xxxxx
++  21.493 a <- :soju.lab 353 * = #j66717xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66717xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66701xxxxx
++  21.493 a <- :soju.lab 353 * = #j66701xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66701xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66704xxxxx
++  21.493 a <- :soju.lab 353 * = #j66704xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66704xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66716xxxxx
++  21.493 a <- :soju.lab 353 * = #j66716xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66716xxxxx :End of /NAMES list
++  21.493 a <- :goose!goose@172.18.0.1 JOIN #j66718xxxxx
++  21.493 a <- :soju.lab 353 * = #j66718xxxxx @goose
++  21.493 a <- :soju.lab 366 * #j66718xxxxx :End of /NAMES list
++  22.105 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66719xxxxx
++  22.105 a <- :soju.lab 353 * = #j66719xxxxx @goose
++  22.105 a <- :soju.lab 366 * #j66719xxxxx :End of /NAMES list
++  24.097 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66720xxxxx
++  24.097 a <- :soju.lab 353 * = #j66720xxxxx @goose
++  24.097 a <- :soju.lab 366 * #j66720xxxxx :End of /NAMES list
++  26.097 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66721xxxxx
++  26.097 a <- :soju.lab 353 * = #j66721xxxxx @goose
++  26.097 a <- :soju.lab 366 * #j66721xxxxx :End of /NAMES list
++  28.102 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66722xxxxx
++  28.102 a <- :soju.lab 353 * = #j66722xxxxx @goose
++  28.102 a <- :soju.lab 366 * #j66722xxxxx :End of /NAMES list
++  30.103 a <- :goose!~u@5agxm9akxss4y.irc JOIN #j66723xxxxx
++  30.103 a <- :soju.lab 353 * = #j66723xxxxx @goose
++  30.103 a <- :soju.lab 366 * #j66723xxxxx :End of /NAMES list
+# joined 24: #j66700xxxxx,#j66708xxxxx,#j66713xxxxx,#j66702xxxxx,#j66706xxxxx,#j66709xxxxx,#j66711xxxxx,#j66712xxxxx,#j66714xxxxx,#j66715xxxxx,#j66703xxxxx,#j66705xxxxx,#j66707xxxxx,#j66710xxxxx,#j66717xxxxx,#j66701xxxxx,#j66704xxxxx,#j66716xxxxx,#j66718xxxxx,#j66719xxxxx,#j66720xxxxx,#j66721xxxxx,#j66722xxxxx,#j66723xxxxx
+# errors: 0; first: none
+# joined names that were not asked for: #j66700xxxxx,#j66708xxxxx,#j66713xxxxx,#j66702xxxxx,#j66706xxxxx,#j66709xxxxx,#j66711xxxxx,#j66712xxxxx,#j66714xxxxx,#j66715xxxxx,#j66703xxxxx,#j66705xxxxx,#j66707xxxxx,#j66710xxxxx,#j66717xxxxx,#j66701xxxxx,#j66704xxxxx,#j66716xxxxx,#j66718xxxxx,#j66719xxxxx,#j66720xxxxx,#j66721xxxxx,#j66722xxxxx,#j66723xxxxx
++  30.496 a ** connection closed

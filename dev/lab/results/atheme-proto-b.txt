@@ -1,0 +1,21 @@
+# prototype case b on solanum + atheme
+# started 2026-11-28T15:00:23.398Z
+# sasl = solanum tls
++   0.001 sasl ** state connecting #1 localhost:16701 tls
++   0.014 sasl ** state registering #1
++   0.014 sasl -> CAP LS 302
++   0.014 sasl -> NICK sasli1y0
++   0.014 sasl -> USER sasli1y0 0 * sasli1y0
++   0.015 sasl <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.016 sasl <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.163 sasl <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.163 sasl <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.163 sasl -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.165 sasl <- :irc.solanum.lab CAP sasli1y0 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.165 sasl -> AUTHENTICATE PLAIN
++   0.166 sasl <- @time=2026-11-28T15:00:23.563Z AUTHENTICATE +
++   0.167 sasl -> AUTHENTICATE Z29vc2UAZ29vc2UAcMOkc3N3w7ZyZA==
++   1.235 sasl <- @time=2026-11-28T15:00:24.631Z :irc.solanum.lab 904 sasli1y0 :SASL authentication failed
++   1.236 sasl ** state stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}
++  11.238 sasl ** state stopped (done)
+# RESULT PASS: no sasl cap: stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}; 1 connect(s) in 10 s

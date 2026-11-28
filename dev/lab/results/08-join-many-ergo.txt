@@ -1,0 +1,172 @@
+# claim 08-join-many on ergo
+# started 2026-11-28T13:14:06.574Z
+# a = ergo 127.0.0.1:16667 plain
++   0.004 a ** connected
++   0.005 a -> NICK jmzxq0
++   0.005 a -> USER jmzxq0 0 * :jmzxq0 probe
++   0.008 a <- :ergo.lab 001 jmzxq0 :Welcome to the HonkLab IRC Network jmzxq0
++   0.008 a <- :ergo.lab 002 jmzxq0 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.008 a <- :ergo.lab 003 jmzxq0 :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.008 a <- :ergo.lab 004 jmzxq0 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.008 a <- :ergo.lab 005 jmzxq0 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.008 a <- :ergo.lab 005 jmzxq0 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.008 a <- :ergo.lab 005 jmzxq0 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.008 a <- :ergo.lab 251 jmzxq0 :There are 0 users and 2 invisible on 1 server(s)
++   0.008 a <- :ergo.lab 252 jmzxq0 0 :IRC Operators online
++   0.008 a <- :ergo.lab 253 jmzxq0 0 :unregistered connections
++   0.008 a <- :ergo.lab 254 jmzxq0 2 :channels formed
++   0.008 a <- :ergo.lab 255 jmzxq0 :I have 2 clients and 0 servers
++   0.008 a <- :ergo.lab 265 jmzxq0 2 2 :Current local users 2, max 2
++   0.008 a <- :ergo.lab 266 jmzxq0 2 2 :Current global users 2, max 2
++   0.008 a <- :ergo.lab 375 jmzxq0 :- ergo.lab Message of the day - 
++   0.008 a <- :ergo.lab 372 jmzxq0 :-      __ __  ______ ___  ______ ___ 
++   0.008 a <- :ergo.lab 372 jmzxq0 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.008 a <- :ergo.lab 372 jmzxq0 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.008 a <- :ergo.lab 372 jmzxq0 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.008 a <- :ergo.lab 372 jmzxq0 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.008 a <- :ergo.lab 372 jmzxq0 :- 
++   0.008 a <- :ergo.lab 372 jmzxq0 :- 
++   0.008 a <- :ergo.lab 372 jmzxq0 :- This is the default Ergo MOTD.
++   0.008 a <- :ergo.lab 372 jmzxq0 :- 
++   0.008 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.009 a <- :ergo.lab 372 jmzxq0 :- create special formatting such as bold, italics and color codes.
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- - this is \x02bold text\x0f.
++   0.009 a <- :ergo.lab 372 jmzxq0 :- - this is \x1ditalics text\x0f.
++   0.009 a <- :ergo.lab 372 jmzxq0 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.009 a <- :ergo.lab 372 jmzxq0 :- - this is \x034,12red text with a light blue background\x03.
++   0.009 a <- :ergo.lab 372 jmzxq0 :- - this is a normal escaped dollarsign: $
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- And now a few fun colour charts!
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- 
++   0.009 a <- :ergo.lab 372 jmzxq0 :- For more information on using these, see MOTDFORMATTING.md
++   0.009 a <- :ergo.lab 376 jmzxq0 :End of MOTD command
++   0.009 a <- :ergo.lab 221 jmzxq0 +i
+# === 45 channels of 12 chars; first #j58300xxxxx, last #j58344xxxxx
++   0.009 a -> JOIN #j58300xxxxx,#j58301xxxxx,#j58302xxxxx,#j58303xxxxx,#j58304xxxxx,#j58305xxxxx,#j58306xxxxx,#j58307xxxxx,#j58308xxxxx,#j58309xxxxx,#j58310xxxxx,#j58311xxxxx,#j58312xxxxx,#j58313xxxxx,#j58314xxxxx,#j58315xxxxx,#j58316xxxxx,#j58317xxxxx,#j58318xxxxx,#j58319xxxxx,#j58320xxxxx,#j58321xxxxx,#j58322xxxxx,#j58323xxxxx,#j58324xxxxx,#j58325xxxxx,#j58326xxxxx,#j58327xxxxx,#j58328xxxxx,#j58329xxxxx,#j58330xxxxx,#j58331xxxxx,#j58332xxxxx,#j58333xxxxx,#j58334xxxxx,#j58335xxxxx,#j58336xxxxx,#j58337xxxxx,#j58338xxxxx,#j58339xxxxx,#j58340xxxxx,#j58341xxxxx,#j58342xxxxx,#j58343xxxxx,#j58344xxxxx   [591 bytes with CRLF]
++   0.010 a <- :ergo.lab 417 jmzxq0 :Input line too long
+# joined 0: 
+# errors: 1; first: :ergo.lab 417 jmzxq0 :Input line too long
+# joined names that were not asked for: none
++  21.013 a ** connection closed
+# a = ergo 127.0.0.1:16667 plain
++  21.322 a ** connected
++  21.322 a -> NICK jm1gds5
++  21.322 a -> USER jm1gds5 0 * :jm1gds5 probe
++  21.324 a <- :ergo.lab 001 jm1gds5 :Welcome to the HonkLab IRC Network jm1gds5
++  21.324 a <- :ergo.lab 002 jm1gds5 :Your host is ergo.lab, running version ergo-v2.19.1
++  21.324 a <- :ergo.lab 003 jm1gds5 :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++  21.324 a <- :ergo.lab 004 jm1gds5 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++  21.324 a <- :ergo.lab 005 jm1gds5 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++  21.324 a <- :ergo.lab 005 jm1gds5 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++  21.324 a <- :ergo.lab 005 jm1gds5 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++  21.324 a <- :ergo.lab 251 jm1gds5 :There are 0 users and 2 invisible on 1 server(s)
++  21.324 a <- :ergo.lab 252 jm1gds5 0 :IRC Operators online
++  21.324 a <- :ergo.lab 253 jm1gds5 0 :unregistered connections
++  21.324 a <- :ergo.lab 254 jm1gds5 21 :channels formed
++  21.324 a <- :ergo.lab 255 jm1gds5 :I have 2 clients and 0 servers
++  21.324 a <- :ergo.lab 265 jm1gds5 2 2 :Current local users 2, max 2
++  21.324 a <- :ergo.lab 266 jm1gds5 2 2 :Current global users 2, max 2
++  21.324 a <- :ergo.lab 375 jm1gds5 :- ergo.lab Message of the day - 
++  21.324 a <- :ergo.lab 372 jm1gds5 :-      __ __  ______ ___  ______ ___ 
++  21.324 a <- :ergo.lab 372 jm1gds5 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++  21.324 a <- :ergo.lab 372 jm1gds5 :-  /_  // __/ __/ / /_/ / / __/ / / /
++  21.324 a <- :ergo.lab 372 jm1gds5 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++  21.324 a <- :ergo.lab 372 jm1gds5 :-  /_//_/ /_____/_/ |_|\____/\____/  
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- This is the default Ergo MOTD.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++  21.324 a <- :ergo.lab 372 jm1gds5 :- create special formatting such as bold, italics and color codes.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- - this is \x02bold text\x0f.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- - this is \x1ditalics text\x0f.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- - this is \x034red\x03 and \x032blue\x03 text.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- - this is \x034,12red text with a light blue background\x03.
++  21.324 a <- :ergo.lab 372 jm1gds5 :- - this is a normal escaped dollarsign: $
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- And now a few fun colour charts!
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- 
++  21.324 a <- :ergo.lab 372 jm1gds5 :- For more information on using these, see MOTDFORMATTING.md
++  21.324 a <- :ergo.lab 376 jm1gds5 :End of MOTD command
++  21.324 a <- :ergo.lab 221 jm1gds5 +i
+# === 15 channels of 8 chars; first #j89800x, last #j89814x
++  21.324 a -> JOIN #j89800x,#j89801x,#j89802x,#j89803x,#j89804x,#j89805x,#j89806x,#j89807x,#j89808x,#j89809x,#j89810x,#j89811x,#j89812x,#j89813x,#j89814x
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89800x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89800x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89800x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89801x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89801x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89801x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89802x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89802x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89802x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89803x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89803x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89803x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89804x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89804x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89804x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89805x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89805x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89805x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89806x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89806x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89806x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89807x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89807x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89807x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89808x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89808x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89808x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89809x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89809x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89809x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89810x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89810x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89810x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89811x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89811x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89811x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89812x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89812x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89812x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89813x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89813x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89813x :End of NAMES list
++  21.326 a <- :jm1gds5!~u@2sqdpjtrqbdtu.irc JOIN #j89814x
++  21.326 a <- :ergo.lab 353 jm1gds5 = #j89814x :@jm1gds5
++  21.326 a <- :ergo.lab 366 jm1gds5 #j89814x :End of NAMES list
+# joined 15: #j89800x,#j89801x,#j89802x,#j89803x,#j89804x,#j89805x,#j89806x,#j89807x,#j89808x,#j89809x,#j89810x,#j89811x,#j89812x,#j89813x,#j89814x
+# errors: 0; first: none
+# joined names that were not asked for: none
++  30.328 a ** connection closed

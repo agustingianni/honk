@@ -1,0 +1,106 @@
+# claim 19-extras on insp-a
+# started 2026-11-28T12:58:09.832Z
+# --- 19a: NICK john.smith, and a 40-char nick
+# n = insp-a 127.0.0.1:16668 plain
++   0.002 n ** connected
++   0.002 n -> NICK john.smith
++   0.002 n -> USER john 0 * :x
++   0.005 n <- :irc.a.lab 432 * john.smith :Erroneous Nickname
++   0.005 n -> NICK nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
++   0.006 n <- :irc.a.lab 432 * nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :Erroneous Nickname
+# --- 19b: USER with 3 params, then USER with an empty trailing realname
+# u = insp-a 127.0.0.1:16668 plain
++   0.517 n ** connection closed
++   0.518 u ** connected
++   0.518 u -> NICK us1xpq1
++   0.518 u -> USER goose 0 *
++   0.524 u <- :irc.a.lab 461 us1xpq1 USER :Not enough parameters.
++   2.021 u -> USER goose 0 * :
++   2.025 u <- :irc.a.lab 461 us1xpq1 USER :Not enough parameters.
+# --- 19c: AUTHENTICATE PLAIN without CAP REQ sasl
+# s = insp-a 127.0.0.1:16668 plain
++   2.526 u ** connection closed
++   2.526 s ** connected
++   2.526 s -> CAP LS 302
++   2.526 s -> NICK au1z9j5
++   2.527 s -> USER au 0 * :x
++   2.534 s <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   2.534 s -> AUTHENTICATE PLAIN
++   2.535 s <- :irc.a.lab 421 au1z9j5 AUTHENTICATE :You must request the sasl capability to use this command
+# --- 19d-f: tags with a trailing backslash, a leading space, an empty TOPIC, a labeled PRIVMSG with echo
+# a = insp-a 127.0.0.1:16668 plain
++   4.544 s ** connection closed
++   4.545 a ** connected
++   4.545 a -> CAP LS 302
++   4.546 a -> NICK pa20tf8
++   4.546 a -> USER pa20tf8 0 * :pa20tf8 probe
++   4.548 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   4.548 a -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.550 a <- @time=2026-11-28T12:58:14.380Z :irc.a.lab CAP pa20tf8 ACK :message-tags server-time echo-message labeled-response batch
++   4.550 a -> CAP END
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 001 pa20tf8 :Welcome to the Insp Lab IRC Network pa20tf8!pa20tf8@172.18.0.1
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 002 pa20tf8 :Your host is irc.a.lab, running version InspIRCd-4
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 003 pa20tf8 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 004 pa20tf8 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 005 pa20tf8 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 005 pa20tf8 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 005 pa20tf8 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 251 pa20tf8 :There are 1 users and 0 invisible on 2 servers
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 253 pa20tf8 1 :unknown connections
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 254 pa20tf8 0 :channels formed
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 255 pa20tf8 :I have 1 clients and 1 servers
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 265 pa20tf8 :Current local users: 1  Max: 2
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 266 pa20tf8 :Current global users: 1  Max: 5
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 250 pa20tf8 :Highest connection count: 3 (2 clients) (27 connections received)
++   5.564 a <- @time=2026-11-28T12:58:15.391Z :irc.a.lab 422 pa20tf8 :There is no message of the day.
++   5.564 a -> JOIN #ex20te
++   5.566 a <- @time=2026-11-28T12:58:15.396Z :pa20tf8!pa20tf8@172.18.0.1 JOIN :#ex20te
++   5.566 a <- @time=2026-11-28T12:58:15.396Z :irc.a.lab 353 pa20tf8 = #ex20te :@pa20tf8
++   5.566 a <- @time=2026-11-28T12:58:15.396Z :irc.a.lab 366 pa20tf8 #ex20te :End of /NAMES list.
+# b = insp-a 127.0.0.1:16668 plain
++   5.567 b ** connected
++   5.568 b -> CAP LS 302
++   5.568 b -> NICK pb21lye
++   5.568 b -> USER pb21lye 0 * :pb21lye probe
++   5.569 b <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   5.569 b -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   5.570 b <- @time=2026-11-28T12:58:15.400Z :irc.a.lab CAP pb21lye ACK :message-tags server-time echo-message labeled-response batch
++   5.570 b -> CAP END
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 001 pb21lye :Welcome to the Insp Lab IRC Network pb21lye!pb21lye@172.18.0.1
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 002 pb21lye :Your host is irc.a.lab, running version InspIRCd-4
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 003 pb21lye :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 004 pb21lye irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 005 pb21lye ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 005 pb21lye LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 005 pb21lye TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 251 pb21lye :There are 2 users and 0 invisible on 2 servers
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 253 pb21lye 1 :unknown connections
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 254 pb21lye 1 :channels formed
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 255 pb21lye :I have 2 clients and 1 servers
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 265 pb21lye :Current local users: 2  Max: 2
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 266 pb21lye :Current global users: 2  Max: 5
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 250 pb21lye :Highest connection count: 3 (2 clients) (28 connections received)
++   6.578 b <- @time=2026-11-28T12:58:16.406Z :irc.a.lab 422 pb21lye :There is no message of the day.
++   6.578 b -> JOIN #ex20te
++   6.581 b <- @time=2026-11-28T12:58:16.411Z :pb21lye!pb21lye@172.18.0.1 JOIN :#ex20te
++   6.581 b <- @time=2026-11-28T12:58:16.411Z :irc.a.lab 353 pb21lye = #ex20te :pb21lye @pa20tf8
++   6.581 b <- @time=2026-11-28T12:58:16.411Z :irc.a.lab 366 pb21lye #ex20te :End of /NAMES list.
++   6.581 a <- @time=2026-11-28T12:58:16.411Z :pb21lye!pb21lye@172.18.0.1 JOIN :#ex20te
++   6.881 a -> @+draft/reply=abc\ PRIVMSG #ex20te :tag value ends in a backslash
++   6.884 a <- @time=2026-11-28T12:58:16.714Z;msgid=386~1795867901~82;inspircd.org/echo;+draft/reply=abc\ :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :tag value ends in a backslash
++   6.884 b <- @time=2026-11-28T12:58:16.714Z;msgid=386~1795867901~82;+draft/reply=abc\ :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :tag value ends in a backslash
++   8.084 a -> @+draft/reply=a\sb\:c\\d PRIVMSG #ex20te :escaped tag value
++   8.089 a <- @time=2026-11-28T12:58:17.917Z;msgid=386~1795867901~83;inspircd.org/echo;+draft/reply=a\sb\:c\\d :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :escaped tag value
++   8.089 b <- @time=2026-11-28T12:58:17.917Z;msgid=386~1795867901~83;+draft/reply=a\sb\:c\\d :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :escaped tag value
++   9.287 a -> PRIVMSG #ex20te :  two leading spaces
++   9.293 a <- @time=2026-11-28T12:58:19.122Z;msgid=386~1795867901~84;inspircd.org/echo :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :  two leading spaces
++   9.293 b <- @time=2026-11-28T12:58:19.122Z;msgid=386~1795867901~84 :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :  two leading spaces
++  10.489 a -> TOPIC #ex20te :a topic
++  10.492 a <- @time=2026-11-28T12:58:20.322Z :pa20tf8!pa20tf8@172.18.0.1 TOPIC #ex20te :a topic
++  10.493 b <- @time=2026-11-28T12:58:20.322Z :pa20tf8!pa20tf8@172.18.0.1 TOPIC #ex20te :a topic
++  11.691 a -> TOPIC #ex20te :
++  11.696 a <- @time=2026-11-28T12:58:21.526Z :pa20tf8!pa20tf8@172.18.0.1 TOPIC #ex20te :
++  11.696 b <- @time=2026-11-28T12:58:21.526Z :pa20tf8!pa20tf8@172.18.0.1 TOPIC #ex20te :
++  12.893 a -> @label=lp1 PRIVMSG #ex20te :labeled one
++  12.896 b <- @time=2026-11-28T12:58:22.726Z;msgid=386~1795867901~85 :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :labeled one
++  12.897 a <- @time=2026-11-28T12:58:22.726Z;msgid=386~1795867901~85;label=lp1;inspircd.org/echo :pa20tf8!pa20tf8@172.18.0.1 PRIVMSG #ex20te :labeled one

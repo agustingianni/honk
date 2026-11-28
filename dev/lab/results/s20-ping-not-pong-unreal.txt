@@ -1,0 +1,36 @@
+# claim s20-ping-not-pong on unreal
+# started 2026-11-28T13:02:07.383Z
+# a = unreal 127.0.0.1:16670 plain
++   0.002 a ** connected
++   0.002 a -> NICK npl4p1
++   0.002 a -> USER npl4p1 0 * :npl4p1 probe
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.082 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.602 a <- PING :F33ED6E0
++   0.602 a -> PONG :F33ED6E0
++   0.606 a <- :irc.unreal.lab 001 npl4p1 :Welcome to the Unreal Lab IRC Network npl4p1!npl4p1@172.18.0.1
++   0.606 a <- :irc.unreal.lab 002 npl4p1 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.606 a <- :irc.unreal.lab 003 npl4p1 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.606 a <- :irc.unreal.lab 004 npl4p1 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.606 a <- :irc.unreal.lab 005 npl4p1 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.606 a <- :irc.unreal.lab 005 npl4p1 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.606 a <- :irc.unreal.lab 005 npl4p1 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.606 a <- :irc.unreal.lab 005 npl4p1 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.606 a <- :irc.unreal.lab 396 npl4p1 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.606 a <- :irc.unreal.lab 251 npl4p1 :There are 1 users and 0 invisible on 1 servers
++   0.606 a <- :irc.unreal.lab 255 npl4p1 :I have 1 clients and 0 servers
++   0.606 a <- :irc.unreal.lab 265 npl4p1 1 3 :Current local users 1, max 3
++   0.606 a <- :irc.unreal.lab 266 npl4p1 1 3 :Current global users 1, max 3
++   0.606 a <- :irc.unreal.lab 422 npl4p1 :MOTD File is missing
++   0.606 a <- :npl4p1 MODE npl4p1 :+iwx
+# autoPong off after 001. Each server PING is answered with "PING :notpong" (not PONG).
++  90.234 a <- PING :irc.unreal.lab
++  90.234 a -> PING :notpong
++  90.237 a <- :irc.unreal.lab PONG irc.unreal.lab :notpong
++ 180.474 a <- PING :irc.unreal.lab
++ 180.475 a -> PING :notpong
++ 180.477 a <- :irc.unreal.lab PONG irc.unreal.lab :notpong
++ 269.662 a <- PING :irc.unreal.lab
++ 269.663 a -> PING :notpong
++ 269.665 a <- :irc.unreal.lab PONG irc.unreal.lab :notpong
+# still open after 5 min

@@ -4,6 +4,9 @@ A fake IRC server for testing honk. It keeps real state for clients, channels, f
 and history, and you can make things happen on demand: someone talks, a join fails, the
 link drops. It is only for development. The release build never includes it.
 
+To test against real servers (ergo, InspIRCd, UnrealIRCd, Solanum, soju, ZNC), use
+the Docker lab in `dev/lab/` instead. It also uses ports 16667 to 16703.
+
 ## Run it
 
 ```sh

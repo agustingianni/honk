@@ -1,0 +1,100 @@
+# claim 11-chathistory on soju
+# started 2026-11-28T12:56:14.360Z
+# a = soju 127.0.0.1:16672 plain
++   0.004 a ** connected
++   0.004 a -> PASS labpass
++   0.005 a -> CAP LS 302
++   0.005 a -> NICK goose
++   0.005 a -> USER goose/ergo 0 * :goose probe
++   0.010 a <- :soju.lab CAP * LS :setname soju.im/account-required batch soju.im/no-implicit-names draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 draft/chathistory chghost draft/pre-away draft/extended-isupport draft/message-redaction away-notify server-time soju.im/search message-tags soju.im/bouncer-networks-notify cap-notify invite-notify draft/read-marker soju.im/bouncer-networks echo-message sasl=PLAIN multi-prefix draft/extended-monitor extended-monitor labeled-response extended-join soju.im/read draft/no-implicit-names account-tag account-notify soju.im/webpush
++   0.010 a -> CAP REQ :batch server-time message-tags draft/chathistory labeled-response echo-message
++   0.011 a <- :soju.lab CAP * ACK :batch server-time message-tags draft/chathistory labeled-response echo-message
++   0.011 a -> CAP END
++   0.098 a <- :soju.lab CAP * DEL draft/extended-monitor
++   0.098 a <- :soju.lab CAP * DEL draft/message-redaction
++   0.098 a <- :soju.lab CAP * NEW sasl=PLAIN,ANONYMOUS
++   0.098 a <- :soju.lab CAP * NEW draft/account-registration
++   0.098 a <- :soju.lab CAP * NEW draft/event-playback
++   0.098 a <- :soju.lab 001 goose :Welcome to soju, goose
++   0.098 a <- :soju.lab 002 goose :Your host is soju.lab
++   0.098 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.098 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.098 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.098 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.098 a <- :soju.lab 221 goose +i
++   0.098 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.098 a -> JOIN #hist1lga
++   0.100 a <- @msgid=3v87hvyf4ga5xytfvzxywxu6yn;time=2026-11-28T12:56:14.457Z :goose!~u@izsqe3sa8e9w2.irc JOIN #hist1lga
++   0.100 a <- :soju.lab 353 * = #hist1lga @goose
++   0.100 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++   0.100 a <- @time=2026-11-28T12:56:14.457Z :ergo.lab 324 goose #hist1lga +Cnt
++   0.100 a <- @time=2026-11-28T12:56:14.457Z :ergo.lab 329 goose #hist1lga 1795870574
++   0.100 a -> PRIVMSG #hist1lga :history line 0 😀
++   0.101 a <- @msgid=jafdda67bu8a4kbwz86wmhftj6;time=2026-11-28T12:56:14.458Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 0 😀
++   0.101 a -> PRIVMSG #hist1lga :history line 1 😀
++   0.102 a <- @msgid=q3m8mavvbsgnuhnqgcpyi3yrn2;time=2026-11-28T12:56:14.459Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 1 😀
++   0.102 a -> PRIVMSG #hist1lga :history line 2 😀
++   0.611 a <- @msgid=rrykuniidimdjwsu99t9re92vs;time=2026-11-28T12:56:14.964Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 2 😀
++   0.611 a -> PRIVMSG #hist1lga :history line 3 😀
++   2.536 a <- @msgid=pnnrsmn8fku6s88f7ynjbkcc36;time=2026-11-28T12:56:16.890Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 3 😀
++   2.536 a -> PRIVMSG #hist1lga :history line 4 😀
++   4.533 a <- @msgid=d29bjdhbhn3p9veghqceeqz3q6;time=2026-11-28T12:56:18.886Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 4 😀
++   4.533 a -> PRIVMSG #hist1lga :history line 5 😀
++   6.529 a <- @msgid=asgcbjrcd6x3phsnu5gh6wief2;time=2026-11-28T12:56:20.885Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 5 😀
++   6.530 a -> PRIVMSG #hist1lga :history line 6 😀
++   8.537 a <- @msgid=z4mzeegh636sqvptx7wcsp7t42;time=2026-11-28T12:56:22.893Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 6 😀
++   8.538 a -> PRIVMSG #hist1lga :history line 7 😀
++  10.537 a <- @msgid=g4xynmf36d7454fcutv5iur7ps;time=2026-11-28T12:56:24.891Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 7 😀
++  10.537 a -> PRIVMSG #hist1lga :history line 8 😀
++  12.536 a <- @msgid=94h2i3bvy5hgrw68h3iqtm7rji;time=2026-11-28T12:56:26.892Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 8 😀
++  12.537 a -> PRIVMSG #hist1lga :history line 9 😀
++  14.537 a <- @msgid=tpmytbhywvpct3ftbaip3wxeg6;time=2026-11-28T12:56:28.892Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 9 😀
++  15.540 a -> CHATHISTORY LATEST #hist1lga * 5
++  15.545 a <- BATCH +1 chathistory #hist1lga
++  15.545 a <- @msgid=asgcbjrcd6x3phsnu5gh6wief2;time=2026-11-28T12:56:20.885Z;batch=1 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 5 😀
++  15.545 a <- @msgid=z4mzeegh636sqvptx7wcsp7t42;time=2026-11-28T12:56:22.893Z;batch=1 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 6 😀
++  15.545 a <- @msgid=g4xynmf36d7454fcutv5iur7ps;time=2026-11-28T12:56:24.891Z;batch=1 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 7 😀
++  15.545 a <- @batch=1;msgid=94h2i3bvy5hgrw68h3iqtm7rji;time=2026-11-28T12:56:26.892Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 8 😀
++  15.545 a <- @msgid=tpmytbhywvpct3ftbaip3wxeg6;time=2026-11-28T12:56:28.892Z;batch=1 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 9 😀
++  15.545 a <- BATCH -1
++  23.543 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)
++  24.046 a -> CHATHISTORY BEFORE #hist1lga msgid=g4xynmf36d7454fcutv5iur7ps 3
++  24.050 a <- :soju.lab FAIL CHATHISTORY INVALID_PARAMS BEFORE msgid=g4xynmf36d7454fcutv5iur7ps :Invalid first bound
++  24.553 a -> CHATHISTORY BEFORE #hist1lga timestamp=2026-11-28T12:56:24.891Z 3
++  24.558 a <- BATCH +2 chathistory #hist1lga
++  24.558 a <- @msgid=d29bjdhbhn3p9veghqceeqz3q6;time=2026-11-28T12:56:18.886Z;batch=2 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 4 😀
++  24.558 a <- @msgid=asgcbjrcd6x3phsnu5gh6wief2;time=2026-11-28T12:56:20.885Z;batch=2 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 5 😀
++  24.558 a <- @msgid=z4mzeegh636sqvptx7wcsp7t42;time=2026-11-28T12:56:22.893Z;batch=2 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 6 😀
++  24.558 a <- BATCH -2
++  32.555 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)
++  33.057 a -> CHATHISTORY AFTER #hist1lga msgid=rrykuniidimdjwsu99t9re92vs 2
++  33.062 a <- :soju.lab FAIL CHATHISTORY INVALID_PARAMS AFTER msgid=rrykuniidimdjwsu99t9re92vs :Invalid first bound
++  33.564 a -> CHATHISTORY BETWEEN #hist1lga timestamp=2026-11-28T12:56:14.459Z timestamp=2026-11-28T12:56:20.885Z 10
++  33.571 a <- BATCH +3 chathistory #hist1lga
++  33.571 a <- @batch=3;msgid=rrykuniidimdjwsu99t9re92vs;time=2026-11-28T12:56:14.964Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 2 😀
++  33.571 a <- @msgid=pnnrsmn8fku6s88f7ynjbkcc36;time=2026-11-28T12:56:16.890Z;batch=3 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 3 😀
++  33.571 a <- @msgid=d29bjdhbhn3p9veghqceeqz3q6;time=2026-11-28T12:56:18.886Z;batch=3 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 4 😀
++  33.571 a <- BATCH -3
++  41.566 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)
++  42.069 a -> CHATHISTORY AROUND #hist1lga msgid=asgcbjrcd6x3phsnu5gh6wief2 3
++  42.073 a <- :soju.lab FAIL CHATHISTORY INVALID_PARAMS AROUND msgid=asgcbjrcd6x3phsnu5gh6wief2 :Invalid first bound
++  42.576 a -> @label=L1 CHATHISTORY LATEST #hist1lga * 3
++  42.580 a <- @label=L1 BATCH +5 labeled-response
++  42.581 a <- @batch=5 BATCH +4 chathistory #hist1lga
++  42.581 a <- @msgid=g4xynmf36d7454fcutv5iur7ps;time=2026-11-28T12:56:24.891Z;batch=4 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 7 😀
++  42.581 a <- @msgid=94h2i3bvy5hgrw68h3iqtm7rji;time=2026-11-28T12:56:26.892Z;batch=4 :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 8 😀
++  42.581 a <- @batch=4;msgid=tpmytbhywvpct3ftbaip3wxeg6;time=2026-11-28T12:56:28.892Z :goose!~u@izsqe3sa8e9w2.irc PRIVMSG #hist1lga :history line 9 😀
++  42.581 a <- @batch=5 BATCH -4
++  42.581 a <- BATCH -5
++  50.576 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)
++  51.078 a -> CHATHISTORY LATEST #hist1lga * 2000
++  51.082 a <- :soju.lab FAIL CHATHISTORY INVALID_PARAMS LATEST 2000 :Invalid limit
++  51.584 a -> CHATHISTORY LATEST #hist1lga * 0
++  51.589 a <- BATCH +6 chathistory #hist1lga
++  51.589 a <- BATCH -6
++  59.586 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)
++  60.090 a -> CHATHISTORY TARGETS timestamp=2020-01-01T00:00:00.000Z timestamp=2030-01-01T00:00:00.000Z 10
++  60.097 a <- BATCH +7 draft/chathistory-targets
++  60.097 a <- @batch=7 CHATHISTORY TARGETS #hist1lga 2026-11-28T12:56:28.892Z
++  60.097 a <- BATCH -7
++  68.092 a ** timeout after 8000 ms waiting for (l) => /^(@\S+ )?:\S+ BATCH -|FAIL CHATHISTORY| 421 | 461 /.test(l)

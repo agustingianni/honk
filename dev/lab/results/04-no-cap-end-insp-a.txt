@@ -1,0 +1,11 @@
+# claim 04-no-cap-end on insp-a
+# started 2026-11-28T12:18:52.549Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK ncep461
++   0.002 a -> USER ncep461 0 * :x
++   0.007 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++  21.072 a <- ERROR :Closing link: (ncep461@172.18.0.1) [Connection timeout]
++  21.073 a ** connection closed
+# server closed after 21.1 s

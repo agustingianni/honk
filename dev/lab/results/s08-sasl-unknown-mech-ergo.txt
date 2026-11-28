@@ -1,0 +1,13 @@
+# claim s08-sasl-unknown-mech on ergo
+# started 2026-11-28T12:59:01.414Z
+# a = ergo 127.0.0.1:16667 plain
++   0.001 a ** connected
++   0.001 a -> CAP LS 302
++   0.002 a -> NICK mechvyf2
++   0.002 a -> USER mechvyf2 0 * :x
++   0.003 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.003 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.003 a -> CAP REQ :sasl
++   0.004 a <- :ergo.lab CAP * ACK sasl
++   0.004 a -> AUTHENTICATE FOO
++   0.005 a <- :ergo.lab 904 * :SASL authentication failed

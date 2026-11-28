@@ -1,0 +1,8 @@
+# soju lab config. Upstream networks are added by entrypoint.sh on first start.
+listen irc+insecure://:6667
+listen ircs://:6697
+listen unix+admin:///data/admin.sock
+tls /certs/cert.pem /certs/key.pem
+hostname soju.lab
+db sqlite3 /data/soju.db
+message-store db

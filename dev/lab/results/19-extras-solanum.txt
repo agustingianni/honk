@@ -1,0 +1,133 @@
+# claim 19-extras on solanum
+# started 2026-11-28T12:58:09.833Z
+# --- 19a: NICK john.smith, and a 40-char nick
+# n = solanum 127.0.0.1:16671 plain
++   0.002 n ** connected
++   0.002 n -> NICK john.smith
++   0.002 n -> USER john 0 * :x
++   0.006 n <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.006 n <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.009 n <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.009 n <- :irc.solanum.lab 432 * john.smith :Erroneous Nickname
++   0.009 n -> NICK nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
++   0.010 n <- :irc.solanum.lab 001 nnnnnnnnnnnnnnnn :Welcome to the Solanum Internet Relay Chat Network nnnnnnnnnnnnnnnn
++   0.052 n <- :irc.solanum.lab 002 nnnnnnnnnnnnnnnn :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.052 n <- :irc.solanum.lab 003 nnnnnnnnnnnnnnnn :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.052 n <- :irc.solanum.lab 004 nnnnnnnnnnnnnnnn irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.052 n <- :irc.solanum.lab 005 nnnnnnnnnnnnnnnn ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.052 n <- :irc.solanum.lab 005 nnnnnnnnnnnnnnnn CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.052 n <- :irc.solanum.lab 005 nnnnnnnnnnnnnnnn TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.052 n <- :irc.solanum.lab 251 nnnnnnnnnnnnnnnn :There are 0 users and 2 invisible on 1 servers
++   0.052 n <- :irc.solanum.lab 255 nnnnnnnnnnnnnnnn :I have 2 clients and 0 servers
++   0.052 n <- :irc.solanum.lab 265 nnnnnnnnnnnnnnnn 2 2 :Current local users 2, max 2
++   0.052 n <- :irc.solanum.lab 266 nnnnnnnnnnnnnnnn 2 2 :Current global users 2, max 2
++   0.052 n <- :irc.solanum.lab 250 nnnnnnnnnnnnnnnn :Highest connection count: 2 (2 clients) (18 connections received)
++   0.052 n <- :irc.solanum.lab 422 nnnnnnnnnnnnnnnn :MOTD File is missing
++   0.052 n <- :nnnnnnnnnnnnnnnn MODE nnnnnnnnnnnnnnnn :+i
+# --- 19b: USER with 3 params, then USER with an empty trailing realname
+# u = solanum 127.0.0.1:16671 plain
++   0.519 n ** connection closed
++   0.520 u ** connected
++   0.520 u -> NICK us1xps3
++   0.520 u -> USER goose 0 *
++   0.524 u <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.524 u <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.531 u <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.531 u <- :irc.solanum.lab 461 us1xps3 USER :Not enough parameters
++   2.025 u -> USER goose 0 * :
++   2.027 u <- :irc.solanum.lab 461 us1xps3 USER :Not enough parameters
+# --- 19c: AUTHENTICATE PLAIN without CAP REQ sasl
+# s = solanum 127.0.0.1:16671 plain
++   2.528 u ** connection closed
++   2.531 s ** connected
++   2.531 s -> CAP LS 302
++   2.531 s -> NICK au1z9o7
++   2.531 s -> USER au 0 * :x
++   2.533 s <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   2.534 s <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   2.542 s <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   2.542 s <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   2.542 s -> AUTHENTICATE PLAIN
+# --- 19d-f: tags with a trailing backslash, a leading space, an empty TOPIC, a labeled PRIVMSG with echo
+# a = solanum 127.0.0.1:16671 plain
++   4.547 s ** connection closed
++   4.549 a ** connected
++   4.549 a -> CAP LS 302
++   4.549 a -> NICK pa20tnb
++   4.549 a -> USER pa20tnb 0 * :pa20tnb probe
++   4.550 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   4.550 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   4.562 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   4.562 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   4.562 a -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.563 a <- :irc.solanum.lab CAP pa20tnb ACK :message-tags server-time echo-message labeled-response batch
++   4.563 a -> CAP END
++   4.563 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 001 pa20tnb :Welcome to the Solanum Internet Relay Chat Network pa20tnb
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 002 pa20tnb :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 003 pa20tnb :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 004 pa20tnb irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 005 pa20tnb ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 005 pa20tnb CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 005 pa20tnb TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 251 pa20tnb :There are 0 users and 2 invisible on 1 servers
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 255 pa20tnb :I have 2 clients and 0 servers
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 265 pa20tnb 2 2 :Current local users 2, max 2
++   4.564 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 266 pa20tnb 2 2 :Current global users 2, max 2
++   4.605 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 250 pa20tnb :Highest connection count: 2 (2 clients) (19 connections received)
++   4.605 a <- @time=2026-11-28T12:58:14.394Z :irc.solanum.lab 422 pa20tnb :MOTD File is missing
++   4.605 a <- @time=2026-11-28T12:58:14.394Z :pa20tnb MODE pa20tnb :+i
++   4.605 a -> JOIN #ex20tn
++   6.615 a <- @time=2026-11-28T12:58:16.445Z :pa20tnb!~pa20tnb@172.18.0.1 JOIN #ex20tn
++   6.656 a <- @time=2026-11-28T12:58:16.445Z :irc.solanum.lab MODE #ex20tn +nt
++   6.656 a <- @time=2026-11-28T12:58:16.445Z :irc.solanum.lab 353 pa20tnb = #ex20tn :@pa20tnb
++   6.656 a <- @time=2026-11-28T12:58:16.445Z :irc.solanum.lab 366 pa20tnb #ex20tn :End of /NAMES list.
+# b = solanum 127.0.0.1:16671 plain
++   6.658 b ** connected
++   6.658 b -> CAP LS 302
++   6.658 b -> NICK pb22g8f
++   6.658 b -> USER pb22g8f 0 * :pb22g8f probe
++   6.661 b <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   6.662 b <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   6.670 b <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   6.670 b <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   6.670 b -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   6.671 b <- :irc.solanum.lab CAP pb22g8f ACK :message-tags server-time echo-message labeled-response batch
++   6.671 b -> CAP END
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 001 pb22g8f :Welcome to the Solanum Internet Relay Chat Network pb22g8f
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 002 pb22g8f :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 003 pb22g8f :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 004 pb22g8f irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 005 pb22g8f ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 005 pb22g8f CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 005 pb22g8f TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 251 pb22g8f :There are 0 users and 3 invisible on 1 servers
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 254 pb22g8f 1 :channels formed
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 255 pb22g8f :I have 3 clients and 0 servers
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 265 pb22g8f 3 3 :Current local users 3, max 3
++   6.672 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 266 pb22g8f 3 3 :Current global users 3, max 3
++   6.724 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 250 pb22g8f :Highest connection count: 3 (3 clients) (20 connections received)
++   6.724 b <- @time=2026-11-28T12:58:16.503Z :irc.solanum.lab 422 pb22g8f :MOTD File is missing
++   6.724 b <- @time=2026-11-28T12:58:16.503Z :pb22g8f MODE pb22g8f :+i
++   6.724 b -> JOIN #ex20tn
++   8.746 b <- @time=2026-11-28T12:58:18.576Z :pb22g8f!~pb22g8f@172.18.0.1 JOIN #ex20tn
++   8.746 a <- @time=2026-11-28T12:58:18.576Z :pb22g8f!~pb22g8f@172.18.0.1 JOIN #ex20tn
++   8.796 b <- @time=2026-11-28T12:58:18.576Z :irc.solanum.lab 353 pb22g8f = #ex20tn :pb22g8f @pa20tnb
++   8.797 b <- @time=2026-11-28T12:58:18.576Z :irc.solanum.lab 366 pb22g8f #ex20tn :End of /NAMES list.
++   9.098 a -> @+draft/reply=abc\ PRIVMSG #ex20tn :tag value ends in a backslash
++   9.101 b <- @msgid=1179587069893102764042XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:18.932Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :tag value ends in a backslash
++   9.102 a <- @msgid=1179587069893102764042XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:18.932Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :tag value ends in a backslash
++  10.300 a -> @+draft/reply=a\sb\:c\\d PRIVMSG #ex20tn :escaped tag value
++  10.304 b <- @msgid=1179587070013400976842XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:20.134Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :escaped tag value
++  10.305 a <- @msgid=1179587070013400976842XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:20.134Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :escaped tag value
++  11.502 a -> PRIVMSG #ex20tn :  two leading spaces
++  11.506 b <- @msgid=1179587070133500641942XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:21.336Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :  two leading spaces
++  11.506 a <- @msgid=1179587070133500641942XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:21.336Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :  two leading spaces
++  12.705 a -> TOPIC #ex20tn :a topic
++  12.708 b <- @time=2026-11-28T12:58:22.538Z :pa20tnb!~pa20tnb@172.18.0.1 TOPIC #ex20tn :a topic
++  12.708 a <- @time=2026-11-28T12:58:22.538Z :pa20tnb!~pa20tnb@172.18.0.1 TOPIC #ex20tn :a topic
++  13.907 a -> TOPIC #ex20tn :
++  13.912 a <- @time=2026-11-28T12:58:23.741Z :pa20tnb!~pa20tnb@172.18.0.1 TOPIC #ex20tn :
++  13.912 b <- @time=2026-11-28T12:58:23.741Z :pa20tnb!~pa20tnb@172.18.0.1 TOPIC #ex20tn :
++  15.108 a -> @label=lp1 PRIVMSG #ex20tn :labeled one
++  15.111 b <- @msgid=1179587070494001568542XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:24.941Z :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :labeled one
++  15.111 a <- @msgid=1179587070494001568542XAAAAATI2V4MjB0bg==;time=2026-11-28T12:58:24.941Z;label=lp1 :pa20tnb!~pa20tnb@172.18.0.1 PRIVMSG #ex20tn :labeled one

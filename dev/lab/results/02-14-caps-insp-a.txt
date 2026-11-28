@@ -1,0 +1,18 @@
+# claim 02-14-caps on insp-a
+# started 2026-11-28T12:14:59.977Z
+# --- CAP LS 302 on insp-a
+# a = insp-a 127.0.0.1:16668 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.007 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   0.007 a -> CAP LS
++   0.007 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts userhost-in-names
++   0.008 a ** connection closed
+# --- CAP LS 302 on insp-a-tls
+# a = insp-a-tls 127.0.0.1:16698 tls
++   0.241 a ** connected
++   0.241 a -> CAP LS 302
++   0.243 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=duration=300 userhost-in-names
++   0.243 a -> CAP LS
++   0.244 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts userhost-in-names
++   0.244 a ** connection closed

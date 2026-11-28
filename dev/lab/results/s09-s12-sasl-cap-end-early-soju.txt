@@ -1,0 +1,48 @@
+# claim s09-s12-sasl-cap-end-early on soju
+# started 2026-11-28T12:59:02.977Z
+# --- 9: CAP END sent right after the AUTHENTICATE payload, before 903
+# a = soju 127.0.0.1:16672 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK goose
++   0.002 a -> USER goose/ergo 0 * :x
++   0.006 a <- :soju.lab CAP * LS :batch cap-notify setname account-notify extended-monitor multi-prefix draft/extended-monitor draft/message-redaction soju.im/bouncer-networks draft/pre-away soju.im/bouncer-networks-notify extended-join draft/extended-isupport server-time draft/chathistory account-tag soju.im/webpush soju.im/read draft/read-marker invite-notify soju.im/account-required sasl=PLAIN message-tags chghost soju.im/no-implicit-names draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 soju.im/search labeled-response echo-message draft/no-implicit-names away-notify
++   0.006 a -> CAP REQ :sasl
++   0.007 a <- :soju.lab CAP * ACK sasl
++   0.007 a -> AUTHENTICATE PLAIN
++   0.008 a <- AUTHENTICATE +
++   0.008 a -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzcw==
++   0.008 a -> CAP END
++   0.095 a <- :soju.lab 903 * :SASL authentication successful
++   0.095 a <- :soju.lab CAP * DEL draft/message-redaction
++   0.095 a <- :soju.lab CAP * DEL draft/extended-monitor
++   0.095 a <- :soju.lab CAP * NEW sasl=PLAIN,ANONYMOUS
++   0.095 a <- :soju.lab CAP * NEW draft/account-registration
++   0.095 a <- :soju.lab CAP * NEW draft/event-playback
++   0.095 a <- :soju.lab 001 goose :Welcome to soju, goose
++   0.095 a <- :soju.lab 002 goose :Your host is soju.lab
++   0.095 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.095 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.095 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.095 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.095 a <- :soju.lab 221 goose +i
++   0.095 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.095 a <- :goose!goose@172.18.0.1 JOIN #hist1lga
++   0.095 a <- :soju.lab 353 * = #hist1lga @goose
++   0.095 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
+# --- 12: base64 payload of exactly 400 bytes, then AUTHENTICATE + (wrong password on purpose)
+# b = soju 127.0.0.1:16672 plain
++   1.099 a ** connection closed
++   1.099 b ** connected
++   1.099 b -> CAP LS 302
++   1.099 b -> NICK goose
++   1.099 b -> USER goose/ergo 0 * :x
++   1.106 b <- :soju.lab CAP * LS :sasl=PLAIN draft/chathistory account-notify soju.im/bouncer-networks-notify draft/message-redaction draft/no-implicit-names labeled-response message-tags setname soju.im/webpush batch soju.im/read soju.im/search extended-monitor draft/extended-monitor soju.im/bouncer-networks echo-message invite-notify away-notify chghost extended-join soju.im/account-required server-time cap-notify draft/extended-isupport draft/pre-away account-tag multi-prefix draft/read-marker soju.im/no-implicit-names draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1
++   1.106 b -> CAP REQ :sasl
++   1.107 b <- :soju.lab CAP * ACK sasl
++   1.107 b -> AUTHENTICATE PLAIN
++   1.108 b <- AUTHENTICATE +
+# payload base64 length: 400
++   1.108 b -> AUTHENTICATE Z29vc2UAZ29vc2UAbGFicGFzc3h4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4
++   1.108 b -> AUTHENTICATE +
++   1.195 b <- :soju.lab 904 * :Authentication failed

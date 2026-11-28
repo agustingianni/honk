@@ -1,0 +1,284 @@
+# claim znc-flood on znc
+# started 2026-11-28T13:46:57.808Z
+# a = znc 127.0.0.1:16673 plain
++   0.001 a ** connected
++   0.001 a -> PASS goose/ergo:labpass
++   0.001 a -> CAP LS 302
++   0.001 a -> NICK zgoose
++   0.001 a -> USER zgoose 0 * :zgoose probe
++   0.002 a <- :irc.znc.in CAP unknown-nick LS :batch cap-notify echo-message multi-prefix server-time userhost-in-names znc.in/batch znc.in/playback znc.in/self-message znc.in/server-time-iso
++   0.002 a -> CAP REQ :server-time
++   0.003 a <- @time=2026-11-28T13:46:57.809Z :irc.znc.in CAP zgoose ACK :server-time
++   0.003 a -> CAP END
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 252 zgoose 0 :IRC Operators online
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 254 zgoose 2 :channels formed
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- create special formatting such as bold, italics and color codes.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.025 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- 
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING.md
++   0.026 a <- @time=2026-11-28T13:42:25.631Z :ergo.lab 376 zgoose :End of MOTD command
++   0.026 a <- @time=2026-11-28T13:46:57.832Z :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   0.026 a <- @time=2026-11-28T13:46:57.832Z :ergo.lab 353 zgoose = #honk :@zgoose
++   0.026 a <- @time=2026-11-28T13:46:57.832Z :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   0.026 a <- @time=2026-11-28T13:42:27.634Z :*buffextras!buffextras@znc.in PRIVMSG #honk :zgoose!~u@7y76wanc23pdn.irc joined
++   0.026 a <- @time=2026-11-28T13:42:29.635Z :*buffextras!buffextras@znc.in PRIVMSG #honk :Server set mode: +Cnt 
++   0.026 a <- @time=2026-11-28T13:45:38.384Z :*buffextras!buffextras@znc.in PRIVMSG #honk :zetlt0!~u@2sqdpjtrqbdtu.irc joined
+# --- flood settings of network ergo (defaults, not set in znc.conf)
++   0.026 a -> PRIVMSG *controlpanel :GetNetwork FloodRate goose ergo
++   0.026 a <- @time=2026-11-28T13:45:38.385Z :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 1
++   0.026 a <- @time=2026-11-28T13:45:39.486Z :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 2
++   0.026 a <- @time=2026-11-28T13:45:40.589Z :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 3
++   0.026 a <- @time=2026-11-28T13:46:06.763Z :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :live line
++   0.026 a <- @time=2026-11-28T13:46:06.768Z :*buffextras!buffextras@znc.in PRIVMSG #honk :zetlt0!~u@2sqdpjtrqbdtu.irc quit: Quit: bye
++   0.026 a <- @time=2026-11-28T13:46:10.821Z :*buffextras!buffextras@znc.in PRIVMSG #honk :za1in11!~u@2sqdpjtrqbdtu.irc joined
++   0.026 a <- @time=2026-11-28T13:46:10.822Z :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 1
++   0.026 a <- @time=2026-11-28T13:46:11.525Z :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 2
++   0.026 a <- @time=2026-11-28T13:46:12.227Z :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 3
++   0.026 a <- @time=2026-11-28T13:46:12.934Z :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :a notice while away
++   0.026 a <- @time=2026-11-28T13:46:13.435Z :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION waves while away\x01
++   0.026 a <- @time=2026-11-28T13:46:14.942Z :*buffextras!buffextras@znc.in PRIVMSG #honk :za1in11!~u@2sqdpjtrqbdtu.irc parted: leaving
++   0.026 a <- @time=2026-11-28T13:46:44.713Z :*buffextras!buffextras@znc.in PRIVMSG #honk :zx3mr0!~u@2sqdpjtrqbdtu.irc joined
++   0.026 a <- @time=2026-11-28T13:46:47.800Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :from a to channel
++   0.026 a <- @time=2026-11-28T13:46:51.803Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :from c to channel
++   0.026 a <- @time=2026-11-28T13:46:53.805Z :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :notice from d
++   0.026 a <- @time=2026-11-28T13:46:55.805Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :labeled from a
++   0.026 a <- @time=2026-11-28T13:46:57.806Z :*buffextras!buffextras@znc.in PRIVMSG #honk :zx3mr0!~u@2sqdpjtrqbdtu.irc quit: Quit: bye
++   0.026 a <- @time=2026-11-28T13:46:57.833Z :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   0.026 a <- @time=2026-11-28T13:46:57.833Z :ergo.lab 353 zgoose = #znc :@zgoose
++   0.026 a <- @time=2026-11-28T13:46:57.833Z :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   0.068 a <- @time=2026-11-28T13:42:27.635Z :*buffextras!buffextras@znc.in PRIVMSG #znc :zgoose!~u@7y76wanc23pdn.irc joined
++   0.068 a <- @time=2026-11-28T13:42:31.637Z :*buffextras!buffextras@znc.in PRIVMSG #znc :Server set mode: +Cnt 
++   0.068 a <- @time=2026-11-28T13:45:41.689Z :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :private line for playback
++   0.068 a <- @time=2026-11-28T13:46:13.938Z :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :a private message while away
++   0.068 a <- :*controlpanel!controlpanel@znc.in PRIVMSG zgoose :FloodRate = 2.00
++   0.068 a -> PRIVMSG *controlpanel :GetNetwork FloodBurst goose ergo
++   0.068 a <- :*controlpanel!controlpanel@znc.in PRIVMSG zgoose :FloodBurst = 9
++   0.068 a -> PRIVMSG *controlpanel :GetNetwork JoinDelay goose ergo
++   0.069 a <- :*controlpanel!controlpanel@znc.in PRIVMSG zgoose :JoinDelay = 0
++   0.069 a -> JOIN #zfdqp
++   0.070 a <- @time=2026-11-28T13:46:57.876Z :zgoose!~u@7y76wanc23pdn.irc JOIN #zfdqp
++   0.110 a <- @time=2026-11-28T13:46:57.876Z :ergo.lab 353 zgoose = #zfdqp :@zgoose
++   0.110 a <- @time=2026-11-28T13:46:57.876Z :ergo.lab 366 zgoose #zfdqp :End of NAMES list
+# e = ergo 127.0.0.1:16667 plain
++   0.112 e ** connected
++   0.112 e -> CAP LS 302
++   0.112 e -> NICK zfdtq1
++   0.112 e -> USER zfdtq1 0 * :zfdtq1 probe
++   0.112 e <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.112 e <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.112 e -> CAP REQ :server-time
++   0.113 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab CAP * ACK server-time
++   0.113 e -> CAP END
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 001 zfdtq1 :Welcome to the HonkLab IRC Network zfdtq1
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 002 zfdtq1 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 003 zfdtq1 :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 004 zfdtq1 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 005 zfdtq1 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 005 zfdtq1 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 005 zfdtq1 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 251 zfdtq1 :There are 0 users and 7 invisible on 1 server(s)
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 252 zfdtq1 1 :IRC Operators online
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 253 zfdtq1 0 :unregistered connections
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 254 zfdtq1 5 :channels formed
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 255 zfdtq1 :I have 7 clients and 0 servers
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 265 zfdtq1 7 8 :Current local users 7, max 8
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 266 zfdtq1 7 8 :Current global users 7, max 8
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 375 zfdtq1 :- ergo.lab Message of the day - 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :-      __ __  ______ ___  ______ ___ 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- This is the default Ergo MOTD.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- create special formatting such as bold, italics and color codes.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- - this is \x02bold text\x0f.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- - this is \x1ditalics text\x0f.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- - this is \x034,12red text with a light blue background\x03.
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- - this is a normal escaped dollarsign: $
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- And now a few fun colour charts!
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.114 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- 
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 372 zfdtq1 :- For more information on using these, see MOTDFORMATTING.md
++   0.115 e <- @time=2026-11-28T13:46:57.920Z :ergo.lab 376 zfdtq1 :End of MOTD command
++   0.115 e <- @time=2026-11-28T13:46:57.921Z :ergo.lab 221 zfdtq1 +i
++   0.115 e -> JOIN #zfdqp
++   0.115 e <- @time=2026-11-28T13:46:57.922Z :zfdtq1!~u@2sqdpjtrqbdtu.irc JOIN #zfdqp
++   0.115 e <- @time=2026-11-28T13:46:57.922Z :ergo.lab 353 zfdtq1 = #zfdqp :@zgoose zfdtq1
++   0.115 e <- @time=2026-11-28T13:46:57.922Z :ergo.lab 366 zfdtq1 #zfdqp :End of NAMES list
++   0.115 a <- @time=2026-11-28T13:46:57.922Z :zfdtq1!~u@2sqdpjtrqbdtu.irc JOIN #zfdqp
+# --- a sends 50 PRIVMSG at once; e (on ergo) times each one
++   0.616 a -> PRIVMSG #zfdqp :flood 1
++   0.616 a -> PRIVMSG #zfdqp :flood 2
++   0.616 a -> PRIVMSG #zfdqp :flood 3
++   0.616 a -> PRIVMSG #zfdqp :flood 4
++   0.616 a -> PRIVMSG #zfdqp :flood 5
++   0.616 a -> PRIVMSG #zfdqp :flood 6
++   0.616 a -> PRIVMSG #zfdqp :flood 7
++   0.616 a -> PRIVMSG #zfdqp :flood 8
++   0.616 a -> PRIVMSG #zfdqp :flood 9
++   0.616 a -> PRIVMSG #zfdqp :flood 10
++   0.616 a -> PRIVMSG #zfdqp :flood 11
++   0.616 a -> PRIVMSG #zfdqp :flood 12
++   0.616 a -> PRIVMSG #zfdqp :flood 13
++   0.616 a -> PRIVMSG #zfdqp :flood 14
++   0.616 a -> PRIVMSG #zfdqp :flood 15
++   0.616 a -> PRIVMSG #zfdqp :flood 16
++   0.616 a -> PRIVMSG #zfdqp :flood 17
++   0.616 a -> PRIVMSG #zfdqp :flood 18
++   0.616 a -> PRIVMSG #zfdqp :flood 19
++   0.616 a -> PRIVMSG #zfdqp :flood 20
++   0.616 a -> PRIVMSG #zfdqp :flood 21
++   0.616 a -> PRIVMSG #zfdqp :flood 22
++   0.616 a -> PRIVMSG #zfdqp :flood 23
++   0.616 a -> PRIVMSG #zfdqp :flood 24
++   0.616 a -> PRIVMSG #zfdqp :flood 25
++   0.616 a -> PRIVMSG #zfdqp :flood 26
++   0.616 a -> PRIVMSG #zfdqp :flood 27
++   0.616 a -> PRIVMSG #zfdqp :flood 28
++   0.616 a -> PRIVMSG #zfdqp :flood 29
++   0.616 a -> PRIVMSG #zfdqp :flood 30
++   0.616 a -> PRIVMSG #zfdqp :flood 31
++   0.616 a -> PRIVMSG #zfdqp :flood 32
++   0.616 a -> PRIVMSG #zfdqp :flood 33
++   0.616 a -> PRIVMSG #zfdqp :flood 34
++   0.616 a -> PRIVMSG #zfdqp :flood 35
++   0.616 a -> PRIVMSG #zfdqp :flood 36
++   0.616 a -> PRIVMSG #zfdqp :flood 37
++   0.616 a -> PRIVMSG #zfdqp :flood 38
++   0.616 a -> PRIVMSG #zfdqp :flood 39
++   0.616 a -> PRIVMSG #zfdqp :flood 40
++   0.616 a -> PRIVMSG #zfdqp :flood 41
++   0.616 a -> PRIVMSG #zfdqp :flood 42
++   0.616 a -> PRIVMSG #zfdqp :flood 43
++   0.616 a -> PRIVMSG #zfdqp :flood 44
++   0.616 a -> PRIVMSG #zfdqp :flood 45
++   0.616 a -> PRIVMSG #zfdqp :flood 46
++   0.616 a -> PRIVMSG #zfdqp :flood 47
++   0.616 a -> PRIVMSG #zfdqp :flood 48
++   0.616 a -> PRIVMSG #zfdqp :flood 49
++   0.616 a -> PRIVMSG #zfdqp :flood 50
++   0.617 e <- @time=2026-11-28T13:46:58.424Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 1
++   0.659 e <- @time=2026-11-28T13:46:58.466Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 2
++   0.659 e <- @time=2026-11-28T13:46:58.466Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 3
++   1.160 e <- @time=2026-11-28T13:46:58.967Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 4
++   1.662 e <- @time=2026-11-28T13:46:59.467Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 5
++   2.166 e <- @time=2026-11-28T13:46:59.970Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 6
++   2.894 e <- @time=2026-11-28T13:47:00.699Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 7
++   4.897 e <- @time=2026-11-28T13:47:02.702Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 8
++   6.901 e <- @time=2026-11-28T13:47:04.707Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 9
++   8.907 e <- @time=2026-11-28T13:47:06.712Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 10
++  10.915 e <- @time=2026-11-28T13:47:08.720Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 11
++  12.917 e <- @time=2026-11-28T13:47:10.723Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 12
++  14.923 e <- @time=2026-11-28T13:47:12.729Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 13
++  16.923 e <- @time=2026-11-28T13:47:14.730Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 14
++  18.924 e <- @time=2026-11-28T13:47:16.730Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 15
++  20.931 e <- @time=2026-11-28T13:47:18.737Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 16
++  22.935 e <- @time=2026-11-28T13:47:20.740Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 17
++  24.934 e <- @time=2026-11-28T13:47:22.741Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 18
++  26.943 e <- @time=2026-11-28T13:47:24.748Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 19
++  27.744 a <- @time=2026-11-28T13:47:25.546Z PING :ZNC
++  27.744 a -> PONG :ZNC
++  28.941 e <- @time=2026-11-28T13:47:26.748Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 20
++  30.945 e <- @time=2026-11-28T13:47:28.751Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 21
++  32.951 e <- @time=2026-11-28T13:47:30.756Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 22
++  34.953 e <- @time=2026-11-28T13:47:32.758Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 23
++  36.958 e <- @time=2026-11-28T13:47:34.764Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 24
++  38.961 e <- @time=2026-11-28T13:47:36.767Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 25
++  40.967 e <- @time=2026-11-28T13:47:38.774Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 26
++  42.972 e <- @time=2026-11-28T13:47:40.778Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 27
++  44.975 e <- @time=2026-11-28T13:47:42.782Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 28
++  46.984 e <- @time=2026-11-28T13:47:44.789Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 29
++  48.989 e <- @time=2026-11-28T13:47:46.793Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 30
++  50.995 e <- @time=2026-11-28T13:47:48.799Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 31
++  52.996 e <- @time=2026-11-28T13:47:50.802Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 32
++  55.002 e <- @time=2026-11-28T13:47:52.807Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 33
++  57.005 e <- @time=2026-11-28T13:47:54.811Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 34
++  57.740 a <- @time=2026-11-28T13:47:55.546Z PING :ZNC
++  57.740 a -> PONG :ZNC
++  59.011 e <- @time=2026-11-28T13:47:56.815Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 35
++  61.014 e <- @time=2026-11-28T13:47:58.820Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 36
++  63.018 e <- @time=2026-11-28T13:48:00.824Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 37
++  65.022 e <- @time=2026-11-28T13:48:02.828Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 38
++  67.026 e <- @time=2026-11-28T13:48:04.829Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 39
++  69.033 e <- @time=2026-11-28T13:48:06.837Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 40
++  71.036 e <- @time=2026-11-28T13:48:08.841Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 41
++  73.044 e <- @time=2026-11-28T13:48:10.848Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 42
++  75.046 e <- @time=2026-11-28T13:48:12.852Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 43
++  77.052 e <- @time=2026-11-28T13:48:14.855Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 44
++  79.056 e <- @time=2026-11-28T13:48:16.860Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 45
++  81.062 e <- @time=2026-11-28T13:48:18.865Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 46
++  83.063 e <- @time=2026-11-28T13:48:20.868Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 47
++  85.069 e <- @time=2026-11-28T13:48:22.874Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 48
++  87.072 e <- @time=2026-11-28T13:48:24.877Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 49
++  87.743 a <- @time=2026-11-28T13:48:25.548Z PING :ZNC
++  87.743 a -> PONG :ZNC
++  89.075 e <- @time=2026-11-28T13:48:26.880Z :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 50
+# e got 50 of 50. Arrival (s): 0.00 0.04 0.04 0.54 1.05 1.55 2.28 4.28 6.29 8.29 10.30 12.30 14.31 16.31 18.31 20.31 22.32 24.32 26.33 28.33 30.33 32.34 34.34 36.34 38.35 40.35 42.36 44.36 46.37 48.37 50.38 52.38 54.39 56.39 58.40 60.40 62.40 64.41 66.41 68.42 70.42 72.43 74.43 76.44 78.44 80.45 82.45 84.45 86.46 88.46
++  89.075 a -> PING :afterflood
++  89.078 a <- @time=2026-11-28T13:48:26.883Z :irc.znc.in PONG irc.znc.in :afterflood
+# a: still connected
++  89.078 a -> PART #zfdqp
++  90.079 e -> QUIT :bye

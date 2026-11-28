@@ -1,0 +1,21 @@
+# prototype case down on solanum + atheme
+# started 2026-11-28T15:00:52.329Z
+# docker stop honklab-atheme-1
+# down = solanum plain
++   1.140 down ** state connecting #1 localhost:16671
++   1.142 down ** state registering #1
++   1.142 down -> CAP LS 302
++   1.143 down -> NICK down15996
++   1.143 down -> USER down15996 0 * down15996
++   1.147 down <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   1.147 down <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   1.154 down <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   1.154 down <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   1.154 down -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   1.155 down <- :irc.solanum.lab CAP down15996 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   1.155 down -> AUTHENTICATE PLAIN
++   1.156 down <- @time=2026-11-28T15:00:53.483Z :irc.solanum.lab 906 down15996 :SASL authentication aborted
++   1.156 down ** state stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"906","text":"SASL authentication aborted"}
+# docker start honklab-atheme-1 (services are back in about 5 s)
++  16.275 down ** state stopped (done)
+# RESULT stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"906","text":"SASL authentication aborted"}; 15 s after services came back: stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"906","text":"SASL authentication aborted"}, 1 connect(s)

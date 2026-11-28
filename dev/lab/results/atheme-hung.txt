@@ -1,0 +1,21 @@
+# atheme claim hung on solanum + atheme
+# started 2026-11-28T14:59:00.436Z
+# docker pause honklab-atheme-1
+# a = solanum 127.0.0.1:16671 plain
++   0.040 a ** connected
++   0.040 a -> CAP LS 302
++   0.040 a -> NICK athv890
++   0.040 a -> USER athv890 0 * :atheme probe
++   0.041 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.041 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.044 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.044 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.044 a -> CAP REQ :sasl
++   0.044 a <- :irc.solanum.lab CAP athv890 ACK :sasl
++   0.044 a -> AUTHENTICATE PLAIN
++  38.222 a <- ERROR :Closing Link: 172.18.0.1 (Connection timed out)
+# AUTHENTICATE PLAIN -> ERROR :Closing Link: 172.18.0.1 (Connection timed out) after 38.2 s; closed: false
++  38.223 a -> CAP END
++  39.232 a ** connection closed
+# then CAP END -> null
+# docker unpause honklab-atheme-1

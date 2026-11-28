@@ -1,0 +1,18 @@
+# claim 01-cap-nak on soju
+# started 2026-11-28T13:14:04.282Z
+# a = soju 127.0.0.1:16672 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.006 a <- :soju.lab CAP * LS :draft/message-redaction message-tags soju.im/no-implicit-names setname draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 chghost draft/pre-away draft/read-marker sasl=PLAIN extended-join soju.im/bouncer-networks-notify draft/extended-monitor account-tag soju.im/bouncer-networks soju.im/search server-time away-notify labeled-response extended-monitor draft/no-implicit-names soju.im/read batch draft/extended-isupport soju.im/webpush echo-message invite-notify cap-notify draft/chathistory account-notify soju.im/account-required multi-prefix
++   0.006 a -> CAP REQ :multi-prefix bogus.example/nope
++   0.007 a <- :soju.lab CAP * NAK :multi-prefix bogus.example/nope
++   0.007 a -> CAP REQ :multi-prefix draft/not-a-real-cap server-time
++   0.007 a <- :soju.lab CAP * NAK :multi-prefix draft/not-a-real-cap server-time
++   0.007 a -> CAP REQ :multi-prefix
++   0.008 a <- :soju.lab CAP * ACK multi-prefix
++   0.008 a -> CAP REQ :multi-prefix server-time
++   0.008 a <- :soju.lab CAP * ACK :multi-prefix server-time
++   0.008 a -> CAP REQ :-multi-prefix bogus.example/nope
++   0.009 a <- :soju.lab CAP * NAK :-multi-prefix bogus.example/nope
++   0.009 a -> CAP LIST
++   0.009 a <- :soju.lab CAP * LIST :cap-notify multi-prefix server-time

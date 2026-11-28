@@ -1,0 +1,358 @@
+# claim 17-multiline on ergo
+# started 2026-11-28T12:52:48.566Z
+# a = ergo 127.0.0.1:16667 plain
++   0.002 a ** connected
++   0.003 a -> CAP LS 302
++   0.003 a -> NICK ma1gwm0
++   0.003 a -> USER ma1gwm0 0 * :ma1gwm0 probe
++   0.007 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.007 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.007 a -> CAP REQ :batch draft/multiline echo-message message-tags server-time labeled-response
++   0.008 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab CAP * ACK :batch draft/multiline echo-message message-tags server-time labeled-response
++   0.008 a -> CAP END
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 001 ma1gwm0 :Welcome to the HonkLab IRC Network ma1gwm0
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 002 ma1gwm0 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 003 ma1gwm0 :This server was created Sat, 28 Nov 2026 12:48:46 UTC
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 004 ma1gwm0 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 005 ma1gwm0 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 005 ma1gwm0 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 005 ma1gwm0 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 251 ma1gwm0 :There are 0 users and 2 invisible on 1 server(s)
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 252 ma1gwm0 0 :IRC Operators online
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 253 ma1gwm0 0 :unregistered connections
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 254 ma1gwm0 63 :channels formed
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 255 ma1gwm0 :I have 2 clients and 0 servers
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 265 ma1gwm0 2 2 :Current local users 2, max 2
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 266 ma1gwm0 2 2 :Current global users 2, max 2
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 375 ma1gwm0 :- ergo.lab Message of the day - 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :-      __ __  ______ ___  ______ ___ 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- This is the default Ergo MOTD.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- create special formatting such as bold, italics and color codes.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- - this is \x02bold text\x0f.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- - this is \x1ditalics text\x0f.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- - this is \x034,12red text with a light blue background\x03.
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- - this is a normal escaped dollarsign: $
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- And now a few fun colour charts!
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- 
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 372 ma1gwm0 :- For more information on using these, see MOTDFORMATTING.md
++   0.009 a <- @time=2026-11-28T12:52:48.572Z :ergo.lab 376 ma1gwm0 :End of MOTD command
++   0.009 a <- @time=2026-11-28T12:52:48.573Z :ergo.lab 221 ma1gwm0 +i
+# b = ergo 127.0.0.1:16667 plain
++   0.009 b ** connected
++   0.009 b -> CAP LS 302
++   0.009 b -> NICK mb1gwv2
++   0.009 b -> USER mb1gwv2 0 * :mb1gwv2 probe
++   0.010 b <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.010 b <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.010 b -> CAP REQ :batch draft/multiline message-tags server-time
++   0.010 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab CAP * ACK :batch draft/multiline message-tags server-time
++   0.010 b -> CAP END
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 001 mb1gwv2 :Welcome to the HonkLab IRC Network mb1gwv2
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 002 mb1gwv2 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 003 mb1gwv2 :This server was created Sat, 28 Nov 2026 12:48:46 UTC
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 004 mb1gwv2 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 005 mb1gwv2 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 005 mb1gwv2 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 005 mb1gwv2 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 251 mb1gwv2 :There are 0 users and 3 invisible on 1 server(s)
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 252 mb1gwv2 0 :IRC Operators online
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 253 mb1gwv2 0 :unregistered connections
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 254 mb1gwv2 63 :channels formed
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 255 mb1gwv2 :I have 3 clients and 0 servers
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 265 mb1gwv2 3 3 :Current local users 3, max 3
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 266 mb1gwv2 3 3 :Current global users 3, max 3
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 375 mb1gwv2 :- ergo.lab Message of the day - 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :-      __ __  ______ ___  ______ ___ 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- This is the default Ergo MOTD.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- create special formatting such as bold, italics and color codes.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- - this is \x02bold text\x0f.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- - this is \x1ditalics text\x0f.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- - this is \x034,12red text with a light blue background\x03.
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- - this is a normal escaped dollarsign: $
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- And now a few fun colour charts!
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- 
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 372 mb1gwv2 :- For more information on using these, see MOTDFORMATTING.md
++   0.011 b <- @time=2026-11-28T12:52:48.574Z :ergo.lab 376 mb1gwv2 :End of MOTD command
++   0.011 b <- @time=2026-11-28T12:52:48.575Z :ergo.lab 221 mb1gwv2 +i
+# c = ergo 127.0.0.1:16667 plain
++   0.011 c ** connected
++   0.011 c -> CAP LS 302
++   0.011 c -> NICK mc1gwx3
++   0.011 c -> USER mc1gwx3 0 * :mc1gwx3 probe
++   0.012 c <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.012 c <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.012 c -> CAP REQ :server-time
++   0.012 c <- @time=2026-11-28T12:52:48.576Z :ergo.lab CAP * ACK server-time
++   0.012 c -> CAP END
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 001 mc1gwx3 :Welcome to the HonkLab IRC Network mc1gwx3
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 002 mc1gwx3 :Your host is ergo.lab, running version ergo-v2.19.1
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 003 mc1gwx3 :This server was created Sat, 28 Nov 2026 12:48:46 UTC
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 004 mc1gwx3 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 005 mc1gwx3 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 005 mc1gwx3 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 005 mc1gwx3 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 251 mc1gwx3 :There are 0 users and 4 invisible on 1 server(s)
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 252 mc1gwx3 0 :IRC Operators online
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 253 mc1gwx3 0 :unregistered connections
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 254 mc1gwx3 63 :channels formed
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 255 mc1gwx3 :I have 4 clients and 0 servers
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 265 mc1gwx3 4 4 :Current local users 4, max 4
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 266 mc1gwx3 4 4 :Current global users 4, max 4
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 375 mc1gwx3 :- ergo.lab Message of the day - 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :-      __ __  ______ ___  ______ ___ 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- This is the default Ergo MOTD.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- create special formatting such as bold, italics and color codes.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- - this is \x02bold text\x0f.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- - this is \x1ditalics text\x0f.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- - this is \x034,12red text with a light blue background\x03.
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- - this is a normal escaped dollarsign: $
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- And now a few fun colour charts!
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- 
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 372 mc1gwx3 :- For more information on using these, see MOTDFORMATTING.md
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 376 mc1gwx3 :End of MOTD command
++   0.013 a -> JOIN #ml1gwm
++   0.013 c <- @time=2026-11-28T12:52:48.577Z :ergo.lab 221 mc1gwx3 +i
++   0.013 a <- @msgid=3yn6ztyq3hiycn9rprx2efx62n;time=2026-11-28T12:52:48.577Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
++   0.014 a <- @time=2026-11-28T12:52:48.577Z :ergo.lab 353 ma1gwm0 = #ml1gwm :@ma1gwm0
++   0.014 a <- @time=2026-11-28T12:52:48.577Z :ergo.lab 366 ma1gwm0 #ml1gwm :End of NAMES list
++   0.014 b -> JOIN #ml1gwm
++   0.014 b <- @msgid=vcjrzekzqqkkukcyp7hc3begqs;time=2026-11-28T12:52:48.578Z :mb1gwv2!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
++   0.014 b <- @time=2026-11-28T12:52:48.578Z :ergo.lab 353 mb1gwv2 = #ml1gwm :@ma1gwm0 mb1gwv2
++   0.014 b <- @time=2026-11-28T12:52:48.578Z :ergo.lab 366 mb1gwv2 #ml1gwm :End of NAMES list
++   0.014 c -> JOIN #ml1gwm
++   0.014 a <- @time=2026-11-28T12:52:48.578Z;msgid=vcjrzekzqqkkukcyp7hc3begqs :mb1gwv2!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
++   0.014 c <- @time=2026-11-28T12:52:48.578Z :mc1gwx3!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
++   0.014 c <- @time=2026-11-28T12:52:48.578Z :ergo.lab 353 mc1gwx3 = #ml1gwm :@ma1gwm0 mb1gwv2 mc1gwx3
++   0.014 c <- @time=2026-11-28T12:52:48.578Z :ergo.lab 366 mc1gwx3 #ml1gwm :End of NAMES list
++   0.014 b <- @time=2026-11-28T12:52:48.578Z;msgid=373xbgx6thksza5zh58nw7jihn :mc1gwx3!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
++   0.014 a <- @time=2026-11-28T12:52:48.578Z;msgid=373xbgx6thksza5zh58nw7jihn :mc1gwx3!~u@2sqdpjtrqbdtu.irc JOIN #ml1gwm
+# --- a sends a 3-line multiline batch; line 2 is concatenated to line 1
++   0.517 a -> @label=ml1 BATCH +m1 draft/multiline #ml1gwm
++   0.517 a -> @batch=m1 PRIVMSG #ml1gwm :first line, 
++   0.517 a -> @batch=m1;draft/multiline-concat PRIVMSG #ml1gwm :same line
++   0.517 a -> @batch=m1 PRIVMSG #ml1gwm :second line
++   0.517 a -> @batch=m1 PRIVMSG #ml1gwm :
++   0.517 a -> BATCH -m1
++   0.521 c <- @time=2026-11-28T12:52:49.083Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :first line, 
++   0.521 c <- @time=2026-11-28T12:52:49.083Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :same line
++   0.521 c <- @time=2026-11-28T12:52:49.083Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :second line
++   0.522 a <- @label=ml1;time=2026-11-28T12:52:49.083Z;msgid=35d768shcpq6jscpcd8gmmfani :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH +1 draft/multiline #ml1gwm
++   0.522 a <- @batch=1 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :first line, 
++   0.522 a <- @batch=1;draft/multiline-concat :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :same line
++   0.522 a <- @batch=1 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :second line
++   0.522 a <- @batch=1 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :
++   0.522 a <- :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH -1
++   0.522 b <- @time=2026-11-28T12:52:49.083Z;msgid=35d768shcpq6jscpcd8gmmfani :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH +kmj2sa8i97mfa draft/multiline :#ml1gwm
++   0.522 b <- @batch=kmj2sa8i97mfa :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :first line, 
++   0.522 b <- @batch=kmj2sa8i97mfa;draft/multiline-concat :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :same line
++   0.522 b <- @batch=kmj2sa8i97mfa :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :second line
++   0.522 b <- @batch=kmj2sa8i97mfa :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :
++   0.522 b <- :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH :-kmj2sa8i97mfa
+# --- a sends a batch of 101 lines (server max-lines=100)
++   3.519 a -> BATCH +m2 draft/multiline #ml1gwm
++   3.519 a -> @batch=m2 PRIVMSG #ml1gwm :line 0
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 1
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 2
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 3
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 4
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 5
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 6
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 7
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 8
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 9
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 10
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 11
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 12
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 13
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 14
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 15
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 16
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 17
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 18
++   3.520 a -> @batch=m2 PRIVMSG #ml1gwm :line 19
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 20
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 21
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 22
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 23
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 24
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 25
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 26
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 27
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 28
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 29
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 30
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 31
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 32
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 33
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 34
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 35
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 36
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 37
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 38
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 39
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 40
++   3.521 a -> @batch=m2 PRIVMSG #ml1gwm :line 41
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 42
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 43
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 44
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 45
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 46
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 47
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 48
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 49
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 50
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 51
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 52
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 53
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 54
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 55
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 56
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 57
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 58
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 59
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 60
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 61
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 62
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 63
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 64
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 65
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 66
++   3.522 a -> @batch=m2 PRIVMSG #ml1gwm :line 67
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 68
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 69
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 70
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 71
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 72
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 73
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 74
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 75
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 76
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 77
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 78
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 79
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 80
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 81
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 82
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 83
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 84
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 85
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 86
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 87
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 88
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 89
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 90
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 91
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 92
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 93
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 94
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 95
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 96
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 97
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 98
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 99
++   3.523 a -> @batch=m2 PRIVMSG #ml1gwm :line 100
++   3.524 a -> BATCH -m2
++   3.529 a <- @time=2026-11-28T12:52:52.092Z :ergo.lab FAIL BATCH MULTILINE_MAX_LINES 100 :Multiline batch line limit 100 exceeded
++   7.570 a <- @time=2026-11-28T12:52:56.132Z :ergo.lab FAIL BATCH INVALID_PARAMS :Corrupt BATCH
+# --- a sends a batch over max-bytes (5 lines of 1000 bytes)
++  11.526 a -> BATCH +m3 draft/multiline #ml1gwm
++  11.526 a -> @batch=m3 PRIVMSG #ml1gwm :0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
++  11.527 a -> @batch=m3 PRIVMSG #ml1gwm :1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
++  11.527 a -> @batch=m3 PRIVMSG #ml1gwm :2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222
++  11.527 a -> @batch=m3 PRIVMSG #ml1gwm :3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333
++  11.527 a -> @batch=m3 PRIVMSG #ml1gwm :4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
++  11.527 a -> BATCH -m3
++  11.533 b <- @time=2026-11-28T12:53:00.095Z;msgid=j6xuckncrx6e5hi8hxb7taef9n :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH +c243g36ujnisq draft/multiline :#ml1gwm
++  11.533 b <- @batch=c243g36ujnisq :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
++  11.533 b <- @batch=c243g36ujnisq :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
++  11.533 b <- @batch=c243g36ujnisq :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222
++  11.533 b <- @batch=c243g36ujnisq :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333
++  11.533 b <- @batch=c243g36ujnisq :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
++  11.533 b <- :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH :-c243g36ujnisq
++  11.533 c <- @time=2026-11-28T12:53:00.095Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
++  11.533 c <- @time=2026-11-28T12:53:00.095Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
++  11.533 c <- @time=2026-11-28T12:53:00.095Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222
++  11.533 c <- @time=2026-11-28T12:53:00.095Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333
++  11.533 c <- @time=2026-11-28T12:53:00.095Z :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
++  11.533 a <- @time=2026-11-28T12:53:00.095Z;msgid=j6xuckncrx6e5hi8hxb7taef9n :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH +2 draft/multiline #ml1gwm
++  11.533 a <- @batch=2 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
++  11.533 a <- @batch=2 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
++  11.533 a <- @batch=2 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222
++  11.533 a <- @batch=2 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333
++  11.533 a <- @batch=2 :ma1gwm0!~u@2sqdpjtrqbdtu.irc PRIVMSG #ml1gwm :4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
++  11.533 a <- :ma1gwm0!~u@2sqdpjtrqbdtu.irc BATCH -2

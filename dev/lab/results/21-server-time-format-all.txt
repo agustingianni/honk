@@ -1,0 +1,5 @@
+ergo total=    1279 not-strict=0
+insp-a total=     252 not-strict=0
+unreal total=      85 not-strict=0
+solanum total=     165 not-strict=0
+soju total=     112 not-strict=0

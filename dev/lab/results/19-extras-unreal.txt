@@ -1,0 +1,147 @@
+# claim 19-extras on unreal
+# started 2026-11-28T12:58:09.832Z
+# --- 19a: NICK john.smith, and a 40-char nick
+# n = unreal 127.0.0.1:16670 plain
++   0.002 n ** connected
++   0.002 n -> NICK john.smith
++   0.002 n -> USER john 0 * :x
++   0.004 n <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.004 n <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.005 n <- :irc.unreal.lab 432 * john.smith :Nickname is unavailable: Illegal characters
++   0.005 n -> NICK nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
++   0.006 n <- PING :199C24C1
++   0.006 n -> PONG :199C24C1
++   0.007 n <- :irc.unreal.lab 001 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :Welcome to the Unreal Lab IRC Network nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn!john@172.18.0.1
++   0.007 n <- :irc.unreal.lab 002 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.007 n <- :irc.unreal.lab 003 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.007 n <- :irc.unreal.lab 004 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.007 n <- :irc.unreal.lab 005 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.007 n <- :irc.unreal.lab 005 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.007 n <- :irc.unreal.lab 005 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.007 n <- :irc.unreal.lab 005 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.007 n <- :irc.unreal.lab 396 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.007 n <- :irc.unreal.lab 251 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :There are 1 users and 0 invisible on 1 servers
++   0.007 n <- :irc.unreal.lab 253 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 1 :unknown connection(s)
++   0.007 n <- :irc.unreal.lab 255 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :I have 1 clients and 0 servers
++   0.007 n <- :irc.unreal.lab 265 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 1 3 :Current local users 1, max 3
++   0.007 n <- :irc.unreal.lab 266 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn 1 3 :Current global users 1, max 3
++   0.007 n <- :irc.unreal.lab 422 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :MOTD File is missing
++   0.007 n <- :nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn MODE nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :+iwx
+# --- 19b: USER with 3 params, then USER with an empty trailing realname
+# u = unreal 127.0.0.1:16670 plain
++   0.517 n ** connection closed
++   0.518 u ** connected
++   0.518 u -> NICK us1xpr2
++   0.518 u -> USER goose 0 *
++   0.523 u <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.523 u <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.523 u <- PING :1531391D
++   0.523 u -> PONG :1531391D
++   0.523 u <- :irc.unreal.lab 461 us1xpr2 USER :Not enough parameters
++   2.024 u -> USER goose 0 * :
++   2.026 u <- :irc.unreal.lab 461 us1xpr2 USER :Not enough parameters
+# --- 19c: AUTHENTICATE PLAIN without CAP REQ sasl
+# s = unreal 127.0.0.1:16670 plain
++   2.528 u ** connection closed
++   2.528 s ** connected
++   2.528 s -> CAP LS 302
++   2.528 s -> NICK au1z9k6
++   2.530 s -> USER au 0 * :x
++   2.533 s <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   2.533 s <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   2.534 s <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   2.534 s <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   2.534 s <- PING :BD415FEF
++   2.534 s -> PONG :BD415FEF
++   2.534 s -> AUTHENTICATE PLAIN
+# --- 19d-f: tags with a trailing backslash, a leading space, an empty TOPIC, a labeled PRIVMSG with echo
+# a = unreal 127.0.0.1:16670 plain
++   4.544 s ** connection closed
++   4.546 a ** connected
++   4.546 a -> CAP LS 302
++   4.546 a -> NICK pa20ti9
++   4.546 a -> USER pa20ti9 0 * :pa20ti9 probe
++   4.547 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   4.547 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   4.549 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   4.549 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   4.549 a <- PING :68B89B6A
++   4.549 a -> PONG :68B89B6A
++   4.549 a -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.550 a <- :irc.unreal.lab CAP pa20ti9 ACK :message-tags server-time echo-message labeled-response batch 
++   4.550 a -> CAP END
++   4.551 a <- :irc.unreal.lab 001 pa20ti9 :Welcome to the Unreal Lab IRC Network pa20ti9!pa20ti9@172.18.0.1
++   4.551 a <- :irc.unreal.lab 002 pa20ti9 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   4.551 a <- :irc.unreal.lab 003 pa20ti9 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   4.551 a <- :irc.unreal.lab 004 pa20ti9 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   4.551 a <- :irc.unreal.lab 005 pa20ti9 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   4.551 a <- :irc.unreal.lab 005 pa20ti9 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   4.551 a <- :irc.unreal.lab 005 pa20ti9 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   4.551 a <- :irc.unreal.lab 005 pa20ti9 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   4.551 a <- :irc.unreal.lab 396 pa20ti9 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   4.551 a <- :irc.unreal.lab 251 pa20ti9 :There are 1 users and 0 invisible on 1 servers
++   4.551 a <- :irc.unreal.lab 253 pa20ti9 1 :unknown connection(s)
++   4.551 a <- :irc.unreal.lab 255 pa20ti9 :I have 1 clients and 0 servers
++   4.551 a <- :irc.unreal.lab 265 pa20ti9 1 3 :Current local users 1, max 3
++   4.551 a <- :irc.unreal.lab 266 pa20ti9 1 3 :Current global users 1, max 3
++   4.551 a <- :irc.unreal.lab 422 pa20ti9 :MOTD File is missing
++   4.551 a <- :pa20ti9 MODE pa20ti9 :+iwx
++   4.552 a -> JOIN #ex20ti
++   4.554 a <- @msgid=IFSnScRDE1ahAhY1XRiGOV-37CTJEI2d7fZyR1M2DaR/A;time=2026-11-28T12:58:14.383Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ex20ti
++   4.554 a <- @msgid=IFSnScRDE1ahAhY1XRiGOV-gsrhnhzUfDZg2yXGNclSZQ;time=2026-11-28T12:58:14.383Z :irc.unreal.lab MODE #ex20ti +nt 
++   4.554 a <- :irc.unreal.lab 353 pa20ti9 = #ex20ti :@pa20ti9
++   4.554 a <- :irc.unreal.lab 366 pa20ti9 #ex20ti :End of /NAMES list.
+# b = unreal 127.0.0.1:16670 plain
++   4.555 b ** connected
++   4.555 b -> CAP LS 302
++   4.555 b -> NICK pb20tuc
++   4.556 b -> USER pb20tuc 0 * :pb20tuc probe
++   4.557 b <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   4.557 b <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   4.557 b <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   4.557 b <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   4.557 b <- PING :FEF9CF
++   4.557 b -> PONG :FEF9CF
++   4.557 b -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.558 b <- :irc.unreal.lab CAP pb20tuc ACK :message-tags server-time echo-message labeled-response batch 
++   4.558 b -> CAP END
++   4.560 b <- :irc.unreal.lab 001 pb20tuc :Welcome to the Unreal Lab IRC Network pb20tuc!pb20tuc@172.18.0.1
++   4.560 b <- :irc.unreal.lab 002 pb20tuc :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   4.560 b <- :irc.unreal.lab 003 pb20tuc :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   4.560 b <- :irc.unreal.lab 004 pb20tuc irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   4.560 b <- :irc.unreal.lab 005 pb20tuc ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   4.560 b <- :irc.unreal.lab 005 pb20tuc EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   4.560 b <- :irc.unreal.lab 005 pb20tuc NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   4.560 b <- :irc.unreal.lab 005 pb20tuc USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   4.560 b <- :irc.unreal.lab 396 pb20tuc B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   4.560 b <- :irc.unreal.lab 251 pb20tuc :There are 1 users and 1 invisible on 1 servers
++   4.560 b <- :irc.unreal.lab 253 pb20tuc 1 :unknown connection(s)
++   4.560 b <- :irc.unreal.lab 254 pb20tuc 1 :channels formed
++   4.560 b <- :irc.unreal.lab 255 pb20tuc :I have 2 clients and 0 servers
++   4.560 b <- :irc.unreal.lab 265 pb20tuc 2 3 :Current local users 2, max 3
++   4.560 b <- :irc.unreal.lab 266 pb20tuc 2 3 :Current global users 2, max 3
++   4.560 b <- :irc.unreal.lab 422 pb20tuc :MOTD File is missing
++   4.560 b <- :pb20tuc MODE pb20tuc :+iwx
++   4.560 b -> JOIN #ex20ti
++   4.561 b <- @msgid=BVKiLMBqER9HF3l7qF6Lle-vfK9Gtmoh/6dSrQv0J9vPw;time=2026-11-28T12:58:14.392Z :pb20tuc!pb20tuc@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ex20ti
++   4.561 b <- :irc.unreal.lab 353 pb20tuc = #ex20ti :pb20tuc @pa20ti9
++   4.561 b <- :irc.unreal.lab 366 pb20tuc #ex20ti :End of /NAMES list.
++   4.594 a <- @msgid=BVKiLMBqER9HF3l7qF6Lle-vfK9Gtmoh/6dSrQv0J9vPw;time=2026-11-28T12:58:14.392Z :pb20tuc!pb20tuc@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ex20ti
++   4.864 a -> @+draft/reply=abc\ PRIVMSG #ex20ti :tag value ends in a backslash
++   4.869 b <- @msgid=0Cl3hY9GpxTXn4c6iTbcO1;time=2026-11-28T12:58:14.698Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :tag value ends in a backslash
++   4.869 a <- @msgid=0Cl3hY9GpxTXn4c6iTbcO1;time=2026-11-28T12:58:14.698Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :tag value ends in a backslash
++   6.067 a -> @+draft/reply=a\sb\:c\\d PRIVMSG #ex20ti :escaped tag value
++   6.080 a <- @msgid=erxWvfgkepvYZdQ6W4d7Qf;time=2026-11-28T12:58:15.909Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :escaped tag value
++   6.080 b <- @msgid=erxWvfgkepvYZdQ6W4d7Qf;time=2026-11-28T12:58:15.909Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :escaped tag value
++   7.269 a -> PRIVMSG #ex20ti :  two leading spaces
++   7.275 b <- @msgid=OjBalP5sYzf0V93dwa07Cq;time=2026-11-28T12:58:17.103Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :  two leading spaces
++   7.275 a <- @msgid=OjBalP5sYzf0V93dwa07Cq;time=2026-11-28T12:58:17.103Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :  two leading spaces
++   8.470 a -> TOPIC #ex20ti :a topic
++   8.477 b <- @msgid=w2BxvNMwvgqyPwz2zcCUNt;time=2026-11-28T12:58:18.304Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP TOPIC #ex20ti :a topic
++   8.477 a <- @msgid=w2BxvNMwvgqyPwz2zcCUNt;time=2026-11-28T12:58:18.304Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP TOPIC #ex20ti :a topic
++   9.673 a -> TOPIC #ex20ti :
++   9.679 a <- @msgid=vmHPRcL9Cjfc6cnyyzbiUa;time=2026-11-28T12:58:19.507Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP TOPIC #ex20ti :
++   9.679 b <- @msgid=vmHPRcL9Cjfc6cnyyzbiUa;time=2026-11-28T12:58:19.507Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP TOPIC #ex20ti :
++  10.875 a -> @label=lp1 PRIVMSG #ex20ti :labeled one
++  10.879 b <- @msgid=8Gt7y7Me3qjfkkjxzvS1c6;time=2026-11-28T12:58:20.709Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :labeled one
++  10.880 a <- @label=lp1;msgid=8Gt7y7Me3qjfkkjxzvS1c6;time=2026-11-28T12:58:20.709Z :pa20ti9!pa20ti9@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ex20ti :labeled one

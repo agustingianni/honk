@@ -1,0 +1,38 @@
+# prototype case external on solanum + atheme
+# started 2026-11-28T15:00:39.025Z
+# ext = solanum tls
++   0.001 ext ** state connecting #1 localhost:16701 tls
++   0.005 ext ** state registering #1
++   0.005 ext -> CAP LS 302
++   0.005 ext -> NICK extu423
++   0.005 ext -> USER extu423 0 * extu423
++   0.007 ext <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.007 ext <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.049 ext <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.049 ext <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.050 ext -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.059 ext <- :irc.solanum.lab CAP extu423 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.059 ext -> AUTHENTICATE EXTERNAL
++   0.061 ext <- @time=2026-11-28T15:00:39.084Z AUTHENTICATE +
++   0.061 ext -> AUTHENTICATE +
++   1.066 ext <- @time=2026-11-28T15:00:40.089Z :irc.solanum.lab 900 extu423 extu423!extu423@172.18.0.1 goose :You are now logged in as goose
++   1.066 ext <- @time=2026-11-28T15:00:40.090Z :irc.solanum.lab 903 extu423 :SASL authentication successful
++   1.066 ext -> CAP END
++   2.078 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 001 extu423 :Welcome to the Solanum Internet Relay Chat Network extu423
++   2.078 ext ** state registered as extu423
++   2.078 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 002 extu423 :Your host is irc.solanum.lab[0.0.0.0/6697], running version solanum-1.0-dev
++   2.078 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 003 extu423 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.078 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 004 extu423 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.078 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 005 extu423 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.079 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 005 extu423 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 005 extu423 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 251 extu423 :There are 0 users and 5 invisible on 2 servers
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 255 extu423 :I have 1 clients and 1 servers
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 265 extu423 1 2 :Current local users 1, max 2
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 266 extu423 5 6 :Current global users 5, max 6
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 250 extu423 :Highest connection count: 3 (2 clients) (49 connections received)
++   2.118 ext <- @time=2026-11-28T15:00:41.098Z :irc.solanum.lab 422 extu423 :MOTD File is missing
++   2.119 ext <- @time=2026-11-28T15:00:41.098Z :extu423 MODE extu423 :+Zi
++   2.119 ext <- :SaslServ!SaslServ@services.lab NOTICE extu423 :Last login from: \x02~plainqq41@172.18.0.1\x02 on Nov 28 15:00:36 2026 +0000.
++   2.125 ext ** state stopped (done)
+# RESULT registered as extu423; account goose; sent CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl > AUTHENTICATE EXTERNAL > AUTHENTICATE + > CAP END

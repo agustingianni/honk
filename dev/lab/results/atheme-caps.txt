@@ -1,0 +1,19 @@
+# atheme claim caps on solanum + atheme
+# started 2026-11-28T14:50:33.089Z
+# solanum = solanum 127.0.0.1:16671 plain
++   0.002 solanum ** connected
++   0.002 solanum -> CAP LS 302
++   0.006 solanum <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.006 solanum <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.076 solanum <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.076 solanum <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
+# solanum: sasl token = sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512
+# solanum-tls = solanum-tls 127.0.0.1:16701 tls
++   0.079 solanum ** connection closed
++   0.083 solanum-tls ** connected
++   0.083 solanum-tls -> CAP LS 302
++   0.126 solanum-tls <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.126 solanum-tls <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.126 solanum-tls <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.126 solanum-tls <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
+# solanum-tls: sasl token = sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512

@@ -1,0 +1,44 @@
+# claim 15-ban-kline on unreal
+# started 2026-11-28T12:48:00.584Z
+# op = unreal-tls 127.0.0.1:16700 tls
++   0.019 op ** connected
++   0.020 op -> NICK bo1q6g2
++   0.021 op -> USER bo1q6g2 0 * :bo1q6g2 probe
++   0.023 op <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.111 op <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.628 op <- PING :7F7564C8
++   0.628 op -> PONG :7F7564C8
++   0.631 op <- :irc.unreal.lab 001 bo1q6g2 :Welcome to the Unreal Lab IRC Network bo1q6g2!bo1q6g2@172.18.0.1
++   0.631 op <- :irc.unreal.lab 002 bo1q6g2 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.631 op <- :irc.unreal.lab 003 bo1q6g2 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.631 op <- :irc.unreal.lab 004 bo1q6g2 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.631 op <- :irc.unreal.lab 005 bo1q6g2 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.631 op <- :irc.unreal.lab 005 bo1q6g2 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.631 op <- :irc.unreal.lab 005 bo1q6g2 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.631 op <- :irc.unreal.lab 005 bo1q6g2 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.631 op <- :irc.unreal.lab 396 bo1q6g2 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.631 op <- :irc.unreal.lab NOTICE bo1q6g2 :*** You are connected to irc.unreal.lab with TLSv1.3/X25519/TLS_CHACHA20_POLY1305_SHA256
++   0.631 op <- :irc.unreal.lab 251 bo1q6g2 :There are 1 users and 0 invisible on 1 servers
++   0.631 op <- :irc.unreal.lab 255 bo1q6g2 :I have 1 clients and 0 servers
++   0.631 op <- :irc.unreal.lab 265 bo1q6g2 1 2 :Current local users 1, max 2
++   0.631 op <- :irc.unreal.lab 266 bo1q6g2 1 2 :Current global users 1, max 2
++   0.631 op <- :irc.unreal.lab 422 bo1q6g2 :MOTD File is missing
++   0.631 op <- :bo1q6g2 MODE bo1q6g2 :+iwxz
++   0.632 op -> OPER admin labpass
++   0.634 op <- :irc.unreal.lab 396 bo1q6g2 admin.lab :is now your displayed host
++   0.634 op <- :bo1q6g2 MODE bo1q6g2 :+ost
++   0.634 op <- :irc.unreal.lab 008 bo1q6g2 +bcdfkoqsxBOS :Server notice mask
++   0.634 op <- :irc.unreal.lab 381 bo1q6g2 :You are now an IRC Operator
++   0.634 op <- :bo1q6g2!bo1q6g2@admin.lab JOIN :#opers
++   0.634 op <- :irc.unreal.lab MODE #opers +nt 
++   0.634 op <- :irc.unreal.lab 353 bo1q6g2 = #opers :@bo1q6g2
++   0.634 op <- :irc.unreal.lab 366 bo1q6g2 #opers :End of /NAMES list.
+# oper: :irc.unreal.lab 381 bo1q6g2 :You are now an IRC Operator
++   0.802 op <- :irc.unreal.lab NOTICE bo1q6g2 :\x0314connect.LOCAL_CLIENT_CONNECT\x0f \x0303[info]\x0f Client connecting: victim383 (banme@honklab-victim-unreal.honklab_default) [172.18.0.8] [vhost: Clk-F88BFE90.honklab_default] [class: clients] [reputation: 0] [security-groups: unknown-users]
+# victim container IP: 172.18.0.8
++   3.948 op -> KLINE *@172.18.0.8 5m :lab kline test
++   3.954 op <- :irc.unreal.lab NOTICE bo1q6g2 :\x0314tkl.TKL_ADD\x0f \x0303[info]\x0f K-Line added: '*@172.18.0.8' [reason: lab kline test] [by: bo1q6g2!bo1q6g2@admin.lab] [duration: 5m] [id: KED3QSW45VB]
++   4.215 op <- :irc.unreal.lab NOTICE bo1q6g2 :\x0314connect.LOCAL_CLIENT_DISCONNECT\x0f \x0303[info]\x0f Client exiting: victim383 (banme@honklab-victim-unreal.honklab_default) [172.18.0.8] (Banned (K-Lined): lab kline test [ID: KED3QSW45VB])
++  12.916 op -> KLINE -*@172.18.0.8
++  12.917 op <- :irc.unreal.lab NOTICE bo1q6g2 :\x0314tkl.TKL_DEL\x0f \x0303[info]\x0f K-Line removed: '*@172.18.0.8' [reason: lab kline test] [by: bo1q6g2!bo1q6g2@admin.lab] [set at: Sat Nov 28 12:48:04 2026 GMT] [id: KED3QSW45VB]
+# victim transcript: results/15-ban-kline-unreal-victim.txt

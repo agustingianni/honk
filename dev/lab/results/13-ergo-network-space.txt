@@ -1,0 +1,4 @@
+2026/11/28 12:11:16 making self-signed certificates
+2026/11/28 12:11:16  making cert for :6697 listener
+2026/11/28 12:11:16 Preexisting TLS cert and/or key files: /certs/cert.pem /certs/key.pem
+2026/11/28 12:11:16 Config file did not load successfully: bad isupport token (cannot be sent as IRC parameter): `NETWORK=Honk Lab`

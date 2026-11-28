@@ -1,0 +1,19 @@
+# prototype case external-nocert on solanum + atheme
+# started 2026-11-28T15:00:41.153Z
+# ext = solanum tls
++   0.002 ext ** state connecting #1 localhost:16701 tls
++   0.015 ext ** state registering #1
++   0.015 ext -> CAP LS 302
++   0.016 ext -> NICK extvr64
++   0.016 ext -> USER extvr64 0 * extvr64
++   0.017 ext <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.018 ext <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.064 ext <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.064 ext <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.064 ext -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.067 ext <- :irc.solanum.lab CAP extvr64 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.067 ext -> AUTHENTICATE EXTERNAL
++   0.068 ext <- @time=2026-11-28T15:00:41.219Z :irc.solanum.lab 904 extvr64 :SASL authentication failed
++   0.069 ext ** state stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}
++   5.072 ext ** state stopped (done)
+# RESULT stopped (sasl-failed) fatal {"code":"sasl-failed","numeric":"904","text":"SASL authentication failed"}; 1 connect(s)

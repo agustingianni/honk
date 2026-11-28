@@ -1,0 +1,18 @@
+# claim 02-14-caps on soju
+# started 2026-11-28T12:14:59.977Z
+# --- CAP LS 302 on soju
+# a = soju 127.0.0.1:16672 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.007 a <- :soju.lab CAP * LS :draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 invite-notify account-tag soju.im/bouncer-networks-notify sasl=PLAIN account-notify multi-prefix echo-message soju.im/account-required draft/read-marker chghost extended-join soju.im/search extended-monitor draft/extended-monitor server-time soju.im/read draft/extended-isupport away-notify setname cap-notify draft/chathistory soju.im/no-implicit-names draft/no-implicit-names soju.im/webpush labeled-response message-tags draft/message-redaction batch soju.im/bouncer-networks draft/pre-away
++   0.007 a -> CAP LS
++   0.008 a <- :soju.lab CAP * LS :soju.im/no-implicit-names draft/no-implicit-names soju.im/webpush labeled-response message-tags draft/message-redaction batch soju.im/bouncer-networks draft/pre-away draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 invite-notify account-tag soju.im/bouncer-networks-notify sasl=PLAIN account-notify multi-prefix echo-message soju.im/account-required draft/read-marker chghost extended-join soju.im/search extended-monitor draft/extended-monitor server-time soju.im/read draft/extended-isupport away-notify setname cap-notify draft/chathistory
++   0.008 a ** connection closed
+# --- CAP LS 302 on soju-tls
+# a = soju-tls 127.0.0.1:16702 tls
++   0.241 a ** connected
++   0.241 a -> CAP LS 302
++   0.242 a <- :soju.lab CAP * LS :away-notify extended-monitor draft/read-marker echo-message draft/pre-away draft/message-redaction cap-notify invite-notify draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 soju.im/bouncer-networks-notify draft/extended-monitor soju.im/no-implicit-names account-tag soju.im/read sasl=PLAIN soju.im/webpush batch soju.im/account-required draft/chathistory labeled-response multi-prefix setname draft/no-implicit-names chghost extended-join account-notify soju.im/bouncer-networks server-time draft/extended-isupport soju.im/search message-tags
++   0.242 a -> CAP LS
++   0.243 a <- :soju.lab CAP * LS :soju.im/webpush batch soju.im/account-required draft/chathistory labeled-response multi-prefix setname draft/no-implicit-names chghost extended-join account-notify soju.im/bouncer-networks server-time draft/extended-isupport soju.im/search message-tags away-notify extended-monitor draft/read-marker echo-message draft/pre-away draft/message-redaction cap-notify invite-notify draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 soju.im/bouncer-networks-notify draft/extended-monitor soju.im/no-implicit-names account-tag soju.im/read sasl=PLAIN
++   0.244 a ** connection closed

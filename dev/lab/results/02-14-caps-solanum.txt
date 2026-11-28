@@ -1,0 +1,24 @@
+# claim 02-14-caps on solanum
+# started 2026-11-28T12:17:46.076Z
+# --- CAP LS 302 on solanum
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.003 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.003 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.008 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.008 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.008 a -> CAP LS
++   0.009 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.009 a ** connection closed
+# --- CAP LS 302 on solanum-tls
+# a = solanum-tls 127.0.0.1:16701 tls
++   0.219 a ** connected
++   0.219 a -> CAP LS 302
++   0.261 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.261 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.261 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.261 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.261 a -> CAP LS
++   0.262 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.262 a ** connection closed

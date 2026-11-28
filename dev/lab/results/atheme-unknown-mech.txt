@@ -1,0 +1,16 @@
+# atheme claim unknown-mech on solanum + atheme
+# started 2026-11-28T14:52:20.620Z
+# a = solanum 127.0.0.1:16671 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK athvccm
++   0.002 a -> USER athvccm 0 * :atheme probe
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.004 a <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.014 a <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.014 a <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.014 a -> CAP REQ :sasl
++   0.015 a <- :irc.solanum.lab CAP athvccm ACK :sasl
++   0.015 a -> AUTHENTICATE FOO
++   0.046 a <- :irc.solanum.lab 908 athvccm PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 :are available SASL mechanisms
++   0.095 a <- :irc.solanum.lab 904 athvccm :SASL authentication failed

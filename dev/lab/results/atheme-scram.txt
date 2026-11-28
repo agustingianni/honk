@@ -1,0 +1,84 @@
+# atheme claim scram on solanum + atheme
+# started 2026-11-28T14:52:24.474Z
+# ---- SCRAM-SHA-512 as goose
+# goose-sha512 = solanum 127.0.0.1:16671 plain
++   0.003 goose-sha512 ** connected
++   0.003 goose-sha512 -> CAP LS 302
++   0.003 goose-sha512 -> NICK athybfp
++   0.003 goose-sha512 -> USER athybfp 0 * :atheme probe
++   0.004 goose-sha512 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.004 goose-sha512 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.013 goose-sha512 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.013 goose-sha512 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.013 goose-sha512 -> CAP REQ :sasl
++   0.013 goose-sha512 <- :irc.solanum.lab CAP athybfp ACK :sasl
++   0.014 goose-sha512 -> AUTHENTICATE SCRAM-SHA-512
++   0.045 goose-sha512 <- AUTHENTICATE +
++   0.045 goose-sha512 -> AUTHENTICATE biwsbj1nb29zZSxyPWRCZE5MaGkwcnp1eUdNdnJJUjJvSUZEYw==
++   1.051 goose-sha512 <- AUTHENTICATE cj1kQmROTGhpMHJ6dXlHTXZySVIyb0lGRGNMbExnNEJUQ2JCN0RaakZDRXVsSUl0anBVYnB1VExsUkw0Q21MQ2RERkNad1J0Mm1LeTFoNHlLR09aQjR2OVRCLHM9V1JabFRERWFGM2ZLS2NQSEQyNmh6OGJ0bUVXQlA4YVFYTEx5NEZVM0RDRT0saT02NDAwMA==
+# server-first: r=dBdNLhi0rzuyGMvrIR2oIFDcLlLg4BTCbB7DZjFCEulIItjpUbpuTLlRL4CmLCdDFCZwRt2mKy1h4yKGOZB4v9TB,s=WRZlTDEaF3fKKcPHD26hz8btmEWBP8aQXLLy4FU3DCE=,i=64000
++   1.077 goose-sha512 -> AUTHENTICATE Yz1iaXdzLHI9ZEJkTkxoaTByenV5R012cklSMm9JRkRjTGxMZzRCVENiQjdEWmpGQ0V1bElJdGpwVWJwdVRMbFJMNENtTENkREZDWndSdDJtS3kxaDR5S0dPWkI0djlUQixwPTRxT0tpcG9mYjZxZXpvS2xDcCtIMTdpczE5bmxJOGVsWnA2SG1oREZqRTFaYkNoUTNkQm5xd3VZMGZ2VzNuMUp2S0lrUVUwb2FTYlBnS3IvcmEzUDJ3PT0=
++   2.083 goose-sha512 <- AUTHENTICATE dj1HVUZXQkNrOWhJNjZvUGIwbDAvd01VOFVCUzZFMUpQS24vb2p6aUJwRjVRY1gwclJ5UjBOTitOSGpKUFN5a29iRGZxcjNVQ2lYRFJMeEJ0SU9JWlpQUT09
+# server-final: v=GUFWBCk9hI66oPb0l0/wMU8UBS6E1JPKn/ojziBpF5QcX0rRyR0NN+NHjJPSykobDfqr3UCiXDRLxBtIOIZZPQ==; server signature verified: true
++   2.084 goose-sha512 -> AUTHENTICATE +
++   3.095 goose-sha512 <- :irc.solanum.lab 900 athybfp athybfp!athybfp@172.18.0.1 goose :You are now logged in as goose
++   3.139 goose-sha512 <- :irc.solanum.lab 903 athybfp :SASL authentication successful
+# SCRAM-SHA-512 goose: :irc.solanum.lab 903 athybfp :SASL authentication successful
++   3.141 goose-sha512 ** connection closed
+# ---- SCRAM-SHA-512 as umlaut
+# umlaut-sha512 = solanum 127.0.0.1:16671 plain
++   3.145 umlaut-sha512 ** connected
++   3.145 umlaut-sha512 -> CAP LS 302
++   3.146 umlaut-sha512 -> NICK ath10qoq
++   3.146 umlaut-sha512 -> USER ath10qoq 0 * :atheme probe
++   3.147 umlaut-sha512 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   3.147 umlaut-sha512 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   3.156 umlaut-sha512 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   3.156 umlaut-sha512 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   3.156 umlaut-sha512 -> CAP REQ :sasl
++   3.157 umlaut-sha512 <- :irc.solanum.lab CAP ath10qoq ACK :sasl
++   3.157 umlaut-sha512 -> AUTHENTICATE SCRAM-SHA-512
++   3.200 umlaut-sha512 <- AUTHENTICATE +
++   3.201 umlaut-sha512 -> AUTHENTICATE biwsbj11bWxhdXQscj1QNWlVQmRoRWZyeHFXbExRSEhDTWhhL3I=
++   4.210 umlaut-sha512 <- AUTHENTICATE cj1QNWlVQmRoRWZyeHFXbExRSEhDTWhhL3JXbzNGOHVvaHcxSThDZkhsTjlFSGl0T203empIcmNYVDUwa0N3WTBFUU82WHI4S1IyUm03eEpTc0lFalBPY1d0LHM9NE95a3ZOQyt3U2hNNGhWYm13QW9rUVZNT3pwTVRyWkhENHR6TnM0Q056QT0saT02NDAwMA==
+# server-first: r=P5iUBdhEfrxqWlLQHHCMha/rWo3F8uohw1I8CfHlN9EHitOm7zjHrcXT50kCwY0EQO6Xr8KR2Rm7xJSsIEjPOcWt,s=4OykvNC+wShM4hVbmwAokQVMOzpMTrZHD4tzNs4CNzA=,i=64000
++   4.241 umlaut-sha512 -> AUTHENTICATE Yz1iaXdzLHI9UDVpVUJkaEVmcnhxV2xMUUhIQ01oYS9yV28zRjh1b2h3MUk4Q2ZIbE45RUhpdE9tN3pqSHJjWFQ1MGtDd1kwRVFPNlhyOEtSMlJtN3hKU3NJRWpQT2NXdCxwPWVRR0hnajFuUkxyOGZ3NHhNemFMQTZvSHpCOXBTdmNQekEyZEU3V0tSdWxUdTFlREppVW5HVk1jUCtlbEhKb1Z4OVRWOXQ5blYvWFZpUVZkTWpEVUxnPT0=
++   5.248 umlaut-sha512 <- AUTHENTICATE dj14THF2VFFqazJXNEdHU21JYlhNVk94RzVSa2RyaHRxS01aN0FMczFVMlZGKytjcGlVbW16Tm9XcWhuMlJtb2VzUmxkNG04RElXZ0ZkS0VNVkJ1STlRdz09
+# server-final: v=xLqvTQjk2W4GGSmIbXMVOxG5RkdrhtqKMZ7ALs1U2VF++cpiUmmzNoWqhn2RmoesRld4m8DIWgFdKEMVBuI9Qw==; server signature verified: true
++   5.248 umlaut-sha512 -> AUTHENTICATE +
++   6.258 umlaut-sha512 <- :irc.solanum.lab 900 ath10qoq ath10qoq!ath10qoq@172.18.0.1 umlaut :You are now logged in as umlaut
++   6.299 umlaut-sha512 <- :irc.solanum.lab 903 ath10qoq :SASL authentication successful
+# SCRAM-SHA-512 umlaut: :irc.solanum.lab 903 ath10qoq :SASL authentication successful
++   6.300 umlaut-sha512 ** connection closed
+# ---- SCRAM-SHA-256 as goose
+# goose-sha256 = solanum 127.0.0.1:16671 plain
++   6.302 goose-sha256 ** connected
++   6.302 goose-sha256 -> CAP LS 302
++   6.302 goose-sha256 -> NICK ath136er
++   6.302 goose-sha256 -> USER ath136er 0 * :atheme probe
++   6.312 goose-sha256 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   6.312 goose-sha256 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   6.315 goose-sha256 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   6.315 goose-sha256 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   6.315 goose-sha256 -> CAP REQ :sasl
++   6.316 goose-sha256 <- :irc.solanum.lab CAP ath136er ACK :sasl
++   6.316 goose-sha256 -> AUTHENTICATE SCRAM-SHA-256
++   6.363 goose-sha256 <- :irc.solanum.lab 908 ath136er PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 :are available SASL mechanisms
+# SCRAM-SHA-256 goose: :irc.solanum.lab 908 ath136er PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 :are available SASL mechanisms
++   6.365 goose-sha256 ** connection closed
+# ---- SCRAM-SHA-256 as umlaut
+# umlaut-sha256 = solanum 127.0.0.1:16671 plain
++   6.366 umlaut-sha256 ** connected
++   6.367 umlaut-sha256 -> CAP LS 302
++   6.367 umlaut-sha256 -> NICK ath1387s
++   6.367 umlaut-sha256 -> USER ath1387s 0 * :atheme probe
++   6.368 umlaut-sha256 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   6.368 umlaut-sha256 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   6.374 umlaut-sha256 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   6.374 umlaut-sha256 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   6.374 umlaut-sha256 -> CAP REQ :sasl
++   6.374 umlaut-sha256 <- :irc.solanum.lab CAP ath1387s ACK :sasl
++   6.374 umlaut-sha256 -> AUTHENTICATE SCRAM-SHA-256
++   6.411 umlaut-sha256 <- :irc.solanum.lab 908 ath1387s PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 :are available SASL mechanisms
+# SCRAM-SHA-256 umlaut: :irc.solanum.lab 908 ath1387s PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 :are available SASL mechanisms
++   6.412 umlaut-sha256 ** connection closed

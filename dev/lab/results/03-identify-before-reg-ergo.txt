@@ -1,0 +1,125 @@
+# claim 03-identify-before-reg on ergo
+# started 2026-11-28T12:18:37.028Z
+# --- variant 1: inside CAP negotiation (what irc-client-ts does)
+# a = ergo 127.0.0.1:16667 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.003 a -> NICK idfd520
++   0.003 a -> USER idfd520 0 * :x
++   0.003 a -> PRIVMSG NickServ :identify someaccount somepassword
++   0.007 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   0.007 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   0.007 a <- :ergo.lab 451 * :You need to register before you can use that command
++   2.004 a -> CAP END
++   2.008 a <- :ergo.lab 001 idfd520 :Welcome to the HonkLab IRC Network idfd520
++   2.008 a <- :ergo.lab 002 idfd520 :Your host is ergo.lab, running version ergo-v2.19.1
++   2.008 a <- :ergo.lab 003 idfd520 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   2.008 a <- :ergo.lab 004 idfd520 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   2.008 a <- :ergo.lab 005 idfd520 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   2.008 a <- :ergo.lab 005 idfd520 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   2.008 a <- :ergo.lab 005 idfd520 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   2.008 a <- :ergo.lab 251 idfd520 :There are 0 users and 2 invisible on 1 server(s)
++   2.008 a <- :ergo.lab 252 idfd520 0 :IRC Operators online
++   2.008 a <- :ergo.lab 253 idfd520 0 :unregistered connections
++   2.008 a <- :ergo.lab 254 idfd520 0 :channels formed
++   2.008 a <- :ergo.lab 255 idfd520 :I have 2 clients and 0 servers
++   2.008 a <- :ergo.lab 265 idfd520 2 2 :Current local users 2, max 2
++   2.008 a <- :ergo.lab 266 idfd520 2 2 :Current global users 2, max 2
++   2.008 a <- :ergo.lab 375 idfd520 :- ergo.lab Message of the day - 
++   2.008 a <- :ergo.lab 372 idfd520 :-      __ __  ______ ___  ______ ___ 
++   2.008 a <- :ergo.lab 372 idfd520 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   2.008 a <- :ergo.lab 372 idfd520 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   2.008 a <- :ergo.lab 372 idfd520 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   2.008 a <- :ergo.lab 372 idfd520 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.008 a <- :ergo.lab 372 idfd520 :- This is the default Ergo MOTD.
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.008 a <- :ergo.lab 372 idfd520 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   2.008 a <- :ergo.lab 372 idfd520 :- create special formatting such as bold, italics and color codes.
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.008 a <- :ergo.lab 372 idfd520 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   2.008 a <- :ergo.lab 372 idfd520 :- 
++   2.009 a <- :ergo.lab 372 idfd520 :- - this is \x02bold text\x0f.
++   2.009 a <- :ergo.lab 372 idfd520 :- - this is \x1ditalics text\x0f.
++   2.009 a <- :ergo.lab 372 idfd520 :- - this is \x034red\x03 and \x032blue\x03 text.
++   2.009 a <- :ergo.lab 372 idfd520 :- - this is \x034,12red text with a light blue background\x03.
++   2.009 a <- :ergo.lab 372 idfd520 :- - this is a normal escaped dollarsign: $
++   2.009 a <- :ergo.lab 372 idfd520 :- 
++   2.009 a <- :ergo.lab 372 idfd520 :- And now a few fun colour charts!
++   2.009 a <- :ergo.lab 372 idfd520 :- 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   2.009 a <- :ergo.lab 372 idfd520 :- 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   2.009 a <- :ergo.lab 372 idfd520 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   2.009 a <- :ergo.lab 372 idfd520 :- 
++   2.009 a <- :ergo.lab 372 idfd520 :- For more information on using these, see MOTDFORMATTING.md
++   2.009 a <- :ergo.lab 376 idfd520 :End of MOTD command
++   2.009 a <- :ergo.lab 221 idfd520 +i
+# --- variant 2: no CAP, PRIVMSG right after NICK/USER, before 001 arrives
+# b = ergo 127.0.0.1:16667 plain
++   3.010 a ** connection closed
++   3.010 b ** connected
++   3.010 b -> NICK idgfgm8
++   3.010 b -> USER idgfgm8 0 * :x
++   3.010 b -> PRIVMSG NickServ :identify someaccount somepassword
++   3.015 b <- :ergo.lab 001 idgfgm8 :Welcome to the HonkLab IRC Network idgfgm8
++   3.015 b <- :ergo.lab 002 idgfgm8 :Your host is ergo.lab, running version ergo-v2.19.1
++   3.015 b <- :ergo.lab 003 idgfgm8 :This server was created Sat, 28 Nov 2026 12:11:40 UTC
++   3.015 b <- :ergo.lab 004 idgfgm8 ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   3.015 b <- :ergo.lab 005 idgfgm8 AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   3.015 b <- :ergo.lab 005 idgfgm8 KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   3.015 b <- :ergo.lab 005 idgfgm8 TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   3.015 b <- :ergo.lab 251 idgfgm8 :There are 0 users and 2 invisible on 1 server(s)
++   3.015 b <- :ergo.lab 252 idgfgm8 0 :IRC Operators online
++   3.015 b <- :ergo.lab 253 idgfgm8 0 :unregistered connections
++   3.015 b <- :ergo.lab 254 idgfgm8 0 :channels formed
++   3.015 b <- :ergo.lab 255 idgfgm8 :I have 2 clients and 0 servers
++   3.015 b <- :ergo.lab 265 idgfgm8 2 2 :Current local users 2, max 2
++   3.015 b <- :ergo.lab 266 idgfgm8 2 2 :Current global users 2, max 2
++   3.015 b <- :ergo.lab 375 idgfgm8 :- ergo.lab Message of the day - 
++   3.015 b <- :ergo.lab 372 idgfgm8 :-      __ __  ______ ___  ______ ___ 
++   3.015 b <- :ergo.lab 372 idgfgm8 :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   3.015 b <- :ergo.lab 372 idgfgm8 :-  /_  // __/ __/ / /_/ / / __/ / / /
++   3.015 b <- :ergo.lab 372 idgfgm8 :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   3.015 b <- :ergo.lab 372 idgfgm8 :-  /_//_/ /_____/_/ |_|\____/\____/  
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- This is the default Ergo MOTD.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   3.015 b <- :ergo.lab 372 idgfgm8 :- create special formatting such as bold, italics and color codes.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- - this is \x02bold text\x0f.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- - this is \x1ditalics text\x0f.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- - this is \x034red\x03 and \x032blue\x03 text.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- - this is \x034,12red text with a light blue background\x03.
++   3.015 b <- :ergo.lab 372 idgfgm8 :- - this is a normal escaped dollarsign: $
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- And now a few fun colour charts!
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- 
++   3.015 b <- :ergo.lab 372 idgfgm8 :- For more information on using these, see MOTDFORMATTING.md
++   3.015 b <- :ergo.lab 376 idgfgm8 :End of MOTD command
++   3.015 b <- :ergo.lab 221 idgfgm8 +i
++   3.015 b <- :NickServ!NickServ@localhost NOTICE idgfgm8 :Authentication failed: Account does not exist

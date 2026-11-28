@@ -1,0 +1,148 @@
+# claim 17-multiline on unreal
+# started 2026-11-28T12:52:48.567Z
+# a = unreal 127.0.0.1:16670 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> NICK ma1gwn1
++   0.002 a -> USER ma1gwn1 0 * :ma1gwn1 probe
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.075 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.579 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.579 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.579 a <- PING :93916BEC
++   0.580 a -> PONG :93916BEC
++   0.580 a -> CAP REQ :batch draft/multiline echo-message message-tags server-time labeled-response
++   0.582 a <- :irc.unreal.lab CAP ma1gwn1 ACK :batch draft/multiline echo-message message-tags server-time labeled-response 
++   0.582 a -> CAP END
++   0.585 a <- :irc.unreal.lab 001 ma1gwn1 :Welcome to the Unreal Lab IRC Network ma1gwn1!ma1gwn1@172.18.0.1
++   0.585 a <- :irc.unreal.lab 002 ma1gwn1 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.585 a <- :irc.unreal.lab 003 ma1gwn1 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.585 a <- :irc.unreal.lab 004 ma1gwn1 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.585 a <- :irc.unreal.lab 005 ma1gwn1 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.585 a <- :irc.unreal.lab 005 ma1gwn1 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.585 a <- :irc.unreal.lab 005 ma1gwn1 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.585 a <- :irc.unreal.lab 005 ma1gwn1 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.585 a <- :irc.unreal.lab 396 ma1gwn1 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.585 a <- :irc.unreal.lab 251 ma1gwn1 :There are 1 users and 0 invisible on 1 servers
++   0.585 a <- :irc.unreal.lab 255 ma1gwn1 :I have 1 clients and 0 servers
++   0.585 a <- :irc.unreal.lab 265 ma1gwn1 1 2 :Current local users 1, max 2
++   0.585 a <- :irc.unreal.lab 266 ma1gwn1 1 2 :Current global users 1, max 2
++   0.585 a <- :irc.unreal.lab 422 ma1gwn1 :MOTD File is missing
++   0.585 a <- :ma1gwn1 MODE ma1gwn1 :+iwx
+# b = unreal 127.0.0.1:16670 plain
++   0.586 b ** connected
++   0.586 b -> CAP LS 302
++   0.586 b -> NICK mb1hcw4
++   0.586 b -> USER mb1hcw4 0 * :mb1hcw4 probe
++   0.588 b <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.588 b <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.588 b <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.588 b <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.588 b <- PING :1CB1784B
++   0.588 b -> PONG :1CB1784B
++   0.588 b -> CAP REQ :batch draft/multiline message-tags server-time
++   0.589 b <- :irc.unreal.lab CAP mb1hcw4 ACK :batch draft/multiline message-tags server-time 
++   0.589 b -> CAP END
++   0.590 b <- :irc.unreal.lab 001 mb1hcw4 :Welcome to the Unreal Lab IRC Network mb1hcw4!mb1hcw4@172.18.0.1
++   0.590 b <- :irc.unreal.lab 002 mb1hcw4 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.590 b <- :irc.unreal.lab 003 mb1hcw4 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.590 b <- :irc.unreal.lab 004 mb1hcw4 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.590 b <- :irc.unreal.lab 005 mb1hcw4 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.590 b <- :irc.unreal.lab 005 mb1hcw4 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.590 b <- :irc.unreal.lab 005 mb1hcw4 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.590 b <- :irc.unreal.lab 005 mb1hcw4 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.590 b <- :irc.unreal.lab 396 mb1hcw4 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.590 b <- :irc.unreal.lab 251 mb1hcw4 :There are 1 users and 1 invisible on 1 servers
++   0.590 b <- :irc.unreal.lab 255 mb1hcw4 :I have 2 clients and 0 servers
++   0.590 b <- :irc.unreal.lab 265 mb1hcw4 2 2 :Current local users 2, max 2
++   0.590 b <- :irc.unreal.lab 266 mb1hcw4 2 2 :Current global users 2, max 2
++   0.590 b <- :irc.unreal.lab 422 mb1hcw4 :MOTD File is missing
++   0.590 b <- :mb1hcw4 MODE mb1hcw4 :+iwx
+# c = unreal 127.0.0.1:16670 plain
++   0.591 c ** connected
++   0.591 c -> CAP LS 302
++   0.591 c -> NICK mc1hd25
++   0.591 c -> USER mc1hd25 0 * :mc1hd25 probe
++   0.592 c <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.592 c <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.592 c <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.592 c <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.592 c <- PING :9CE79187
++   0.592 c -> PONG :9CE79187
++   0.592 c -> CAP REQ :server-time
++   0.593 c <- :irc.unreal.lab CAP mc1hd25 ACK :server-time 
++   0.593 c -> CAP END
++   0.594 c <- :irc.unreal.lab 001 mc1hd25 :Welcome to the Unreal Lab IRC Network mc1hd25!mc1hd25@172.18.0.1
++   0.594 c <- :irc.unreal.lab 002 mc1hd25 :Your host is irc.unreal.lab, running version UnrealIRCd-6.2.8
++   0.594 c <- :irc.unreal.lab 003 mc1hd25 :This server was created Sat Nov 28 2026 at 12:08:13 UTC
++   0.594 c <- :irc.unreal.lab 004 mc1hd25 irc.unreal.lab UnrealIRCd-6.2.8 diopqrstwxzBDGHIRSTWZ beIacdfhiklmnopqrstvzCDFGHKLMNOPQRSTVZ
++   0.594 c <- :irc.unreal.lab 005 mc1hd25 ACCOUNTEXTBAN=account,a AWAYLEN=307 BOT=B CASEMAPPING=ascii CHANLIMIT=#:10 CHANMODES=beI,fkL,lFH,cdimnprstzCDGKMNOPQRSTVZ CHANNELLEN=32 CHANTYPES=# CHATHISTORY=50 CLIENTTAGDENY=*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply DEAF=d ELIST=MNUCT :are supported by this server
++   0.594 c <- :irc.unreal.lab 005 mc1hd25 EXCEPTS EXTBAN=~,acfijmnpqrtACFGOST INVEX KICKLEN=307 KNOCK MAP MAXLIST=b:60,e:60,I:60 MAXNICKLEN=30 MINNICKLEN=0 MODES=12 MONITOR=128 MSGREFTYPES=msgid,timestamp :are supported by this server
++   0.594 c <- :irc.unreal.lab 005 mc1hd25 NAMELEN=50 NAMESX NETWORK=Unreal-Lab NICKLEN=30 PREFIX=(qaohv)~&@%+ QUITLEN=307 SAFELIST SILENCE=15 STATUSMSG=~&@%+ TARGMAX=DCCALLOW:,ISON:,JOIN:,KICK:4,KILL:,LIST:,NAMES:1,NOTICE:1,PART:,PRIVMSG:4,SAJOIN:,SAPART:,TAGMSG:1,USERHOST:,USERIP:,WATCH:,WHOIS:1,WHOWAS:1 TOPICLEN=360 UHNAMES :are supported by this server
++   0.594 c <- :irc.unreal.lab 005 mc1hd25 USERIP WALLCHOPS WATCH=128 WATCHOPTS=A WHOX :are supported by this server
++   0.594 c <- :irc.unreal.lab 396 mc1hd25 B0DC7036.3B8B7DBA.EDCEA732.IP :is now your displayed host
++   0.594 c <- :irc.unreal.lab 251 mc1hd25 :There are 1 users and 2 invisible on 1 servers
++   0.594 c <- :irc.unreal.lab 255 mc1hd25 :I have 3 clients and 0 servers
++   0.594 c <- :irc.unreal.lab 265 mc1hd25 3 3 :Current local users 3, max 3
++   0.594 c <- :irc.unreal.lab 266 mc1hd25 3 3 :Current global users 3, max 3
++   0.594 c <- :irc.unreal.lab 422 mc1hd25 :MOTD File is missing
++   0.594 c <- :mc1hd25 MODE mc1hd25 :+iwx
++   0.594 a -> JOIN #ml1gwn
++   0.595 a <- @msgid=1O2Rhq0MfHCbuJYrBzLeJq-LPY9xjSC13KmFXyIUwvcdg;time=2026-11-28T12:52:49.160Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
++   0.595 a <- @msgid=1O2Rhq0MfHCbuJYrBzLeJq-pNYiCoQ9Ft/mV17dhKC3Wg;time=2026-11-28T12:52:49.160Z :irc.unreal.lab MODE #ml1gwn +nt 
++   0.595 a <- :irc.unreal.lab 353 ma1gwn1 = #ml1gwn :@ma1gwn1
++   0.595 a <- :irc.unreal.lab 366 ma1gwn1 #ml1gwn :End of /NAMES list.
++   0.595 b -> JOIN #ml1gwn
++   0.596 b <- @msgid=JWpKjNXr8YgYtKJytPLwoI-zw7b1VNKQdwpFK4JOVROYA;time=2026-11-28T12:52:49.161Z :mb1hcw4!mb1hcw4@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
++   0.596 b <- :irc.unreal.lab 353 mb1hcw4 = #ml1gwn :mb1hcw4 @ma1gwn1
++   0.596 b <- :irc.unreal.lab 366 mb1hcw4 #ml1gwn :End of /NAMES list.
++   0.596 c -> JOIN #ml1gwn
++   0.597 c <- @time=2026-11-28T12:52:49.162Z :mc1hd25!mc1hd25@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
++   0.597 c <- :irc.unreal.lab 353 mc1hd25 = #ml1gwn :mc1hd25 mb1hcw4 @ma1gwn1
++   0.597 c <- :irc.unreal.lab 366 mc1hd25 #ml1gwn :End of /NAMES list.
++   0.637 a <- @msgid=JWpKjNXr8YgYtKJytPLwoI-zw7b1VNKQdwpFK4JOVROYA;time=2026-11-28T12:52:49.161Z :mb1hcw4!mb1hcw4@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
++   0.637 a <- @msgid=rhuuwaKdvdxnKzwIftso3m-yqHSirEci4NmEqEfWrqynQ;time=2026-11-28T12:52:49.162Z :mc1hd25!mc1hd25@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
++   0.638 b <- @msgid=rhuuwaKdvdxnKzwIftso3m-yqHSirEci4NmEqEfWrqynQ;time=2026-11-28T12:52:49.162Z :mc1hd25!mc1hd25@B0DC7036.3B8B7DBA.EDCEA732.IP JOIN :#ml1gwn
+# --- a sends a 3-line multiline batch; line 2 is concatenated to line 1
++   1.099 a -> @label=ml1 BATCH +m1 draft/multiline #ml1gwn
++   1.099 a -> @batch=m1 PRIVMSG #ml1gwn :first line, 
++   1.099 a -> @batch=m1;draft/multiline-concat PRIVMSG #ml1gwn :same line
++   1.099 a -> @batch=m1 PRIVMSG #ml1gwn :second line
++   1.099 a -> @batch=m1 PRIVMSG #ml1gwn :
++   1.099 a -> BATCH -m1
++   1.103 a <- @label=ml1;msgid=cMSLuA5O3A738iSmRwu7wO;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP BATCH +MuR6zW40q5sDkxUhxXRKdU draft/multiline #ml1gwn
++   1.103 a <- @batch=MuR6zW40q5sDkxUhxXRKdU;label=ml1;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :first line, 
++   1.103 a <- @draft/multiline-concat;batch=MuR6zW40q5sDkxUhxXRKdU;label=ml1;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :same line
++   1.103 a <- @batch=MuR6zW40q5sDkxUhxXRKdU;label=ml1;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :second line
++   1.103 a <- @batch=MuR6zW40q5sDkxUhxXRKdU;label=ml1;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :
++   1.103 a <- :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP BATCH -MuR6zW40q5sDkxUhxXRKdU
++   1.103 b <- @msgid=cMSLuA5O3A738iSmRwu7wO;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP BATCH +Db1wE0GQs9HMa9juXfRgDq draft/multiline #ml1gwn
++   1.103 b <- @batch=Db1wE0GQs9HMa9juXfRgDq;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :first line, 
++   1.103 b <- @draft/multiline-concat;batch=Db1wE0GQs9HMa9juXfRgDq;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :same line
++   1.103 b <- @batch=Db1wE0GQs9HMa9juXfRgDq;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :second line
++   1.103 b <- @batch=Db1wE0GQs9HMa9juXfRgDq;time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :
++   1.103 b <- :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP BATCH -Db1wE0GQs9HMa9juXfRgDq
++   1.103 c <- @time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :first line, 
++   1.103 c <- @time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :same line
++   1.103 c <- @time=2026-11-28T12:52:49.667Z :ma1gwn1!ma1gwn1@B0DC7036.3B8B7DBA.EDCEA732.IP PRIVMSG #ml1gwn :second line
+# --- a sends a batch of 8 lines (server max-lines=7)
++   4.100 a -> BATCH +m2 draft/multiline #ml1gwn
++   4.100 a -> @batch=m2 PRIVMSG #ml1gwn :line 0
++   4.100 a -> @batch=m2 PRIVMSG #ml1gwn :line 1
++   4.100 a -> @batch=m2 PRIVMSG #ml1gwn :line 2
++   4.101 a -> @batch=m2 PRIVMSG #ml1gwn :line 3
++   4.103 a -> @batch=m2 PRIVMSG #ml1gwn :line 4
++   4.103 a -> @batch=m2 PRIVMSG #ml1gwn :line 5
++   4.104 a -> @batch=m2 PRIVMSG #ml1gwn :line 6
++   4.104 a -> @batch=m2 PRIVMSG #ml1gwn :line 7
++   4.105 a -> BATCH -m2
++   4.106 a <- :irc.unreal.lab FAIL BATCH MULTILINE_MAX_LINES 7 :Too many lines in batch
+# --- a sends a batch over max-bytes (5 lines of 1000 bytes)
++  19.109 a -> BATCH +m3 draft/multiline #ml1gwn
++  19.114 a -> @batch=m3 PRIVMSG #ml1gwn :0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
++  19.116 a -> @batch=m3 PRIVMSG #ml1gwn :1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111
++  19.117 a -> @batch=m3 PRIVMSG #ml1gwn :2222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222
++  19.117 a -> @batch=m3 PRIVMSG #ml1gwn :3333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333333
++  19.118 a -> @batch=m3 PRIVMSG #ml1gwn :4444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444
++  19.120 a -> BATCH -m3
++  19.123 a <- :irc.unreal.lab FAIL BATCH MULTILINE_MAX_BYTES 1500 :Too many bytes in batch

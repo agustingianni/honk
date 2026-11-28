@@ -1,0 +1,26 @@
+# claim 03-identify-before-reg on soju
+# started 2026-11-28T12:18:37.029Z
+# --- variant 1: inside CAP negotiation (what irc-client-ts does)
+# a = soju 127.0.0.1:16672 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.002 a -> PASS labpass
++   0.002 a -> NICK idfd534
++   0.002 a -> USER goose/ergo 0 * :x
++   0.002 a -> PRIVMSG NickServ :identify someaccount somepassword
++   0.006 a <- :soju.lab CAP * LS :draft/message-redaction draft/extended-isupport extended-join draft/extended-monitor batch sasl=PLAIN soju.im/search echo-message setname draft/chathistory account-tag extended-monitor invite-notify away-notify chghost soju.im/read cap-notify draft/metadata-2=before-connect,max-keys=0,max-value-bytes=1 draft/pre-away multi-prefix soju.im/webpush soju.im/account-required soju.im/bouncer-networks server-time draft/no-implicit-names labeled-response message-tags account-notify soju.im/no-implicit-names draft/read-marker soju.im/bouncer-networks-notify
++   0.006 a <- :soju.lab 421 * PRIVMSG :Unknown command
++   2.003 a -> CAP END
++   2.075 a <- :soju.lab CAP * DEL draft/extended-monitor
++   2.075 a <- :soju.lab CAP * DEL draft/message-redaction
++   2.075 a <- :soju.lab CAP * NEW sasl=PLAIN,ANONYMOUS
++   2.075 a <- :soju.lab CAP * NEW draft/account-registration
++   2.075 a <- :soju.lab CAP * NEW draft/event-playback
++   2.075 a <- :soju.lab 001 goose :Welcome to soju, goose
++   2.075 a <- :soju.lab 002 goose :Your host is soju.lab
++   2.075 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   2.075 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   2.075 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   2.075 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   2.075 a <- :soju.lab 221 goose +i
++   2.075 a <- :soju.lab 422 goose :Use /motd to read the message of the day

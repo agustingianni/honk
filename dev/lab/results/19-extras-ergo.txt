@@ -1,0 +1,183 @@
+# claim 19-extras on ergo
+# started 2026-11-28T12:58:09.831Z
+# --- 19a: NICK john.smith, and a 40-char nick
+# n = ergo 127.0.0.1:16667 plain
++   0.002 n ** connected
++   0.002 n -> NICK john.smith
++   0.003 n -> USER john 0 * :x
++   0.007 n <- :ergo.lab 432 * john.smith :Erroneous nickname
++   0.007 n -> NICK nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
++   0.008 n <- :ergo.lab 432 * nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn :Erroneous nickname
+# --- 19b: USER with 3 params, then USER with an empty trailing realname
+# u = ergo 127.0.0.1:16667 plain
++   0.518 n ** connection closed
++   0.518 u ** connected
++   0.519 u -> NICK us1xpq0
++   0.519 u -> USER goose 0 *
++   0.525 u <- :ergo.lab 461 * USER :Not enough parameters
++   2.021 u -> USER goose 0 * :
++   2.026 u <- :ergo.lab 461 * USER :Not enough parameters
+# --- 19c: AUTHENTICATE PLAIN without CAP REQ sasl
+# s = ergo 127.0.0.1:16667 plain
++   2.527 u ** connection closed
++   2.527 s ** connected
++   2.527 s -> CAP LS 302
++   2.527 s -> NICK au1z9i4
++   2.527 s -> USER au 0 * :x
++   2.536 s <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   2.536 s <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   2.537 s -> AUTHENTICATE PLAIN
++   2.537 s <- AUTHENTICATE +
+# --- 19d-f: tags with a trailing backslash, a leading space, an empty TOPIC, a labeled PRIVMSG with echo
+# a = ergo 127.0.0.1:16667 plain
++   4.546 s ** connection closed
++   4.548 a ** connected
++   4.548 a -> CAP LS 302
++   4.548 a -> NICK pa20tka
++   4.548 a -> USER pa20tka 0 * :pa20tka probe
++   4.551 a <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   4.551 a <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   4.551 a -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.552 a <- @time=2026-11-28T12:58:14.381Z :ergo.lab CAP * ACK :message-tags server-time echo-message labeled-response batch
++   4.552 a -> CAP END
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 001 pa20tka :Welcome to the HonkLab IRC Network pa20tka
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 002 pa20tka :Your host is ergo.lab, running version ergo-v2.19.1
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 003 pa20tka :This server was created Sat, 28 Nov 2026 12:48:46 UTC
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 004 pa20tka ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 005 pa20tka AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 005 pa20tka KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 005 pa20tka TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 251 pa20tka :There are 0 users and 3 invisible on 1 server(s)
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 252 pa20tka 0 :IRC Operators online
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 253 pa20tka 0 :unregistered connections
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 254 pa20tka 1 :channels formed
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 255 pa20tka :I have 3 clients and 0 servers
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 265 pa20tka 3 4 :Current local users 3, max 4
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 266 pa20tka 3 4 :Current global users 3, max 4
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 375 pa20tka :- ergo.lab Message of the day - 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :-      __ __  ______ ___  ______ ___ 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :-  /_  // __/ __/ / /_/ / / __/ / / /
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :-  /_//_/ /_____/_/ |_|\____/\____/  
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- This is the default Ergo MOTD.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- create special formatting such as bold, italics and color codes.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- - this is \x02bold text\x0f.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- - this is \x1ditalics text\x0f.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- - this is \x034red\x03 and \x032blue\x03 text.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- - this is \x034,12red text with a light blue background\x03.
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- - this is a normal escaped dollarsign: $
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- And now a few fun colour charts!
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- 
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 372 pa20tka :- For more information on using these, see MOTDFORMATTING.md
++   4.555 a <- @time=2026-11-28T12:58:14.382Z :ergo.lab 376 pa20tka :End of MOTD command
++   4.555 a <- @time=2026-11-28T12:58:14.383Z :ergo.lab 221 pa20tka +i
++   4.555 a -> JOIN #ex20tk
++   4.556 a <- @msgid=p8gqd2hkiyx99i3v2vq8edeise;time=2026-11-28T12:58:14.385Z :pa20tka!~u@2sqdpjtrqbdtu.irc JOIN #ex20tk
++   4.556 a <- @time=2026-11-28T12:58:14.385Z :ergo.lab 353 pa20tka = #ex20tk :@pa20tka
++   4.556 a <- @time=2026-11-28T12:58:14.385Z :ergo.lab 366 pa20tka #ex20tk :End of NAMES list
+# b = ergo 127.0.0.1:16667 plain
++   4.557 b ** connected
++   4.557 b -> CAP LS 302
++   4.557 b -> NICK pb20twd
++   4.557 b -> USER pb20twd 0 * :pb20twd probe
++   4.559 b <- :ergo.lab CAP * LS * :account-notify account-tag away-notify batch cap-notify chghost draft/account-registration=before-connect draft/channel-rename draft/chathistory draft/event-playback draft/extended-isupport draft/languages=17,en,~bs,~de,~el,~en-AU,~es,~fi,~fr-FR,~it,~nl,~no,~pl,~pt-BR,~ro,~sq-AL,~tr-TR,~zh-CN draft/metadata-2=before-connect,max-subs=100,max-keys=100 draft/metadata-3=before-connect,max-subs=100,max-keys=100 draft/multiline=max-bytes=4096,max-lines=100 draft/persistence draft/pre-away
++   4.559 b <- :ergo.lab CAP * LS :draft/read-marker draft/relaymsg=/ draft/whoami echo-message ergo.chat/nope extended-join extended-monitor invite-notify labeled-response message-tags multi-prefix no-implicit-names sasl=PLAIN,EXTERNAL,SCRAM-SHA-256 server-time setname standard-replies sts=duration=2765100,port=16697 userhost-in-names znc.in/playback znc.in/self-message
++   4.559 b -> CAP REQ :message-tags server-time echo-message labeled-response batch
++   4.560 b <- @time=2026-11-28T12:58:14.389Z :ergo.lab CAP * ACK :message-tags server-time echo-message labeled-response batch
++   4.560 b -> CAP END
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 001 pb20twd :Welcome to the HonkLab IRC Network pb20twd
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 002 pb20twd :Your host is ergo.lab, running version ergo-v2.19.1
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 003 pb20twd :This server was created Sat, 28 Nov 2026 12:48:46 UTC
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 004 pb20twd ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 005 pb20twd AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 005 pb20twd KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 005 pb20twd TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 251 pb20twd :There are 0 users and 4 invisible on 1 server(s)
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 252 pb20twd 0 :IRC Operators online
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 253 pb20twd 0 :unregistered connections
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 254 pb20twd 2 :channels formed
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 255 pb20twd :I have 4 clients and 0 servers
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 265 pb20twd 4 4 :Current local users 4, max 4
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 266 pb20twd 4 4 :Current global users 4, max 4
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 375 pb20twd :- ergo.lab Message of the day - 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :-      __ __  ______ ___  ______ ___ 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :-  /_  // __/ __/ / /_/ / / __/ / / /
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :-  /_//_/ /_____/_/ |_|\____/\____/  
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- This is the default Ergo MOTD.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- create special formatting such as bold, italics and color codes.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- - this is \x02bold text\x0f.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- - this is \x1ditalics text\x0f.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- - this is \x034red\x03 and \x032blue\x03 text.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- - this is \x034,12red text with a light blue background\x03.
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- - this is a normal escaped dollarsign: $
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- And now a few fun colour charts!
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- 
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 372 pb20twd :- For more information on using these, see MOTDFORMATTING.md
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 376 pb20twd :End of MOTD command
++   4.562 b <- @time=2026-11-28T12:58:14.390Z :ergo.lab 221 pb20twd +i
++   4.562 b -> JOIN #ex20tk
++   4.563 b <- @msgid=5rhd26tgxay8e6b9cinh3yff8e;time=2026-11-28T12:58:14.392Z :pb20twd!~u@2sqdpjtrqbdtu.irc JOIN #ex20tk
++   4.563 b <- @time=2026-11-28T12:58:14.392Z :ergo.lab 353 pb20twd = #ex20tk :@pa20tka pb20twd
++   4.563 b <- @time=2026-11-28T12:58:14.392Z :ergo.lab 366 pb20twd #ex20tk :End of NAMES list
++   4.564 a <- @msgid=5rhd26tgxay8e6b9cinh3yff8e;time=2026-11-28T12:58:14.392Z :pb20twd!~u@2sqdpjtrqbdtu.irc JOIN #ex20tk
++   4.866 a -> @+draft/reply=abc\ PRIVMSG #ex20tk :tag value ends in a backslash
++   4.870 b <- @time=2026-11-28T12:58:14.698Z;msgid=thnmhpxhru3vztv8q6e2njarbw;+draft/reply=abc :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :tag value ends in a backslash
++   4.870 a <- @msgid=thnmhpxhru3vztv8q6e2njarbw;time=2026-11-28T12:58:14.698Z;+draft/reply=abc :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :tag value ends in a backslash
++   6.068 a -> @+draft/reply=a\sb\:c\\d PRIVMSG #ex20tk :escaped tag value
++   6.081 a <- @msgid=k32c3a682khkbkjk3rpz8bhrt6;time=2026-11-28T12:58:15.909Z;+draft/reply=a\sb\:c\\d :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :escaped tag value
++   6.082 b <- @time=2026-11-28T12:58:15.909Z;msgid=k32c3a682khkbkjk3rpz8bhrt6;+draft/reply=a\sb\:c\\d :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :escaped tag value
++   7.271 a -> PRIVMSG #ex20tk :  two leading spaces
++   7.276 a <- @time=2026-11-28T12:58:17.103Z;msgid=9m4pwyp8feewifrxr4ncwmj33s :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :  two leading spaces
++   7.276 b <- @time=2026-11-28T12:58:17.103Z;msgid=9m4pwyp8feewifrxr4ncwmj33s :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :  two leading spaces
++   8.472 a -> TOPIC #ex20tk :a topic
++   8.478 a <- @msgid=wvkdqeri8g89st37vwfwzdv8cw;time=2026-11-28T12:58:18.304Z :pa20tka!~u@2sqdpjtrqbdtu.irc TOPIC #ex20tk :a topic
++   8.478 b <- @msgid=wvkdqeri8g89st37vwfwzdv8cw;time=2026-11-28T12:58:18.304Z :pa20tka!~u@2sqdpjtrqbdtu.irc TOPIC #ex20tk :a topic
++   9.675 a -> TOPIC #ex20tk :
++   9.680 b <- @msgid=kd6h7w5r5bbw67cmjwmi5sza4n;time=2026-11-28T12:58:19.508Z :pa20tka!~u@2sqdpjtrqbdtu.irc TOPIC #ex20tk :
++   9.680 a <- @msgid=kd6h7w5r5bbw67cmjwmi5sza4n;time=2026-11-28T12:58:19.508Z :pa20tka!~u@2sqdpjtrqbdtu.irc TOPIC #ex20tk :
++  10.877 a -> @label=lp1 PRIVMSG #ex20tk :labeled one
++  10.881 b <- @time=2026-11-28T12:58:20.709Z;msgid=imymancaf5mds97jzcx4bfxcia :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :labeled one
++  10.881 a <- @msgid=imymancaf5mds97jzcx4bfxcia;time=2026-11-28T12:58:20.709Z;label=lp1 :pa20tka!~u@2sqdpjtrqbdtu.irc PRIVMSG #ex20tk :labeled one

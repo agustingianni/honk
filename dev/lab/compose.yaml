@@ -1,0 +1,73 @@
+# honk IRC lab. Start: ./make-certs.sh && docker compose up -d --build   (see README.md)
+name: honklab
+services:
+  ergo:
+    image: ghcr.io/ergochat/ergo:v2.19.1
+    ports: ["127.0.0.1:16667:6667", "127.0.0.1:16697:6697"]
+    volumes:
+      - ./ergo/ircd.yaml:/ircd/ircd.yaml:ro
+      - ./certs:/certs:ro
+      - ergo-data:/ircd
+  insp-a:
+    image: inspircd/inspircd-docker:4.12.1
+    hostname: insp-a
+    ports: ["127.0.0.1:16668:6667", "127.0.0.1:16698:16698"]
+    volumes:
+      - ./inspircd/insp-a.conf:/inspircd/conf/inspircd.conf:ro
+      - ./inspircd/common.conf:/inspircd/conf/common.conf:ro
+      - ./certs:/certs:ro
+  insp-b:
+    image: inspircd/inspircd-docker:4.12.1
+    hostname: insp-b
+    ports: ["127.0.0.1:16669:6667"]
+    volumes:
+      - ./inspircd/insp-b.conf:/inspircd/conf/inspircd.conf:ro
+      - ./inspircd/common.conf:/inspircd/conf/common.conf:ro
+      - ./certs:/certs:ro
+  unrealircd:
+    build: ./unrealircd
+    image: honklab/unrealircd:6.2.8
+    ports: ["127.0.0.1:16670:6667", "127.0.0.1:16700:6697"]
+    volumes:
+      - ./unrealircd/unrealircd.conf:/home/ircd/unrealircd/conf/unrealircd.conf:ro
+      - ./certs:/certs:ro
+  solanum:
+    build: ./solanum
+    image: honklab/solanum:b87fc7b
+    ports: ["127.0.0.1:16671:6667", "127.0.0.1:16701:6697"]
+    volumes:
+      - ./solanum/ircd.conf:/home/ircd/solanum/etc/ircd.conf:ro
+      - ./certs:/certs:ro
+  atheme:
+    # Services for solanum (NickServ, ChanServ, SaslServ). No host port: it
+    # links to solanum inside the compose network.
+    build: ./atheme
+    image: honklab/atheme:bf55352
+    depends_on: [solanum]
+    restart: unless-stopped
+    volumes:
+      - ./atheme/atheme.conf:/lab/atheme.conf:ro
+      - atheme-data:/home/atheme/atheme/etc
+  soju:
+    build: ./soju
+    image: honklab/soju:local
+    depends_on: [ergo]
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    ports: ["127.0.0.1:16672:6667", "127.0.0.1:16702:6697"]
+    volumes:
+      - ./soju/config:/etc/soju/config:ro
+      - ./soju/entrypoint.sh:/entrypoint.sh:ro
+      - ./certs:/certs:ro
+      - soju-data:/data
+  znc:
+    build: ./znc
+    image: honklab/znc:1.9.1
+    depends_on: [ergo]
+    ports: ["127.0.0.1:16673:6667", "127.0.0.1:16703:6697"]
+    volumes:
+      - ./znc/znc.conf:/lab/znc.conf:ro
+      - ./certs:/certs:ro
+volumes:
+  atheme-data:
+  ergo-data:
+  soju-data:

@@ -1,0 +1,311 @@
+# claim znc-ping on znc
+# started 2026-11-28T13:43:33.871Z
+# a = znc 127.0.0.1:16673 plain
++   0.002 a ** connected
++   0.002 a -> PASS goose/ergo:labpass
++   0.003 a -> NICK zgoose
++   0.003 a -> USER zgoose 0 * :zgoose probe
++   0.024 a <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   0.024 a <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   0.024 a <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.024 a <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.024 a <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.024 a <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
++   0.024 a <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.024 a <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
+# b = znc 127.0.0.1:16673 plain
++   0.024 a <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   0.024 a <- :ergo.lab 254 zgoose 2 :channels formed
++   0.024 a <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   0.024 a <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   0.024 a <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   0.024 a <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   0.024 a <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   0.024 a <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.024 a <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.024 a <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.024 a <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.024 a <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and color codes.
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   0.024 a <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   0.024 a <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.024 a <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   0.024 a <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.024 a <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.024 a <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.024 a <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.024 a <- :ergo.lab 372 zgoose :- 
++   0.024 a <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING.md
++   0.024 a <- :ergo.lab 376 zgoose :End of MOTD command
++   0.024 a <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   0.024 a <- :ergo.lab 353 zgoose = #honk :@zgoose
++   0.024 a <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   0.024 b ** connected
++   0.025 b -> PASS goose/ergo:labpass
++   0.025 b -> NICK zgoose
++   0.025 b -> USER zgoose 0 * :zgoose probe
++   0.029 a <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   0.029 a <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   0.029 a <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   0.029 a <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   0.029 a <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   0.029 a <- :ergo.lab 353 zgoose = #znc :@zgoose
++   0.029 a <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   0.029 a <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   0.029 a <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   0.029 a <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   0.029 a <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++   0.045 b <- :ergo.lab 001 zgoose :Welcome to the HonkLab IRC Network zgoose
++   0.045 b <- :ergo.lab 002 zgoose :Your host is ergo.lab, running version ergo-v2.19.1
++   0.045 b <- :ergo.lab 003 zgoose :This server was created Sat, 28 Nov 2026 13:13:16 UTC
++   0.045 b <- :ergo.lab 004 zgoose ergo.lab ergo-v2.19.1 BERTZios CEIMRUabefhiklmnoqstuv Iabefhkloqv
++   0.045 b <- :ergo.lab 005 zgoose AWAYLEN=390 BOT=B CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m FORWARD=f INVEX :are supported by this server
++   0.045 b <- :ergo.lab 005 zgoose KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=msgid,timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST SAFERATE STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported by this server
+# idle for 11 minutes. a answers PING with PONG; b never answers anything.
++   0.045 b <- :ergo.lab 005 zgoose TOPICLEN=390 UTF8ONLY WHOX draft/CHATHISTORY=1000 :are supported by this server
++   0.045 b <- :ergo.lab 251 zgoose :There are 0 users and 5 invisible on 1 server(s)
++   0.045 b <- :ergo.lab 252 zgoose 0 :IRC Operators online
++   0.045 b <- :ergo.lab 254 zgoose 2 :channels formed
++   0.045 b <- :ergo.lab 255 zgoose :I have 5 clients and 0 servers
++   0.045 b <- :ergo.lab 265 zgoose 5 6 :Current local users 5, max 6
++   0.045 b <- :ergo.lab 266 zgoose 5 6 :Current global users 5, max 6
++   0.045 b <- :ergo.lab 375 zgoose :- ergo.lab Message of the day - 
++   0.045 b <- :ergo.lab 372 zgoose :-      __ __  ______ ___  ______ ___ 
++   0.045 b <- :ergo.lab 372 zgoose :-   __/ // /_/ ____/ __ \/ ____/ __ \
++   0.045 b <- :ergo.lab 372 zgoose :-  /_  // __/ __/ / /_/ / / __/ / / /
++   0.045 b <- :ergo.lab 372 zgoose :- /_  // __/ /___/ _, _/ /_/ / /_/ / 
++   0.045 b <- :ergo.lab 372 zgoose :-  /_//_/ /_____/_/ |_|\____/\____/  
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- This is the default Ergo MOTD.
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- If motd-formatting is enabled in the config file, you can use the dollarsign character to
++   0.045 b <- :ergo.lab 372 zgoose :- create special formatting such as bold, italics and color codes.
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- For example, here are a few formatted lines (enable motd-formatting to see these in action):
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- - this is \x02bold text\x0f.
++   0.045 b <- :ergo.lab 372 zgoose :- - this is \x1ditalics text\x0f.
++   0.045 b <- :ergo.lab 372 zgoose :- - this is \x034red\x03 and \x032blue\x03 text.
++   0.045 b <- :ergo.lab 372 zgoose :- - this is \x034,12red text with a light blue background\x03.
++   0.045 b <- :ergo.lab 372 zgoose :- - this is a normal escaped dollarsign: $
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- And now a few fun colour charts!
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- \x031,0 00 \x030,1 01 \x030,2 02 \x030,3 03 \x031,4 04 \x030,5 05 \x030,6 06 \x031,7 07 
++   0.045 b <- :ergo.lab 372 zgoose :- \x031,8 08 \x031,9 09 \x030,10 10 \x031,11 11 \x030,12 12 \x031,13 13 \x031,14 14 \x031,15 15 
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,16 16 \x030,17 17 \x030,18 18 \x030,19 19 \x030,20 20 \x030,21 21 \x030,22 22 \x030,23 23 \x030,24 24 \x030,25 25 \x030,26 26 \x030,27 27 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,28 28 \x030,29 29 \x030,30 30 \x030,31 31 \x030,32 32 \x030,33 33 \x030,34 34 \x030,35 35 \x030,36 36 \x030,37 37 \x030,38 38 \x030,39 39 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,40 40 \x030,41 41 \x030,42 42 \x030,43 43 \x030,44 44 \x030,45 45 \x030,46 46 \x030,47 47 \x030,48 48 \x030,49 49 \x030,50 50 \x030,51 51 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,52 52 \x030,53 53 \x031,54 54 \x031,55 55 \x031,56 56 \x031,57 57 \x031,58 58 \x030,59 59 \x030,60 60 \x030,61 61 \x030,62 62 \x030,63 63 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,64 64 \x031,65 65 \x031,66 66 \x031,67 67 \x031,68 68 \x031,69 69 \x031,70 70 \x031,71 71 \x030,72 72 \x030,73 73 \x030,74 74 \x030,75 75 
++   0.045 b <- :ergo.lab 372 zgoose :- \x031,76 76 \x031,77 77 \x031,78 78 \x031,79 79 \x031,80 80 \x031,81 81 \x031,82 82 \x031,83 83 \x031,84 84 \x031,85 85 \x031,86 86 \x031,87 87 
++   0.045 b <- :ergo.lab 372 zgoose :- \x030,88 88 \x030,89 89 \x030,90 90 \x030,91 91 \x030,92 92 \x030,93 93 \x030,94 94 \x030,95 95 \x031,96 96 \x031,97 97 \x031,98 98 \x0399,99 99 
++   0.045 b <- :ergo.lab 372 zgoose :- 
++   0.045 b <- :ergo.lab 372 zgoose :- For more information on using these, see MOTDFORMATTING.md
++   0.045 b <- :ergo.lab 376 zgoose :End of MOTD command
++   0.045 b <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#honk
++   0.045 b <- :ergo.lab 353 zgoose = #honk :@zgoose
++   0.045 b <- :ergo.lab 366 zgoose #honk :End of /NAMES list.
++   0.045 b <- :***!znc@znc.in PRIVMSG #honk :Buffer Playback...
++   0.045 b <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   0.045 b <- :*buffextras!buffextras@znc.in PRIVMSG #honk :[13:42:29] Server set mode: +Cnt 
++   0.045 b <- :***!znc@znc.in PRIVMSG #honk :Playback Complete.
++   0.045 b <- :zgoose!~u@7y76wanc23pdn.irc JOIN :#znc
++   0.045 b <- :ergo.lab 353 zgoose = #znc :@zgoose
++   0.045 b <- :ergo.lab 366 zgoose #znc :End of /NAMES list.
++   0.045 b <- :***!znc@znc.in PRIVMSG #znc :Buffer Playback...
++   0.045 b <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:27] zgoose!~u@7y76wanc23pdn.irc joined
++   0.045 b <- :*buffextras!buffextras@znc.in PRIVMSG #znc :[13:42:31] Server set mode: +Cnt 
++   0.045 b <- :***!znc@znc.in PRIVMSG #znc :Playback Complete.
++  21.663 b <- PING :ZNC
++  21.664 a <- PING :ZNC
++  21.664 a -> PONG :ZNC
++  51.665 a <- PING :ZNC
++  51.665 a -> PONG :ZNC
++  51.666 b <- PING :ZNC
++  65.749 a <- :*status!status@znc.in NOTICE zgoose :A client from 172.18.0.1 attempted to login as you, but was rejected: Invalid Password
++  65.749 b <- :*status!status@znc.in NOTICE zgoose :A client from 172.18.0.1 attempted to login as you, but was rejected: Invalid Password
++  81.668 a <- PING :ZNC
++  81.668 a -> PONG :ZNC
++  81.668 b <- PING :ZNC
++ 111.669 a <- PING :ZNC
++ 111.669 a -> PONG :ZNC
++ 111.669 b <- PING :ZNC
++ 124.515 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc JOIN #honk
++ 124.515 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc JOIN #honk
++ 124.515 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 1
++ 124.559 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 1
++ 125.617 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 2
++ 125.617 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 2
++ 126.728 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 3
++ 126.729 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :playback line 3
++ 127.822 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :private line for playback
++ 127.822 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :private line for playback
++ 141.675 a <- PING :ZNC
++ 141.675 a -> PONG :ZNC
++ 141.679 b <- PING :ZNC
++ 152.897 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :live line
++ 152.897 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :live line
++ 152.901 b <- :zetlt0!~u@2sqdpjtrqbdtu.irc QUIT :Quit: bye
++ 152.936 a <- :zetlt0!~u@2sqdpjtrqbdtu.irc QUIT :Quit: bye
++ 156.954 a <- :za1in11!~u@2sqdpjtrqbdtu.irc JOIN #honk
++ 156.955 b <- :za1in11!~u@2sqdpjtrqbdtu.irc JOIN #honk
++ 156.956 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 1
++ 156.956 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 1
++ 157.658 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 2
++ 157.659 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 2
++ 158.364 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 3
++ 158.364 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :while you were away 3
++ 159.069 b <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :a notice while away
++ 159.069 a <- :za1in11!~u@2sqdpjtrqbdtu.irc NOTICE #honk :a notice while away
++ 159.567 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION waves while away\x01
++ 159.567 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG #honk :\x01ACTION waves while away\x01
++ 160.070 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :a private message while away
++ 160.070 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PRIVMSG zgoose :a private message while away
++ 161.075 a <- :za1in11!~u@2sqdpjtrqbdtu.irc PART #honk leaving
++ 161.075 b <- :za1in11!~u@2sqdpjtrqbdtu.irc PART #honk leaving
++ 171.674 a <- PING :ZNC
++ 171.674 a -> PONG :ZNC
++ 171.675 b <- PING :ZNC
++ 182.790 b <- ERROR :Closing link: Timeout
++ 182.795 b ** connection closed
++ 190.845 a <- :zx3mr0!~u@2sqdpjtrqbdtu.irc JOIN #honk
++ 193.932 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :from a to channel
++ 197.937 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :from c to channel
++ 199.937 a <- :zgoose!~u@7y76wanc23pdn.irc NOTICE #honk :notice from d
++ 201.673 a <- PING :ZNC
++ 201.673 a -> PONG :ZNC
++ 201.938 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #honk :labeled from a
++ 203.938 a <- :zx3mr0!~u@2sqdpjtrqbdtu.irc QUIT :Quit: bye
++ 204.008 a <- :zgoose!~u@7y76wanc23pdn.irc JOIN #zfdqp
++ 204.008 a <- :ergo.lab 353 zgoose = #zfdqp :@zgoose
++ 204.008 a <- :ergo.lab 366 zgoose #zfdqp :End of NAMES list
++ 204.054 a <- :zfdtq1!~u@2sqdpjtrqbdtu.irc JOIN #zfdqp
++ 204.555 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 1
++ 204.555 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 2
++ 204.555 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 3
++ 204.555 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 4
++ 204.555 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 5
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 6
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 7
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 8
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 9
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 10
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 11
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 12
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 13
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 14
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 15
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 16
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 17
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 18
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 19
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 20
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 21
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 22
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 23
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 24
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 25
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 26
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 27
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 28
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 29
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 30
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 31
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 32
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 33
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 34
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 35
++ 204.556 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 36
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 37
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 38
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 39
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 40
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 41
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 42
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 43
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 44
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 45
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 46
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 47
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 48
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 49
++ 204.557 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zfdqp :flood 50
++ 231.682 a <- PING :ZNC
++ 231.682 a -> PONG :ZNC
++ 261.678 a <- PING :ZNC
++ 261.678 a -> PONG :ZNC
++ 291.681 a <- PING :ZNC
++ 291.681 a -> PONG :ZNC
++ 294.023 a <- :zfdtq1!~u@2sqdpjtrqbdtu.irc QUIT :Quit: bye
++ 294.564 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zl635 :xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND!
++ 297.063 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zl635 :xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND!
++ 303.038 a <- :zgoose!~u@7y76wanc23pdn.irc PART #zfdqp
++ 305.044 a <- :zgoose!~u@7y76wanc23pdn.irc JOIN #zl635
++ 305.044 a <- :ergo.lab 353 zgoose = #zl635 :@zl6432 zgoose
++ 305.044 a <- :ergo.lab 366 zgoose #zl635 :End of NAMES list
++ 307.054 a <- :ergo.lab 417 zgoose :Input line too long
++ 309.053 a <- :ergo.lab 417 zgoose :Input line too long
++ 309.572 a <- :zl6432!~u@2sqdpjtrqbdtu.irc QUIT :Quit: bye
++ 321.686 a <- PING :ZNC
++ 321.686 a -> PONG :ZNC
++ 351.688 a <- PING :ZNC
++ 351.688 a -> PONG :ZNC
++ 370.221 a <- :zgoose!~u@7y76wanc23pdn.irc JOIN #zl1qjf
++ 370.262 a <- :ergo.lab 353 zgoose = #zl1qjf :@zgoose
++ 370.262 a <- :ergo.lab 366 zgoose #zl1qjf :End of NAMES list
++ 370.262 a <- :zl1svv0!~u@2sqdpjtrqbdtu.irc JOIN #zl1qjf
++ 370.751 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zl1qjf :xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND!
++ 370.751 a <- :ergo.lab 417 zgoose :Input line too long
++ 373.242 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zl1qjf :xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxEND!
++ 373.242 a <- :ergo.lab 417 zgoose :Input line too long
++ 375.747 a <- :zgoose!~u@7y76wanc23pdn.irc PRIVMSG #zl1qjf :xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx [... 2129 bytes in all]
++ 375.747 a <- :ergo.lab 417 zgoose :Input line too long
++ 381.691 a <- PING :ZNC
++ 381.692 a -> PONG :ZNC
++ 383.806 a <- :ergo.lab 417 zgoose :Input line too long
++ 391.314 a <- :zgoose!~u@7y76wanc23pdn.irc PART #zl1qjf
++ 411.695 a <- PING :ZNC
++ 411.695 a -> PONG :ZNC
++ 423.613 a <- :zgoose!~u@7y76wanc23pdn.irc PART #zl635
++ 423.654 a <- :ergo.lab 403 zgoose #zfdqp :No such channel
++ 441.696 a <- PING :ZNC
++ 441.696 a -> PONG :ZNC
++ 471.719 a <- PING :ZNC
++ 471.719 a -> PONG :ZNC
++ 501.794 a <- PING :ZNC
++ 501.794 a -> PONG :ZNC
++ 531.850 a <- PING :ZNC
++ 531.850 a -> PONG :ZNC
++ 561.924 a <- PING :ZNC
++ 561.924 a -> PONG :ZNC
++ 591.995 a <- PING :ZNC
++ 591.995 a -> PONG :ZNC
++ 622.075 a <- PING :ZNC
++ 622.075 a -> PONG :ZNC
++ 652.151 a <- PING :ZNC
++ 652.152 a -> PONG :ZNC
+# a: PINGs from ZNC: 22; still open
+# b: PINGs from ZNC: 6; closed after 182.8 s

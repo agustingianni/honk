@@ -1,0 +1,21 @@
+# claim 01-cap-nak on unreal
+# started 2026-11-28T13:14:04.282Z
+# a = unreal 127.0.0.1:16670 plain
++   0.002 a ** connected
++   0.002 a -> CAP LS 302
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Looking up your hostname...
++   0.005 a <- :irc.unreal.lab NOTICE * :*** Couldn't resolve your hostname; using your IP address instead
++   0.006 a <- :irc.unreal.lab CAP * LS * :sts=port=16700,duration=300 unrealircd.org/link-security=2 unrealircd.org/plaintext-policy=user=allow,oper=deny,server=deny unrealircd.org/history-storage=memory away-notify invite-notify extended-join userhost-in-names multi-prefix cap-notify setname tls chghost account-notify message-tags batch server-time account-tag echo-message labeled-response draft/chathistory extended-monitor standard-replies no-implicit-names draft/no-implicit-names draft/extended-isupport
++   0.006 a <- :irc.unreal.lab CAP * LS :draft/multiline=max-bytes=1500,max-lines=7 unrealircd.org/json-log
++   0.006 a -> CAP REQ :multi-prefix bogus.example/nope
++   0.007 a <- :irc.unreal.lab CAP * NAK :multi-prefix bogus.example/nope
++   0.007 a -> CAP REQ :multi-prefix draft/not-a-real-cap server-time
++   0.007 a <- :irc.unreal.lab CAP * NAK :multi-prefix draft/not-a-real-cap server-time
++   0.007 a -> CAP REQ :multi-prefix
++   0.008 a <- :irc.unreal.lab CAP * ACK :multi-prefix 
++   0.008 a -> CAP REQ :multi-prefix server-time
++   0.008 a <- :irc.unreal.lab CAP * ACK :multi-prefix server-time 
++   0.008 a -> CAP REQ :-multi-prefix bogus.example/nope
++   0.009 a <- :irc.unreal.lab CAP * NAK :-multi-prefix bogus.example/nope
++   0.009 a -> CAP LIST
++   0.009 a <- :irc.unreal.lab CAP * LIST :multi-prefix cap-notify server-time

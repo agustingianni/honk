@@ -1,0 +1,138 @@
+# claim 13-16-session on insp-a
+# started 2026-11-28T12:15:20.406Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.008 a ** connected
++   0.008 a -> CAP LS 302
++   0.009 a -> NICK sessfr31
++   0.009 a -> USER sessfr31 0 * :session probe
++   0.010 a <- :irc.a.lab CAP * LS :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join extended-monitor inspircd.org/poison inspircd.org/stats-tags invite-notify labeled-response message-tags multi-prefix no-implicit-names server-time setname standard-replies sts=port=16698 userhost-in-names
++   0.010 a -> CAP REQ :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname userhost-in-names account-tag standard-replies
++   0.011 a <- @time=2026-11-28T12:15:20.415Z :irc.a.lab CAP sessfr31 ACK :multi-prefix server-time message-tags batch echo-message labeled-response away-notify account-notify extended-join chghost invite-notify cap-notify setname userhost-in-names account-tag standard-replies
++   0.011 a -> CAP END
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 001 sessfr31 :Welcome to the Insp Lab IRC Network sessfr31!sessfr31@172.18.0.1
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 002 sessfr31 :Your host is irc.a.lab, running version InspIRCd-4
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 003 sessfr31 :This server was created on 28 Nov 2026 at 12:11:41 UTC
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 004 sessfr31 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 005 sessfr31 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 005 sessfr31 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 005 sessfr31 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 251 sessfr31 :There are 0 users and 0 invisible on 2 servers
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 253 sessfr31 1 :unknown connections
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 254 sessfr31 0 :channels formed
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 255 sessfr31 :I have 0 clients and 1 servers
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 265 sessfr31 :Current local users: 0  Max: 0
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 266 sessfr31 :Current global users: 0  Max: 0
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 250 sessfr31 :Highest connection count: 1 (0 clients) (0 connections received)
++   1.017 a <- @time=2026-11-28T12:15:21.418Z :irc.a.lab 422 sessfr31 :There is no message of the day.
++   1.017 a -> JOIN #sess1423
++   1.019 a <- @time=2026-11-28T12:15:21.423Z :sessfr31!sessfr31@172.18.0.1 JOIN #sess1423 * :session probe
++   1.019 a <- @time=2026-11-28T12:15:21.423Z :irc.a.lab 353 sessfr31 = #sess1423 :@sessfr31!sessfr31@172.18.0.1
++   1.019 a <- @time=2026-11-28T12:15:21.423Z :irc.a.lab 366 sessfr31 #sess1423 :End of /NAMES list.
++   1.719 a -> MODE #sess1423
++   1.720 a <- @time=2026-11-28T12:15:22.125Z :irc.a.lab 324 sessfr31 #sess1423 :+tn
++   1.720 a <- @time=2026-11-28T12:15:22.125Z :irc.a.lab 329 sessfr31 #sess1423 :1795868121
++   2.421 a -> TOPIC #sess1423 :hello topic
++   2.426 a <- @time=2026-11-28T12:15:22.829Z :sessfr31!sessfr31@172.18.0.1 TOPIC #sess1423 :hello topic
++   3.125 a -> TOPIC #sess1423
++   3.128 a <- @time=2026-11-28T12:15:23.532Z :irc.a.lab 332 sessfr31 #sess1423 :hello topic
++   3.128 a <- @time=2026-11-28T12:15:23.532Z :irc.a.lab 333 sessfr31 #sess1423 sessfr31 :1795868122
++   3.827 a -> NAMES #sess1423
++   3.830 a <- @time=2026-11-28T12:15:24.234Z :irc.a.lab 353 sessfr31 = #sess1423 :@sessfr31!sessfr31@172.18.0.1
++   3.830 a <- @time=2026-11-28T12:15:24.234Z :irc.a.lab 366 sessfr31 #sess1423 :End of /NAMES list.
++   4.527 a -> WHO #sess1423
++   4.529 a <- @time=2026-11-28T12:15:24.933Z :irc.a.lab 352 sessfr31 #sess1423 sessfr31 172.18.0.1 irc.a.lab sessfr31 H@ :0 session probe
++   4.529 a <- @time=2026-11-28T12:15:24.933Z :irc.a.lab 315 sessfr31 #sess1423 :End of /WHO list.
++   5.228 a -> WHOIS sessfr31
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 311 sessfr31 sessfr31 sessfr31 172.18.0.1 * :session probe
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 338 sessfr31 sessfr31 sessfr31@172.18.0.1 172.18.0.1 :is connecting from
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 319 sessfr31 sessfr31 :@#sess1423 
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 312 sessfr31 sessfr31 irc.a.lab :honk lab InspIRCd A
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 379 sessfr31 sessfr31 :is using modes +
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 317 sessfr31 sessfr31 4 1795868120 :seconds idle, signon time
++   5.232 a <- @time=2026-11-28T12:15:25.636Z :irc.a.lab 318 sessfr31 sessfr31 :End of /WHOIS list.
++   5.930 a -> WHOWAS nosuchnick
++   5.935 a <- @time=2026-11-28T12:15:26.338Z :irc.a.lab 406 sessfr31 nosuchnick :There was no such nickname
++   5.935 a <- @time=2026-11-28T12:15:26.338Z :irc.a.lab 369 sessfr31 nosuchnick :End of WHOWAS
++   6.631 a -> MODE sessfr31
++   6.633 a <- @time=2026-11-28T12:15:27.037Z :irc.a.lab 221 sessfr31 :+
++   7.334 a -> MODE #sess1423 +b
++   7.336 a <- @time=2026-11-28T12:15:27.740Z :irc.a.lab 368 sessfr31 #sess1423 :Channel ban list is empty.
++   8.035 a -> AWAY :gone
++   8.037 a <- @time=2026-11-28T12:15:28.441Z :irc.a.lab 306 sessfr31 :You have been marked as being away
++   8.738 a -> AWAY
++   8.742 a <- @time=2026-11-28T12:15:29.145Z :irc.a.lab 305 sessfr31 :You are no longer marked as being away
++   9.440 a -> MONITOR + nosuchnick
++   9.446 a <- @time=2026-11-28T12:15:29.848Z :irc.a.lab 731 sessfr31 :nosuchnick
++  10.147 a -> LUSERS
++  10.850 a -> VERSION
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 251 sessfr31 :There are 1 users and 0 invisible on 2 servers
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 254 sessfr31 1 :channels formed
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 255 sessfr31 :I have 1 clients and 1 servers
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 265 sessfr31 :Current local users: 1  Max: 1
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 266 sessfr31 :Current global users: 1  Max: 1
++  10.863 a <- @time=2026-11-28T12:15:31.259Z :irc.a.lab 250 sessfr31 :Highest connection count: 2 (1 clients) (1 connections received)
++  11.564 a -> TIME
++  12.265 a -> ADMIN
++  12.268 a <- @time=2026-11-28T12:15:32.672Z :irc.a.lab 351 sessfr31 InspIRCd-4. irc.a.lab :
++  12.268 a <- @time=2026-11-28T12:15:32.672Z :irc.a.lab 005 sessfr31 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  12.268 a <- @time=2026-11-28T12:15:32.672Z :irc.a.lab 005 sessfr31 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  12.268 a <- @time=2026-11-28T12:15:32.672Z :irc.a.lab 005 sessfr31 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  12.967 a -> INFO
++  12.970 a <- @time=2026-11-28T12:15:33.374Z :irc.a.lab 391 sessfr31 irc.a.lab :Saturday, 28 November 2026 @ 12:15:33 UTC (1795868133)
++  13.668 a -> LIST
++  13.672 a <- @time=2026-11-28T12:15:34.076Z :irc.a.lab 256 sessfr31 irc.a.lab :Administrative info
++  13.672 a <- @time=2026-11-28T12:15:34.076Z :irc.a.lab 257 sessfr31 :Lab Admin
++  13.672 a <- @time=2026-11-28T12:15:34.076Z :irc.a.lab 258 sessfr31 :honk lab
++  13.672 a <- @time=2026-11-28T12:15:34.076Z :irc.a.lab 259 sessfr31 :lab@localhost
++  14.370 a -> STATS u
++  15.082 a -> USERHOST sessfr31
++  15.783 a -> ISON sessfr31
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :                   -/\- \x02InspIRCd\x02 -\/-
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :                 November 2002 - Present
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Core Developers\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Sadie Powell (Sadie)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Former Developers\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Adam (Adam-)                    Attila Molnar (Attila)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Daniel De Graaf (danieldg)      Dennis Friis (peavey)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    John Brooks (special)           Matt Schatz (genius3000)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Matt Smith (dz)                 Oliver Lupton (Om)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Thomas Stagner (aquanight)      Uli Schlachter (psychon)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Founding Developers\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Craig Edwards (Brain)           Craig McLure (FrostyCoolSlug)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Robin Burchell (w00t)
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Active Contributors\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    progval
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Former Contributors\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Adremelech      Ankit           AnMaster        Bricker
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    BuildSmart      Burlex          CC              ChrisTX
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Dan             djGrrr          dmb             eggy
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    fraggeln        GreenReaper     HiroP           jackmcbarn
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    jamie           Jason           jilles          John2
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    kaniini         LeaChim         linuxdaemon     MacGyver
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    majic           Namegduf        owine           Phoenix
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    pippijn         praetorian      Quension        Robby
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    satmd           Shawn           Sheogorath      Shutter
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    skenmy          Skip            Stskeeps        Taros
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    ThaPrince       Thunderhacker   typobox43       Zaba
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :\x02Thanks To\x02:
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    Asmo            Brik            dan-            Duck
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 :    jwheare         prawnsalad
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : 
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 371 sessfr31 : Best experienced with \x02an IRC client\x02
++  15.788 a <- @time=2026-11-28T12:15:36.191Z :irc.a.lab 374 sessfr31 :End of /INFO list
++  16.486 a -> PRIVMSG nosuchnick :hi
++  17.187 a -> KICK #sess1423 nosuchnick
++  17.890 a -> INVITE nosuchnick #sess1423
++  18.597 a -> BOGUSCMD
++  18.601 a <- @time=2026-11-28T12:15:39.005Z :irc.a.lab 321 sessfr31 Channel :Users Name
++  18.601 a <- @time=2026-11-28T12:15:39.005Z :irc.a.lab 322 sessfr31 #sess1423 1 :hello topic
++  18.601 a <- @time=2026-11-28T12:15:39.005Z :irc.a.lab 323 sessfr31 :End of channel list.
++  19.299 a -> PART #sess1423
++  21.511 a -> QUIT :bye
++  21.518 a ** connection closed

@@ -1,0 +1,38 @@
+# prototype case utf8 on solanum + atheme
+# started 2026-11-28T15:00:36.824Z
+# utf8 = solanum tls
++   0.001 utf8 ** state connecting #1 localhost:16701 tls
++   0.008 utf8 ** state registering #1
++   0.008 utf8 -> CAP LS 302
++   0.009 utf8 -> NICK utf8sew2
++   0.009 utf8 -> USER utf8sew2 0 * utf8sew2
++   0.053 utf8 <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.054 utf8 <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.054 utf8 <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.054 utf8 <- :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
++   0.054 utf8 -> CAP REQ :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.062 utf8 <- :irc.solanum.lab CAP utf8sew2 ACK :account-notify account-tag away-notify batch cap-notify chghost echo-message extended-join invite-notify labeled-response message-tags multi-prefix server-time userhost-in-names sasl
++   0.062 utf8 -> AUTHENTICATE PLAIN
++   0.064 utf8 <- @time=2026-11-28T15:00:36.886Z AUTHENTICATE +
++   0.064 utf8 -> AUTHENTICATE dW1sYXV0AHVtbGF1dABww6Rzc3fDtnJkLeaXpeacrA==
++   1.135 utf8 <- @time=2026-11-28T15:00:37.957Z :irc.solanum.lab 900 utf8sew2 utf8sew2!utf8sew2@172.18.0.1 umlaut :You are now logged in as umlaut
++   1.136 utf8 <- @time=2026-11-28T15:00:37.957Z :irc.solanum.lab 903 utf8sew2 :SASL authentication successful
++   1.136 utf8 -> CAP END
++   2.146 utf8 <- @time=2026-11-28T15:00:38.964Z :irc.solanum.lab 001 utf8sew2 :Welcome to the Solanum Internet Relay Chat Network utf8sew2
++   2.146 utf8 ** state registered as utf8sew2
++   2.147 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 002 utf8sew2 :Your host is irc.solanum.lab[0.0.0.0/6697], running version solanum-1.0-dev
++   2.147 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 003 utf8sew2 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   2.147 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 004 utf8sew2 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   2.147 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 005 utf8sew2 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   2.147 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 005 utf8sew2 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 005 utf8sew2 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 251 utf8sew2 :There are 0 users and 5 invisible on 2 servers
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 255 utf8sew2 :I have 1 clients and 1 servers
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 265 utf8sew2 1 2 :Current local users 1, max 2
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 266 utf8sew2 5 6 :Current global users 5, max 6
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 250 utf8sew2 :Highest connection count: 3 (2 clients) (48 connections received)
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :irc.solanum.lab 422 utf8sew2 :MOTD File is missing
++   2.201 utf8 <- @time=2026-11-28T15:00:38.965Z :utf8sew2 MODE utf8sew2 :+Zi
++   2.201 utf8 <- :SaslServ!SaslServ@services.lab NOTICE utf8sew2 :Last login from: \x02~umlaut@172.18.0.1\x02 on Nov 28 14:54:42 2026 +0000.
++   2.201 utf8 ** state stopped (done)
+# RESULT registered as utf8sew2; 903 seen

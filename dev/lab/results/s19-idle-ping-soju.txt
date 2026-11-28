@@ -1,0 +1,57 @@
+# claim s19-idle-ping on soju
+# started 2026-11-28T12:57:52.367Z
+# a = soju 127.0.0.1:16672 plain
++   0.003 a ** connected
++   0.003 a -> PASS labpass
++   0.003 a -> NICK goose
++   0.003 a -> USER goose/ergo 0 * :goose probe
++   0.081 a <- :soju.lab 001 goose :Welcome to soju, goose
++   0.081 a <- :soju.lab 002 goose :Your host is soju.lab
++   0.081 a <- :soju.lab 004 goose soju.lab soju aiwroO OovaimnqpsrtklbeI
++   0.081 a <- :soju.lab 005 * AWAYLEN=390 BOT=B BOUNCER_NETID=1 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=Ibe,k,fl,CEMRUimnstu CHANNELLEN=64 CHANTYPES=# CHATHISTORY=1000 ELIST=U EXCEPTS EXTBAN=,m INVEX :are supported
++   0.081 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 MSGREFTYPES=timestamp NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 TOPICLEN=390 :are supported
++   0.081 a <- :soju.lab 005 * UTF8ONLY WHOX draft/ACCOUNTREQUIRED soju.im/SAFERATE :are supported
++   0.081 a <- :soju.lab 221 goose +i
++   0.081 a <- :soju.lab 422 goose :Use /motd to read the message of the day
++   0.081 a <- :goose!goose@172.18.0.1 JOIN #hist1lga
++   0.081 a <- :soju.lab 353 * = #hist1lga @goose
++   0.081 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
+# idle for 6 minutes; PINGs are answered with PONG
++ 159.863 a <- :ergo.lab NOTICE goose :Server is shutting down
++ 159.864 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :disconnected from ergo
++ 159.864 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :failed connecting/registering to ergo: connection error: failed to connect: dial tcp 172.18.0.5:6667: connect: connection refused
++ 219.967 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :connected to ergo
++ 219.968 a <- :soju.lab 005 * -KICKLEN -MAXLIST -MAXTARGETS -MODES -MONITOR -NETWORK -NICKLEN -PREFIX -SAFELIST -STATUSMSG -TARGMAX -TOPICLEN -UTF8ONLY :are supported
++ 219.968 a <- :soju.lab 005 * -WHOX :are supported
++ 219.968 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported
++ 219.968 a <- :soju.lab 005 * TOPICLEN=390 UTF8ONLY WHOX :are supported
++ 219.968 a <- :ergo.lab 221 goose +i
++ 219.969 a <- :goose!~u@izsqe3sa8e9w2.irc JOIN #hist1lga
++ 219.969 a <- :soju.lab 353 * = #hist1lga @goose
++ 219.969 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++ 219.969 a <- :ergo.lab 324 goose #hist1lga +Cnt
++ 219.969 a <- :ergo.lab 329 goose #hist1lga 1795870892
++ 231.468 a <- :goose!~u@izsqe3sa8e9w2.irc JOIN #key2w4
++ 231.468 a <- :soju.lab 353 * = #key2w4 :@ko2w40 goose
++ 231.468 a <- :soju.lab 366 * #key2w4 :End of /NAMES list
++ 231.468 a <- :ergo.lab 324 goose #key2w4 +kCnt sekrit
++ 231.468 a <- :ergo.lab 329 goose #key2w4 1795870903
++ 241.483 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :disconnected from ergo
++ 241.486 a <- :BouncerServ!BouncerServ@BouncerServ NOTICE goose :connected to ergo
++ 241.486 a <- :soju.lab 005 * -KICKLEN -MAXLIST -MAXTARGETS -MODES -MONITOR -NETWORK -NICKLEN -PREFIX -SAFELIST -STATUSMSG -TARGMAX -TOPICLEN -UTF8ONLY :are supported
++ 241.486 a <- :soju.lab 005 * -WHOX :are supported
++ 241.486 a <- :soju.lab 005 * KICKLEN=390 MAXLIST=beI:100 MAXTARGETS=4 MODES MONITOR=100 NETWORK=HonkLab NICKLEN=32 PREFIX=(qaohv)~&@%+ SAFELIST STATUSMSG=~&@%+ TARGMAX=NAMES:1,LIST:1,KICK:,WHOIS:1,USERHOST:10,PRIVMSG:4,TAGMSG:4,NOTICE:4,MONITOR:100 :are supported
++ 241.486 a <- :soju.lab 005 * TOPICLEN=390 UTF8ONLY WHOX :are supported
++ 241.486 a <- :ergo.lab 221 goose +i
++ 241.488 a <- :goose!~u@izsqe3sa8e9w2.irc JOIN #key2w4
++ 241.488 a <- :soju.lab 353 * = #key2w4 :@ko2w40 goose
++ 241.488 a <- :soju.lab 366 * #key2w4 :End of /NAMES list
++ 241.488 a <- :goose!~u@izsqe3sa8e9w2.irc JOIN #hist1lga
++ 241.488 a <- :soju.lab 353 * = #hist1lga @goose
++ 241.488 a <- :soju.lab 366 * #hist1lga :End of /NAMES list
++ 241.488 a <- :ergo.lab 324 goose #key2w4 +kCnt sekrit
++ 241.488 a <- :ergo.lab 329 goose #key2w4 1795870903
++ 241.488 a <- :ergo.lab 324 goose #hist1lga +Cnt
++ 241.488 a <- :ergo.lab 329 goose #hist1lga 1795870913
++ 324.600 a <- :ko2w40!~u@2sqdpjtrqbdtu.irc QUIT :connection closed
+# PINGs from soju: 0

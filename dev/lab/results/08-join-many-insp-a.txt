@@ -1,0 +1,214 @@
+# claim 08-join-many on insp-a
+# started 2026-11-28T13:14:06.576Z
+# a = insp-a 127.0.0.1:16668 plain
++   0.003 a ** connected
++   0.003 a -> NICK jmzxs1
++   0.003 a -> USER jmzxs1 0 * :jmzxs1 probe
++   1.019 a <- :irc.a.lab 001 jmzxs1 :Welcome to the Insp Lab IRC Network jmzxs1!jmzxs1@172.18.0.1
++   1.019 a <- :irc.a.lab 002 jmzxs1 :Your host is irc.a.lab, running version InspIRCd-4
++   1.019 a <- :irc.a.lab 003 jmzxs1 :This server was created on 28 Nov 2026 at 13:13:16 UTC
++   1.019 a <- :irc.a.lab 004 jmzxs1 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++   1.019 a <- :irc.a.lab 005 jmzxs1 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++   1.019 a <- :irc.a.lab 005 jmzxs1 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++   1.019 a <- :irc.a.lab 005 jmzxs1 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++   1.019 a <- :irc.a.lab 251 jmzxs1 :There are 0 users and 0 invisible on 2 servers
++   1.019 a <- :irc.a.lab 253 jmzxs1 1 :unknown connections
++   1.019 a <- :irc.a.lab 254 jmzxs1 0 :channels formed
++   1.019 a <- :irc.a.lab 255 jmzxs1 :I have 0 clients and 1 servers
++   1.019 a <- :irc.a.lab 265 jmzxs1 :Current local users: 0  Max: 0
++   1.019 a <- :irc.a.lab 266 jmzxs1 :Current global users: 0  Max: 0
++   1.019 a <- :irc.a.lab 250 jmzxs1 :Highest connection count: 1 (0 clients) (0 connections received)
++   1.019 a <- :irc.a.lab 422 jmzxs1 :There is no message of the day.
+# === 45 channels of 12 chars; first #j59500xxxxx, last #j59544xxxxx
++   1.020 a -> JOIN #j59500xxxxx,#j59501xxxxx,#j59502xxxxx,#j59503xxxxx,#j59504xxxxx,#j59505xxxxx,#j59506xxxxx,#j59507xxxxx,#j59508xxxxx,#j59509xxxxx,#j59510xxxxx,#j59511xxxxx,#j59512xxxxx,#j59513xxxxx,#j59514xxxxx,#j59515xxxxx,#j59516xxxxx,#j59517xxxxx,#j59518xxxxx,#j59519xxxxx,#j59520xxxxx,#j59521xxxxx,#j59522xxxxx,#j59523xxxxx,#j59524xxxxx,#j59525xxxxx,#j59526xxxxx,#j59527xxxxx,#j59528xxxxx,#j59529xxxxx,#j59530xxxxx,#j59531xxxxx,#j59532xxxxx,#j59533xxxxx,#j59534xxxxx,#j59535xxxxx,#j59536xxxxx,#j59537xxxxx,#j59538xxxxx,#j59539xxxxx,#j59540xxxxx,#j59541xxxxx,#j59542xxxxx,#j59543xxxxx,#j59544xxxxx   [591 bytes with CRLF]
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59500xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59500xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59500xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59501xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59501xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59501xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59502xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59502xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59502xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59503xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59503xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59503xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59504xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59504xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59504xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59505xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59505xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59505xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59506xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59506xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59506xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59507xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59507xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59507xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59508xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59508xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59508xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59509xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59509xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59509xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59510xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59510xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59510xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59511xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59511xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59511xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59512xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59512xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59512xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59513xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59513xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59513xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59514xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59514xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59514xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59515xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59515xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59515xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59516xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59516xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59516xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59517xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59517xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59517xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59518xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59518xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59518xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59519xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59519xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59519xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59520xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59520xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59520xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59521xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59521xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59521xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59522xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59522xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59522xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59523xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59523xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59523xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59524xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59524xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59524xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59525xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59525xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59525xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59526xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59526xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59526xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59527xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59527xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59527xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59528xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59528xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59528xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59529xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59529xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59529xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59530xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59530xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59530xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59531xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59531xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59531xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59532xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59532xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59532xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59533xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59533xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59533xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59534xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59534xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59534xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59535xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59535xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59535xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59536xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59536xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59536xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59537xxxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59537xxxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59537xxxxx :End of /NAMES list.
++   1.023 a <- :jmzxs1!jmzxs1@172.18.0.1 JOIN :#j59538xxxx
++   1.023 a <- :irc.a.lab 353 jmzxs1 = #j59538xxxx :@jmzxs1
++   1.023 a <- :irc.a.lab 366 jmzxs1 #j59538xxxx :End of /NAMES list.
+# joined 39: #j59500xxxxx,#j59501xxxxx,#j59502xxxxx,#j59503xxxxx,#j59504xxxxx,#j59505xxxxx,#j59506xxxxx,#j59507xxxxx,#j59508xxxxx,#j59509xxxxx,#j59510xxxxx,#j59511xxxxx,#j59512xxxxx,#j59513xxxxx,#j59514xxxxx,#j59515xxxxx,#j59516xxxxx,#j59517xxxxx,#j59518xxxxx,#j59519xxxxx,#j59520xxxxx,#j59521xxxxx,#j59522xxxxx,#j59523xxxxx,#j59524xxxxx,#j59525xxxxx,#j59526xxxxx,#j59527xxxxx,#j59528xxxxx,#j59529xxxxx,#j59530xxxxx,#j59531xxxxx,#j59532xxxxx,#j59533xxxxx,#j59534xxxxx,#j59535xxxxx,#j59536xxxxx,#j59537xxxxx,#j59538xxxx
+# errors: 0; first: none
+# joined names that were not asked for: #j59538xxxx
++  22.024 a ** connection closed
+# a = insp-a 127.0.0.1:16668 plain
++  22.328 a ** connected
++  22.328 a -> NICK jm1h5x9
++  22.328 a -> USER jm1h5x9 0 * :jm1h5x9 probe
++  23.337 a <- :irc.a.lab 001 jm1h5x9 :Welcome to the Insp Lab IRC Network jm1h5x9!jm1h5x9@172.18.0.1
++  23.338 a <- :irc.a.lab 002 jm1h5x9 :Your host is irc.a.lab, running version InspIRCd-4
++  23.338 a <- :irc.a.lab 003 jm1h5x9 :This server was created on 28 Nov 2026 at 13:13:16 UTC
++  23.338 a <- :irc.a.lab 004 jm1h5x9 irc.a.lab InspIRCd-4 NRikorsw HMRbfijklmnoprstv :Hbfjklov
++  23.338 a <- :irc.a.lab 005 jm1h5x9 ACCOUNTEXTBAN=account,R AWAYLEN=200 CASEMAPPING=ascii CHANLIMIT=#:100 CHANMODES=b,k,Hfjl,MRimnprst CHANNELLEN=60 CHANTYPES=# ELIST=CMNTU EXTBAN=,RU HOSTLEN=64 KEYLEN=30 KICKLEN=300 :are supported by this server
++  23.338 a <- :irc.a.lab 005 jm1h5x9 LINELEN=512 MAXLIST=b:100 MAXTARGETS=20 MODES=20 MONITOR=30 NAMELEN=130 NETWORK=Insp\x20Lab NICKLEN=30 PREFIX=(ov)@+ SAFELIST SAFERATE STATUSMSG=@+ :are supported by this server
++  23.338 a <- :irc.a.lab 005 jm1h5x9 TOPICLEN=330 USERLEN=10 USERMODES=,,s,NRikorw WHOX :are supported by this server
++  23.338 a <- :irc.a.lab 251 jm1h5x9 :There are 0 users and 0 invisible on 2 servers
++  23.338 a <- :irc.a.lab 253 jm1h5x9 1 :unknown connections
++  23.338 a <- :irc.a.lab 254 jm1h5x9 0 :channels formed
++  23.338 a <- :irc.a.lab 255 jm1h5x9 :I have 0 clients and 1 servers
++  23.338 a <- :irc.a.lab 265 jm1h5x9 :Current local users: 0  Max: 1
++  23.338 a <- :irc.a.lab 266 jm1h5x9 :Current global users: 0  Max: 1
++  23.338 a <- :irc.a.lab 250 jm1h5x9 :Highest connection count: 2 (1 clients) (1 connections received)
++  23.338 a <- :irc.a.lab 422 jm1h5x9 :There is no message of the day.
+# === 15 channels of 8 chars; first #j91400x, last #j91414x
++  23.338 a -> JOIN #j91400x,#j91401x,#j91402x,#j91403x,#j91404x,#j91405x,#j91406x,#j91407x,#j91408x,#j91409x,#j91410x,#j91411x,#j91412x,#j91413x,#j91414x
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91400x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91400x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91400x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91401x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91401x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91401x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91402x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91402x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91402x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91403x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91403x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91403x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91404x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91404x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91404x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91405x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91405x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91405x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91406x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91406x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91406x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91407x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91407x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91407x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91408x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91408x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91408x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91409x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91409x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91409x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91410x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91410x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91410x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91411x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91411x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91411x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91412x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91412x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91412x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91413x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91413x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91413x :End of /NAMES list.
++  23.341 a <- :jm1h5x9!jm1h5x9@172.18.0.1 JOIN :#j91414x
++  23.341 a <- :irc.a.lab 353 jm1h5x9 = #j91414x :@jm1h5x9
++  23.341 a <- :irc.a.lab 366 jm1h5x9 #j91414x :End of /NAMES list.
+# joined 15: #j91400x,#j91401x,#j91402x,#j91403x,#j91404x,#j91405x,#j91406x,#j91407x,#j91408x,#j91409x,#j91410x,#j91411x,#j91412x,#j91413x,#j91414x
+# errors: 0; first: none
+# joined names that were not asked for: none
++  32.343 a ** connection closed

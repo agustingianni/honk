@@ -1,0 +1,40 @@
+# claim 15-ban-kline on solanum
+# started 2026-11-28T12:46:19.710Z
+# op = solanum 127.0.0.1:16671 plain
++   0.002 op ** connected
++   0.002 op -> NICK bo1pi66
++   0.002 op -> USER bo1pi66 0 * :bo1pi66 probe
++   0.003 op <- :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
++   0.003 op <- :irc.solanum.lab NOTICE * :*** Looking up your hostname...
++   0.013 op <- :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
++   0.055 op <- :irc.solanum.lab 001 bo1pi66 :Welcome to the Solanum Internet Relay Chat Network bo1pi66
++   0.055 op <- :irc.solanum.lab 002 bo1pi66 :Your host is irc.solanum.lab[0.0.0.0/6667], running version solanum-1.0-dev
++   0.055 op <- :irc.solanum.lab 003 bo1pi66 :This server was created Sat Nov 28 2026 at 12:17:34 UTC
++   0.055 op <- :irc.solanum.lab 004 bo1pi66 irc.solanum.lab solanum-1.0-dev DGMQRSZagioswz CFILPQbcefgijklmnopqrstvz bkloveqjfI
++   0.055 op <- :irc.solanum.lab 005 bo1pi66 ETRACE KNOCK SAFELIST ELIST=CMNTU MONITOR=100 FNC WHOX CALLERID=g CHANTYPES=#& EXCEPTS INVEX CHANMODES=eIbq,k,flj,CFLPQcgimnprstz :are supported by this server
++   0.055 op <- :irc.solanum.lab 005 bo1pi66 CHANLIMIT=#&:15 PREFIX=(ov)@+ MAXLIST=bqeI:100 MODES=4 NETWORK=Solanum STATUSMSG=@+ CASEMAPPING=rfc1459 NICKLEN=16 MAXNICKLEN=31 CHANNELLEN=50 TOPICLEN=390 DEAF=D :are supported by this server
++   0.055 op <- :irc.solanum.lab 005 bo1pi66 TARGMAX=NAMES:1,LIST:1,KICK:1,WHOIS:1,PRIVMSG:4,NOTICE:4,ACCEPT:,MONITOR: CLIENTTAGDENY=* :are supported by this server
++   0.055 op <- :irc.solanum.lab 251 bo1pi66 :There are 0 users and 1 invisible on 1 servers
++   0.055 op <- :irc.solanum.lab 255 bo1pi66 :I have 1 clients and 0 servers
++   0.055 op <- :irc.solanum.lab 265 bo1pi66 1 2 :Current local users 1, max 2
++   0.055 op <- :irc.solanum.lab 266 bo1pi66 1 2 :Current global users 1, max 2
++   0.055 op <- :irc.solanum.lab 250 bo1pi66 :Highest connection count: 2 (2 clients) (13 connections received)
++   0.055 op <- :irc.solanum.lab 422 bo1pi66 :MOTD File is missing
++   0.055 op <- :bo1pi66 MODE bo1pi66 :+i
++   0.055 op -> OPER admin labpass
++   2.082 op <- :irc.solanum.lab NOTICE * :*** Notice -- admin (bo1pi66!~bo1pi66@172.18.0.1) is now an operator
++   2.132 op <- :bo1pi66 MODE bo1pi66 :+aoswz
++   2.132 op <- :irc.solanum.lab 008 bo1pi66 +Zbfkrsuy :Server notice mask
++   2.132 op <- :irc.solanum.lab 381 bo1pi66 :We would like to take this moment to remind you that we accept absolutely no liability for the insanity you're about to endure.
++   2.132 op <- :irc.solanum.lab NOTICE bo1pi66 :*** Oper privilege set is admin
++   2.132 op <- :irc.solanum.lab NOTICE bo1pi66 :*** Oper privs are auspex:cmodes auspex:hostname auspex:oper auspex:umodes oper:admin oper:cmodes oper:die oper:general oper:grant oper:kill oper:kline oper:mass_notice oper:message oper:operwall oper:privs oper:rehash oper:remoteban oper:resv oper:routing oper:spy oper:testline oper:unkline oper:wallops oper:xline usermode:servnotice
+# oper: :irc.solanum.lab 381 bo1pi66 :We would like to take this moment to remind you that we accept absolutely no liability for the insanity you're about to endure.
+# victim container IP: 172.18.0.8
++   5.441 op -> KLINE 5 *@172.18.0.8 :lab kline test
++   5.446 op <- :irc.solanum.lab NOTICE * :*** Notice -- bo1pi66!~bo1pi66@172.18.0.1{admin} added global 5 min. K-Line for [*@172.18.0.8] [lab kline test]
++   5.446 op <- :irc.solanum.lab NOTICE bo1pi66 :Added global 5 min. K-Line [*@172.18.0.8]
++   5.447 op <- :irc.solanum.lab NOTICE * :*** Notice -- Disconnecting K-Lined user victim2[~banme@172.18.0.8] (*@172.18.0.8)
++  14.401 op -> UNKLINE *@172.18.0.8
++  14.402 op <- :irc.solanum.lab NOTICE bo1pi66 :Un-klined [*@172.18.0.8] from global k-lines
++  14.402 op <- :irc.solanum.lab NOTICE * :*** Notice -- bo1pi66!~bo1pi66@172.18.0.1{admin} has removed the global K-Line for: [*@172.18.0.8]
+# victim transcript: results/15-ban-kline-solanum-victim.txt
