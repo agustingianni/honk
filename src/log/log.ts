@@ -6,7 +6,8 @@
  * IrcManager hands each Line to `add` as it comes. Lines wait in memory and go to the
  * file in one transaction about once a second, or at 100 Lines, and at `close`. If
  * another program locks the file or the disk is full, the Lines stay in memory (up to
- * 10,000) and honk tries again every 5 seconds.
+ * 10,000) and honk tries again every 5 seconds. A damaged file does not get better:
+ * honk says so once and stops writing to it for this run.
  *
  * Keys (ADR 0002): a Network is the Server `id` plus soju's BOUNCER_NETID ('' when there
  * is none). A Buffer is its name folded with the server's CASEMAPPING, so #Foo[ and
@@ -130,9 +131,19 @@ const WRITE_BUSY_MS = 250;
  */
 const ONE_LINE_ERROR = /^SQLITE_(CONSTRAINT|MISMATCH|TOOBIG|RANGE)/;
 
-function isOneLineError(err: unknown): boolean {
-  return ONE_LINE_ERROR.test((err as { code?: string }).code ?? "");
-}
+/** Errors of a damaged file. They don't go away, so trying again is no use. */
+const DAMAGED_ERROR = /^SQLITE_(CORRUPT|NOTADB)/;
+
+const sqliteCode = (err: unknown) => (err as { code?: string }).code ?? "";
+const isOneLineError = (err: unknown) => ONE_LINE_ERROR.test(sqliteCode(err));
+const isDamagedError = (err: unknown) => DAMAGED_ERROR.test(sqliteCode(err));
+
+/**
+ * What the user can do about a damaged file. An old -wal file next to a new log would be
+ * read into it, so it goes too.
+ */
+export const DAMAGED_HELP =
+  "Move it away, with its -wal and -shm files, and honk starts a new one at the next start.";
 /** How many Lines one retention step deletes, so a long delete never stalls the screen. */
 const PRUNE_BATCH = 500;
 /**
@@ -248,6 +259,8 @@ export function openLog(
   const created = !existsSync(path);
   let db: Database | undefined;
   let lock: Database | undefined;
+  /** The file being opened, for a notice that it is damaged. */
+  let file = path;
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     // Also when the folder existed: mkdir sets the mode only on a new one.
@@ -261,16 +274,11 @@ export function openLog(
       return { notices: [`honk keeps no log: ${unfit}.`], off: unfit };
     }
     prepare(db);
-    lock = takeWriterLock(`${path}.lock`);
+    file = `${path}.lock`;
+    lock = takeWriterLock(file);
   } catch (err) {
     db?.close();
-    // "<path> is from a newer honk (...)", or the error.
-    const message = (err as Error).message;
-    const newer = err instanceof NewerSchemaError;
-    return {
-      notices: [`honk keeps no log: ${newer ? `${path} ${message}` : message}.`],
-      off: newer ? `the log ${message}` : message,
-    };
+    return noLog(file, err);
   }
   let log: Log;
   try {
@@ -278,8 +286,7 @@ export function openLog(
   } catch (err) {
     db.close();
     lock?.close();
-    const message = (err as Error).message;
-    return { notices: [`honk keeps no log: ${message}.`], off: message };
+    return noLog(path, err);
   }
   const notices: string[] = [];
   if (created) notices.push(`honk keeps a log of your chats in ${path}.`);
@@ -288,6 +295,20 @@ export function openLog(
     notices.push(`Another honk${pid} writes the log, so this one does not write to it.`);
   }
   return { log, notices };
+}
+
+/** Why the file at `path` could not be opened: the *status line, and `off` for search. */
+function noLog(path: string, err: unknown): { notices: string[]; off: string } {
+  const message = (err as Error).message;
+  if (isDamagedError(err)) {
+    const off = `the log file ${path} is damaged`;
+    return { notices: [`honk keeps no log: ${off}. ${DAMAGED_HELP}`], off };
+  }
+  // "<path> is from a newer honk (...)", or the error.
+  if (err instanceof NewerSchemaError) {
+    return { notices: [`honk keeps no log: ${path} ${message}.`], off: `the log ${message}` };
+  }
+  return { notices: [`honk keeps no log: ${message}.`], off: message };
 }
 
 /**
@@ -330,8 +351,11 @@ export class Log {
   constructor(
     private readonly db: Database,
     private readonly settings: LogSettings,
-    /** The writer lock, or undefined if another honk holds it. See takeWriterLock. */
-    private readonly lock: Database | undefined,
+    /**
+     * The writer lock, or undefined if another honk holds it or this one gave it up. See
+     * takeWriterLock.
+     */
+    private lock: Database | undefined,
     options: OpenOptions = {},
   ) {
     this.clock = options.clock ?? systemClock;
@@ -345,7 +369,10 @@ export class Log {
     if (this.writable) this.schedulePrune(FIRST_PRUNE_MS);
   }
 
-  /** False while another honk writes the file: then nothing is stored. */
+  /**
+   * False while another honk writes the file, or once this one found it damaged: then
+   * nothing is stored.
+   */
   get writable(): boolean {
     return this.lock !== undefined && !this.closed;
   }
@@ -532,6 +559,7 @@ export class Log {
     this.queue = [];
     const stopped = this.writeAll(ops);
     if (!stopped) return this.recovered();
+    if (isDamagedError(stopped.err)) return this.stopWriting();
     this.queue = ops.concat(this.queue);
     this.trimQueue();
     this.failing = true;
@@ -602,6 +630,21 @@ export class Log {
     this.failing = false;
     this.reportedErrors.delete("write");
     this.onError("honk writes the log again.");
+  }
+
+  /**
+   * The file is damaged: drops what waits and writes nothing more this run. Gives up the
+   * lock, so a honk started after the file was moved away can write a new one.
+   */
+  private stopWriting(): void {
+    this.queue = [];
+    this.failing = false;
+    if (this.pruneTimer !== undefined) this.clock.clearTimeout(this.pruneTimer);
+    this.giveUpWriter();
+    this.report(
+      "damaged",
+      `the log file ${this.db.filename} is damaged, so honk stops writing to it until it restarts. ${DAMAGED_HELP}`,
+    );
   }
 
   private report(kind: string, text: string): void {
@@ -777,6 +820,7 @@ export class Log {
     try {
       more = this.pruneBatch(this.clock.now()) > 0 || this.vacuumBatch();
     } catch (err) {
+      if (isDamagedError(err)) return this.stopWriting();
       this.report("prune", `could not remove old lines from the log: ${(err as Error).message}`);
     }
     this.schedulePrune(more ? PRUNE_PAUSE_MS : PRUNE_EVERY_MS);
@@ -818,15 +862,20 @@ export class Log {
     this.flush();
     if (this.flushTimer !== undefined) this.clock.clearTimeout(this.flushTimer);
     if (this.pruneTimer !== undefined) this.clock.clearTimeout(this.pruneTimer);
+    this.giveUpWriter();
+    this.closed = true;
+    this.db.close();
+  }
+
+  /** Gives up the writer row and the lock: another honk may write now. Never throws. */
+  private giveUpWriter(): void {
+    if (!this.lock) return;
     try {
-      if (this.lock) {
-        this.db.query("DELETE FROM writer WHERE pid = ?").run(this.pid);
-      }
+      this.db.query("DELETE FROM writer WHERE pid = ?").run(this.pid);
     } catch {
       // The next honk takes over the row of a process that is gone.
     }
-    this.closed = true;
-    this.db.close();
-    this.lock?.close();
+    this.lock.close();
+    this.lock = undefined;
   }
 }

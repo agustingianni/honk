@@ -1,11 +1,22 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  closeSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import { HistoryBatch } from "../irc/replay.ts";
 import {
+  DAMAGED_HELP,
   DEFAULT_LOG_SETTINGS,
   defaultLogPath,
   type LogLine,
@@ -194,6 +205,88 @@ test("a line that can't be stored is left out, and the others of its write are k
   expect(errors).toEqual([
     "could not write a line to the log: NOT NULL constraint failed: message.ts",
   ]);
+});
+
+/** Writes junk over `pages` of `file` (1 is the first), as a broken disk can. */
+function junkPages(file: string, pages: number[], pageSize = 4096) {
+  const fd = openSync(file, "r+");
+  try {
+    for (const page of pages) {
+      writeSync(fd, Buffer.alloc(pageSize, 0xa5), 0, pageSize, (page - 1) * pageSize);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Leaves a Log file that opens, but whose message table and indexes are junk. */
+function damageMessagePages() {
+  const first = open();
+  for (let i = 0; i < 3000; i++) first.log.add("libera", honk, line(`old line ${i}`, { time: T + i }));
+  first.log.close();
+  const db = new Database(path, { readonly: true });
+  const pageSize = (db.query("PRAGMA page_size").get() as { page_size: number }).page_size;
+  const roots = db
+    .query("SELECT rootpage FROM sqlite_schema WHERE tbl_name = 'message' AND rootpage > 1")
+    .all() as { rootpage: number }[];
+  db.close();
+  junkPages(path, roots.map((r) => r.rootpage), pageSize);
+}
+
+const stoppedNotice = () =>
+  `the log file ${path} is damaged, so honk stops writing to it until it restarts. ${DAMAGED_HELP}`;
+
+test("a damaged file says once where it is and what to do, and the log stops writing", () => {
+  damageMessagePages();
+  const { log, clock, errors } = open();
+  for (let i = 0; i < 300; i++) log.add("libera", honk, line(`new ${i}`, { time: T + 5000 + i }));
+  log.flush();
+  clock.advance(60_000);
+  log.add("libera", honk, line("later", { time: T + 9000 }));
+  log.flush();
+  expect(errors).toEqual([stoppedNotice()]);
+  expect(log.writable).toBe(false);
+});
+
+test("a file damaged at its start turns logging off with a notice that says what to do", () => {
+  open().log.close();
+  junkPages(path, [1]);
+  const again = open();
+  expect(again.log).toBeUndefined();
+  expect(again.notices).toEqual([
+    `honk keeps no log: the log file ${path} is damaged. ${DAMAGED_HELP}`,
+  ]);
+  expect(again.off).toBe(`the log file ${path} is damaged`);
+});
+
+test("a damaged lock file is named in the notice, not the log file", () => {
+  open().log.close();
+  junkPages(`${path}.lock`, [1]);
+  expect(open().notices).toEqual([
+    `honk keeps no log: the log file ${path}.lock is damaged. ${DAMAGED_HELP}`,
+  ]);
+});
+
+test("after a damaged file stops one honk, a new file can be written by another", () => {
+  damageMessagePages();
+  const damaged = open({}, 1000);
+  damaged.log.add("libera", honk, line("new"));
+  damaged.log.flush();
+  expect(damaged.log.writable).toBe(false);
+  renameSync(path, `${path}.bad`);
+  const next = open({}, 2000);
+  expect(next.log.writable).toBe(true);
+  next.log.add("libera", honk, line("fresh"));
+  next.log.flush();
+  expect(texts()).toEqual(["fresh"]);
+});
+
+test("damage found by the removal of old lines also stops writing, said once", () => {
+  damageMessagePages();
+  const { log, clock, errors } = open({ retentionDays: 1 });
+  clock.advance(2 * 24 * 60 * 60 * 1000);
+  expect(errors).toEqual([stoppedNotice()]);
+  expect(log.writable).toBe(false);
 });
 
 test("close does not throw when the file is locked", () => {
