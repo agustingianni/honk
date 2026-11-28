@@ -55,6 +55,14 @@ describe("parseSearch", () => {
     expect(query("lol after:2026-10-0")).toEqual({ words: [{ text: "lol", prefix: false }] });
   });
 
+  test("control characters and formatting are left out of words and filters", () => {
+    expect(query("\x02from:alice\x02 in:\x02#rust bor\x00row \x00")).toEqual({
+      words: [{ text: "borrow", prefix: false }],
+      from: "alice",
+      in: "#rust",
+    });
+  });
+
   test("a word that is only * means nothing", () => {
     expect(query("* lol")).toEqual({ words: [{ text: "lol", prefix: false }] });
   });
@@ -162,6 +170,21 @@ describe("Log.search", () => {
     log.add("libera", rust, line("cats only"));
     expect(texts(log, "cats OR dogs")).toEqual(["cats OR dogs"]);
     expect(texts(log, 'NEAR("cats"')).toEqual([]);
+  });
+
+  test("a search that is only a NUL finds nothing, with no error", () => {
+    const log = open();
+    log.add("libera", rust, line("hello"));
+    expect(texts(log, "\x00")).toEqual([]);
+    expect(texts(log, "\x00*")).toEqual([]);
+  });
+
+  test("a word with a control character in it finds the line without it", () => {
+    const log = open();
+    log.add("libera", rust, line("borrow checker"));
+    expect(texts(log, "bor\x00row")).toEqual(["borrow checker"]);
+    expect(texts(log, "\x02borrow\x02 che\x1fck*")).toEqual(["borrow checker"]);
+    expect(texts(log, "\x0304borrow")).toEqual(["borrow checker"]);
   });
 
   test("an empty query finds nothing", () => {

@@ -23,6 +23,7 @@
 
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
+import { stripIrcFormatting } from "../notify.ts";
 import { CHAT_KINDS, sqlList } from "./schema.ts";
 import { linesBeside, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
@@ -71,7 +72,10 @@ const PARTIAL_DAY = /^\d{1,4}(-(\d{1,2}(-\d?)?)?)?$/;
  */
 export function parseSearch(text: string): { query: SearchQuery } | { error: string } {
   const query: SearchQuery = { words: [] };
-  for (const token of text.split(/\s+/)) {
+  for (const typed of text.split(/\s+/)) {
+    // The Log indexes each Line's text with stripIrcFormatting, so the search loses the
+    // same formatting and control characters. A NUL left in would end the FTS5 query.
+    const token = stripIrcFormatting(typed);
     if (!token) continue;
     const colon = token.indexOf(":");
     const name = token.slice(0, colon).toLowerCase() as Filter;
