@@ -153,9 +153,10 @@ export const DAMAGED_HELP =
 const PRUNE_BATCH = 500;
 /**
  * How many redactions are kept for Lines the Log does not have yet. A REDACT can come
- * before its Line: in a History batch, the Lines are written when the batch ends.
+ * before its Line: its History batch writes its REDACTs first, and a later page can
+ * hold the Line. The screen keeps as many (IrcManager.onRedact).
  */
-const MAX_EARLY_REDACTIONS = 500;
+export const MAX_EARLY_REDACTIONS = 500;
 const PRUNE_PAUSE_MS = 50;
 /**
  * How many free pages one step gives back to the system: about 20 ms. One

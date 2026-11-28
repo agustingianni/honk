@@ -7,7 +7,7 @@
  * A Buffer's name ignores case, the way this server compares names (its CASEMAPPING).
  */
 
-import { redactedText } from "./eventText.ts";
+import { redactedMessage } from "./eventText.ts";
 import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
 
@@ -285,11 +285,6 @@ export function redactLine(server: ServerState, name: string, msgid: string, by:
   if (!line) return false;
   updateLines(server, name, new Set([line.id]), (m) => redactedMessage(m, by));
   return true;
-}
-
-/** `m` as a Redacted line: a plain message that is not a Mention, with its text gone. */
-export function redactedMessage(m: ChatMessage, by: string): ChatMessage {
-  return { ...m, kind: "message", text: redactedText(by), isMention: false, redactedBy: by };
 }
 
 /** Moves your Line whose Echo set its time to its place among other Lines. See placeOwnLine. */

@@ -25,7 +25,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, notConnectedText } from "./slashCommands.ts";
-import { selfJoinText } from "./eventText.ts";
+import { redactedMessage, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
   askFill,
@@ -86,13 +86,12 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
-  redactedMessage,
   redactLine,
   removeBuffer,
   renameBuffer,
   updateLines,
 } from "./buffers.ts";
-import type { Log } from "../log/log.ts";
+import { type Log, MAX_EARLY_REDACTIONS } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { LogRecorder } from "./logRecorder.ts";
@@ -121,8 +120,8 @@ import { UserLists } from "./userList.ts";
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
-/** How many redactions wait for a Line no Buffer has yet, as the Log keeps them. */
-const MAX_WAITING_REDACTIONS = 500;
+/** The key of a redaction that waits for its Line. See IrcManager.onRedact. */
+const waitingKey = (serverId: string, msgid: string) => `${serverId}\0${msgid}`;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -322,7 +321,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
-    redact: (serverId, msg) => this.redactShown(serverId, msg),
+    redact: (serverId, msg) => this.onRedact(serverId, msg),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
   });
@@ -458,12 +457,14 @@ export class IrcManager {
   }
 
   /**
-   * REDACT <target> <msgid>: shows that Line as a Redacted line. In a DM the target is
-   * your nick, and the one who deletes it may be an operator, so every DM is searched.
-   * A Line no Buffer has yet may still come, in a later History page or a batch that is
-   * still open: the redaction waits for it (see takeWaitingRedaction).
+   * REDACT <target> <msgid>: deletes that Line on screen and in the Log. In a DM the
+   * target is your nick, and the one who deletes it may be an operator, so every DM is
+   * searched. A Line no Buffer has yet may still come, later in its History batch, in a
+   * later page, or at the end of a batch still open: the redaction waits for it (see
+   * takeWaitingRedaction). The Log keeps its own (Log.redact).
    */
-  private redactShown(serverId: string, msg: Message): void {
+  private onRedact(serverId: string, msg: Message): void {
+    this.logRecorder?.redact(serverId, msg);
     const server = this.servers.get(serverId);
     const [target, msgid] = msg.params;
     if (!server || !target || !msgid) return;
@@ -472,15 +473,15 @@ export class IrcManager {
     let found = false;
     for (const name of names) found = redactLine(server, name, msgid, by) || found;
     if (found) return this.emit();
-    this.waitingRedactions.set(`${serverId}\0${msgid}`, by);
-    if (this.waitingRedactions.size > MAX_WAITING_REDACTIONS) {
+    this.waitingRedactions.set(waitingKey(serverId, msgid), by);
+    if (this.waitingRedactions.size > MAX_EARLY_REDACTIONS) {
       this.waitingRedactions.delete(this.waitingRedactions.keys().next().value!);
     }
   }
 
   /** Who deleted the Line with `msgid` before it came, if someone did. Forgets it. */
   private takeWaitingRedaction(serverId: string, msgid: string): string | undefined {
-    const key = `${serverId}\0${msgid}`;
+    const key = waitingKey(serverId, msgid);
     const by = this.waitingRedactions.get(key);
     this.waitingRedactions.delete(key);
     return by;
@@ -1111,12 +1112,9 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
-    // A deleted Line. One in History comes in order at the end of its batch (History.batchEnd).
+    // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
-      if (!ev.history) {
-        this.redactShown(serverId, msg);
-        this.logRecorder?.redact(serverId, msg);
-      }
+      if (!ev.history) this.onRedact(serverId, msg);
       return;
     }
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.

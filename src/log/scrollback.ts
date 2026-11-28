@@ -8,16 +8,7 @@
  * Redacted lines come too, with who deleted them; storedMessages words them.
  */
 
-import {
-  joinText,
-  kickText,
-  nickText,
-  partText,
-  quitText,
-  selfJoinText,
-  topicText,
-} from "../irc/eventText.ts";
-import { redactedMessage } from "../irc/buffers.ts";
+import { joinText, kickText, nickText, partText, quitText, redactedMessage, selfJoinText, topicText } from "../irc/eventText.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
 
@@ -45,7 +36,7 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
     });
     if (row.redactedBy !== undefined) {
       // It keeps its msgid, so a Replay of the deleted text is dropped (ADR 0003).
-      return redactedMessage(line("message", row.text, row.nick), row.redactedBy);
+      return redactedMessage(line("message", "", row.nick), row.redactedBy);
     }
     switch (row.kind) {
       case "message":
