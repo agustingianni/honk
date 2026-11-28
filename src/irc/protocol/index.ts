@@ -37,5 +37,5 @@ export {
 export type { ChannelJoin, SelfPrefix } from "./splitter.ts";
 export type { Rate, Window, Lane } from "./sendQueue.ts";
 export { fileStsStore, memoryStsStore, type StsPolicy, type StsStore } from "./sts.ts";
-export type { Link, Target, Transport } from "./transport.ts";
+export { tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 export type { Caps, Isupport } from "./isupport.ts";

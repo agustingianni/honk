@@ -698,3 +698,31 @@ Still to build when this moves into honk:
 - **No `using` for a long-lived Session.** At the top level of a module it
   disposes the session as soon as the module body ends. It still fits tests
   and short scopes.
+
+## Ported into honk
+
+The prototype now lives in `src/irc/protocol/`, with its tests next to each
+file, and is not used yet. `index.ts` is the surface the manager will use.
+The live scenarios moved to `dev/lab/scenarios/`; their last results are in
+`dev/lab/scenarios/README.md`.
+
+Built while porting, each with tests:
+
+- `draft/read-marker`: the cap is asked for, MARKREAD has a typed view
+  (`{ type: "markread", target, time }`), and `session.markRead(target, time?)`
+  sends `MARKREAD <target> timestamp=...`, or asks for the marker without a
+  time.
+- soju's and ZNC's replayed JOINs (#51): after 001 through a Bouncer the
+  session sends `PING :honk-replay-<n>`. Every JOIN of ours before its PONG is
+  `replayed: true`, and `ready` lists them in `restored`. In the lab, soju
+  sent 001, 005, 422, then the JOINs, then the PONG.
+- History messages get the same `view()` as live lines, CTCP included.
+- `join()` holds back channels past CHANLIMIT and says why.
+- SASL: a 906 retries with backoff; no SASL answer for 20 s ends the attempt
+  and retries; the NickServ method identifies after 001 and holds `ready`
+  until 900 or 10 s.
+- For the switch-over: PING tokens that don't clash with `delivery.ts`
+  (`honk-live-`, `honk-w`, `honk-replay-`), error codes on `waiting` and
+  `stopped`, `too-long`, `nick-retry` and `sent` events, `reconnect(why)`,
+  `sendRaw(line)`, `nickBefore` on message events, and folding with honk's
+  own `nameKey`.
