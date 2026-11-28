@@ -122,6 +122,19 @@ export class DeliveryTracker {
   }
 
   /**
+   * The server's echo of line `messageId` came: it arrived. Its PING stays, to keep
+   * confirming the lines around it. Lines confirmed this way can't be taken by a
+   * refusal for a later line to the same buffer (#100).
+   */
+  confirm(serverId: string, messageId: string): void {
+    const probe = this.pending.get(serverId)?.find((p) => p.line?.messageId === messageId);
+    const line = probe?.line;
+    if (!probe || !line) return;
+    probe.line = undefined;
+    this.callbacks.delivered(serverId, [line]);
+  }
+
+  /**
    * Forgets every line still waiting on `serverId` and returns them. Call when the
    * connection closes: those lines may not have arrived.
    */

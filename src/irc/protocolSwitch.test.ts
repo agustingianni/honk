@@ -1,0 +1,328 @@
+/**
+ * What honk's own protocol layer fixed when honk moved to it from irc-client-ts. Each
+ * test names its issue. They run honk's real IrcManager against FakeIrcd.
+ */
+
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import type { ServerConfig } from "../types.ts";
+import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
+import type { SessionOptions } from "./protocol/index.ts";
+
+let irc: FakeIrcd;
+let m: IrcManager;
+
+const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
+const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
+const texts = (buffer: string) => lines(buffer).map((x) => x.text);
+const received = (command: string) => irc.received.filter((l) => l.command === command);
+
+async function start(
+  config: Partial<ServerConfig> = {},
+  o: { irc?: (irc: FakeIrcd) => void; protocol?: Partial<SessionOptions>; tls?: boolean } = {},
+): Promise<void> {
+  irc = await FakeIrcd.start({ network: "alpha", tls: o.tls });
+  o.irc?.(irc);
+  m = new IrcManager({ protocol: o.protocol });
+  m.addServer({
+    id: "alpha",
+    name: "alpha",
+    host: "127.0.0.1",
+    port: irc.port,
+    tls: false,
+    nick: "goose",
+    channels: ["#honk"],
+    autoConnect: false,
+    ...config,
+  });
+  await m.connectServer("alpha");
+}
+
+/** Connected and in #honk. */
+async function inHonk(config: Partial<ServerConfig> = {}, o: Parameters<typeof start>[1] = {}): Promise<void> {
+  await start(config, o);
+  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  m.setActive("alpha", "#honk");
+}
+
+afterEach(async () => {
+  m?.disconnectAll();
+  await irc?.stop();
+});
+
+test("#148: a burst over 4 KB with multi-byte letters arrives without replacement characters", async () => {
+  await inHonk();
+  const text = "é".repeat(60);
+  // One write of about 5 KB: 40 lines of 120 bytes of text each.
+  irc.sendRaw(Array.from({ length: 40 }, () => `:alice!a@h PRIVMSG #honk :${text}`).join("\r\n"));
+  await until(() => texts("#honk").filter((t) => t === text).length === 40);
+  expect(texts("#honk").some((t) => t.includes("�"))).toBe(false);
+});
+
+test("#184: a Latin-1 line shows its letters", async () => {
+  await inHonk();
+  const latin1 = Buffer.concat([Buffer.from(":alice!a@h PRIVMSG #honk :caf"), Buffer.from([0xe9]), Buffer.from("\r\n")]);
+  irc.sendBytes(latin1);
+  irc.sendRaw(":alice!a@h PRIVMSG #honk :café in UTF-8");
+  await until(() => texts("#honk").includes("café in UTF-8"));
+  expect(texts("#honk")).toContain("café");
+});
+
+test("#160: TLS to a server given by IP address connects", async () => {
+  await start({ tls: true }, { tls: true, protocol: {} });
+  // The CA is known only once the server made its certificate: connect again with it.
+  m.disconnectAll();
+  m = new IrcManager({ protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false });
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+  expect(texts(STATUS_BUFFER)).toContain("Connecting to 127.0.0.1:" + irc.port + " (TLS) as goose...");
+});
+
+test("#149: the QUITs of a netsplit batch show, and leave the user list", async () => {
+  await inHonk();
+  await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));
+  irc.sendRaw(":fake.irc BATCH +ns1 netsplit irc.a irc.b");
+  irc.sendRaw("@batch=ns1 :bob!b@h QUIT :irc.a irc.b");
+  irc.sendRaw(":fake.irc BATCH -ns1");
+  await until(() => texts("#honk").includes("bob quit (irc.a irc.b)"));
+  await until(() => !server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));
+});
+
+test("#149: a ZNC playback batch shows its lines", async () => {
+  await inHonk();
+  const time = new Date(Date.now() - 60_000).toISOString();
+  irc.sendRaw(":znc.in BATCH +zp znc.in/playback #honk");
+  irc.sendRaw(`@batch=zp;time=${time} :dave!d@h PRIVMSG #honk :old line`);
+  irc.sendRaw(":znc.in BATCH -zp");
+  await until(() => texts("#honk").includes("old line"));
+  expect(lines("#honk").find((x) => x.text === "old line")?.isHistory).toBe(true);
+});
+
+test("#44: a failed /history inside a labeled-response batch shows its error", async () => {
+  await inHonk();
+  irc.holdHistoryIn.add("#honk");
+  m.handleInput("/history 10");
+  const asked = await irc.waitFor((l) => l.command === "CHATHISTORY" && l.raw.includes("label="));
+  const label = /label=([^; ]+)/.exec(asked.raw)![1];
+  irc.sendRaw(`@label=${label} :fake.irc BATCH +x labeled-response`);
+  irc.sendRaw("@batch=x :fake.irc FAIL CHATHISTORY MESSAGE_ERROR BEFORE #honk :Messages could not be retrieved");
+  irc.sendRaw(":fake.irc BATCH -x");
+  await until(() => texts("#honk").includes("Could not load history: Messages could not be retrieved."));
+});
+
+test("#100: a refused message marks the right line not sent, when the replies come in one read", async () => {
+  await inHonk();
+  irc.holdEchoes = true;
+  irc.ignorePings = true;
+  m.handleInput("/msg bob hi");
+  m.handleInput("/msg bob there");
+  const marker = await irc.waitFor((l) => l.command === "PING" && l.params[0]!.startsWith("honk-w"));
+  // As a server answers in order, in one write: the echo of "hi", a refusal of
+  // "there", then the PONG for the PING after both.
+  irc.sendRaw(
+    [
+      ":goose!goose@fake.host PRIVMSG bob :hi",
+      ":fake.irc 486 goose bob :You must be identified to message bob",
+      `:fake.irc PONG fake.irc :${marker.params[0]}`,
+    ].join("\r\n"),
+  );
+  await until(() => lines("bob").every((x) => x.delivery !== "pending"));
+  await Bun.sleep(50);
+  const mine = lines("bob").filter((x) => x.isSelf);
+  const byText = Object.fromEntries(mine.map((x) => [x.text, x.delivery ?? "delivered"]));
+  expect(byText).toEqual({ hi: "delivered", there: "failed" });
+});
+
+test("#179: when the server refuses one cap, honk still gets the others", async () => {
+  await start({}, { irc: (i) => i.refusedCaps.add("draft/read-marker") });
+  await until(() => server().status === "connected");
+  const caps = irc.clientList()[0]!.caps;
+  expect(caps).toContain("echo-message");
+  expect(caps).toContain("server-time");
+  expect(caps).not.toContain("draft/read-marker");
+});
+
+test("#151: with a password and no SASL on the server, honk stops and says why", async () => {
+  await start({ password: "secret" }, { irc: (i) => i.withheldCaps.add("sasl") });
+  await until(() => server().status === "error");
+  expect(texts(STATUS_BUFFER).at(-1)).toStartWith("Login failed: this server does not offer SASL login. honk stopped reconnecting.");
+  await Bun.sleep(300);
+  expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
+});
+
+test("#159: a SASL password with letters outside Latin-1 logs in", async () => {
+  await start({ password: "pässwörd密码" });
+  await until(() => server().status === "connected");
+  const payload = received("AUTHENTICATE").map((l) => l.params[0]).find((p) => p !== "PLAIN")!;
+  expect(Buffer.from(payload, "base64").toString("utf-8")).toBe("\0goose\0pässwörd密码");
+  expect(texts(STATUS_BUFFER)).toContain("Logged in to the account goose.");
+});
+
+test("#166: a nick the server calls erroneous stops honk, with the server's reason", async () => {
+  await start({}, { irc: (i) => i.refusedNicks.set("goose", "432") });
+  await until(() => server().status === "error");
+  expect(texts(STATUS_BUFFER).at(-1)).toBe(
+    "The server refused the nick goose: Erroneous nickname. honk stopped reconnecting. Set another nick in your config, then type /connect.",
+  );
+});
+
+test("#166: a fourth nick in use stops honk instead of a reconnect loop", async () => {
+  await start({}, {
+    irc: (i) => ["goose", "goose_", "goose__", "goose___"].forEach((n) => i.refusedNicks.set(n, "433")),
+  });
+  await until(() => server().status === "error");
+  expect(texts(STATUS_BUFFER).filter((t) => t.includes("is not available, trying"))).toHaveLength(3);
+  expect(texts(STATUS_BUFFER).at(-1)).toStartWith("The server refused the nick goose___");
+  await Bun.sleep(300);
+  expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
+});
+
+test("#181: a 465 ban stops reconnecting, and /connect still works by hand", async () => {
+  await inHonk();
+  irc.sendRaw(":fake.irc 465 $NICK :You are banned from this server (K-lined)");
+  await until(() => server().status === "error");
+  expect(texts(STATUS_BUFFER).at(-1)).toBe(
+    "You are banned from this server: You are banned from this server (K-lined). honk stopped reconnecting. Type /connect to try again.",
+  );
+  m.handleInput("/connect");
+  await until(() => server().status === "connected");
+});
+
+test("#162: a long /me goes out as several whole actions", async () => {
+  await inHonk();
+  m.handleInput(`/me ${"waves ".repeat(170)}`);
+  await until(() => received("PRIVMSG").length >= 3);
+  for (const l of received("PRIVMSG")) {
+    expect(Buffer.byteLength(l.raw)).toBeLessThanOrEqual(510);
+    expect(l.params[1]).toStartWith("\x01ACTION ");
+    expect(l.params[1]).toEndWith("\x01");
+  }
+});
+
+test("#163: a paste goes out at a safe pace, with one PING per burst", async () => {
+  await inHonk({}, { irc: (i) => (i.safeRate = false) });
+  const pingsBefore = received("PING").length;
+  // A burst of 5, then 1 a second. JOIN and CHATHISTORY took tokens at login.
+  await Bun.sleep(1_500);
+  m.sendLines(Array.from({ length: 8 }, (_, i) => `line ${i}`));
+  await Bun.sleep(300);
+  const early = received("PRIVMSG").length;
+  expect(early).toBeGreaterThan(0);
+  expect(early).toBeLessThan(8);
+  await until(() => received("PRIVMSG").length === 8, 8_000);
+  // Window markers, not one PING per line.
+  expect(received("PING").length - pingsBefore).toBeLessThan(8);
+  await until(() => lines("#honk").filter((x) => x.isSelf && x.kind === "message").every((x) => !x.delivery));
+}, 15_000);
+
+test("#164: many long channel names are joined in several JOIN lines", async () => {
+  const channels = Array.from({ length: 45 }, (_, i) => `#typescript${String(i).padStart(2, "0")}`);
+  await start({ channels });
+  await until(() => channels.every((c) => server().buffers[c] !== undefined), 5_000);
+  const joins = received("JOIN");
+  expect(joins.length).toBeGreaterThan(1);
+  for (const l of joins) expect(Buffer.byteLength(l.raw)).toBeLessThanOrEqual(510);
+});
+
+test("#188: a network name with an escaped space shows the space", async () => {
+  irc = await FakeIrcd.start({ network: "Example\\x20Net" });
+  m = new IrcManager();
+  m.addServer({ id: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", autoConnect: false });
+  await m.connectServer("alpha");
+  await until(() => server().name === "Example Net");
+});
+
+test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and the config's channels are not joined", async () => {
+  await start(
+    { channels: ["#other"] },
+    {
+      irc: (i) => {
+        i.bouncerNetId = "1";
+        i.replayChannels = ["#honk", "#rust"];
+      },
+    },
+  );
+  await until(() => texts(STATUS_BUFFER).includes("Rejoined #honk, #rust (restored by the bouncer)."));
+  expect(server().buffers["#honk"]).toBeDefined();
+  expect(texts("#honk")).not.toContain("You joined #honk");
+  await Bun.sleep(200);
+  expect(received("JOIN")).toHaveLength(0);
+  expect(server().buffers["#other"]).toBeUndefined();
+});
+
+test("#152: NickServ identify goes out after 001, and autojoin waits for 900", async () => {
+  await start({ authMethod: "NickServ", password: "pw" });
+  const identify = await irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ");
+  expect(identify.params[1]).toBe("IDENTIFY goose pw");
+  expect(irc.clientList()[0]!.registered).toBe(true);
+  await Bun.sleep(200);
+  expect(received("JOIN")).toHaveLength(0);
+  irc.sendRaw(":fake.irc 900 $NICK goose!goose@fake.host goose :You are now logged in as goose");
+  await until(() => received("JOIN").length === 1);
+  expect(texts(STATUS_BUFFER)).toContain("Logged in to the account goose.");
+  // Nothing went out before registration that the server refused.
+  expect(texts(STATUS_BUFFER).some((t) => t.includes("not finished logging you in"))).toBe(false);
+});
+
+test("#165: a channel joined with a key is rejoined with it after a reconnect", async () => {
+  await inHonk();
+  irc.setKey("#secret", "pass");
+  m.handleInput("/join #secret pass");
+  await until(() => server().buffers["#secret"] !== undefined);
+  irc.drop();
+  await until(() => received("JOIN").filter((l) => l.params[0]?.includes("#secret")).length === 2, 8_000);
+  const rejoin = received("JOIN").filter((l) => l.params[0]?.includes("#secret")).at(-1)!;
+  const names = rejoin.params[0]!.split(",");
+  expect(rejoin.params[1]?.split(",")[names.indexOf("#secret")]).toBe("pass");
+}, 15_000);
+
+test("#172: an action without its closing \\x01 is an action, live and in History; other CTCP is not shown", async () => {
+  await inHonk();
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :\x01ACTION waves");
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :\x01VERSION\x01");
+  const time = new Date(Date.now() - 60_000).toISOString();
+  irc.sendRaw(":fake.irc BATCH +h chathistory #honk");
+  irc.sendRaw(`@batch=h;time=${time} :bob!b@h PRIVMSG #honk :\x01ACTION dances`);
+  irc.sendRaw(`@batch=h;time=${time} :bob!b@h PRIVMSG #honk :\x01PING 1\x01`);
+  irc.sendRaw(":fake.irc BATCH -h");
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :done");
+  await until(() => texts("#honk").includes("done"));
+  const shown = lines("#honk").filter((x) => x.from === "bob").map((x) => [x.kind, x.text]);
+  expect(shown).toEqual([
+    ["action", "dances"],
+    ["action", "waves"],
+    ["message", "done"],
+  ]);
+});
+
+test("#147: History requests ask for at most the server's page cap", async () => {
+  await start({}, { irc: (i) => (i.chathistoryLimit = 30) });
+  await until(() => received("CHATHISTORY").some((l) => l.params[0] === "LATEST"));
+  expect(received("CHATHISTORY").find((l) => l.params[0] === "LATEST")!.params[3]).toBe("30");
+  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  m.setActive("alpha", "#honk");
+  m.handleInput("/history 200");
+  // With no line on screen yet, /history asks for the latest.
+  const asked = await irc.waitFor((l) => l.command === "CHATHISTORY" && l.raw.includes("label="));
+  expect(asked.params[3]).toBe("30");
+});
+
+test("#187: the user list sorts nicks without case", async () => {
+  await inHonk();
+  irc.setUsers("#mixed", ["Zed", "alice", "Bob", "carol", "@Op", "@aop"]);
+  m.handleInput("/join #mixed");
+  await until(() => (server().buffers["#mixed"]?.users.length ?? 0) > 0);
+  expect(server().buffers["#mixed"]!.users.map((u) => u.prefix + u.nick)).toEqual([
+    "@aop",
+    "@Op",
+    "alice",
+    "Bob",
+    "carol",
+    "goose",
+    "Zed",
+  ]);
+});

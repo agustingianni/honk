@@ -268,3 +268,14 @@ test("a FAIL instead of a DM's History stops its gap holding the marker", () => 
   sync.historyFailed("libera", "nickserv");
   expect(log.syncMarker("libera")).toBe(T + SETTLE_MS);
 });
+
+test("a first batch as long as the server's page cap is full, though shorter than LATEST_LIMIT (#147)", () => {
+  log.setSyncMarker("libera", T - 3_600_000);
+  sync.start("libera");
+  sync.askedLatest("libera", "#honk");
+  const page = { times: [T - 600_000, T - 60_000], lines: 30, asked: 30 };
+  expect(sync.batchEnded("libera", "#honk", page)).toEqual({
+    type: "next",
+    request: { after: T - 3_600_000 - SYNC_FUZZ_MS, until: T - 600_000, pages: 1 },
+  });
+});

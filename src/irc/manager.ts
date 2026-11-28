@@ -185,6 +185,8 @@ interface ServerControl {
   unmarked: string[];
   /** Window markers sent ("honk-w3"), each with the newest delivery token its PONG confirms. */
   markers: { token: string; confirms: string }[];
+  /** Ids of your lines sent as one PRIVMSG and not confirmed yet: their echo confirms them. */
+  oneLine: Set<string>;
 }
 
 function createControl(): ServerControl {
@@ -207,6 +209,7 @@ function createControl(): ServerControl {
     outgoing: [],
     unmarked: [],
     markers: [],
+    oneLine: new Set(),
   };
 }
 
@@ -553,6 +556,8 @@ export class IrcManager {
   /** Confirms that the lines you send reach the server. See delivery.ts. */
   private delivery = new DeliveryTracker({
     delivered: (serverId, lines) => {
+      const oneLine = this.controls.get(serverId)?.oneLine;
+      for (const l of lines) oneLine?.delete(l.messageId);
       this.setDelivery(serverId, lines, undefined);
       this.logRecorder?.delivered(serverId, lines);
     },
@@ -1576,6 +1581,9 @@ export class IrcManager {
     if (isSelf) {
       const shownId = this.echoes.take(serverId, this.key(serverId, target), { kind, text });
       if (shownId) {
+        // The echo of a whole line shows it reached the server, before the PONG that
+        // would also say so. A refusal that follows is then for a later line (#100).
+        if (this.getControl(serverId).oneLine.has(shownId)) this.delivery.confirm(serverId, shownId);
         this.applyEcho(serverId, target, shownId, text, tags.msgid, lineTime(tags));
         return;
       }
@@ -1953,6 +1961,7 @@ export class IrcManager {
     parts.forEach((part, i) => {
       ctrl.outgoing.push({ wire: formatMessage("PRIVMSG", [target, part]), ...(i === parts.length - 1 ? { line } : {}) });
     });
+    if (parts.length === 1) ctrl.oneLine.add(message.id);
     for (const part of parts) session.send("PRIVMSG", [target, part]);
   }
 
@@ -2037,6 +2046,7 @@ export class IrcManager {
     ctrl.outgoing = [];
     ctrl.unmarked = [];
     ctrl.markers = [];
+    ctrl.oneLine.clear();
     this.setDelivery(serverId, [...this.delivery.drop(serverId), ...unsent], "failed");
   }
 
