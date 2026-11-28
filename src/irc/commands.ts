@@ -50,3 +50,14 @@ export function findSlashCommand(name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();
   return SLASH_COMMANDS.find((c) => c.name === lower);
 }
+
+/** "Usage: /whois <nick>", from the command table, so it matches /help and the omnibox. */
+export function usage(name: string): string {
+  const cmd = findSlashCommand(name);
+  return `Usage: ${cmd ? syntax(cmd) : `/${name}`}`;
+}
+
+/** The error for a command that needs a channel or DM, used from *status. */
+export function insideOnly(name: string): string {
+  return `Use /${name} inside a channel or DM.`;
+}

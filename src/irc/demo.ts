@@ -2,7 +2,7 @@
  * The offline demo: made-up networks, channels and people, used by `honk --demo` and
  * /demo, and by the recording on the website. Nothing here touches the network.
  *
- * This file is only data. IrcManager turns it into buffers and plays the timeline.
+ * This file is only data. demoMode.ts turns it into servers and plays the timeline.
  */
 import type { MessageKind } from "../types.ts";
 import type { WhoisInfo } from "./replies.ts";
