@@ -184,6 +184,41 @@ function dmWithLog(count: number): IrcManager {
   return manager;
 }
 
+test("Enter on a hit in an open Buffer shows that Buffer at the hit; Esc goes back to the results (#119)", async () => {
+  const manager = dmWithLog(300);
+  const app = await renderApp(log, manager);
+  try {
+    expect(await app.screen()).toContain("line 300");
+    await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
+    await act(async () => app.mockInput.typeText("50"));
+    expect(await app.screen()).toContain("alice: line 50");
+
+    await act(async () => app.mockInput.pressEnter());
+    let screen = await app.screen();
+    // The real Buffer, not the Context view: 100 older Lines came from the Log.
+    expect(screen).not.toContain("from the log");
+    expect(screen).toContain("line 50");
+    expect(screen).not.toContain("line 300");
+    expect(manager.getSnapshot().active).toEqual({ serverId: "net", buffer: "alice" });
+
+    await app.escape();
+    screen = await app.screen();
+    expect(screen).toContain("alice: line 50");
+
+    // Esc closes the results, and Enter jumps again.
+    await act(async () => app.mockInput.pressEnter());
+    expect(await app.screen()).not.toContain("line 300");
+    // Sending a line ends the jump: Esc no longer opens the results.
+    await act(async () => app.mockInput.typeText("hi"));
+    await act(async () => app.mockInput.pressEnter());
+    await app.escape();
+    expect(await app.screen()).not.toContain("alice: line 50");
+  } finally {
+    await app.destroy();
+    manager.disconnectAll();
+  }
+});
+
 test("scrolling to the top of a Buffer loads older Lines from the Log, and the view stays put", async () => {
   const manager = dmWithLog(300);
 
@@ -240,8 +275,11 @@ test.each(["page up", "wheel"])("%s in a Buffer that fits on the screen loads ol
 test("the nick column keeps its width after a Context view opens and closes", async () => {
   const T = Date.now() - 3_600_000;
   const dm = { name: "alice", kind: "dm" } as const;
-  log.add("net", dm, { kind: "message", nick: "fernando_cuts", text: "the borrow checker", time: T, timeFromServer: true });
+  log.add("net", dm, { kind: "message", nick: "fernando_cuts", text: "the type checker", time: T, timeFromServer: true });
   log.add("net", dm, { kind: "message", nick: "alice", text: "hi there", time: T + 1000, timeFromServer: true });
+  // The hit is in a channel that is not open, so it shows in a Context view (#119).
+  const old = { name: "#old", kind: "channel" } as const;
+  log.add("net", old, { kind: "message", nick: "bob", text: "the borrow checker", time: T + 2000, timeFromServer: true });
   log.flush();
   const manager = new IrcManager({ log });
   manager.addServer({ id: "net", host: "127.0.0.1", nick: "goose", autoConnect: false });
@@ -255,7 +293,7 @@ test("the nick column keeps its width after a Context view opens and closes", as
     return line!.indexOf("│", line!.indexOf(":"));
   };
   try {
-    const wide = barOf(await app.screen(), "the borrow checker");
+    const wide = barOf(await app.screen(), "the type checker");
     // The long nick's Line leaves the Buffer; the column stays as wide.
     await act(async () => manager.handleInput("/clear"));
     await act(async () => manager.handleInput("hello?"));

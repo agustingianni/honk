@@ -94,6 +94,7 @@ import {
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
+import type { StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
 import {
   batchOf,
@@ -269,6 +270,16 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
     session.markRead(nick);
     requestHistory(session, "LATEST", nick, anchor, limit);
   }
+}
+
+/**
+ * True if `m` on screen is the Log's Line `line`: loaded from it, or the same msgid, or
+ * a live Line without one with the same time, sender and text.
+ */
+function isStoredLine(m: ChatMessage, line: StoredLine): boolean {
+  if (m.logId !== undefined) return m.logId === line.id;
+  if (m.msgid !== undefined || line.msgid !== undefined) return m.msgid === line.msgid;
+  return m.timestamp.getTime() === line.time && m.from === line.nick && m.text === line.text;
 }
 
 export class IrcManager {
@@ -1593,6 +1604,32 @@ export class IrcManager {
    * chat pane calls it when you scroll to the top. A Buffer holds at most
    * MAX_MESSAGES_WITH_HISTORY Lines: the limit is on memory, and the Log keeps the rest.
    */
+  /**
+   * A search hit in its real Buffer (#119): switches to the open Buffer that holds the
+   * Log's Line `line`, loading older pages from the Log until the Buffer has it, and
+   * returns that Buffer's key and the id of the Line on screen. Undefined, and nothing
+   * changes, for a Buffer
+   * that is not open, or a Line with more Lines after it than a Buffer holds
+   * (MAX_MESSAGES_WITH_HISTORY): the caller shows the Context view instead. A Buffer
+   * never drops its newest Lines to make room.
+   *
+   *   hit in #rust, 1200 Lines after it  -> older pages load, #rust shows, the Line's id
+   *   hit in #rust, 9000 Lines after it  -> undefined
+   */
+  openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
+    const server = this.servers.get(serverId);
+    const name = this.bufferKey(serverId, bufferName);
+    if (!this.log || !server?.buffers[name] || server.buffers[name].kind === "status") return undefined;
+    const find = () => server.buffers[name]?.messages.find((m) => isStoredLine(m, line))?.id;
+    let id = find();
+    if (id === undefined && this.log.linesAfter(line.id) < MAX_MESSAGES_WITH_HISTORY) {
+      while (id === undefined && this.loadOlder(serverId, name) > 0) id = find();
+    }
+    if (id === undefined) return undefined;
+    this.setActive(serverId, name);
+    return { buffer: name, lineId: id };
+  }
+
   loadOlder(serverId: string, bufferName: string): number {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);

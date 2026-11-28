@@ -476,6 +476,24 @@ export class Log {
     return this.read(() => searchLog(this.db, query, limit));
   }
 
+  /**
+   * How many Lines of its Buffer come after the Line with row id `id`, in the order a
+   * Buffer shows them (time, then row id). 0 for a Line the Log does not have, or on a
+   * failed read.
+   */
+  linesAfter(id: number): number {
+    const result = this.read(() => {
+      const row = this.db
+        .query(
+          `SELECT COUNT(*) AS n FROM message h JOIN message m ON m.buffer_id = h.buffer_id
+           WHERE h.id = ? AND (m.ts > h.ts OR (m.ts = h.ts AND m.id > h.id))`,
+        )
+        .get(id) as { n: number };
+      return row.n;
+    });
+    return typeof result === "number" ? result : 0;
+  }
+
   /** The Lines around the Line with row id `id`, from a search hit. */
   context(id: number, around = CONTEXT_LINES): LogContext | undefined {
     const result = this.read(() => logContext(this.db, id, around));
