@@ -52,6 +52,7 @@ function setup(pending: HistoryRequest[] = []) {
       shown.push(`${buffer}: ${m.from ?? "-"} ${m.text}`);
       return true;
     },
+    redact: () => {},
     log: () => undefined,
     pending: () => pending,
   };

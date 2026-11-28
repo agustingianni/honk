@@ -11,7 +11,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
 import type { SessionOptions } from "../irc/protocol/index.ts";
-import type { Casemapping } from "../irc/names.ts";
+import { type Casemapping, STATUS_BUFFER } from "../irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 
 /** How long a test waits for History after a reconnect. */
@@ -428,6 +428,52 @@ test("a notice to you goes in the DM with its sender; one from the server stays 
   expect(rows().filter((r) => r.kind === "notice")).toMatchObject([
     { buffer: "NickServ", nick: "NickServ", text: "You are now identified", mention: 1 },
   ]);
+});
+
+test("a REDACT inside a History batch deletes a Line of the same batch on screen too, and it is not unread", async () => {
+  const { fake, manager, server, rows } = await connect();
+  manager.setActive("net", STATUS_BUFFER);
+  // Your read marker is before both Lines, so each would count as unread.
+  fake.sendRaw(`@time=${at(0)} :goose!g@h MARKREAD #honk timestamp=${at(0)}`);
+  fake.sendRaw(":fake.irc BATCH +r1 chathistory #honk");
+  fake.sendRaw(`@batch=r1;time=${at(1)};msgid=h1 :alice!a@h PRIVMSG #honk :goose: my token is 42`);
+  fake.sendRaw(`@batch=r1;time=${at(2)};msgid=h3 :bob!b@h PRIVMSG #honk :plain line`);
+  fake.sendRaw(`@batch=r1;time=${at(3)};msgid=h2 :alice!a@h REDACT #honk h1`);
+  fake.sendRaw(":fake.irc BATCH -r1");
+  await until(() => rows().some((r) => r.msgid === "h3"));
+  const buf = server().buffers["#honk"]!;
+  expect(buf.messages.filter((x) => x.isHistory).map((x) => [x.from, x.text, x.isMention ?? false])).toEqual([
+    ["alice", "[message deleted by alice]", false],
+    ["bob", "plain line", false],
+  ]);
+  expect([buf.unread, buf.hasMention]).toEqual([1, false]);
+  expect(rows().find((r) => r.msgid === "h1")?.redacted_by).toBe("alice");
+});
+
+test("a REDACT that comes before its Line, in an earlier batch, still deletes it on screen and in the Log", async () => {
+  const { fake, server, rows, search } = await connect();
+  // The newest page holds the REDACT; the page with the Line comes after it.
+  fake.sendRaw(":fake.irc BATCH +r1 chathistory #honk");
+  fake.sendRaw(`@batch=r1;time=${at(5)};msgid=h2 :alice!a@h REDACT #honk h1`);
+  fake.sendRaw(":fake.irc BATCH -r1");
+  fake.sendRaw(":fake.irc BATCH +r2 chathistory #honk");
+  fake.sendRaw(`@batch=r2;time=${at(1)};msgid=h1 :alice!a@h PRIVMSG #honk :my token is 42`);
+  fake.sendRaw(":fake.irc BATCH -r2");
+  await until(() => rows().some((r) => r.msgid === "h1"));
+  expect(server().buffers["#honk"]!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
+  expect(rows().find((r) => r.msgid === "h1")?.redacted_by).toBe("alice");
+  expect(search("token")).toEqual([]);
+});
+
+test("a live REDACT while the History batch with its Line is still open deletes it on screen and in the Log", async () => {
+  const { fake, server, rows } = await connect();
+  fake.sendRaw(":fake.irc BATCH +r1 chathistory #honk");
+  fake.sendRaw(`@batch=r1;time=${at(1)};msgid=h1 :alice!a@h PRIVMSG #honk :my token is 42`);
+  fake.sendRaw(":alice!a@h REDACT #honk h1");
+  fake.sendRaw(":fake.irc BATCH -r1");
+  await until(() => rows().some((r) => r.msgid === "h1"));
+  expect(server().buffers["#honk"]!.messages.find((x) => x.msgid === "h1")?.text).toBe("[message deleted by alice]");
+  expect(rows().find((r) => r.msgid === "h1")?.redacted_by).toBe("alice");
 });
 
 test("a REDACT inside a History batch marks a Line of the same batch", async () => {

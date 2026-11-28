@@ -33,6 +33,7 @@ import {
   nickOf,
   parseCtcp,
   type Batch,
+  type Line,
   type Session,
 } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -229,6 +230,8 @@ export interface HistoryHost {
    * got a new Line: false for a Replay, or when there is no Buffer to show it in.
    */
   show(serverId: string, buffer: string, message: ChatMessage, replays?: HistoryBatch, beforeLineId?: string): boolean;
+  /** REDACT <target> <msgid>: deletes that Line on screen and in the Log, now or when it comes. */
+  redact(serverId: string, line: Line): void;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
   log(serverId: string, target: string, fill: Fill | undefined): LogHistory | undefined;
   /** The History requests of this server that wait for their batch or FAIL, oldest first. */
@@ -266,9 +269,16 @@ export class History {
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
     // A draft/multiline message is one of them, with its lines joined. See historyMessages.
-    for (const message of historyMessages(batch)) {
+    const messages = historyMessages(batch);
+    // Its REDACTs go first: a Line of this batch they delete then shows deleted when it
+    // comes, so it never counts as unread or as a Mention (see redaction.ts).
+    for (const { lines } of messages) {
+      const line = lines[0];
+      if (line?.msg.command === "REDACT") this.host.redact(serverId, line);
+    }
+    for (const message of messages) {
       const msg = message.lines[0]?.msg;
-      if (!msg) continue;
+      if (!msg || msg.command === "REDACT") continue;
       const cmd = msg.command;
       const tags = lineTags(message, message.msgid);
       // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
