@@ -55,9 +55,30 @@ test("an invite for someone else names them, in that channel", async () => {
   expect(allTexts().some((t) => t.includes("invited you"))).toBe(false);
 });
 
-test("an invite for someone else to a channel you are not in opens no buffer", async () => {
+test("an invite for someone else to a channel you are not in goes to *status, not the open DM", async () => {
+  m.handleInput("/query carol");
+  await until(() => m.getSnapshot().active?.buffer === "carol");
   irc.sendRaw(":alice!a@h INVITE bob #other");
   await until(invited);
-  expect(texts("#honk")).toContain("alice invited bob to #other");
+  expect(texts(STATUS_BUFFER)).toContain("alice invited bob to #other");
+  expect(texts("carol")).toEqual([]);
   expect(server().buffers["#other"]).toBeUndefined();
+});
+
+test("an invite whose channel is the name of a DM does not go into that DM", async () => {
+  m.handleInput("/query dave");
+  await until(() => Boolean(server().buffers["dave"]));
+  m.setActive("alpha", "#honk");
+  irc.sendRaw(":alice!a@h INVITE bob dave");
+  await until(invited);
+  expect(texts("dave")).toEqual([]);
+  expect(texts(STATUS_BUFFER)).toContain("alice invited bob to dave");
+});
+
+test("an invite for your new nick after /nick says you were invited", async () => {
+  m.handleInput("/nick gander");
+  await until(() => server().nick === "gander");
+  irc.sendRaw(":alice!a@h INVITE gander #secret");
+  await until(invited);
+  expect(texts("#honk")).toContain("alice invited you to #secret. Type /join #secret to accept.");
 });
