@@ -5,8 +5,8 @@ import { act } from "react";
 import { addBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
-import type { ConnectionStatus, ServerState } from "../types.ts";
-import { Sidebar } from "./Sidebar.tsx";
+import type { ActiveBuffer, ConnectionStatus, ServerState } from "../types.ts";
+import { pinnedLabel, Sidebar, sidebarWidth } from "./Sidebar.tsx";
 import { theme } from "../theme.ts";
 
 /** A server "lab" with *status, #rust (3 unread) and erin. */
@@ -20,20 +20,24 @@ function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
 
-/** The sidebar for `server`, with the screen as text, the mouse, and what was selected or closed. */
-async function render(server: ServerState) {
+/**
+ * The sidebar for `servers` (one, or several) with these `pins`, with the screen as
+ * text, the mouse, and what was selected or closed.
+ */
+async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[] = [], width = 24) {
   const selected: string[] = [];
   const closed: string[] = [];
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
-      width={24}
-      servers={[server]}
+      width={width}
+      servers={Array.isArray(servers) ? servers : [servers]}
       active={{ serverId: "lab", buffer: STATUS_BUFFER }}
+      pins={pins}
       onSelect={(_id, buf) => void selected.push(buf)}
       onConnectServer={() => {}}
       onClose={(_id, buf) => void closed.push(buf)}
     />,
-    { width: 24, height: 12 },
+    { width, height: 16 },
   );
   destroy = () => act(() => renderer.destroy());
   const screen = async () => {
@@ -207,4 +211,84 @@ test("a filled count and a plain one keep their digits in the same column", asyn
   const rust = rows[await s.rowOf("#rust")]!;
   const erin = rows[await s.rowOf("@erin")]!;
   expect(rust.lastIndexOf("3")).toBe(erin.lastIndexOf("7"));
+});
+
+/** A second server "oftc" with *status and #rust. */
+function oftc(status: ConnectionStatus = "connected"): ServerState {
+  const server = testServer("oftc", [], { status });
+  for (const name of [STATUS_BUFFER, "#rust"]) addBuffer(server, buffer(name));
+  return server;
+}
+
+test("pinned buffers show in a Pinned section above the servers, in pin order, and leave their group", async () => {
+  const s = await render([lab("connected"), oftc()], [
+    { serverId: "oftc", buffer: "#rust" },
+    { serverId: "lab", buffer: "erin" },
+  ]);
+  const rows = (await s.screen()).map((r) => r.trim()).filter(Boolean);
+  expect(rows.slice(0, 5)).toEqual(["SERVERS", "Pinned", "#rust@oftc", "erin@lab", "● lab"]);
+  // lab keeps *status and #rust; oftc keeps only its *status.
+  expect(rows.slice(5)).toEqual(["▎ *status", expect.stringMatching(/^#rust +3$/), "● oftc", "*status"]);
+});
+
+test("with no pins there is no Pinned section", async () => {
+  const s = await render([lab("connected"), oftc()]);
+  expect((await s.screen()).join("\n")).not.toContain("Pinned");
+});
+
+test("with one server a pinned row shows only its name", async () => {
+  const s = await render(lab("connected"), [{ serverId: "lab", buffer: "erin" }, { serverId: "lab", buffer: "#rust" }]);
+  const rows = (await s.screen()).map((r) => r.trim());
+  expect(rows).toContain("@erin");
+  expect(rows.some((r) => r.includes("@lab"))).toBe(false);
+});
+
+test("@server is muted, the name is not", async () => {
+  const muted = parseColor(theme.fgMuted);
+  const s = await render([lab("connected"), oftc()], [{ serverId: "oftc", buffer: "#rust" }]);
+  expect((await s.colorOf("@oftc")).equals(muted)).toBe(true);
+  expect((await s.colorOf("#rust")).equals(muted)).toBe(false);
+});
+
+test("a pin of a server that is not connected is muted, in its place", async () => {
+  const muted = parseColor(theme.fgMuted);
+  const s = await render([lab("connected"), oftc("disconnected")], [{ serverId: "oftc", buffer: "#rust" }]);
+  const rows = (await s.screen()).map((r) => r.trim());
+  expect(rows.filter(Boolean)[2]).toBe("#rust@oftc");
+  expect((await s.colorOf("#rust@")).equals(muted)).toBe(true);
+});
+
+test("a pinned row has no close mark, and a middle click does not close it; a left click selects it", async () => {
+  const s = await render([lab("connected"), oftc()], [{ serverId: "lab", buffer: "erin" }]);
+  const y = await s.rowOf("erin@lab");
+  await act(() => s.mockMouse.moveTo(3, y));
+  expect((await s.screen())[y]).not.toContain("×");
+  await act(() => s.mockMouse.click(3, y, 1));
+  expect(s.closed).toEqual([]);
+  await act(() => s.mockMouse.click(3, y));
+  expect(s.selected).toEqual(["erin"]);
+});
+
+test("a narrow row cuts the name and keeps @server whole", () => {
+  const buf = buffer("#rust-offtopic");
+  expect(pinnedLabel(buf, "libera", true, 17)).toEqual({ name: "#rust-off…", at: "@libera" });
+  expect(pinnedLabel(buf, "libera", true, 30)).toEqual({ name: "#rust-offtopic", at: "@libera" });
+  expect(pinnedLabel(buf, "libera", false, 10)).toEqual({ name: "#rust-off…", at: "" });
+  // No room for the name: the name alone, cut.
+  expect(pinnedLabel(buf, "libera", true, 8)).toEqual({ name: "#rust-o…", at: "" });
+});
+
+test("a narrow sidebar shows the cut name with @server whole", async () => {
+  const server = lab("connected");
+  addBuffer(server, buffer("#rust-offtopic-chat"));
+  const s = await render([server, oftc()], [{ serverId: "lab", buffer: "#rust-offtopic-chat" }], 20);
+  const row = (await s.screen())[await s.rowOf("@lab")]!;
+  expect(row.trim()).toMatch(/^#rust-of.*…@lab$/);
+});
+
+test("the sidebar is wide enough for a pinned name with its @server", () => {
+  const servers = [lab("connected"), oftc()];
+  addBuffer(servers[0]!, buffer("#a-long-channel"));
+  const without = sidebarWidth(servers);
+  expect(sidebarWidth(servers, [{ serverId: "lab", buffer: "#a-long-channel" }])).toBe(without + "@lab".length);
 });

@@ -57,6 +57,11 @@ export interface CommandHost {
   openBuffer(serverId: string, name: string): void;
   /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
   close(serverId: string, name: string, reason: string): void;
+  /** True if Buffer `name` is pinned. See src/irc/pins.ts. */
+  isPinned(serverId: string, name: string): boolean;
+  /** Pins a channel or DM, or unpins it. See IrcManager.pin. */
+  pin(serverId: string, name: string): void;
+  unpin(serverId: string, name: string): void;
   /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
   /** The key of a channel you were kicked from, for a /join back. */
@@ -285,6 +290,23 @@ export class Commands {
           return;
         }
         return this.close("close", server, args[0] ?? activeBuffer, "", reply);
+
+      // The Buffer you are in, not one you name: a server id and a channel may both hold "@".
+      case "pin":
+      case "unpin": {
+        if (!server) return reply(notConnectedText(server), "error");
+        if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
+        const name = bufferKey(server, activeBuffer);
+        const pinned = this.host.isPinned(server.id, name);
+        if (cmd === "pin") {
+          if (pinned) return reply(`${name} is already pinned.`);
+          this.host.pin(server.id, name);
+        } else {
+          if (!pinned) return reply(`${name} is not pinned.`);
+          this.host.unpin(server.id, name);
+        }
+        return;
+      }
 
       case "msg":
       case "query": {

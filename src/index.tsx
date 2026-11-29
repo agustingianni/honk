@@ -12,7 +12,7 @@ import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
-import { defaultStatePath, type HonkState, loadState, saveState, withOpenDms } from "./state.ts";
+import { defaultStatePath, type HonkState, loadState, pinsOfServers, saveState, withOpenDms } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
@@ -108,14 +108,18 @@ if (!g.__ircHot) {
   } else if (config.servers.length === 0) {
     manager.initWelcome();
   } else {
-    // The DMs open when honk quit open again (#130), and the list is saved when it changes.
+    // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
+    // servers still in the config. Both lists are saved when they change.
+    const serverIds = config.servers.map((server) => server.id);
+    manager.restorePins(pinsOfServers(state.pins, serverIds).map(([serverId, buffer]) => ({ serverId, buffer })));
     for (const server of config.servers) {
       manager.addServer(server, state.openDms[server.id]);
     }
-    const serverIds = config.servers.map((server) => server.id);
     manager.subscribe(() => {
       const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
+      const pins = manager.pinnedBuffers().map((p): [string, string] => [p.serverId, p.buffer]);
+      if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
     });
   }
   // Before the first render. Problems go to *status, so they need a server.

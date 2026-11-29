@@ -212,12 +212,13 @@ export function isWelcome(server: ServerState): boolean {
 
 /**
  * Whether one key or click may close `buf` (Alt+W, the sidebar's close mark, a middle
- * click): a channel or DM, or the *status of a server that is not connected, so one
- * stray press never drops every channel of a server. /close in *status closes a
- * connected one too. The welcome screen's server never closes.
+ * click): a channel or DM that is not `pinned`, or the *status of a server that is not
+ * connected, so one stray press never drops every channel of a server, or a Buffer you
+ * pinned. /close closes those too. The welcome screen's server never closes.
  */
-export function canCloseSoftly(server: ServerState, buf: BufferState): boolean {
-  return buf.kind !== "status" || (!isOnline(server) && !isWelcome(server));
+export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: boolean): boolean {
+  if (buf.kind !== "status") return !pinned;
+  return !isOnline(server) && !isWelcome(server);
 }
 
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */

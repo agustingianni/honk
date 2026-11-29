@@ -103,6 +103,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
+import { isPinned, movedPin, type Pin, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
   batchOf,
@@ -381,11 +382,16 @@ export class IrcManager {
   private netWatcher = new NetworkWatcher({
     onChange: (online) => this.handleNetworkChange(online),
   });
-  private snapshot: StoreSnapshot = { servers: [], active: null, update: null };
+  private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null };
   private update: UpdateNotice | null = null;
   private wakeInterval: ReturnType<typeof setInterval> | null = null;
   /** Channels the user asked to /join, with when the request expires. The join switches to them. See joinKey. */
   private requestedJoins = new Map<string, number>();
+  /**
+   * The Pinned buffers, in their order (see pins.ts). Also those of a server closed in
+   * this run, which the sidebar hides until it reopens, and which honk still saves.
+   */
+  private pins: Pin[] = [];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, { config: ServerConfig; dms: string[] }>();
   private lastWakeTick = Date.now();
@@ -620,6 +626,7 @@ export class IrcManager {
     this.snapshot = {
       servers,
       active: this.active ? { ...this.active } : null,
+      pins: this.shownPins(),
       update: this.update,
     };
     for (const listener of this.listeners) {
@@ -686,7 +693,9 @@ export class IrcManager {
    * Adds a server from the config, and connects unless `autoConnect` is false.
    * `openDms` are the nicks of the DMs that were open when honk quit (see state.ts):
    * they open again with their Lines from the Log. On connect they ask for their read
-   * marker and History (loadMissedDms, or loadOpenDms with no Sync marker).
+   * marker and History (loadMissedDms, or loadOpenDms with no Sync marker). Its
+   * Pinned buffers (see restorePins) open too, so its first connection joins the
+   * pinned channels, as it joins every open channel.
    */
   addServer(config: ServerConfig, openDms: readonly string[] = []): void {
     this.dropWelcome();
@@ -733,6 +742,9 @@ export class IrcManager {
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
     for (const nick of openDms) {
       if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
+    }
+    for (const pin of this.pins) {
+      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
     }
     this.emit();
 
@@ -1839,12 +1851,16 @@ export class IrcManager {
     }
   }
 
-  /** Renames a buffer (a DM after a nick change). Does nothing if `to` already exists. */
+  /**
+   * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
+   * A pin follows it and keeps its place.
+   */
   private renameBuffer(serverId: string, from: string, to: string): void {
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
     this.moveActive(serverId, old, to);
+    this.pins = renamedPin(this.pins, serverId, old, to);
     this.emit();
   }
 
@@ -1854,14 +1870,17 @@ export class IrcManager {
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
     this.moveActive(serverId, merged.from, merged.into);
+    this.pins = renamedPin(this.pins, serverId, merged.from, merged.into);
     this.emit();
   }
 
+  /** Removes a buffer, and its pin: a channel you left or closed is no longer pinned. */
   private removeBuffer(serverId: string, bufferName: string): void {
     const server = this.servers.get(serverId);
     const removed = server && removeBuffer(server, bufferName);
     if (removed === undefined) return;
     this.moveActive(serverId, removed, STATUS_BUFFER);
+    this.pins = withoutPin(this.pins, serverId, removed);
     this.emit();
   }
 
@@ -1888,7 +1907,7 @@ export class IrcManager {
    *
    * A channel is also left: honk sends PART with `reason` when connected, and a
    * reconnect does not join it again. A DM is only closed here; the next line from
-   * that person opens it again. *status never closes.
+   * that person opens it again. A pinned one is no longer pinned. *status never closes.
    */
   close(serverId: string, name: string, reason = ""): void {
     const server = this.servers.get(serverId);
@@ -1898,8 +1917,10 @@ export class IrcManager {
     if (buf.kind === "channel") this.leave(serverId, buf.name, reason);
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
     if (this.active?.serverId === serverId && this.active.buffer === key) {
-      const at = server.bufferOrder.indexOf(key);
-      this.setActive(serverId, server.bufferOrder[at - 1] ?? server.bufferOrder[at + 1] ?? STATUS_BUFFER);
+      const order = this.screenOrder();
+      const at = order.findIndex((b) => b.serverId === serverId && b.buffer === key);
+      const next = order[at - 1] ?? order[at + 1] ?? { serverId, buffer: STATUS_BUFFER };
+      this.setActive(next.serverId, next.buffer);
     }
     this.removeBuffer(serverId, key);
   }
@@ -1957,17 +1978,21 @@ export class IrcManager {
   closeSoftly(serverId: string, name: string): boolean {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[this.bufferKey(serverId, name)];
-    if (!server || !buf || !canCloseSoftly(server, buf)) return false;
+    if (!server || !buf || !canCloseSoftly(server, buf, this.isPinned(serverId, buf.name))) return false;
     if (buf.kind === "status") return this.closeServer(serverId);
     this.close(serverId, name);
     return true;
   }
 
-  /** Alt+W: closes the buffer on screen if closeSoftly may, or says how to close it. */
+  /**
+   * Alt+W: closes the buffer on screen if closeSoftly may, or says how to close a
+   * connected server. A Pinned buffer stays, with no word: /close closes it.
+   */
   closeActive(): void {
     const active = this.active;
     const server = active && this.servers.get(active.serverId);
     if (!active || !server || this.closeSoftly(active.serverId, active.buffer)) return;
+    if (this.isPinned(active.serverId, active.buffer)) return;
     if (!isOnline(server)) return void this.commands.run("close"); // the welcome screen says why
     const state = server.status === "connected" ? "connected" : "connecting";
     const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
@@ -2346,6 +2371,54 @@ export class IrcManager {
     return result;
   }
 
+  /**
+   * The pins saved by the last run (see state.ts), before addServer: each server opens
+   * its pinned Buffers as it is added.
+   */
+  restorePins(saved: readonly Pin[]): void {
+    this.pins = restoredPins(saved);
+  }
+
+  /** All Pinned buffers in their order, also those of a server closed in this run. honk saves them. */
+  pinnedBuffers(): Pin[] {
+    return this.pins.map((p) => ({ ...p }));
+  }
+
+  /** True if Buffer `name` of this server is pinned. */
+  isPinned(serverId: string, name: string): boolean {
+    return isPinned(this.pins, serverId, this.bufferKey(serverId, name));
+  }
+
+  /**
+   * Pins a channel or DM: it moves to the end of the Pinned section. Returns false for
+   * *status, a Buffer that is not open, or one pinned already.
+   */
+  pin(serverId: string, name: string): boolean {
+    const key = this.bufferKey(serverId, name);
+    if (key === STATUS_BUFFER || !this.hasBuffer(serverId, key) || isPinned(this.pins, serverId, key)) return false;
+    this.pins = withPin(this.pins, { serverId, buffer: key });
+    this.emit();
+    return true;
+  }
+
+  /** Unpins a Buffer: it goes back to its server's group. Returns false if it was not pinned. */
+  unpin(serverId: string, name: string): boolean {
+    if (!this.isPinned(serverId, name)) return false;
+    this.pins = withoutPin(this.pins, serverId, this.bufferKey(serverId, name));
+    this.emit();
+    return true;
+  }
+
+  /**
+   * Moves a pin one place up (-1) or down (1) in the Pinned section. A hidden pin of a
+   * server closed in this run keeps its place.
+   */
+  movePin(serverId: string, name: string, delta: 1 | -1): void {
+    const key = this.bufferKey(serverId, name);
+    this.pins = movedPin(this.pins, serverId, key, delta, (p) => this.servers.has(p.serverId));
+    this.emit();
+  }
+
   openDm(serverId: string, nick: string): void {
     this.ensureBuffer(serverId, nick, "dm");
     this.setActive(serverId, nick);
@@ -2367,15 +2440,30 @@ export class IrcManager {
     this.commands.run(`join ${channel}`, on);
   }
 
-  cycleBuffer(delta: 1 | -1): void {
-    const flat: ActiveBuffer[] = [];
+  /** The pins the sidebar shows: those of the servers open now. */
+  private shownPins(): Pin[] {
+    return this.pins.filter((p) => this.servers.get(p.serverId)?.buffers[p.buffer]);
+  }
+
+  /**
+   * Every Buffer in the order the sidebar shows them: the Pinned section, then each
+   * server's group without its pinned Buffers.
+   */
+  private screenOrder(): ActiveBuffer[] {
+    const flat = this.shownPins();
     for (const id of this.serverOrder) {
       const s = this.servers.get(id);
       if (!s) continue;
       for (const b of s.bufferOrder) {
-        flat.push({ serverId: id, buffer: b });
+        if (!isPinned(this.pins, id, b)) flat.push({ serverId: id, buffer: b });
       }
     }
+    return flat;
+  }
+
+  /** Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. */
+  cycleBuffer(delta: 1 | -1): void {
+    const flat = this.screenOrder();
     if (flat.length === 0) return;
     const idx = this.active
       ? flat.findIndex(
@@ -2419,6 +2507,9 @@ export class IrcManager {
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     closeServer: (serverId) => this.closeServer(serverId),
+    isPinned: (serverId, name) => this.isPinned(serverId, name),
+    pin: (serverId, name) => void this.pin(serverId, name),
+    unpin: (serverId, name) => void this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
     reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
     focus: (serverId, name) => this.setActive(serverId, name),

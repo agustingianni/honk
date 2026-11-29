@@ -5,7 +5,7 @@ import { addBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
-import type { ServerState } from "../types.ts";
+import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Omnibox } from "./Omnibox.tsx";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
@@ -21,14 +21,25 @@ function lab(kicked: boolean): ServerState {
   return server;
 }
 
-/** The screen after typing `query` in the omnibox, with #rust on screen. */
-async function actions(server: ServerState, query: string): Promise<string> {
+/**
+ * The screen after typing `query` in the omnibox, with #rust on screen, and these
+ * servers, pins, and calls to onSetPinned and onMovePin (`calls`).
+ */
+async function actions(
+  server: ServerState | ServerState[],
+  query: string,
+  pins: ActiveBuffer[] = [],
+  calls: string[] = [],
+): Promise<string> {
   const themes = allThemes([]);
   const noop = () => {};
   const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
     <Omnibox
-      servers={[server]}
+      servers={Array.isArray(server) ? server : [server]}
       active={{ serverId: "lab", buffer: "#rust" }}
+      pins={pins}
+      onSetPinned={(id, buf, pinned) => void calls.push(`${pinned ? "pin" : "unpin"} ${id} ${buf}`)}
+      onMovePin={(id, buf, delta) => void calls.push(`move ${id} ${buf} ${delta}`)}
       recentKeys={[]}
       width={80}
       onClose={noop}
@@ -54,6 +65,11 @@ async function actions(server: ServerState, query: string): Promise<string> {
   await act(async () => {
     await renderOnce();
   });
+  if (calls.length > 0) {
+    // Run the selected row: the first one.
+    calls.length = 0;
+    await act(async () => mockInput.pressEnter());
+  }
   return captureCharFrame();
 }
 
@@ -67,4 +83,42 @@ test("a channel you are in offers Set Topic, not Rejoin", async () => {
   const screen = await actions(lab(false), ">channel");
   expect(screen).toContain("Channel: Set Topic");
   expect(screen).not.toContain("Rejoin");
+});
+
+/** A connected server "beta" with #honk and the DM erin. */
+function beta(): ServerState {
+  const server = testServer("beta");
+  for (const name of [STATUS_BUFFER, "#honk", "erin"]) addBuffer(server, buffer(name));
+  return server;
+}
+
+test("with nothing typed, only the buffer on screen offers Pin", async () => {
+  const screen = await actions([lab(false), beta()], ">");
+  expect(screen).toContain("Sidebar: Pin #rust");
+  expect(screen).not.toContain("Pin #honk");
+});
+
+test("Pin and Unpin act on a buffer of another server", async () => {
+  const calls = ["run"];
+  await actions([lab(false), beta()], ">pin erin", [], calls);
+  expect(calls).toEqual(["pin beta erin"]);
+  const unpin = ["run"];
+  const screen = await actions([lab(false), beta()], ">unpin honk", [{ serverId: "beta", buffer: "#honk" }], unpin);
+  expect(unpin).toEqual(["unpin beta #honk"]);
+  expect(screen).not.toContain("Sidebar: Pin #honk");
+});
+
+test("a pinned buffer offers Move Pin Up and Down", async () => {
+  const pins = [
+    { serverId: "beta", buffer: "#honk" },
+    { serverId: "lab", buffer: "#rust" },
+  ];
+  const screen = await actions([lab(false), beta()], ">move pin", pins);
+  expect(screen).toContain("Sidebar: Move Pin Up");
+  expect(screen).toContain("Sidebar: Move Pin Down");
+  const calls = ["run"];
+  await actions([lab(false), beta()], ">move pin up", pins, calls);
+  expect(calls).toEqual(["move lab #rust -1"]);
+  // Not pinned: nothing to move.
+  expect(await actions([lab(false), beta()], ">move pin", [pins[0]!])).not.toContain("Move Pin");
 });

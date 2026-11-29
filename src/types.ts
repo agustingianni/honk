@@ -226,6 +226,11 @@ export interface UpdateNotice {
 export interface StoreSnapshot {
   servers: ServerState[];
   active: ActiveBuffer | null;
+  /**
+   * The Pinned buffers the sidebar shows at its top, in their order: those of the
+   * servers open now. See src/irc/pins.ts.
+   */
+  pins: ActiveBuffer[];
   /** Shown in the status bar. Null when honk is up to date, or before the check answers. */
   update: UpdateNotice | null;
 }

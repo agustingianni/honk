@@ -151,8 +151,8 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
-| Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status` |
-| Alt+Up, Alt+Down | Go to the previous or next buffer |
+| Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
+| Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Tab, Shift+Tab | Complete a nick or channel name, and cycle through the matches |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
@@ -173,6 +173,36 @@ so Alt+U and Alt+W may not reach honk. Two ways around it:
 
 In Ghostty, Alt+Up and Alt+Down work without this, because Option with an
 arrow key types no character.
+
+### Pinned buffers
+
+Type `/pin` in a channel or DM to keep it in the Pinned section at the top of
+the sidebar, above all servers. It leaves its server's group, and pins keep the
+order you pinned them in. `/unpin` puts it back in its server's group. In the
+omnibox (Ctrl+K, then `>`), "Sidebar: Pin" and "Sidebar: Unpin" work on any
+channel or DM of any server (type part of its name, such as `>pin rust`), and
+"Sidebar: Move Pin Up" and "Sidebar: Move Pin Down" change the order.
+
+```
+ Pinned
+   #rust@libera     3
+   #rust@oftc
+   erin@libera
+ ● libera
+   *status
+   #bun
+```
+
+With more than one server, a pinned row shows its server's `id` after `@`.
+A pinned row has no close mark, and Alt+W and a middle click don't close it.
+`/close` and `/part` do, and they also remove the pin. A kick keeps it.
+
+honk saves the pins in its state file, `~/.local/state/honk/state.json`, and
+never edits your config. At the next start, a pinned channel is joined even if
+it is not in `channels` (except behind a bouncer that restored your channels),
+and a pinned DM opens again. A pin of a server that is not connected stays in
+its place, muted. A pin of a server you closed comes back when you reopen it,
+and the pins of a server removed from the config are dropped.
 
 ### What honk does not do yet
 
