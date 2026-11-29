@@ -53,7 +53,7 @@ export interface FormattedSegment {
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
-  /** Drawn on theme.bgActiveRow, as the terminal is already monospace. */
+  /** Inside \x11 monospace. */
   monospace?: boolean;
   href?: string;
 }
@@ -372,8 +372,10 @@ export function Segments({
 
         // OpenTUI has no tag for strikethrough, only the attribute.
         const attributes = seg.strikethrough ? TextAttributes.STRIKETHROUGH : undefined;
-        // Monospace text gets a background, like inline code, and keeps the line's text
-        // color, such as the dimmed color of a line the server has not confirmed yet.
+        // The terminal is already monospace, so monospace text gets a background, like
+        // inline code. It keeps the line's text color, such as the dimmed color of a line
+        // the server has not confirmed yet. bgActiveRow is drawn over the chat already,
+        // and each theme keeps its accent, muted and nick colors readable on it.
         const bg = seg.bg ?? (seg.monospace ? theme.bgActiveRow : undefined);
         if (seg.href) {
           return (
