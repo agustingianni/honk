@@ -9,26 +9,25 @@ import {
   scrollboxStyle,
   statusIndicator,
   truncate,
-  marksMention,
-  unreadBadge,
+  bufferBadge,
+  WIDEST_BADGE,
   HEADER_HEIGHT,
 } from "./display.ts";
+import { BadgeText } from "./Badge.tsx";
 import { glyphs } from "./glyphs.ts";
 import { clamp, SCROLLBAR, SIDEBAR_MIN } from "./panelWidths.ts";
 
 const SIDEBAR_MAX = 32;
 
 /**
- * The cells of padding on each side of a server row. A buffer row has none on the
- * right: its badge or close mark has its own spaces, and a name with nothing after it
- * stops this far from the edge (endRoom). The JSX and the width functions below both
- * use it, so they can't drift apart.
+ * The cells of padding on each side of a server row. The JSX and the width functions
+ * below both use it, so they can't drift apart.
  */
 const ROW_PAD = 1;
 /** The space between a row's mark (the status glyph, or the selection mark) and its name. */
 const GAP = " ";
 
-/** A buffer row: the selection mark, a space, then the name. Its end comes after (endRoom). */
+/** A buffer row: the selection mark, a space, then the name. What comes after: see bufferNameRoom. */
 function bufferRowChrome(): number {
   return cellWidth(glyphs.selectedRow) + GAP.length + SCROLLBAR;
 }
@@ -38,17 +37,9 @@ function closeMarkText(): string {
   return ` ${glyphs.close} `;
 }
 
-/**
- * The cells after a buffer row's name: `end` (a badge or the close mark, each with
- * its own spaces), or the row's padding when it has none.
- */
-function endRoom(end: string): number {
-  return end ? cellWidth(end) : ROW_PAD;
-}
-
 /** The widest end a buffer row can have: the badge " 99+ ", or the close mark. */
 function badgeRoom(): number {
-  return Math.max(endRoom(unreadBadge(100, true)), endRoom(closeMarkText()));
+  return Math.max(cellWidth(WIDEST_BADGE), cellWidth(closeMarkText()));
 }
 
 /** A server row: its padding, the widest status glyph and a space, the name, its padding. */
@@ -64,10 +55,11 @@ export function serverNameRoom(width: number): number {
 
 /**
  * The cells a buffer name gets in a sidebar `width` cells wide, in a row that shows
- * `end` after the name: a badge, the close mark, or "" for nothing.
+ * `end` after the name: a badge or the close mark, each with its own spaces. A row
+ * with nothing after its name keeps ROW_PAD cells free at its end instead.
  */
 export function bufferNameRoom(width: number, end: string): number {
-  return width - bufferRowChrome() - endRoom(end);
+  return width - bufferRowChrome() - (end ? cellWidth(end) : ROW_PAD);
 }
 
 /**
@@ -169,10 +161,10 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        const badge = unreadBadge(buf.unread, marksMention(buf));
-        // Room for the widest badge of this kind, so the name keeps its length as the count
-        // grows and under the mouse. With no badge, room for the close mark when it shows.
-        const end = badge ? unreadBadge(100, marksMention(buf)) : mark ? closeMarkText() : "";
+        const badge = bufferBadge(buf);
+        // Room for the widest badge, so the name keeps its length as the count grows and
+        // under the mouse. With no badge, room for the close mark when it shows.
+        const end = badge ? WIDEST_BADGE : mark ? closeMarkText() : "";
         const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
@@ -186,17 +178,11 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
             ) : (
-              badge &&
-              (marksMention(buf) ? (
-                // Dark text on red: OpenTUI's inverse attribute draws red on red here.
-                <text fg={theme.bgSidebar} bg={theme.red}>
-                  <strong>{badge}</strong>
+              badge && (
+                <text>
+                  <BadgeText badge={badge} surface={theme.bgSidebar} />
                 </text>
-              ) : (
-                <text fg={buf.hasMention ? theme.red : theme.accent}>
-                  <strong>{badge}</strong>
-                </text>
-              ))
+              )
             )}
           </>
         );

@@ -58,20 +58,19 @@ async function render(server: ServerState) {
     await act(() => mockMouse.moveTo(3, y));
     return { x: (await screen())[y]!.indexOf("×"), y };
   };
+  /** The span that shows `text`: anywhere on screen, or in the row that shows `row`. */
+  const spanOf = async (text: string, row?: string) => {
+    // rowOf renders a frame; with no row, render one here.
+    const y = row === undefined ? (await screen(), undefined) : await rowOf(row);
+    const lines = captureSpans().lines;
+    const span = (y === undefined ? lines.flatMap((l) => l.spans) : lines[y]?.spans ?? []).find((sp) => sp.text.includes(text));
+    if (!span) throw new Error(`"${text}" is not on screen${row === undefined ? "" : ` in the row of "${row}"`}`);
+    return span;
+  };
   /** The color of the text `name` on screen. */
-  const colorOf = async (name: string) => {
-    await screen();
-    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(name));
-    if (!span) throw new Error(`"${name}" is not on screen`);
-    return span.fg;
-  };
+  const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
-  const bgOf = async (row: string, text: string) => {
-    const y = await rowOf(row);
-    const span = captureSpans().lines[y]?.spans.find((sp) => sp.text.includes(text));
-    if (!span) throw new Error(`"${text}" is not in the row of "${row}"`);
-    return span.bg;
-  };
+  const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
   return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed };
 }
 

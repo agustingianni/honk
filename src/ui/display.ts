@@ -151,6 +151,25 @@ export function unreadBadge(unread: number, mention: boolean): string {
   return text ? ` ${text} ` : "";
 }
 
+/** The widest badge, " 99+ ". */
+export const WIDEST_BADGE = unreadBadge(100, false);
+
+/** A buffer's badge as it is drawn. See BadgeText. */
+export interface BufferBadge {
+  text: string;
+  /** Red for a mention (in a DM too), the accent color for other unread lines. */
+  color: string;
+  /** Drawn filled, as a pill: a mention outside a DM (see marksMention). */
+  filled: boolean;
+}
+
+/** The badge of `buf`, or undefined when it has none. The sidebar and the omnibox both draw it. */
+export function bufferBadge(buf: Pick<BufferState, "kind" | "hasMention" | "unread">): BufferBadge | undefined {
+  const filled = marksMention(buf);
+  const text = unreadBadge(buf.unread, filled);
+  return text ? { text, filled, color: buf.hasMention ? theme.red : theme.accent } : undefined;
+}
+
 export function scrollboxStyle(bg: string) {
   return {
     rootOptions: { backgroundColor: bg },
