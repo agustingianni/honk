@@ -253,6 +253,8 @@ export class FakeIrcd {
   private history: StoredMessage[] = [];
   private banned = new Set<string>();
   private silent = new Set<string>();
+  /** Channels whose PART the server drops: the client stays in, and gets no reply. */
+  private partIgnored = new Set<string>();
   private forwards = new Map<string, string>();
   /** Nicks NICK gets 437 for, like a network that holds a nick for a while after its user leaves. */
   private held = new Set<string>();
@@ -524,6 +526,13 @@ export class FakeIrcd {
   }
   unsilence(channel: string): void {
     this.silent.delete(this.lower(channel));
+  }
+  /** PART gets no reply at all, and the client stays in the channel. */
+  ignorePart(channel: string): void {
+    this.partIgnored.add(this.lower(channel));
+  }
+  unignorePart(channel: string): void {
+    this.partIgnored.delete(this.lower(channel));
   }
   /** JOIN `from` gets 470 and lands in `to`. null removes it. */
   forward(from: string, to: string | null): void {
@@ -1070,6 +1079,7 @@ export class FakeIrcd {
 
   private onPart(c: Client, params: string[]): void {
     for (const name of (params[0] ?? "").split(",").filter(Boolean)) {
+      if (this.partIgnored.has(this.lower(name))) continue;
       const ch = this.channels.get(this.lower(name));
       if (!ch || ch.members.get(this.lower(c.nick!))?.client !== c) {
         this.reply(c, "442", `${name} :You're not on that channel`);

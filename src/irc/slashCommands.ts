@@ -19,7 +19,7 @@ import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts"
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
-function cutNote(what: string, sent: string): string {
+export function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
@@ -54,7 +54,8 @@ export interface CommandHost {
   /** Shows a reply for another server in the Buffer you are in, named after that server. */
   showFrom(serverId: string, kind: MessageKind, text: string): void;
   openBuffer(serverId: string, name: string): void;
-  closeBuffer(serverId: string, name: string): void;
+  /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
+  close(serverId: string, name: string, reason: string): void;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -114,6 +115,24 @@ export class Commands {
       if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, "error", text);
       else this.host.show(where.serverId, where.buffer, makeMessage("error", text));
     }
+  }
+
+  /**
+   * /close and /part. Works offline too: a channel closed then is not rejoined.
+   *
+   *   /close #nothere   -> "No buffer named #nothere on lab."
+   */
+  private close(
+    server: ServerState | undefined,
+    name: string,
+    reason: string,
+    reply: (text: string, kind?: MessageKind) => void,
+  ): void {
+    if (!server) return;
+    if (!server.buffers[bufferKey(server, name)]) {
+      return reply(`No buffer named ${name} on ${server.name}.`, "error");
+    }
+    this.host.close(server.id, name, reason);
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
@@ -233,22 +252,17 @@ export class Commands {
       case "p":
       case "part":
       case "leave": {
-        const target =
-          args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
-        const reason =
-          args[0] && isChannelName(args[0]) ? args.slice(1).join(" ") : rest;
+        const named = args[0] !== undefined && isChannelName(args[0]);
+        const target = named ? args[0]! : activeBuffer;
+        const reason = named ? args.slice(1).join(" ") : rest;
         if (target === STATUS_BUFFER) return reply(insideOnly("part"), "error");
-        // Closing a DM is local, so it works offline too.
-        if (!isChannelName(target)) {
-          if (server) this.host.closeBuffer(server.id, target);
-          return;
-        }
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        const fitted = session.fit("PART", target, reason);
-        session.send("PART", fitted ? [target, fitted] : [target]);
-        // The channel's buffer closes with the PART, so this goes to *status.
-        if (fitted !== reason) this.host.show(server.id, STATUS_BUFFER, makeMessage("system", cutNote("part reason", fitted)));
-        return;
+        return this.close(server, target, reason, reply);
+      }
+
+      case "close": {
+        const target = args[0] ?? activeBuffer;
+        if (target === STATUS_BUFFER) return reply(insideOnly("close"), "error");
+        return this.close(server, target, "", reply);
       }
 
       case "msg":

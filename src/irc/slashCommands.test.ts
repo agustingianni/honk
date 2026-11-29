@@ -48,7 +48,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     show: (_id, _buffer, m) => void replies.push(`${m.kind}: ${m.text}`),
     showFrom: (_id, kind, text) => void replies.push(`${kind}: ${text}`),
     openBuffer: () => {},
-    closeBuffer: (_id, name) => void closed.push(name),
+    close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     focus: () => {},
     joining: () => {},
     askingTopic: (_id, channel) => void asked.push(channel),

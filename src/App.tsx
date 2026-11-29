@@ -237,6 +237,11 @@ export function App({
       setNicklistOpen((v) => !v);
       return;
     }
+    // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
+    if ((key.meta || key.option) && key.name === "w") {
+      submit("/close");
+      return;
+    }
     if ((key.meta || key.option) && key.name === "up") {
       manager.cycleBuffer(-1);
       return;
