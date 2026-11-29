@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { findSlashCommand, listCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
-import type { ChannelList } from "../irc/channelList.ts";
+import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { channelListHeader, searchChannels } from "./channelSearch.ts";
 import { isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
@@ -82,8 +82,14 @@ interface OmniboxProps {
   onOpenHit: (id: number, query: string) => void;
   /** The Channel list of each Server (Alt+L, /list). */
   channels: ChannelPickerApi;
-  /** Open on the Channel list of this Server, with these words typed. */
-  initialChannels?: { serverId: string; words: string };
+  /** Open on the Channel list of a Server, with words typed. */
+  initialChannels?: ChannelsOpen;
+}
+
+/** Which Server's Channel list to show, with these words typed in the search field. */
+export interface ChannelsOpen {
+  serverId: string;
+  words: string;
 }
 
 /** What the Channel list mode needs from the app. See channelList.ts. */
@@ -91,8 +97,8 @@ export interface ChannelPickerApi {
   list(serverId: string): ChannelList | undefined;
   /** True if the Server can list channels with 1 or 2 users too. */
   canIncludeSmall(serverId: string): boolean;
-  /** Asks for the list when there is none, or it is old. */
-  open(serverId: string): void;
+  /** Asks for the list when there is none, or it is old (see LIST_STALE_MS). */
+  requestIfStale(serverId: string): void;
   /** Asks for a new list. */
   refresh(serverId: string, includeSmall: boolean): void;
   /** Joins the channel, or goes to it when you are in it. */
@@ -426,7 +432,7 @@ export function Omnibox({
     setMode("channels");
     setChannelServerId(serverId);
     setQuery(words);
-    channels.open(serverId);
+    channels.requestIfStale(serverId);
   };
   const searchRow = (id: string, label: string, hint?: string): OmniboxItem => ({
     id,
@@ -444,6 +450,8 @@ export function Omnibox({
   const activeServer = active
     ? servers.find((s) => s.id === active.serverId)
     : servers[0];
+  /** The active Server, when it has a Channel list to show: a real server, not the welcome screen or the demo. */
+  const listable = activeServer?.config.host ? activeServer : undefined;
 
   /**
    * The search results. Apart from the other lists, so the Log is read again only when
@@ -477,15 +485,24 @@ export function Omnibox({
     };
   }, [searchResult, query, onOpenHit, rowWidth]);
 
+  // "updated 3 min ago" moves on while the Channel list stays open.
+  const [minuteTick, setMinuteTick] = useState(0);
+  useEffect(() => {
+    if (mode !== "channels") return;
+    const timer = setInterval(() => setMinuteTick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, [mode]);
   /** In "channels" mode: the Server's Channel list as it is now. */
   const channelServer = mode === "channels" ? servers.find((s) => s.id === channelServerId) : undefined;
   const channelList = channelServer ? channels.list(channelServer.id) : undefined;
   const includeSmall = channelList?.includeSmall ?? false;
   const channelView = useMemo<ListView | undefined>(() => {
     if (!channelServer) return undefined;
-    const loading = channelList?.state === "loading" || channelList?.state === "retrying";
+    const loading = isLoading(channelList);
+    const online = isOnline(channelServer);
     const header = [channelListHeader(channelServer.name, channelList, Date.now())];
-    if (channelList?.note) header.push(channelList.note);
+    if (!online) header.push(`${channelServer.name} is not connected.`);
+    else if (channelList?.note) header.push(channelList.note);
     const hits = searchChannels(query, channelList?.channels ?? []);
     return {
       header,
@@ -506,7 +523,8 @@ export function Omnibox({
             : "No channel list",
       ],
     };
-  }, [channelServer, channelList, query, channels]);
+    // minuteTick: the header's age is read again every 30 s.
+  }, [channelServer, channelList, query, channels, minuteTick]);
 
   const mainList = useMemo<ListView | undefined>(() => {
     if (mode === "search" || mode === "channels") return undefined;
@@ -585,13 +603,13 @@ export function Omnibox({
       const known = findSlashCommand(word);
       // /list opens the Channel list of the active Server here, with the words after it.
       const listWords = listCommand(slash);
-      if (listWords !== undefined && activeServer && isOnline(activeServer)) {
+      if (listWords !== undefined && listable) {
         return top([
           {
             id: "slash-list",
-            label: listWords ? `List channels on ${activeServer.name} matching ${listWords}` : `List channels on ${activeServer.name}`,
+            label: listWords ? `List channels on ${listable.name} matching ${listWords}` : `List channels on ${listable.name}`,
             labelColor: theme.cyan,
-            onSelect: () => openChannels(activeServer.id, listWords),
+            onSelect: () => openChannels(listable.id, listWords),
             keepOpen: true,
           },
         ]);
@@ -636,8 +654,8 @@ export function Omnibox({
           onSelect:
             cmd.name === "search"
               ? () => openSearch("")
-              : cmd.name === "list" && activeServer && isOnline(activeServer)
-                ? () => openChannels(activeServer.id, "")
+              : cmd.name === "list" && listable
+                ? () => openChannels(listable.id, "")
                 : needsArgs(cmd)
                   ? () => setQuery(`/${cmd.name} `)
                   : () => onRunCommand(`/${cmd.name}`),
@@ -1017,6 +1035,7 @@ export function Omnibox({
     }
     if (channelServer && key.ctrl && key.name === "s" && channels.canIncludeSmall(channelServer.id)) {
       channels.refresh(channelServer.id, !includeSmall);
+      return;
     }
   });
 

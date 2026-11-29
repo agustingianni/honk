@@ -17,13 +17,13 @@ function setup(opts: { elist?: string; network?: string } = {}) {
   return { lists, clock, sent, emits: () => emits, list: () => lists.get("s") };
 }
 
-test("request sends LIST, and the rows become the list at 323", () => {
+test("request sends LIST, and the entries become the list at 323", () => {
   const { lists, sent, list, clock } = setup();
   lists.request("s");
   expect(sent).toEqual(["LIST"]);
   expect(list()?.state).toBe("loading");
-  lists.row("s", "#rust", 3, "Rust talk");
-  lists.row("s", "#honk", 2, "");
+  lists.entry("s", "#rust", 3, "Rust talk");
+  lists.entry("s", "#honk", 2, "");
   expect(list()?.channels).toEqual([]);
   lists.end("s");
   expect(list()).toMatchObject({
@@ -39,27 +39,27 @@ test("request sends LIST, and the rows become the list at 323", () => {
 test("a request while a LIST runs sends nothing, and the old list stays until 323", () => {
   const { lists, sent, list } = setup();
   lists.request("s");
-  lists.row("s", "#old", 3, "");
+  lists.entry("s", "#old", 3, "");
   lists.end("s");
   lists.request("s");
   lists.request("s");
   expect(sent).toEqual(["LIST", "LIST"]);
-  lists.row("s", "#new", 4, "");
+  lists.entry("s", "#new", 4, "");
   expect(list()?.channels.map((c) => c.name)).toEqual(["#old"]);
   lists.end("s");
   expect(list()?.channels.map((c) => c.name)).toEqual(["#new"]);
 });
 
-test("while rows arrive, it emits at most every 250 ms with the count so far", () => {
+test("while entries arrive, it emits at most every 250 ms with the count so far", () => {
   const { lists, list, clock, emits } = setup();
   lists.request("s");
   const afterRequest = emits();
-  for (let i = 0; i < 100; i++) lists.row("s", `#c${i}`, 3, "");
+  for (let i = 0; i < 100; i++) lists.entry("s", `#c${i}`, 3, "");
   expect(emits()).toBe(afterRequest);
   clock.advance(250);
   expect(emits()).toBe(afterRequest + 1);
   expect(list()?.received).toBe(100);
-  for (let i = 0; i < 50; i++) lists.row("s", `#d${i}`, 3, "");
+  for (let i = 0; i < 50; i++) lists.entry("s", `#d${i}`, 3, "");
   clock.advance(249);
   expect(emits()).toBe(afterRequest + 1);
   clock.advance(1);
@@ -72,11 +72,11 @@ test("while rows arrive, it emits at most every 250 ms with the count so far", (
   expect(emits()).toBe(afterRequest + 3);
 });
 
-test("drops a * row (a +p channel on InspIRCd) and strips formatting from topics", () => {
+test("drops a * entry (a +p channel on InspIRCd) and strips formatting from topics", () => {
   const { lists, list } = setup();
   lists.request("s");
-  lists.row("s", "*", 5, "");
-  lists.row("s", "#rust", 3, "\x02Rust\x02 \x0304talk\x03 here");
+  lists.entry("s", "*", 5, "");
+  lists.entry("s", "#rust", 3, "\x02Rust\x02 \x0304talk\x03 here");
   lists.end("s");
   expect(list()?.channels).toEqual([{ name: "#rust", users: 3, topic: "Rust talk here" }]);
 });
@@ -84,10 +84,10 @@ test("drops a * row (a +p channel on InspIRCd) and strips formatting from topics
 test("a 263 retries once after 12 s; a second 263 fails; the old list stays", () => {
   const { lists, list, sent, clock } = setup();
   lists.request("s");
-  lists.row("s", "#old", 3, "");
+  lists.entry("s", "#old", 3, "");
   lists.end("s");
   lists.request("s");
-  lists.tryAgain("s");
+  lists.refused("s");
   lists.end("s");
   expect(list()).toMatchObject({ state: "retrying", note: "The server is busy. Trying again in 12 s." });
   expect(list()?.channels.map((c) => c.name)).toEqual(["#old"]);
@@ -96,7 +96,7 @@ test("a 263 retries once after 12 s; a second 263 fails; the old list stays", ()
   clock.advance(1);
   expect(sent).toEqual(["LIST", "LIST", "LIST"]);
   expect(list()?.state).toBe("loading");
-  lists.tryAgain("s");
+  lists.refused("s");
   lists.end("s");
   expect(list()).toMatchObject({ state: "failed", note: "The server is busy. Try again later." });
   expect(list()?.channels.map((c) => c.name)).toEqual(["#old"]);
@@ -107,19 +107,19 @@ test("a 263 retries once after 12 s; a second 263 fails; the old list stays", ()
 test("after a 263 and its retry, a good list clears the note", () => {
   const { lists, list, clock } = setup();
   lists.request("s");
-  lists.tryAgain("s");
+  lists.refused("s");
   lists.end("s");
   clock.advance(12_000);
-  lists.row("s", "#rust", 3, "");
+  lists.entry("s", "#rust", 3, "");
   lists.end("s");
   expect(list()).toMatchObject({ state: "idle", note: undefined });
   expect(list()?.channels).toHaveLength(1);
 });
 
-test("a server NOTICE about LIST becomes the note; with no rows after it, the LIST failed", () => {
+test("a server NOTICE about LIST becomes the note; with no entries after it, the LIST failed", () => {
   const { lists, list } = setup();
   lists.request("s");
-  lists.row("s", "#old", 3, "");
+  lists.entry("s", "#old", 3, "");
   lists.end("s");
   lists.request("s");
   lists.notice("s", "Welcome to the network!");
@@ -138,18 +138,18 @@ test("a NOTICE about LIST when no LIST runs changes nothing", () => {
   expect(list()).toBeUndefined();
 });
 
-test("no 323 within 60 s of the last row: the rows so far become the list, marked incomplete", () => {
+test("no 323 within 60 s of the last entry: the entries so far become the list, marked incomplete", () => {
   const { lists, list, clock } = setup();
   lists.request("s");
-  lists.row("s", "#a", 3, "");
+  lists.entry("s", "#a", 3, "");
   clock.advance(30_000);
-  lists.row("s", "#b", 3, "");
+  lists.entry("s", "#b", 3, "");
   clock.advance(59_999);
   expect(list()?.state).toBe("loading");
   clock.advance(1);
   expect(list()).toMatchObject({ state: "idle", note: "The list may be incomplete.", updatedAt: clock.now() });
   expect(list()?.channels.map((c) => c.name)).toEqual(["#a", "#b"]);
-  lists.row("s", "#late", 3, "");
+  lists.entry("s", "#late", 3, "");
   lists.end("s");
   expect(list()?.channels.map((c) => c.name)).toEqual(["#a", "#b"]);
 });
@@ -157,7 +157,7 @@ test("no 323 within 60 s of the last row: the rows so far become the list, marke
 test("no answer at all within 60 s: the LIST failed and the old list stays", () => {
   const { lists, list, clock } = setup();
   lists.request("s");
-  lists.row("s", "#old", 3, "");
+  lists.entry("s", "#old", 3, "");
   lists.end("s");
   lists.request("s");
   clock.advance(60_000);
@@ -168,15 +168,15 @@ test("no answer at all within 60 s: the LIST failed and the old list stays", () 
 test("a dropped connection ends the LIST: the old list stays, and a pending retry is off", () => {
   const { lists, list, sent, clock } = setup();
   lists.request("s");
-  lists.row("s", "#old", 3, "");
+  lists.entry("s", "#old", 3, "");
   lists.end("s");
   lists.request("s");
-  lists.row("s", "#half", 3, "");
+  lists.entry("s", "#half", 3, "");
   lists.disconnected("s");
   expect(list()).toMatchObject({ state: "failed", note: "The connection dropped before the list was complete." });
   expect(list()?.channels.map((c) => c.name)).toEqual(["#old"]);
   lists.request("s");
-  lists.tryAgain("s");
+  lists.refused("s");
   lists.end("s");
   lists.disconnected("s");
   clock.advance(60_000);
@@ -205,7 +205,7 @@ test("isStale: no list, or one older than 5 minutes", () => {
   const { lists, clock } = setup();
   expect(lists.isStale("s")).toBe(true);
   lists.request("s");
-  lists.row("s", "#rust", 3, "");
+  lists.entry("s", "#rust", 3, "");
   lists.end("s");
   expect(lists.isStale("s")).toBe(false);
   clock.advance(5 * 60_000 - 1);
@@ -232,9 +232,9 @@ test("an empty list on a network with alis says how to search with it", () => {
 
 test("a LIST honk did not ask for (/raw LIST) starts at its 321 and fills the list too", () => {
   const { lists, list, sent } = setup();
-  lists.row("s", "#ignored", 3, "");
+  lists.entry("s", "#ignored", 3, "");
   lists.start("s");
-  lists.row("s", "#rust", 3, "");
+  lists.entry("s", "#rust", 3, "");
   lists.end("s");
   expect(sent).toEqual([]);
   expect(list()?.channels.map((c) => c.name)).toEqual(["#rust"]);
@@ -243,9 +243,24 @@ test("a LIST honk did not ask for (/raw LIST) starts at its 321 and fills the li
 test("the 321 of a LIST honk asked for changes nothing", () => {
   const { lists, list } = setup();
   lists.request("s");
-  lists.row("s", "#a", 3, "");
+  lists.entry("s", "#a", 3, "");
   lists.start("s");
-  lists.row("s", "#b", 3, "");
+  lists.entry("s", "#b", 3, "");
   lists.end("s");
   expect(list()?.channels.map((c) => c.name)).toEqual(["#a", "#b"]);
+});
+
+test("a 263 for a LIST honk did not ask for (/raw LIST) says the server is busy", () => {
+  const { lists, list } = setup();
+  lists.refused("s");
+  lists.end("s");
+  expect(list()).toMatchObject({ state: "failed", note: "The server is busy. Try again later." });
+});
+
+test("a NOTICE counts when it mentions list anywhere, such as in listing", () => {
+  const { lists, list } = setup();
+  lists.request("s");
+  lists.notice("s", "Channel LISTING is disabled for unregistered users.");
+  lists.end("s");
+  expect(list()).toMatchObject({ state: "failed", note: "Channel LISTING is disabled for unregistered users." });
 });

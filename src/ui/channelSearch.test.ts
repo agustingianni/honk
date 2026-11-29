@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import { channelListHeader, searchChannels } from "./channelSearch.ts";
+import { glyphs } from "./glyphs.ts";
 
 const ch = (name: string, users: number, topic = ""): ChannelEntry => ({ name, users, topic });
 const names = (query: string, list: ChannelEntry[]) => searchChannels(query, list).map((r) => r.channel.name);
@@ -37,6 +38,11 @@ test("topic matches need 2 or more characters and the exact text, ignoring case"
   expect(names("RU", [ch("#a", 5, "Rust"), ch("#b", 9, "r u s t")])).toEqual(["#a"]);
 });
 
+test("a topic matches when it holds every word, in any order", () => {
+  const list = [ch("#a", 5, "Bindings for Rust and C"), ch("#b", 9, "rust only"), ch("#c", 1, "rust bindings")];
+  expect(names("rust bindings", list)).toEqual(["#a", "#c"]);
+});
+
 test("name matches carry the matched positions, for highlighting", () => {
   const [first] = searchChannels("rst", [ch("#rust", 3)]);
   expect(first?.highlights).toEqual([1, 3, 4]);
@@ -57,7 +63,7 @@ describe("channelListHeader", () => {
   test("before the first list: the count so far", () => {
     expect(channelListHeader("libera", undefined, NOW)).toBe("Channels on libera");
     expect(channelListHeader("libera", { ...base, channels: [], state: "loading", received: 1834 }, NOW)).toBe(
-      "Channels on libera   1,834...",
+      `Channels on libera   1,834${glyphs.ellipsis}`,
     );
   });
 
@@ -71,7 +77,7 @@ describe("channelListHeader", () => {
       "Channels on libera   2   updated 2 h ago",
     );
     expect(channelListHeader("libera", { ...list, state: "loading" }, NOW)).toBe(
-      "Channels on libera   2   updated just now   refreshing...",
+      `Channels on libera   2   updated just now   refreshing${glyphs.ellipsis}`,
     );
     expect(channelListHeader("libera", { ...list, includeSmall: true }, NOW)).toBe(
       "Channels on libera   2   updated just now   + small ones",

@@ -9,8 +9,9 @@
  * key, against 4 to 9 ms for this (see docs/research/channel-list.md).
  */
 
-import type { ChannelEntry, ChannelList } from "../irc/channelList.ts";
+import { type ChannelEntry, type ChannelList, isLoading } from "../irc/channelList.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
+import { glyphs } from "./glyphs.ts";
 
 /** The picker shows at most this many channels. */
 export const MAX_CHANNEL_ROWS = 200;
@@ -32,18 +33,24 @@ export function searchChannels(query: string, channels: readonly ChannelEntry[])
       .map((channel) => ({ channel, highlights: [] }));
   }
   const lower = q.toLowerCase();
+  const words = lower.split(/\s+/);
   const byName: { channel: ChannelEntry; score: number; highlights: number[] }[] = [];
   const byTopic: ChannelEntry[] = [];
   for (const channel of channels) {
     const match = fuzzyMatch(q, channel.name);
     if (match) byName.push({ channel, score: match.score, highlights: match.positions });
-    else if (lower.length >= 2 && channel.topic.toLowerCase().includes(lower)) byTopic.push(channel);
+    else if (lower.length >= 2 && holdsAll(channel.topic.toLowerCase(), words)) byTopic.push(channel);
   }
   byName.sort((a, b) => b.score - a.score || byUsers(a.channel, b.channel));
   byTopic.sort(byUsers);
   const hits: ChannelHit[] = byName.map(({ channel, highlights }) => ({ channel, highlights }));
   for (const channel of byTopic) hits.push({ channel, highlights: [] });
   return hits.slice(0, MAX_CHANNEL_ROWS);
+}
+
+/** True if `text` holds every one of `words`, in any order. */
+function holdsAll(text: string, words: readonly string[]): boolean {
+  return words.every((w) => text.includes(w));
 }
 
 /**
@@ -58,12 +65,12 @@ export function searchChannels(query: string, channels: readonly ChannelEntry[])
 export function channelListHeader(serverName: string, list: ChannelList | undefined, now: number): string {
   const title = `Channels on ${serverName}`;
   if (!list) return title;
-  const loading = list.state === "loading" || list.state === "retrying";
+  const loading = isLoading(list);
   if (list.updatedAt === undefined) {
-    return loading && list.received > 0 ? `${title}   ${list.received.toLocaleString("en-US")}...` : title;
+    return loading && list.received > 0 ? `${title}   ${list.received.toLocaleString("en-US")}${glyphs.ellipsis}` : title;
   }
   const parts = [title, list.channels.length.toLocaleString("en-US"), `updated ${age(now - list.updatedAt)}`];
-  if (loading) parts.push("refreshing...");
+  if (loading) parts.push(`refreshing${glyphs.ellipsis}`);
   if (list.includeSmall) parts.push("+ small ones");
   return parts.join("   ");
 }

@@ -1403,12 +1403,12 @@ export class IrcManager {
       case "321":
         return this.channelLists.start(serverId);
       case "322":
-        return this.channelLists.row(serverId, args[0] ?? "", Number(args[1]) || 0, args[2] ?? "");
+        return this.channelLists.entry(serverId, args[0] ?? "", Number(args[1]) || 0, args[2] ?? "");
       case "323":
         return this.channelLists.end(serverId);
       case "263":
         // "263 LIST :... try again": the server is busy. A 263 for another command shows as before.
-        if (args[0]?.toUpperCase() === "LIST") return this.channelLists.tryAgain(serverId);
+        if (args[0]?.toUpperCase() === "LIST") return this.channelLists.refused(serverId);
         break;
       case "301":
         return this.onAway(serverId, args[0], args[1]);

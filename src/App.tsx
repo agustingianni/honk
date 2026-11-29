@@ -16,7 +16,7 @@ import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { type ChannelPickerApi, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelPickerApi, type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
@@ -48,8 +48,8 @@ interface OmniboxOpen {
   key: number;
   search?: string;
   hitId?: number;
-  /** Open on this Server's Channel list (Alt+L, /list), with these words typed. */
-  channels?: { serverId: string; words: string };
+  /** Open on a Server's Channel list (Alt+L, /list). */
+  channels?: ChannelsOpen;
 }
 
 /**
@@ -103,7 +103,7 @@ export function App({
     () => ({
       list: (serverId) => manager.channelList(serverId),
       canIncludeSmall: (serverId) => manager.canListSmallChannels(serverId),
-      open: (serverId) => {
+      requestIfStale: (serverId) => {
         if (!manager.channelListStale(serverId)) return;
         manager.requestChannelList(serverId, { includeSmall: manager.channelList(serverId)?.includeSmall });
       },
@@ -115,14 +115,19 @@ export function App({
     }),
     [manager],
   );
-  /** Alt+L and /list: the Channel list of a Server, with `words` typed. */
+  /**
+   * Alt+L and /list: the Channel list of a Server, with `words` typed. False for a
+   * Server with no host to ask (the welcome screen, the demo).
+   */
   const openChannels = useCallback(
-    (serverId: string, words: string) => {
+    (serverId: string, words: string): boolean => {
+      if (!manager.getSnapshot().servers.find((s) => s.id === serverId)?.config.host) return false;
       setHit(null);
-      channelPicker.open(serverId);
+      channelPicker.requestIfStale(serverId);
       openOmnibox({ channels: { serverId, words } });
+      return true;
     },
-    [channelPicker, openOmnibox],
+    [manager, channelPicker, openOmnibox],
   );
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [themeId, setThemeId] = useState(initialThemeId);
@@ -193,7 +198,7 @@ export function App({
       if (words !== undefined) return openSearch(words);
       const listWords = listCommand(value);
       const serverId = manager.getSnapshot().active?.serverId;
-      if (listWords !== undefined && serverId) return openChannels(serverId, listWords);
+      if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
       if (manager.handleInput(value) === "quit") quit();

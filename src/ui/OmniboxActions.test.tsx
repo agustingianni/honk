@@ -17,7 +17,7 @@ afterEach(() => destroy?.());
 const NO_CHANNELS: ChannelPickerApi = {
   list: () => undefined,
   canIncludeSmall: () => false,
-  open: () => {},
+  requestIfStale: () => {},
   refresh: () => {},
   join: () => {},
 };

@@ -154,3 +154,31 @@ test("Alt+L does nothing while the omnibox is open", async () => {
   await p.screen();
   expect(p.lists()).toHaveLength(0);
 });
+
+test("on a server that is not connected, the picker says so", async () => {
+  const p = await picker();
+  manager.disconnectServer("alpha");
+  await until(() => manager.getSnapshot().servers[0]?.status !== "connected");
+  await act(async () => p.mockInput.pressKey("l", { meta: true }));
+  await p.screenUntil((x) => x.includes("alpha is not connected"));
+  expect(p.lists()).toHaveLength(0);
+});
+
+test("the omnibox action opens the picker", async () => {
+  const p = await picker();
+  await act(async () => p.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => p.mockInput.typeText(">list chan"));
+  await p.screenUntil((x) => x.includes("Server: List Channels on alpha"));
+  await act(async () => p.mockInput.pressEnter());
+  await p.screenUntil((x) => x.includes("Channels on alpha   3"));
+});
+
+test("a list of 5,000 channels loads, and the search finds one of them", async () => {
+  const p = await picker();
+  irc.addChannels(5000);
+  await act(async () => p.mockInput.pressKey("l", { meta: true }));
+  await p.screenUntil((x) => x.includes("Channels on alpha   5,003"));
+  await act(async () => p.mockInput.typeText("chan4321"));
+  const s = await p.screenUntil((x) => x.includes("#chan4321"));
+  expect(s).toContain("Topic of #chan4321");
+});

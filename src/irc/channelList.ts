@@ -1,12 +1,12 @@
 /**
  * The Channel list of each Server: what LIST answers, kept for the picker (#281).
  *
- *   request("libera")                 -> LIST
- *   :srv 322 goose #rust 1051 :Rust language     -> row()
- *   :srv 323 goose :End of /LIST                 -> end(): the rows become the list
+ *   request("libera")                            -> LIST
+ *   :srv 322 goose #rust 1051 :Rust language     -> entry()
+ *   :srv 323 goose :End of /LIST                 -> end(): the entries become the list
  *
- * The rows of a LIST replace the old list only at 323, so the picker keeps showing the
- * old list while a new one loads.
+ * The entries of a LIST replace the old list only at 323, so the picker keeps showing
+ * the old list while a new one loads.
  */
 
 import { type Clock, systemClock } from "../clock.ts";
@@ -23,7 +23,7 @@ export interface ChannelList {
   /** When the last complete list arrived (clock ms). */
   readonly updatedAt?: number;
   readonly state: "idle" | "loading" | "retrying" | "failed";
-  /** While loading: the rows so far. */
+  /** While loading: the entries so far. */
   readonly received: number;
   /** Why the last LIST failed or is retrying, as a line for the picker. */
   readonly note?: string;
@@ -46,7 +46,7 @@ export interface ChannelListHost {
   emit(): void;
 }
 
-/** While rows arrive, the picker hears about them at most this often. */
+/** While entries arrive, the picker hears about them at most this often. */
 export const LIST_EMIT_MS = 250;
 /**
  * After a 263, LIST is sent once more after this long. Solanum lets one LIST through per
@@ -55,18 +55,25 @@ export const LIST_EMIT_MS = 250;
 export const LIST_RETRY_MS = 12_000;
 /** A list older than this is shown, but a new one is asked for (as Halloy does). */
 export const LIST_STALE_MS = 5 * 60_000;
-/** With no 323 this long after the last row (or the request), the LIST is over. */
+/** With no 323 this long after the last entry (or the request), the LIST is over. */
 export const LIST_TIMEOUT_MS = 60_000;
 
-/** A LIST on its way: the rows so far. */
+const BUSY_NOTE = "The server is busy. Try again later.";
+
+/** True while a LIST is on its way, or waits to be sent again after a 263. */
+export function isLoading(list: ChannelList | undefined): boolean {
+  return list?.state === "loading" || list?.state === "retrying";
+}
+
+/** A LIST on its way: the entries so far. */
 interface Loading {
-  rows: ChannelEntry[];
-  /** The timer that reports the rows so far (LIST_EMIT_MS), while one waits. */
+  entries: ChannelEntry[];
+  /** The timer that reports the entries so far (LIST_EMIT_MS), while one waits. */
   emitTimer?: unknown;
-  /** The timer that gives up waiting for 323 (LIST_TIMEOUT_MS after lastRowAt). */
+  /** The timer that gives up waiting for 323 (LIST_TIMEOUT_MS after lastEntryAt). */
   timeout?: unknown;
-  /** When the request went out or the last row came (clock ms). */
-  lastRowAt: number;
+  /** When the request went out or the last entry came (clock ms). */
+  lastEntryAt: number;
   /** This LIST is the retry after a 263. */
   retry: boolean;
   /** It was sent as `LIST >0`. See ChannelList.includeSmall. */
@@ -102,7 +109,7 @@ export class ChannelLists {
   request(serverId: string, opts: { includeSmall?: boolean } = {}): void {
     if (this.loading.has(serverId) || this.retryTimers.has(serverId)) return;
     const includeSmall = (opts.includeSmall ?? false) && this.canIncludeSmall(serverId);
-    this.send(serverId, { rows: [], retry: false, includeSmall, lastRowAt: this.clock.now() });
+    this.send(serverId, this.newLoading(includeSmall, false));
   }
 
   /** True if the server can be asked for channels with 1 or 2 users too: its ELIST has U. */
@@ -110,12 +117,16 @@ export class ChannelLists {
     return this.host.elist(serverId)?.toUpperCase().includes("U") ?? false;
   }
 
+  private newLoading(includeSmall: boolean, retry: boolean): Loading {
+    return { entries: [], retry, includeSmall, lastEntryAt: this.clock.now() };
+  }
+
   private send(serverId: string, loading: Loading): void {
     this.begin(serverId, loading);
     this.host.sendList(serverId, loading.includeSmall ? [">0"] : []);
   }
 
-  /** Starts collecting the rows of a LIST. */
+  /** Starts collecting the entries of a LIST. */
   private begin(serverId: string, loading: Loading): void {
     this.loading.set(serverId, loading);
     this.waitForEnd(serverId, loading, LIST_TIMEOUT_MS);
@@ -123,57 +134,62 @@ export class ChannelLists {
   }
 
   /**
-   * Waits `ms` for 323. One timer for the whole LIST: when it fires and a row came since,
-   * it waits again for the rest of LIST_TIMEOUT_MS after that row.
+   * Waits `ms` for 323. One timer for the whole LIST: when it fires and an entry came since,
+   * it waits again for the rest of LIST_TIMEOUT_MS after that entry.
    */
   private waitForEnd(serverId: string, loading: Loading, ms: number): void {
     loading.timeout = this.clock.setTimeout(() => {
       loading.timeout = undefined;
-      const left = loading.lastRowAt + LIST_TIMEOUT_MS - this.clock.now();
+      const left = loading.lastEntryAt + LIST_TIMEOUT_MS - this.clock.now();
       if (left > 0) return this.waitForEnd(serverId, loading, left);
       this.timedOut(serverId, loading);
     }, ms);
   }
 
-  /** No 323 came: the rows so far are the list, or the LIST failed if none came. */
+  /** No 323 came: the entries so far are the list, or the LIST failed if none came. */
   private timedOut(serverId: string, loading: Loading): void {
     this.stop(serverId, loading);
-    if (loading.rows.length === 0) {
+    if (loading.entries.length === 0) {
       return this.set(serverId, { state: "failed", note: "The server did not answer LIST." });
     }
     this.set(serverId, {
       state: "idle",
-      channels: loading.rows,
+      channels: loading.entries,
       updatedAt: this.clock.now(),
       note: "The list may be incomplete.",
     });
   }
 
-  /** A 263 for LIST: the server is busy. The 323 after it ends this LIST. */
-  tryAgain(serverId: string): void {
+  /**
+   * A 263 for LIST: the server is busy. It only marks the LIST; the 323 after it ends
+   * the LIST and decides on a retry (see end). A LIST honk did not ask for, such as
+   * /raw LIST with no 321, gets no retry.
+   */
+  refused(serverId: string): void {
     const loading = this.loading.get(serverId);
     if (loading) loading.refused = true;
+    else this.set(serverId, { state: "failed", note: BUSY_NOTE });
   }
 
   /**
    * A 321, the start of a LIST reply. It starts a LIST that honk did not ask for, such as
-   * one typed with /raw LIST, so its rows land here too.
+   * one typed with /raw LIST, so its entries land here too.
    */
   start(serverId: string): void {
     if (this.loading.has(serverId)) return;
     this.cancelRetry(serverId);
-    this.begin(serverId, { rows: [], retry: false, includeSmall: false, lastRowAt: this.clock.now() });
+    this.begin(serverId, this.newLoading(false, false));
   }
 
   /** A 322: one channel. InspIRCd shows a +p channel as "*": it is left out. */
-  row(serverId: string, name: string, users: number, topic: string): void {
+  entry(serverId: string, name: string, users: number, topic: string): void {
     const loading = this.loading.get(serverId);
     if (!loading || name === "*") return;
-    loading.rows.push({ name, users, topic: stripIrcFormatting(topic) });
-    loading.lastRowAt = this.clock.now();
+    loading.entries.push({ name, users, topic: stripIrcFormatting(topic) });
+    loading.lastEntryAt = this.clock.now();
     loading.emitTimer ??= this.clock.setTimeout(() => {
       loading.emitTimer = undefined;
-      this.set(serverId, { received: loading.rows.length });
+      this.set(serverId, { received: loading.entries.length });
     }, LIST_EMIT_MS);
   }
 
@@ -184,7 +200,7 @@ export class ChannelLists {
    */
   notice(serverId: string, text: string): void {
     const loading = this.loading.get(serverId);
-    if (loading && /\blist\b/i.test(text)) loading.notice = stripIrcFormatting(text);
+    if (loading && /list/i.test(text)) loading.notice = stripIrcFormatting(text);
   }
 
   /** The connection dropped: a LIST on its way, or its retry, is over. The old list stays. */
@@ -203,14 +219,14 @@ export class ChannelLists {
     if (!loading) return;
     this.stop(serverId, loading);
     if (loading.refused && loading.retry) {
-      return this.set(serverId, { state: "failed", note: "The server is busy. Try again later." });
+      return this.set(serverId, { state: "failed", note: BUSY_NOTE });
     }
     if (loading.refused) {
       this.retryTimers.set(
         serverId,
         this.clock.setTimeout(() => {
           this.retryTimers.delete(serverId);
-          this.send(serverId, { rows: [], retry: true, includeSmall: loading.includeSmall, lastRowAt: this.clock.now() });
+          this.send(serverId, this.newLoading(loading.includeSmall, true));
         }, LIST_RETRY_MS),
       );
       return this.set(serverId, {
@@ -218,12 +234,12 @@ export class ChannelLists {
         note: `The server is busy. Trying again in ${LIST_RETRY_MS / 1000} s.`,
       });
     }
-    // A notice and no rows: the server refused, so the old list is still the best one.
-    if (loading.notice && loading.rows.length === 0) {
+    // A notice and no entries: the server refused, so the old list is still the best one.
+    if (loading.notice && loading.entries.length === 0) {
       return this.set(serverId, { state: "failed", note: loading.notice });
     }
-    const note = loading.notice ?? (loading.rows.length === 0 ? this.alisHint(serverId) : undefined);
-    this.set(serverId, { state: "idle", channels: loading.rows, updatedAt: this.clock.now(), note });
+    const note = loading.notice ?? (loading.entries.length === 0 ? this.alisHint(serverId) : undefined);
+    this.set(serverId, { state: "idle", channels: loading.entries, updatedAt: this.clock.now(), note });
   }
 
   /**
@@ -245,7 +261,7 @@ export class ChannelLists {
     this.retryTimers.delete(serverId);
   }
 
-  /** Ends the LIST on its way: no more rows are kept, and its timers stop. */
+  /** Ends the LIST on its way: no more entries are kept, and its timers stop. */
   private stop(serverId: string, loading: Loading): void {
     this.loading.delete(serverId);
     if (loading.emitTimer !== undefined) this.clock.clearTimeout(loading.emitTimer);
