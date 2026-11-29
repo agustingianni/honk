@@ -24,9 +24,6 @@ import type { SentLine } from "./delivery.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 
-/** The IRCv3 cap that sends REDACT, so the Log can mark a deleted Line. Asked for only when honk keeps a Log. */
-export const REDACTION_CAP = "draft/message-redaction";
-
 /** A shown Line's time as the Log keeps it, in ms. */
 function toLogTime(
   t: Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime">,
@@ -335,8 +332,8 @@ export class LogRecorder {
 
   /**
    * Someone deleted a Line: "@time=... :alice!a@h REDACT #honk <msgid> :reason". The Log
-   * marks it and keeps it. A REDACT inside a History batch can come before the batch's
-   * Lines reach the Log; the Log keeps it until the Line comes.
+   * marks it and keeps it. One whose Line the Log does not have yet, such as a Line later
+   * in the same History batch or in a later page, waits in the Log for it.
    */
   redact(serverId: string, line: Line): void {
     const msg = line.msg;

@@ -99,6 +99,8 @@ export interface ChatMessage {
   isMention?: boolean;
   isSelf?: boolean;
   isHistory?: boolean;
+  /** Who deleted it, for a Redacted line. Its text is then redactedText. */
+  redactedBy?: string;
   /**
    * For a line you sent: "pending" until the server confirms it, "failed" if the
    * connection died first. Unset once confirmed. See src/irc/delivery.ts.

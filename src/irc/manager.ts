@@ -17,6 +17,7 @@ import {
   DEFAULT_CASEMAPPING,
   mentionsNick,
   nameKey,
+  isChannelName,
   parseCasemapping,
   sameNick,
   STATUS_BUFFER,
@@ -36,6 +37,7 @@ import {
   takeFailedHistoryRequest,
 } from "./history.ts";
 import { Membership } from "./membership.ts";
+import { Redactions } from "./redaction.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -92,7 +94,7 @@ import {
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
-import { LogRecorder, REDACTION_CAP } from "./logRecorder.ts";
+import { LogRecorder } from "./logRecorder.ts";
 import {
   batchOf,
   clampLimit,
@@ -290,6 +292,13 @@ export class IrcManager {
     timedOut: (serverId) => this.deliveryTimedOut(serverId),
     emit: () => this.emit(),
   });
+  /** Deleted Lines (REDACT), on screen and in the Log. See redaction.ts. */
+  private redactions = new Redactions({
+    server: (serverId) => this.servers.get(serverId),
+    bufferKey: (serverId, name) => this.bufferKey(serverId, name),
+    log: (serverId, line) => this.logRecorder?.redact(serverId, line),
+    emit: () => this.emit(),
+  });
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
@@ -317,6 +326,7 @@ export class IrcManager {
     server: (serverId) => this.servers.get(serverId),
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
+    redact: (serverId, line) => this.redactions.redact(serverId, line),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
   });
@@ -726,8 +736,6 @@ export class IrcManager {
       ...(cfg.password !== undefined ? { password: cfg.password } : {}),
       ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
       ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
-      // REDACT is only for the Log, which marks a deleted Line.
-      caps: this.logRecorder ? DEFAULT_CAPS : DEFAULT_CAPS.filter((c) => c !== REDACTION_CAP),
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -1073,8 +1081,11 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
-    // A deleted Line, also inside History. The screen does not show it yet.
-    if (msg.command === "REDACT") return this.logRecorder?.redact(serverId, line);
+    // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
+    if (msg.command === "REDACT") {
+      if (!ev.history) this.redactions.redact(serverId, line);
+      return;
+    }
     // History comes whole at the end of its batch (History.batchEnd). Changes no live state.
     if (ev.history) return;
     // A draft/multiline message comes whole at the end of its batch (onMultiline). A
@@ -1705,6 +1716,8 @@ export class IrcManager {
       this.emit();
       return false;
     }
+    // Deleted before it came: it shows deleted, so it is never unread or a Mention.
+    message = this.redactions.apply(serverId, message);
 
     // A history line that arrived while the connection was down counts as unread, and
     // as a mention if it is for you. See missed.ts. Not if your read marker is past it:

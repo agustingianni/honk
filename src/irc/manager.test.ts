@@ -107,3 +107,44 @@ test("a draft/multiline notice to a channel shows as one notice", async () => {
   await until(() => said("#honk").length > 0);
   expect(said("#honk").map((x) => [x.kind, x.text])).toEqual([["notice", "onetwo"]]);
 });
+
+test("a live REDACT shows the Line as deleted, in its place and with its time, also without a Log", async () => {
+  irc.sendRaw("@time=2026-11-01T10:00:00.000Z;msgid=m42 :alice!a@h PRIVMSG #honk :my password is hunter2");
+  irc.sendRaw("@time=2026-11-01T10:00:01.000Z :bob!b@h PRIVMSG #honk :after");
+  await until(() => texts("#honk").includes("after"));
+  irc.sendRaw(":alice!a@h REDACT #honk m42 :oops");
+  await until(() => !texts("#honk").includes("my password is hunter2"));
+  expect(said("#honk").map((x) => [x.kind, x.from, x.text, x.msgid, x.timestamp.toISOString()])).toEqual([
+    ["message", "alice", "[message deleted by alice]", "m42", "2026-11-01T10:00:00.000Z"],
+    ["message", "bob", "after", undefined, "2026-11-01T10:00:01.000Z"],
+  ]);
+  const asked = irc.received.filter((l) => l.command === "CAP" && l.params[0] === "REQ").flatMap((l) => l.params.at(-1)!.split(" "));
+  expect(asked).toContain("draft/message-redaction");
+});
+
+test("a REDACT that targets your nick deletes the Line in the sender's DM", async () => {
+  irc.sendRaw("@msgid=d1 :alice!a@h PRIVMSG goose :psst, my pin is 1234");
+  await until(() => texts("alice").length > 0);
+  irc.sendRaw(":alice!a@h REDACT goose d1");
+  await until(() => texts("alice").includes("[message deleted by alice]"));
+  expect(texts("alice")).toEqual(["[message deleted by alice]"]);
+});
+
+test("a REDACT for a msgid honk does not have changes nothing", async () => {
+  irc.sendRaw("@msgid=x7 :alice!a@h PRIVMSG #honk :hello");
+  await until(() => texts("#honk").includes("hello"));
+  const before = server().buffers["#honk"];
+  irc.sendRaw(":alice!a@h REDACT #honk nope");
+  irc.sendRaw(":bob!b@h PRIVMSG #honk :after");
+  await until(() => texts("#honk").includes("after"));
+  expect(said("#honk").map((x) => x.text)).toEqual(["hello", "after"]);
+  expect(before?.messages[0]).toBe(server().buffers["#honk"]!.messages[0]);
+});
+
+test("a REDACT in a DM from someone else, such as an operator, still deletes the Line", async () => {
+  irc.sendRaw("@msgid=d9 :alice!a@h PRIVMSG goose :buy cheap pills");
+  await until(() => texts("alice").length > 0);
+  irc.sendRaw(":oper!o@h REDACT goose d9 :spam");
+  await until(() => texts("alice").includes("[message deleted by oper]"));
+  expect(texts("alice")).toEqual(["[message deleted by oper]"]);
+});

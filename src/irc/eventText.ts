@@ -1,3 +1,5 @@
+import type { ChatMessage } from "../types.ts";
+
 /**
  * How Events read in a Buffer, such as "alice joined #honk". The chat pane and the
  * Context view of a search both use these, so the two read the same.
@@ -15,5 +17,16 @@ export const quitText = (who: string, why?: string) => `${who} quit${reason(why)
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;
+/** A Redacted line: its text is gone, and who deleted it shows instead. */
+export const redactedText = (by: string) => `[message deleted by ${by}]`;
+
+/**
+ * `m` as a Redacted line: a plain message, with its text gone. A new Line like this is
+ * never unread (isReadableLine); `isMention: false` clears the highlight of one that was
+ * already shown.
+ */
+export function redactedMessage(m: ChatMessage, by: string): ChatMessage {
+  return { ...m, kind: "message", text: redactedText(by), isMention: false, redactedBy: by };
+}
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;
