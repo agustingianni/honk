@@ -4,6 +4,7 @@
  * CAP NEW and DEL after 001.
  */
 
+import { parsePrefix } from "./channels.ts";
 import { nameKey, parseCasemapping, type Casemapping } from "../names.ts";
 
 const utf8 = new TextDecoder();
@@ -127,7 +128,7 @@ export class Isupport {
 
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */
   get prefixModes(): string {
-    return /^\(([^)]*)\)/.exec(this.get("PREFIX") ?? "")?.[1] ?? "ov";
+    return parsePrefix(this.prefix).modes;
   }
 }
 

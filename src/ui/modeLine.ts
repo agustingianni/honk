@@ -32,7 +32,8 @@ export function modeSegments(
     const symbol = symbols[modes.indexOf(ch)];
     out.push(symbol ? { text: ch, fg: prefixColor(symbol) } : { text: ch });
   }
-  // The arguments in order, each with the mode it belongs to.
+  // The arguments in order, each with the mode it belongs to. One that no mode takes
+  // still shows, plain, so the line reads as its text does.
   const withArg = parseModes(args, syntax.chanmodes, modes).filter((c) => c.arg !== undefined);
   args.slice(1).forEach((arg, i) => {
     const mode = withArg[i]?.mode;

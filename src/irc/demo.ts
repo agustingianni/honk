@@ -5,6 +5,7 @@
  * This file is only data. demoMode.ts turns it into servers and plays the timeline.
  */
 import type { ChatMessage, MessageKind } from "../types.ts";
+import { modeText } from "./eventText.ts";
 import type { WhoisInfo } from "./replies.ts";
 
 export const DEMO_NICK = "goose";
@@ -25,7 +26,7 @@ export interface DemoLine {
 const modeLine = (mins: number, by: string, ...args: string[]): DemoLine => ({
   mins,
   kind: "system",
-  text: `${by} sets ${args.join(" ")}`,
+  text: modeText(by, args.join(" ")),
   modeChange: { by, args },
 });
 
