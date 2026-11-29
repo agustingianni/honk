@@ -94,6 +94,8 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 41, kind: "action", from: "charlie", text: "is trying it over ssh on a raspberry pi" },
           { mins: 40, kind: "message", from: "charlie", text: "works on arm64 too" },
           { mins: 33, kind: "message", from: "eve", text: `colors render fine: ${c("04", "red")} ${c("08", "yellow")} ${c("09", "green")} ${c("12", "blue")} and ${B}bold${B} ${I}italic${I}` },
+          { mins: 32, kind: "message", from: "eve", text: "I \x1ehate\x1e love the new theme picker" },
+          { mins: 32, kind: "message", from: "bob", text: "tip: run \x11bun run demo\x11 to try it with no server" },
           { mins: 31, kind: "part", text: "dave left #honk" },
           { mins: 30, kind: "join", text: "dave joined #honk" },
           { mins: 24, kind: "message", from: "robin", text: "is there a way to load older messages?" },
