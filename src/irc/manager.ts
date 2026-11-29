@@ -2250,6 +2250,11 @@ export class IrcManager {
   /** The slash commands. See slashCommands.ts. */
   private commands = new Commands({
     active: () => this.active ?? undefined,
+    cleared: (serverId, name) => {
+      // Not reloaded when the connection is ready. See reloadEarlyBuffers.
+      const ctrl = this.getControl(serverId);
+      ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
+    },
     server: (serverId) => this.servers.get(serverId),
     servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
     session: (serverId) => this.liveSession(serverId),

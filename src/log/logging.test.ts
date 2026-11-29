@@ -60,6 +60,8 @@ async function connect(
     openDms?: string[];
     /** Act as a bouncer such as soju, with this BOUNCER_NETID. */
     bouncerNetId?: string;
+    /** Runs after the server is added and before it connects, at every start(). */
+    beforeConnect?: (manager: IrcManager) => void;
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
@@ -88,6 +90,7 @@ async function connect(
       channels: [channel],
       autoConnect: false,
     }, openDms);
+    opts.beforeConnect?.(manager);
     await manager.connectServer("net");
     await until(() => server().buffers[channel]?.messages.some((x) => x.kind === "join") === true);
     manager.setActive("net", channel);
@@ -706,6 +709,31 @@ test("through a bouncer, a DM open when honk quit shows its Lines from the Log o
   // TARGETS comes after the MOTD, so after 005.
   await until(() => targets() > before, HISTORY_WAIT_MS);
   expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
+});
+
+test("a DM you clear before the connection is ready stays cleared", async () => {
+  const time = Date.parse("2026-11-27T13:00:00Z");
+  const { fake, server } = await connect({
+    bouncerNetId: "7",
+    openDms: ["erin"],
+    seed: (seeding) => {
+      seeding.setNetwork("net", { bouncerNetId: "7" });
+      seeding.add("net", { name: "erin", kind: "dm" }, {
+        kind: "message", nick: "erin", text: "hello", time, timeFromServer: true,
+      });
+      seeding.setSyncMarker("net", time + 60_000);
+    },
+    beforeConnect: (manager) => {
+      manager.setActive("net", "erin");
+      manager.handleInput("/clear");
+    },
+  });
+  // The DM's History is asked after the connection is ready. A line sent after the
+  // request comes after its reply, so once it shows, the reply was handled too.
+  await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin"), HISTORY_WAIT_MS);
+  fake.say("frank", "goose", "later");
+  await until(() => shown(server().buffers["frank"]?.messages ?? []).includes("later"));
+  expect(shown(server().buffers["erin"]!.messages)).toEqual([]);
 });
 
 test("the DMs to save follow a nick change and a closed DM", async () => {
