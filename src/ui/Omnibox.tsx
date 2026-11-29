@@ -670,7 +670,9 @@ export function Omnibox({
         add({
           id: `cmd-close-server-${s.id}`,
           label: `Server: Close ${s.name}`,
-          historyKey: "cmd-close-server",
+          // Not remembered: a close used once must not become the top action, where an
+          // Enter with no query would close a connected server.
+          historyKey: undefined,
           onSelect: () => onRunCommandOn(s.id, "/close"),
         });
       }

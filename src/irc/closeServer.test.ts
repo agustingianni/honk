@@ -127,3 +127,49 @@ test("/part in *status still says to use it inside a channel or DM", async () =>
   expect(texts("beta", STATUS_BUFFER)).toContain("Use /part inside a channel or DM.");
   expect(ids()).toEqual(["alpha", "beta"]);
 });
+
+test("/close *status typed in a channel does not close the server", async () => {
+  m.setActive("beta", "#honk");
+  m.handleInput("/close *status");
+  await settle();
+  expect(ids()).toEqual(["alpha", "beta"]);
+  expect(texts("beta", "#honk")).toContain("Use /close inside a channel or DM.");
+});
+
+test("a real server with the id \"local\" can be closed", async () => {
+  m.addServer({ id: "local", name: "local", host: "127.0.0.1", port: alpha.port, tls: false, nick: "goose", autoConnect: false });
+  m.runCommandOn("local", "/close");
+  await settle();
+  expect(ids()).toEqual(["alpha", "beta"]);
+});
+
+test("/connect to the host of a closed server brings it back with its config and DMs", async () => {
+  m.runCommandOn("alpha", "/query erin");
+  m.runCommandOn("alpha", "/close");
+  await until(() => alpha.clientList().length === 0);
+  m.setActive("beta", STATUS_BUFFER);
+  m.handleInput(`/connect 127.0.0.1 ${alpha.port}`);
+  // Its id and its config channel (#honk) come back, and so does the DM.
+  await until(() => Boolean(server("alpha")?.buffers["#honk"]));
+  expect(ids()).toEqual(["beta", "alpha"]);
+  expect(server("alpha")?.bufferOrder).toContain("erin");
+  expect(active()?.serverId).toBe("alpha");
+});
+
+test("/demo after closing the demo servers brings them back", async () => {
+  const d = new IrcManager();
+  try {
+    d.startDemo();
+    await settle();
+    const demoIds = d.getSnapshot().servers.map((s) => s.id);
+    for (const id of demoIds) d.runCommandOn(id, "/close");
+    await settle();
+    expect(d.getSnapshot().servers.map((s) => s.id)).toEqual(["local"]);
+    d.handleInput("/demo");
+    await settle();
+    expect(d.getSnapshot().servers.map((s) => s.id)).toEqual(demoIds);
+    expect(d.getSnapshot().active).toEqual({ serverId: "demo-libera", buffer: "#honk" });
+  } finally {
+    d.disconnectAll();
+  }
+});

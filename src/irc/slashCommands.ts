@@ -58,6 +58,8 @@ export interface CommandHost {
   close(serverId: string, name: string, reason: string): void;
   /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
+  /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
+  reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -201,6 +203,7 @@ export class Commands {
           this.host.connect(known.id);
           return;
         }
+        if (this.host.reopenServer(host, parsedPort?.port, nickArg)) return;
 
         const { port, tls } = parsedPort ?? { port: 6697, tls: true };
         let id = serverIdFromHost(host);
@@ -262,8 +265,8 @@ export class Commands {
 
       case "close": {
         const target = args[0] ?? activeBuffer;
-        // In *status, /close closes the server.
-        if (server && target === STATUS_BUFFER) {
+        // /close with no name in *status closes the server. "/close *status" does not.
+        if (server && args[0] === undefined && activeBuffer === STATUS_BUFFER) {
           if (!this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
           return;
         }

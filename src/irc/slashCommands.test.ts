@@ -50,6 +50,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     openBuffer: () => {},
     close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     closeServer: () => true,
+    reopenServer: () => false,
     focus: () => {},
     joining: () => {},
     askingTopic: (_id, channel) => void asked.push(channel),
