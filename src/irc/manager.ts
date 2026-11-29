@@ -188,6 +188,11 @@ interface ServerControl {
    * and the read markers in ReadMarkerTracker, were made with. See settleCasemapping.
    */
   keyCasemapping: Casemapping;
+  /**
+   * The bouncer network id (BOUNCER_NETID) the Buffers' scrollback came from: "" until a
+   * bouncer names one. See loadScrollbackAgain.
+   */
+  scrollbackNetId: string;
   /** WHOIS replies being collected, from 311 to 318, by nameKey. */
   whois: Map<string, WhoisInfo>;
   /** MOTD lines being collected, from 375 to 376. */
@@ -210,6 +215,7 @@ function createControl(): ServerControl {
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
+    scrollbackNetId: "",
     whois: new Map(),
     motd: [],
   };
@@ -1408,7 +1414,9 @@ export class IrcManager {
       } else if (key === "BOUNCER_NETID") {
         // soju's id for the network behind this connection. Part of the Log's key for
         // the Network (ADR 0002).
-        this.logRecorder?.setNetwork(serverId, { bouncerNetId: session.isupport.get("BOUNCER_NETID")?.trim() ?? "" });
+        const netId = session.isupport.get("BOUNCER_NETID")?.trim() ?? "";
+        this.logRecorder?.setNetwork(serverId, { bouncerNetId: netId });
+        this.loadScrollbackAgain(serverId, netId);
       } else if (key === "CASEMAPPING") {
         // Which names the server sees as the same (see nameKey). 005 comes right after
         // 001, before any JOIN or message. onRegistered set the default first.
@@ -1540,6 +1548,30 @@ export class IrcManager {
   /** Where replies to a command (errors, WHOIS) go: the active buffer if it is on this server. */
   private replyTarget(serverId: string): string {
     return this.active?.serverId === serverId ? this.active.buffer : STATUS_BUFFER;
+  }
+
+  /**
+   * A bouncer named its network in 005. If the Buffers' scrollback came from another
+   * Network of the Log, each Buffer with no Line from the Log yet loads it from this
+   * one. The DMs open when honk quit are made before the connection, so they looked in
+   * the Network with no bouncer id. A reconnect to the same network loads nothing:
+   * its Buffers' live Lines are in the Log by now, and would show twice.
+   *
+   *   start: DM _Z4hlpvv opens, Log (0x4f, "")  -> nothing
+   *   005 BOUNCER_NETID=1: Log (0x4f, "1")      -> its 88 Lines
+   */
+  private loadScrollbackAgain(serverId: string, netId: string): void {
+    const server = this.servers.get(serverId);
+    const ctrl = this.getControl(serverId);
+    if (!server || !this.log || netId === ctrl.scrollbackNetId) return;
+    ctrl.scrollbackNetId = netId;
+    for (const name of server.bufferOrder) {
+      const buf = server.buffers[name];
+      if (!buf || buf.kind === "status" || buf.messages.some((m) => m.logId !== undefined)) continue;
+      const stored = storedMessages(name, this.log.scrollback(serverId, name));
+      if (stored.length > 0) putBuffer(server, name, { ...buf, messages: [...stored, ...buf.messages] });
+    }
+    this.emit();
   }
 
   private ensureBuffer(

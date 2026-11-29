@@ -58,11 +58,14 @@ async function connect(
     protocol?: Partial<SessionOptions>;
     /** The DMs open when the last run quit. */
     openDms?: string[];
+    /** Act as a bouncer such as soju, with this BOUNCER_NETID. */
+    bouncerNetId?: string;
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
   for (const cap of opts.withhold ?? []) irc.withheldCaps.add(cap);
   irc.rejectCap = opts.noCaps ?? false;
+  irc.bouncerNetId = opts.bouncerNetId ?? null;
   dir = mkdtempSync(join(tmpdir(), "honk-logging-"));
   const path = join(dir, "logs.db");
   const channel = opts.channel ?? "#honk";
@@ -675,6 +678,38 @@ test("a quiet DM open when honk quit opens again with its Lines, its read marker
     fake.received.some((l) => l.command === "MARKREAD" && l.params[0] === target && l.params.length === 1);
   await until(() => markRead("erin") && markRead("bob"), HISTORY_WAIT_MS);
   await until(() => asked("CHATHISTORY", "LATEST", "erin") && asked("CHATHISTORY", "LATEST", "bob"), HISTORY_WAIT_MS);
+});
+
+test("through a bouncer, a DM open when honk quit shows its Lines from the Log once 005 names the network", async () => {
+  const time = Date.parse("2026-11-27T13:00:00Z");
+  const { fake, server } = await connect({
+    bouncerNetId: "7",
+    openDms: ["erin"],
+    // A past run logged the DM under soju's network 7. The server keeps no History of
+    // it, so only the Log can bring it back.
+    seed: (seeding) => {
+      seeding.setNetwork("net", { bouncerNetId: "7" });
+      seeding.add("net", { name: "erin", kind: "dm" }, {
+        kind: "message", nick: "erin", text: "hello", time, timeFromServer: true,
+      });
+      seeding.setSyncMarker("net", time + 60_000);
+    },
+  });
+  await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin"), HISTORY_WAIT_MS);
+  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
+
+  // A DM that starts in this run has only live Lines. They are in the Log now, and a
+  // reconnect to the same network must not load them a second time.
+  fake.say("frank", "goose", "live");
+  await until(() => shown(server().buffers["frank"]?.messages ?? []).includes("live"));
+  log!.flush();
+  const targets = () => fake.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS").length;
+  const before = targets();
+  await whileAway(m!, () => {});
+  // TARGETS comes after the MOTD, so after 005.
+  await until(() => targets() > before, HISTORY_WAIT_MS);
+  expect(shown(server().buffers["frank"]!.messages)).toEqual(["live"]);
+  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
 });
 
 test("the DMs to save follow a nick change and a closed DM", async () => {
