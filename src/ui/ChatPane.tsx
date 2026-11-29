@@ -14,7 +14,7 @@ import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
-import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, truncate } from "./display.ts";
+import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { dayLabelBefore } from "./dayDivider.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -45,6 +45,11 @@ interface ChatPaneProps {
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: NickColumnMemory;
+  /**
+   * A search hit opened here (#119): its Line is highlighted and scrolled into view,
+   * each time a new object comes, also for the same Line again. Esc calls `onBack`.
+   */
+  jump?: { readonly lineId: string; readonly onBack: () => void };
 }
 
 /** Undefined over SSH and on platforms honk cannot open a browser on. */
@@ -332,6 +337,7 @@ export function ChatPane({
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
+  jump,
 }: ChatPaneProps) {
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
@@ -360,6 +366,10 @@ export function ChatPane({
 
   useKeyboard((key) => {
     if (!inputFocused) return;
+    if (key.name === "escape" && jump) {
+      jump.onBack();
+      return;
+    }
 
     if (key.name === "tab") {
       const current = inputRef.current?.value ?? inputValue;
@@ -501,6 +511,11 @@ export function ChatPane({
     keepAtTopRef.current = null;
     scrollRef.current?.scrollChildIntoView(rowId(id), { align: "start" });
   }, [buffer?.messages]);
+  // A search hit opened here starts a third of the way down, as in the Context view.
+  useEffect(() => {
+    const sb = scrollRef.current;
+    if (sb && jump) scrollHitIntoView(sb, rowId(jump.lineId));
+  }, [jump]);
   let newBelow = 0;
   if (lastSeenId !== null && buffer) {
     const at = buffer.messages.findIndex((m) => m.id === lastSeenId);
@@ -668,6 +683,7 @@ export function ChatPane({
                   msg={msg}
                   grouped={grouped}
                   highlightMentions={buffer.kind === "channel"}
+                  highlighted={msg.id === jump?.lineId}
                   names={names}
                   nickWidth={nickWidth}
                 />

@@ -495,6 +495,26 @@ export class Log {
     return this.read(() => searchLog(this.db, query, limit));
   }
 
+  /**
+   * How many Lines of its Buffer come after the Line with row id `id`, in the order a
+   * Buffer shows them (time, then row id), counted up to `limit`: a hit from long ago in
+   * a busy channel stops there. `limit` on a failed read, as if there were too many.
+   * The `ts >=` bounds the index range, as in linesBeside.
+   */
+  linesAfter(id: number, limit: number): number {
+    const result = this.read(() => {
+      const row = this.db
+        .query(
+          `SELECT COUNT(*) AS n FROM (
+             SELECT 1 FROM message h JOIN message m ON m.buffer_id = h.buffer_id
+             WHERE h.id = ? AND m.ts >= h.ts AND (m.ts > h.ts OR m.id > h.id) LIMIT ?)`,
+        )
+        .get(id, limit) as { n: number };
+      return row.n;
+    });
+    return typeof result === "number" ? result : limit;
+  }
+
   /** The Lines around the Line with row id `id`, from a search hit. */
   context(id: number, around = CONTEXT_LINES): LogContext | undefined {
     const result = this.read(() => logContext(this.db, id, around));

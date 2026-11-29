@@ -36,6 +36,11 @@ export interface LineCursor {
   id: number;
 }
 
+/** True if `a` comes before `b` in a Buffer: by time, then by row id. */
+export function isBefore(a: LineCursor, b: LineCursor): boolean {
+  return a.time < b.time || (a.time === b.time && a.id < b.id);
+}
+
 /** The columns of a StoredLine. */
 export const STORED_COLUMNS =
   "id, ts, ts_server, server_ts, kind, nick, subject, text, msgid, self, mention, redacted_by";

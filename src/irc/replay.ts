@@ -115,6 +115,16 @@ function matches(kept: ReplayLine, line: ReplayLine, key: MatchKey): boolean {
 }
 
 /**
+ * True if `a` and `b` are one Line by the rules above: the same msgid when both have
+ * one, else rule 2 (kind, nick, text without formatting, about the same time). A search
+ * hit finds its Line on screen this way (IrcManager.openLogLine).
+ */
+export function sameLine(a: ReplayLine, b: ReplayLine): boolean {
+  if (a.msgid !== undefined && b.msgid !== undefined) return a.msgid === b.msgid;
+  return matches(a, b, matchKey(b));
+}
+
+/**
  * The History Lines of one batch, such as one CHATHISTORY batch, for one Buffer.
  *
  * The Lines of a batch arrive one at a time, and a Line the batch keeps is in the kept

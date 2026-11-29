@@ -2,7 +2,7 @@
  * honk against fakeircd, writing a real logs.db. Each test checks the rows, and the
  * full-text index with FTS5's own integrity check.
  */
-import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -996,4 +996,77 @@ test("an Event seen live and then again in History is one Line", async () => {
   // The marker is back before them, so the reconnect's History holds them again.
   await replayHistory(fake, manager, start, 2);
   expect(dave()).toEqual(["join", "part"]);
+});
+
+describe("openLogLine: a search hit in its real Buffer (#119)", () => {
+  const start = Date.parse("2026-11-01T10:00:00Z");
+  /** A Log with `count` Lines "old 1" to "old <count>" in #honk, one second apart. */
+  const seeded = (count: number) => (seeding: Log) => {
+    for (let i = 1; i <= count; i++) {
+      seeding.add("net", honk, { kind: "message", nick: "alice", text: `old ${i}`, time: start + i * 1000, timeFromServer: true });
+    }
+  };
+  /** The hit for the Line with `text`, as a search result gives it. */
+  const hitFor = (query: (sql: string) => unknown[], text: string) => {
+    const [{ id }] = query(`SELECT id FROM message WHERE text = '${text}'`) as [{ id: number }];
+    const view = log!.context(id)!;
+    return { view, line: view.lines[view.match]! };
+  };
+
+  test("a hit already in the open Buffer switches to it and gives the Line", async () => {
+    const { manager, server, query } = await connect({ noCaps: true, seed: seeded(50) });
+    manager.setActive("net", STATUS_BUFFER);
+    const { view, line } = hitFor(query, "old 20");
+    const id = manager.openLogLine(view.serverId, view.buffer, line)?.lineId;
+    expect(server().buffers["#honk"]!.messages.find((m) => m.id === id)?.text).toBe("old 20");
+    expect(manager.getSnapshot().active).toEqual({ serverId: "net", buffer: "#honk" });
+  });
+
+  test("a hit older than the Buffer holds loads older pages until it is in the Buffer", async () => {
+    const { manager, server, query } = await connect({ noCaps: true, seed: seeded(700) });
+    expect(shown(server().buffers["#honk"]!.messages)[0]).toBe("old 501");
+    const { view, line } = hitFor(query, "old 150");
+    const id = manager.openLogLine(view.serverId, view.buffer, line)?.lineId;
+    expect(id).toBeDefined();
+    // The snapshot follows a moment later.
+    await until(() => server().buffers["#honk"]!.messages.some((m) => m.id === id));
+    expect(server().buffers["#honk"]!.messages.find((m) => m.id === id)?.text).toBe("old 150");
+  });
+
+  test("a hit with more than 5000 Lines after it is left to the Context view, and the Buffer stays as it was", async () => {
+    const { manager, server, query } = await connect({ noCaps: true, seed: seeded(5200) });
+    const before = server().buffers["#honk"]!.messages.length;
+    const { view, line } = hitFor(query, "old 100");
+    expect(manager.openLogLine(view.serverId, view.buffer, line)).toBeUndefined();
+    expect(server().buffers["#honk"]!.messages).toHaveLength(before);
+  });
+
+  test("a hit that does not match a Line newer than the Buffer's oldest loads nothing", async () => {
+    const { manager, server, query } = await connect({ noCaps: true, seed: seeded(300) });
+    const before = server().buffers["#honk"]!.messages.length;
+    const { view, line } = hitFor(query, "old 250");
+    // Its row id matches no Line on screen.
+    expect(manager.openLogLine(view.serverId, view.buffer, { ...line, id: 999_999 })).toBeUndefined();
+    expect(server().buffers["#honk"]!.messages).toHaveLength(before);
+  });
+
+  test("a live Line on screen without a msgid matches its Log row that got one later", async () => {
+    const { fake, manager, query, texts } = await connect();
+    fake.sendRaw(`@time=${at(3)} :alice!a@h PRIVMSG #honk :no msgid here`);
+    await until(() => texts().includes("no msgid here"));
+    const { view, line } = hitFor(query, "no msgid here");
+    expect(manager.openLogLine(view.serverId, view.buffer, { ...line, msgid: "late1" })).toBeDefined();
+  });
+
+  test("a hit in a Buffer that is not open is left to the Context view", async () => {
+    const { manager, query } = await connect({
+      noCaps: true,
+      seed: (seeding) => seeding.add("net", { name: "#old", kind: "channel" }, {
+        kind: "message", nick: "alice", text: "gone channel", time: start, timeFromServer: true,
+      }),
+    });
+    const { view, line } = hitFor(query, "gone channel");
+    expect(manager.openLogLine(view.serverId, view.buffer, line)).toBeUndefined();
+    expect(manager.getSnapshot().active?.buffer).toBe("#honk");
+  });
 });

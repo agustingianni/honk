@@ -6,7 +6,7 @@ import type { LogContext } from "../log/search.ts";
 import { theme } from "../theme.ts";
 import { Divider, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dayLabelBefore } from "./dayDivider.ts";
-import { HEADER_HEIGHT, scrollboxStyle } from "./display.ts";
+import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 
 interface ContextViewProps {
   context: LogContext;
@@ -36,14 +36,10 @@ export function ContextView({
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
 
-  // The hit starts a third of the way down, with the Lines before it above.
+  // The hit starts a third of the way down (scrollHitIntoView).
   useEffect(() => {
     const sb = scrollRef.current;
-    if (!sb || !matchId) return;
-    sb.scrollChildIntoView(`ctx-${matchId}`, {
-      align: "start",
-      inset: Math.floor(sb.viewport.height / 3),
-    });
+    if (sb && matchId) scrollHitIntoView(sb, `ctx-${matchId}`);
   }, [matchId]);
 
   useKeyboard((key) => {
