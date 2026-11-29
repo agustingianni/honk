@@ -335,10 +335,13 @@ export class Log {
   /** The last write failed: the next one waits RETRY_MS, not for 100 Lines. */
   private failing = false;
   /**
-   * Servers whose Lines were dropped from a full queue this run. Their Sync markers no
-   * longer move, so the next start asks for the lost History again.
+   * Servers whose Lines were dropped from a full queue this run, with the time of the
+   * oldest one. Their Sync markers no longer move, so the next start asks for the lost
+   * History again. A Network with no marker gets one from just before that time with
+   * the next write that works: else the next start would take the newest Line written
+   * after them as its marker (see syncMarker).
    */
-  private lostLines = new Set<string>();
+  private lostLines = new Map<string, number>();
   private pruneTimer: unknown;
   private closed = false;
   /**
@@ -462,23 +465,30 @@ export class Log {
    * The Sync marker of the Server's Network, or undefined if the Log has nothing of it.
    * A Network with Lines but no marker yet (every run so far quit before the marker
    * first moved) gets the server time of its newest Line instead: each run asked the
-   * latest History of every Buffer it joined, so the Log holds them up to then.
+   * latest History of every Buffer it joined, so the Log holds them up to then. That
+   * time is written as the marker at once, so the History this run logs next (newer,
+   * with maybe a gap before it) never becomes the marker of a later start.
    *
    *   run 1 logs #honk up to 23:16, quits after 10 s       -> no marker written
-   *   run 2: syncMarker = 23:16 -> asks the History since then, and fills the gap
+   *   run 2: syncMarker = 23:16, written -> asks the History since then, fills the gap
    */
   syncMarker(serverId: string): number | undefined {
     this.flushUnlessFailing();
     const net = this.networkOf(serverId);
+    // The newest server-time Line of each Buffer, found with message_buffer_ts.
     const row = this.db
       .query(
-        `SELECT coalesce(n.synced_until, (
-           SELECT max(m.ts) FROM buffer b JOIN message m ON m.buffer_id = b.id
-           WHERE b.network_id = n.id AND m.ts_server = 1)) AS t
+        `SELECT n.synced_until AS marker, (
+           SELECT max((SELECT m.ts FROM message m WHERE m.buffer_id = b.id AND m.ts_server = 1
+                       ORDER BY m.ts DESC LIMIT 1))
+           FROM buffer b WHERE b.network_id = n.id) AS newest
          FROM network n WHERE n.config_id = ? AND n.bouncer_net = ?`,
       )
-      .get(serverId, net.bouncerNetId) as { t: number | null } | null;
-    return row?.t ?? undefined;
+      .get(serverId, net.bouncerNetId) as { marker: number | null; newest: number | null } | null;
+    if (row?.marker != null) return row.marker;
+    if (row?.newest == null) return undefined;
+    this.setSyncMarker(serverId, row.newest);
+    return row.newest;
   }
 
   /**
@@ -554,7 +564,11 @@ export class Log {
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
     while (this.queue.length > MAX_QUEUE) {
-      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) this.lostLines.add(op.net.serverId);
+      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
+        const time = op.type === "line" ? op.line.time : op.time;
+        const since = this.lostLines.get(op.net.serverId) ?? time;
+        this.lostLines.set(op.net.serverId, Math.min(since, time));
+      }
     }
     this.report(
       "lost",
@@ -683,9 +697,15 @@ export class Log {
 
   private apply(op: Op): void {
     const networkId = this.networkId(op.net);
+    const lostSince = this.lostLines.get(op.net.serverId);
+    if (lostSince !== undefined) {
+      this.db
+        .query("UPDATE network SET synced_until = ? WHERE id = ? AND synced_until IS NULL")
+        .run(lostSince - 1, networkId);
+    }
     if (op.type === "sync") {
       // Lines of this Server were lost: the marker must stay before them.
-      if (this.lostLines.has(op.net.serverId)) return;
+      if (lostSince !== undefined) return;
       this.db
         .query(
           "UPDATE network SET synced_until = max(coalesce(synced_until, 0), ?) WHERE id = ?",

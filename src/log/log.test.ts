@@ -195,6 +195,21 @@ test("Lines dropped from a full queue stop the Sync marker, so the next start as
   expect(log.syncMarker("libera")).toBe(T - 60_000);
 });
 
+test("Lines dropped from a full queue of a Network with no marker give it one from before them", () => {
+  const { log } = open();
+  log.add("libera", honk, line("written", { time: T - 60_000 }));
+  log.flush();
+  const other = new Database(path);
+  other.run("BEGIN IMMEDIATE");
+  // The oldest 1000 are dropped, n0 to n999. The newest Line written is then n10000.
+  for (let i = 0; i < 10_001; i++) log.add("libera", honk, line(`n${i}`, { time: T + i }));
+  other.run("COMMIT");
+  other.close();
+  log.flush();
+  expect(texts()).toHaveLength(9002);
+  expect(log.syncMarker("libera")).toBe(T - 1);
+});
+
 test("a line that can't be stored is left out, and the others of its write are kept", () => {
   const { log, errors } = open();
   log.add("libera", honk, line("before"));
@@ -535,17 +550,29 @@ test("the Sync marker is per Network and never moves back", () => {
 
 test("a Network with Lines but no Sync marker has its newest server-time Line as the marker", () => {
   const { log } = open();
+  // Another Network, newer: its Lines do not count for libera.
+  log.setNetwork("libera", { bouncerNetId: "7" });
+  log.add("libera", honk, line("on network 7", { time: T - 10_000 }));
+  log.setNetwork("libera", { bouncerNetId: "" });
   log.add("libera", honk, line("old", { time: T - 60_000 }));
   log.add("libera", honk, line("newest", { time: T - 30_000 }));
   // honk's own clock says nothing about what the server had.
   log.add("libera", honk, line("no server time", { time: T, timeFromServer: false }));
   log.add("libera", { name: "dave", kind: "dm" }, line("in a DM", { time: T - 40_000 }));
   expect(log.syncMarker("libera")).toBe(T - 30_000);
-  // Another Network's Lines do not count for it.
-  log.setNetwork("libera", { bouncerNetId: "7" });
-  expect(log.syncMarker("libera")).toBeUndefined();
-  log.setNetwork("libera", { bouncerNetId: "" });
-  // A written marker wins, even when it is older.
+  // It is written as the marker: a newer Line, such as History with a gap before it,
+  // does not move it.
+  log.add("libera", honk, line("after a gap", { time: T - 5_000 }));
+  log.flush();
+  expect(rows("SELECT synced_until FROM network WHERE bouncer_net = ''")).toEqual([
+    { synced_until: T - 30_000 },
+  ]);
+  expect(log.syncMarker("libera")).toBe(T - 30_000);
+});
+
+test("a written Sync marker wins over the newest Line, even when it is older", () => {
+  const { log } = open();
+  log.add("libera", honk, line("newest", { time: T - 30_000 }));
   log.setSyncMarker("libera", T - 50_000);
   expect(log.syncMarker("libera")).toBe(T - 50_000);
 });
