@@ -1,4 +1,4 @@
-import { canCloseSoftly, hasBadge } from "../irc/buffers.ts";
+import { canCloseSoftly } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -166,9 +166,10 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        // Room for the widest badge the row can show, so its name keeps its length as the
-        // count grows and under the mouse. Only a row with no badge makes room for the mark.
-        const end = hasBadge(buf) ? unreadBadge(100, buf.hasMention) : mark ? closeMarkText() : "";
+        const badge = unreadBadge(buf.unread, buf.hasMention);
+        // Room for the widest badge of this kind, so the name keeps its length as the count
+        // grows and under the mouse. With no badge, room for the close mark when it shows.
+        const end = badge ? unreadBadge(100, buf.hasMention) : mark ? closeMarkText() : "";
         const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
@@ -182,9 +183,9 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
             ) : (
-              hasBadge(buf) && (
+              badge && (
                 <text fg={buf.hasMention ? theme.red : theme.accent}>
-                  <strong>{unreadBadge(buf.unread, buf.hasMention)}</strong>
+                  <strong>{badge}</strong>
                 </text>
               )
             )}

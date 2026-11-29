@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { findSlashCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
-import { hasBadge, isOnline } from "../irc/buffers.ts";
+import { isOnline } from "../irc/buffers.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -259,7 +259,7 @@ export function quickOpenRows(q: string, ctx: QuickOpenContext): OmniboxItem[] {
                 ? theme.accentAlt
                 : theme.fgMuted,
           detail: s.name,
-          badge: hasBadge(buf) ? unreadBadge(buf.unread, buf.hasMention) : undefined,
+          badge: unreadBadge(buf.unread, buf.hasMention) || undefined,
           badgeColor: buf.hasMention ? theme.red : theme.accent,
           onSelect: () => ctx.onSelectBuffer(s.id, bufName),
         },
