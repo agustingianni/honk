@@ -26,3 +26,9 @@ test("storedMessages: Events read as they do on screen, and a Redacted line says
     ["message", "eve", "[message deleted by op]", false],
   ]);
 });
+
+test("storedMessages: a kick of you (logged as a Mention) reads as it does live", () => {
+  const kick = { id: 1, time: 0, kind: "kick", nick: "op", subject: "goose", text: "spam", self: false, mention: true, timeFromServer: true } as StoredLine;
+  const message = storedMessages("#rust", [kick])[0]!;
+  expect(message.text).toBe("op kicked you from #rust (spam)");
+});

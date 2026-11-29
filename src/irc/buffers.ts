@@ -197,6 +197,11 @@ export function isOnline(server: ServerState): boolean {
   return server.status === "connected" || server.status === "connecting" || server.status === "reconnecting";
 }
 
+/** True if `name` is a channel you were kicked from, still open. See BufferState.kicked. */
+export function isKicked(server: ServerState, name: string): boolean {
+  return server.buffers[bufferKey(server, name)]?.kicked === true;
+}
+
 /** The id of the welcome screen's placeholder server, which a real server replaces. */
 export const WELCOME_SERVER_ID = "local";
 

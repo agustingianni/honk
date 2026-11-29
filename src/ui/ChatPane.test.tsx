@@ -662,3 +662,21 @@ describe("names in messages", () => {
     }
   });
 });
+
+test("the input of a kicked channel says how to rejoin it", async () => {
+  const pane = await renderPane({ name: "#honk", kicked: true }, 70);
+  try {
+    expect(pane.screen.join("\n")).toContain("You are not in #honk. Type /join to rejoin...");
+  } finally {
+    pane.destroy();
+  }
+});
+
+test("the input of a channel you are in says what it is for", async () => {
+  const pane = await renderPane({ name: "#honk" }, 70);
+  try {
+    expect(pane.screen.join("\n")).toContain("Message or /help...");
+  } finally {
+    pane.destroy();
+  }
+});

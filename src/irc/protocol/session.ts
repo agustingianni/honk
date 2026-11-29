@@ -296,6 +296,7 @@ export class Session implements Disposable {
         view: view(i.msg),
         history: historyOf(i) !== undefined,
         replayed,
+        kickedKey: this.channelState.kickedKey(i),
         nickBefore: this.nickBefore,
       });
     });

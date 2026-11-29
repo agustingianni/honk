@@ -10,7 +10,7 @@
  */
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
-import { joinText, kickText, nickText, partText, quitText, topicText } from "./eventText.ts";
+import { joinText, kickText, nickText, partText, quitText, selfKickText, topicText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import type { ViewOf } from "./protocol/index.ts";
@@ -28,6 +28,8 @@ export interface MembershipHost {
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
+  /** You were kicked from `channel` (whose key was `key`): its buffer stays open, marked kicked. */
+  kicked(serverId: string, channel: string, key: string | undefined): void;
   renameBuffer(serverId: string, from: string, to: string): void;
   mergeBuffer(serverId: string, from: string, into: string): void;
   /**
@@ -81,7 +83,8 @@ export class Membership {
     }
   }
 
-  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: LineTags): void {
+  /** `key`: for a kick of you, the channel's key, for a /join back. */
+  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: LineTags, key?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { channel, nick, reason } = v;
@@ -89,13 +92,15 @@ export class Membership {
     this.host.log(serverId, channel, tags, v);
     if (same(server, nick, server.nick)) {
       users.forget(channel);
-      // The channel's buffer goes away, so say why in *status, where the view lands.
-      this.host.closeBuffer(serverId, channel);
-      this.host.show(
-        serverId,
-        STATUS_BUFFER,
-        makeMessage("error", `You were kicked from ${channel} by ${by}${reason ? ` (${reason})` : ""}`),
-      );
+      // The buffer stays, with the kick as a Mention, so you notice it from anywhere.
+      this.host.kicked(serverId, channel, key);
+      const text = selfKickText(by, channel, reason);
+      // A channel you closed has no buffer: say it in *status.
+      if (hasBuffer(server, channel)) {
+        this.host.show(serverId, channel, makeMessage("error", text, { tags, from: by, isMention: true }));
+      } else {
+        this.host.show(serverId, STATUS_BUFFER, makeMessage("error", text, { tags }));
+      }
       return;
     }
     users.leave(channel, nick);

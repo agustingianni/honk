@@ -8,7 +8,7 @@
  * Redacted lines come too, with who deleted them; storedMessages words them.
  */
 
-import { joinText, kickText, nickText, partText, quitText, redactedMessage, selfJoinText, topicText } from "../irc/eventText.ts";
+import { joinText, kickText, nickText, partText, quitText, redactedMessage, selfJoinText, selfKickText, topicText } from "../irc/eventText.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
 
@@ -52,7 +52,8 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
       case "kick":
-        return line("error", kickText(row.subject ?? "", row.nick, row.text));
+        // A kick of you is logged as a Mention.
+        return line("error", row.mention ? selfKickText(row.nick, buffer, row.text) : kickText(row.subject ?? "", row.nick, row.text));
       default:
         return line("system", topicText(row.nick, row.text));
     }

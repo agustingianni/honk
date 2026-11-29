@@ -9,6 +9,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "../irc/names.ts";
+import { kickedText } from "../irc/commands.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
@@ -748,7 +749,7 @@ export function ChatPane({
           flexGrow={1}
           focused={inputFocused}
           value={inputValue}
-          placeholder="Message or /help..."
+          placeholder={buffer?.kicked ? kickedText(buffer.name, "...") : "Message or /help..."}
           backgroundColor={theme.bgInput}
           textColor={theme.fgBright}
           // Set these too: the input copies them once, when it is created.

@@ -238,10 +238,13 @@ export class LogRecorder {
 
   /** An Event as the Log stores it. */
   private eventLine(serverId: string, event: EventInput, tags: LineTags): LogLine {
+    const me = this.host.nick(serverId);
     return {
       ...event,
       ...tags,
-      self: this.host.same(serverId, event.nick, this.host.nick(serverId)),
+      self: this.host.same(serverId, event.nick, me),
+      // A kick of you is a Mention, as it is on screen.
+      mention: event.kind === "kick" && this.host.same(serverId, event.subject, me),
     };
   }
 

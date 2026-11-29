@@ -20,6 +20,7 @@ function setup(...buffers: string[]) {
   const shown: string[] = [];
   const logged: string[] = [];
   const own: string[] = [];
+  const kicked: string[] = [];
   const host: MembershipHost = {
     server: () => server,
     show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
@@ -34,13 +35,14 @@ function setup(...buffers: string[]) {
       return server.buffers[bufferKey(server, name)]!;
     },
     closeBuffer: (_id, name) => void removeBuffer(server, name),
+    kicked: (_id, channel) => void kicked.push(channel),
     renameBuffer: (_id, from, to) => void renameBuffer(server, from, to),
     mergeBuffer: (_id, from, into) => void mergeBuffers(server, from, into),
     ownJoin: (_id, channel) => void own.push(channel),
     emit: () => {},
   };
   const users = new UserLists({ fold: (n) => nameKey(n, "rfc1459"), prefix: () => "(ov)@+", chanmodes: () => "beI,k,l,imnpst" });
-  return { server, users, shown, logged, own, m: new Membership(host) };
+  return { server, users, shown, logged, own, kicked, m: new Membership(host) };
 }
 
 describe("Membership", () => {
@@ -87,11 +89,11 @@ describe("Membership", () => {
     expect(logged).toEqual(["#rust: (not logged)", "#rust: (not logged)"]);
   });
 
-  test("a kick of you closes the Buffer and says why in *status", () => {
-    const { server, users, shown, m } = setup("#rust");
+  test("a kick of you marks the channel kicked and says so in it", () => {
+    const { users, shown, kicked, m } = setup("#rust");
     m.kick("lab", users, { type: "kick", channel: "#rust", nick: "goose", by: "op", reason: "spam" }, TAGS);
-    expect(server.buffers["#rust"]).toBeUndefined();
-    expect(shown).toEqual([`${STATUS_BUFFER}: You were kicked from #rust by op (spam)`]);
+    expect(kicked).toEqual(["#rust"]);
+    expect(shown).toEqual(["#rust: op kicked you from #rust (spam)"]);
   });
 
   test("a NICK of yours changes your nick; someone's NICK moves their DM", () => {

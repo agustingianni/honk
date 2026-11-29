@@ -74,6 +74,8 @@ export class Channels {
   private readonly keys = new Map<string, string>();
   /** Our JOINs that a Bouncer replayed. */
   private readonly replays = new WeakSet<Line>();
+  /** The key of the channel each KICK of us removed, by the KICK line. See kickedKey. */
+  private readonly kickKeys = new WeakMap<Line, string>();
 
   constructor(private readonly ctx: ChannelsContext) {}
 
@@ -166,7 +168,11 @@ export class Channels {
         if (this.isMe(nickOf(m))) this.forget(ch);
         return;
       case "KICK":
-        if (this.isMe(m.params[1] ?? "")) this.forget(ch);
+        if (this.isMe(m.params[1] ?? "")) {
+          const key = this.joined.get(this.fold(ch))?.key;
+          if (key !== undefined) this.kickKeys.set(i, key);
+          this.forget(ch);
+        }
         return;
       case "MODE":
         return this.onModes(ch, m.params.slice(1));
@@ -187,6 +193,11 @@ export class Channels {
   leave(name: string): void {
     const k = this.forget(name);
     this.keys.delete(k);
+  }
+
+  /** The key of the channel that `line`, a KICK of us, removed us from, if it had one. */
+  kickedKey(line: Line): string | undefined {
+    return this.kickKeys.get(line);
   }
 
   /** Our PART or KICK: we are out of `name`. Returns its folded name. */

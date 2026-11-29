@@ -25,6 +25,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
+import { kickedText } from "./commands.ts";
 import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
@@ -88,6 +89,7 @@ import {
   placeLine,
   putBuffer,
   canCloseSoftly,
+  isKicked,
   isOnline,
   isWelcome,
   removeBuffer,
@@ -219,6 +221,8 @@ interface ServerControl {
    * parted. A /join of one, or a JOIN the server makes for you, ends that.
    */
   left: Map<string, string>;
+  /** The keys of channels you were kicked from (by nameKey), for a /join back. */
+  kickedKeys: Map<string, string>;
 }
 
 function createControl(): ServerControl {
@@ -242,6 +246,7 @@ function createControl(): ServerControl {
     motd: [],
     leaving: new Set(),
     left: new Map(),
+    kickedKeys: new Map(),
   };
 }
 
@@ -346,6 +351,7 @@ export class IrcManager {
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
     closeBuffer: (serverId, name) => this.channelLeft(serverId, name),
+    kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
@@ -1068,7 +1074,8 @@ export class IrcManager {
     const want: { name: string }[] = [];
     for (const name of [...(server.config.channels ?? []), ...open]) {
       const key = this.key(serverId, name);
-      if (pending.has(key) || left.has(key)) continue;
+      // A channel you were kicked from waits for your /join.
+      if (pending.has(key) || left.has(key) || isKicked(server, name)) continue;
       pending.add(key);
       want.push({ name });
     }
@@ -1150,7 +1157,7 @@ export class IrcManager {
       case "quit":
         return this.membership.quit(serverId, conn.users, v, tags);
       case "kick":
-        return this.membership.kick(serverId, conn.users, v, tags);
+        return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick":
         return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
       case "topic":
@@ -1199,6 +1206,10 @@ export class IrcManager {
       // The server put you in it (or another client of yours on a Bouncer did): it is open again.
       ctrl.left.delete(channelKey);
     }
+    // Back in a channel you were kicked from, however you got there.
+    const server = this.servers.get(serverId);
+    if (server && buf?.kicked) putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false });
+    ctrl.kickedKeys.delete(channelKey);
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -1803,6 +1814,22 @@ export class IrcManager {
     this.removeBuffer(serverId, channel);
   }
 
+  /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
+  private onKicked(serverId: string, channel: string, joinKeyword: string | undefined): void {
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    ctrl.leaving.delete(channelKey);
+    // Kept here, not in the Session: a new Session (a changed config) starts empty.
+    if (joinKeyword !== undefined) ctrl.kickedKeys.set(channelKey, joinKeyword);
+    else ctrl.kickedKeys.delete(channelKey);
+    const server = this.servers.get(serverId);
+    const key = this.bufferKey(serverId, channel);
+    const buf = server?.buffers[key];
+    if (!server || !buf) return;
+    putBuffer(server, key, { ...buf, kicked: true });
+    this.emit();
+  }
+
   /**
    * You closed a channel or DM (/close, /part, Alt+W). It leaves the screen at once, and
    * the buffer above it in the sidebar takes its place on screen:
@@ -1903,10 +1930,14 @@ export class IrcManager {
     const channelKey = this.key(serverId, channel);
     ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
-    this.requestedJoins.delete(joinKey(serverId, channelKey));
+    const joinWaiting = this.requestedJoins.delete(joinKey(serverId, channelKey));
+    ctrl.kickedKeys.delete(channelKey);
     this.conns.get(serverId)?.session.leave(channel);
     const session = this.liveSession(serverId);
-    if (!session) return;
+    // Not in a channel you were kicked from: there is nothing to PART, unless a /join
+    // of it is on the way, whose JOIN the PART answers.
+    const server = this.servers.get(serverId);
+    if (!session || (server && isKicked(server, channel) && !joinWaiting)) return;
     ctrl.leaving.add(channelKey);
     const fitted = session.fit("PART", channel, reason);
     session.send("PART", fitted ? [channel, fitted] : [channel]);
@@ -2006,8 +2037,12 @@ export class IrcManager {
       const first = messages.findLast((m) => m.id === buf.firstUnreadId);
       movesDivider = first !== undefined && message.timestamp < first.timestamp;
     }
+    // A live Mention that is not a chat line (the kick of you) is no unread line, but
+    // it still marks the row, unless you see it come in.
+    const mentionEvent = message.isMention === true && !isReadableLine(message) && !message.isHistory && !seen;
     const hasMention =
       buf.hasMention ||
+      mentionEvent ||
       (countsAsUnread &&
         (Boolean(message.isMention) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
@@ -2344,12 +2379,13 @@ export class IrcManager {
     },
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     closeServer: (serverId) => this.closeServer(serverId),
+    kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
     reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
-    send: (serverId, session, target, kind, text, parts) => this.outbox.send(serverId, session, target, kind, text, parts),
+    send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     connect: (serverId) => void this.connectServer(serverId),
     addServer: (config) => this.addServer(config),
@@ -2468,7 +2504,27 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    this.outbox.send(serverId, session, buffer, "message", text, parts);
+    return this.send(serverId, session, buffer, "message", text, parts);
+  }
+
+  /**
+   * Shows a chat line and sends it: every message and action goes through here, typed,
+   * pasted, /me or /msg. Not to a channel you were kicked from: that says why instead.
+   */
+  private send(
+    serverId: string,
+    session: Session,
+    target: string,
+    kind: "message" | "action",
+    text: string,
+    parts: readonly string[],
+  ): boolean {
+    const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, target)];
+    if (buf?.kicked) {
+      this.pushMessage(serverId, target, makeMessage("error", kickedText(buf.name)));
+      return false;
+    }
+    this.outbox.send(serverId, session, target, kind, text, parts);
     return true;
   }
 

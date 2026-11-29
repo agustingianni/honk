@@ -11,7 +11,7 @@
  */
 
 import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
-import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, isKicked, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
@@ -58,6 +58,8 @@ export interface CommandHost {
   close(serverId: string, name: string, reason: string): void;
   /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
+  /** The key of a channel you were kicked from, for a /join back. */
+  kickedKey(serverId: string, channel: string): string | undefined;
   /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
   reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean;
   /** Puts a Buffer on screen. */
@@ -231,18 +233,27 @@ export class Commands {
       case "j":
       case "join": {
         if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("join"), "error");
+        // "/join" alone in a channel you were kicked from rejoins it.
+        const here = server.buffers[bufferKey(server, activeBuffer)];
+        const words = args[0] ? args : here?.kicked ? [here.name] : [];
+        if (!words[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
-        const keys = args[1]?.split(",") ?? [];
-        const targets = args[0]
+        const keys = words[1]?.split(",") ?? [];
+
+        const targets = words[0]
           .split(",")
           .filter(Boolean)
           .map((c) => (isChannelName(c) ? c : `#${c}`));
-        const descriptions = targets.map((name, i) => (keys[i] ? { name, key: keys[i] } : { name }));
+        // A channel you were kicked from rejoins with its key, unless you give another.
+        const descriptions = targets.map((name, i) => {
+          const key = keys[i] || this.host.kickedKey(server.id, name);
+          return key ? { name, key } : { name };
+        });
         if (descriptions.length === 0) return reply(usage("join"), "error");
         for (const target of targets) {
-          // Already in it: the server sends no JOIN, so switch now.
-          if (server.buffers[bufferKey(server, target)]?.kind === "channel") {
+          // Already in it: the server sends no JOIN, so switch now. A channel you were
+          // kicked from waits for its JOIN, like a new one.
+          if (server.buffers[bufferKey(server, target)]?.kind === "channel" && !isKicked(server, target)) {
             this.host.focus(server.id, target);
           } else {
             this.host.joining(server.id, target);

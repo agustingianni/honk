@@ -58,6 +58,14 @@ export function usage(name: string): string {
   return `Usage: ${cmd ? syntax(cmd) : `/${name}`}`;
 }
 
+/**
+ * Why text typed in a channel you were kicked from is not sent. The input's
+ * placeholder ends with "..." instead.
+ */
+export function kickedText(channel: string, end = "."): string {
+  return `You are not in ${channel}. Type /join to rejoin${end}`;
+}
+
 /** The error for a command that needs a channel or DM, used from *status. */
 export function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;

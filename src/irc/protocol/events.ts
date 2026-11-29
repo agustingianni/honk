@@ -39,6 +39,8 @@ export type ProtocolEvent =
       readonly history: boolean;
       /** Our JOIN that a Bouncer replayed: not a new join, so no "You joined" (#51). */
       readonly replayed: boolean;
+      /** For a KICK of us: the channel's key, which the Session forgets, for a /join back. */
+      readonly kickedKey: string | undefined;
       /**
        * Our nick before this line. `ctx.nick` is after it, so for our own NICK line
        * they differ: nickBefore "goose", ctx.nick "goose2".

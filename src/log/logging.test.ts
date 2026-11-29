@@ -1098,3 +1098,19 @@ describe("openLogLine: a search hit in its real Buffer (#119)", () => {
     expect(manager.getSnapshot().active?.buffer).toBe("#honk");
   });
 });
+
+test("a kick of you is logged as a Mention, and reads as it does live after a restart", async () => {
+  const { fake, rows, start, server } = await connect();
+  fake.kick("op", "#honk", "bob", "spam");
+  fake.kick("op", "#honk", "goose", "spam");
+  await until(() => rows().filter((r) => r.kind === "kick").length === 2);
+  expect(rows().filter((r) => r.kind === "kick").map((r) => [r.subject, r.mention])).toEqual([
+    ["bob", 0],
+    ["goose", 1],
+  ]);
+  quitSynced();
+  await start();
+  const shown = server().buffers["#honk"]!.messages.map((x) => x.text);
+  expect(shown).toContain("op kicked you from #honk (spam)");
+  expect(shown).toContain("bob was kicked by op (spam)");
+});
