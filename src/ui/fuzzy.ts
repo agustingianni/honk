@@ -48,6 +48,7 @@ const LOWER = /\p{Ll}/u;
 const UPPER = /\p{Lu}/u;
 const NUMBER = /\p{N}/u;
 const LETTER = /\p{L}/u;
+const WHITE = /\s/;
 
 /**
  * As fzf's charClassOfNonAscii: a letter without case ("日") is a word character too. The
@@ -59,7 +60,7 @@ function classOf(ch: string): CharClass {
   if (UPPER.test(ch)) return CharClass.Upper;
   if (NUMBER.test(ch)) return CharClass.Number;
   if (LETTER.test(ch)) return CharClass.Letter;
-  if (/\s/.test(ch)) return CharClass.White;
+  if (WHITE.test(ch)) return CharClass.White;
   if (DELIMITERS.includes(ch)) return CharClass.Delimiter;
   return CharClass.NonWord;
 }
@@ -109,6 +110,11 @@ function codePointAt(s: string, u: number): number {
   return c < 0xd800 || c > 0xdbff ? c : s.codePointAt(u)!;
 }
 
+/** How many UTF-16 units the code point `c` takes. */
+function width(c: number): number {
+  return c > 0xffff ? 2 : 1;
+}
+
 /**
  * How well `query` matches `target`, ignoring case, or null if it doesn't. An empty
  * query matches everything with score 0.
@@ -122,7 +128,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
   for (let u = 0; u < query.length; ) {
     const c = codePointAt(query, u);
     q.push(fold(c));
-    u += c > 0xffff ? 2 : 1;
+    u += width(c);
   }
   const n = q.length;
   if (n === 0) return { score: 0, positions: [] };
@@ -137,7 +143,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
       if (matched === 0) first = j;
       if (++matched === n) break;
     }
-    u += c > 0xffff ? 2 : 1;
+    u += width(c);
   }
   if (matched < n) return null;
 
@@ -154,7 +160,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     bonus[m] = bonusFor(prev, cls);
     start[m] = u;
     prev = cls;
-    u += c > 0xffff ? 2 : 1;
+    u += width(c);
   }
   start[m] = target.length;
 
@@ -226,16 +232,13 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     if (last[j]! !== NONE && (end === -1 || last[j]! > last[end]!)) end = j;
   }
   if (end === -1) return null;
-  const matches = new Array<number>(n);
+  // Every unit of each matched character, last first.
+  const positions: number[] = [];
   for (let i = n - 1, j = end; i >= 0; i--) {
-    matches[i] = j;
+    for (let u = start[j + 1]! - 1; u >= start[j]!; u--) positions.push(u);
     j = from[i]![j]!;
   }
-  const positions: number[] = [];
-  for (const j of matches) {
-    for (let u = start[j]!; u < start[j + 1]!; u++) positions.push(u);
-  }
-  return { score: last[end]!, positions };
+  return { score: last[end]!, positions: positions.reverse() };
 }
 
 /** Added to a match found in the label alone, so it ranks above any that needs the extra text. */

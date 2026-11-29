@@ -34,7 +34,6 @@ for (const line of text.split("\n")) {
     pairs.push([from, Number.parseInt(mapping, 16)]);
   }
 }
-pairs.sort((a, b) => a[0] - b[0]);
 
 const hex = (n: number) => `0x${n.toString(16).padStart(4, "0")}`;
 const lines: string[] = [];
