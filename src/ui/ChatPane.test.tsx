@@ -913,7 +913,10 @@ describe("a run of joins, parts and quits", () => {
     const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(<Pane />, { width: 80, height: 24 });
     try {
       await renderOnce();
-      for (let i = 0; i < 15; i++) await act(() => mockMouse.scroll(10, 10, "up"));
+      // Up to the load, and no further: a turn of the wheel after it scrolls the older
+      // Lines into view. How far one turn goes depends on timing, so the old fixed 15
+      // turns failed most runs on their own.
+      for (let i = 0; i < 15 && !loaded; i++) await act(() => mockMouse.scroll(10, 10, "up"));
       for (let i = 0; i < 3; i++) await act(() => renderOnce());
       expect(loaded).toBe(true);
       // The first chat row under the header is the run, now with v and w in it.
