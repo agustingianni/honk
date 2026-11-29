@@ -192,7 +192,7 @@ export class Demo {
           if (!hasBuffer(server, target)) {
             const buf = this.host.openBuffer(id, target, "channel");
             if (buf) putBuffer(server, target, { ...buf, users: demoUsers([], server.nick) });
-            this.host.show(id, target, makeMessage("join", selfJoinText(target)));
+            this.host.show(id, target, makeMessage("join", selfJoinText(target), { isSelf: true }));
           }
           this.host.focus(id, target);
         }

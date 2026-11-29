@@ -43,6 +43,14 @@ A **Line** that records something happening, not something said: a join, part,
 quit, nick change, or kick.
 _Avoid_: status line, system message
 
+**Folded run**:
+Three or more joins, parts, and quits in a row, shown as one **Event** line, such
+as "carol, dave joined  <- frank quit". A **Chat line**, a nick change, a kick, or
+a divider ends a run. Only the display folds: the **Buffer** and the **Log** keep
+each **Event**.
+_Avoid_: collapsed events, batch, group (a group is a nick's **Chat lines** shown
+under one name)
+
 **Echo**:
 The **Network**'s copy of a **Line** you sent, which confirms that it arrived.
 _Avoid_: ack, receipt

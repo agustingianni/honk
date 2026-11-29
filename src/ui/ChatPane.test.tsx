@@ -850,6 +850,77 @@ describe("a run of joins, parts and quits", () => {
     ]);
   });
 
+  test("the new marker inside a run splits it in two", async () => {
+    const screen = await renderLines(
+      {
+        messages: ["a", "b", "c", "d", "e"].map((nick, i) => event(i, "join", joinText(nick, "#honk"))),
+        unread: 1,
+        firstUnreadId: "e2",
+      },
+      80,
+    );
+    // Two before the marker are too few to fold; the three from it fold.
+    expect(dividerRows(screen)).toEqual([
+      "12:00 → │ a joined #honk",
+      "12:01 → │ b joined #honk",
+      "- new -",
+      "12:02 → │ c, d, e joined",
+    ]);
+  });
+
+  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
+    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
+    // so after the load the run starts earlier, at v.
+    const newer = [
+      event(10, "join", joinText("x", "#honk")),
+      event(11, "join", joinText("y", "#honk")),
+      event(12, "join", joinText("z", "#honk")),
+      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
+    ];
+    const older = [
+      ...Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` })),
+      event(8, "join", joinText("v", "#honk")),
+      event(9, "join", joinText("w", "#honk")),
+    ];
+    let loaded = false;
+    let load: () => void = () => {};
+    function Pane() {
+      const [messages, setMessages] = useState(newer);
+      load = () => setMessages([...older, ...newer]);
+      const buffer: BufferState = { name: "#honk", kind: "channel", topic: "", messages, users: [], unread: 0, hasMention: false };
+      return (
+        <ChatPane
+          server={undefined}
+          buffer={buffer}
+          inputFocused={false}
+          paneWidth={80}
+          onSubmit={() => {}}
+          onPasteLines={() => {}}
+          onSelectUser={() => {}}
+          onJoinChannel={() => {}}
+          onLoadOlder={() => {
+            if (loaded) return 0;
+            loaded = true;
+            load();
+            return older.length;
+          }}
+        />
+      );
+    }
+    const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(<Pane />, { width: 80, height: 24 });
+    try {
+      await renderOnce();
+      for (let i = 0; i < 15; i++) await act(() => mockMouse.scroll(10, 10, "up"));
+      for (let i = 0; i < 3; i++) await act(() => renderOnce());
+      expect(loaded).toBe(true);
+      // The first chat row under the header is the run, now with v and w in it.
+      const rows = dividerRows(captureCharFrame().split("\n"));
+      expect(rows[0]).toBe("12:08 → │ v, w, x, y, z joined");
+    } finally {
+      act(() => renderer.destroy());
+    }
+  });
+
   test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
     const nicks = ["lou", "mallory", "nina", "oscar", "pat", "quinn", "rosa", "sam"];
     const screen = await renderLines(

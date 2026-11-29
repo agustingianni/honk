@@ -97,4 +97,8 @@ describe("runText", () => {
     expect(runText(run, 30).text).toBe("lou +7 joined  ← oscar +2 quit");
     expect(runText(run, 22).text).toBe("8 joined  ← 3 quit");
   });
+
+  test("with no room at all, the line is empty", () => {
+    expect(runText([joined("a"), joined("b"), quit("c")], 0).text).toBe("");
+  });
 });

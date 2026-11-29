@@ -48,6 +48,11 @@ export function feedRows(
   return rows;
 }
 
+/** The row that shows the Line `id`: its own, or the folded run it is in. */
+export function rowWith(rows: readonly FeedRow[], id: string): FeedRow | undefined {
+  return rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+}
+
 /** What a nick did over a whole run. */
 export type RunMove = Move | "rejoin" | "came and went";
 
@@ -109,5 +114,5 @@ export function runText(run: readonly ChatMessage[], room: number): { first: Run
     longest.shown--;
     text = render();
   }
-  return { first: kinds[0]?.move ?? "join", text };
+  return { first: kinds[0]!.move, text };
 }
