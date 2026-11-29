@@ -151,7 +151,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
-| Alt+W | Close this channel or DM (as `/close`; a channel is also left) |
+| Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status` |
 | Alt+Up, Alt+Down | Go to the previous or next buffer |
 | Tab, Shift+Tab | Complete a nick or channel name, and cycle through the matches |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
@@ -216,6 +216,10 @@ Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 honk joins the `channels` at every start. A channel you close with `/close`
 or Alt+W stays closed until honk quits, also across reconnects, and honk never
 edits the config. To leave a channel for good, remove it from `channels`.
+The same goes for servers: `/close` in a server's `*status` disconnects it and
+removes it until honk quits, and it comes back at the next start with its DMs.
+Alt+W closes a server only when it is not connected, so pressing it once too
+often never drops all of a server's channels.
 
 Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so

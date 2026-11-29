@@ -56,6 +56,8 @@ export interface CommandHost {
   openBuffer(serverId: string, name: string): void;
   /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
   close(serverId: string, name: string, reason: string): void;
+  /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
+  closeServer(serverId: string): boolean;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -258,8 +260,15 @@ export class Commands {
         return this.close("part", server, target, reason, reply);
       }
 
-      case "close":
-        return this.close("close", server, args[0] ?? activeBuffer, "", reply);
+      case "close": {
+        const target = args[0] ?? activeBuffer;
+        // In *status, /close closes the server.
+        if (server && target === STATUS_BUFFER) {
+          if (!this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
+          return;
+        }
+        return this.close("close", server, target, "", reply);
+      }
 
       case "msg":
       case "query": {

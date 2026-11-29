@@ -114,7 +114,9 @@ if (!g.__ircHot) {
     }
     const serverIds = config.servers.map((server) => server.id);
     manager.subscribe(() => {
-      const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
+      // A server closed in this run keeps its saved DMs: it comes back at the next start.
+      const open = serverIds.filter((id) => manager.hasServer(id));
+      const openDms = withOpenDms(state.openDms, open, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
     });
   }

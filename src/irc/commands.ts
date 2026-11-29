@@ -8,7 +8,7 @@ export interface SlashCommand {
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "join", args: "<#channel>[,#more] [key]", summary: "Join channels" },
-  { name: "close", args: "[#channel|nick]", summary: "Close a channel or DM, leaving the channel (also Alt+W)" },
+  { name: "close", args: "[#channel|nick]", summary: "Close a channel or DM (also Alt+W); in *status, close the server" },
   { name: "part", args: "[#channel] [reason]", summary: "Leave a channel with a reason, or close this DM" },
   { name: "msg", args: "<nick|#channel> [text]", summary: "Open a DM, and send text if given" },
   { name: "query", args: "<nick|#channel> [text]", summary: "Same as /msg" },

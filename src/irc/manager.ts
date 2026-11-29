@@ -239,6 +239,9 @@ function createControl(): ServerControl {
   };
 }
 
+/** The id of the welcome screen's placeholder server, which a real server replaces. */
+const WELCOME_SERVER_ID = "local";
+
 /** One Session per Server, made from the config it was made with. */
 interface Connection {
   readonly session: Session;
@@ -606,7 +609,7 @@ export class IrcManager {
 
   initWelcome(): void {
     if (this.serverOrder.length > 0) return;
-    const id = "local";
+    const id = WELCOME_SERVER_ID;
     const status = createBuffer(STATUS_BUFFER, "status");
     status.messages.push(
       makeMessage("system", "Welcome to honk, a terminal IRC client."),
@@ -667,13 +670,13 @@ export class IrcManager {
    */
   addServer(config: ServerConfig, openDms: readonly string[] = []): void {
     if (
-      this.servers.has("local") &&
+      this.servers.has(WELCOME_SERVER_ID) &&
       this.serverOrder.length === 1 &&
-      config.id !== "local"
+      config.id !== WELCOME_SERVER_ID
     ) {
-      this.servers.delete("local");
-      this.controls.delete("local");
-      this.readMarkerTracker.forget("local");
+      this.servers.delete(WELCOME_SERVER_ID);
+      this.controls.delete(WELCOME_SERVER_ID);
+      this.readMarkerTracker.forget(WELCOME_SERVER_ID);
       this.serverOrder = [];
       this.active = null;
     }
@@ -1778,6 +1781,56 @@ export class IrcManager {
     this.removeBuffer(serverId, key);
   }
 
+  /**
+   * Closes a server for this run (/close in its *status): honk sends QUIT if it is
+   * connected, and the server leaves the sidebar with its buffers. The *status of the
+   * server above it (or below) comes on screen; after the last one, the welcome screen.
+   * A server from the config comes back at the next start, with its DMs. Returns false
+   * for the welcome screen's placeholder server, which never closes.
+   */
+  closeServer(serverId: string): boolean {
+    const server = this.servers.get(serverId);
+    if (!server || serverId === WELCOME_SERVER_ID) return false;
+    if (this.isTrying(serverId)) this.disconnectServer(serverId);
+    const ctrl = this.controls.get(serverId);
+    if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    this.closeConnection(serverId, "Leaving");
+    this.servers.delete(serverId);
+    this.controls.delete(serverId);
+    this.readMarkerTracker.forget(serverId);
+    const at = this.serverOrder.indexOf(serverId);
+    this.serverOrder.splice(at, 1);
+    if (this.active?.serverId === serverId) {
+      // Nothing of the closed server is read or marked on the way out.
+      this.active = null;
+      const next = this.serverOrder[at - 1] ?? this.serverOrder[at];
+      if (next) this.setActive(next, STATUS_BUFFER);
+      else this.initWelcome();
+    }
+    this.emit();
+    return true;
+  }
+
+  /**
+   * Alt+W: /close on the buffer on screen. In *status it closes the server only when it
+   * is not connected or connecting, so a key pressed once too often never drops all of
+   * a server's channels; /close always does.
+   */
+  closeActive(): void {
+    const active = this.active;
+    const server = active && this.servers.get(active.serverId);
+    if (!active || !server) return;
+    // As the sidebar shows it: a demo server counts as connected too.
+    const offline = server.status === "disconnected" || server.status === "error";
+    if (active.buffer === STATUS_BUFFER && !offline) {
+      const state = server.status === "connected" ? "connected" : "connecting";
+      const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
+      this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", text));
+      return;
+    }
+    this.commands.run("close");
+  }
+
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
   private leave(serverId: string, channel: string, reason: string): void {
     const ctrl = this.getControl(serverId);
@@ -2136,6 +2189,11 @@ export class IrcManager {
     return result;
   }
 
+  /** True while `serverId` is in the sidebar: added, and not closed. */
+  hasServer(serverId: string): boolean {
+    return this.servers.has(serverId);
+  }
+
   openDm(serverId: string, nick: string): void {
     this.ensureBuffer(serverId, nick, "dm");
     this.setActive(serverId, nick);
@@ -2206,6 +2264,7 @@ export class IrcManager {
       this.ensureBuffer(serverId, name);
     },
     close: (serverId, name, reason) => this.close(serverId, name, reason),
+    closeServer: (serverId) => this.closeServer(serverId),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
@@ -2229,10 +2288,10 @@ export class IrcManager {
       return;
     }
     // The welcome screen's placeholder server goes away, as it does for a real server.
-    if (this.servers.has("local") && this.serverOrder.length === 1) {
-      this.servers.delete("local");
-      this.controls.delete("local");
-      this.readMarkerTracker.forget("local");
+    if (this.servers.has(WELCOME_SERVER_ID) && this.serverOrder.length === 1) {
+      this.servers.delete(WELCOME_SERVER_ID);
+      this.controls.delete(WELCOME_SERVER_ID);
+      this.readMarkerTracker.forget(WELCOME_SERVER_ID);
       this.serverOrder = [];
     }
 

@@ -667,6 +667,12 @@ export function Omnibox({
             onSelect: () => onRunCommandOn(s.id, "/disconnect"),
           });
         }
+        add({
+          id: `cmd-close-server-${s.id}`,
+          label: `Server: Close ${s.name}`,
+          historyKey: "cmd-close-server",
+          onSelect: () => onRunCommandOn(s.id, "/close"),
+        });
       }
       add(
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },

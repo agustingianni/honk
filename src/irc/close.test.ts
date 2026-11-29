@@ -182,12 +182,6 @@ test("/close #nothere says there is no such buffer and sends nothing", async () 
   expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
 });
 
-test("/close in *status says to use it inside a channel or DM", async () => {
-  m.setActive("alpha", STATUS_BUFFER);
-  await type("/close");
-  expect(texts()).toContain("Use /close inside a channel or DM.");
-});
-
 test("/close in a DM closes it without sending anything, and a new line from that person opens it again", async () => {
   await type("/query erin");
   await until(() => active() === "erin");
