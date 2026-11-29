@@ -61,11 +61,40 @@ test("the upgrade to version 3 keeps a Network, with no mode syntax until a 005 
   const db = new Database(":memory:");
   prepare(db, 2);
   db.run("INSERT INTO network (config_id, display, casemapping) VALUES ('libera', 'Libera', 'rfc1459')");
-  prepare(db);
+  prepare(db, 3);
   expect(userVersion(db)).toBe(3);
   expect(db.query("SELECT config_id, casemapping, prefix, chanmodes FROM network").all()).toEqual([
     { config_id: "libera", casemapping: "rfc1459", prefix: null, chanmodes: null },
   ]);
+});
+
+test("the upgrade to version 4 hides the passwords your lines to NickServ left in the Log, and in its index", () => {
+  const db = new Database(":memory:");
+  prepare(db, 3);
+  db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, 'nickserv', 'NickServ', 'dm')");
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (2, 1, 'alice', 'alice', 'dm')");
+  const add = (buffer: number, nick: string, self: number, text: string) =>
+    db.run(
+      "INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain, self) VALUES (?, 1, 1, 'message', ?, ?, ?, ?)",
+      [buffer, nick, text, text, self],
+    );
+  add(1, "goose", 1, "IDENTIFY goose hunter2");
+  add(1, "NickServ", 0, "You are now identified for goose.");
+  add(2, "goose", 1, "REGISTER hunter3 is my plan");
+  prepare(db);
+  expect(userVersion(db)).toBe(4);
+  expect(db.query("SELECT text, plain FROM message ORDER BY id").all()).toEqual([
+    { text: "IDENTIFY (hidden)", plain: "IDENTIFY (hidden)" },
+    { text: "You are now identified for goose.", plain: "You are now identified for goose." },
+    { text: "REGISTER hunter3 is my plan", plain: "REGISTER hunter3 is my plan" },
+  ]);
+  const found = (word: string) =>
+    db.query(`SELECT rowid FROM message_fts WHERE message_fts MATCH '"${word}"'`).all().length;
+  expect(found("hunter2")).toBe(0);
+  expect(found("hidden")).toBe(1);
+  expect(found("hunter3")).toBe(1);
+  db.run("INSERT INTO message_fts (message_fts) VALUES ('integrity-check')");
 });
 
 test("prepare refuses a file from a newer honk", () => {

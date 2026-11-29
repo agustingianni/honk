@@ -9,10 +9,12 @@
 
 import type { Database } from "bun:sqlite";
 import { MAX_AHEAD_MS } from "../clock.ts";
+import { hidePasswords } from "../irc/protocol/redact.ts";
+import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -140,11 +142,43 @@ ALTER TABLE network ADD COLUMN prefix TEXT;
 ALTER TABLE network ADD COLUMN chanmodes TEXT;
 `;
 
+/**
+ * Version 4: your logins to NickServ and other services, kept before #161, get their
+ * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"). The search index
+ * drops the old words: each changed row leaves it and comes back, and 'optimize'
+ * rewrites the index so no old copy of them stays. secure_delete zeroes what is freed.
+ */
+function hideOldPasswords(db: Database): void {
+  const rows = db
+    .query(
+      `SELECT m.id, m.kind, m.text, m.plain, m.redacted_at, b.name FROM message m
+       JOIN buffer b ON b.id = m.buffer_id
+       WHERE m.self = 1 AND b.kind = 'dm' AND b.name LIKE '%serv%'`,
+    )
+    .all() as { id: number; kind: string; text: string; plain: string; redacted_at: number | null; name: string }[];
+  const changed = rows.filter((r) => hidePasswords(r.name, r.text) !== r.text);
+  if (changed.length === 0) return;
+  const { secure_delete: before } = db.query("PRAGMA secure_delete").get() as { secure_delete: number };
+  db.run("PRAGMA secure_delete = ON");
+  const indexed = new Set<string>(CHAT_KINDS);
+  for (const r of changed) {
+    const text = hidePasswords(r.name, r.text);
+    const plain = stripIrcFormatting(text);
+    const inIndex = r.redacted_at === null && indexed.has(r.kind);
+    if (inIndex) db.run("INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', ?, ?)", [r.id, r.plain]);
+    db.run("UPDATE message SET text = ?, plain = ? WHERE id = ?", [text, plain, r.id]);
+    if (inIndex) db.run("INSERT INTO message_fts (rowid, plain) VALUES (?, ?)", [r.id, plain]);
+  }
+  db.run("INSERT INTO message_fts (message_fts) VALUES ('optimize')");
+  db.run(`PRAGMA secure_delete = ${before}`);
+}
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
   (db) => db.run(schemaV2(Date.now())),
   (db) => db.run(SCHEMA_V3),
+  hideOldPasswords,
 ];
 
 /**

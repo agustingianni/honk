@@ -25,3 +25,25 @@ export function redact(line: string, account: string, sasl: Mechanism | undefine
   if (auth !== undefined && auth !== "+" && auth !== sasl?.name) return hide("AUTHENTICATE ");
   return line;
 }
+
+/**
+ * Services commands whose arguments can hold a password, a registration code or an
+ * email address (NickServ, ChanServ and SaslServ on Atheme, Anope and Ergo).
+ */
+const SECRET_COMMAND =
+  /^(identify|id|login|auth|register|verify|confirm|ghost|recover|regain|release|group|drop|setpass|set\s+pass(?:word)?)\s+\S/i;
+
+/**
+ * Your line `text` to `target` as the Log keeps it: to a services nick (one that ends in
+ * "Serv", such as NickServ, maybe with "@" and its server), the arguments of a command
+ * that can hold a password are "(hidden)". Other lines stay as they are.
+ *
+ *   hidePasswords("NickServ", "IDENTIFY goose hunter2")     -> "IDENTIFY (hidden)"
+ *   hidePasswords("NickServ", "SET PASSWORD correct horse") -> "SET PASSWORD (hidden)"
+ *   hidePasswords("alice", "identify yourself")             -> "identify yourself"
+ */
+export function hidePasswords(target: string, text: string): string {
+  if (!/^\w*serv(@|$)/i.test(target)) return text;
+  const command = SECRET_COMMAND.exec(text)?.[1];
+  return command === undefined ? text : `${command} (hidden)`;
+}
