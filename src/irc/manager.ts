@@ -727,6 +727,10 @@ export class IrcManager {
       display: config.name || config.host,
       exclude: config.logExclude ?? [],
     });
+    // What the Network's mode lines meant at its last 005, so the Lines from the Log
+    // read right before the next one comes.
+    const server = this.servers.get(config.id)!;
+    server.modeSyntax ??= this.logRecorder?.modeSyntax(config.id);
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
     for (const nick of openDms) {
       if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
@@ -1015,8 +1019,9 @@ export class IrcManager {
     ctrl.targetsAsked = false;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
+    // The mode syntax stays: the Lines on screen were read with it, and the Network
+    // most likely still uses it. A 005 with PREFIX or CHANMODES replaces it.
     server.casemapping = DEFAULT_CASEMAPPING;
-    server.modeSyntax = undefined;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1514,8 +1519,9 @@ export class IrcManager {
         this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
         // Which mode letters give a rank, and which take an argument: the chat colors
-        // a mode line with them.
+        // a mode line with them. The Log keeps them for the next start.
         server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
+        this.logRecorder?.setNetwork(serverId, { modeSyntax: server.modeSyntax });
         this.emit();
       }
     }

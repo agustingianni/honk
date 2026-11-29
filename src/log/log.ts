@@ -33,6 +33,7 @@ import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
+import type { ModeSyntax } from "../types.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
 import {
   CONTEXT_LINES,
@@ -111,6 +112,11 @@ export interface LogNetwork {
   /** The NETWORK name, or the Server's name. Shown, never a key. */
   display: string;
   casemapping: Casemapping;
+  /**
+   * The 005 PREFIX and CHANMODES. Unset: the Log keeps what it has, so a run that has
+   * not seen a 005 yet never clears them.
+   */
+  modeSyntax?: ModeSyntax;
   /** Buffer names this Server never logs (the Server's `logExclude`). */
   exclude: string[];
 }
@@ -488,6 +494,26 @@ export class Log {
   }
 
   /**
+   * The 005 PREFIX and CHANMODES the Server's Network last sent, or undefined if the Log
+   * has none. Before a bouncer's 005 names its network (BOUNCER_NETID), the newest
+   * Network of the Server that has them.
+   */
+  modeSyntax(serverId: string): ModeSyntax | undefined {
+    const net = this.networkOf(serverId);
+    const result = this.read(
+      () =>
+        this.db
+          .query(
+            `SELECT prefix, chanmodes FROM network
+             WHERE config_id = ? AND prefix IS NOT NULL AND chanmodes IS NOT NULL
+             ORDER BY bouncer_net = ? DESC, id DESC LIMIT 1`,
+          )
+          .get(serverId, net.bouncerNetId) as ModeSyntax | null,
+    );
+    return result && !("error" in result) ? result : undefined;
+  }
+
+  /**
    * The newest Chat lines that match `query` (see search.ts), with what waits in memory
    * written first. Works in a honk that only reads the file.
    */
@@ -753,12 +779,21 @@ export class Log {
     if (cached !== undefined) return cached;
     const { id } = this.db
       .query(
-        `INSERT INTO network (config_id, bouncer_net, display, casemapping) VALUES (?, ?, ?, ?)
+        `INSERT INTO network (config_id, bouncer_net, display, casemapping, prefix, chanmodes)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (config_id, bouncer_net)
-         DO UPDATE SET display = excluded.display, casemapping = excluded.casemapping
+         DO UPDATE SET display = excluded.display, casemapping = excluded.casemapping,
+           prefix = coalesce(excluded.prefix, prefix), chanmodes = coalesce(excluded.chanmodes, chanmodes)
          RETURNING id`,
       )
-      .get(net.serverId, net.bouncerNetId, net.display, net.casemapping) as { id: number };
+      .get(
+        net.serverId,
+        net.bouncerNetId,
+        net.display,
+        net.casemapping,
+        net.modeSyntax?.prefix ?? null,
+        net.modeSyntax?.chanmodes ?? null,
+      ) as { id: number };
     this.networkIds.set(net, id);
     return id;
   }

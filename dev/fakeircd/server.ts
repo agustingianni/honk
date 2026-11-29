@@ -226,6 +226,10 @@ export class FakeIrcd {
    */
   bouncerNetId: string | null = null;
   replayChannels: string[] = [];
+  /** CHANMODES in 005, such as libera's "eIbq,k,flj,CFLMPQScgimnprstuz". Null: none sent. */
+  chanmodes: string | null = null;
+  /** False: the welcome sends no 005, and a test sends its own with sendRaw. */
+  sendIsupport = true;
   /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
   chathistoryLimit = 200;
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
@@ -986,7 +990,7 @@ export class FakeIrcd {
     this.reply(c, "002", `:Your host is ${SERVER_NAME}, running fakeircd`);
     this.reply(c, "003", ":This server was created just now");
     this.reply(c, "004", `${SERVER_NAME} fakeircd io bklnt`);
-    this.reply(
+    if (this.sendIsupport) this.reply(
       c,
       "005",
       [
@@ -994,6 +998,7 @@ export class FakeIrcd {
         ...(this.casemapping ? [`CASEMAPPING=${this.casemapping}`] : []),
         ...(this.safeRate ? ["SAFERATE"] : []),
         ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
+        ...(this.chanmodes ? [`CHANMODES=${this.chanmodes}`] : []),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} :are supported by this server`,
       ].join(" "),
     );

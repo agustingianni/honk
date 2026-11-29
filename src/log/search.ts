@@ -24,6 +24,7 @@
 import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
 import { stripIrcFormatting } from "../notify.ts";
+import type { ModeSyntax } from "../types.ts";
 import { CHAT_KINDS, sqlList } from "./schema.ts";
 import { linesBeside, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
@@ -140,6 +141,8 @@ export interface LogContext {
   network: string;
   buffer: string;
   bufferKind: "channel" | "dm";
+  /** The Network's 005 PREFIX and CHANMODES, if the Log has them, to read its mode lines. */
+  modeSyntax?: ModeSyntax;
   lines: StoredLine[];
   /** The index of the hit in `lines`. */
   match: number;
@@ -306,12 +309,20 @@ export function logContext(db: Database, id: number, around: number): LogContext
   const hit = db
     .query(
       `SELECT ${STORED_COLUMNS.replace(/(\w+)/g, "m.$1")}, m.buffer_id, b.display AS buffer, b.kind AS bkind,
-              n.config_id AS server, n.display AS network
+              n.config_id AS server, n.display AS network, n.prefix, n.chanmodes
        FROM message m JOIN buffer b ON b.id = m.buffer_id JOIN network n ON n.id = b.network_id
        WHERE m.id = ? AND m.redacted_at IS NULL`,
     )
     .get(id) as
-    | (StoredRow & { buffer_id: number; buffer: string; bkind: "channel" | "dm"; server: string; network: string })
+    | (StoredRow & {
+        buffer_id: number;
+        buffer: string;
+        bkind: "channel" | "dm";
+        server: string;
+        network: string;
+        prefix: string | null;
+        chanmodes: string | null;
+      })
     | null;
   if (!hit) return undefined;
   const from = { time: hit.ts, id };
@@ -322,6 +333,7 @@ export function logContext(db: Database, id: number, around: number): LogContext
     network: hit.network,
     buffer: hit.buffer,
     bufferKind: hit.bkind,
+    ...(hit.prefix !== null && hit.chanmodes !== null && { modeSyntax: { prefix: hit.prefix, chanmodes: hit.chanmodes } }),
     lines: [...before, storedLine(hit), ...after],
     match: before.length,
   };

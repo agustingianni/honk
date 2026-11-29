@@ -18,7 +18,10 @@ interface ContextViewProps {
   onBack: () => void;
   /** The most cells the nick column takes, from the "nickColumnMax" config key. */
   nickColumnMax: number;
-  /** The server the Log lines are from, when it is in honk: its mode syntax and your nick there. */
+  /**
+   * The server the Log lines are from, when it is in honk: its mode syntax and your nick
+   * there. Without it, the mode syntax the Log keeps for its Network.
+   */
   server: ServerState | undefined;
 }
 
@@ -92,7 +95,7 @@ export function ContextView({
                   highlightMentions={context.bufferKind === "channel"}
                   highlighted={idx === context.match}
                   nickWidth={nickWidth}
-                  modeSyntax={server?.modeSyntax}
+                  modeSyntax={server?.modeSyntax ?? context.modeSyntax}
                   myNick={server?.nick}
                   casemapping={server?.casemapping}
                 />

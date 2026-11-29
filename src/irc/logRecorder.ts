@@ -15,7 +15,7 @@
  */
 
 import { DEFAULT_CASEMAPPING, isChannelName } from "./names.ts";
-import type { ChatMessage } from "../types.ts";
+import type { ChatMessage, ModeSyntax } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Known, type Line, nickOf, type ViewOf } from "./protocol/index.ts";
 import { isHistoryService } from "./readMarker.ts";
@@ -151,6 +151,11 @@ export class LogRecorder {
   /** Updates what the Log knows about a Server's Network (see Log.setNetwork). */
   setNetwork(serverId: string, info: Partial<LogNetwork>): void {
     this.log.setNetwork(serverId, info);
+  }
+
+  /** The 005 PREFIX and CHANMODES the Log keeps for the Server (see Log.modeSyntax). */
+  modeSyntax(serverId: string): ModeSyntax | undefined {
+    return this.log.modeSyntax(serverId);
   }
 
   /**
