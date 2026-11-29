@@ -153,14 +153,14 @@ export interface OfflineTime {
    */
   after: readonly string[];
   /**
-   * Whether the History asked after the reconnect filled the gap, by the id in `after`
-   * of each Buffer that has an answer (#249). See src/irc/gapFill.ts.
+   * Whether the History asked after the reconnect filled this time, by the id in `after`
+   * of each Buffer that has an answer (#249). See src/irc/offlineFill.ts.
    */
-  filled?: Readonly<Record<string, GapFill>>;
+  filled?: Readonly<Record<string, OfflineFill>>;
 }
 
 /** What the History after a reconnect did for one Buffer's Offline time. */
-export type GapFill = { kind: "filled"; lines: number } | { kind: "missing" };
+export type OfflineFill = { kind: "filled"; lines: number } | { kind: "missing" };
 
 export interface ServerState {
   id: string;

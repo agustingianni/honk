@@ -20,7 +20,7 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
-import type { LatestReply } from "./gapFill.ts";
+import type { LatestReply } from "./offlineFill.ts";
 import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
@@ -239,9 +239,9 @@ export interface HistoryHost {
   pending(serverId: string): HistoryRequest[];
   /**
    * The latest History of `target` came: the reply to the request on a JOIN or for a DM,
-   * not to a /history or a fill. It may fill an Offline time. See gapFill.ts.
+   * not to a /history or a fill. It may fill an Offline time. See offlineFill.ts.
    */
-  latest(serverId: string, target: string, reply: LatestReply): void;
+  latestCame(serverId: string, target: string, reply: LatestReply): void;
 }
 
 export class History {
@@ -272,8 +272,8 @@ export class History {
     // asks from the time of the oldest Line on screen, so it may bring only Replays.
     let anyNew = false;
     let lines = 0;
-    // For the latest History: the times of its chat Lines, and of the new ones among them.
-    const times: number[] = [];
+    // For the latest History: the time of its oldest Line, and of each new chat Line.
+    let oldest: number | undefined;
     const newTimes: number[] = [];
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
@@ -324,8 +324,9 @@ export class History {
       });
       const isNew = this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
-      times.push(shown.timestamp.getTime());
-      if (isNew) newTimes.push(shown.timestamp.getTime());
+      const time = shown.timestamp.getTime();
+      oldest = Math.min(oldest ?? time, time);
+      if (isNew && !event) newTimes.push(time);
       // After the screen: a Buffer this opens loads the Log, and must not find this
       // Line there already, or the screen drops it as a Replay without its badge.
       logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
@@ -338,8 +339,7 @@ export class History {
     const asked = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
     logHistory?.end({ lines: wireLines, asked, incomplete: batch.incomplete });
     if (!request && batchTarget) {
-      const oldest = times.length > 0 ? Math.min(...times) : undefined;
-      this.host.latest(serverId, batchTarget, {
+      this.host.latestCame(serverId, batchTarget, {
         newTimes,
         ...(oldest === undefined ? {} : { oldest }),
         full: wireLines >= asked,

@@ -1,5 +1,6 @@
-import type { ChatMessage, GapFill, OfflineTime } from "../types.ts";
+import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
+import { lastLineIndex } from "../irc/offlineFill.ts";
 import { formatTime } from "./timeFormat.ts";
 
 /** One divider: a rule with a label across the chat, above a Line or after the last one. */
@@ -51,10 +52,7 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
 function offlineAt(messages: readonly ChatMessage[], times: readonly OfflineTime[]): Map<number, OfflineTime> {
   const at = new Map<number, OfflineTime>();
   for (const time of times) {
-    const after = new Set(time.after);
-    // From the end: the Line is usually recent. Not found when the Buffer had no Line
-    // at the drop, such as a channel joined after it, or when that Line was trimmed.
-    const idx = messages.findLastIndex((msg) => after.has(msg.id)) + 1;
+    const idx = lastLineIndex(messages, time.after) + 1;
     if (idx === 0) continue;
     const earlier = at.get(idx);
     at.set(idx, earlier ? { ...time, from: earlier.from } : time);
@@ -68,7 +66,7 @@ function offlineAt(messages: readonly ChatMessage[], times: readonly OfflineTime
  * its day: "offline Nov 26 23:50 - Nov 27 00:10". Once History answered, a note
  * follows: "offline 14:03 - 14:41, 12 lines from History".
  */
-function offlineLabel(time: OfflineTime, filled: GapFill | undefined, { now, waitsForConnect }: DividerInput): string {
+function offlineLabel(time: OfflineTime, filled: OfflineFill | undefined, { now, waitsForConnect }: DividerInput): string {
   const withDay = !sameDay(time.from, time.to ?? now);
   const show = (date: Date) => (withDay ? shortDayTime(date) : formatTime(date, "HH:mm"));
   if (!time.to) {
@@ -79,7 +77,7 @@ function offlineLabel(time: OfflineTime, filled: GapFill | undefined, { now, wai
   return filled ? `${times}, ${fillNote(filled)}` : times;
 }
 
-function fillNote(filled: GapFill): string {
+function fillNote(filled: OfflineFill): string {
   if (filled.kind === "missing") return "lines may be missing";
   if (filled.lines === 0) return "nothing missed";
   return `${filled.lines} ${filled.lines === 1 ? "line" : "lines"} from History`;

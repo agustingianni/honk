@@ -164,3 +164,17 @@ describe("whether History filled the offline time (#249)", () => {
     expect(fillOfHonk()).toEqual({ kind: "missing" });
   });
 });
+
+test("a second drop before History came: the earlier offline time may be missing Lines", async () => {
+  irc.say("bob", "#honk", "before");
+  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "before"));
+  irc.drop();
+  await until(() => server().status === "reconnecting");
+  irc.failHistoryIn.add("#honk"); // No reply: honk waits for it when the next drop comes.
+  await m.connectServer("alpha");
+  await until(() => connected());
+  irc.drop();
+  await until(() => server().status === "reconnecting");
+  const [first] = server().offline!;
+  expect(Object.values(first!.filled ?? {})).toContainEqual({ kind: "missing" });
+});
