@@ -78,7 +78,7 @@ export class Channels {
   private readonly kickKeys = new WeakMap<Line, string>();
   /**
    * Channels we sent PART for, until the server answers it: our PART echo, a KICK, a
-   * 442 or 403, or a new connection. A JOIN that comes first (of a /join sent before
+   * 442 or 403, a new connection, or a join we send. A JOIN that comes first (of a /join sent before
    * the PART) does not put us in the channel.
    */
   private readonly parting = new Set<string>();
@@ -118,7 +118,10 @@ export class Channels {
         }
         counts.set(cap.prefixes, n + 1);
       }
-      if (c.key !== undefined) this.keys.set(this.fold(c.name), c.key);
+      const k = this.fold(c.name);
+      if (c.key !== undefined) this.keys.set(k, c.key);
+      // A JOIN sent after our PART: its echo puts us in, even if the PART gets no answer.
+      this.parting.delete(k);
       sending.push(c);
     }
     return { sending, refused };

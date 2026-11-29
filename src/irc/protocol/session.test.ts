@@ -241,6 +241,17 @@ describe("Session", () => {
     expect(s.isIn("#a")).toBe(true);
   });
 
+  test("part: a join you send after it ends it, even if the PART gets no answer", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.part("#a", "");
+    s.join([{ name: "#a" }]);
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.isIn("#a")).toBe(true);
+  });
+
   test("part: a new connection ends it", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();

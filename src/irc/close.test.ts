@@ -69,7 +69,7 @@ test("/close in a channel closes it at once, sends PART, and shows the buffer ab
   expect((await part).params).toEqual(["#rust"]);
 });
 
-test("lines for a closed channel open nothing until the PART is answered", async () => {
+test("lines for a closed channel open nothing while its PART is on the way", async () => {
   await closeRustUnanswered();
   irc.say("alice", "#rust", "one more thing");
   irc.say("alice", "#honk", "after");
@@ -221,9 +221,24 @@ test("a JOIN that comes before the PART is answered does not undo the close", as
   await closeRustUnanswered();
   // The JOIN of a /join sent just before the close.
   irc.sendRaw(":goose!u@h JOIN #rust");
+  irc.sendRaw(":fake.irc 332 goose #rust :Rust talk");
   irc.say("alice", "#honk", "after the join");
   await until(() => texts().includes("after the join"));
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
+  // Its topic, which follows the JOIN, shows nowhere either.
+  expect(texts().filter((t) => t.includes("Rust talk"))).toEqual([]);
   await reconnectUntilIn("#honk");
   expect(inChannel("#rust")).toBe(false);
+});
+
+test("/join of a channel whose PART is never answered opens it again", async () => {
+  await closeRustUnanswered();
+  const join = irc.waitFor((l) => l.command === "JOIN");
+  await type("/join #rust");
+  await join;
+  // fakeircd still has us in #rust, so it sends no echo: send the one a server would.
+  irc.sendRaw(":goose!u@h JOIN #rust");
+  await until(() => open().includes("#rust") && Boolean(server().buffers["#rust"]?.messages.some((x) => x.isSelf)));
+  irc.say("alice", "#rust", "welcome back");
+  await until(() => texts().includes("welcome back"));
 });

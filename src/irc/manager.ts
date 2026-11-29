@@ -1364,12 +1364,15 @@ export class IrcManager {
         const key = this.key(serverId, channel);
         const asked = ctrl.topicAsked.delete(key);
         if (asked && code === "332") ctrl.topicWhoNext = key;
-        // A channel you are not in (/raw TOPIC #other) has no buffer: say it where you are.
+        const topic = code === "332" ? (args[1] ?? "") : "";
         if (!this.hasBuffer(serverId, channel) && !conn.session.isIn(channel)) {
-          const text = code === "332" ? `Topic of ${channel}: ${args[1] ?? ""}` : `${channel} has no topic.`;
+          // A channel you closed: the topic that follows a JOIN sent just before.
+          if (ctrl.left.has(key)) return;
+          // A channel you are not in (/raw TOPIC #other) has no buffer: say it where you are.
+          const text = topic ? `Topic of ${channel}: ${topic}` : `${channel} has no topic.`;
           return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
         }
-        return this.membership.topicReply(serverId, channel, code === "332" ? (args[1] ?? "") : "", asked);
+        return this.membership.topicReply(serverId, channel, topic, asked);
       }
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
