@@ -140,19 +140,18 @@ export interface ReconnectInfo {
 
 /**
  * An offline time: from the moment honk lost a registered connection to the next
- * registration. `to` is unset while honk is still offline. `manual` is true after
- * /disconnect, when honk waits for /connect instead of trying again.
+ * registration. `to` is unset while honk is still offline.
  */
 export interface OfflineTime {
   from: Date;
   to?: Date;
-  manual?: boolean;
   /**
-   * The id of the last Line in each channel and DM at the drop, by Buffer name. The
-   * marker goes right after it. It does not compare times, because Lines carry the
-   * server's clock and `from` is honk's. A Buffer with no Line then has no marker.
+   * The id of the last Line of each channel and DM at the drop. Line ids are unique in
+   * a run of honk, so the marker of each Buffer goes right after the one it holds. This
+   * does not compare times, because Lines carry the server's clock and `from` is
+   * honk's. A Buffer with no Line then shows no marker.
    */
-  after: Readonly<Record<string, string>>;
+  after: readonly string[];
 }
 
 export interface ServerState {

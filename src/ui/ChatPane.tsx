@@ -119,7 +119,7 @@ export function useNickColumn(
  * width the feed has, with or without its scrollbar. Each half keeps at least
  * one dash.
  */
-export function Divider({ label, color, paneWidth }: { label: string; color: string; paneWidth: number }) {
+function Divider({ label, color, paneWidth }: { label: string; color: string; paneWidth: number }) {
   const half = (
     <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="none" fg={color}>
       {glyphs.rule.repeat(Math.max(1, paneWidth))}
@@ -144,7 +144,7 @@ export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; 
       {marks.map((mark) => (
         <Divider
           key={mark.kind}
-          label={mark.kind === "new" ? "new" : mark.label}
+          label={mark.label}
           color={mark.kind === "new" ? theme.red : theme.fgMuted}
           paneWidth={paneWidth}
         />
@@ -616,9 +616,9 @@ export function ChatPane({
   const marks = buffer
     ? dividers(buffer.messages, {
         now,
-        buffer: buffer.name,
-        // The status buffer has no place in them: it says in words when the connection drops.
+        // The status buffer has no Line in them: it says in words when the connection drops.
         offline: server?.offline,
+        waitsForConnect: server?.status === "disconnected" || server?.status === "error",
         firstUnreadId: buffer.firstUnreadId,
       })
     : [];

@@ -40,7 +40,6 @@ test("a lost connection starts an offline time, and the reconnect ends it", asyn
   await until(() => server().status === "reconnecting");
   const [open] = server().offline ?? [];
   expect(open?.to).toBeUndefined();
-  expect(open?.manual).toBeFalsy();
   expect(open!.from.getTime()).toBeGreaterThanOrEqual(before);
 
   await m.connectServer("alpha");
@@ -51,23 +50,24 @@ test("a lost connection starts an offline time, and the reconnect ends it", asyn
   expect(closed!.to!.getTime()).toBeGreaterThanOrEqual(open!.from.getTime());
 });
 
-test("/disconnect starts an offline time that waits for /connect, and /connect ends it", async () => {
+test("/disconnect starts an offline time, and /connect ends it", async () => {
   m.disconnectServer("alpha");
   await Bun.sleep(0); // The snapshot updates in a microtask.
-  expect(server().offline).toEqual([{ from: expect.any(Date), manual: true, after: expect.any(Object) }]);
+  expect(server().offline).toEqual([{ from: expect.any(Date), after: expect.any(Array) }]);
 
   await m.connectServer("alpha");
   await until(() => connected());
-  expect(server().offline).toEqual([{ from: expect.any(Date), to: expect.any(Date), after: expect.any(Object) }]);
+  expect(server().offline).toEqual([{ from: expect.any(Date), to: expect.any(Date), after: expect.any(Array) }]);
 });
 
-test("/disconnect while honk tries again keeps the same offline time, now waiting for /connect", async () => {
+test("/disconnect while honk tries again keeps the same offline time", async () => {
   irc.drop();
   await until(() => server().status === "reconnecting");
-  const { from, after } = server().offline![0]!;
+  const before = server().offline;
   m.disconnectServer("alpha");
   await Bun.sleep(0); // The snapshot updates in a microtask.
-  expect(server().offline).toEqual([{ from, manual: true, after }]);
+  expect(server().offline).toEqual(before!);
+  expect(server().status).toBe("disconnected");
 });
 
 test("channels and DMs get no text lines about the drop; the status buffer keeps them", async () => {
@@ -100,8 +100,8 @@ test("an offline time remembers the last Line of each channel and DM, not of the
   await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "last words"));
   await until(() => Boolean(server().buffers.alice));
   const lastId = (name: string) => server().buffers[name]!.messages.at(-1)!.id;
-  const expected = { "#honk": lastId("#honk"), alice: lastId("alice") };
+  const expected = [lastId("#honk"), lastId("alice")];
   irc.drop();
   await until(() => server().status === "reconnecting");
-  expect(server().offline![0]!.after).toEqual(expected);
+  expect([...server().offline![0]!.after].sort()).toEqual(expected.sort());
 });

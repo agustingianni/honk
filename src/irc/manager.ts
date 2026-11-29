@@ -5,7 +5,6 @@ import type {
   BufferState,
   ChatMessage,
   MessageKind,
-  OfflineTime,
   ServerConfig,
   ServerState,
   StoreSnapshot,
@@ -125,16 +124,6 @@ const MAX_BUG_REPORTS = 5;
 /** Offline times a Server keeps. A connection that drops all day keeps only the newest. */
 const MAX_OFFLINE_TIMES = 50;
 
-/** The offline time that has not ended yet, if the Server is offline. */
-function openOffline(server: ServerState): OfflineTime | undefined {
-  const last = server.offline?.at(-1);
-  return last && !last.to ? last : undefined;
-}
-
-/** Puts `span` in the place of the open offline time, as a new array for the snapshot. */
-function replaceOpenOffline(server: ServerState, span: OfflineTime): void {
-  server.offline = [...(server.offline ?? []).slice(0, -1), span];
-}
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -835,7 +824,6 @@ export class IrcManager {
   disconnectServer(serverId: string, reason = "Leaving"): void {
     const ctrl = this.getControl(serverId);
     const wasTrying = this.isTrying(serverId);
-    const wasRegistered = ctrl.registered;
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
@@ -857,7 +845,7 @@ export class IrcManager {
         STATUS_BUFFER,
         makeMessage("system", "Disconnected."),
       );
-      if (wasTrying) this.goOffline(serverId, { wasRegistered, manual: true });
+      if (wasTrying) this.emptyUserLists(serverId);
     }
   }
 
@@ -975,7 +963,6 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     const wasUp = ctrl.linkUp;
-    const wasRegistered = ctrl.registered;
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) });
@@ -989,8 +976,6 @@ export class IrcManager {
     conn.users.clear();
 
     if (st.kind === "stopped") {
-      // honk does not try again: like /disconnect, it waits for /connect.
-      this.goOffline(serverId, { wasRegistered, manual: true });
       ctrl.fatalError = true;
       server.status = "error";
       server.reconnectInfo = undefined;
@@ -1000,7 +985,7 @@ export class IrcManager {
     // An STS upgrade said where it goes; nothing was lost.
     if (wasUp && !sts) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
-      this.goOffline(serverId, { wasRegistered, manual: false });
+      this.emptyUserLists(serverId);
     }
     // An STS upgrade connects again at once, with TLS: no attempt to count.
     if (sts) {
@@ -1035,8 +1020,9 @@ export class IrcManager {
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
-    const open = openOffline(server);
-    if (open) replaceOpenOffline(server, { from: open.from, to: new Date(), after: open.after });
+    // The offline time ends: a new array, so the snapshot shows the change.
+    const last = server.offline?.at(-1);
+    if (last && !last.to) server.offline = [...server.offline!.slice(0, -1), { ...last, to: new Date() }];
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -1530,30 +1516,16 @@ export class IrcManager {
     session.reconnect(LOOKS_DEAD);
   }
 
-  /**
-   * The server is offline: its user lists empty, and its offline time starts, which the
-   * chat pane shows as a marker in each channel and DM (#248). Without `wasRegistered`,
-   * nothing was on screen to mark. An offline time already open stays open, and
-   * `manual` (a /disconnect) only turns it on.
-   */
-  private goOffline(serverId: string, { wasRegistered, manual }: { wasRegistered: boolean; manual: boolean }): void {
+  /** Nobody is in a channel while the server is offline. */
+  private emptyUserLists(serverId: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
-    const after: Record<string, string> = {};
     for (const name of server.bufferOrder) {
       const buf = server.buffers[name];
-      if (!buf || buf.kind === "status") continue;
-      if (buf.users.length > 0) putBuffer(server, name, { ...buf, users: [] });
-      const lastLine = buf.messages.at(-1);
-      if (lastLine) after[buf.name] = lastLine.id;
+      if (buf && buf.kind !== "status" && buf.users.length > 0) {
+        putBuffer(server, name, { ...buf, users: [] });
+      }
     }
-    const open = openOffline(server);
-    if (open) {
-      if (manual) replaceOpenOffline(server, { ...open, manual: true });
-    } else if (wasRegistered) {
-      server.offline = [...(server.offline ?? []), { from: new Date(), manual, after }].slice(-MAX_OFFLINE_TIMES);
-    }
-    this.emit();
   }
 
   /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */
@@ -2129,11 +2101,22 @@ export class IrcManager {
     for (const nick of nicks) this.logRecorder?.askedLatest(serverId, nick);
   }
 
-  /** Remembers what honk knew when a registered connection is lost. See missed.ts. */
+  /**
+   * Remembers what honk knew when a registered connection is lost: the start of its
+   * offline time, which the chat pane shows as a marker in each channel and DM (#248),
+   * and what it may miss (see missed.ts).
+   */
   private noteConnectionLost(serverId: string, ctrl: ServerControl): void {
     this.logRecorder?.connectionLost(serverId);
     const server = this.servers.get(serverId);
-    if (!server || !ctrl.registered || ctrl.lastHeardAt === undefined) return;
+    if (!server || !ctrl.registered) return;
+    const after = server.bufferOrder.flatMap((name) => {
+      const buf = server.buffers[name];
+      const lastLine = buf?.kind === "status" ? undefined : buf?.messages.at(-1);
+      return lastLine ? [lastLine.id] : [];
+    });
+    server.offline = [...(server.offline ?? []), { from: new Date(), after }].slice(-MAX_OFFLINE_TIMES);
+    if (ctrl.lastHeardAt === undefined) return;
     ctrl.missed = {
       since: ctrl.lastHeardAt,
       nick: server.nick,

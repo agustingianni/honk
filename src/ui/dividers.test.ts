@@ -12,12 +12,12 @@ function line(time: Date): ChatMessage {
   return { id: String(++nextId), kind: "message", from: "alice", text: "hi", timestamp: time };
 }
 
-/** An offline time that #honk saw after the Line `last`. */
+/** An offline time that started after the Line `last`. */
 function span(last: ChatMessage, from: Date, rest: Partial<OfflineTime> = {}): OfflineTime {
-  return { from, after: { "#honk": last.id }, ...rest };
+  return { from, after: [last.id], ...rest };
 }
 
-const honk = (offline: OfflineTime[], firstUnreadId?: string) => ({ now: NOW, buffer: "#honk", offline, firstUnreadId });
+const honk = (offline: OfflineTime[], firstUnreadId?: string) => ({ now: NOW, offline, firstUnreadId });
 
 test("an offline time puts one marker after the last Line from before the drop", () => {
   const lines = [line(at(14, 2)), line(at(14, 42))];
@@ -39,7 +39,7 @@ test("while still offline, the marker goes after the last Line and says since wh
 test("a Buffer that had no Line at the drop shows no marker", () => {
   // A channel joined after the reconnect, even when History brings Lines from before it.
   const lines = [line(at(14, 1)), line(at(14, 42))];
-  const elsewhere: OfflineTime = { from: at(14, 3), to: at(14, 41), after: { "#rust": "x" } };
+  const elsewhere: OfflineTime = { from: at(14, 3), to: at(14, 41), after: ["a Line of #rust"] };
   expect(dividers(lines, honk([elsewhere]))).toEqual([[], [], []]);
 });
 
@@ -63,9 +63,10 @@ test("several drops with no Line between them show as one marker", () => {
   expect(dividers(lines, honk(offline))[1]).toEqual([{ kind: "offline", label: "offline 14:03 - 14:41" }]);
 });
 
-test("after /disconnect the marker says how to connect again", () => {
+test("while honk waits for /connect, the marker says how to connect again", () => {
   const lines = [line(at(14, 2))];
-  expect(dividers(lines, honk([span(lines[0]!, at(14, 3), { manual: true })]))[1]).toEqual([
+  const input = { ...honk([span(lines[0]!, at(14, 3))]), waitsForConnect: true };
+  expect(dividers(lines, input)[1]).toEqual([
     { kind: "offline", label: "offline since 14:03, /connect to reconnect" },
   ]);
 });
@@ -95,7 +96,7 @@ test("a day divider goes where the date changes, and above a first Line from ano
 
 test("the new marker goes above the first unread Line", () => {
   const lines = [line(at(14, 0)), line(at(14, 1))];
-  expect(dividers(lines, { now: NOW, firstUnreadId: lines[1]!.id })).toEqual([[], [{ kind: "new" }], []]);
+  expect(dividers(lines, { now: NOW, firstUnreadId: lines[1]!.id })).toEqual([[], [{ kind: "new", label: "new" }], []]);
 });
 
 test("above one Line, the day comes first, then offline, then new", () => {

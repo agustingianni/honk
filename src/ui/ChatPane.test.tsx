@@ -98,6 +98,14 @@ function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
   throw new Error(`"${text}" is not on screen`);
 }
 
+/** The chat rows and dividers of a screen: dividers as "- label -", rows with single spaces. */
+function dividerRows(screen: string[]): string[] {
+  return screen
+    .map((line) => line.trim())
+    .filter((line) => line.includes("─") || line.includes("│"))
+    .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
+}
+
 /** Renders a ChatPane for `buffer` and returns the screen lines. */
 async function renderLines(buffer: Partial<BufferState>, width = 60): Promise<string[]> {
   const { screen, destroy } = await renderPane(buffer, width);
@@ -145,10 +153,7 @@ test("a day divider goes above the first line of each day, and above the new div
     },
     80,
   );
-  const rows = screen
-    .map((line) => line.trim())
-    .filter((line) => line.includes("─") || line.includes("│"))
-    .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
+  const rows = dividerRows(screen);
   // The day change ends grouping, so "early" shows its time and nick.
   expect(rows).toEqual([
     `- ${label(yesterday)} -`,
@@ -171,14 +176,11 @@ describe("the offline marker", () => {
   async function rows(buffer: Partial<BufferState>, offline: ServerState["offline"]) {
     const { screen, destroy } = await renderPane(buffer, 80, {}, { offline });
     destroy();
-    return screen
-      .map((line) => line.trim())
-      .filter((line) => line.includes("─") || line.includes("│"))
-      .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
+    return dividerRows(screen);
   }
 
   test("sits between the last Line before the drop and the first Line after the reconnect", async () => {
-    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20), after: { "#honk": "m0" } }])).toEqual([
+    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20), after: ["m0"] }])).toEqual([
       "12:00 fern │ before",
       "- offline 12:05 - 12:20 -",
       "12:30 rue │ after",
@@ -186,15 +188,15 @@ describe("the offline marker", () => {
   });
 
   test("goes after the last Line while honk is still offline", async () => {
-    expect(await rows({ messages: lines.slice(0, 1) }, [{ from: at(5), after: { "#honk": "m0" } }])).toEqual([
+    expect(await rows({ messages: lines.slice(0, 1) }, [{ from: at(5), after: ["m0"] }])).toEqual([
       "12:00 fern │ before",
       "- offline since 12:05 -",
     ]);
   });
 
   test("is not shown in a Buffer that had no Line at the drop", async () => {
-    const rust = { name: "#rust", messages: lines };
-    expect(await rows(rust, [{ from: at(5), to: at(20), after: { "#honk": "m0" } }])).toEqual([
+    // "m9" is the last Line of another Buffer.
+    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20), after: ["m9"] }])).toEqual([
       "12:00 fern │ before",
       "12:30 rue │ after",
     ]);

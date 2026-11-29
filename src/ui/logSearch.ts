@@ -4,14 +4,12 @@
 
 import type { Log } from "../log/log.ts";
 import type { SearchHit } from "../log/search.ts";
-import { sameDay } from "./dayDivider.ts";
+import { sameDay, shortDayTime } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
 import { formatTime } from "./timeFormat.ts";
 
 /** The Log to search, or why there is none, such as "logs.enabled is false in the config". */
 export type LogSearch = Pick<Log, "search" | "context"> | { off: string };
-
-const SAME_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -19,9 +17,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export function hitTime(time: number, now: Date): string {
   const date = new Date(time);
   // Always HH:mm, whatever the format of chat lines: the date goes beside it.
-  const clock = formatTime(date, "HH:mm");
-  if (sameDay(date, now)) return clock;
-  if (date.getFullYear() === now.getFullYear()) return `${SAME_YEAR.format(date)} ${clock}`;
+  if (sameDay(date, now)) return formatTime(date, "HH:mm");
+  if (date.getFullYear() === now.getFullYear()) return shortDayTime(date);
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
