@@ -11,7 +11,7 @@ import {
 } from "../irc/names.ts";
 import { kickedText } from "../irc/commands.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
-import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
+import type { BufferState, ChatMessage, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
@@ -21,6 +21,7 @@ import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoVie
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
+import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
@@ -204,6 +205,7 @@ export const MessageRow = memo(function MessageRow({
   highlighted = false,
   nickWidth,
   eventGlyph,
+  modeSyntax,
 }: {
   msg: ChatMessage;
   grouped: boolean;
@@ -217,6 +219,8 @@ export const MessageRow = memo(function MessageRow({
   highlighted?: boolean;
   /** For a folded run of Events: the glyph of its first kind, in place of the one of `msg.kind`. */
   eventGlyph?: string;
+  /** What the server's MODE lines mean, to color a mode change. */
+  modeSyntax?: ModeSyntax;
 }) {
   const themeVersion = useThemeVersion(); // re-render when the theme changes
   const mention = highlightMentions && Boolean(msg.isMention);
@@ -268,13 +272,18 @@ export const MessageRow = memo(function MessageRow({
       // join, part, system
       label = eventGlyph ?? (msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system);
       labelFg = theme.fgDim;
-      body =
-        msg.kind === "system" ? (
-          // honk's own lines (the update notice) and the MOTD can hold links.
-          <LinkedText text={msg.text} fg={theme.fgSecondary} />
-        ) : (
-          <span fg={theme.fgMuted}>{msg.text}</span>
-        );
+      body = msg.modeChange ? (
+        <Segments
+          segments={modeSegments(msg.modeChange.by, msg.modeChange.args, modeSyntax)}
+          defaultFg={theme.fgSecondary}
+          forceItalic={false}
+        />
+      ) : msg.kind === "system" ? (
+        // honk's own lines (the update notice) and the MOTD can hold links.
+        <LinkedText text={msg.text} fg={theme.fgSecondary} />
+      ) : (
+        <span fg={theme.fgMuted}>{msg.text}</span>
+      );
     }
   }
 
@@ -809,6 +818,7 @@ export function ChatPane({
                   names={names}
                   nickWidth={nickWidth}
                   eventGlyph={folded?.glyph}
+                  modeSyntax={server?.modeSyntax}
                 />
               </box>
             );

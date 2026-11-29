@@ -1014,6 +1014,7 @@ export class IrcManager {
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     server.casemapping = DEFAULT_CASEMAPPING;
+    server.modeSyntax = undefined;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1507,6 +1508,11 @@ export class IrcManager {
         server.casemapping = parseCasemapping(session.isupport.get("CASEMAPPING"));
         this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
         this.settleCasemapping(serverId);
+        this.emit();
+      } else if (key === "PREFIX" || key === "CHANMODES") {
+        // Which mode letters give a rank, and which take an argument: the chat colors
+        // a mode line with them.
+        server.modeSyntax = { prefix: session.isupport.get("PREFIX") ?? "(ov)@+", chanmodes: session.isupport.chanmodes };
         this.emit();
       }
     }

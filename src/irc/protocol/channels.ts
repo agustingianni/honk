@@ -18,6 +18,12 @@ export interface ModeChange {
   readonly arg: string | undefined;
 }
 
+/** "(qaohv)~&@%+" -> { modes: "qaohv", symbols: "~&@%+" }. The RFC default is "(ov)@+". */
+export function parsePrefix(value: string): { modes: string; symbols: string } {
+  const m = /^\(([^)]*)\)(.*)$/.exec(value);
+  return m ? { modes: m[1]!, symbols: m[2]! } : { modes: "ov", symbols: "@+" };
+}
+
 /**
  * Mode changes, from MODE params. `chanmodes` is ISUPPORT CHANMODES ("A,B,C,D") and
  * `prefixModes` the mode letters of PREFIX ("ov"). A and B always take an argument, C

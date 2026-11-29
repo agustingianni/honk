@@ -644,6 +644,9 @@ test("an op given in a channel also shows in its user list", async () => {
   irc.sendRaw(":ChanServ!s@services MODE #honk +o $NICK");
   await until(() => texts("#honk").includes("ChanServ sets +o goose"));
   expect(server().buffers["#honk"]!.users.find((u) => u.nick === "goose")?.prefix).toBe("@");
+  // The line keeps what the chat needs to color it, and the server what the modes mean.
+  expect(server().buffers["#honk"]!.messages.at(-1)?.modeChange).toEqual({ by: "ChanServ", args: ["+o", "goose"] });
+  expect(server().modeSyntax).toEqual({ prefix: "(ov)@+", chanmodes: "beI,k,l,imnpst" });
 });
 
 test("a mode on you shows in *status", async () => {

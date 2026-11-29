@@ -151,7 +151,7 @@ export class Membership {
       // One with no source can't go in the Log, so it does not show either.
       if (!v.nick || !this.host.openBuffer(serverId, v.target, "channel")) return this.host.emit();
       this.host.log(serverId, v.target, tags, v);
-      this.host.show(serverId, v.target, makeMessage("system", modeText(v.nick, modes), { tags, modeChange: true }));
+      this.host.show(serverId, v.target, makeMessage("system", modeText(v.nick, modes), { tags, modeChange: { by: v.nick, args: v.modes } }));
       return;
     }
     const server = this.host.server(serverId);

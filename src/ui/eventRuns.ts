@@ -37,7 +37,7 @@ export function feedRows(
 ): FeedRow[] {
   const rows: FeedRow[] = [];
   const folds = (line: ChatMessage) => line.event !== undefined && !alone(line);
-  const passes = (line: ChatMessage) => line.modeChange === true && !alone(line);
+  const passes = (line: ChatMessage) => line.modeChange !== undefined && !alone(line);
   let i = 0;
   while (i < lines.length) {
     // Most Lines start no run: they cost no arrays.

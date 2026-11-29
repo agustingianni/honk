@@ -15,7 +15,7 @@ const joined = (nick: string) => event("join", joinText(nick, "#rust"), { nick, 
 const left = (nick: string) => event("part", partText(nick, "#rust", "bye"), { nick, move: "part" });
 const quit = (nick: string) => event("part", quitText(nick, "Ping timeout"), { nick, move: "quit" });
 const chat = (text: string): ChatMessage => ({ ...event("join", text), kind: "message", from: "bob" });
-const voiced = (nick: string): ChatMessage => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: true });
+const voiced = (nick: string): ChatMessage => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: { by: "ChanServ", args: ["+v", nick] } });
 
 /** Each row as the ids it shows: one id, or the ids of a folded run joined by "+". */
 function shape(

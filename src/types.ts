@@ -108,10 +108,11 @@ export interface ChatMessage {
    */
   event?: { nick: string; move: Move };
   /**
-   * A mode change in a channel ("ChanServ sets +v dave"). It does not end a run of
-   * joins, parts and quits: it shows after the folded line (see feedRows).
+   * A mode change in a channel ("ChanServ sets +v dave"): who set it, and the MODE
+   * arguments, such as ["+v", "dave"]. The chat colors its parts (see modeSegments). It
+   * does not end a run of joins, parts and quits: it shows after the folded line (see feedRows).
    */
-  modeChange?: boolean;
+  modeChange?: { by: string; args: readonly string[] };
   /** Who deleted it, for a Redacted line. Its text is then redactedText. */
   redactedBy?: string;
   /**
@@ -199,6 +200,14 @@ export interface ServerState {
   bufferOrder: string[];
   /** The times this Server was offline in this run of honk, oldest first. Not kept in the Log. */
   offline?: readonly OfflineTime[];
+  /** What its MODE lines mean, from 005. Unset: the RFC defaults (see DEFAULT_MODE_SYNTAX). */
+  modeSyntax?: ModeSyntax;
+}
+
+/** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */
+export interface ModeSyntax {
+  prefix: string;
+  chanmodes: string;
 }
 
 export interface ActiveBuffer {
