@@ -15,18 +15,11 @@ import type { LogContext } from "./log/search.ts";
 import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
-import { Nicklist } from "./ui/Nicklist.tsx";
+import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
 import { Omnibox, recentKey } from "./ui/Omnibox.tsx";
-import {
-  NICKLIST_MIN,
-  nicklistWidth,
-  panelLayout,
-  panelsFit,
-  SIDEBAR_MIN,
-  sidebarWidth,
-} from "./ui/panelWidths.ts";
+import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
-import { Sidebar } from "./ui/Sidebar.tsx";
+import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 
 interface AppProps {

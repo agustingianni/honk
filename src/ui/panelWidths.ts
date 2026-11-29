@@ -1,10 +1,9 @@
 import { NICK_COL_MIN } from "../config.ts";
-import type { ChatMessage, NickEntry, ServerState } from "../types.ts";
-import { bufferDisplayName, cellWidth, noticeLabel, unreadBadge } from "./display.ts";
-import { glyphs } from "./glyphs.ts";
+import type { ChatMessage } from "../types.ts";
+import { cellWidth, noticeLabel } from "./display.ts";
 import { chatTimeWidth } from "./timeFormat.ts";
 
-function clamp(value: number, min: number, max: number): number {
+export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
@@ -40,82 +39,14 @@ export function chatBodyRoom(paneWidth: number, nickWidth: number): number {
   return paneWidth - 2 - chatTimeWidth() - nickWidth - 3 - SCROLLBAR;
 }
 
+/** The sidebar's width limits. Sidebar.tsx measures the width it wants (sidebarWidth). */
 export const SIDEBAR_MIN = 16;
-const SIDEBAR_MAX = 32;
-/** A scrollbar takes one column of a panel when its list is longer than the panel. */
-const SCROLLBAR = 1;
-
-/** A buffer row: the selection mark, a space, the name, then 1 cell of padding. */
-function bufferRowChrome(): number {
-  return cellWidth(glyphs.selectedRow) + 1 + 1 + SCROLLBAR;
-}
-
-/** A space and the widest unread count, "99+". */
-function badgeRoom(): number {
-  return 1 + cellWidth(unreadBadge(100));
-}
-
-/** A server row: 1 cell of padding, the status glyph and a space, the name, 1 cell of padding. */
-function serverRowChrome(): number {
-  return 1 + cellWidth(glyphs.statusOn) + 1 + 1 + SCROLLBAR;
-}
-
-/** The cells a server name gets in a sidebar `width` cells wide. */
-export function serverNameRoom(width: number): number {
-  return width - serverRowChrome();
-}
-
-/**
- * The cells a buffer name gets in a sidebar `width` cells wide. A row with an
- * unread count gives the count its room.
- */
-export function bufferNameRoom(width: number, hasBadge: boolean): number {
-  return width - bufferRowChrome() - (hasBadge ? badgeRoom() : 0);
-}
-
-/**
- * The cells of the sidebar: the longest server or buffer name, and room for an
- * unread count beside every buffer, so the width does not change when one comes in.
- * Between SIDEBAR_MIN and SIDEBAR_MAX.
- */
-export function sidebarWidth(servers: readonly ServerState[]): number {
-  let server = 0;
-  let buffer = 0;
-  for (const s of servers) {
-    server = Math.max(server, cellWidth(s.name));
-    for (const name of s.bufferOrder) {
-      const buf = s.buffers[name];
-      if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
-    }
-  }
-  const need = Math.max(serverRowChrome() + server, bufferRowChrome() + badgeRoom() + buffer);
-  return clamp(need, SIDEBAR_MIN, SIDEBAR_MAX);
-}
-
+export const SIDEBAR_MAX = 32;
+/** The user list's width limits. Nicklist.tsx measures the width it wants (nicklistWidth). */
 export const NICKLIST_MIN = 12;
-const NICKLIST_MAX = 24;
-/** A user row: 1 cell of padding, the mode prefix, the nick, 1 cell of padding. */
-const NICK_ROW_CHROME = 1 + 1 + 1 + SCROLLBAR;
-
-/** The text of the user list header. */
-export function nicklistHeader(count: number): string {
-  return `USERS (${count})`;
-}
-
-/** The cells a nick gets in a user list `width` cells wide. */
-export function nicklistNickRoom(width: number): number {
-  return width - NICK_ROW_CHROME;
-}
-
-/**
- * The cells of the user list: the longest nick in the channel, or the header
- * with its padding, between NICKLIST_MIN and NICKLIST_MAX.
- */
-export function nicklistWidth(users: readonly NickEntry[]): number {
-  let need = 2 + cellWidth(nicklistHeader(users.length)) + 1;
-  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(u.nick));
-  return clamp(need, NICKLIST_MIN, NICKLIST_MAX);
-}
+export const NICKLIST_MAX = 24;
+/** A scrollbar takes one column of a panel when its list is longer than the panel. */
+export const SCROLLBAR = 1;
 
 /** The chat pane never gets fewer columns than this while a panel is open. */
 export const CHAT_MIN = 40;

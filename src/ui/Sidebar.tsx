@@ -5,6 +5,7 @@ import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.ts
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
+  cellWidth,
   scrollboxStyle,
   statusIndicator,
   truncate,
@@ -12,7 +13,62 @@ import {
   HEADER_HEIGHT,
 } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
-import { bufferNameRoom, serverNameRoom } from "./panelWidths.ts";
+import { clamp, SCROLLBAR, SIDEBAR_MAX, SIDEBAR_MIN } from "./panelWidths.ts";
+
+/**
+ * The cells of padding on each side of a server row, and on the right of a buffer row.
+ * The JSX and the width functions below both use it, so they can't drift apart.
+ */
+const ROW_PAD = 1;
+/** The space between a row's mark (the status glyph, or the selection mark) and its name. */
+const GAP = " ";
+
+/** A buffer row: the selection mark, a space, the name, then its padding. */
+function bufferRowChrome(): number {
+  return cellWidth(glyphs.selectedRow) + GAP.length + ROW_PAD + SCROLLBAR;
+}
+
+/** A space and the widest unread count, "99+". */
+function badgeRoom(): number {
+  return 1 + cellWidth(unreadBadge(100));
+}
+
+/** A server row: its padding, the status glyph and a space, the name, its padding. */
+function serverRowChrome(): number {
+  return ROW_PAD + cellWidth(glyphs.statusOn) + GAP.length + ROW_PAD + SCROLLBAR;
+}
+
+/** The cells a server name gets in a sidebar `width` cells wide. */
+export function serverNameRoom(width: number): number {
+  return width - serverRowChrome();
+}
+
+/**
+ * The cells a buffer name gets in a sidebar `width` cells wide. A row with an
+ * unread count gives the count its room.
+ */
+export function bufferNameRoom(width: number, hasBadge: boolean): number {
+  return width - bufferRowChrome() - (hasBadge ? badgeRoom() : 0);
+}
+
+/**
+ * The cells of the sidebar: the longest server or buffer name, and room for an
+ * unread count beside every buffer, so the width does not change when one comes in.
+ * Between SIDEBAR_MIN and SIDEBAR_MAX.
+ */
+export function sidebarWidth(servers: readonly ServerState[]): number {
+  let server = 0;
+  let buffer = 0;
+  for (const s of servers) {
+    server = Math.max(server, cellWidth(s.name));
+    for (const name of s.bufferOrder) {
+      const buf = s.buffers[name];
+      if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
+    }
+  }
+  const need = Math.max(serverRowChrome() + server, bufferRowChrome() + badgeRoom() + buffer);
+  return clamp(need, SIDEBAR_MIN, SIDEBAR_MAX);
+}
 
 interface SidebarProps {
   /** Cells, from sidebarWidth and panelLayout. */
@@ -80,7 +136,7 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       height={1}
       flexDirection="row"
       justifyContent="space-between"
-      paddingRight={1}
+      paddingRight={ROW_PAD}
       backgroundColor={isActive ? theme.bgActiveRow : theme.bgSidebar}
       hoverColor={isActive ? undefined : theme.bgRowHover}
       onMouseDown={(event) => {
@@ -100,7 +156,7 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             <text>
               <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " "}</span>
               <span fg={nameColor(buf, isActive)}>
-                {" "}
+                {GAP}
                 {isActive ? <strong>{name}</strong> : name}
               </span>
             </text>
@@ -163,8 +219,8 @@ export function Sidebar({
               {/* Server header */}
               <Clickable
                 height={1}
-                paddingLeft={1}
-                paddingRight={1}
+                paddingLeft={ROW_PAD}
+                paddingRight={ROW_PAD}
                 backgroundColor={theme.bgSidebar}
                 hoverColor={theme.bgRowHover}
                 onMouseDown={(event) => {
@@ -177,7 +233,7 @@ export function Sidebar({
                 }}
               >
                 <text>
-                  <span fg={st.color}>{st.glyph} </span>
+                  <span fg={st.color}>{`${st.glyph}${GAP}`}</span>
                   <span fg={theme.fgBright}>
                     <strong>{truncate(server.name, serverNameRoom(width))}</strong>
                   </span>
