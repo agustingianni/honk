@@ -254,7 +254,7 @@ test("closing a channel you never joined (a /msg #x buffer) sends no PART", asyn
   expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
 });
 
-test("closing a channel whose rejoin has no answer yet still sends PART", async () => {
+test("closing a channel whose rejoin was refused still sends PART", async () => {
   irc.ban("#rust");
   await reconnectUntilIn("#honk");
   // The rejoin of #rust got 474: honk is not in it, but the JOIN was sent.

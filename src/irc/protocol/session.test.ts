@@ -284,6 +284,21 @@ describe("Session", () => {
     expect(s.wantsIn("#b")).toBe(false);
   });
 
+  test("wantsIn: false for a channel no JOIN was sent for (no auto rejoin, or a Bouncer)", async () => {
+    const bouncer = [":s 005 goose BOUNCER_NETID=1 :are supported"];
+    for (const [o, extra] of [[{ autoRejoin: false }, []], [{}, bouncer]] as const) {
+      const { s, srv, welcome, advance, start } = setup({ rate: false, ...o });
+      await start();
+      await welcome([...extra]);
+      srv.send(":goose!~g@h JOIN #a");
+      await flush();
+      srv.close();
+      await advance(3_000);
+      await welcome([...extra]);
+      expect(s.wantsIn("#a")).toBe(false);
+    }
+  });
+
   test("wantsIn: a join with no answer ends with a new connection", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();

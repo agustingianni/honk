@@ -1933,7 +1933,7 @@ export class IrcManager {
     this.requestedJoins.delete(joinKey(serverId, channelKey));
     ctrl.kickedKeys.delete(channelKey);
     const session = this.liveSession(serverId);
-    // Not in it and not on the way in (kicked, refused, or a /msg #x buffer): nothing to PART.
+    // Not in it and no JOIN on the way (kicked, or a /msg #x buffer): nothing to PART.
     if (!session?.wantsIn(channel)) {
       this.conns.get(serverId)?.session.leave(channel);
       return;

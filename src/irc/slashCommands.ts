@@ -235,7 +235,8 @@ export class Commands {
         if (!session || !server) return reply(notConnectedText(server), "error");
         // "/join" alone in a channel you are not in (kicked, or its join refused) joins it.
         const here = server.buffers[bufferKey(server, activeBuffer)];
-        const words = args[0] ? args : here?.kind === "channel" && !session.isIn(here.name) ? [here.name] : [];
+        const rejoinHere = here?.kind === "channel" && !session.isIn(here.name);
+        const words = args[0] ? args : rejoinHere ? [here.name] : [];
         if (!words[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = words[1]?.split(",") ?? [];

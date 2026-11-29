@@ -129,7 +129,6 @@ export class Channels {
       if (c.key !== undefined) this.keys.set(k, c.key);
       // A JOIN sent after our PART: its echo puts us in, even if the PART gets no answer.
       this.parting.delete(k);
-      this.joining.add(k);
       sending.push(c);
     }
     return { sending, refused };
@@ -150,12 +149,17 @@ export class Channels {
   }
 
   /**
-   * True when we are in `name`, or on our way in: its JOIN is sent, or it waits to be
-   * joined again after a reconnect. A PART for it then has something to leave.
+   * True when we are in `name`, or its JOIN is on the way (also a rejoin after a
+   * reconnect). A PART for it then has something to leave.
    */
   wantsIn(name: string): boolean {
     const k = this.fold(name);
-    return this.joined.has(k) || this.joining.has(k) || this.rejoin.has(k);
+    return this.joined.has(k) || this.joining.has(k);
+  }
+
+  /** The JOINs of `channels` are sent: see wantsIn. */
+  sentJoins(channels: readonly ChannelJoin[]): void {
+    for (const c of channels) this.joining.add(this.fold(c.name));
   }
 
   /** True when we are in `name` on this connection, and have not sent PART for it. */
