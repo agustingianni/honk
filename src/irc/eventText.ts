@@ -17,6 +17,9 @@ export const quitText = (who: string, why?: string) => `${who} quit${reason(why)
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;
+/** The kick of you, in the channel you were kicked from. */
+export const selfKickText = (by: string, channel: string, why?: string) =>
+  `${by} kicked you from ${channel}${reason(why)}`;
 /** A Redacted line: its text is gone, and who deleted it shows instead. */
 export const redactedText = (by: string) => `[message deleted by ${by}]`;
 

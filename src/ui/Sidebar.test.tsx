@@ -1,10 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
+import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { addBuffer, createBuffer } from "../irc/buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "../irc/names.ts";
 import type { ConnectionStatus, ServerState } from "../types.ts";
 import { Sidebar } from "./Sidebar.tsx";
+import { theme } from "../theme.ts";
 
 /** A server "lab" with *status, #rust (3 unread) and erin. */
 function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
@@ -30,7 +32,7 @@ afterEach(() => destroy?.());
 async function render(server: ServerState) {
   const selected: string[] = [];
   const closed: string[] = [];
-  const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
       width={24}
       servers={[server]}
@@ -56,7 +58,14 @@ async function render(server: ServerState) {
     await act(() => mockMouse.moveTo(3, y));
     return { x: (await screen())[y]!.indexOf("×"), y };
   };
-  return { screen, rowOf, markOf, mockMouse, renderer, selected, closed };
+  /** The color of the text `name` on screen. */
+  const colorOf = async (name: string) => {
+    await screen();
+    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(name));
+    if (!span) throw new Error(`"${name}" is not on screen`);
+    return span.fg;
+  };
+  return { screen, rowOf, markOf, colorOf, mockMouse, renderer, selected, closed };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -155,4 +164,16 @@ test("the click that focuses the terminal window closes nothing", async () => {
   s.renderer.emit("focus");
   await act(() => s.mockMouse.click(x, y));
   expect(s.closed).toEqual([]);
+});
+
+test("a kicked channel's name is muted, a channel you are in is not", async () => {
+  const muted = parseColor(theme.fgMuted);
+  const server = lab("connected");
+  server.buffers["#rust"]!.unread = 0;
+  const joined = await render(server);
+  expect((await joined.colorOf("#rust")).equals(muted)).toBe(false);
+  destroy?.();
+  server.buffers["#rust"]!.kicked = true;
+  const kicked = await render(server);
+  expect((await kicked.colorOf("#rust")).equals(muted)).toBe(true);
 });

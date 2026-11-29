@@ -12,7 +12,7 @@
 
 import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
+import { insideOnly, kickedText, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -231,10 +231,14 @@ export class Commands {
       case "j":
       case "join": {
         if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("join"), "error");
+        // "/join" alone in a channel you were kicked from rejoins it.
+        const here = server.buffers[bufferKey(server, activeBuffer)];
+        const key = here?.kicked ? session.kickedKey(here.name) : undefined;
+        const words = args[0] ? args : here?.kicked ? [here.name, ...(key ? [key] : [])] : [];
+        if (!words[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
-        const keys = args[1]?.split(",") ?? [];
-        const targets = args[0]
+        const keys = words[1]?.split(",") ?? [];
+        const targets = words[0]
           .split(",")
           .filter(Boolean)
           .map((c) => (isChannelName(c) ? c : `#${c}`));
@@ -299,6 +303,8 @@ export class Commands {
       case "me": {
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
+        const kicked = server.buffers[bufferKey(server, activeBuffer)];
+        if (kicked?.kicked) return reply(kickedText(kicked.name), "error");
         if (!rest) return reply(usage("me"), "error");
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);

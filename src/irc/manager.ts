@@ -25,6 +25,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
+import { kickedText } from "./commands.ts";
 import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
@@ -345,6 +346,7 @@ export class IrcManager {
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
     closeBuffer: (serverId, name) => this.channelLeft(serverId, name),
+    kicked: (serverId, channel) => this.onKicked(serverId, channel),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
@@ -1072,7 +1074,8 @@ export class IrcManager {
     const want: { name: string }[] = [];
     for (const name of [...(server.config.channels ?? []), ...open]) {
       const key = this.key(serverId, name);
-      if (pending.has(key) || left.has(key)) continue;
+      // A channel you were kicked from waits for your /join.
+      if (pending.has(key) || left.has(key) || server.buffers[this.bufferKey(serverId, name)]?.kicked) continue;
       pending.add(key);
       want.push({ name });
     }
@@ -1203,6 +1206,9 @@ export class IrcManager {
       // The server put you in it (or another client of yours on a Bouncer did): it is open again.
       ctrl.left.delete(channelKey);
     }
+    // Back in a channel you were kicked from, however you got there.
+    const server = this.servers.get(serverId);
+    if (server && buf?.kicked) putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false });
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -1808,6 +1814,20 @@ export class IrcManager {
     this.removeBuffer(serverId, channel);
   }
 
+  /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
+  private onKicked(serverId: string, channel: string): void {
+    this.getControl(serverId).leaving.delete(this.key(serverId, channel));
+    const server = this.servers.get(serverId);
+    const key = this.bufferKey(serverId, channel);
+    const buf = server?.buffers[key];
+    if (!server || !buf) return;
+    // The kick line is not a chat line, so it counts as no unread line: mark the row
+    // as a Mention by hand, unless you are reading the channel now.
+    const reading = this.active?.serverId === serverId && this.active.buffer === key && this.readMarkerTracker.isReading();
+    putBuffer(server, key, { ...buf, kicked: true, hasMention: buf.hasMention || !reading });
+    this.emit();
+  }
+
   /**
    * You closed a channel or DM (/close, /part, Alt+W). It leaves the screen at once, and
    * the buffer above it in the sidebar takes its place on screen:
@@ -1911,7 +1931,8 @@ export class IrcManager {
     this.requestedJoins.delete(joinKey(serverId, channelKey));
     this.conns.get(serverId)?.session.leave(channel);
     const session = this.liveSession(serverId);
-    if (!session) return;
+    // Not in a channel you were kicked from: there is nothing to PART.
+    if (!session || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, channel)]?.kicked) return;
     ctrl.leaving.add(channelKey);
     const fitted = session.fit("PART", channel, reason);
     session.send("PART", fitted ? [channel, fitted] : [channel]);
@@ -2428,6 +2449,11 @@ export class IrcManager {
     if (server && this.demo.has(serverId) && buffer !== STATUS_BUFFER) {
       this.demo.say(serverId, buffer, raw);
       return true;
+    }
+    const buf = server?.buffers[buffer];
+    if (buf?.kicked) {
+      this.pushMessage(serverId, buffer, makeMessage("error", kickedText(buf.name)));
+      return false;
     }
     const session = this.liveSession(serverId);
     if (!server || !session || server.status !== "connected") {

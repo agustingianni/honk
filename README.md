@@ -221,6 +221,11 @@ removes it until honk quits, and it comes back at the next start with its DMs.
 Alt+W closes a server only when it is not connected, so pressing it once too
 often never drops all of a server's channels.
 
+When you are kicked from a channel, it stays open with the kick in it, and its
+name in the sidebar turns muted. honk does not send what you type there, and
+does not rejoin it by itself, also after a reconnect. Type `/join` in it to
+rejoin, with its key if it had one, or close it.
+
 Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
 renaming the server would start a new log for it.

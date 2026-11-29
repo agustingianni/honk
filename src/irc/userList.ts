@@ -112,14 +112,17 @@ export class UserLists {
     this.dirty.add(key);
   }
 
-  /** We left the channel: its list goes. */
+  /**
+   * We left the channel (a PART or a kick): its list goes. It comes out of takeChanged
+   * once more, empty, so a channel that stays open (after a kick) drops its users.
+   */
   forget(channel: string): void {
     const key = this.server.fold(channel);
     this.dropMembers(key);
     this.channels.delete(key);
     this.names.delete(key);
     this.sorted.delete(key);
-    this.dirty.delete(key);
+    this.dirty.add(key);
   }
 
   /** A QUIT. Returns the keys of the channels the nick was in. */

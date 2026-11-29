@@ -29,10 +29,14 @@ interface SidebarProps {
 const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
-/** The color of a buffer's name: the one on screen, then a mention, unread lines, *status. */
+/**
+ * The color of a buffer's name: the one on screen, then a mention (the kick of you is
+ * one), then a channel you were kicked from (muted, as *status), unread lines, *status.
+ */
 function nameColor(buf: BufferState, isActive: boolean): string {
   if (isActive) return theme.fgBright;
   if (buf.hasMention) return theme.red;
+  if (buf.kicked) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;
 }

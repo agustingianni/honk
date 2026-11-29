@@ -131,6 +131,11 @@ export interface BufferState {
    * loads no older ones from the Log. The chat pane says that search finds them.
    */
   scrollbackFull?: boolean;
+  /**
+   * A channel you were kicked from: it stays open, dimmed, until any JOIN of yours
+   * (a /join) brings it back. Text typed in it is not sent. See Membership.kick.
+   */
+  kicked?: boolean;
 }
 
 export interface ReconnectInfo {

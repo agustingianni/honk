@@ -354,6 +354,11 @@ export class Session implements Disposable {
     this.channelState.leave(channel);
   }
 
+  /** The key of a channel we were kicked from, for a /join back. */
+  kickedKey(channel: string): string | undefined {
+    return this.channelState.kickedKey(channel);
+  }
+
   get chathistoryLimit(): number | undefined {
     return this.isupport.chathistoryLimit;
   }

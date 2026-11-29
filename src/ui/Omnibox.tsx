@@ -584,12 +584,20 @@ export function Omnibox({
       );
       if (buf?.kind === "channel" && active) {
         add(
-          {
-            id: "cmd-topic",
-            label: "Channel: Set Topic...",
-            detail: active.buffer,
-            ...fill("/topic "),
-          },
+          // A channel you were kicked from can only be joined again.
+          buf.kicked
+            ? {
+                id: "cmd-rejoin",
+                label: `Channel: Rejoin ${active.buffer}`,
+                detail: activeServer?.name,
+                onSelect: () => onRunCommand("/join"),
+              }
+            : {
+                id: "cmd-topic",
+                label: "Channel: Set Topic...",
+                detail: active.buffer,
+                ...fill("/topic "),
+              },
           {
             id: "cmd-close",
             label: `Channel: Close ${active.buffer}`,
