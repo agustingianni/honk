@@ -89,11 +89,10 @@ function lowerSameLength(s: string): string {
   if (low.length !== s.length) {
     low = "";
     for (const ch of s) {
-      const l = ch.toLowerCase();
-      low += l.length === ch.length ? l : l[0];
+      low += ch.toLowerCase().slice(0, ch.length);
     }
   }
-  return low.replaceAll(FINAL_SIGMA, SIGMA);
+  return low.includes(FINAL_SIGMA) ? low.replaceAll(FINAL_SIGMA, SIGMA) : low;
 }
 
 /**
