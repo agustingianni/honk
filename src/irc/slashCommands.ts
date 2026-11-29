@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, parsePortArg, sameHost, serverIdFromHost } from "../config.ts";
+import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -194,9 +194,7 @@ export class Commands {
         const nickArg = inlinePort || !parsedPort ? args[1] : args[2];
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
-        const known = this.host
-          .servers()
-          .find((s) => sameHost(s.config.host, host) && (!parsedPort || s.config.port === parsedPort.port));
+        const known = this.host.servers().find((s) => matchesHost(s.config, host, parsedPort?.port));
         if (known) {
           if (nickArg) known.config = { ...known.config, nick: nickArg };
           this.host.focus(known.id, STATUS_BUFFER);
@@ -263,15 +261,13 @@ export class Commands {
         return this.close("part", server, target, reason, reply);
       }
 
-      case "close": {
-        const target = args[0] ?? activeBuffer;
+      case "close":
         // /close with no name in *status closes the server. "/close *status" does not.
         if (server && args[0] === undefined && activeBuffer === STATUS_BUFFER) {
           if (!this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
           return;
         }
-        return this.close("close", server, target, "", reply);
-      }
+        return this.close("close", server, args[0] ?? activeBuffer, "", reply);
 
       case "msg":
       case "query": {

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { findSlashCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
+import { isOnline } from "../irc/buffers.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -179,9 +180,6 @@ function collectUsers(servers: ServerState[]): KnownUser[] {
   }
   return [...users.values()];
 }
-
-const isOnline = (s: ServerState) =>
-  s.status === "connected" || s.status === "connecting" || s.status === "reconnecting";
 
 /** The servers with the active one first, the rest in their usual order. */
 function activeFirst(servers: ServerState[], active: ServerState | undefined): ServerState[] {

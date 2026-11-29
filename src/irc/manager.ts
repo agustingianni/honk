@@ -1,4 +1,4 @@
-import { defaultNick, sameHost } from "../config.ts";
+import { defaultNick, matchesHost } from "../config.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -87,6 +87,7 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
+  isOnline,
   removeBuffer,
   renameBuffer,
   updateLines,
@@ -241,6 +242,11 @@ function createControl(): ServerControl {
 
 /** The id of the welcome screen's placeholder server, which a real server replaces. */
 const WELCOME_SERVER_ID = "local";
+
+/** The welcome screen's placeholder. A real server may be called "local" too, but it has a host. */
+function isWelcome(server: ServerState): boolean {
+  return server.id === WELCOME_SERVER_ID && !server.config.host;
+}
 
 /** One Session per Server, made from the config it was made with. */
 interface Connection {
@@ -671,17 +677,8 @@ export class IrcManager {
    * marker and History (loadMissedDms, or loadOpenDms with no Sync marker).
    */
   addServer(config: ServerConfig, openDms: readonly string[] = []): void {
-    if (
-      this.servers.has(WELCOME_SERVER_ID) &&
-      this.serverOrder.length === 1 &&
-      config.id !== WELCOME_SERVER_ID
-    ) {
-      this.servers.delete(WELCOME_SERVER_ID);
-      this.controls.delete(WELCOME_SERVER_ID);
-      this.readMarkerTracker.forget(WELCOME_SERVER_ID);
-      this.serverOrder = [];
-      this.active = null;
-    }
+    this.dropWelcome();
+    this.closedServers.delete(config.id);
 
     const existing = this.servers.get(config.id);
     const via =
@@ -1792,19 +1789,16 @@ export class IrcManager {
    */
   closeServer(serverId: string): boolean {
     const server = this.servers.get(serverId);
-    // A real server may be called "local" too, but it has a host.
-    if (!server || (serverId === WELCOME_SERVER_ID && !server.config.host)) return false;
-    if (this.isTrying(serverId)) this.disconnectServer(serverId);
-    // Kept, so a /connect to its host brings it back as it was. A demo server has no host.
-    if (server.config.host) this.closedServers.set(serverId, { config: server.config, dms: dmNames(server) });
-    const ctrl = this.controls.get(serverId);
-    if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
-    this.closeConnection(serverId, "Leaving");
-    this.servers.delete(serverId);
-    this.controls.delete(serverId);
-    this.readMarkerTracker.forget(serverId);
+    if (!server || isWelcome(server)) return false;
+    // Kept, so a /connect to its host brings it back as it was. See reopenServer.
+    this.closedServers.set(serverId, { config: server.config, dms: dmNames(server) });
+    // What /disconnect does, but quietly: the buffers it would write to are going away.
+    this.logRecorder?.connectionLost(serverId);
+    this.forgetPendingRequests(serverId);
+    this.outbox.drop(serverId);
+    this.closeConnection(serverId, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
-    this.serverOrder.splice(at, 1);
+    this.removeServer(serverId);
     if (this.active?.serverId === serverId) {
       // Nothing of the closed server is read or marked on the way out.
       this.active = null;
@@ -1822,9 +1816,7 @@ export class IrcManager {
    * given, replaces the config's. Returns false if no closed server matches.
    */
   reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean {
-    const found = [...this.closedServers].find(
-      ([, closed]) => sameHost(closed.config.host, host) && (port === undefined || closed.config.port === port),
-    );
+    const found = [...this.closedServers].find(([, closed]) => matchesHost(closed.config, host, port));
     if (!found) return false;
     const [id, { config, dms }] = found;
     this.closedServers.delete(id);
@@ -1844,8 +1836,7 @@ export class IrcManager {
     const server = active && this.servers.get(active.serverId);
     if (!active || !server) return;
     // As the sidebar shows it: a demo server counts as connected too.
-    const offline = server.status === "disconnected" || server.status === "error";
-    if (active.buffer === STATUS_BUFFER && !offline) {
+    if (active.buffer === STATUS_BUFFER && isOnline(server)) {
       const state = server.status === "connected" ? "connected" : "connecting";
       const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
       this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", text));
@@ -2209,12 +2200,9 @@ export class IrcManager {
       const nicks = server ? dmNames(server) : [];
       if (nicks.length > 0) result[id] = nicks;
     }
+    // A server closed in this run comes back at the next start, with its DMs.
+    for (const [id, { dms }] of this.closedServers) if (dms.length > 0) result[id] = dms;
     return result;
-  }
-
-  /** True while `serverId` is in the sidebar: added, and not closed. */
-  hasServer(serverId: string): boolean {
-    return this.servers.has(serverId);
   }
 
   openDm(serverId: string, nick: string): void {
@@ -2307,41 +2295,35 @@ export class IrcManager {
 
   /** Adds the demo networks, opens #honk, and starts the timeline of incoming messages. */
   startDemo(): void {
-    if (this.demo.started) {
-      // Demo servers you closed come back, fresh. Their timeline still runs.
-      for (const server of demoServers(Date.now())) {
-        if (this.servers.has(server.id)) continue;
-        this.servers.set(server.id, server);
-        this.controls.set(server.id, createControl());
-        this.serverOrder.push(server.id);
-      }
-      this.dropWelcome();
-      this.setActive(DEMO_START.serverId, DEMO_START.buffer);
-      return;
-    }
     this.dropWelcome();
+    // A second /demo brings back the demo servers you closed, fresh. The timeline goes on.
     const servers = demoServers(Date.now());
     for (const server of servers) {
+      if (this.servers.has(server.id)) continue;
       this.servers.set(server.id, server);
       this.controls.set(server.id, createControl());
       this.serverOrder.push(server.id);
     }
-
-    if (this.active) this.clearReadDivider(this.active.serverId, this.active.buffer);
-    this.active = { ...DEMO_START };
-    this.emit();
-    this.demo.start(servers.map((server) => server.id));
+    this.setActive(DEMO_START.serverId, DEMO_START.buffer);
+    if (!this.demo.started) this.demo.start(servers.map((server) => server.id));
   }
 
   /** The welcome screen's placeholder server goes away, as it does for a real server. */
   private dropWelcome(): void {
     const welcome = this.servers.get(WELCOME_SERVER_ID);
-    if (!welcome || welcome.config.host) return;
-    this.servers.delete(WELCOME_SERVER_ID);
-    this.controls.delete(WELCOME_SERVER_ID);
-    this.readMarkerTracker.forget(WELCOME_SERVER_ID);
-    this.serverOrder = this.serverOrder.filter((id) => id !== WELCOME_SERVER_ID);
+    if (!welcome || !isWelcome(welcome)) return;
+    this.removeServer(WELCOME_SERVER_ID);
     if (this.active?.serverId === WELCOME_SERVER_ID) this.active = null;
+  }
+
+  /** Forgets a server and what honk keeps for it. Its connection must be closed first. */
+  private removeServer(serverId: string): void {
+    const ctrl = this.controls.get(serverId);
+    if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    this.servers.delete(serverId);
+    this.controls.delete(serverId);
+    this.readMarkerTracker.forget(serverId);
+    this.serverOrder = this.serverOrder.filter((id) => id !== serverId);
   }
 
   handleInput(raw: string): "quit" | void {

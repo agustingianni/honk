@@ -192,6 +192,11 @@ export function mergeBuffers(
   return { from: fromKey, into: intoKey };
 }
 
+/** True while the server is connected, or connecting: as the sidebar shows it. */
+export function isOnline(server: ServerState): boolean {
+  return server.status === "connected" || server.status === "connecting" || server.status === "reconnecting";
+}
+
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
 export function removeBuffer(server: ServerState, name: string): string | undefined {
   const key = bufferKey(server, name);

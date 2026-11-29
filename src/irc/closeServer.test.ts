@@ -3,7 +3,6 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { withOpenDms } from "../state.ts";
 
 /** Closing a server: /close in its *status, the omnibox, and Alt+W (closeActive). */
 
@@ -71,16 +70,13 @@ test("a closed server's connection ends", async () => {
   expect(server("beta")).toBeUndefined();
 });
 
-test("a closed server keeps its saved DMs in state.json, so they open again at the next start", async () => {
+test("a closed server's DMs stay in openDms, which honk saves, so they open again at the next start", async () => {
   m.runCommandOn("beta", "/query erin");
   await until(() => Boolean(server("beta")?.buffers["erin"]));
-  // What src/index.tsx saves: only the open servers replace their saved DMs.
-  const save = (saved: Record<string, string[]>) =>
-    withOpenDms(saved, ["alpha", "beta"].filter((id) => m.hasServer(id)), m.openDms());
-  const before = save({});
-  expect(before).toEqual({ beta: ["erin"] });
   m.runCommandOn("beta", "/close");
-  expect(save(before)).toEqual({ beta: ["erin"] });
+  await settle();
+  expect(ids()).toEqual(["alpha"]);
+  expect(m.openDms()).toEqual({ beta: ["erin"] });
 });
 
 test("closing the last server shows the welcome screen, which /close can't close", async () => {
@@ -154,22 +150,4 @@ test("/connect to the host of a closed server brings it back with its config and
   expect(ids()).toEqual(["beta", "alpha"]);
   expect(server("alpha")?.bufferOrder).toContain("erin");
   expect(active()?.serverId).toBe("alpha");
-});
-
-test("/demo after closing the demo servers brings them back", async () => {
-  const d = new IrcManager();
-  try {
-    d.startDemo();
-    await settle();
-    const demoIds = d.getSnapshot().servers.map((s) => s.id);
-    for (const id of demoIds) d.runCommandOn(id, "/close");
-    await settle();
-    expect(d.getSnapshot().servers.map((s) => s.id)).toEqual(["local"]);
-    d.handleInput("/demo");
-    await settle();
-    expect(d.getSnapshot().servers.map((s) => s.id)).toEqual(demoIds);
-    expect(d.getSnapshot().active).toEqual({ serverId: "demo-libera", buffer: "#honk" });
-  } finally {
-    d.disconnectAll();
-  }
 });
