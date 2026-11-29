@@ -1365,14 +1365,12 @@ export class IrcManager {
         const asked = ctrl.topicAsked.delete(key);
         if (asked && code === "332") ctrl.topicWhoNext = key;
         const topic = code === "332" ? (args[1] ?? "") : "";
-        if (!this.hasBuffer(serverId, channel) && !conn.session.isIn(channel)) {
-          // A channel you closed: the topic that follows a JOIN sent just before.
-          if (ctrl.left.has(key)) return;
-          // A channel you are not in (/raw TOPIC #other) has no buffer: say it where you are.
-          const text = topic ? `Topic of ${channel}: ${topic}` : `${channel} has no topic.`;
-          return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
-        }
-        return this.membership.topicReply(serverId, channel, topic, asked);
+        if (this.membership.topicReply(serverId, channel, topic, asked)) return;
+        // No buffer. A channel you closed: the topic that follows a JOIN sent just before.
+        if (ctrl.left.has(key)) return;
+        // A channel you are not in (/raw TOPIC #other): say it where you are.
+        const text = topic ? `Topic of ${channel}: ${topic}` : `${channel} has no topic.`;
+        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
       }
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
@@ -1934,14 +1932,15 @@ export class IrcManager {
     // A /join that is still waiting for its JOIN no longer moves the view there.
     const joinWaiting = this.requestedJoins.delete(joinKey(serverId, channelKey));
     ctrl.kickedKeys.delete(channelKey);
-    this.conns.get(serverId)?.session.leave(channel);
     const session = this.liveSession(serverId);
     // Not in a channel you were kicked from: there is nothing to PART, unless a /join
     // of it is on the way, whose JOIN the PART answers.
     const server = this.servers.get(serverId);
-    if (!session || (server && isKicked(server, channel) && !joinWaiting)) return;
-    const fitted = session.fit("PART", channel, reason);
-    session.part(channel, fitted);
+    if (!session || (server && isKicked(server, channel) && !joinWaiting)) {
+      this.conns.get(serverId)?.session.leave(channel);
+      return;
+    }
+    const fitted = session.part(channel, reason);
     if (fitted !== reason) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", cutNote("part reason", fitted)));
     }

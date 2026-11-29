@@ -357,12 +357,14 @@ export class Session implements Disposable {
   }
 
   /**
-   * Sends PART for `channel`, with `reason` if it has one, and leaves it (see leave).
-   * Until the server answers, a JOIN for it does not put you in it: see isIn.
+   * Sends PART for `channel`, with `reason` cut to fit if it has one, and leaves it
+   * (see leave). Until the server answers, a JOIN for it does not put you in it: see
+   * isIn. Returns the reason as sent.
    */
-  part(channel: string, reason: string): void {
-    if (!this.send("PART", reason ? [channel, reason] : [channel])) return;
-    this.channelState.part(channel);
+  part(channel: string, reason: string): string {
+    const fitted = this.fit("PART", channel, reason);
+    if (this.send("PART", fitted ? [channel, fitted] : [channel])) this.channelState.part(channel);
+    return fitted;
   }
 
   /** True when you are in `channel` on this connection and have not sent PART for it. */
