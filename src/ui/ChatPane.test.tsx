@@ -35,7 +35,12 @@ interface Handlers {
  * where your nick is "me". Call `destroy` when done: it unmounts the React
  * tree, which is a state update.
  */
-async function renderPane(buffer: Partial<BufferState>, width = 60, handlers: Handlers = {}) {
+async function renderPane(
+  buffer: Partial<BufferState>,
+  width = 60,
+  handlers: Handlers = {},
+  serverFields: Partial<ServerState> = {},
+) {
   const full: BufferState = {
     name: "#honk",
     kind: "channel",
@@ -56,6 +61,7 @@ async function renderPane(buffer: Partial<BufferState>, width = 60, handlers: Ha
     tls: false,
     buffers: { [full.name]: full },
     bufferOrder: [full.name],
+    ...serverFields,
   };
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <ChatPane
@@ -152,6 +158,47 @@ test("a day divider goes above the first line of each day, and above the new div
     "12:00 fern │ early",
     "│ later",
   ]);
+});
+
+describe("the offline marker", () => {
+  const today = noonToday();
+  const at = (minutes: number) => new Date(today.getTime() + minutes * 60_000);
+  const lines = [
+    { ...message(0), timestamp: at(0), text: "before" },
+    { ...message(1), from: "rue", timestamp: at(30), text: "after" },
+  ];
+  /** The rows of a Buffer on a Server with `offline`, dividers shortened to "- label -". */
+  async function rows(buffer: Partial<BufferState>, offline: ServerState["offline"]) {
+    const { screen, destroy } = await renderPane(buffer, 80, {}, { offline });
+    destroy();
+    return screen
+      .map((line) => line.trim())
+      .filter((line) => line.includes("─") || line.includes("│"))
+      .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
+  }
+
+  test("sits between the last Line before the drop and the first Line after the reconnect", async () => {
+    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20) }])).toEqual([
+      "12:00 fern │ before",
+      "- offline 12:05 - 12:20 -",
+      "12:30 rue │ after",
+    ]);
+  });
+
+  test("goes after the last Line while honk is still offline", async () => {
+    expect(await rows({ messages: lines.slice(0, 1) }, [{ from: at(5) }])).toEqual([
+      "12:00 fern │ before",
+      "- offline since 12:05 -",
+    ]);
+  });
+
+  test("is not shown in the status buffer", async () => {
+    const status = { name: "*status", kind: "status" as const, messages: lines };
+    expect(await rows(status, [{ from: at(5), to: at(20) }])).toEqual([
+      "12:00 fern │ before",
+      "12:30 rue │ after",
+    ]);
+  });
 });
 
 test("nicks with wide characters keep the message text in line", async () => {

@@ -138,6 +138,17 @@ export interface ReconnectInfo {
   nextRetryAt: number;
 }
 
+/**
+ * A time a Server was offline: from the moment honk lost a registered connection to
+ * the next registration. `to` is unset while honk is still offline. `manual` is true
+ * after /disconnect, when honk waits for /connect instead of trying again.
+ */
+export interface OfflineSpan {
+  from: Date;
+  to?: Date;
+  manual?: boolean;
+}
+
 export interface ServerState {
   id: string;
   name: string;
@@ -155,6 +166,8 @@ export interface ServerState {
   tls: boolean;
   buffers: Record<string, BufferState>;
   bufferOrder: string[];
+  /** The times this Server was offline in this run of honk, oldest first. Not kept in the Log. */
+  offline?: readonly OfflineSpan[];
 }
 
 export interface ActiveBuffer {

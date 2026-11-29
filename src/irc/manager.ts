@@ -121,6 +121,8 @@ import { UserLists } from "./userList.ts";
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
+/** Offline times a Server keeps. A connection that drops all day keeps only the newest. */
+const MAX_OFFLINE_SPANS = 50;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -145,7 +147,6 @@ interface ServerControl {
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
   linkUp: boolean;
-  hasEverConnected: boolean;
   /** When this connection last received anything from the server (local clock, ms). */
   lastHeardAt?: number;
   /** The server time of the newest live line on this connection, in ms. See logSync.ts. */
@@ -221,7 +222,6 @@ function createControl(): ServerControl {
     fatalError: false,
     registered: false,
     linkUp: false,
-    hasEverConnected: false,
     missedMentions: [],
     missedTimer: null,
     targetsAsked: false,
@@ -823,6 +823,7 @@ export class IrcManager {
   disconnectServer(serverId: string, reason = "Leaving"): void {
     const ctrl = this.getControl(serverId);
     const wasTrying = this.isTrying(serverId);
+    const wasRegistered = ctrl.registered;
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
@@ -844,7 +845,7 @@ export class IrcManager {
         STATUS_BUFFER,
         makeMessage("system", "Disconnected."),
       );
-      if (wasTrying) this.noteOffline(serverId, "Disconnected. Type /connect to reconnect.");
+      if (wasTrying) this.goOffline(serverId, { start: wasRegistered, manual: true });
     }
   }
 
@@ -962,6 +963,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     const wasUp = ctrl.linkUp;
+    const wasRegistered = ctrl.registered;
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) });
@@ -975,6 +977,8 @@ export class IrcManager {
     conn.users.clear();
 
     if (st.kind === "stopped") {
+      // honk does not try again: like /disconnect, it waits for /connect.
+      this.goOffline(serverId, { start: wasRegistered, manual: true });
       ctrl.fatalError = true;
       server.status = "error";
       server.reconnectInfo = undefined;
@@ -984,7 +988,7 @@ export class IrcManager {
     // An STS upgrade said where it goes; nothing was lost.
     if (wasUp && !sts) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
-      this.noteOffline(serverId, "Connection lost. Reconnecting...");
+      this.goOffline(serverId, { start: wasRegistered, manual: false });
     }
     // An STS upgrade connects again at once, with TLS: no attempt to count.
     if (sts) {
@@ -1013,25 +1017,18 @@ export class IrcManager {
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     server.casemapping = DEFAULT_CASEMAPPING;
     this.logRecorder?.registered(serverId);
-    const isReconnect = ctrl.hasEverConnected;
-    ctrl.hasEverConnected = true;
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
 
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
+    this.backOnline(server);
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
       makeMessage("system", `Registered as ${server.nick}.`),
     );
-    // Channels show "You joined" when the server re-joins them; DMs get a line here.
-    if (isReconnect) {
-      for (const name of dmNames(server)) {
-        this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
-      }
-    }
   }
 
   /**
@@ -1520,17 +1517,37 @@ export class IrcManager {
     session.reconnect(LOOKS_DEAD);
   }
 
-  private noteOffline(serverId: string, text: string): void {
+  /**
+   * The server is offline: its user lists empty, and its offline time starts, which the
+   * chat pane shows as a marker in each channel and DM (#248). `start` is false when
+   * the connection never registered: then nothing was on screen to mark. An offline
+   * time already open stays open, and `manual` (a /disconnect) only turns it on.
+   */
+  private goOffline(serverId: string, { start, manual }: { start: boolean; manual: boolean }): void {
     const server = this.servers.get(serverId);
     if (!server) return;
     for (const name of server.bufferOrder) {
       const buf = server.buffers[name];
-      if (!buf || buf.kind === "status") continue;
-      if (buf.users.length > 0) {
+      if (buf && buf.kind !== "status" && buf.users.length > 0) {
         putBuffer(server, name, { ...buf, users: [] });
       }
-      this.pushMessage(serverId, name, makeMessage("system", text));
     }
+    const spans = server.offline ?? [];
+    const last = spans.at(-1);
+    if (last && !last.to) {
+      if (manual && !last.manual) server.offline = [...spans.slice(0, -1), { ...last, manual: true }];
+    } else if (start) {
+      server.offline = [...spans, { from: new Date(), manual }].slice(-MAX_OFFLINE_SPANS);
+    }
+    this.emit();
+  }
+
+  /** Registered again: the open offline time ends now. */
+  private backOnline(server: ServerState): void {
+    const spans = server.offline ?? [];
+    const last = spans.at(-1);
+    if (!last || last.to) return;
+    server.offline = [...spans.slice(0, -1), { from: last.from, to: new Date() }];
   }
 
   /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */
