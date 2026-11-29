@@ -21,9 +21,10 @@ describe("the list of pins", () => {
   });
 
   test("a pin moves one place, and not past either end", () => {
-    expect(movedPin([a, b, c], "libera", "erin", -1)).toEqual([a, c, b]);
-    expect(movedPin([a, b, c], "libera", "#rust", -1)).toEqual([a, b, c]);
-    expect(movedPin([a, b, c], "libera", "erin", 1)).toEqual([a, b, c]);
+    const all = () => true;
+    expect(movedPin([a, b, c], "libera", "erin", -1, all)).toEqual([a, c, b]);
+    expect(movedPin([a, b, c], "libera", "#rust", -1, all)).toEqual([a, b, c]);
+    expect(movedPin([a, b, c], "libera", "erin", 1, all)).toEqual([a, b, c]);
   });
 
   test("a move skips a hidden pin, which keeps its place", () => {

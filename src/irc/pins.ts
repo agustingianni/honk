@@ -16,9 +16,9 @@ import type { ActiveBuffer } from "../types.ts";
 /** A Pinned buffer: its Server's id, and its key in that Server's buffers. */
 export type Pin = ActiveBuffer;
 
-/** Where Buffer `buffer` of `serverId` is in `pins`, or -1 if it is not pinned. */
-export function pinIndex(pins: readonly Pin[], serverId: string, buffer: string): number {
-  return pins.findIndex((p) => p.serverId === serverId && p.buffer === buffer);
+/** Where Buffer `buffer` of `serverId` is in `list` (pins, or Buffers in screen order), or -1. */
+export function pinIndex(list: readonly Pin[], serverId: string, buffer: string): number {
+  return list.findIndex((p) => p.serverId === serverId && p.buffer === buffer);
 }
 
 export function isPinned(pins: readonly Pin[], serverId: string, buffer: string): boolean {
@@ -45,7 +45,7 @@ export function movedPin(
   serverId: string,
   buffer: string,
   delta: 1 | -1,
-  shown: (pin: Pin) => boolean = () => true,
+  shown: (pin: Pin) => boolean,
 ): Pin[] {
   const next = [...pins];
   const at = pinIndex(pins, serverId, buffer);

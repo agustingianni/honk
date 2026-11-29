@@ -103,7 +103,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
-import { isPinned, movedPin, type Pin, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
+import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
   batchOf,
@@ -1853,6 +1853,16 @@ export class IrcManager {
   }
 
   /**
+   * Buffer `from` of this server is now `to` (renamed, or merged into it), or is gone
+   * (`to` undefined): what names it by its key follows. The screen goes to *status for
+   * a gone one, and its pin goes away.
+   */
+  private bufferKeyChanged(serverId: string, from: string, to: string | undefined): void {
+    this.moveActive(serverId, from, to ?? STATUS_BUFFER);
+    this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
+  }
+
+  /**
    * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
    * A pin follows it and keeps its place.
    */
@@ -1860,8 +1870,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
-    this.moveActive(serverId, old, to);
-    this.pins = renamedPin(this.pins, serverId, old, to);
+    this.bufferKeyChanged(serverId, old, to);
     this.emit();
   }
 
@@ -1870,8 +1879,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
-    this.moveActive(serverId, merged.from, merged.into);
-    this.pins = renamedPin(this.pins, serverId, merged.from, merged.into);
+    this.bufferKeyChanged(serverId, merged.from, merged.into);
     this.emit();
   }
 
@@ -1880,8 +1888,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const removed = server && removeBuffer(server, bufferName);
     if (removed === undefined) return;
-    this.moveActive(serverId, removed, STATUS_BUFFER);
-    this.pins = withoutPin(this.pins, serverId, removed);
+    this.bufferKeyChanged(serverId, removed, undefined);
     this.emit();
   }
 
@@ -1919,7 +1926,7 @@ export class IrcManager {
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
     if (this.active?.serverId === serverId && this.active.buffer === key) {
       const order = this.screenOrder();
-      const at = order.findIndex((b) => b.serverId === serverId && b.buffer === key);
+      const at = pinIndex(order, serverId, key);
       const next = order[at - 1] ?? order[at + 1] ?? { serverId, buffer: STATUS_BUFFER };
       this.setActive(next.serverId, next.buffer);
     }
@@ -2513,9 +2520,8 @@ export class IrcManager {
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     closeServer: (serverId) => this.closeServer(serverId),
-    isPinned: (serverId, name) => this.isPinned(serverId, name),
-    pin: (serverId, name) => void this.pin(serverId, name),
-    unpin: (serverId, name) => void this.unpin(serverId, name),
+    pin: (serverId, name) => this.pin(serverId, name),
+    unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
     reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
     focus: (serverId, name) => this.setActive(serverId, name),

@@ -4,6 +4,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { findSlashCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
 import { isOnline } from "../irc/buffers.ts";
+import { isPinned } from "../irc/pins.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -637,7 +638,7 @@ export function Omnibox({
           const b = s.buffers[name];
           const here = s.id === active?.serverId && name === active.buffer;
           if (!b || b.kind === "status" || (!here && !q)) continue;
-          const pinned = pins.some((p) => p.serverId === s.id && p.buffer === name);
+          const pinned = isPinned(pins, s.id, name);
           const verb = pinned ? "Unpin" : "Pin";
           add({
             id: `cmd-${verb.toLowerCase()}-${s.id}:${name}`,
@@ -650,7 +651,7 @@ export function Omnibox({
         }
       }
       // Stays open, so Enter again moves the pin one more place.
-      if (active && pins.length > 1 && pins.some((p) => p.serverId === active.serverId && p.buffer === active.buffer)) {
+      if (active && pins.length > 1 && isPinned(pins, active.serverId, active.buffer)) {
         for (const [verb, delta] of [["Up", -1], ["Down", 1]] as const) {
           add({
             id: `cmd-pin-${verb.toLowerCase()}`,

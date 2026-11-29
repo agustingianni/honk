@@ -18,14 +18,15 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { Pin } from "./irc/pins.ts";
 
 export interface HonkState {
   /** Action key -> when it was last used: 1 is the oldest, higher is more recent. */
   recentActions: Record<string, number>;
   /** Server id -> the nicks of its open DMs, in sidebar order. */
   openDms: Record<string, string[]>;
-  /** The Pinned buffers in their order, each as [server id, buffer name]. */
-  pins: [string, string][];
+  /** The Pinned buffers in their order. The file keeps each as [server id, buffer name]. */
+  pins: Pin[];
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -82,21 +83,23 @@ function openDmsOf(value: unknown): Record<string, string[]> {
 }
 
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */
-function pinsOf(value: unknown): [string, string][] {
+function pinsOf(value: unknown): Pin[] {
   if (!Array.isArray(value)) return [];
-  return value.filter(
-    (pin): pin is [string, string] =>
-      Array.isArray(pin) && pin.length === 2 && pin.every((part) => typeof part === "string" && part !== ""),
-  );
+  return value
+    .filter(
+      (pin): pin is [string, string] =>
+        Array.isArray(pin) && pin.length === 2 && pin.every((part) => typeof part === "string" && part !== ""),
+    )
+    .map(([serverId, buffer]) => ({ serverId, buffer }));
 }
 
 /**
  * The saved pins of the servers in this config (`serverIds`), in their order. honk
  * drops the pins of a server removed from the config at startup.
  */
-export function pinsOfServers(saved: readonly [string, string][], serverIds: readonly string[]): [string, string][] {
+export function pinsOfServers(saved: readonly Pin[], serverIds: readonly string[]): Pin[] {
   const ours = new Set(serverIds);
-  return saved.filter(([id]) => ours.has(id));
+  return saved.filter((pin) => ours.has(pin.serverId));
 }
 
 /**
@@ -140,6 +143,7 @@ function renumber(entries: [string, number][]): Record<string, number> {
 export function saveState(path: string, state: HonkState): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify({ version: 1, ...state }, null, 2)}\n`);
+  const pins = state.pins.map((pin) => [pin.serverId, pin.buffer]);
+  writeFileSync(tmp, `${JSON.stringify({ version: 1, ...state, pins }, null, 2)}\n`);
   renameSync(tmp, path);
 }
