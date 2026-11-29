@@ -299,6 +299,18 @@ describe("Session", () => {
     }
   });
 
+  test("wantsIn: an earlier PART's echo does not cancel a JOIN on the way", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    s.join([{ name: "#a" }]);
+    srv.send(":goose!~g@h PART #a");
+    await flush();
+    expect(s.wantsIn("#a")).toBe(true);
+  });
+
   test("wantsIn: a join with no answer ends with a new connection", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();

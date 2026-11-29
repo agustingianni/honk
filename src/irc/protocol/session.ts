@@ -494,9 +494,7 @@ export class Session implements Disposable {
   join(channels: readonly ChannelJoin[]): JoinResult {
     if (this.st.kind !== "registered") return { lines: [], refused: [] };
     const { sending, refused } = this.channelState.admit(channels);
-    this.channelState.sentJoins(sending);
-    const lines = packJoin(sending, { targmax: this.isupport.targmax("JOIN") });
-    for (const l of lines) this.write(l, "user");
+    const lines = this.sendJoins(sending, (l) => this.write(l, "user"));
     return { lines, refused };
   }
 
@@ -949,8 +947,15 @@ export class Session implements Disposable {
     const list = this.channelState.toRejoin();
     if (list.length === 0) return;
     this.trace({ kind: "note", text: `rejoining ${list.length} channels` });
-    for (const l of packJoin(list, { targmax: this.isupport.targmax("JOIN") })) a.queue.push(l, "user");
-    this.channelState.sentJoins(list);
+    this.sendJoins(list, (l) => a.queue.push(l, "user"));
+  }
+
+  /** Sends JOIN lines for `channels` through `push`, and notes them (see Channels.wantsIn). */
+  private sendJoins(channels: readonly ChannelJoin[], push: (line: string) => void): string[] {
+    const lines = packJoin(channels, { targmax: this.isupport.targmax("JOIN") });
+    for (const l of lines) push(l);
+    this.channelState.sentJoins(channels);
+    return lines;
   }
 
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
