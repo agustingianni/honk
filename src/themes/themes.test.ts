@@ -67,6 +67,7 @@ describe("bundled themes", () => {
       const t = entry.theme;
       expect(contrast(t.fgPrimary, t.bgBase)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
       // Accents, nicks and muted text are drawn on every background, selected rows included.
+      // This also keeps a mention's filled badge readable: the panel's color on red.
       for (const [label, color, min] of [
         ...ACCENTS.map((key) => [key, t[key], MIN_ACCENT_CONTRAST] as const),
         ...t.nickPalette.map((c) => [`nick color ${c}`, c, MIN_ACCENT_CONTRAST] as const),

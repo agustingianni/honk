@@ -202,6 +202,9 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
   expect((await s.bgOf(" ! ")).equals(red)).toBe(true);
   expect(rows[await s.rowOf("@erin")]).toContain(" 2 ");
   expect((await s.bgOf(" 2 ")).equals(red)).toBe(false);
+  // The filled badge says it, so the channel's name keeps its unread color; a DM's stays red.
+  expect((await s.colorOf("#rust")).equals(red)).toBe(false);
+  expect((await s.colorOf("@erin")).equals(red)).toBe(true);
 });
 
 test("a filled count and a plain one keep their digits in the same column", async () => {

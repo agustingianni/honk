@@ -110,7 +110,8 @@ const MIDDLE_BUTTON = 1;
  */
 function nameColor(buf: BufferState, isActive: boolean): string {
   if (isActive) return theme.fgBright;
-  if (buf.hasMention) return theme.red;
+  // A channel's mention shows in its filled badge; a DM has no such badge.
+  if (buf.hasMention && !marksMention(buf)) return theme.red;
   if (buf.kicked) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;
