@@ -5,6 +5,7 @@ import type {
   BufferState,
   ChatMessage,
   MessageKind,
+  OfflineTime,
   ServerConfig,
   ServerState,
   StoreSnapshot,
@@ -122,7 +123,18 @@ const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
 /** Offline times a Server keeps. A connection that drops all day keeps only the newest. */
-const MAX_OFFLINE_SPANS = 50;
+const MAX_OFFLINE_TIMES = 50;
+
+/** The offline time that has not ended yet, if the Server is offline. */
+function openOffline(server: ServerState): OfflineTime | undefined {
+  const last = server.offline?.at(-1);
+  return last && !last.to ? last : undefined;
+}
+
+/** Puts `span` in the place of the open offline time, as a new array for the snapshot. */
+function replaceOpenOffline(server: ServerState, span: OfflineTime): void {
+  server.offline = [...(server.offline ?? []).slice(0, -1), span];
+}
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -845,7 +857,7 @@ export class IrcManager {
         STATUS_BUFFER,
         makeMessage("system", "Disconnected."),
       );
-      if (wasTrying) this.goOffline(serverId, { start: wasRegistered, manual: true });
+      if (wasTrying) this.goOffline(serverId, { wasRegistered, manual: true });
     }
   }
 
@@ -978,7 +990,7 @@ export class IrcManager {
 
     if (st.kind === "stopped") {
       // honk does not try again: like /disconnect, it waits for /connect.
-      this.goOffline(serverId, { start: wasRegistered, manual: true });
+      this.goOffline(serverId, { wasRegistered, manual: true });
       ctrl.fatalError = true;
       server.status = "error";
       server.reconnectInfo = undefined;
@@ -988,7 +1000,7 @@ export class IrcManager {
     // An STS upgrade said where it goes; nothing was lost.
     if (wasUp && !sts) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
-      this.goOffline(serverId, { start: wasRegistered, manual: false });
+      this.goOffline(serverId, { wasRegistered, manual: false });
     }
     // An STS upgrade connects again at once, with TLS: no attempt to count.
     if (sts) {
@@ -1023,7 +1035,8 @@ export class IrcManager {
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
-    this.backOnline(server);
+    const open = openOffline(server);
+    if (open) replaceOpenOffline(server, { from: open.from, to: new Date(), after: open.after });
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -1519,35 +1532,28 @@ export class IrcManager {
 
   /**
    * The server is offline: its user lists empty, and its offline time starts, which the
-   * chat pane shows as a marker in each channel and DM (#248). `start` is false when
-   * the connection never registered: then nothing was on screen to mark. An offline
-   * time already open stays open, and `manual` (a /disconnect) only turns it on.
+   * chat pane shows as a marker in each channel and DM (#248). Without `wasRegistered`,
+   * nothing was on screen to mark. An offline time already open stays open, and
+   * `manual` (a /disconnect) only turns it on.
    */
-  private goOffline(serverId: string, { start, manual }: { start: boolean; manual: boolean }): void {
+  private goOffline(serverId: string, { wasRegistered, manual }: { wasRegistered: boolean; manual: boolean }): void {
     const server = this.servers.get(serverId);
     if (!server) return;
+    const after: Record<string, string> = {};
     for (const name of server.bufferOrder) {
       const buf = server.buffers[name];
-      if (buf && buf.kind !== "status" && buf.users.length > 0) {
-        putBuffer(server, name, { ...buf, users: [] });
-      }
+      if (!buf || buf.kind === "status") continue;
+      if (buf.users.length > 0) putBuffer(server, name, { ...buf, users: [] });
+      const lastLine = buf.messages.at(-1);
+      if (lastLine) after[buf.name] = lastLine.id;
     }
-    const spans = server.offline ?? [];
-    const last = spans.at(-1);
-    if (last && !last.to) {
-      if (manual && !last.manual) server.offline = [...spans.slice(0, -1), { ...last, manual: true }];
-    } else if (start) {
-      server.offline = [...spans, { from: new Date(), manual }].slice(-MAX_OFFLINE_SPANS);
+    const open = openOffline(server);
+    if (open) {
+      if (manual) replaceOpenOffline(server, { ...open, manual: true });
+    } else if (wasRegistered) {
+      server.offline = [...(server.offline ?? []), { from: new Date(), manual, after }].slice(-MAX_OFFLINE_TIMES);
     }
     this.emit();
-  }
-
-  /** Registered again: the open offline time ends now. */
-  private backOnline(server: ServerState): void {
-    const spans = server.offline ?? [];
-    const last = spans.at(-1);
-    if (!last || last.to) return;
-    server.offline = [...spans.slice(0, -1), { from: last.from, to: new Date() }];
   }
 
   /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */

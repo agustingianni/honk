@@ -54,20 +54,20 @@ test("a lost connection starts an offline time, and the reconnect ends it", asyn
 test("/disconnect starts an offline time that waits for /connect, and /connect ends it", async () => {
   m.disconnectServer("alpha");
   await Bun.sleep(0); // The snapshot updates in a microtask.
-  expect(server().offline).toEqual([{ from: expect.any(Date), manual: true }]);
+  expect(server().offline).toEqual([{ from: expect.any(Date), manual: true, after: expect.any(Object) }]);
 
   await m.connectServer("alpha");
   await until(() => connected());
-  expect(server().offline).toEqual([{ from: expect.any(Date), to: expect.any(Date) }]);
+  expect(server().offline).toEqual([{ from: expect.any(Date), to: expect.any(Date), after: expect.any(Object) }]);
 });
 
 test("/disconnect while honk tries again keeps the same offline time, now waiting for /connect", async () => {
   irc.drop();
   await until(() => server().status === "reconnecting");
-  const from = server().offline![0]!.from;
+  const { from, after } = server().offline![0]!;
   m.disconnectServer("alpha");
   await Bun.sleep(0); // The snapshot updates in a microtask.
-  expect(server().offline).toEqual([{ from, manual: true }]);
+  expect(server().offline).toEqual([{ from, manual: true, after }]);
 });
 
 test("channels and DMs get no text lines about the drop; the status buffer keeps them", async () => {
@@ -92,4 +92,16 @@ test("an offline time belongs to its own Server only", async () => {
   await Bun.sleep(0);
   expect(server("alpha").offline).toHaveLength(1);
   expect(server("beta").offline).toBeUndefined();
+});
+
+test("an offline time remembers the last Line of each channel and DM, not of the status buffer", async () => {
+  irc.say("alice", "goose", "hi");
+  irc.say("bob", "#honk", "last words");
+  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "last words"));
+  await until(() => Boolean(server().buffers.alice));
+  const lastId = (name: string) => server().buffers[name]!.messages.at(-1)!.id;
+  const expected = { "#honk": lastId("#honk"), alice: lastId("alice") };
+  irc.drop();
+  await until(() => server().status === "reconnecting");
+  expect(server().offline![0]!.after).toEqual(expected);
 });

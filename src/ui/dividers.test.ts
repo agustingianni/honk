@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { ChatMessage, OfflineSpan } from "../types.ts";
+import type { ChatMessage, OfflineTime } from "../types.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 
@@ -12,10 +12,16 @@ function line(time: Date): ChatMessage {
   return { id: String(++nextId), kind: "message", from: "alice", text: "hi", timestamp: time };
 }
 
-test("an offline time between two Lines puts one marker above the first Line after the drop", () => {
+/** An offline time that #honk saw after the Line `last`. */
+function span(last: ChatMessage, from: Date, rest: Partial<OfflineTime> = {}): OfflineTime {
+  return { from, after: { "#honk": last.id }, ...rest };
+}
+
+const honk = (offline: OfflineTime[], firstUnreadId?: string) => ({ now: NOW, buffer: "#honk", offline, firstUnreadId });
+
+test("an offline time puts one marker after the last Line from before the drop", () => {
   const lines = [line(at(14, 2)), line(at(14, 42))];
-  const offline: OfflineSpan[] = [{ from: at(14, 3), to: at(14, 41) }];
-  expect(dividers(lines, { now: NOW, offline })).toEqual([
+  expect(dividers(lines, honk([span(lines[0]!, at(14, 3), { to: at(14, 41) })]))).toEqual([
     [],
     [{ kind: "offline", label: "offline 14:03 - 14:41" }],
     [],
@@ -24,43 +30,55 @@ test("an offline time between two Lines puts one marker above the first Line aft
 
 test("while still offline, the marker goes after the last Line and says since when", () => {
   const lines = [line(at(14, 2))];
-  expect(dividers(lines, { now: NOW, offline: [{ from: at(14, 3) }] })).toEqual([
+  expect(dividers(lines, honk([span(lines[0]!, at(14, 3))]))).toEqual([
     [],
     [{ kind: "offline", label: "offline since 14:03" }],
   ]);
 });
 
-test("a Buffer with no Line from before the drop shows no marker", () => {
-  const offline: OfflineSpan[] = [{ from: at(14, 3), to: at(14, 41) }];
-  expect(dividers([], { now: NOW, offline })).toEqual([[]]);
-  expect(dividers([line(at(14, 42))], { now: NOW, offline })).toEqual([[], []]);
+test("a Buffer that had no Line at the drop shows no marker", () => {
+  // A channel joined after the reconnect, even when History brings Lines from before it.
+  const lines = [line(at(14, 1)), line(at(14, 42))];
+  const elsewhere: OfflineTime = { from: at(14, 3), to: at(14, 41), after: { "#rust": "x" } };
+  expect(dividers(lines, honk([elsewhere]))).toEqual([[], [], []]);
+});
+
+test("the marker follows its Line even when the server clock is ahead of honk's", () => {
+  // The server says 14:45 for a Line honk got before it lost the connection at 14:04.
+  const lines = [line(at(14, 2)), line(at(14, 45)), line(at(14, 50))];
+  const marks = dividers(lines, honk([span(lines[1]!, at(14, 4), { to: at(14, 20) })]));
+  expect(marks.findIndex((above) => above.length > 0)).toBe(2);
+});
+
+test("History Lines sit by their time: before the drop above the marker, from the offline time below it", () => {
+  // History put 14:01 before the last Line and 14:20 after it.
+  const lines = [line(at(14, 1)), line(at(14, 2)), line(at(14, 20)), line(at(14, 42))];
+  const marks = dividers(lines, honk([span(lines[1]!, at(14, 3), { to: at(14, 41) })]));
+  expect(marks.findIndex((above) => above.length > 0)).toBe(2);
 });
 
 test("several drops with no Line between them show as one marker", () => {
   const lines = [line(at(14, 2)), line(at(14, 50))];
-  const offline: OfflineSpan[] = [
-    { from: at(14, 3), to: at(14, 10) },
-    { from: at(14, 12), to: at(14, 41) },
-  ];
-  expect(dividers(lines, { now: NOW, offline })[1]).toEqual([{ kind: "offline", label: "offline 14:03 - 14:41" }]);
+  const offline = [span(lines[0]!, at(14, 3), { to: at(14, 10) }), span(lines[0]!, at(14, 12), { to: at(14, 41) })];
+  expect(dividers(lines, honk(offline))[1]).toEqual([{ kind: "offline", label: "offline 14:03 - 14:41" }]);
 });
 
 test("after /disconnect the marker says how to connect again", () => {
-  const offline: OfflineSpan[] = [{ from: at(14, 3), manual: true }];
-  expect(dividers([line(at(14, 2))], { now: NOW, offline })[1]).toEqual([
+  const lines = [line(at(14, 2))];
+  expect(dividers(lines, honk([span(lines[0]!, at(14, 3), { manual: true })]))[1]).toEqual([
     { kind: "offline", label: "offline since 14:03, /connect to reconnect" },
   ]);
 });
 
 test("an offline time across midnight names both days", () => {
   const lines = [line(new Date(2026, 10, 26, 23, 40)), line(at(0, 20))];
-  const offline: OfflineSpan[] = [{ from: new Date(2026, 10, 26, 23, 50), to: at(0, 10) }];
-  expect(offlineOnly(dividers(lines, { now: NOW, offline })[1])).toEqual([
+  const closed = span(lines[0]!, new Date(2026, 10, 26, 23, 50), { to: at(0, 10) });
+  expect(offlineOnly(dividers(lines, honk([closed]))[1])).toEqual([
     { kind: "offline", label: "offline Nov 26 23:50 - Nov 27 00:10" },
   ]);
   // Still offline since yesterday.
-  const open: OfflineSpan[] = [{ from: new Date(2026, 10, 26, 23, 50) }];
-  expect(dividers(lines.slice(0, 1), { now: NOW, offline: open })[1]).toEqual([
+  const open = span(lines[0]!, new Date(2026, 10, 26, 23, 50));
+  expect(dividers(lines.slice(0, 1), honk([open]))[1]).toEqual([
     { kind: "offline", label: "offline since Nov 26 23:50" },
   ]);
 });
@@ -82,14 +100,7 @@ test("the new marker goes above the first unread Line", () => {
 
 test("above one Line, the day comes first, then offline, then new", () => {
   const lines = [line(new Date(2026, 10, 26, 23, 40)), line(at(0, 20))];
-  const offline: OfflineSpan[] = [{ from: new Date(2026, 10, 26, 23, 50), to: at(0, 10) }];
-  const marks = dividers(lines, { now: NOW, offline, firstUnreadId: lines[1]!.id })[1]!;
+  const offline = [span(lines[0]!, new Date(2026, 10, 26, 23, 50), { to: at(0, 10) })];
+  const marks = dividers(lines, honk(offline, lines[1]!.id))[1]!;
   expect(marks.map((mark) => mark.kind)).toEqual(["day", "offline", "new"]);
-});
-
-test("History Lines sit by their time: before the drop above the marker, from the offline time below it", () => {
-  const lines = [line(at(14, 1)), line(at(14, 2)), line(at(14, 20)), line(at(14, 42))];
-  const offline: OfflineSpan[] = [{ from: at(14, 3), to: at(14, 41) }];
-  const marks = dividers(lines, { now: NOW, offline });
-  expect(marks.findIndex((above) => above.length > 0)).toBe(2);
 });

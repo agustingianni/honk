@@ -178,7 +178,7 @@ describe("the offline marker", () => {
   }
 
   test("sits between the last Line before the drop and the first Line after the reconnect", async () => {
-    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20) }])).toEqual([
+    expect(await rows({ messages: lines }, [{ from: at(5), to: at(20), after: { "#honk": "m0" } }])).toEqual([
       "12:00 fern │ before",
       "- offline 12:05 - 12:20 -",
       "12:30 rue │ after",
@@ -186,15 +186,15 @@ describe("the offline marker", () => {
   });
 
   test("goes after the last Line while honk is still offline", async () => {
-    expect(await rows({ messages: lines.slice(0, 1) }, [{ from: at(5) }])).toEqual([
+    expect(await rows({ messages: lines.slice(0, 1) }, [{ from: at(5), after: { "#honk": "m0" } }])).toEqual([
       "12:00 fern │ before",
       "- offline since 12:05 -",
     ]);
   });
 
-  test("is not shown in the status buffer", async () => {
-    const status = { name: "*status", kind: "status" as const, messages: lines };
-    expect(await rows(status, [{ from: at(5), to: at(20) }])).toEqual([
+  test("is not shown in a Buffer that had no Line at the drop", async () => {
+    const rust = { name: "#rust", messages: lines };
+    expect(await rows(rust, [{ from: at(5), to: at(20), after: { "#honk": "m0" } }])).toEqual([
       "12:00 fern │ before",
       "12:30 rue │ after",
     ]);

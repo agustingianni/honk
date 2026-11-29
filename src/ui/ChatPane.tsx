@@ -616,8 +616,9 @@ export function ChatPane({
   const marks = buffer
     ? dividers(buffer.messages, {
         now,
-        // The status buffer says in words when the connection drops and comes back.
-        offline: buffer.kind === "status" ? undefined : server?.offline,
+        buffer: buffer.name,
+        // The status buffer has no place in them: it says in words when the connection drops.
+        offline: server?.offline,
         firstUnreadId: buffer.firstUnreadId,
       })
     : [];
