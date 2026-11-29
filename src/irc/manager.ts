@@ -1930,13 +1930,11 @@ export class IrcManager {
     const channelKey = this.key(serverId, channel);
     ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
-    const joinWaiting = this.requestedJoins.delete(joinKey(serverId, channelKey));
+    this.requestedJoins.delete(joinKey(serverId, channelKey));
     ctrl.kickedKeys.delete(channelKey);
     const session = this.liveSession(serverId);
-    // Not in a channel you were kicked from: there is nothing to PART, unless a /join
-    // of it is on the way, whose JOIN the PART answers.
-    const server = this.servers.get(serverId);
-    if (!session || (server && isKicked(server, channel) && !joinWaiting)) {
+    // Not in it and no JOIN on the way (kicked, or a /msg #x buffer): nothing to PART.
+    if (!session?.wantsIn(channel)) {
       this.conns.get(serverId)?.session.leave(channel);
       return;
     }

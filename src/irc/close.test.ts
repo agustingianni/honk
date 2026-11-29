@@ -242,3 +242,42 @@ test("/join of a channel whose PART is never answered opens it again", async () 
   irc.say("alice", "#rust", "welcome back");
   await until(() => texts().includes("welcome back"));
 });
+
+test("closing a channel you never joined (a /msg #x buffer) sends no PART", async () => {
+  await type("/msg #x hello");
+  await until(() => open().includes("#x"));
+  await type("/close #x");
+  const marker = irc.waitFor((l) => l.command === "PRIVMSG" && l.params[1] === "marker");
+  await type("/msg #honk marker");
+  await marker;
+  expect(irc.received.filter((l) => l.command === "PART")).toEqual([]);
+  expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
+});
+
+test("closing a channel whose rejoin was refused still sends PART", async () => {
+  irc.ban("#rust");
+  await reconnectUntilIn("#honk");
+  // The rejoin of #rust got 474: honk is not in it, but the JOIN was sent.
+  expect(inChannel("#rust")).toBe(false);
+  const part = irc.waitFor((l) => l.command === "PART");
+  await type("/close #rust");
+  expect((await part).params).toEqual(["#rust"]);
+});
+
+test("/join alone in a channel you could not join again tries again", async () => {
+  irc.ban("#rust");
+  await reconnectUntilIn("#honk");
+  m.setActive("alpha", "#rust");
+  irc.unban("#rust");
+  await type("/join");
+  await until(() => inChannel("#rust"));
+});
+
+test("/join of an open channel you are not in waits for its JOIN to switch there", async () => {
+  irc.ban("#rust");
+  await reconnectUntilIn("#honk");
+  m.setActive("alpha", "#honk");
+  await type("/join #rust");
+  await until(() => texts().some((t) => /#rust/.test(t) && /ban/i.test(t)));
+  expect(active()).toBe("#honk");
+});

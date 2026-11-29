@@ -252,6 +252,76 @@ describe("Session", () => {
     expect(s.isIn("#a")).toBe(true);
   });
 
+  test("wantsIn: true from the join you send, through its echo, until the PART echo", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    expect(s.wantsIn("#a")).toBe(false);
+    s.join([{ name: "#a" }]);
+    expect(s.wantsIn("#a")).toBe(true);
+    expect(s.isIn("#a")).toBe(false);
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.wantsIn("#a")).toBe(true);
+    srv.send(":goose!~g@h PART #a");
+    await flush();
+    expect(s.wantsIn("#a")).toBe(false);
+  });
+
+  test("wantsIn: true for a channel being rejoined after a reconnect, false after leave", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~g@h JOIN #a");
+    srv.send(":goose!~g@h JOIN #b");
+    await flush();
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    expect(s.isIn("#a")).toBe(false);
+    expect(s.wantsIn("#a")).toBe(true);
+    s.leave("#b");
+    expect(s.wantsIn("#b")).toBe(false);
+  });
+
+  test("wantsIn: false for a channel no JOIN was sent for (no auto rejoin, or a Bouncer)", async () => {
+    const bouncer = [":s 005 goose BOUNCER_NETID=1 :are supported"];
+    for (const [o, extra] of [[{ autoRejoin: false }, []], [{}, bouncer]] as const) {
+      const { s, srv, welcome, advance, start } = setup({ rate: false, ...o });
+      await start();
+      await welcome([...extra]);
+      srv.send(":goose!~g@h JOIN #a");
+      await flush();
+      srv.close();
+      await advance(3_000);
+      await welcome([...extra]);
+      expect(s.wantsIn("#a")).toBe(false);
+    }
+  });
+
+  test("wantsIn: an earlier PART's echo does not cancel a JOIN on the way", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    s.join([{ name: "#a" }]);
+    srv.send(":goose!~g@h PART #a");
+    await flush();
+    expect(s.wantsIn("#a")).toBe(true);
+  });
+
+  test("wantsIn: a join with no answer ends with a new connection", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.join([{ name: "#banned" }]);
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    expect(s.wantsIn("#banned")).toBe(false);
+  });
+
   test("part: a new connection ends it", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();

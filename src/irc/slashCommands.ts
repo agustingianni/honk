@@ -11,7 +11,7 @@
  */
 
 import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
-import { bufferKey, hasBuffer, isKicked, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
@@ -233,9 +233,10 @@ export class Commands {
       case "j":
       case "join": {
         if (!session || !server) return reply(notConnectedText(server), "error");
-        // "/join" alone in a channel you were kicked from rejoins it.
+        // "/join" alone in a channel you are not in (kicked, or its join refused) joins it.
         const here = server.buffers[bufferKey(server, activeBuffer)];
-        const words = args[0] ? args : here?.kicked ? [here.name] : [];
+        const rejoinHere = here?.kind === "channel" && !session.isIn(here.name);
+        const words = args[0] ? args : rejoinHere ? [here.name] : [];
         if (!words[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = words[1]?.split(",") ?? [];
@@ -251,9 +252,9 @@ export class Commands {
         });
         if (descriptions.length === 0) return reply(usage("join"), "error");
         for (const target of targets) {
-          // Already in it: the server sends no JOIN, so switch now. A channel you were
-          // kicked from waits for its JOIN, like a new one.
-          if (server.buffers[bufferKey(server, target)]?.kind === "channel" && !isKicked(server, target)) {
+          // Already in it: the server sends no JOIN, so switch now. Else wait for its JOIN,
+          // also for a channel whose buffer is open (kicked, or its join refused).
+          if (session.isIn(target)) {
             this.host.focus(server.id, target);
           } else {
             this.host.joining(server.id, target);

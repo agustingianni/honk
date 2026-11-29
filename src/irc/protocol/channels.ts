@@ -70,8 +70,13 @@ export class Channels {
   private readonly joined = new Map<string, Joined>();
   /** Channels from an earlier connection that we have not joined again yet. */
   private readonly rejoin = new Map<string, Joined>();
-  /** Keys given to join() whose JOIN echo has not come yet. */
-  private readonly keys = new Map<string, string>();
+  /**
+   * Channels whose JOIN we sent on this connection, until its echo, with the key given.
+   * Our PART echo keeps them: "/part #k" then "/join #k key" keeps the key. A join the
+   * server refuses stays here until a new connection: that only costs one PART, whose
+   * 442 shows nothing (see answersPart).
+   */
+  private readonly pending = new Map<string, string | undefined>();
   /** Our JOINs that a Bouncer replayed. */
   private readonly replays = new WeakSet<Line>();
   /** The key of the channel each KICK of us removed, by the KICK line. See kickedKey. */
@@ -94,13 +99,13 @@ export class Channels {
   newConnection(): void {
     for (const [k, j] of this.joined) this.rejoin.set(k, j);
     this.joined.clear();
-    this.keys.clear();
+    this.pending.clear();
     this.parting.clear();
   }
 
   /**
    * The channels of a join that CHANLIMIT allows, and the ones the server would refuse
-   * with 405. The keys of the allowed ones are kept for the JOIN echo.
+   * with 405. Call sentJoins for the allowed ones once they are sent.
    */
   admit(channels: readonly ChannelJoin[]): { sending: ChannelJoin[]; refused: RefusedJoin[] } {
     const sending: ChannelJoin[] = [];
@@ -119,7 +124,6 @@ export class Channels {
         counts.set(cap.prefixes, n + 1);
       }
       const k = this.fold(c.name);
-      if (c.key !== undefined) this.keys.set(k, c.key);
       // A JOIN sent after our PART: its echo puts us in, even if the PART gets no answer.
       this.parting.delete(k);
       sending.push(c);
@@ -139,6 +143,23 @@ export class Channels {
 
   private fold(name: string): string {
     return this.ctx.isupport.fold(name);
+  }
+
+  /**
+   * True when we are in `name`, or its JOIN is on the way (also a rejoin after a
+   * reconnect). A PART for it then has something to leave.
+   */
+  wantsIn(name: string): boolean {
+    const k = this.fold(name);
+    return this.joined.has(k) || this.pending.has(k);
+  }
+
+  /** The JOINs of `channels` are sent. Their keys wait for the echo: see wantsIn. */
+  sentJoins(channels: readonly ChannelJoin[]): void {
+    for (const c of channels) {
+      const k = this.fold(c.name);
+      this.pending.set(k, c.key ?? this.pending.get(k));
+    }
   }
 
   /** True when we are in `name` on this connection, and have not sent PART for it. */
@@ -172,9 +193,9 @@ export class Channels {
           const k = this.fold(ch);
           if (this.parting.has(k)) return;
           if (this.joined.has(k) || this.ctx.replaying()) this.replays.add(i);
-          const key = this.keys.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
+          const key = this.pending.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
           this.joined.set(k, { name: ch, key });
-          this.keys.delete(k);
+          this.pending.delete(k);
           this.rejoin.delete(k);
         }
         return;
@@ -210,7 +231,7 @@ export class Channels {
    */
   leave(name: string): void {
     const k = this.forget(name);
-    this.keys.delete(k);
+    this.pending.delete(k);
   }
 
   /** We sent PART for `name`: like leave, and we are out of it until the server answers. */

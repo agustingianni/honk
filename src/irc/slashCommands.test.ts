@@ -35,6 +35,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
     },
     // Cuts every text to 5 bytes, so a cut is easy to see.
     fit: (_command: string, _target: string, text: string) => text.slice(0, 5),
+    // In every channel: /join alone has nothing to rejoin.
+    isIn: () => true,
     join: (channels: { name: string }[]) => {
       sent.push(`JOIN ${channels.map((c) => c.name).join(",")}`);
       return { refused: [] };
