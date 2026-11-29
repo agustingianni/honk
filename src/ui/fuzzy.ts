@@ -71,13 +71,37 @@ function bonusFor(prev: CharClass, cur: CharClass): number {
   return 0;
 }
 
+// "ς" and "σ": escapes, since code in src/ui outside glyphs.ts holds only ASCII
+// (glyphs.test.ts). Comments may hold any character.
+const FINAL_SIGMA = "\u03c2";
+const SIGMA = "\u03c3";
+
+/**
+ * `s` in lowercase, with the same length, so an index into it is an index into `s`.
+ * String.toLowerCase is that, except for two characters:
+ *
+ *   "İ" -> "i" plus a combining dot: the only character whose lowercase is longer.
+ *          Each character is then lowered on its own and keeps its first unit: "i".
+ *   "Σ" -> "ς" at the end of a word, "σ" elsewhere: "ς" folds to "σ", so all three match.
+ */
+function lowerSameLength(s: string): string {
+  let low = s.toLowerCase();
+  if (low.length !== s.length) {
+    low = "";
+    for (const ch of s) {
+      low += ch.toLowerCase().slice(0, ch.length);
+    }
+  }
+  return low.includes(FINAL_SIGMA) ? low.replaceAll(FINAL_SIGMA, SIGMA) : low;
+}
+
 /**
  * How well `query` matches `target`, ignoring case, or null if it doesn't. An empty
  * query matches everything with score 0.
  */
 export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
-  const q = query.toLowerCase();
-  const t = target.toLowerCase();
+  const q = lowerSameLength(query);
+  const t = lowerSameLength(target);
   const n = q.length;
   const m = t.length;
   if (n === 0) return { score: 0, positions: [] };

@@ -69,3 +69,26 @@ test("a match in the label ranks above one that needs the extra text", () => {
   expect(matchLabel("zz", "alice", "alpha")).toBeNull();
   expect(matchLabel("beta", "alice")).toBeNull();
 });
+
+test("a name with the Turkish capital İ matches, and positions stay on its characters", () => {
+  // "İ" lowercases to two units ("i" + U+0307); the match must still index the name itself.
+  expect(positions("r", "#İzmir r")).toEqual([7]);
+  expect(positions("m", "#İzmir")).toEqual([3]);
+  expect(positions("iz", "#İzmir")).toEqual([1, 2]);
+  expect(positions("İ", "#İzmir")).toEqual([1]);
+  expect(positions("I", "İ")).toEqual([0]);
+  expect(positions("İ", "I")).toEqual([0]);
+});
+
+test("the Greek final sigma matches sigma and capital sigma", () => {
+  // "ΑΣ".toLowerCase() is "ας": the last Σ takes the final form.
+  expect(positions("σ", "ΑΣ")).toEqual([1]);
+  expect(positions("ς", "ΑΣ")).toEqual([1]);
+  expect(positions("ς", "σ")).toEqual([0]);
+});
+
+test("case does not matter for letters of two units either", () => {
+  // Deseret small and capital long I (U+10428, U+10400), next to an "İ".
+  expect(positions("\u{10428}", "\u{10400}x")).toEqual([0, 1]);
+  expect(positions("\u{10400}", "İ\u{10428}")).toEqual([1, 2]);
+});
