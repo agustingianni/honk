@@ -128,8 +128,16 @@ export function noticeLabel(from: string | undefined): string {
   return `-${from ?? "notice"}-`;
 }
 
-export function unreadBadge(unread: number): string {
-  return unread > 99 ? "99+" : String(unread);
+/**
+ * The badge of a buffer: its unread count ("99+" past 99), after a "!" when a line
+ * mentions you, so a mention does not rely on color alone. "!" alone is a mention
+ * with no unread line, such as a kick of you. "" when there is neither.
+ *
+ *   unreadBadge(3, false) -> "3"    unreadBadge(150, true) -> "!99+"    unreadBadge(0, true) -> "!"
+ */
+export function unreadBadge(unread: number, mention: boolean): string {
+  const count = unread > 99 ? "99+" : unread > 0 ? String(unread) : "";
+  return mention ? `!${count}` : count;
 }
 
 export function scrollboxStyle(bg: string) {

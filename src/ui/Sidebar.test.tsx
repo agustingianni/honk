@@ -177,3 +177,16 @@ test("a kicked channel's name is muted, a channel you are in is not", async () =
   const kicked = await render(server);
   expect((await kicked.colorOf("#rust")).equals(muted)).toBe(true);
 });
+
+test("a buffer that mentions you shows ! before its count, and ! alone with no unread line", async () => {
+  const server = lab("connected");
+  server.buffers["#rust"]!.hasMention = true;
+  // A kick of you is a mention with no unread line.
+  server.buffers["erin"]!.hasMention = true;
+  const s = await render(server);
+  const rows = await s.screen();
+  expect(rows[await s.rowOf("#rust")]!.trimEnd()).toEndWith(" !3");
+  expect(rows[await s.rowOf("@erin")]!.trimEnd()).toEndWith(" !");
+  // A buffer with neither has no badge.
+  expect(rows[await s.rowOf(STATUS_BUFFER)]!.trimEnd()).toEndWith(STATUS_BUFFER);
+});

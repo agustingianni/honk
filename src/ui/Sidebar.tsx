@@ -1,4 +1,4 @@
-import { canCloseSoftly } from "../irc/buffers.ts";
+import { canCloseSoftly, hasBadge } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -35,12 +35,14 @@ function closeMarkText(): string {
   return ` ${glyphs.close} `;
 }
 
-/**
- * The room at the end of a buffer row: the widest unread count ("99+") after a space,
- * or the close mark that takes its place, whichever is wider.
- */
+/** The room a buffer row gives `end`, the text after its name: a space, then `end`. */
+function endRoom(end: string): number {
+  return end ? 1 + cellWidth(end) : 0;
+}
+
+/** The widest end a buffer row can have: the badge "!99+", or the close mark. */
 function badgeRoom(): number {
-  return Math.max(1 + cellWidth(unreadBadge(100)), cellWidth(closeMarkText()));
+  return Math.max(endRoom(unreadBadge(100, true)), endRoom(closeMarkText()));
 }
 
 /** A server row: its padding, the widest status glyph and a space, the name, its padding. */
@@ -55,16 +57,16 @@ export function serverNameRoom(width: number): number {
 }
 
 /**
- * The cells a buffer name gets in a sidebar `width` cells wide. A row with an
- * unread count gives the count its room.
+ * The cells a buffer name gets in a sidebar `width` cells wide, in a row that shows
+ * `end` after the name: a badge, the close mark, or "" for nothing.
  */
-export function bufferNameRoom(width: number, hasBadge: boolean): number {
-  return width - bufferRowChrome() - (hasBadge ? badgeRoom() : 0);
+export function bufferNameRoom(width: number, end: string): number {
+  return width - bufferRowChrome() - endRoom(end);
 }
 
 /**
- * The cells of the sidebar: the longest server or buffer name, and room for an
- * unread count beside every buffer, so the width does not change when one comes in.
+ * The cells of the sidebar: the longest server or buffer name, and room for a
+ * badge beside every buffer, so the width does not change when one comes in.
  * Between SIDEBAR_MIN and SIDEBAR_MAX.
  */
 export function sidebarWidth(servers: readonly ServerState[]): number {
@@ -161,7 +163,9 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, buf.unread > 0 || mark));
+        // Room for the widest badge the row can show, so its name keeps its length as the count grows.
+        const end = mark ? closeMarkText() : hasBadge(buf) ? unreadBadge(100, buf.hasMention) : "";
+        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
             <text>
@@ -174,9 +178,9 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
             ) : (
-              buf.unread > 0 && (
+              hasBadge(buf) && (
                 <text fg={buf.hasMention ? theme.red : theme.accent}>
-                  <strong>{unreadBadge(buf.unread)}</strong>
+                  <strong>{unreadBadge(buf.unread, buf.hasMention)}</strong>
                 </text>
               )
             )}

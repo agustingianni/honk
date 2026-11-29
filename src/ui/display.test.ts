@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cellWidth, indexAtCell, setWidthMethod, truncate } from "./display.ts";
+import { cellWidth, indexAtCell, setWidthMethod, truncate, unreadBadge } from "./display.ts";
 import { applyGlyphs } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
@@ -89,4 +89,14 @@ test("indexAtCell finds the character that covers a cell", () => {
   expect([0, 1, 2, 3, 4].map((col) => indexAtCell("日本a", col))).toEqual([0, 0, 1, 1, 2]);
   // The family emoji is 11 code units and 2 cells.
   expect(indexAtCell(`${FAMILY}x`, 2)).toBe(FAMILY.length);
+});
+
+test("a buffer's badge puts a ! before the count when a line mentions you", () => {
+  expect(unreadBadge(3, false)).toBe("3");
+  expect(unreadBadge(3, true)).toBe("!3");
+  expect(unreadBadge(150, false)).toBe("99+");
+  expect(unreadBadge(150, true)).toBe("!99+");
+  // A mention with no unread line, such as a kick of you.
+  expect(unreadBadge(0, true)).toBe("!");
+  expect(unreadBadge(0, false)).toBe("");
 });
