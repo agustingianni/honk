@@ -696,30 +696,32 @@ describe("the header while scrolled up", () => {
     date.setDate(date.getDate() - daysAgo);
     return date;
   };
-  /** 20 Lines on each of 2 days ago, yesterday, and today, in that order. */
-  const threeDays = (): ChatMessage[] =>
-    [2, 1, 0].flatMap((daysAgo) =>
+  /** 20 Lines on each of the `days` (days ago, oldest first), each Line `text`. */
+  const linesOn = (days: number[], text?: string): ChatMessage[] =>
+    days.flatMap((daysAgo) =>
       Array.from({ length: 20 }, (_, i) => ({
-        ...message(daysAgo * 100 + i),
+        ...message(daysAgo * 1000 + i),
         timestamp: noonDaysAgo(daysAgo),
+        ...(text === undefined ? {} : { text }),
       })),
     );
 
-  /** Renders `buffer` with the three days of Lines, at the bottom. */
-  async function scrolled(buffer: Partial<BufferState>) {
-    const pane = await renderPane({ topic: "be nice", messages: threeDays(), ...buffer });
-    /** The header row, trimmed, with each run of spaces cut to two. */
+  /** Renders `buffer`, by default with Lines from 2 days ago, yesterday, and today, at the bottom. */
+  async function renderDays(buffer: Partial<BufferState>, width = 60) {
+    const pane = await renderPane({ topic: "be nice", messages: linesOn([2, 1, 0]), ...buffer }, width);
+    /** The text row of the header, under its top padding, with each run of spaces cut to two. */
     const header = () => pane.captureCharFrame().split("\n")[1]!.trim().replace(/ {2,}/g, "  ");
     /** Turns the wheel `notches` times over the feed, 3 rows each. */
     const wheel = async (direction: "up" | "down", notches: number) => {
       for (let i = 0; i < notches; i++) await act(() => pane.mockMouse.scroll(10, 10, direction));
-      await pane.renderOnce();
+      // A frame can set the day too, after its layout.
+      await act(() => pane.renderOnce());
     };
     return { ...pane, header, wheel };
   }
 
   test("shows the day of the top visible Line, and the topic again at the bottom", async () => {
-    const pane = await scrolled({});
+    const pane = await renderDays({});
     try {
       expect(pane.header()).toBe("#honk — be nice  0 users");
       // 9 notches are 27 rows: past the 20 Lines of today, so the top Line is from yesterday.
@@ -735,7 +737,7 @@ describe("the header while scrolled up", () => {
   });
 
   test("shows the topic while the top visible Line is from today", async () => {
-    const pane = await scrolled({});
+    const pane = await renderDays({});
     try {
       await pane.wheel("up", 1);
       expect(pane.header()).toBe("#honk — be nice  0 users");
@@ -747,12 +749,44 @@ describe("the header while scrolled up", () => {
   test.each([
     ["a DM", { name: "fern", kind: "dm" as const }, "fern"],
     ["the status Buffer", { name: "*status", kind: "status" as const }, "*status"],
-  ])("works in %s", async (_, buffer, title) => {
-    const pane = await scrolled({ ...buffer, topic: "" });
+  ])("shows the day in %s too", async (_, buffer, title) => {
+    const pane = await renderDays({ ...buffer, topic: "" });
     try {
       expect(pane.header()).toBe(title);
       await pane.wheel("up", 9);
       expect(pane.header()).toBe(`${title} — ${dayLabel(noonDaysAgo(1), new Date())}`);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("adds the year for a Line from another year", async () => {
+    const lastYear = noonToday();
+    lastYear.setFullYear(lastYear.getFullYear() - 1, 2, 5);
+    const old = linesOn([0]).map((line, i) => ({ ...line, id: `old${i}`, timestamp: lastYear }));
+    const pane = await renderDays({ messages: [...old, ...linesOn([0])] });
+    try {
+      await pane.wheel("up", 9);
+      expect(pane.header()).toBe(`#honk — ${dayLabel(lastYear, new Date())}  0 users`);
+      expect(pane.header()).toContain(String(lastYear.getFullYear()));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("follows a resize that brings another day to the top without a scroll", async () => {
+    // Yesterday's Lines take 1 row each at width 200, and 2 rows at width 60.
+    const long = "x".repeat(70);
+    const pane = await renderDays({ messages: [...linesOn([1], long), ...linesOn([0])] }, 200);
+    try {
+      await pane.wheel("up", 1);
+      expect(pane.header()).toBe("#honk — be nice  0 users");
+      // Yesterday's Lines grow to two rows each, so they reach the top.
+      pane.renderer.resize(60, 24);
+      // One frame lays out the new rows, the next reads which Line is at the top, and
+      // a last one draws the header.
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(1), new Date())}  0 users`);
     } finally {
       pane.destroy();
     }

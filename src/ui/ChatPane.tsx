@@ -68,6 +68,11 @@ const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
 
+/** True when the view shows the last row of `sb`. */
+function isAtBottom(sb: ScrollBoxRenderable): boolean {
+  return sb.scrollTop + sb.viewport.height >= sb.scrollHeight - 1;
+}
+
 /**
  * The day label of the top visible Line in `sb`, or null when it is from today.
  * `rows` holds one box per Line, by rowId, in the order of `messages`.
@@ -77,7 +82,7 @@ function dayOfTopLine(
   rows: BoxRenderable | null,
   messages: readonly ChatMessage[],
 ): string | null {
-  // The first row that ends below the top of the viewport. Rows are in order, so
+  // The first Line whose box (its dividers and the Line) ends below the top of the viewport. Rows are in order, so
   // a binary search finds it in a Buffer of thousands of Lines.
   let lo = 0;
   let hi = messages.length - 1;
@@ -536,22 +541,31 @@ export function ChatPane({
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
+    const noteTopDay = () =>
+      setTopDay(isAtBottom(sb) ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current));
+    // Rows learn their new places after the size change, in the next layout.
+    const noteTopDayAfterLayout = () => sb.afterLayout(noteTopDay);
     const onChange = () => {
       const top = sb.scrollTop <= 0;
       if (top && !atTop) loadOlderAtTop();
       atTop = top;
-      const atBottom = sb.scrollTop + sb.viewport.height >= sb.scrollHeight - 1;
-      setTopDay(atBottom ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current));
+      noteTopDay();
       setLastSeenId((prev) => {
-        if (atBottom) return null;
+        if (isAtBottom(sb)) return null;
         if (prev !== null) return prev;
         const msgs = messagesRef.current;
         return msgs[msgs.length - 1]?.id ?? "";
       });
     };
     sb.verticalScrollBar.on("change", onChange);
+    // Another Line can reach the top without a scroll: a resize wraps the Lines
+    // again, and a full scrollback drops the oldest ones.
+    sb.content.on("resize", noteTopDayAfterLayout);
+    sb.viewport.on("resize", noteTopDayAfterLayout);
     return () => {
       sb.verticalScrollBar.off("change", onChange);
+      sb.content.off("resize", noteTopDayAfterLayout);
+      sb.viewport.off("resize", noteTopDayAfterLayout);
     };
   }, [bufferKey]);
   useEffect(() => {
@@ -615,7 +629,8 @@ export function ChatPane({
     paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);
   // At least 3 cells of the topic, plus the ellipsis. Scrolled up to another day,
   // the day takes the place of the topic.
-  const topic = topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (topDay ?? buffer?.topic ?? "") : "";
+  const headerDetail =
+    topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (topDay ?? buffer?.topic ?? "") : "";
   const promptLabel = server
     ? `${server.name}/${title}`
     : title;
@@ -680,10 +695,10 @@ export function ChatPane({
           <span fg={theme.accent}>
             <strong>{title}</strong>
           </span>
-          {topic ? (
+          {headerDetail ? (
             <>
               <span fg={theme.fgMuted}>{separator}</span>
-              <FormattedText text={topic} defaultFg={theme.fgMuted} maxWidth={topicRoom} />
+              <FormattedText text={headerDetail} defaultFg={theme.fgMuted} maxWidth={topicRoom} />
             </>
           ) : null}
         </text>
