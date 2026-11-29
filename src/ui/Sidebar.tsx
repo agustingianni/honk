@@ -35,7 +35,10 @@ function closeMarkText(): string {
   return ` ${glyphs.close} `;
 }
 
-/** The room a buffer row gives `end`, the text after its name: a space, then `end`. */
+/**
+ * The room a buffer row gives `end`, the text after its name: a space, then `end`.
+ * The close mark has its own spaces, so it gets one cell more than it draws.
+ */
 function endRoom(end: string): number {
   return end ? 1 + cellWidth(end) : 0;
 }
@@ -163,8 +166,9 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        // Room for the widest badge the row can show, so its name keeps its length as the count grows.
-        const end = mark ? closeMarkText() : hasBadge(buf) ? unreadBadge(100, buf.hasMention) : "";
+        // Room for the widest badge the row can show, so its name keeps its length as the
+        // count grows and under the mouse. Only a row with no badge makes room for the mark.
+        const end = hasBadge(buf) ? unreadBadge(100, buf.hasMention) : mark ? closeMarkText() : "";
         const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
