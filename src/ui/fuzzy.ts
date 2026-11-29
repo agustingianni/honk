@@ -71,25 +71,29 @@ function bonusFor(prev: CharClass, cur: CharClass): number {
   return 0;
 }
 
-// "ς" and "σ": written as escapes, since only glyphs.ts in src/ui holds other characters.
+// "ς" and "σ": escapes, since code in src/ui outside glyphs.ts holds only ASCII
+// (glyphs.test.ts). Comments may hold any character.
 const FINAL_SIGMA = "\u03c2";
 const SIGMA = "\u03c3";
 
 /**
  * `s` in lowercase, with the same length, so an index into it is an index into `s`.
- * String.toLowerCase can't promise that: "İ" becomes "i" plus a combining dot, and a Σ
- * at the end of a word becomes "ς". So each character is lowered on its own and keeps
- * only its first unit ("İ" -> "i"), and "ς" folds to "σ", so ς, σ and Σ all match.
- * A character of two units (an emoji) stays as it is.
+ * String.toLowerCase is that, except for two characters:
+ *
+ *   "İ" -> "i" plus a combining dot: the only character whose lowercase is longer.
+ *          Each character is then lowered on its own and keeps its first unit: "i".
+ *   "Σ" -> "ς" at the end of a word, "σ" elsewhere: "ς" folds to "σ", so all three match.
  */
 function lowerSameLength(s: string): string {
-  let out = "";
-  for (const ch of s) {
-    if (ch.length > 1) out += ch;
-    else if (ch === FINAL_SIGMA) out += SIGMA;
-    else out += ch.toLowerCase()[0];
+  let low = s.toLowerCase();
+  if (low.length !== s.length) {
+    low = "";
+    for (const ch of s) {
+      const l = ch.toLowerCase();
+      low += l.length === ch.length ? l : l[0];
+    }
   }
-  return out;
+  return low.replaceAll(FINAL_SIGMA, SIGMA);
 }
 
 /**

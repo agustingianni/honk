@@ -86,3 +86,9 @@ test("the Greek final sigma matches sigma and capital sigma", () => {
   expect(positions("ς", "ΑΣ")).toEqual([1]);
   expect(positions("ς", "σ")).toEqual([0]);
 });
+
+test("case does not matter for letters of two units either", () => {
+  // Deseret small and capital long I (U+10428, U+10400), next to an "İ".
+  expect(positions("\u{10428}", "\u{10400}x")).toEqual([0, 1]);
+  expect(positions("\u{10400}", "İ\u{10428}")).toEqual([1, 2]);
+});
