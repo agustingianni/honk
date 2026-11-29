@@ -93,8 +93,12 @@ export class Membership {
       users.forget(channel);
       // The buffer stays, with the kick as a Mention, so you notice it from anywhere.
       this.host.kicked(serverId, channel);
+      const text = selfKickText(by, channel, reason);
+      // A channel you closed has no buffer: say it in *status.
       if (hasBuffer(server, channel)) {
-        this.host.show(serverId, channel, makeMessage("error", selfKickText(by, channel, reason), { tags, isMention: true }));
+        this.host.show(serverId, channel, makeMessage("error", text, { tags, from: by, isMention: true }));
+      } else {
+        this.host.show(serverId, STATUS_BUFFER, makeMessage("error", text, { tags }));
       }
       return;
     }

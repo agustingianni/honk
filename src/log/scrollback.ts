@@ -8,7 +8,7 @@
  * Redacted lines come too, with who deleted them; storedMessages words them.
  */
 
-import { joinText, kickText, nickText, partText, quitText, redactedMessage, selfJoinText, topicText } from "../irc/eventText.ts";
+import { joinText, kickText, nickText, partText, quitText, redactedMessage, selfJoinText, selfKickText, topicText } from "../irc/eventText.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
 
@@ -19,7 +19,8 @@ export const SCROLLBACK_LINES = 200;
  * Lines of Buffer `buffer` from the Log as ChatMessages, worded as the chat pane words
  * them live. A Redacted line reads "[message deleted by alice]".
  */
-export function storedMessages(buffer: string, lines: readonly StoredLine[]): ChatMessage[] {
+/** `me` is your nick: a kick of you reads "op kicked you from #rust". */
+export function storedMessages(buffer: string, lines: readonly StoredLine[], me?: string): ChatMessage[] {
   return lines.map((row) => {
     const line = (kind: MessageKind, text: string, from?: string): ChatMessage => ({
       id: `log-${row.id}`,
@@ -52,7 +53,12 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
       case "kick":
-        return line("error", kickText(row.subject ?? "", row.nick, row.text));
+        return line(
+          "error",
+          me !== undefined && row.subject?.toLowerCase() === me.toLowerCase()
+            ? selfKickText(row.nick, buffer, row.text)
+            : kickText(row.subject ?? "", row.nick, row.text),
+        );
       default:
         return line("system", topicText(row.nick, row.text));
     }

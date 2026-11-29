@@ -218,6 +218,8 @@ interface ServerControl {
    * parted. A /join of one, or a JOIN the server makes for you, ends that.
    */
   left: Map<string, string>;
+  /** The keys of channels you were kicked from (by nameKey), for a /join back. */
+  kickedKeys: Map<string, string>;
 }
 
 function createControl(): ServerControl {
@@ -242,6 +244,7 @@ function createControl(): ServerControl {
     motd: [],
     leaving: new Set(),
     left: new Map(),
+    kickedKeys: new Map(),
   };
 }
 
@@ -1209,6 +1212,7 @@ export class IrcManager {
     // Back in a channel you were kicked from, however you got there.
     const server = this.servers.get(serverId);
     if (server && buf?.kicked) putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false });
+    ctrl.kickedKeys.delete(channelKey);
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -1633,7 +1637,7 @@ export class IrcManager {
 
   /** The last Lines of Buffer `name` in the Log, from before this run, as a new Buffer starts. */
   private logScrollback(serverId: string, name: string): ChatMessage[] {
-    return this.log ? storedMessages(name, this.log.scrollback(serverId, name)) : [];
+    return this.log ? storedMessages(name, this.log.scrollback(serverId, name), this.servers.get(serverId)?.nick) : [];
   }
 
   private ensureBuffer(
@@ -1673,7 +1677,7 @@ export class IrcManager {
     limit: number,
   ): ChatMessage[] {
     const before = oldestCursor(messages)!;
-    const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit));
+    const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit), this.servers.get(serverId)?.nick);
     if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
     const kept = messages.filter((m) => m.timestamp.getTime() <= before.time + LOCAL_CLOCK_WINDOW_MS);
@@ -1698,7 +1702,7 @@ export class IrcManager {
     const at = this.logBuffer(serverId, bufferName);
     if (!at) return undefined;
     const { log, server, name } = at;
-    const hit = storedMessages(name, [line])[0]!;
+    const hit = storedMessages(name, [line], server.nick)[0]!;
     // loadOlder puts a new array in the Buffer, so read it again after each page.
     const messages = () => server.buffers[name]!.messages;
     const find = () =>
@@ -1816,7 +1820,12 @@ export class IrcManager {
 
   /** You were kicked from `channel`. A channel you closed stays closed; an open one is marked. */
   private onKicked(serverId: string, channel: string): void {
-    this.getControl(serverId).leaving.delete(this.key(serverId, channel));
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    ctrl.leaving.delete(channelKey);
+    // Kept here, not only in the Session: a new Session (a changed config) starts empty.
+    const joinKeyword = this.conns.get(serverId)?.session.kickedKey(channel);
+    if (joinKeyword !== undefined) ctrl.kickedKeys.set(channelKey, joinKeyword);
     const server = this.servers.get(serverId);
     const key = this.bufferKey(serverId, channel);
     const buf = server?.buffers[key];
@@ -1928,11 +1937,14 @@ export class IrcManager {
     const channelKey = this.key(serverId, channel);
     ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
-    this.requestedJoins.delete(joinKey(serverId, channelKey));
+    const joinWaiting = this.requestedJoins.delete(joinKey(serverId, channelKey));
+    ctrl.kickedKeys.delete(channelKey);
     this.conns.get(serverId)?.session.leave(channel);
     const session = this.liveSession(serverId);
-    // Not in a channel you were kicked from: there is nothing to PART.
-    if (!session || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, channel)]?.kicked) return;
+    // Not in a channel you were kicked from: there is nothing to PART, unless a /join
+    // of it is on the way, whose JOIN the PART answers.
+    const kicked = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, channel)]?.kicked;
+    if (!session || (kicked && !joinWaiting)) return;
     ctrl.leaving.add(channelKey);
     const fitted = session.fit("PART", channel, reason);
     session.send("PART", fitted ? [channel, fitted] : [channel]);
@@ -2359,6 +2371,7 @@ export class IrcManager {
     },
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     closeServer: (serverId) => this.closeServer(serverId),
+    kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
     reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
