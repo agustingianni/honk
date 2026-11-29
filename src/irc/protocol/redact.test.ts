@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { hidePasswords } from "./redact.ts";
+import { hidePasswords, hideYourPasswords, redact } from "./redact.ts";
 
 test("the arguments of a login or a registration to a services nick are hidden", () => {
   expect(hidePasswords("NickServ", "IDENTIFY goose hunter2")).toBe("IDENTIFY (hidden)");
@@ -30,4 +30,21 @@ test("other lines to a services nick, and lines to anyone else, stay as they are
   expect(hidePasswords("NickServ", "REGISTER")).toBe("REGISTER");
   expect(hidePasswords("alice", "identify yourself, please")).toBe("identify yourself, please");
   expect(hidePasswords("#honk", "IDENTIFY goose hunter2")).toBe("IDENTIFY goose hunter2");
+});
+
+test("in a services DM, every Line the service did not write is yours, by the server's casemapping", () => {
+  expect(hideYourPasswords("NickServ", "goose_", "GHOST goose hunter2", "rfc1459")).toBe("GHOST (hidden)");
+  // The service's own Lines, in any case, stay.
+  expect(hideYourPasswords("NickServ", "nickserv", "IDENTIFY is how you log in", "ascii")).toBe("IDENTIFY is how you log in");
+  expect(hideYourPasswords("alice", "goose", "IDENTIFY goose hunter2", "ascii")).toBe("IDENTIFY goose hunter2");
+});
+
+test("the trace hides a password to any services nick, as the Log does", () => {
+  expect(redact("PRIVMSG Q@CServe.quakenet.org :AUTH goose hunter2", "goose", undefined)).toBe(
+    "PRIVMSG Q@CServe.quakenet.org :AUTH (hidden)",
+  );
+  expect(redact(":goose!g@h PRIVMSG NickServ :GHOST goose hunter2", "goose", undefined)).toBe(
+    ":goose!g@h PRIVMSG NickServ :GHOST (hidden)",
+  );
+  expect(redact("PRIVMSG alice :AUTH is fine here", "goose", undefined)).toBe("PRIVMSG alice :AUTH is fine here");
 });

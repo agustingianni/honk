@@ -9,7 +9,8 @@
 
 import type { Database } from "bun:sqlite";
 import { MAX_AHEAD_MS } from "../clock.ts";
-import { hidePasswords, isServicesNick } from "../irc/protocol/redact.ts";
+import type { Casemapping } from "../irc/names.ts";
+import { hideYourPasswords, isServicesNick } from "../irc/protocol/redact.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
@@ -143,48 +144,47 @@ ALTER TABLE network ADD COLUMN chanmodes TEXT;
 `;
 
 /**
- * Version 4: your Lines to NickServ and other services, kept before #161, get their
- * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"), by the same rule: a
- * Line in a services DM that the service did not write. Each changed row leaves the
- * search index and comes back, and 'optimize' rewrites the index without the old words.
+ * Version 4: a Line's text can change, such as a password hidden after the fact, and
+ * the index follows: the new text replaces the old one, unless the Line is out of the
+ * index (an Event, or redacted).
+ */
+const SCHEMA_V4 = `
+CREATE TRIGGER message_fts_au AFTER UPDATE OF plain ON message
+WHEN old.redacted_at IS NULL AND new.redacted_at IS NULL AND old.kind IN (${chatKindList}) BEGIN
+  INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, old.plain);
+  INSERT INTO message_fts (rowid, plain) VALUES (new.id, new.plain);
+END;
+`;
+
+/**
+ * Also version 4: your Lines to NickServ and other services, kept before #161, get their
+ * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"), with the same
+ * hideYourPasswords. 'optimize' then rewrites the index without the old words.
  * secure_delete zeroes the pages and cells this frees. Free space from before this
  * upgrade, and old frames of the -wal file, may still hold a copy until SQLite reuses
  * them.
  */
-interface PasswordRow {
-  id: number;
-  kind: string;
-  text: string;
-  plain: string;
-  redacted_at: number | null;
-}
-
 function hideOldPasswords(db: Database): void {
-  const services = (db.query("SELECT id, name FROM buffer WHERE kind = 'dm'").all() as { id: number; name: string }[])
-    .filter((b) => isServicesNick(b.name));
-  const changed: PasswordRow[] = [];
-  const lines = db.query(
-    "SELECT id, kind, text, plain, redacted_at FROM message WHERE buffer_id = ? AND lower(nick) <> ?",
-  );
-  for (const b of services) {
-    for (const r of lines.all(b.id, b.name) as PasswordRow[]) {
-      const text = hidePasswords(b.name, r.text);
-      if (text !== r.text) changed.push({ ...r, text });
-    }
-  }
-  if (changed.length === 0) return;
+  const dms = db
+    .query(
+      `SELECT b.id, b.name, n.casemapping FROM buffer b JOIN network n ON n.id = b.network_id
+       WHERE b.kind = 'dm'`,
+    )
+    .all() as { id: number; name: string; casemapping: Casemapping }[];
+  const lines = db.query("SELECT id, nick, text FROM message WHERE buffer_id = ?");
+  const update = db.query("UPDATE message SET text = ?, plain = ? WHERE id = ?");
   const { secure_delete: before } = db.query("PRAGMA secure_delete").get() as { secure_delete: number };
   db.run("PRAGMA secure_delete = ON");
-  const indexed = new Set<string>(CHAT_KINDS);
-  for (const r of changed) {
-    const plain = stripIrcFormatting(r.text);
-    // As the triggers decide: only a Chat line that is not redacted is in the index.
-    const inIndex = r.redacted_at === null && indexed.has(r.kind);
-    if (inIndex) db.run("INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', ?, ?)", [r.id, r.plain]);
-    db.run("UPDATE message SET text = ?, plain = ? WHERE id = ?", [r.text, plain, r.id]);
-    if (inIndex) db.run("INSERT INTO message_fts (rowid, plain) VALUES (?, ?)", [r.id, plain]);
+  let changed = false;
+  for (const b of dms.filter((dm) => isServicesNick(dm.name))) {
+    for (const r of lines.all(b.id) as { id: number; nick: string; text: string }[]) {
+      const text = hideYourPasswords(b.name, r.nick, r.text, b.casemapping);
+      if (text === r.text) continue;
+      update.run(text, stripIrcFormatting(text), r.id);
+      changed = true;
+    }
   }
-  db.run("INSERT INTO message_fts (message_fts) VALUES ('optimize')");
+  if (changed) db.run("INSERT INTO message_fts (message_fts) VALUES ('optimize')");
   db.run(`PRAGMA secure_delete = ${before}`);
 }
 
@@ -193,7 +193,10 @@ const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
   (db) => db.run(schemaV2(Date.now())),
   (db) => db.run(SCHEMA_V3),
-  hideOldPasswords,
+  (db) => {
+    db.run(SCHEMA_V4);
+    hideOldPasswords(db);
+  },
 ];
 
 /**

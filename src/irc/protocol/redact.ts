@@ -3,6 +3,7 @@
  * hidePasswords() for the Log.
  */
 
+import { type Casemapping, nameKey } from "../names.ts";
 import type { Mechanism } from "./sasl.ts";
 
 /**
@@ -27,6 +28,9 @@ export function redact(line: string, account: string, sasl: Mechanism | undefine
   }
   const auth = /^AUTHENTICATE (\S+)$/.exec(body)?.[1];
   if (auth !== undefined && auth !== "+" && auth !== sasl?.name) return hide("AUTHENTICATE ");
+  // Any other login to a services nick, as the Log hides it: "PRIVMSG Q :AUTH (hidden)".
+  const msg = /^(PRIVMSG (\S+) :)(.*)$/i.exec(body);
+  if (msg) return `${prefix}${msg[1]}${hidePasswords(msg[2]!, msg[3]!)}`;
   return line;
 }
 
@@ -66,4 +70,16 @@ export function hidePasswords(target: string, text: string): string {
   if (!isServicesNick(target)) return text;
   const command = (target.startsWith("*") ? ANY_COMMAND : SECRET_COMMAND).exec(text)?.[1];
   return command === undefined ? text : `${command} (hidden)`;
+}
+
+/**
+ * A Line `from` someone in the DM `dm`, as the Log keeps it. In a services DM, each Line
+ * the service did not write is yours, even from a nick you had before, and gets
+ * hidePasswords. `casemapping` is the server's, to tell the service's own Lines.
+ *
+ *   hideYourPasswords("NickServ", "goose_", "GHOST goose hunter2", "rfc1459") -> "GHOST (hidden)"
+ */
+export function hideYourPasswords(dm: string, from: string, text: string, casemapping: Casemapping): string {
+  if (!isServicesNick(dm) || nameKey(from, casemapping) === nameKey(dm, casemapping)) return text;
+  return hidePasswords(dm, text);
 }
