@@ -189,10 +189,10 @@ interface ServerControl {
    */
   keyCasemapping: Casemapping;
   /**
-   * The bouncer network id (BOUNCER_NETID) the Buffers' scrollback came from: "" until a
-   * bouncer names one. See loadScrollbackAgain.
+   * The DMs open when honk quit, reopened before this server's first connection. Their
+   * scrollback loads again once the connection is ready. See reloadReopenedDms.
    */
-  scrollbackNetId: string;
+  reopenedDms?: string[];
   /** WHOIS replies being collected, from 311 to 318, by nameKey. */
   whois: Map<string, WhoisInfo>;
   /** MOTD lines being collected, from 375 to 376. */
@@ -215,7 +215,6 @@ function createControl(): ServerControl {
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
-    scrollbackNetId: "",
     whois: new Map(),
     motd: [],
   };
@@ -689,9 +688,9 @@ export class IrcManager {
       exclude: config.logExclude ?? [],
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
-    for (const nick of openDms) {
-      if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
-    }
+    const reopened = openDms.filter((nick) => bufferKindFor(nick) === "dm");
+    for (const nick of reopened) this.ensureBuffer(config.id, nick, "dm");
+    if (reopened.length > 0) this.getControl(config.id).reopenedDms = reopened;
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
@@ -1006,6 +1005,7 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
+    this.reloadReopenedDms(serverId);
     if (restored.length > 0) {
       this.pushMessage(
         serverId,
@@ -1414,9 +1414,7 @@ export class IrcManager {
       } else if (key === "BOUNCER_NETID") {
         // soju's id for the network behind this connection. Part of the Log's key for
         // the Network (ADR 0002).
-        const netId = session.isupport.get("BOUNCER_NETID")?.trim() ?? "";
-        this.logRecorder?.setNetwork(serverId, { bouncerNetId: netId });
-        this.loadScrollbackAgain(serverId, netId);
+        this.logRecorder?.setNetwork(serverId, { bouncerNetId: session.isupport.get("BOUNCER_NETID")?.trim() ?? "" });
       } else if (key === "CASEMAPPING") {
         // Which names the server sees as the same (see nameKey). 005 comes right after
         // 001, before any JOIN or message. onRegistered set the default first.
@@ -1551,27 +1549,35 @@ export class IrcManager {
   }
 
   /**
-   * A bouncer named its network in 005. If the Buffers' scrollback came from another
-   * Network of the Log, each Buffer with no Line from the Log yet loads it from this
-   * one. The DMs open when honk quit are made before the connection, so they looked in
-   * the Network with no bouncer id. A reconnect to the same network loads nothing:
-   * its Buffers' live Lines are in the Log by now, and would show twice.
+   * Loads the scrollback of the DMs reopened at start again, once, now that the Log
+   * knows the Network. They opened before the connection: a bouncer names its network
+   * (BOUNCER_NETID) and the server its casemapping only in 005, so they may have read
+   * another Network of the Log, or folded the nick the wrong way.
    *
    *   start: DM _Z4hlpvv opens, Log (0x4f, "")  -> nothing
-   *   005 BOUNCER_NETID=1: Log (0x4f, "1")      -> its 88 Lines
+   *   ready after 005 BOUNCER_NETID=1: Log (0x4f, "1") -> its 88 Lines
+   *
+   * Their Lines from the Log are replaced. Any other Line (an error, say) stays after them.
    */
-  private loadScrollbackAgain(serverId: string, netId: string): void {
+  private reloadReopenedDms(serverId: string): void {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
-    if (!server || !this.log || netId === ctrl.scrollbackNetId) return;
-    ctrl.scrollbackNetId = netId;
-    for (const name of server.bufferOrder) {
+    const names = ctrl.reopenedDms;
+    ctrl.reopenedDms = undefined;
+    if (!server || !names || !this.log) return;
+    let changed = false;
+    for (const nick of names) {
+      const name = this.bufferKey(serverId, nick);
       const buf = server.buffers[name];
-      if (!buf || buf.kind === "status" || buf.messages.some((m) => m.logId !== undefined)) continue;
+      if (!buf) continue;
       const stored = storedMessages(name, this.log.scrollback(serverId, name));
-      if (stored.length > 0) putBuffer(server, name, { ...buf, messages: [...stored, ...buf.messages] });
+      const fromLog = buf.messages.filter((m) => m.logId !== undefined);
+      if (stored.length === fromLog.length && stored.every((m, i) => m.logId === fromLog[i]!.logId)) continue;
+      const others = buf.messages.filter((m) => m.logId === undefined);
+      putBuffer(server, name, { ...buf, messages: [...stored, ...others] });
+      changed = true;
     }
-    this.emit();
+    if (changed) this.emit();
   }
 
   private ensureBuffer(

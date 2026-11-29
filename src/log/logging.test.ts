@@ -682,21 +682,22 @@ test("a quiet DM open when honk quit opens again with its Lines, its read marker
 
 test("through a bouncer, a DM open when honk quit shows its Lines from the Log once 005 names the network", async () => {
   const time = Date.parse("2026-11-27T13:00:00Z");
+  // On an ascii server "[" is not "{", but before 005 honk folds names as rfc1459 does.
   const { fake, server } = await connect({
     bouncerNetId: "7",
-    openDms: ["erin"],
+    openDms: ["erin[m]"],
     // A past run logged the DM under soju's network 7. The server keeps no History of
     // it, so only the Log can bring it back.
     seed: (seeding) => {
-      seeding.setNetwork("net", { bouncerNetId: "7" });
-      seeding.add("net", { name: "erin", kind: "dm" }, {
-        kind: "message", nick: "erin", text: "hello", time, timeFromServer: true,
+      seeding.setNetwork("net", { bouncerNetId: "7", casemapping: "ascii" });
+      seeding.add("net", { name: "erin[m]", kind: "dm" }, {
+        kind: "message", nick: "erin[m]", text: "hello", time, timeFromServer: true,
       });
       seeding.setSyncMarker("net", time + 60_000);
     },
   });
-  await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin"), HISTORY_WAIT_MS);
-  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
+  await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin[m]"), HISTORY_WAIT_MS);
+  expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
 
   // A DM that starts in this run has only live Lines. They are in the Log now, and a
   // reconnect to the same network must not load them a second time.
@@ -709,7 +710,7 @@ test("through a bouncer, a DM open when honk quit shows its Lines from the Log o
   // TARGETS comes after the MOTD, so after 005.
   await until(() => targets() > before, HISTORY_WAIT_MS);
   expect(shown(server().buffers["frank"]!.messages)).toEqual(["live"]);
-  expect(shown(server().buffers["erin"]!.messages)).toEqual(["hello"]);
+  expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
 });
 
 test("the DMs to save follow a nick change and a closed DM", async () => {
