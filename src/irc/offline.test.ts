@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { lastLineIndex } from "./offlineTimes.ts";
 
 /** The offline times a Server keeps, which the chat pane draws as markers (#248). */
 
@@ -57,7 +58,8 @@ test("/disconnect starts an offline time, and /connect ends it", async () => {
 
   await m.connectServer("alpha");
   await until(() => connected());
-  expect(server().offline).toEqual([{ from: expect.any(Date), to: expect.any(Date), after: expect.any(Array) }]);
+  // The History after the reconnect may already have added `filled` (#249).
+  expect(server().offline).toEqual([expect.objectContaining({ from: expect.any(Date), to: expect.any(Date) })]);
 });
 
 test("/disconnect while honk tries again keeps the same offline time", async () => {
@@ -104,4 +106,72 @@ test("an offline time remembers the last Line of each channel and DM, not of the
   irc.drop();
   await until(() => server().status === "reconnecting");
   expect([...server().offline![0]!.after].sort()).toEqual(expected.sort());
+});
+
+describe("whether History filled the offline time (#249)", () => {
+  /** The result for #honk of the last offline time, once honk has one. */
+  const fillOfHonk = () => {
+    const time = server().offline?.at(-1);
+    const messages = server().buffers["#honk"]!.messages;
+    const last = time && messages[lastLineIndex(messages, time.after)];
+    return last ? time.filled?.[last.id] : undefined;
+  };
+
+  /** Says `before` in #honk, drops, runs `whileOffline`, and connects again. */
+  async function dropAndReconnect(whileOffline: () => void): Promise<void> {
+    irc.say("bob", "#honk", "before");
+    await until(() => server().buffers["#honk"]!.messages.some((x) => x.text === "before"));
+    irc.drop();
+    await until(() => server().status === "reconnecting");
+    whileOffline();
+    await m.connectServer("alpha");
+    await until(() => connected() && inHonk());
+  }
+
+  test("Lines said while offline come back, and are counted", async () => {
+    await dropAndReconnect(() => {
+      irc.say("alice", "#honk", "one");
+      irc.say("alice", "#honk", "two");
+    });
+    await until(() => fillOfHonk() !== undefined);
+    expect(fillOfHonk()).toEqual({ kind: "filled", lines: 2 });
+  });
+
+  test("nothing said while offline: nothing missed", async () => {
+    await dropAndReconnect(() => {});
+    await until(() => fillOfHonk() !== undefined);
+    expect(fillOfHonk()).toEqual({ kind: "filled", lines: 0 });
+  });
+
+  test("more Lines than one reply holds: some may be missing", async () => {
+    await dropAndReconnect(() => {
+      for (let i = 0; i < 60; i++) irc.say("alice", "#honk", `line ${i}`);
+    });
+    await until(() => fillOfHonk() !== undefined);
+    expect(fillOfHonk()).toEqual({ kind: "missing" });
+  });
+
+  test("a server without chathistory: some may be missing", async () => {
+    irc.withheldCaps.add("draft/chathistory");
+    await dropAndReconnect(() => {});
+    await until(() => fillOfHonk() !== undefined);
+    expect(fillOfHonk()).toEqual({ kind: "missing" });
+  });
+
+  test("a second drop before History came: the earlier offline time may be missing Lines", async () => {
+    // No reply: honk still waits for it when the next drop comes.
+    await dropAndReconnect(() => irc.failHistoryIn.add("#honk"));
+    irc.drop();
+    await until(() => server().status === "reconnecting");
+    const [first] = server().offline!;
+    expect(Object.values(first!.filled ?? {})).toContainEqual({ kind: "missing" });
+  });
+
+  test("a History request that fails: some may be missing", async () => {
+    await dropAndReconnect(() => {
+      irc.failHistory = true;
+    });
+    await until(() => fillOfHonk() !== undefined);
+    expect(fillOfHonk()).toEqual({ kind: "missing" });
+  });
 });

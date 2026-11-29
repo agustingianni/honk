@@ -20,6 +20,7 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
+import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
@@ -236,6 +237,11 @@ export interface HistoryHost {
   log(serverId: string, target: string, fill: Fill | undefined): LogHistory | undefined;
   /** The History requests of this server that wait for their batch or FAIL, oldest first. */
   pending(serverId: string): HistoryRequest[];
+  /**
+   * The latest History of `target` came: the reply to the request on a JOIN or for a DM,
+   * not to a /history or a fill. It may fill an Offline time. See offlineTimes.ts.
+   */
+  latestCame(serverId: string, target: string, reply: LatestReply): void;
 }
 
 export class History {
@@ -266,6 +272,9 @@ export class History {
     // asks from the time of the oldest Line on screen, so it may bring only Replays.
     let anyNew = false;
     let lines = 0;
+    // For the latest History: the time of its oldest Line, and of each new chat Line.
+    let oldest = Infinity;
+    const newTimes: number[] = [];
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
     // A draft/multiline message is one of them, with its lines joined. See historyMessages.
@@ -307,19 +316,19 @@ export class History {
       //   :HistServ PRIVMSG #rust :dave joined the channel -> an Event "dave joined the channel"
       const event = cmd === "PRIVMSG" && isHistoryService(from);
 
-      const isNew = this.host.show(
-        serverId,
-        target,
-        makeMessage(event ? "join" : msgKind, text, {
-          from: event ? undefined : from,
-          tags,
-          isSelf,
-          isHistory: true,
-        }),
-        replays,
-        request?.history?.beforeLineId,
-      );
+      const shown = makeMessage(event ? "join" : msgKind, text, {
+        from: event ? undefined : from,
+        tags,
+        isSelf,
+        isHistory: true,
+      });
+      const isNew = this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
+      if (!request) {
+        const time = shown.timestamp.getTime();
+        oldest = Math.min(oldest, time);
+        if (isNew && !event) newTimes.push(time);
+      }
       // After the screen: a Buffer this opens loads the Log, and must not find this
       // Line there already, or the screen drops it as a Replay without its badge.
       logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
@@ -328,11 +337,17 @@ export class History {
     // (a limit, or a disconnect) may have lost Lines after its cut, so its gap stays open.
     // Every wire line counts, also each line of a multiline message: a page that looks
     // fuller than it is costs one more request, not a gap.
-    logHistory?.end({
-      lines: [...linesOf(batch)].length,
-      asked: clampLimit(LATEST_LIMIT, session.chathistoryLimit),
-      incomplete: batch.incomplete,
-    });
+    const wireLines = [...linesOf(batch)].length;
+    const asked = clampLimit(LATEST_LIMIT, session.chathistoryLimit);
+    logHistory?.end({ lines: wireLines, asked, incomplete: batch.incomplete });
+    if (!request && batchTarget) {
+      this.host.latestCame(serverId, batchTarget, {
+        newTimes,
+        oldest,
+        full: wireLines >= asked,
+        incomplete: batch.incomplete,
+      });
+    }
     // It also says nothing about what is older.
     if (batch.incomplete) return;
     // A /history that found nothing older says so, instead of nothing happening. A full

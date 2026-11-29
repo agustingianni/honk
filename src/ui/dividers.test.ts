@@ -105,3 +105,17 @@ test("above one Line, the day comes first, then offline, then new", () => {
   const marks = dividers(lines, honk(offline, lines[1]!.id))[1]!;
   expect(marks.map((mark) => mark.kind)).toEqual(["day", "offline", "new"]);
 });
+
+test("after History came, the marker says how many Lines it brought, or that some may be missing", () => {
+  const lines = [line(at(14, 2)), line(at(14, 42))];
+  const label = (filled: OfflineTime["filled"]) =>
+    dividers(lines, honk([span(lines[0]!, at(14, 3), { to: at(14, 41), filled })]))[1]![0]!.label;
+  const last = lines[0]!.id;
+  expect(label({ [last]: { kind: "filled", lines: 12 } })).toBe("offline 14:03 - 14:41, 12 lines from History");
+  expect(label({ [last]: { kind: "filled", lines: 1 } })).toBe("offline 14:03 - 14:41, 1 line from History");
+  expect(label({ [last]: { kind: "filled", lines: 0 } })).toBe("offline 14:03 - 14:41, nothing missed");
+  expect(label({ [last]: { kind: "missing" } })).toBe("offline 14:03 - 14:41, lines may be missing");
+  // Still waiting for the reply, or a result for another Buffer: only the times.
+  expect(label(undefined)).toBe("offline 14:03 - 14:41");
+  expect(label({ other: { kind: "missing" } })).toBe("offline 14:03 - 14:41");
+});

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
+import type { LatestReply } from "./offlineTimes.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { Batch, Line, Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -45,6 +46,7 @@ function setup(pending: HistoryRequest[] = []) {
   const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   const shown: string[] = [];
   const lines: ChatMessage[] = [];
+  const replies: ({ target: string } & LatestReply)[] = [];
   const host: HistoryHost = {
     server: () => server,
     show: (_id, buffer, m) => {
@@ -54,9 +56,10 @@ function setup(pending: HistoryRequest[] = []) {
     },
     redact: () => {},
     log: () => undefined,
+    latestCame: (_id, target, reply) => replies.push({ target, ...reply }),
     pending: () => pending,
   };
-  return { shown, lines, history: new History(host) };
+  return { shown, lines, replies, history: new History(host) };
 }
 
 describe("History requests", () => {
@@ -124,6 +127,17 @@ describe("History.batchEnd", () => {
       ["join", undefined, "dave joined the channel", "_AB12", true],
       ["message", "alice", "hi", undefined, true],
     ]);
+  });
+
+  test("the latest History reports its new chat Lines; a HistServ Event is not one of them", () => {
+    const { history, replies } = setup();
+    const batch = historyBatch("#rust", [
+      "@msgid=_AB12;time=2026-11-28T21:35:07.000Z :HistServ!HistServ@ergo.test PRIVMSG #rust :dave joined the channel",
+      "@msgid=_AB13;time=2026-11-28T21:35:09.000Z :dave!d@h PRIVMSG #rust :hi",
+    ]);
+    history.batchEnd("lab", fakeSession().session, batch);
+    // Only "hi" counts. (This helper's Lines carry no time, so the times are not checked.)
+    expect(replies.map((r) => [r.target, r.newTimes.length, r.full, r.incomplete])).toEqual([["#rust", 1, false, false]]);
   });
 
   test("a NOTICE from HistServ, such as its reply to /msg HistServ help, stays a notice", () => {

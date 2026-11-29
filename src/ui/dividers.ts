@@ -1,5 +1,6 @@
-import type { ChatMessage, OfflineTime } from "../types.ts";
+import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
+import { lastLineIndex } from "../irc/offlineTimes.ts";
 import { formatTime } from "./timeFormat.ts";
 
 /** One divider: a rule with a label across the chat, above a Line or after the last one. */
@@ -27,7 +28,10 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
   const offline = offlineAt(messages, input.offline ?? []);
   const offlineMark = (idx: number): DividerMark[] => {
     const time = offline.get(idx);
-    return time ? [{ kind: "offline", label: offlineLabel(time, input) }] : [];
+    if (!time) return [];
+    // offlineAt puts a marker only after a Line: the one in `after`.
+    const lastId = messages[idx - 1]!.id;
+    return [{ kind: "offline", label: offlineLabel(time, time.filled?.[lastId], input) }];
   };
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
@@ -49,10 +53,7 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
 function offlineAt(messages: readonly ChatMessage[], times: readonly OfflineTime[]): Map<number, OfflineTime> {
   const at = new Map<number, OfflineTime>();
   for (const time of times) {
-    const after = new Set(time.after);
-    // From the end: the Line is usually recent. Not found when the Buffer had no Line
-    // at the drop, such as a channel joined after it, or when that Line was trimmed.
-    const idx = messages.findLastIndex((msg) => after.has(msg.id)) + 1;
+    const idx = lastLineIndex(messages, time.after) + 1;
     if (idx === 0) continue;
     const earlier = at.get(idx);
     at.set(idx, earlier ? { ...time, from: earlier.from } : time);
@@ -63,14 +64,22 @@ function offlineAt(messages: readonly ChatMessage[], times: readonly OfflineTime
 /**
  * "offline 14:03 - 14:41", or "offline since 14:03" while still offline. Times are
  * HH:mm, as in search results. When the offline time crosses midnight, each time gets
- * its day: "offline Nov 26 23:50 - Nov 27 00:10".
+ * its day: "offline Nov 26 23:50 - Nov 27 00:10". Once History answered, a note
+ * follows: "offline 14:03 - 14:41, 12 lines from History".
  */
-function offlineLabel(time: OfflineTime, { now, waitsForConnect }: DividerInput): string {
+function offlineLabel(time: OfflineTime, filled: OfflineFill | undefined, { now, waitsForConnect }: DividerInput): string {
   const withDay = !sameDay(time.from, time.to ?? now);
   const show = (date: Date) => (withDay ? shortDayTime(date) : formatTime(date, "HH:mm"));
   if (!time.to) {
     const since = `offline since ${show(time.from)}`;
     return waitsForConnect ? `${since}, /connect to reconnect` : since;
   }
-  return `offline ${show(time.from)} - ${show(time.to)}`;
+  const times = `offline ${show(time.from)} - ${show(time.to)}`;
+  return filled ? `${times}, ${fillNote(filled)}` : times;
+}
+
+function fillNote(filled: OfflineFill): string {
+  if (filled.kind === "missing") return "lines may be missing";
+  if (filled.lines === 0) return "nothing missed";
+  return `${filled.lines} ${filled.lines === 1 ? "line" : "lines"} from History`;
 }

@@ -157,7 +157,15 @@ export interface OfflineTime {
    * honk's. A Buffer with no Line then shows no marker.
    */
   after: readonly string[];
+  /**
+   * Whether the History asked after the reconnect filled this time, by the id in `after`
+   * of each Buffer that has an answer (#249). See src/irc/offlineTimes.ts.
+   */
+  filled?: Readonly<Record<string, OfflineFill>>;
 }
+
+/** What the History after a reconnect did for one Buffer's Offline time. */
+export type OfflineFill = { kind: "filled"; lines: number } | { kind: "missing" };
 
 export interface ServerState {
   id: string;
