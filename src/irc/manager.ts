@@ -784,6 +784,7 @@ export class IrcManager {
       ...(cfg.password !== undefined ? { password: cfg.password } : {}),
       ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
       ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
+      ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -933,6 +934,13 @@ export class IrcManager {
             `Connecting to ${server.config.host}:${st.port} (${st.tls ? "TLS" : "no TLS"}) as ${server.config.nick}...`,
           ),
         );
+        if (st.plaintextPassword) {
+          this.pushMessage(
+            serverId,
+            STATUS_BUFFER,
+            makeMessage("system", "Sending your password without TLS: anyone on the network path can read it."),
+          );
+        }
         return;
       case "registering":
         ctrl.linkUp = true;

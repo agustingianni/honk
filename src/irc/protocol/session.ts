@@ -61,6 +61,8 @@ export type SessionState =
       readonly host: string;
       readonly port: number;
       readonly tls: boolean;
+      /** A password goes out in plain text on this attempt: allowPlaintextPassword let it (#153). */
+      readonly plaintextPassword: boolean;
     }
   | { readonly kind: "registering"; readonly attempt: number }
   | { readonly kind: "registered"; readonly nick: string; readonly since: number }
@@ -167,6 +169,11 @@ export interface SessionOptions {
   readonly serverPassword?: string;
   /** Default: "sasl" when there is a password. */
   readonly authMethod?: AuthMethod;
+  /**
+   * Send a password over a connection without TLS. Without it, such an attempt stops
+   * before it connects (#153), unless the host is this machine (see isLoopback).
+   */
+  readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
   /** Token bucket for the user and background lanes. `false` turns it off. SAFERATE turns it off too. */
   readonly rate?: Rate | false;
@@ -566,6 +573,13 @@ export class Session implements Disposable {
     return this.o.username ?? this.o.nick;
   }
 
+  /** True if an attempt sends a password: PASS, SASL PLAIN, or the NickServ IDENTIFY. */
+  private get sendsPassword(): boolean {
+    if (this.o.serverPassword !== undefined) return true;
+    if (this.o.password === undefined) return false;
+    return this.authMethod === "sasl" || this.authMethod === "NickServ";
+  }
+
   private mechanism(): Mechanism | undefined {
     const method = this.authMethod;
     if (method === "saslExternal") return external();
@@ -594,7 +608,13 @@ export class Session implements Disposable {
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
     const target = this.target();
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
+    // Anyone on the path reads a password sent without TLS. To this machine, no one is
+    // on the path. The check is on the target, so an STS upgrade to TLS passes.
+    const plaintextPassword = !target.tls && this.sendsPassword && !isLoopback(target.host);
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, plaintextPassword });
+    if (plaintextPassword && !this.o.allowPlaintextPassword) {
+      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password" } });
+    }
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -1022,4 +1042,13 @@ export function describeState(s: SessionState): string {
     case "stopped":
       return `stopped (${s.why})${s.fatal ? " fatal " + JSON.stringify(s.fatal) : ""}`;
   }
+}
+
+/**
+ * True if `host` is this machine: "localhost", 127.0.0.0/8 or ::1. What goes there
+ * never crosses a network, such as to a bouncer that runs next to honk.
+ */
+export function isLoopback(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  return h === "localhost" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
 }

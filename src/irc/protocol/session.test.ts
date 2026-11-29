@@ -22,6 +22,8 @@ function setup(o: Partial<SessionOptions> = {}) {
     transport: srv.transport,
     random: () => 0.5,
     onBug: (e) => bugs.push(e),
+    // "irc.test" without TLS: most tests here send a password and test something else.
+    allowPlaintextPassword: true,
     ...o,
   });
   s.subscribe((ev) => events.push(ev));
@@ -137,6 +139,50 @@ describe("Session", () => {
     b.srv.send("ERROR :Closing Link: (Server shutting down)");
     await flush();
     expect(b.s.state.kind).toBe("waiting");
+  });
+
+  describe("a password without TLS (#153)", () => {
+    const plain = { allowPlaintextPassword: false } as const;
+
+    test.each([
+      ["SASL PLAIN", { password: "hunter2" }],
+      ["a server password", { serverPassword: "hunter2" }],
+      ["NickServ", { password: "hunter2", authMethod: "NickServ" }],
+    ] as const)("%s: stopped before anything is sent, with no retry", async (_, o) => {
+      const { s, srv, start, states } = setup({ ...plain, ...o });
+      await start();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+      expect(srv.written).toEqual([]);
+      expect(states()).toEqual(["connecting", "stopped"]);
+    });
+
+    test("with allowPlaintextPassword, it connects and says so first", async () => {
+      const { s, srv, start, events } = setup({ password: "hunter2" });
+      await start();
+      expect(srv.written[0]).toBe("CAP LS 302");
+      const connecting = events.find((e) => e.kind === "state" && e.state.kind === "connecting");
+      expect(connecting).toMatchObject({ state: { plaintextPassword: true } });
+      expect(s.state.kind).not.toBe("stopped");
+    });
+
+    test.each(["localhost", "127.0.0.1", "::1"])("to %s the password never leaves the machine: it connects", async (host) => {
+      const { s, srv, start, events } = setup({ ...plain, host, password: "hunter2" });
+      await start();
+      expect(srv.written[0]).toBe("CAP LS 302");
+      expect(events.find((e) => e.kind === "state" && e.state.kind === "connecting")).toMatchObject({
+        state: { plaintextPassword: false },
+      });
+      expect(s.state.kind).not.toBe("stopped");
+    });
+
+    test("SASL EXTERNAL, or no password: it connects", async () => {
+      for (const o of [{ authMethod: "saslExternal" }, {}] as const) {
+        const { s, srv, start } = setup({ ...plain, ...o });
+        await start();
+        expect(srv.written[0]).toBe("CAP LS 302");
+        expect(s.state.kind).not.toBe("stopped");
+      }
+    });
   });
 
   test("a password and no sasl cap: stopped with sasl-unavailable, no reconnect (#151)", async () => {
