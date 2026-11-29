@@ -12,9 +12,11 @@
  * so "ab" in "a_____ab" uses the "ab" at the end, not the first "a".
  */
 
+import { SIMPLE_CASE_FOLDING } from "./caseFolding.ts";
+
 export interface FuzzyMatch {
   score: number;
-  /** Where each query character matched in the target, in order. */
+  /** The UTF-16 indexes in the target of the characters that matched, in order. */
   positions: number[];
 }
 
@@ -37,20 +39,31 @@ const enum CharClass {
   Delimiter,
   Lower,
   Upper,
+  Letter,
   Number,
 }
 
 const DELIMITERS = "/,:;|";
+const LOWER = /\p{Ll}/u;
+const UPPER = /\p{Lu}/u;
+const NUMBER = /\p{N}/u;
+const LETTER = /\p{L}/u;
 
-function charClass(ch: string): CharClass {
-  if (ch >= "a" && ch <= "z") return CharClass.Lower;
-  if (ch >= "A" && ch <= "Z") return CharClass.Upper;
-  if (ch >= "0" && ch <= "9") return CharClass.Number;
+/** As fzf's charClassOfNonAscii: a letter without case ("日") is a word character too. */
+function classOf(ch: string): CharClass {
+  if (LOWER.test(ch)) return CharClass.Lower;
+  if (UPPER.test(ch)) return CharClass.Upper;
+  if (NUMBER.test(ch)) return CharClass.Number;
+  if (LETTER.test(ch)) return CharClass.Letter;
   if (/\s/.test(ch)) return CharClass.White;
   if (DELIMITERS.includes(ch)) return CharClass.Delimiter;
-  // Letters outside ASCII ("é", "ñ") are word characters too.
-  if (ch.toLowerCase() !== ch.toUpperCase()) return CharClass.Lower;
   return CharClass.NonWord;
+}
+
+const ASCII_CLASS = Uint8Array.from({ length: 0x80 }, (_, c) => classOf(String.fromCharCode(c)));
+
+function charClass(c: number): CharClass {
+  return c < 0x80 ? (ASCII_CLASS[c]! as CharClass) : classOf(String.fromCodePoint(c));
 }
 
 /** The bonus for a character, given the class of the one before it. */
@@ -71,69 +84,75 @@ function bonusFor(prev: CharClass, cur: CharClass): number {
   return 0;
 }
 
-function isHighSurrogate(s: string, i: number): boolean {
-  const c = s.charCodeAt(i);
-  return c >= 0xd800 && c <= 0xdbff;
+// Simple case folding: each character folds to one character, so "ſ" matches "s", "µ"
+// matches "μ", "ς" matches "σ" and "İ" matches "i" (see scripts/fetch-case-folding.ts).
+const FOLD = new Map<number, number>();
+for (let i = 0; i < SIMPLE_CASE_FOLDING.length; i += 2) {
+  FOLD.set(SIMPLE_CASE_FOLDING[i]!, SIMPLE_CASE_FOLDING[i + 1]!);
 }
 
-function isLowSurrogate(s: string, i: number): boolean {
-  const c = s.charCodeAt(i);
-  return c >= 0xdc00 && c <= 0xdfff;
+function fold(c: number): number {
+  if (c < 0x80) return c >= 0x41 && c <= 0x5a ? c + 0x20 : c;
+  return FOLD.get(c) ?? c;
 }
-
-// "ς" and "σ": escapes, since code in src/ui outside glyphs.ts holds only ASCII
-// (glyphs.test.ts). Comments may hold any character.
-const FINAL_SIGMA = "\u03c2";
-const SIGMA = "\u03c3";
 
 /**
- * `s` in lowercase, with the same length, so an index into it is an index into `s`.
- * String.toLowerCase is that, except for two characters:
- *
- *   "İ" -> "i" plus a combining dot: the only character whose lowercase is longer.
- *          Each character is then lowered on its own and keeps its first unit: "i".
- *   "Σ" -> "ς" at the end of a word, "σ" elsewhere: "ς" folds to "σ", so all three match.
+ * The code point at unit `u` of `s`. ASCII, the common case, needs only charCodeAt. A lone
+ * surrogate is a character of its own.
  */
-function lowerSameLength(s: string): string {
-  let low = s.toLowerCase();
-  if (low.length !== s.length) {
-    low = "";
-    for (const ch of s) {
-      low += ch.toLowerCase().slice(0, ch.length);
-    }
-  }
-  return low.includes(FINAL_SIGMA) ? low.replaceAll(FINAL_SIGMA, SIGMA) : low;
+function codePointAt(s: string, u: number): number {
+  const c = s.charCodeAt(u);
+  return c < 0xd800 || c > 0xdbff ? c : s.codePointAt(u)!;
 }
 
 /**
  * How well `query` matches `target`, ignoring case, or null if it doesn't. An empty
  * query matches everything with score 0.
+ *
+ * Both are compared as code points, so a character of two UTF-16 units (an emoji, the
+ * math letter "𝘀") matches only as a whole. Positions are UTF-16 indexes into `target`:
+ * both units of such a character are listed, so "a😀" in "a 🔥 😀" is [0, 5, 6].
  */
 export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
-  const q = lowerSameLength(query);
-  const t = lowerSameLength(target);
+  const q: number[] = [];
+  for (let u = 0; u < query.length; ) {
+    const c = codePointAt(query, u);
+    q.push(fold(c));
+    u += c > 0xffff ? 2 : 1;
+  }
   const n = q.length;
-  const m = t.length;
   if (n === 0) return { score: 0, positions: [] };
-  if (n > m) return null;
+  if (n > target.length) return null;
 
-  // Quick reject, and the first and last place the query can fit.
+  // Quick reject, and the first place the query can start, before anything is allocated.
   let first = -1;
-  for (let i = 0, j = 0; j < m; j++) {
-    if (t[j] === q[i]) {
-      if (i === 0) first = j;
-      if (++i === n) break;
+  let matched = 0;
+  for (let u = 0, j = 0; u < target.length; j++) {
+    const c = codePointAt(target, u);
+    if (fold(c) === q[matched]) {
+      if (matched === 0) first = j;
+      if (++matched === n) break;
     }
-    if (j === m - 1) return null;
+    u += c > 0xffff ? 2 : 1;
   }
+  if (matched < n) return null;
 
-  const bonus = new Array<number>(m);
+  // The target as folded code points, the bonus of each, and the unit each starts at.
+  const t = new Int32Array(target.length);
+  const start = new Int32Array(target.length + 1);
+  const bonus = new Int32Array(target.length);
+  let m = 0;
   let prev = CharClass.White;
-  for (let j = 0; j < m; j++) {
-    const cls = charClass(target[j]!);
-    bonus[j] = bonusFor(prev, cls);
+  for (let u = 0; u < target.length; m++) {
+    const c = codePointAt(target, u);
+    const cls = charClass(c);
+    t[m] = fold(c);
+    bonus[m] = bonusFor(prev, cls);
+    start[m] = u;
     prev = cls;
+    u += c > 0xffff ? 2 : 1;
   }
+  start[m] = target.length;
 
   // score[i][j]: the best score with query[i] matched at target[j] (or -Infinity).
   // runBonus[i][j]: the bonus that a run ending there passes on to the next character.
@@ -148,12 +167,6 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     const back = new Int32Array(m).fill(-1);
     const prevRow = i > 0 ? score[i - 1]! : null;
     const prevRuns = i > 0 ? runBonus[i - 1]! : null;
-    // A character of two units (an emoji) matches only as a whole: its first unit only
-    // where the target holds both units, and its second unit only right after the first.
-    // Otherwise "😀" (D83D DE00) would match the first unit of "🔥" (D83D DD25) and the
-    // second unit of the math letter "𝘀" (D835 DE00).
-    const pairStart = isHighSurrogate(q, i) && isLowSurrogate(q, i + 1);
-    const pairEnd = isLowSurrogate(q, i) && isHighSurrogate(q, i - 1);
     // The best score of a match of query[i - 1] before j - 1, with the gap up to j paid.
     let gapBest = NONE;
     let gapFrom = -1;
@@ -170,7 +183,6 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
         }
       }
       if (t[j] !== q[i]) continue;
-      if (pairStart && t[j + 1] !== q[i + 1]) continue;
       const b = bonus[j]!;
       if (i === 0) {
         row[j] = SCORE_MATCH + b * BONUS_FIRST_CHAR_MULTIPLIER;
@@ -189,7 +201,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
         back[j] = j - 1;
       }
       // After a gap: a new run starts here.
-      if (gapBest !== NONE && !pairEnd) {
+      if (gapBest !== NONE) {
         const withGap = gapBest + SCORE_MATCH + b;
         if (withGap > best) {
           row[j] = withGap;
@@ -210,10 +222,14 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     if (last[j]! !== NONE && (end === -1 || last[j]! > last[end]!)) end = j;
   }
   if (end === -1) return null;
-  const positions = new Array<number>(n);
+  const matches = new Array<number>(n);
   for (let i = n - 1, j = end; i >= 0; i--) {
-    positions[i] = j;
+    matches[i] = j;
     j = from[i]![j]!;
+  }
+  const positions: number[] = [];
+  for (const j of matches) {
+    for (let u = start[j]!; u < start[j + 1]!; u++) positions.push(u);
   }
   return { score: last[end]!, positions };
 }

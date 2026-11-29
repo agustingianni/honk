@@ -102,3 +102,22 @@ test("an emoji in the query matches only that whole emoji, not halves of two cha
   expect(positions("a😀", "a 🔥 😀")).toEqual([0, 5, 6]);
   expect(positions("😀", "😀")).toEqual([0, 1]);
 });
+
+test("variant forms of a letter match the usual form, as Unicode case folding says", () => {
+  expect(positions("s", "ſ")).toEqual([0]);
+  expect(positions("µ", "μ")).toEqual([0]);
+  expect(positions("θ", "ϑ")).toEqual([0]);
+  expect(positions("ς", "ΑΣ")).toEqual([1]);
+});
+
+test("of the Turkish foldings only İ -> i is used, so I does not match the dotless ı", () => {
+  expect(positions("iz", "#İzmir")).toEqual([1, 2]);
+  expect(fuzzyMatch("I", "ı")).toBeNull();
+});
+
+test("a letter of two units counts as one letter for the word bonuses", () => {
+  // The math letters "𝘀𝘁" score like "st", not like two punctuation units each.
+  expect(score("𝘁", "𝘀𝘁")).toBe(score("t", "st"));
+  expect(score("\u{10428}", "x\u{10400}")).toBe(score("y", "xY"));
+  expect(positions("𝘁", "𝘀𝘁")).toEqual([2, 3]);
+});
