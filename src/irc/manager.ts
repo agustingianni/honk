@@ -188,11 +188,13 @@ interface ServerControl {
    * and the read markers in ReadMarkerTracker, were made with. See settleCasemapping.
    */
   keyCasemapping: Casemapping;
+  /** True once the server was first ready this run. See reloadEarlyBuffers. */
+  wasReady: boolean;
   /**
-   * The DMs open when honk quit, reopened before this server's first connection. Their
-   * scrollback loads again once the connection is ready. See reloadReopenedDms.
+   * The Buffers made before the first registration, such as the DMs open when honk
+   * quit. A bouncer's replayed JOINs come after it, when the Log knows the Network.
    */
-  reopenedDms?: string[];
+  earlyBuffers: string[];
   /** WHOIS replies being collected, from 311 to 318, by nameKey. */
   whois: Map<string, WhoisInfo>;
   /** MOTD lines being collected, from 375 to 376. */
@@ -215,6 +217,8 @@ function createControl(): ServerControl {
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
+    wasReady: false,
+    earlyBuffers: [],
     whois: new Map(),
     motd: [],
   };
@@ -688,9 +692,9 @@ export class IrcManager {
       exclude: config.logExclude ?? [],
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
-    const reopened = openDms.filter((nick) => bufferKindFor(nick) === "dm");
-    for (const nick of reopened) this.ensureBuffer(config.id, nick, "dm");
-    if (reopened.length > 0) this.getControl(config.id).reopenedDms = reopened;
+    for (const nick of openDms) {
+      if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
+    }
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
@@ -1005,7 +1009,7 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
-    this.reloadReopenedDms(serverId);
+    this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
       this.pushMessage(
         serverId,
@@ -1549,35 +1553,31 @@ export class IrcManager {
   }
 
   /**
-   * Loads the scrollback of the DMs reopened at start again, once, now that the Log
-   * knows the Network. They opened before the connection: a bouncer names its network
-   * (BOUNCER_NETID) and the server its casemapping only in 005, so they may have read
-   * another Network of the Log, or folded the nick the wrong way.
-   *
-   *   start: DM _Z4hlpvv opens, Log (0x4f, "")  -> nothing
-   *   ready after 005 BOUNCER_NETID=1: Log (0x4f, "1") -> its 88 Lines
-   *
-   * Their Lines from the Log are replaced. Any other Line (an error, say) stays after them.
+   * At the first ready, loads the Log Lines of the early Buffers again: until
+   * 005 the Log did not know a bouncer's network (BOUNCER_NETID) or the casemapping, so
+   * a reopened DM read another Network, and came up empty. Other Lines stay after them.
    */
-  private reloadReopenedDms(serverId: string): void {
+  private reloadEarlyBuffers(serverId: string): void {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
-    const names = ctrl.reopenedDms;
-    ctrl.reopenedDms = undefined;
-    if (!server || !names || !this.log) return;
-    let changed = false;
-    for (const nick of names) {
-      const name = this.bufferKey(serverId, nick);
+    if (ctrl.wasReady) return;
+    ctrl.wasReady = true;
+    const names = ctrl.earlyBuffers;
+    ctrl.earlyBuffers = [];
+    if (!server || names.length === 0) return;
+    for (const early of names) {
+      const name = this.bufferKey(serverId, early);
       const buf = server.buffers[name];
       if (!buf) continue;
-      const stored = storedMessages(name, this.log.scrollback(serverId, name));
-      const fromLog = buf.messages.filter((m) => m.logId !== undefined);
-      if (stored.length === fromLog.length && stored.every((m, i) => m.logId === fromLog[i]!.logId)) continue;
       const others = buf.messages.filter((m) => m.logId === undefined);
-      putBuffer(server, name, { ...buf, messages: [...stored, ...others] });
-      changed = true;
+      putBuffer(server, name, { ...buf, messages: [...this.logScrollback(serverId, name), ...others] });
     }
-    if (changed) this.emit();
+    this.emit();
+  }
+
+  /** The last Lines of Buffer `name` in the Log, from before this run, as a new Buffer starts. */
+  private logScrollback(serverId: string, name: string): ChatMessage[] {
+    return this.log ? storedMessages(name, this.log.scrollback(serverId, name)) : [];
   }
 
   private ensureBuffer(
@@ -1593,7 +1593,9 @@ export class IrcManager {
     const buf = createBuffer(name, kind);
     // A new Buffer starts with its last Lines from the Log, from before this run.
     if (this.log && kind !== "status") {
-      buf.messages = storedMessages(name, this.log.scrollback(serverId, name));
+      buf.messages = this.logScrollback(serverId, name);
+      const ctrl = this.getControl(serverId);
+      if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
     addBuffer(server, buf);
     return buf;

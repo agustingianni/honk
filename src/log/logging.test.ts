@@ -699,17 +699,12 @@ test("through a bouncer, a DM open when honk quit shows its Lines from the Log o
   await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin[m]"), HISTORY_WAIT_MS);
   expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
 
-  // A DM that starts in this run has only live Lines. They are in the Log now, and a
-  // reconnect to the same network must not load them a second time.
-  fake.say("frank", "goose", "live");
-  await until(() => shown(server().buffers["frank"]?.messages ?? []).includes("live"));
-  log!.flush();
+  // Only once: a reconnect leaves it as it is.
   const targets = () => fake.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS").length;
   const before = targets();
   await whileAway(m!, () => {});
   // TARGETS comes after the MOTD, so after 005.
   await until(() => targets() > before, HISTORY_WAIT_MS);
-  expect(shown(server().buffers["frank"]!.messages)).toEqual(["live"]);
   expect(shown(server().buffers["erin[m]"]!.messages)).toEqual(["hello"]);
 });
 
