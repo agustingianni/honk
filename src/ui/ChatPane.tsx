@@ -75,21 +75,27 @@ function isAtBottom(sb: ScrollBoxRenderable): boolean {
 
 /**
  * The day label of the top visible Line in `sb`, or null when it is from today.
- * `rows` holds one box per Line, by rowId, in the order of `messages`.
+ * `rows` holds one box per Line, by rowId, in the order of `messages`, after at
+ * most a notice above them.
  */
 function dayOfTopLine(
   sb: ScrollBoxRenderable,
   rows: BoxRenderable | null,
   messages: readonly ChatMessage[],
 ): string | null {
-  // The first Line whose box (its dividers and the Line) ends below the top of the viewport. Rows are in order, so
-  // a binary search finds it in a Buffer of thousands of Lines.
+  if (!rows || messages.length === 0) return null;
+  // Boxes by index: getRenderable(id) looks through every child.
+  const boxes = rows.getChildren();
+  const first = boxes.findIndex((box) => box.id === rowId(messages[0]!.id));
+  if (first === -1) return null;
+  // The first Line whose box (its dividers and the Line) ends below the top of the
+  // viewport. Boxes are in order, so a binary search finds it among thousands.
   let lo = 0;
   let hi = messages.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    const row = rows?.getRenderable(rowId(messages[mid]!.id));
-    if (row && row.y + row.height > sb.viewport.y) hi = mid;
+    const box = boxes[first + mid];
+    if (box && box.y + box.height > sb.viewport.y) hi = mid;
     else lo = mid + 1;
   }
   const line = messages[lo];
@@ -541,17 +547,31 @@ export function ChatPane({
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
-    const noteTopDay = () =>
-      setTopDay(isAtBottom(sb) ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current));
-    // Rows learn their new places after the size change, in the next layout.
-    const noteTopDayAfterLayout = () => sb.afterLayout(noteTopDay);
+    let shownDay: string | null = null;
+    const noteTopDay = (atBottom: boolean) => {
+      shownDay = atBottom ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current);
+      setTopDay(shownDay);
+    };
+    // A size change comes before the rows have their new places, so this reads
+    // them after the next layout. Each new Line changes the size: at the bottom
+    // with no day shown, there is nothing to update.
+    let waitsForLayout = false;
+    const noteTopDayAfterLayout = () => {
+      if (waitsForLayout || (shownDay === null && isAtBottom(sb))) return;
+      waitsForLayout = true;
+      sb.afterLayout(() => {
+        waitsForLayout = false;
+        noteTopDay(isAtBottom(sb));
+      });
+    };
     const onChange = () => {
       const top = sb.scrollTop <= 0;
       if (top && !atTop) loadOlderAtTop();
       atTop = top;
-      noteTopDay();
+      const atBottom = isAtBottom(sb);
+      noteTopDay(atBottom);
       setLastSeenId((prev) => {
-        if (isAtBottom(sb)) return null;
+        if (atBottom) return null;
         if (prev !== null) return prev;
         const msgs = messagesRef.current;
         return msgs[msgs.length - 1]?.id ?? "";

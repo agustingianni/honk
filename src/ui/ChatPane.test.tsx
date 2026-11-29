@@ -696,6 +696,8 @@ describe("the header while scrolled up", () => {
     date.setDate(date.getDate() - daysAgo);
     return date;
   };
+  /** The day divider's label for noon `daysAgo` days before today. */
+  const dayOf = (daysAgo: number) => dayLabel(noonDaysAgo(daysAgo), new Date());
   /** 20 Lines on each of the `days` (days ago, oldest first), each Line `text`. */
   const linesOn = (days: number[], text?: string): ChatMessage[] =>
     days.flatMap((daysAgo) =>
@@ -726,9 +728,9 @@ describe("the header while scrolled up", () => {
       expect(pane.header()).toBe("#honk — be nice  0 users");
       // 9 notches are 27 rows: past the 20 Lines of today, so the top Line is from yesterday.
       await pane.wheel("up", 9);
-      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(1), new Date())}  0 users`);
+      expect(pane.header()).toBe(`#honk — ${dayOf(1)}  0 users`);
       await pane.wheel("up", 8);
-      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(2), new Date())}  0 users`);
+      expect(pane.header()).toBe(`#honk — ${dayOf(2)}  0 users`);
       await pane.wheel("down", 40);
       expect(pane.header()).toBe("#honk — be nice  0 users");
     } finally {
@@ -754,7 +756,7 @@ describe("the header while scrolled up", () => {
     try {
       expect(pane.header()).toBe(title);
       await pane.wheel("up", 9);
-      expect(pane.header()).toBe(`${title} — ${dayLabel(noonDaysAgo(1), new Date())}`);
+      expect(pane.header()).toBe(`${title} — ${dayOf(1)}`);
     } finally {
       pane.destroy();
     }
@@ -786,7 +788,7 @@ describe("the header while scrolled up", () => {
       // One frame lays out the new rows, the next reads which Line is at the top, and
       // a last one draws the header.
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
-      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(1), new Date())}  0 users`);
+      expect(pane.header()).toBe(`#honk — ${dayOf(1)}  0 users`);
     } finally {
       pane.destroy();
     }
