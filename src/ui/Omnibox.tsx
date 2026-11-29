@@ -643,7 +643,8 @@ export function Omnibox({
             id: `cmd-${verb.toLowerCase()}-${s.id}:${name}`,
             label: `Sidebar: ${verb} ${bufferDisplayName(b)}`,
             detail: s.name,
-            historyKey: `cmd-${verb.toLowerCase()}`,
+            // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
+            historyKey: undefined,
             onSelect: () => onSetPinned(s.id, name, !pinned),
           });
         }

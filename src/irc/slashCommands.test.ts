@@ -169,6 +169,13 @@ describe("Commands", () => {
     expect(pins).toEqual(["#rust"]);
   });
 
+  test("/pin with a name says that it takes none, and pins nothing", () => {
+    const { pins, replies, commands } = setup("#rust");
+    commands.run("pin alice");
+    expect(replies).toEqual(["error: /pin takes no name: it acts on the buffer you are in."]);
+    expect(pins).toEqual([]);
+  });
+
   test("an unknown command points to /help, and /quit returns quit", () => {
     const { replies, commands } = setup();
     commands.run("frobnicate");

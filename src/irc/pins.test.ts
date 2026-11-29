@@ -225,6 +225,16 @@ test("a pin of a closed server is hidden, still saved, and back in its place whe
   expect(pins()).toEqual([pin("beta", "#honk"), pin("alpha", "#honk")]);
 });
 
+test("a new server that takes a closed server's id does not get its pins", async () => {
+  m.pin("beta", "#honk");
+  m.runCommandOn("beta", "/close");
+  await settle();
+  m.addServer(config("beta", alpha, { channels: [] }));
+  await settle();
+  expect(m.pinnedBuffers()).toEqual([]);
+  expect(server("beta")?.buffers["#honk"]).toBeUndefined();
+});
+
 describe("after a restart", () => {
   test("pins come back in their order, a pinned channel missing from the config is joined, and a pinned DM reopens", async () => {
     m.handleInput("/join #rust");

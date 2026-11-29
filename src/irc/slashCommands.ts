@@ -295,6 +295,7 @@ export class Commands {
       case "pin":
       case "unpin": {
         if (!server) return reply(notConnectedText(server), "error");
+        if (args.length > 0) return reply(`/${cmd} takes no name: it acts on the buffer you are in.`, "error");
         if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
         const name = bufferKey(server, activeBuffer);
         const pinned = this.host.isPinned(server.id, name);

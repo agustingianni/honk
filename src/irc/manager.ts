@@ -699,7 +699,8 @@ export class IrcManager {
    */
   addServer(config: ServerConfig, openDms: readonly string[] = []): void {
     this.dropWelcome();
-    this.closedServers.delete(config.id);
+    // Another server takes the id of one closed in this run: the closed one's pins are not its own.
+    if (this.closedServers.delete(config.id)) this.pins = this.pins.filter((p) => p.serverId !== config.id);
 
     const existing = this.servers.get(config.id);
     const via =
@@ -2415,7 +2416,7 @@ export class IrcManager {
    */
   movePin(serverId: string, name: string, delta: 1 | -1): void {
     const key = this.bufferKey(serverId, name);
-    this.pins = movedPin(this.pins, serverId, key, delta, (p) => this.servers.has(p.serverId));
+    this.pins = movedPin(this.pins, serverId, key, delta, (p) => this.isShown(p));
     this.emit();
   }
 
@@ -2440,9 +2441,14 @@ export class IrcManager {
     this.commands.run(`join ${channel}`, on);
   }
 
-  /** The pins the sidebar shows: those of the servers open now. */
+  /** True if the sidebar shows this pin: its server is open now. */
+  private isShown(pin: Pin): boolean {
+    return this.servers.get(pin.serverId)?.buffers[pin.buffer] !== undefined;
+  }
+
+  /** The pins the sidebar shows. */
   private shownPins(): Pin[] {
-    return this.pins.filter((p) => this.servers.get(p.serverId)?.buffers[p.buffer]);
+    return this.pins.filter((p) => this.isShown(p));
   }
 
   /**
