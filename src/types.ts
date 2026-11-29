@@ -80,6 +80,9 @@ export type MessageKind =
   | "part"
   | "error";
 
+/** How someone came or went, in a join, part, or quit Event. */
+export type Move = "join" | "part" | "quit";
+
 export interface ChatMessage {
   id: string;
   msgid?: string;
@@ -99,6 +102,11 @@ export interface ChatMessage {
   isMention?: boolean;
   isSelf?: boolean;
   isHistory?: boolean;
+  /**
+   * Who came or went, in a join, part, or quit Event of someone else. A quit is a
+   * "part" Line, so only this tells it apart. Runs of these fold into one line (#251).
+   */
+  event?: { nick: string; move: Move };
   /** Who deleted it, for a Redacted line. Its text is then redactedText. */
   redactedBy?: string;
   /**

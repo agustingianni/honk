@@ -1,5 +1,4 @@
-import { eventMove, type Move } from "../irc/eventText.ts";
-import type { ChatMessage } from "../types.ts";
+import type { ChatMessage, Move } from "../types.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
@@ -32,7 +31,7 @@ export function feedRows(
   alone: (line: ChatMessage) => boolean,
 ): FeedRow[] {
   const rows: FeedRow[] = [];
-  const folds = (line: ChatMessage) => eventMove(line) !== null && !alone(line);
+  const folds = (line: ChatMessage) => line.event !== undefined && !alone(line);
   let i = 0;
   while (i < lines.length) {
     let end = i;
@@ -70,32 +69,57 @@ export function runGlyph(move: RunMove): string {
 }
 
 /**
+ * The nicks of `run` by what each did over the whole run, kinds in the order they
+ * first happen. A nick that joined and then left "came and went", and one that left
+ * and joined again "rejoined".
+ */
+function byMove(run: readonly ChatMessage[]): Map<RunMove, string[]> {
+  const moves = new Map<string, { first: Move; last: Move }>();
+  for (const { event } of run) {
+    if (!event) continue;
+    const seen = moves.get(event.nick);
+    if (seen) seen.last = event.move;
+    else moves.set(event.nick, { first: event.move, last: event.move });
+  }
+  const groups = new Map<RunMove, string[]>();
+  for (const [nick, { first, last }] of moves) {
+    const came = first === "join";
+    const stayed = last === "join";
+    const move: RunMove = came && !stayed ? "came and went" : !came && stayed ? "rejoin" : last;
+    groups.set(move, [...(groups.get(move) ?? []), nick]);
+  }
+  return groups;
+}
+
+/** ends[k]: the cells of the first k of `nicks`, with ", " between them. */
+function nameEnds(nicks: readonly string[]): number[] {
+  const ends = [0];
+  nicks.forEach((nick, k) => ends.push(ends[k]! + cellWidth(nick) + (k > 0 ? 2 : 0)));
+  return ends;
+}
+
+/**
  * The folded line of `run`, at most `room` cells, such as
- * "carol, dave joined  ← frank quit  · gus came and went". Each nick shows once, under
- * what it did over the run: a nick that joined and then left "came and went", and one
- * that left and joined again "rejoined". Kinds go in the order they first happen.
+ * "carol, dave joined  ← frank quit  · gus came and went". Each nick shows once.
  * `first` is the kind of the first group: the row shows its glyph in the label column,
  * so the text leaves it out. Too long, each kind keeps its first names and counts the
  * rest ("lou, nina +6 joined"), taking names off the longest list first, so every kind
  * stays on the line.
  */
 export function runText(run: readonly ChatMessage[], room: number): { first: RunMove; text: string } {
-  const firstMove = new Map<string, Move>();
-  const lastMove = new Map<string, Move>();
-  for (const line of run) {
-    const m = eventMove(line);
-    if (!m) continue;
-    if (!firstMove.has(m.nick)) firstMove.set(m.nick, m.move);
-    lastMove.set(m.nick, m.move);
-  }
-  const groups = new Map<RunMove, string[]>();
-  for (const [nick, first] of firstMove) {
-    const last = lastMove.get(nick)!;
-    const move: RunMove =
-      first === "join" && last !== "join" ? "came and went" : first !== "join" && last === "join" ? "rejoin" : last;
-    groups.set(move, [...(groups.get(move) ?? []), nick]);
-  }
-  const kinds = [...groups.entries()].map(([move, nicks]) => ({ move, nicks, shown: nicks.length }));
+  const kinds = [...byMove(run)].map(([move, nicks], i) => ({
+    move,
+    nicks,
+    shown: nicks.length,
+    // The glyph and its space, then " joined".
+    fixed: (i === 0 ? 0 : cellWidth(runGlyph(move)) + 1) + 1 + cellWidth(LABELS[move]),
+    ends: nameEnds(nicks),
+  }));
+  type Kind = (typeof kinds)[number];
+  const digits = (n: number) => String(n).length;
+  // "lou, nina +6" or, with no name left, "8".
+  const namesWidth = ({ nicks, shown, ends }: Kind) =>
+    shown === 0 ? digits(nicks.length) : ends[shown]! + (shown < nicks.length ? 2 + digits(nicks.length - shown) : 0);
   const render = () =>
     kinds
       .map(({ move, nicks, shown }, i) => {
@@ -105,14 +129,15 @@ export function runText(run: readonly ChatMessage[], room: number): { first: Run
         return `${glyph}${names}${more} ${LABELS[move]}`;
       })
       .join("  ");
-  let text = render();
-  while (cellWidth(text) > room) {
+  let width = kinds.reduce((sum, kind) => sum + kind.fixed + namesWidth(kind), 2 * (kinds.length - 1));
+  while (width > room) {
     // The longest list gives up a name; on a tie, the later kind does.
     let longest = kinds[0]!;
     for (const kind of kinds) if (kind.shown >= longest.shown) longest = kind;
-    if (longest.shown === 0) return { first: kinds[0]!.move, text: truncate(text, room) };
+    if (longest.shown === 0) return { first: kinds[0]!.move, text: truncate(render(), room) };
+    width -= namesWidth(longest);
     longest.shown--;
-    text = render();
+    width += namesWidth(longest);
   }
-  return { first: kinds[0]!.move, text };
+  return { first: kinds[0]!.move, text: render() };
 }

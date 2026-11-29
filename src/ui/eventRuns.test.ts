@@ -4,15 +4,16 @@ import type { ChatMessage } from "../types.ts";
 import { feedRows, runText } from "./eventRuns.ts";
 
 let n = 0;
-const event = (kind: "join" | "part" | "system" | "error", text: string): ChatMessage => ({
+const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
   id: `e${n++}`,
   timestamp: new Date(2026, 10, 29, 14, n),
   kind,
   text,
+  ...(moved && { event: moved }),
 });
-const joined = (nick: string) => event("join", joinText(nick, "#rust"));
-const left = (nick: string) => event("part", partText(nick, "#rust", "bye"));
-const quit = (nick: string) => event("part", quitText(nick, "Ping timeout"));
+const joined = (nick: string) => event("join", joinText(nick, "#rust"), { nick, move: "join" });
+const left = (nick: string) => event("part", partText(nick, "#rust", "bye"), { nick, move: "part" });
+const quit = (nick: string) => event("part", quitText(nick, "Ping timeout"), { nick, move: "quit" });
 const chat = (text: string): ChatMessage => ({ ...event("join", text), kind: "message", from: "bob" });
 
 /** Each row as the ids it shows: one id, or the ids of a folded run joined by "+". */

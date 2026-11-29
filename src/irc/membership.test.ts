@@ -18,12 +18,17 @@ function setup(...buffers: string[]) {
   const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
   const shown: string[] = [];
+  /** The `event` of each Line shown, as "nick move", or "-" for none. */
+  const moves: string[] = [];
   const logged: string[] = [];
   const own: string[] = [];
   const kicked: string[] = [];
   const host: MembershipHost = {
     server: () => server,
-    show: (_id, buffer, m) => void shown.push(`${bufferKey(server, buffer)}: ${m.text}`),
+    show: (_id, buffer, m) => {
+      shown.push(`${bufferKey(server, buffer)}: ${m.text}`);
+      moves.push(m.event ? `${m.event.nick} ${m.event.move}` : "-");
+    },
     log: (_id, buffer, _tags, v) => {
       // An Event the Log leaves out shows here too, so no test misses it.
       const e = eventOf(v)?.event;
@@ -42,10 +47,19 @@ function setup(...buffers: string[]) {
     emit: () => {},
   };
   const users = new UserLists({ fold: (n) => nameKey(n, "rfc1459"), prefix: () => "(ov)@+", chanmodes: () => "beI,k,l,imnpst" });
-  return { server, users, shown, logged, own, kicked, m: new Membership(host) };
+  return { server, users, shown, moves, logged, own, kicked, m: new Membership(host) };
 }
 
 describe("Membership", () => {
+  test("a join, part, and quit of someone else say who moved and how, so a run of them can fold", () => {
+    const { users, moves, m } = setup("#rust");
+    m.join("lab", users, { type: "join", nick: "alice", channel: "#rust" }, TAGS, false);
+    m.join("lab", users, { type: "join", nick: "bob", channel: "#rust" }, TAGS, false);
+    m.part("lab", users, { type: "part", nick: "alice", channel: "#rust", reason: "" }, TAGS);
+    m.quit("lab", users, { type: "quit", nick: "bob", reason: "bye" }, TAGS);
+    expect(moves).toEqual(["alice join", "bob join", "alice part", "bob quit"]);
+  });
+
   test("a QUIT shows in each channel that person was in, and nowhere else", () => {
     const { users, shown, logged, m } = setup("#rust", "#bun", "#go");
     for (const ch of ["#rust", "#bun"]) m.join("lab", users, { type: "join", nick: "alice", channel: ch }, TAGS, false);

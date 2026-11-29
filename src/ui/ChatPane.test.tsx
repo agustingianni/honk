@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
-import type { BufferState, ChatMessage, ServerState } from "../types.ts";
+import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
@@ -771,6 +771,7 @@ describe("the header while scrolled up", () => {
       timestamp: noonDaysAgo(2),
       kind: "join" as const,
       text: joinText(`n${i}`, "#honk"),
+      event: { nick: `n${i}`, move: "join" as const },
     }));
     const pane = await renderDays({ messages: [...joins, ...linesOn([1, 0])] });
     try {
@@ -821,11 +822,13 @@ describe("a run of joins, parts and quits", () => {
     return date;
   };
   const say = (i: number, text: string): ChatMessage => ({ ...message(i), timestamp: at(i), text });
-  const event = (i: number, kind: "join" | "part", text: string): ChatMessage => ({
+  /** A join, part, or quit Event at minute `i`, as honk makes it live. */
+  const event = (i: number, nick: string, move: Move): ChatMessage => ({
     id: `e${i}`,
     timestamp: at(i),
-    kind,
-    text,
+    kind: move === "join" ? "join" : "part",
+    text: move === "join" ? joinText(nick, "#honk") : move === "part" ? partText(nick, "#honk") : quitText(nick, "Ping timeout"),
+    event: { nick, move },
   });
 
   test("shows as one line with the time of its first Event", async () => {
@@ -833,11 +836,11 @@ describe("a run of joins, parts and quits", () => {
       {
         messages: [
           say(1, "hi"),
-          event(2, "join", joinText("carol", "#honk")),
-          event(3, "join", joinText("dave", "#honk")),
-          event(4, "part", quitText("frank", "Ping timeout")),
-          event(5, "join", joinText("gus", "#honk")),
-          event(6, "part", partText("gus", "#honk")),
+          event(2, "carol", "join"),
+          event(3, "dave", "join"),
+          event(4, "frank", "quit"),
+          event(5, "gus", "join"),
+          event(6, "gus", "part"),
           say(7, "ok"),
         ],
       },
@@ -853,7 +856,7 @@ describe("a run of joins, parts and quits", () => {
   test("the new marker inside a run splits it in two", async () => {
     const screen = await renderLines(
       {
-        messages: ["a", "b", "c", "d", "e"].map((nick, i) => event(i, "join", joinText(nick, "#honk"))),
+        messages: ["a", "b", "c", "d", "e"].map((nick, i) => event(i, nick, "join")),
         unread: 1,
         firstUnreadId: "e2",
       },
@@ -872,15 +875,15 @@ describe("a run of joins, parts and quits", () => {
     // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
     // so after the load the run starts earlier, at v.
     const newer = [
-      event(10, "join", joinText("x", "#honk")),
-      event(11, "join", joinText("y", "#honk")),
-      event(12, "join", joinText("z", "#honk")),
+      event(10, "x", "join"),
+      event(11, "y", "join"),
+      event(12, "z", "join"),
       ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
     ];
     const older = [
       ...Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` })),
-      event(8, "join", joinText("v", "#honk")),
-      event(9, "join", joinText("w", "#honk")),
+      event(8, "v", "join"),
+      event(9, "w", "join"),
     ];
     let loaded = false;
     let load: () => void = () => {};
@@ -926,9 +929,9 @@ describe("a run of joins, parts and quits", () => {
     const screen = await renderLines(
       {
         messages: [
-          ...nicks.map((nick, i) => event(i, "join", joinText(nick, "#honk"))),
-          event(8, "part", quitText("tess")),
-          event(9, "part", quitText("uma")),
+          ...nicks.map((nick, i) => event(i, nick, "join")),
+          event(8, "tess", "quit"),
+          event(9, "uma", "quit"),
         ],
       },
       64,

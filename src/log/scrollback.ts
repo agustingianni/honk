@@ -21,7 +21,7 @@ export const SCROLLBACK_LINES = 200;
  */
 export function storedMessages(buffer: string, lines: readonly StoredLine[]): ChatMessage[] {
   return lines.map((row) => {
-    const line = (kind: MessageKind, text: string, from?: string): ChatMessage => ({
+    const line = (kind: MessageKind, text: string, from?: string, event?: ChatMessage["event"]): ChatMessage => ({
       id: `log-${row.id}`,
       logId: row.id,
       msgid: row.msgid,
@@ -33,6 +33,7 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       text,
       isSelf: row.self,
       isMention: row.mention,
+      ...(event && { event }),
     });
     if (row.redactedBy !== undefined) {
       // It keeps its msgid, so a Replay of the deleted text is dropped (ADR 0003).
@@ -44,11 +45,13 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       case "notice":
         return line(row.kind, row.text, row.nick);
       case "join":
-        return line("join", row.self ? selfJoinText(buffer) : joinText(row.nick, buffer));
+        return row.self
+          ? line("join", selfJoinText(buffer))
+          : line("join", joinText(row.nick, buffer), undefined, { nick: row.nick, move: "join" });
       case "part":
-        return line("part", partText(row.nick, buffer, row.text));
+        return line("part", partText(row.nick, buffer, row.text), undefined, { nick: row.nick, move: "part" });
       case "quit":
-        return line("part", quitText(row.nick, row.text));
+        return line("part", quitText(row.nick, row.text), undefined, { nick: row.nick, move: "quit" });
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
       case "kick":

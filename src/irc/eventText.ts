@@ -33,18 +33,3 @@ export function redactedMessage(m: ChatMessage, by: string): ChatMessage {
 }
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;
-
-/** How someone came or went in a join, part, or quit Event. */
-export type Move = "join" | "part" | "quit";
-
-/**
- * Who came or went in `line`, read back from its text, or null for any other Line
- * (your own join too). A nick has no space, so the first word is the nick and the
- * second tells the Move: "carol joined #rust", "frank left #rust", "gus quit".
- */
-export function eventMove(line: ChatMessage): { nick: string; move: Move } | null {
-  if (line.isSelf || (line.kind !== "join" && line.kind !== "part")) return null;
-  const [nick, verb] = line.text.split(" ", 2);
-  const move = verb === "joined" ? "join" : verb === "left" ? "part" : verb === "quit" ? "quit" : null;
-  return nick && move ? { nick, move } : null;
-}

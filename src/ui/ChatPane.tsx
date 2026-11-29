@@ -22,7 +22,7 @@ import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
-import { nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
+import { chatBodyRoom, nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
 
 interface ChatPaneProps {
@@ -707,22 +707,21 @@ export function ChatPane({
     (line) => line.id === jump?.lineId,
   );
   feedRef.current = feed;
-  // The body column: the pane less the row's padding, the time and nick columns,
-  // the gutter (margin, border, padding), and the scrollbar.
-  const bodyWidth = paneWidth - 2 - chatTimeWidth() - nickWidth - 3 - 1;
-  // The folded Line of each run, kept while its run and width stay the same, so its
-  // memoized row does not draw again for each new Line.
-  const folds = foldsRef.current;
+  const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
+  // The folded Line of each run, kept from the last render while its run and width
+  // stay the same, so its memoized row does not draw again for each new Line.
+  const lastFolds = foldsRef.current;
+  const folds = new Map<string, { line: ChatMessage; glyph: string }>();
+  foldsRef.current = folds;
   const foldedLine = (first: ChatMessage, run: ChatMessage[]) => {
+    // History can fill a gap inside a run, so its length is part of the name too.
     const key = `${first.id} ${run.at(-1)!.id} ${run.length} ${bodyWidth}`;
-    let folded = folds.get(key);
+    let folded = lastFolds.get(key);
     if (!folded) {
       const { first: move, text } = runText(run, bodyWidth);
       folded = { line: { ...first, text }, glyph: runGlyph(move) };
-      // One entry per run on screen: a run that grew or a new width replaces the old ones.
-      if (folds.size > 2 * feed.length) folds.clear();
-      folds.set(key, folded);
     }
+    folds.set(key, folded);
     return folded;
   };
 

@@ -56,7 +56,7 @@ export class Membership {
       this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }
-    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags }));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags, event: { nick: v.nick, move: "join" } }));
   }
 
   part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: LineTags): void {
@@ -70,7 +70,7 @@ export class Membership {
       return;
     }
     users.leave(channel, nick);
-    this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason)));
+    this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason), { event: { nick, move: "part" } }));
   }
 
   /** A QUIT shows in each channel that person was in. */
@@ -78,7 +78,7 @@ export class Membership {
     const server = this.host.server(serverId);
     if (!server) return;
     for (const name of channelBuffers(server, users.quit(v.nick))) {
-      this.host.show(serverId, name, makeMessage("part", quitText(v.nick, v.reason)));
+      this.host.show(serverId, name, makeMessage("part", quitText(v.nick, v.reason), { event: { nick: v.nick, move: "quit" } }));
       this.host.log(serverId, name, tags, v);
     }
   }
