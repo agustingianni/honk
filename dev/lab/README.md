@@ -3,7 +3,8 @@
 Real IRC servers on localhost, to test honk's protocol layer against
 something other than `dev/fakeircd`. Everything runs in Docker and listens
 only on 127.0.0.1. Nothing here connects to a public network, except
-`libera/probe-libera.ts` (see the last section).
+`libera/probe-libera.ts` (see the last section) and
+`channel-list/probe.ts` (see `channel-list/README.md`).
 
 The lab is for manual runs on a developer's machine. CI does not start it,
 and `bun test` does not run its tests: they are plain scripts (`*.ts`, not
@@ -286,7 +287,8 @@ Notes:
 
 ## Libera.Chat
 
-`libera/probe-libera.ts` is the one script that uses a public network: one
+`libera/probe-libera.ts` uses a public network (so does
+`channel-list/probe.ts`, for LIST only): one
 short, polite session on irc.libera.chat, to check what the lab cannot copy
 (real caps, real ISUPPORT, a real cloak). It is not part of the lab, and you
 should not run it often. It writes `libera/results/libera-<date>.txt`. That
