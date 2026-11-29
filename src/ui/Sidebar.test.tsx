@@ -2,25 +2,17 @@ import { afterEach, expect, test } from "bun:test";
 import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { addBuffer, createBuffer } from "../irc/buffers.ts";
-import { bufferKindFor, STATUS_BUFFER } from "../irc/names.ts";
+import { addBuffer } from "../irc/buffers.ts";
+import { STATUS_BUFFER } from "../irc/names.ts";
+import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ConnectionStatus, ServerState } from "../types.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { theme } from "../theme.ts";
 
 /** A server "lab" with *status, #rust (3 unread) and erin. */
 function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
-  const server = {
-    id: "lab",
-    name: "lab",
-    nick: "goose",
-    status,
-    casemapping: "rfc1459",
-    config: { id: "lab", host, nick: "goose" },
-    buffers: {},
-    bufferOrder: [],
-  } as unknown as ServerState;
-  for (const name of [STATUS_BUFFER, "#rust", "erin"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  const server = testServer("lab", [], { status, config: { id: "lab", host, nick: "goose" } });
+  for (const name of [STATUS_BUFFER, "#rust", "erin"]) addBuffer(server, buffer(name));
   server.buffers["#rust"]!.unread = 3;
   return server;
 }

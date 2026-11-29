@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { server as testServer } from "../testFixtures.ts";
 import { Chat, type ChatHost, type ChatView } from "./chat.ts";
 import { parseCtcp } from "./protocol/index.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { LineTags } from "./ircLine.ts";
-import type { ServerState } from "../types.ts";
 
 /** The time and msgid of a line, where the test does not look at them. */
 const TAGS: LineTags = { time: 0, timeFromServer: false };
 
 /** A Chat whose host records each Line as "buffer: from text" and each Log row as "buffer: kind from". */
 function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+") {
-  const server = { id: "lab", nick, casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
+  const server = testServer("lab", [], { nick });
   const shown: string[] = [];
   const mentions: string[] = [];
   const logged: string[] = [];

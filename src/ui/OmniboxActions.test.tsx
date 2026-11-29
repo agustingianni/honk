@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { addBuffer, createBuffer } from "../irc/buffers.ts";
-import { bufferKindFor, STATUS_BUFFER } from "../irc/names.ts";
+import { addBuffer } from "../irc/buffers.ts";
+import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
+import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
 import { Omnibox } from "./Omnibox.tsx";
 
@@ -14,17 +15,8 @@ afterEach(() => destroy?.());
 
 /** A connected server "lab" with #rust, kicked or not. */
 function lab(kicked: boolean): ServerState {
-  const server = {
-    id: "lab",
-    name: "lab",
-    nick: "goose",
-    status: "connected",
-    casemapping: "rfc1459",
-    config: { id: "lab", host: "irc.lab", nick: "goose" },
-    buffers: {},
-    bufferOrder: [],
-  } as unknown as ServerState;
-  for (const name of [STATUS_BUFFER, "#rust"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  const server = testServer("lab");
+  for (const name of [STATUS_BUFFER, "#rust"]) addBuffer(server, buffer(name));
   server.buffers["#rust"]!.kicked = kicked;
   return server;
 }

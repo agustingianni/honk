@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
 import { bufferKindFor, nameKey, STATUS_BUFFER } from "./names.ts";
 import { UserLists } from "./userList.ts";
 import type { LineTags } from "./ircLine.ts";
-import type { ServerState } from "../types.ts";
 
 /** The time and msgid of a line, where the test does not look at them. */
 const TAGS: LineTags = { time: 0, timeFromServer: false };
@@ -15,7 +15,7 @@ const TAGS: LineTags = { time: 0, timeFromServer: false };
  * shows and logs, as "buffer: text" and "buffer: kind nick".
  */
 function setup(...buffers: string[]) {
-  const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
+  const server = testServer("lab");
   for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
   const shown: string[] = [];
   /** The `event` of each Line shown, as "nick move", or "-" for none. */

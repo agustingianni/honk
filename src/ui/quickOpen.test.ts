@@ -1,34 +1,7 @@
 import { expect, test } from "bun:test";
-import type { BufferState, ServerState } from "../types.ts";
+import type { ServerState } from "../types.ts";
+import { buffer, nicks, server } from "../testFixtures.ts";
 import { quickOpenRows } from "./Omnibox.tsx";
-
-function buffer(name: string, users: string[] = [], extra: Partial<BufferState> = {}): BufferState {
-  const kind = name === "*status" ? "status" : name.startsWith("#") ? "channel" : "dm";
-  return {
-    name,
-    kind,
-    topic: "",
-    messages: [],
-    users: users.map((nick) => ({ prefix: "", nick })),
-    unread: 0,
-    hasMention: false,
-    ...extra,
-  };
-}
-
-function server(id: string, buffers: BufferState[]): ServerState {
-  return {
-    id,
-    name: id,
-    config: { id, host: "127.0.0.1", nick: "goose" },
-    status: "connected",
-    nick: "goose",
-    casemapping: "rfc1459",
-    tls: false,
-    buffers: Object.fromEntries(buffers.map((b) => [b.name, b])),
-    bufferOrder: buffers.map((b) => b.name),
-  };
-}
 
 const noop = () => {};
 const rows = (q: string, servers: ServerState[]) =>
@@ -42,10 +15,10 @@ const rows = (q: string, servers: ServerState[]) =>
 
 const alpha = server("alpha", [
   buffer("*status"),
-  buffer("#honk", ["goose", "alice", "bob"]),
-  buffer("#rust", ["goose", "carol"]),
+  buffer("#honk", { users: nicks("goose", "alice", "bob") }),
+  buffer("#rust", { users: nicks("goose", "carol") }),
 ]);
-const beta = server("beta", [buffer("*status"), buffer("#birds", ["goose", "alice"])]);
+const beta = server("beta", [buffer("*status"), buffer("#birds", { users: nicks("goose", "alice") })]);
 
 test("a person whose nick matches ranks above buffers that match by their server's name", () => {
   expect(rows("al", [alpha, beta]).slice(0, 2)).toEqual(["@alice user, alpha", "@alice user, beta"]);
@@ -54,7 +27,7 @@ test("a person whose nick matches ranks above buffers that match by their server
 
 test("many buffers on a matching server can't push a person out of the first rows", () => {
   const big = server("alpha", [
-    buffer("#honk", ["goose", "alice"]),
+    buffer("#honk", { users: nicks("goose", "alice") }),
     ...Array.from({ length: 12 }, (_, i) => buffer(`#chan${i}`)),
   ]);
   expect(rows("al", [big])[0]).toBe("@alice user, alpha");
@@ -69,13 +42,13 @@ test("the server name picks the server", () => {
 });
 
 test("someone with a DM shows once, as the DM buffer", () => {
-  const withDm = server("alpha", [buffer("#honk", ["goose", "alice"]), buffer("alice")]);
+  const withDm = server("alpha", [buffer("#honk", { users: nicks("goose", "alice") }), buffer("alice")]);
   expect(rows("alice", [withDm])).toEqual(["@alice alpha"]);
 });
 
 test("on an equal match, a buffer comes before a person", () => {
   // "#al" and "@al": the same match on a two-letter name after one symbol.
-  const s = server("zeta", [buffer("#al", ["goose", "al"])]);
+  const s = server("zeta", [buffer("#al", { users: nicks("goose", "al") })]);
   expect(rows("al", [s])).toEqual(["#al zeta", "@al user, zeta"]);
 });
 
