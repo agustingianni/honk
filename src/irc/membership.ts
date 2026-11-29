@@ -195,9 +195,9 @@ export class Membership {
    */
   topicSetBy(serverId: string, channel: string, who: string, setAt: string): void {
     const nick = who.split("!")[0] || "someone";
-    const date = new Date(Number(setAt) * 1000);
     // No time, 0, or one out of range: say only who.
-    const when = date.getTime() > 0 ? ` on ${dateTime(date)}` : "";
+    const date = unixDate(setAt);
+    const when = date ? ` on ${date}` : "";
     this.host.show(serverId, channel, makeMessage("system", `Set by ${nick}${when}`));
   }
 
@@ -212,9 +212,9 @@ export class Membership {
 
   /** 329, after a 324 you asked for: "#honk was created on 2026-11-28 14:03". `createdAt` is in Unix seconds. */
   createdReply(serverId: string, channel: string, createdAt: string, elsewhere: string): void {
-    const date = new Date(Number(createdAt) * 1000);
-    if (!(date.getTime() > 0)) return;
-    this.host.show(serverId, this.channelOr(serverId, channel, elsewhere), makeMessage("system", `${channel} was created on ${dateTime(date)}`));
+    const date = unixDate(createdAt);
+    if (!date) return;
+    this.host.show(serverId, this.channelOr(serverId, channel, elsewhere), makeMessage("system", `${channel} was created on ${date}`));
   }
 
   /** `channel` if it has a buffer, else `elsewhere`. */
@@ -265,6 +265,12 @@ function setTopic(server: ServerState, channel: string, buf: BufferState, topic:
 }
 
 /** A local date and time, such as "2026-11-28 14:03". */
+/** A time in Unix seconds from a reply, as "2026-11-28 14:03". Undefined for none, 0, or one out of range. */
+function unixDate(seconds: string): string | undefined {
+  const date = new Date(Number(seconds) * 1000);
+  return date.getTime() > 0 ? dateTime(date) : undefined;
+}
+
 function dateTime(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;

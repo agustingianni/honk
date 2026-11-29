@@ -40,19 +40,23 @@ export function feedRows(
   const passes = (line: ChatMessage) => line.modeChange === true && !alone(line);
   let i = 0;
   while (i < lines.length) {
+    // Most Lines start no run: they cost no arrays.
+    if (!folds(lines[i]!)) {
+      rows.push({ line: lines[i]!, index: i });
+      i++;
+      continue;
+    }
     const run: ChatMessage[] = [];
-    // The indexes of the mode changes inside the run.
-    const after: number[] = [];
+    const after: FeedRow[] = [];
     let end = i;
     for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
       const line = lines[end]!;
       if (folds(line)) run.push(line);
-      else if (run.length > 0 && passes(line)) after.push(end);
+      else if (passes(line)) after.push({ line, index: end });
       else break;
     }
     if (run.length >= MIN_RUN) {
-      rows.push({ line: lines[i]!, index: i, run });
-      for (const k of after) rows.push({ line: lines[k]!, index: k });
+      rows.push({ line: lines[i]!, index: i, run }, ...after);
       i = end;
     } else {
       rows.push({ line: lines[i]!, index: i });

@@ -55,7 +55,7 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
       case "mode":
-        return { ...line("system", modeText(row.nick, row.text)), modeChange: true };
+        return Object.assign(line("system", modeText(row.nick, row.text)), { modeChange: true });
       case "kick":
         // A kick of you is logged as a Mention.
         return line("error", row.mention ? selfKickText(row.nick, buffer, row.text) : kickText(row.subject ?? "", row.nick, row.text));

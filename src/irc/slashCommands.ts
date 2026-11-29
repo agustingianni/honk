@@ -16,6 +16,7 @@ import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
+import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -360,9 +361,10 @@ export class Commands {
         // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
         // one unasked, when it joins the channel again, and that one does not.
         session.sendRaw(rest);
-        const [command, target, ...modes] = rest.trim().split(/\s+/);
+        const sent = parseMessage(rest);
+        const target = sent?.params[0];
         const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
-        if (activeServerId && command?.toUpperCase() === "MODE" && oneChannel && modes.length === 0) {
+        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
           this.host.askingModes(activeServerId, target);
         }
         return;

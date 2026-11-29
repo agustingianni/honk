@@ -1441,8 +1441,9 @@ export class IrcManager {
     const name = ERROR_NUMERICS[code];
     // "403 #gone :No such channel" answers a /topic too.
     if (name && args[0]) {
-      ctrl.topicAsked.delete(this.key(serverId, args[0]));
-      ctrl.modesAsked.delete(this.key(serverId, args[0]));
+      const key = this.key(serverId, args[0]);
+      ctrl.topicAsked.delete(key);
+      ctrl.modesAsked.delete(key);
     }
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
     if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
