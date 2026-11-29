@@ -54,6 +54,7 @@ function setup(pending: HistoryRequest[] = []) {
     },
     redact: () => {},
     log: () => undefined,
+    latest: () => {},
     pending: () => pending,
   };
   return { shown, lines, history: new History(host) };

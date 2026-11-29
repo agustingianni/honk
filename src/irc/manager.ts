@@ -4,6 +4,7 @@ import type {
   BufferKind,
   BufferState,
   ChatMessage,
+  GapFill,
   MessageKind,
   ServerConfig,
   ServerState,
@@ -97,6 +98,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
+import { gapFill } from "./gapFill.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
@@ -127,6 +129,7 @@ const MAX_PASTE_LINES = 10;
 const MAX_BUG_REPORTS = 5;
 /** Offline times a Server keeps. A connection that drops all day keeps only the newest. */
 const MAX_OFFLINE_TIMES = 50;
+const MISSING: GapFill = { kind: "missing" };
 
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
@@ -369,6 +372,7 @@ export class IrcManager {
     redact: (serverId, line) => this.redactions.redact(serverId, line),
     log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
     pending: (serverId) => this.getControl(serverId).historyRequests,
+    latest: (serverId, target, reply) => this.noteGapFill(serverId, target, (lastTime) => gapFill(lastTime, reply)),
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -1020,7 +1024,12 @@ export class IrcManager {
     server.nick = nick || server.nick;
     // The offline time ends: a new array, so the snapshot shows the change.
     const last = server.offline?.at(-1);
-    if (last && !last.to) server.offline = [...server.offline!.slice(0, -1), { ...last, to: new Date() }];
+    if (last && !last.to) {
+      // Without chathistory, honk asks for nothing, so nothing fills the gap.
+      const asks = this.conns.get(serverId)?.session.caps.has("draft/chathistory") === true;
+      const filled = asks ? undefined : Object.fromEntries(last.after.map((id) => [id, MISSING]));
+      server.offline = [...server.offline!.slice(0, -1), { ...last, to: new Date(), ...(filled ? { filled } : {}) }];
+    }
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -1308,6 +1317,8 @@ export class IrcManager {
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
+        // The latest History, asked on a JOIN or for a DM, did not come.
+        if (!failed) this.noteGapFill(serverId, buffer, () => MISSING);
       }
       if (buffer !== undefined && this.hasBuffer(serverId, buffer)) where = buffer;
     }
@@ -1512,6 +1523,23 @@ export class IrcManager {
     );
     // Ends the attempt; the Session tries again after its backoff. See onAttemptEnded.
     session.reconnect(LOOKS_DEAD);
+  }
+
+  /**
+   * Records whether the History after the last reconnect filled the Offline time of
+   * `target` (#249): once, from the first answer. `decide` gets the time of the Buffer's
+   * last Line from before the drop. See gapFill.ts.
+   */
+  private noteGapFill(serverId: string, target: string, decide: (lastTime: number) => GapFill): void {
+    const server = this.servers.get(serverId);
+    const time = server?.offline?.at(-1);
+    if (!server || !time?.to) return;
+    const buf = server.buffers[this.bufferKey(serverId, target)];
+    const last = buf?.messages.findLast((m) => time.after.includes(m.id));
+    if (!last || time.filled?.[last.id]) return;
+    const filled = { ...time.filled, [last.id]: decide(last.timestamp.getTime()) };
+    server.offline = [...server.offline!.slice(0, -1), { ...time, filled }];
+    this.emit();
   }
 
   /** Nobody is in a channel while the server is offline. */
