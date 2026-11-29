@@ -18,6 +18,7 @@ import {
   mentionsNick,
   nameKey,
   isChannelName,
+  isUserSender,
   parseCasemapping,
   sameNick,
   STATUS_BUFFER,
@@ -39,7 +40,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { type ChannelList, ChannelLists } from "./channelList.ts";
+import { ChannelLists } from "./channelList.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -592,24 +593,16 @@ export class IrcManager {
 
   getSnapshot = (): StoreSnapshot => this.snapshot;
 
-  /** The channel list of a Server, as far as LIST has answered. See channelList.ts. */
-  channelList(serverId: string): ChannelList | undefined {
-    return this.channelLists.get(serverId);
-  }
-
-  /** True with no channel list yet, or one old enough to ask again. */
-  channelListStale(serverId: string): boolean {
-    return this.channelLists.isStale(serverId);
-  }
-
-  /** True if the Server can list channels with 1 or 2 users too (its ELIST has U). */
-  canListSmallChannels(serverId: string): boolean {
-    return this.channelLists.canIncludeSmall(serverId);
-  }
-
-  /** Asks a Server for its channel list. `includeSmall`: also channels with 1 or 2 users. */
-  requestChannelList(serverId: string, opts: { includeSmall?: boolean } = {}): void {
-    if (this.liveSession(serverId)) this.channelLists.request(serverId, opts);
+  /**
+   * Asks a Server for its Channel list; it shows on the snapshot (ServerState.channelList).
+   * `includeSmall`: also channels with 1 or 2 users; by default, as the last list asked.
+   * `ifStale`: only when there is no list, or it is old (see LIST_STALE_MS).
+   */
+  requestChannelList(serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean } = {}): void {
+    if (!this.liveSession(serverId)) return;
+    if (opts.ifStale && !this.channelLists.isStale(serverId)) return;
+    const includeSmall = opts.includeSmall ?? this.channelLists.get(serverId)?.includeSmall;
+    this.channelLists.request(serverId, { includeSmall });
   }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */
@@ -649,7 +642,13 @@ export class IrcManager {
     const servers: ServerState[] = [];
     for (const id of this.serverOrder) {
       const s = this.servers.get(id);
-      if (s) servers.push({ ...s });
+      if (s) {
+        servers.push({
+          ...s,
+          channelList: this.channelLists.get(id),
+          canListSmall: this.channelLists.canIncludeSmall(id),
+        });
+      }
     }
     this.snapshot = {
       servers,
@@ -1206,7 +1205,7 @@ export class IrcManager {
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
         // A NOTICE from the server itself may say why LIST was refused.
-        if (msg.source !== undefined && !msg.source.includes("!")) this.channelLists.notice(serverId, v.text);
+        if (!isUserSender(v.from)) this.channelLists.notice(serverId, v.text);
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.

@@ -44,17 +44,20 @@ export function syntax(cmd: SlashCommand): string {
   return cmd.args ? `/${cmd.name} ${cmd.args}` : `/${cmd.name}`;
 }
 
-/** The words after "/search", or undefined if `line` is not a /search command. */
-export function searchCommand(line: string): string | undefined {
-  const m = /^\/search(?:\s+(.*))?$/i.exec(line.trim());
+/**
+ * The words after `/name`, "" for `/name` alone, or undefined when `line` is another
+ * command: commandWords("search", "/search borrow checker") -> "borrow checker".
+ */
+function commandWords(name: string, line: string): string | undefined {
+  const m = new RegExp(`^/${name}(?:\\s+(.*))?$`, "i").exec(line.trim());
   return m ? (m[1] ?? "") : undefined;
 }
 
-/** The words after /list, "" for /list alone, or undefined when the line is not /list. */
-export function listCommand(line: string): string | undefined {
-  const m = /^\/list(?:\s+(.*))?$/i.exec(line.trim());
-  return m ? (m[1] ?? "") : undefined;
-}
+/** The words after "/search", or undefined if `line` is not a /search command. */
+export const searchCommand = (line: string): string | undefined => commandWords("search", line);
+
+/** The words after "/list", or undefined if `line` is not a /list command. */
+export const listCommand = (line: string): string | undefined => commandWords("list", line);
 
 export function findSlashCommand(name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();

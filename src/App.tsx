@@ -16,7 +16,8 @@ import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { type ChannelPickerApi, type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
@@ -98,21 +99,16 @@ export function App({
     },
     [openOmnibox],
   );
-  /** The Channel list, as the omnibox's "channels" mode sees it. */
-  const channelPicker = useMemo<ChannelPickerApi>(
-    () => ({
-      list: (serverId) => manager.channelList(serverId),
-      canIncludeSmall: (serverId) => manager.canListSmallChannels(serverId),
-      requestIfStale: (serverId) => {
-        if (!manager.channelListStale(serverId)) return;
-        manager.requestChannelList(serverId, { includeSmall: manager.channelList(serverId)?.includeSmall });
-      },
-      refresh: (serverId, includeSmall) => manager.requestChannelList(serverId, { includeSmall }),
-      join: (serverId, channel) => {
-        setHit(null);
-        manager.openChannel(serverId, channel);
-      },
-    }),
+  const requestChannels = useCallback(
+    (serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean }) => manager.requestChannelList(serverId, opts),
+    [manager],
+  );
+  /** Enter in the Channel list. */
+  const joinListedChannel = useCallback(
+    (serverId: string, channel: string) => {
+      setHit(null);
+      manager.openChannel(serverId, channel);
+    },
     [manager],
   );
   /**
@@ -121,13 +117,13 @@ export function App({
    */
   const openChannels = useCallback(
     (serverId: string, words: string): boolean => {
-      if (!manager.getSnapshot().servers.find((s) => s.id === serverId)?.config.host) return false;
+      if (!canListChannels(manager.getSnapshot().servers.find((s) => s.id === serverId))) return false;
       setHit(null);
-      channelPicker.requestIfStale(serverId);
+      manager.requestChannelList(serverId, { ifStale: true });
       openOmnibox({ channels: { serverId, words } });
       return true;
     },
-    [manager, channelPicker, openOmnibox],
+    [manager, openOmnibox],
   );
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [themeId, setThemeId] = useState(initialThemeId);
@@ -452,7 +448,8 @@ export function App({
             initialSearch={omnibox.search}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
-            channels={channelPicker}
+            onRequestChannels={requestChannels}
+            onJoinChannel={joinListedChannel}
             logSearch={logSearch}
             onOpenHit={openHit}
             servers={snapshot.servers}

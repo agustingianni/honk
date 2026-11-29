@@ -2,9 +2,17 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
-import { findSlashCommand, listCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
-import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { channelListHeader, searchChannels } from "./channelSearch.ts";
+import {
+  findSlashCommand,
+  listCommand,
+  needsArgs,
+  searchCommand,
+  SLASH_COMMANDS,
+  type SlashCommand,
+  syntax,
+} from "../irc/commands.ts";
+import { isLoading } from "../irc/channelList.ts";
+import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
 import { isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { parseSearch } from "../log/search.ts";
@@ -80,8 +88,10 @@ interface OmniboxProps {
   logSearch: LogSearch;
   /** A search hit was chosen: show its Context view. `query` brings the results back. */
   onOpenHit: (id: number, query: string) => void;
-  /** The Channel list of each Server (Alt+L, /list). */
-  channels: ChannelPickerApi;
+  /** Asks a Server for its Channel list. See IrcManager.requestChannelList. */
+  onRequestChannels: (serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean }) => void;
+  /** Joins the channel, or goes to it when you are in it. */
+  onJoinChannel: (serverId: string, channel: string) => void;
   /** Open on the Channel list of a Server, with words typed. */
   initialChannels?: ChannelsOpen;
 }
@@ -90,19 +100,6 @@ interface OmniboxProps {
 export interface ChannelsOpen {
   serverId: string;
   words: string;
-}
-
-/** What the Channel list mode needs from the app. See channelList.ts. */
-export interface ChannelPickerApi {
-  list(serverId: string): ChannelList | undefined;
-  /** True if the Server can list channels with 1 or 2 users too. */
-  canIncludeSmall(serverId: string): boolean;
-  /** Asks for the list when there is none, or it is old (see LIST_STALE_MS). */
-  requestIfStale(serverId: string): void;
-  /** Asks for a new list. */
-  refresh(serverId: string, includeSmall: boolean): void;
-  /** Joins the channel, or goes to it when you are in it. */
-  join(serverId: string, channel: string): void;
 }
 
 /** The rows the omnibox shows, and what it says about them. */
@@ -396,7 +393,8 @@ export function Omnibox({
   initialHitId,
   logSearch,
   onOpenHit,
-  channels,
+  onRequestChannels,
+  onJoinChannel,
   initialChannels,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
@@ -432,7 +430,17 @@ export function Omnibox({
     setMode("channels");
     setChannelServerId(serverId);
     setQuery(words);
-    channels.requestIfStale(serverId);
+    onRequestChannels(serverId, { ifStale: true });
+  };
+  /**
+   * What choosing a slash command does: one that needs arguments fills the query, so the
+   * user types them next; /search and /list open their mode; any other runs.
+   */
+  const slashAction = (cmd: SlashCommand): Pick<OmniboxItem, "onSelect" | "keepOpen"> => {
+    if (cmd.name === "search") return { onSelect: () => openSearch(""), keepOpen: true };
+    if (cmd.name === "list" && listable) return { onSelect: () => openChannels(listable.id, ""), keepOpen: true };
+    if (needsArgs(cmd)) return { onSelect: () => setQuery(`/${cmd.name} `), keepOpen: true };
+    return { onSelect: () => onRunCommand(`/${cmd.name}`) };
   };
   const searchRow = (id: string, label: string, hint?: string): OmniboxItem => ({
     id,
@@ -451,7 +459,7 @@ export function Omnibox({
     ? servers.find((s) => s.id === active.serverId)
     : servers[0];
   /** The active Server, when it has a Channel list to show: a real server, not the welcome screen or the demo. */
-  const listable = activeServer?.config.host ? activeServer : undefined;
+  const listable = canListChannels(activeServer) ? activeServer : undefined;
 
   /**
    * The search results. Apart from the other lists, so the Log is read again only when
@@ -494,37 +502,43 @@ export function Omnibox({
   }, [mode]);
   /** In "channels" mode: the Server's Channel list as it is now. */
   const channelServer = mode === "channels" ? servers.find((s) => s.id === channelServerId) : undefined;
-  const channelList = channelServer ? channels.list(channelServer.id) : undefined;
+  const channelList = channelServer?.channelList;
   const includeSmall = channelList?.includeSmall ?? false;
+  // The search runs again only when the channels or the words change: not when another
+  // Buffer gets a Line, nor when the count of a loading list moves on.
+  const channelEntries = channelList?.channels;
+  const channelHits = useMemo(
+    () => (mode === "channels" ? searchChannels(query, channelEntries ?? []) : []),
+    [mode, query, channelEntries],
+  );
+  const channelServerName = channelServer?.name;
+  const channelServerUp = channelServer ? isOnline(channelServer) : false;
   const channelView = useMemo<ListView | undefined>(() => {
-    if (!channelServer) return undefined;
-    const loading = isLoading(channelList);
-    const online = isOnline(channelServer);
-    const header = [channelListHeader(channelServer.name, channelList, Date.now())];
-    if (!online) header.push(`${channelServer.name} is not connected.`);
+    if (!channelServerId || channelServerName === undefined) return undefined;
+    const header = [channelListHeader(channelServerName, channelList, Date.now())];
+    if (!channelServerUp) header.push(`${channelServerName} is not connected.`);
     else if (channelList?.note) header.push(channelList.note);
-    const hits = searchChannels(query, channelList?.channels ?? []);
     return {
       header,
-      items: hits.map(({ channel, highlights }): OmniboxItem => ({
+      items: channelHits.map(({ channel, highlights }): OmniboxItem => ({
         id: `chan-${channel.name}`,
         label: channel.name,
         highlights,
         detail: channel.topic || undefined,
         hint: channel.users.toLocaleString("en-US"),
-        onSelect: () => channels.join(channelServer.id, channel.name),
+        onSelect: () => onJoinChannel(channelServerId, channel.name),
       })),
       more: 0,
       note: [
         channelList?.channels.length
           ? "No channels match"
-          : loading
+          : isLoading(channelList)
             ? `Loading the channel list${glyphs.ellipsis}`
             : "No channel list",
       ],
     };
     // minuteTick: the header's age is read again every 30 s.
-  }, [channelServer, channelList, query, channels, minuteTick]);
+  }, [channelServerId, channelServerName, channelServerUp, channelList, channelHits, onJoinChannel, minuteTick]);
 
   const mainList = useMemo<ListView | undefined>(() => {
     if (mode === "search" || mode === "channels") return undefined;
@@ -649,17 +663,7 @@ export function Omnibox({
           highlights: labelHighlights(match, cmd.name.length + 1, 1),
           labelColor: theme.cyan,
           detail: cmd.summary,
-          // A command that needs arguments fills the query, so the user types them next.
-          // /search opens search mode.
-          onSelect:
-            cmd.name === "search"
-              ? () => openSearch("")
-              : cmd.name === "list" && listable
-                ? () => openChannels(listable.id, "")
-                : needsArgs(cmd)
-                  ? () => setQuery(`/${cmd.name} `)
-                  : () => onRunCommand(`/${cmd.name}`),
-          keepOpen: needsArgs(cmd) || cmd.name === "search" || cmd.name === "list",
+          ...slashAction(cmd),
         }));
       if (matches.length === 0 && word) {
         matches.push({
@@ -1030,11 +1034,11 @@ export function Omnibox({
       return;
     }
     if (channelServer && key.ctrl && key.name === "r") {
-      channels.refresh(channelServer.id, includeSmall);
+      onRequestChannels(channelServer.id, { includeSmall });
       return;
     }
-    if (channelServer && key.ctrl && key.name === "s" && channels.canIncludeSmall(channelServer.id)) {
-      channels.refresh(channelServer.id, !includeSmall);
+    if (channelServer?.canListSmall && key.ctrl && key.name === "s") {
+      onRequestChannels(channelServer.id, { includeSmall: !includeSmall });
       return;
     }
   });
@@ -1093,7 +1097,7 @@ export function Omnibox({
                 ? `Search your chat logs${glyphs.ellipsis}`
                 : mode === "channels"
                   ? `Search channels${glyphs.ellipsis} (Enter joins, ^R reloads${
-                      channelServer && channels.canIncludeSmall(channelServer.id) ? ", ^S small ones" : ""
+                      channelServer?.canListSmall ? ", ^S small ones" : ""
                     })`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }

@@ -1,13 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { App } from "./App.tsx";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
-import { allThemes } from "./themes/index.ts";
+import { renderApp } from "./testApp.tsx";
 
-const themes = allThemes([]);
 let irc: FakeIrcd;
 let manager: IrcManager;
 let destroy: (() => void) | undefined;
@@ -38,31 +35,13 @@ async function picker() {
   });
   await manager.connectServer("alpha");
   await until(() => manager.getSnapshot().servers[0]?.status === "connected");
-  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
-    <App
-      manager={manager}
-      themes={themes}
-      initialThemeId={themes[0]!.id}
-      onThemeChosen={() => {}}
-      initialRecentActions={{}}
-      onRecentActionsChanged={() => {}}
-      logSearch={{ off: "no log in this test" }}
-      nickColumnMax={16}
-    />,
-    { width: 100, height: 30 },
-  );
-  destroy = () => act(() => renderer.destroy());
-  const screen = async () => {
-    await act(async () => {
-      await renderOnce();
-    });
-    return captureCharFrame();
-  };
+  const app = await renderApp({ off: "no log in this test" }, manager);
+  destroy = () => void app.destroy();
   /** Renders until `check` passes on the screen, while the IRC side catches up. */
   const screenUntil = async (check: (s: string) => boolean) => {
     let last = "";
     for (let i = 0; i < 100; i++) {
-      last = await screen();
+      last = await app.screen();
       if (check(last)) return last;
       await act(async () => {
         await Bun.sleep(20);
@@ -71,7 +50,7 @@ async function picker() {
     throw new Error(`screen never matched; last:\n${last}`);
   };
   const lists = () => irc.received.filter((l) => l.command === "LIST");
-  return { screen, screenUntil, mockInput, lists };
+  return { ...app, screenUntil, lists };
 }
 
 test("Alt+L lists the server's channels; typing narrows them; Enter joins", async () => {
@@ -102,11 +81,8 @@ test("a fresh list is not asked for again; Ctrl+R asks", async () => {
   const p = await picker();
   await act(async () => p.mockInput.pressKey("l", { meta: true }));
   await p.screenUntil((x) => x.includes("updated just now"));
-  // A lone ESC byte could start an escape sequence (Alt+L is ESC then "l"): wait first.
-  await act(async () => {
-    p.mockInput.pressEscape();
-    await Bun.sleep(50);
-  });
+  // Alt+L is ESC then "l": escape() waits, so the two keys do not run together.
+  await p.escape();
   await act(async () => p.mockInput.pressKey("l", { meta: true }));
   await p.screenUntil((x) => x.includes("Channels on alpha"));
   expect(p.lists()).toHaveLength(1);

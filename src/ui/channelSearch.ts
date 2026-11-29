@@ -10,8 +10,17 @@
  */
 
 import { type ChannelEntry, type ChannelList, isLoading } from "../irc/channelList.ts";
+import type { ServerState } from "../types.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
+
+/**
+ * True for a Server with a Channel list to show: a real server, not the welcome screen or
+ * the demo, which have no host to ask.
+ */
+export function canListChannels(server: ServerState | undefined): boolean {
+  return Boolean(server?.config.host);
+}
 
 /** The picker shows at most this many channels. */
 export const MAX_CHANNEL_ROWS = 200;
