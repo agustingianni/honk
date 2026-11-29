@@ -33,9 +33,10 @@ function badgeRoom(): number {
   return 1 + cellWidth(unreadBadge(100));
 }
 
-/** A server row: its padding, the status glyph and a space, the name, its padding. */
+/** A server row: its padding, the widest status glyph and a space, the name, its padding. */
 function serverRowChrome(): number {
-  return ROW_PAD + cellWidth(glyphs.statusOn) + GAP.length + ROW_PAD + SCROLLBAR;
+  const status = Math.max(cellWidth(glyphs.statusOn), cellWidth(glyphs.statusConnecting), cellWidth(glyphs.statusOff));
+  return ROW_PAD + status + GAP.length + ROW_PAD + SCROLLBAR;
 }
 
 /** The cells a server name gets in a sidebar `width` cells wide. */
@@ -154,7 +155,7 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
         return (
           <>
             <text>
-              <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " "}</span>
+              <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " ".repeat(cellWidth(glyphs.selectedRow))}</span>
               <span fg={nameColor(buf, isActive)}>
                 {GAP}
                 {isActive ? <strong>{name}</strong> : name}

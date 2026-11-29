@@ -13,8 +13,9 @@ import { clamp, NICKLIST_MAX, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
 const HEADER_PAD_LEFT = 2;
 const HEADER_PAD_RIGHT = 1;
 const ROW_PAD = 1;
-/** The cells of a user row's mode prefix ("@", "+", or a space). */
-const PREFIX = 1;
+/** What a user row shows in place of a mode prefix ("@", "+"), and the cells a prefix takes. */
+const NO_PREFIX = " ";
+const PREFIX = NO_PREFIX.length;
 /** A user row: its padding, the mode prefix, the nick, its padding. */
 const NICK_ROW_CHROME = ROW_PAD + PREFIX + ROW_PAD + SCROLLBAR;
 
@@ -136,7 +137,7 @@ const NickRow = memo(function NickRow({ nick, room, prefix, isSelf, onSelectUser
       onMouseDown={isSelf ? undefined : () => onSelectUser(nick)}
     >
       <text>
-        <span fg={prefixColor(prefix)}>{prefix ? prefix : " "}</span>
+        <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>
         <span fg={isSelf ? theme.accent : nickColor(nick)}>
           {isSelf ? <strong>{truncate(nick, room)}</strong> : truncate(nick, room)}
         </span>
