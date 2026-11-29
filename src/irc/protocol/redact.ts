@@ -1,4 +1,11 @@
 /**
+ * Passwords kept out of what honk writes down: redact() for the trace, and
+ * hidePasswords() for the Log.
+ */
+
+import type { Mechanism } from "./sasl.ts";
+
+/**
  * A line for the trace, sent or received (an echo), with passwords hidden: PASS, OPER,
  * NickServ IDENTIFY (all after our account name: a password may have spaces) and the
  * SASL payload. `sasl` is the mechanism in use: its name in "AUTHENTICATE PLAIN" stays.
@@ -6,9 +13,6 @@
  *   redact("PRIVMSG NickServ :IDENTIFY goose correct horse", "goose", undefined)
  *   -> "PRIVMSG NickServ :IDENTIFY goose <hidden>"
  */
-
-import type { Mechanism } from "./sasl.ts";
-
 export function redact(line: string, account: string, sasl: Mechanism | undefined): string {
   const prefix = /^(@\S+ )?(:\S+ )?/.exec(line)?.[0] ?? "";
   const body = line.slice(prefix.length);
@@ -27,23 +31,39 @@ export function redact(line: string, account: string, sasl: Mechanism | undefine
 }
 
 /**
- * Services commands whose arguments can hold a password, a registration code or an
- * email address (NickServ, ChanServ and SaslServ on Atheme, Anope and Ergo).
+ * A services nick: one that ends in "Serv" (NickServ, ChanServ, SaslServ), QuakeNet's Q,
+ * Undernet's X, or ZNC's *nickserv, maybe with "@" and its server.
+ *
+ *   NickServ, NickServ@services.libera.chat, Q@CServe.quakenet.org, *nickserv
  */
-const SECRET_COMMAND =
-  /^(identify|id|login|auth|register|verify|confirm|ghost|recover|regain|release|group|drop|setpass|set\s+pass(?:word)?)\s+\S/i;
+const SERVICES_NICK = /^(?:\*?\w*serv|q|x)(?:@|$)/i;
+
+/** True if `nick` is a services nick (see SERVICES_NICK). */
+export function isServicesNick(nick: string): boolean {
+  return SERVICES_NICK.test(nick);
+}
 
 /**
- * Your line `text` to `target` as the Log keeps it: to a services nick (one that ends in
- * "Serv", such as NickServ, maybe with "@" and its server), the arguments of a command
- * that can hold a password are "(hidden)". Other lines stay as they are.
+ * Services commands whose arguments can hold a password, a registration code or an
+ * email address (Atheme, Anope, Ergo, QuakeNet's Q, Undernet's X). The command, and for
+ * "SET #honk PASSWORD" what comes before the password, stays.
+ */
+const SECRET_COMMAND =
+  /^\s*(identify|id|login|auth|register|verify|confirm|ghost|recover|regain|release|group|drop|setpass|resetpass|newpass|(?:sa)?set\s+(?:\S+\s+)?pass(?:word)?)\s+\S/i;
+
+/** ZNC's *nickserv module: each of its commands ("set <password>") can hold one. */
+const ANY_COMMAND = /^\s*(\S+)\s+\S/;
+
+/**
+ * Your Line `text` to `target` as the Log keeps it: to a services nick, the arguments
+ * of a command that can hold a password are "(hidden)". Other Lines stay as they are.
  *
  *   hidePasswords("NickServ", "IDENTIFY goose hunter2")     -> "IDENTIFY (hidden)"
  *   hidePasswords("NickServ", "SET PASSWORD correct horse") -> "SET PASSWORD (hidden)"
  *   hidePasswords("alice", "identify yourself")             -> "identify yourself"
  */
 export function hidePasswords(target: string, text: string): string {
-  if (!/^\w*serv(@|$)/i.test(target)) return text;
-  const command = SECRET_COMMAND.exec(text)?.[1];
+  if (!isServicesNick(target)) return text;
+  const command = (target.startsWith("*") ? ANY_COMMAND : SECRET_COMMAND).exec(text)?.[1];
   return command === undefined ? text : `${command} (hidden)`;
 }

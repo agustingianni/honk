@@ -450,8 +450,11 @@ export class Log {
       line = { ...line, time: now, timeFromServer: false, serverTime: line.time };
     }
     // Your login to NickServ never enters the file: "IDENTIFY (hidden)". Live, from
-    // History, or an Echo, every Line comes through here.
-    if (line.self && buffer.kind === "dm") line = { ...line, text: hidePasswords(buffer.name, line.text) };
+    // History, or an Echo, every Line comes through here. In a services DM, a Line the
+    // service did not write is yours, even from a nick you had before ("self" is false).
+    if (buffer.kind === "dm" && nameKey(line.nick, net.casemapping) !== key) {
+      line = { ...line, text: hidePasswords(buffer.name, line.text) };
+    }
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
 

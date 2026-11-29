@@ -68,7 +68,7 @@ test("the upgrade to version 3 keeps a Network, with no mode syntax until a 005 
   ]);
 });
 
-test("the upgrade to version 4 hides the passwords your lines to NickServ left in the Log, and in its index", () => {
+test("the upgrade to version 4 hides the passwords your Lines to NickServ left in the Log, and in its index", () => {
   const db = new Database(":memory:");
   prepare(db, 3);
   db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
@@ -82,17 +82,21 @@ test("the upgrade to version 4 hides the passwords your lines to NickServ left i
   add(1, "goose", 1, "IDENTIFY goose hunter2");
   add(1, "NickServ", 0, "You are now identified for goose.");
   add(2, "goose", 1, "REGISTER hunter3 is my plan");
+  // From the nick you had before: not "self", and still yours.
+  add(1, "goose_", 0, "GHOST goose hunter4");
   prepare(db);
   expect(userVersion(db)).toBe(4);
   expect(db.query("SELECT text, plain FROM message ORDER BY id").all()).toEqual([
     { text: "IDENTIFY (hidden)", plain: "IDENTIFY (hidden)" },
     { text: "You are now identified for goose.", plain: "You are now identified for goose." },
     { text: "REGISTER hunter3 is my plan", plain: "REGISTER hunter3 is my plan" },
+    { text: "GHOST (hidden)", plain: "GHOST (hidden)" },
   ]);
   const found = (word: string) =>
     db.query(`SELECT rowid FROM message_fts WHERE message_fts MATCH '"${word}"'`).all().length;
   expect(found("hunter2")).toBe(0);
-  expect(found("hidden")).toBe(1);
+  expect(found("hunter4")).toBe(0);
+  expect(found("hidden")).toBe(2);
   expect(found("hunter3")).toBe(1);
   db.run("INSERT INTO message_fts (message_fts) VALUES ('integrity-check')");
 });

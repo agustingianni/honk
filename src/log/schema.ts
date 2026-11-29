@@ -9,7 +9,7 @@
 
 import type { Database } from "bun:sqlite";
 import { MAX_AHEAD_MS } from "../clock.ts";
-import { hidePasswords } from "../irc/protocol/redact.ts";
+import { hidePasswords, isServicesNick } from "../irc/protocol/redact.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
@@ -143,30 +143,45 @@ ALTER TABLE network ADD COLUMN chanmodes TEXT;
 `;
 
 /**
- * Version 4: your logins to NickServ and other services, kept before #161, get their
- * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"). The search index
- * drops the old words: each changed row leaves it and comes back, and 'optimize'
- * rewrites the index so no old copy of them stays. secure_delete zeroes what is freed.
+ * Version 4: your Lines to NickServ and other services, kept before #161, get their
+ * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"), by the same rule: a
+ * Line in a services DM that the service did not write. Each changed row leaves the
+ * search index and comes back, and 'optimize' rewrites the index without the old words.
+ * secure_delete zeroes the pages and cells this frees. Free space from before this
+ * upgrade, and old frames of the -wal file, may still hold a copy until SQLite reuses
+ * them.
  */
+interface PasswordRow {
+  id: number;
+  kind: string;
+  text: string;
+  plain: string;
+  redacted_at: number | null;
+}
+
 function hideOldPasswords(db: Database): void {
-  const rows = db
-    .query(
-      `SELECT m.id, m.kind, m.text, m.plain, m.redacted_at, b.name FROM message m
-       JOIN buffer b ON b.id = m.buffer_id
-       WHERE m.self = 1 AND b.kind = 'dm' AND b.name LIKE '%serv%'`,
-    )
-    .all() as { id: number; kind: string; text: string; plain: string; redacted_at: number | null; name: string }[];
-  const changed = rows.filter((r) => hidePasswords(r.name, r.text) !== r.text);
+  const services = (db.query("SELECT id, name FROM buffer WHERE kind = 'dm'").all() as { id: number; name: string }[])
+    .filter((b) => isServicesNick(b.name));
+  const changed: PasswordRow[] = [];
+  const lines = db.query(
+    "SELECT id, kind, text, plain, redacted_at FROM message WHERE buffer_id = ? AND lower(nick) <> ?",
+  );
+  for (const b of services) {
+    for (const r of lines.all(b.id, b.name) as PasswordRow[]) {
+      const text = hidePasswords(b.name, r.text);
+      if (text !== r.text) changed.push({ ...r, text });
+    }
+  }
   if (changed.length === 0) return;
   const { secure_delete: before } = db.query("PRAGMA secure_delete").get() as { secure_delete: number };
   db.run("PRAGMA secure_delete = ON");
   const indexed = new Set<string>(CHAT_KINDS);
   for (const r of changed) {
-    const text = hidePasswords(r.name, r.text);
-    const plain = stripIrcFormatting(text);
+    const plain = stripIrcFormatting(r.text);
+    // As the triggers decide: only a Chat line that is not redacted is in the index.
     const inIndex = r.redacted_at === null && indexed.has(r.kind);
     if (inIndex) db.run("INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', ?, ?)", [r.id, r.plain]);
-    db.run("UPDATE message SET text = ?, plain = ? WHERE id = ?", [text, plain, r.id]);
+    db.run("UPDATE message SET text = ?, plain = ? WHERE id = ?", [r.text, plain, r.id]);
     if (inIndex) db.run("INSERT INTO message_fts (rowid, plain) VALUES (?, ?)", [r.id, plain]);
   }
   db.run("INSERT INTO message_fts (message_fts) VALUES ('optimize')");

@@ -690,3 +690,11 @@ test("your login to a services nick is kept with its password hidden, and search
   expect(search("hunter2")).toEqual(["IDENTIFY goose hunter2"]);
   checkIndex();
 });
+
+test("your login to a services nick from an earlier nick is hidden too, when History plays it back", () => {
+  const { log } = open();
+  // You were goose_ when you sent it, and are goose now: the Line is not "self".
+  log.add("net", { name: "NickServ", kind: "dm" }, line("GHOST goose hunter2", { nick: "goose_", history: true }));
+  log.flush();
+  expect(texts()).toEqual(["GHOST (hidden)"]);
+});
