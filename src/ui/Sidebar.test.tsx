@@ -65,11 +65,11 @@ async function render(server: ServerState) {
     if (!span) throw new Error(`"${name}" is not on screen`);
     return span.fg;
   };
-  /** The background of the text `text` on screen. */
-  const bgOf = async (text: string) => {
-    await screen();
-    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
-    if (!span) throw new Error(`"${text}" is not on screen`);
+  /** The background of the text `text` in the row that shows `row`. */
+  const bgOf = async (row: string, text: string) => {
+    const y = await rowOf(row);
+    const span = captureSpans().lines[y]?.spans.find((sp) => sp.text.includes(text));
+    if (!span) throw new Error(`"${text}" is not in the row of "${row}"`);
     return span.bg;
   };
   return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed };
@@ -197,11 +197,11 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
   const rows = await s.screen();
   const red = parseColor(theme.red);
   expect(rows[await s.rowOf("#rust")]).toContain(" 3 ");
-  expect((await s.bgOf(" 3 ")).equals(red)).toBe(true);
+  expect((await s.bgOf("#rust", " 3 ")).equals(red)).toBe(true);
   expect(rows[await s.rowOf(STATUS_BUFFER)]).toContain(" ! ");
-  expect((await s.bgOf(" ! ")).equals(red)).toBe(true);
+  expect((await s.bgOf(STATUS_BUFFER, " ! ")).equals(red)).toBe(true);
   expect(rows[await s.rowOf("@erin")]).toContain(" 2 ");
-  expect((await s.bgOf(" 2 ")).equals(red)).toBe(false);
+  expect((await s.bgOf("@erin", " 2 ")).equals(red)).toBe(false);
   // The filled badge says it, so the channel's name keeps its unread color; a DM's stays red.
   expect((await s.colorOf("#rust")).equals(red)).toBe(false);
   expect((await s.colorOf("@erin")).equals(red)).toBe(true);

@@ -105,13 +105,13 @@ const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
 /**
- * The color of a buffer's name: the one on screen, then a mention (the kick of you is
- * one), then a channel you were kicked from (muted, as *status), unread lines, *status.
+ * The color of a buffer's name: the one on screen, then a mention in a DM, then a
+ * channel you were kicked from (muted, as *status), unread lines, *status. A mention
+ * elsewhere (the kick of you is one) shows in its filled badge, not in the name.
  */
 function nameColor(buf: BufferState, isActive: boolean): string {
   if (isActive) return theme.fgBright;
-  // A channel's mention shows in its filled badge; a DM has no such badge.
-  if (buf.hasMention && !marksMention(buf)) return theme.red;
+  if (buf.hasMention && buf.kind === "dm") return theme.red;
   if (buf.kicked) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;

@@ -249,7 +249,7 @@ After a reconnect, or when honk starts again, honk asks for the lines it
 missed, if the network or bouncer keeps chat history (such as Ergo or soju).
 It asks only for the lines after the last ones in the log, and adds each line
 to the log and the screen once. That includes DMs sent to you while honk was
-closed: each one opens with a badge, as a mention.
+closed: each one opens with its unread count and a red name.
 
 The settings go at the top level of the config file. These are the defaults:
 

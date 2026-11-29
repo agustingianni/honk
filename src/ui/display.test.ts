@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cellWidth, indexAtCell, setWidthMethod, truncate, unreadBadge } from "./display.ts";
+import { cellWidth, indexAtCell, marksMention, setWidthMethod, truncate, unreadBadge } from "./display.ts";
 import { applyGlyphs } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
@@ -99,4 +99,11 @@ test("a buffer's badge is its count with a space on each side, or ! for a mentio
   // A mention with no unread line, such as a kick of you.
   expect(unreadBadge(0, true)).toBe(" ! ");
   expect(unreadBadge(0, false)).toBe("");
+});
+
+test("a mention is marked in a channel; in a DM only when it has no unread line", () => {
+  expect(marksMention({ kind: "channel", hasMention: true, unread: 3 })).toBe(true);
+  expect(marksMention({ kind: "dm", hasMention: true, unread: 3 })).toBe(false);
+  expect(marksMention({ kind: "dm", hasMention: true, unread: 0 })).toBe(true);
+  expect(marksMention({ kind: "channel", hasMention: false, unread: 3 })).toBe(false);
 });

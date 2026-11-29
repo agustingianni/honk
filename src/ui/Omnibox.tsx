@@ -967,7 +967,8 @@ export function Omnibox({
               <Clickable
                 key={item.id}
                 height={1}
-                paddingRight={1}
+                // A badge has its own spaces: see unreadBadge.
+                paddingRight={item.badge ? 0 : 1}
                 flexDirection="row"
                 justifyContent="space-between"
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
