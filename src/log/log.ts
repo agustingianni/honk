@@ -335,10 +335,11 @@ export class Log {
   /** The last write failed: the next one waits RETRY_MS, not for 100 Lines. */
   private failing = false;
   /**
-   * Servers whose Lines were dropped from a full queue this run. Their Sync markers no
-   * longer move, so the next start asks for the lost History again.
+   * Servers whose Lines were dropped from a full queue this run, with the time of the
+   * oldest one. Their Sync markers no longer move, so the next start asks for the lost
+   * History again. A Network with no marker gets one from just before it (pinLost).
    */
-  private lostLines = new Set<string>();
+  private lostLines = new Map<string, number>();
   private pruneTimer: unknown;
   private closed = false;
   /**
@@ -458,14 +459,32 @@ export class Log {
     this.push({ type: "sync", net: this.networkOf(serverId), time });
   }
 
-  /** The Sync marker of the Server's Network, or undefined if it has none yet. */
+  /**
+   * The Sync marker of the Server's Network, or undefined if the Log has nothing of it.
+   * A Network with Lines but no marker yet (every run so far quit before the marker
+   * first moved) gets the server time of its newest Line: each run asked the latest
+   * History of every Buffer it joined, so the Log holds them up to then. It is written
+   * as the marker at once, so the newer History this run logs, with maybe a gap before
+   * it, never becomes the marker of a later start.
+   */
   syncMarker(serverId: string): number | undefined {
     this.flushUnlessFailing();
     const net = this.networkOf(serverId);
     const row = this.db
-      .query("SELECT synced_until AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
-      .get(serverId, net.bouncerNetId) as { t: number | null } | null;
-    return row?.t ?? undefined;
+      .query("SELECT id, synced_until AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
+      .get(serverId, net.bouncerNetId) as { id: number; t: number | null } | null;
+    if (!row || row.t !== null) return row?.t ?? undefined;
+    // The newest server-time Line of each Buffer, each found with message_buffer_ts.
+    const newest = this.db
+      .query(
+        `SELECT max((SELECT m.ts FROM message m WHERE m.buffer_id = b.id AND m.ts_server = 1
+                     ORDER BY m.ts DESC LIMIT 1)) AS t
+         FROM buffer b WHERE b.network_id = ?`,
+      )
+      .get(row.id) as { t: number | null };
+    if (newest.t === null) return undefined;
+    this.setSyncMarker(serverId, newest.t);
+    return newest.t;
   }
 
   /**
@@ -541,7 +560,10 @@ export class Log {
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
     while (this.queue.length > MAX_QUEUE) {
-      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) this.lostLines.add(op.net.serverId);
+      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
+        const time = op.type === "line" ? op.line.time : op.time;
+        this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
+      }
     }
     this.report(
       "lost",
@@ -624,6 +646,7 @@ export class Log {
     this.usedRedactions = [];
     try {
       this.db.transaction(() => {
+        this.pinLost(ops);
         for (const op of ops) each(op);
       })();
     } catch (err) {
@@ -631,6 +654,25 @@ export class Log {
       throw err;
     }
     for (const key of this.usedRedactions) this.earlyRedactions.delete(key);
+  }
+
+  /**
+   * Gives a Network of `ops` that lost Lines and has no Sync marker one from just before
+   * the oldest lost Line, in the write's transaction, so a write that fails tries again.
+   * Without it, the next start would take the newest Line written after them as its
+   * marker (see syncMarker).
+   */
+  private pinLost(ops: Op[]): void {
+    if (this.lostLines.size === 0) return;
+    const done = new Set<string>();
+    for (const op of ops) {
+      const since = this.lostLines.get(op.net.serverId);
+      if (since === undefined || done.has(op.net.serverId)) continue;
+      done.add(op.net.serverId);
+      this.db
+        .query("UPDATE network SET synced_until = ? WHERE id = ? AND synced_until IS NULL")
+        .run(since - 1, this.networkId(op.net));
+    }
   }
 
   /** The cached ids may name rows a rollback removed. */
