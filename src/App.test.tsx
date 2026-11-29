@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { App } from "./App.tsx";
 import { IrcManager } from "./irc/manager.ts";
+import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
 import { allThemes } from "./themes/index.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
@@ -211,6 +212,26 @@ test("Enter on a hit in an open Buffer shows that Buffer at the hit; Esc goes ba
     // Sending a line ends the jump: Esc no longer opens the results.
     await act(async () => app.mockInput.typeText("hi"));
     await act(async () => app.mockInput.pressEnter());
+    await app.escape();
+    expect(await app.screen()).not.toContain("alice: line 50");
+  } finally {
+    await app.destroy();
+    manager.disconnectAll();
+  }
+});
+
+test("going to another Buffer ends a jump: back in the Buffer, it is at the bottom and Esc does nothing (#119)", async () => {
+  const manager = dmWithLog(300);
+  const app = await renderApp(log, manager);
+  try {
+    await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
+    await act(async () => app.mockInput.typeText("50"));
+    await act(async () => app.mockInput.pressEnter());
+    expect(await app.screen()).not.toContain("line 300");
+
+    await act(async () => manager.setActive("net", STATUS_BUFFER));
+    await act(async () => manager.setActive("net", "alice"));
+    expect(await app.screen()).toContain("line 300");
     await app.escape();
     expect(await app.screen()).not.toContain("alice: line 50");
   } finally {

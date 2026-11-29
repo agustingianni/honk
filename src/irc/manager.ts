@@ -1585,11 +1585,10 @@ export class IrcManager {
     limit: number,
   ): ChatMessage[] {
     const before = oldestCursor(messages)!;
-    const { time } = before;
     const older = storedMessages(name, this.log!.scrollback(serverId, name, before, limit));
     if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
-    const kept = messages.filter((m) => m.timestamp.getTime() <= time + LOCAL_CLOCK_WINDOW_MS);
+    const kept = messages.filter((m) => m.timestamp.getTime() <= before.time + LOCAL_CLOCK_WINDOW_MS);
     const batch = new HistoryBatch();
     return older.filter(
       (m) => checkReplay(kept, { ...m, isHistory: true }, batch).type === "new",
@@ -1608,22 +1607,23 @@ export class IrcManager {
    *   hit in #rust, 9000 Lines after it  -> undefined, the Buffer as it was
    */
   openLogLine(serverId: string, bufferName: string, line: StoredLine): { buffer: string; lineId: string } | undefined {
-    const server = this.servers.get(serverId);
-    const name = this.bufferKey(serverId, bufferName);
-    const buf = server?.buffers[name];
-    if (!this.log || !server || !buf || buf.kind === "status") return undefined;
+    const at = this.logBuffer(serverId, bufferName);
+    if (!at) return undefined;
+    const { log, server, name } = at;
     const hit = storedMessages(name, [line])[0]!;
+    // loadOlder puts a new array in the Buffer, so read it again after each page.
+    const messages = () => server.buffers[name]!.messages;
     const find = () =>
-      server.buffers[name]!.messages.find((m) => (m.logId !== undefined ? m.logId === line.id : sameLine(m, hit)))?.id;
+      messages().find((m) => (m.logId !== undefined ? m.logId === line.id : sameLine(m, hit)))?.id;
     // Older pages only while the hit is older than the Buffer's oldest Line: a hit that
     // should be there and does not match never comes from an older page.
     const olderThanBuffer = () => {
-      const oldest = oldestCursor(server.buffers[name]!.messages);
+      const oldest = oldestCursor(messages());
       return oldest !== undefined && isBefore(line, oldest);
     };
     let id = find();
     if (id === undefined) {
-      if (!olderThanBuffer() || this.log.linesAfter(line.id, MAX_MESSAGES_WITH_HISTORY) >= MAX_MESSAGES_WITH_HISTORY) {
+      if (!olderThanBuffer() || log.linesAfter(line.id, MAX_MESSAGES_WITH_HISTORY) >= MAX_MESSAGES_WITH_HISTORY) {
         return undefined;
       }
       do {
@@ -1636,6 +1636,15 @@ export class IrcManager {
     return { buffer: name, lineId: id };
   }
 
+  /** The open Buffer `bufferName` when honk keeps a Log and the Buffer can load from it. */
+  private logBuffer(serverId: string, bufferName: string) {
+    const server = this.servers.get(serverId);
+    const name = this.bufferKey(serverId, bufferName);
+    const buf = server?.buffers[name];
+    if (!this.log || !server || !buf || buf.kind === "status") return undefined;
+    return { log: this.log, server, name, buf };
+  }
+
   /**
    * Loads up to SCROLLBACK_LINES Lines from the Log that are older than the oldest one
    * Buffer `bufferName` holds, and puts them at its top. Returns how many came. The
@@ -1643,12 +1652,10 @@ export class IrcManager {
    * MAX_MESSAGES_WITH_HISTORY Lines: the limit is on memory, and the Log keeps the rest.
    */
   loadOlder(serverId: string, bufferName: string): number {
-    const server = this.servers.get(serverId);
-    const name = this.bufferKey(serverId, bufferName);
-    const buf = server?.buffers[name];
+    const at = this.logBuffer(serverId, bufferName);
     // An empty Buffer was cleared with /clear, or has nothing to scroll.
-    const oldest = buf?.messages[0];
-    if (!this.log || !server || !buf || !oldest || buf.kind === "status") return 0;
+    if (!at || at.buf.messages.length === 0) return 0;
+    const { server, name, buf } = at;
     const room = Math.min(SCROLLBACK_LINES, MAX_MESSAGES_WITH_HISTORY - buf.messages.length);
     if (room <= 0) {
       if (!buf.scrollbackFull) {

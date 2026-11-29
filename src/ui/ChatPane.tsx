@@ -339,7 +339,6 @@ export function ChatPane({
   nickColumnMemory,
   jump,
 }: ChatPaneProps) {
-  const highlightId = jump?.lineId;
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
@@ -684,7 +683,7 @@ export function ChatPane({
                   msg={msg}
                   grouped={grouped}
                   highlightMentions={buffer.kind === "channel"}
-                  highlighted={msg.id === highlightId}
+                  highlighted={msg.id === jump?.lineId}
                   names={names}
                   nickWidth={nickWidth}
                 />

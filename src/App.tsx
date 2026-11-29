@@ -273,11 +273,12 @@ export function App({
     activeServer?.buffers[snapshot.active?.buffer ?? STATUS_BUFFER];
   const activeId = snapshot.active?.serverId;
   const activeName = snapshot.active?.buffer;
-  const jumpHere = jump !== null && jump.serverId === activeId && jump.buffer === activeName;
+  const onActive = (b: { serverId: string; buffer: string }) => b.serverId === activeId && b.buffer === activeName;
+  const jumpHere = jump !== null && onActive(jump);
   // Going to another Buffer any way (Alt+Up, a /join) ends the jump. Only on a change of
   // Buffer: the switch to the jump's own Buffer may reach the snapshot after the jump.
   useEffect(() => {
-    setHit((h) => (h?.kind === "jump" && (h.serverId !== activeId || h.buffer !== activeName) ? null : h));
+    setHit((h) => (h?.kind === "jump" && !onActive(h) ? null : h));
   }, [activeId, activeName]);
   // A new object for each jump, so the chat pane scrolls to it again.
   const jumpShown = useMemo(
