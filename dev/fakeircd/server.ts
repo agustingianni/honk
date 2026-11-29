@@ -160,6 +160,18 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
 }
 
 /** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
+/**
+ * The ways failList can make a LIST fail:
+ * "refuse": 263 (try again later) and an empty 323, as Solanum answers while its
+ * server-wide LIST pace is not over.
+ * "notice": a NOTICE that says why and an empty 323, as ergo answers in the first
+ * minute after connecting.
+ * "stall": 321 and the first half of the rows (rounded up), then nothing, like a link
+ * that hangs in the middle of a long list.
+ */
+export const LIST_FAILURES = ["refuse", "notice", "stall"] as const;
+export type ListFailure = (typeof LIST_FAILURES)[number];
+
 const NICK_REFUSALS: Record<string, string> = {
   "432": "Erroneous nickname",
   "433": "Nickname is already in use",
@@ -241,16 +253,10 @@ export class FakeIrcd {
   readonly withheldCaps = new Set<string>();
   /** Capabilities CAP LS offers on top of its own, such as "sts=port=6697". */
   readonly extraCaps: string[] = [];
-  /**
-   * How the next LIST fails, once; then LIST works again.
-   * "refuse": 263 (try again later) and an empty 323, as Solanum answers while its
-   * server-wide LIST pace is not over.
-   * "notice": a NOTICE that says why and an empty 323, as ergo answers in the first
-   * minute after connecting.
-   * "stall": 321 and the first half of the rows (rounded up), then nothing, like a link
-   * that hangs in the middle of a long list.
-   */
-  failNextList: "refuse" | "notice" | "stall" | null = null;
+  /** LIST answers with 321 and 323 and no channels while this is true, like an empty network. */
+  emptyList = false;
+  /** How the next LISTs fail, one entry per LIST, oldest first. See failList. */
+  private listFailures: ListFailure[] = [];
 
   private server: Server | null = null;
   /**
@@ -555,6 +561,14 @@ export class FakeIrcd {
   }
 
   /**
+   * The next `times` LISTs fail as `how` says (see LIST_FAILURES); then LIST works
+   * again. null forgets the failures still to come.
+   */
+  failList(how: ListFailure | null, times = 1): void {
+    this.listFailures = how ? Array<ListFailure>(times).fill(how) : [];
+  }
+
+  /**
    * Adds `count` channels for LIST, such as "#chan1" to "#chan5000", that no client is
    * in. Channel n has the topic "Topic of #chan<n>" and (n mod 50) + 1 fake users,
    * named user1, user2 and so on, so those nicks are taken.
@@ -562,9 +576,10 @@ export class FakeIrcd {
   addChannels(count: number, prefix = "#chan"): void {
     for (let n = 1; n <= count; n++) {
       const name = `${prefix}${n}`;
-      const ch: Channel = { name, topic: `Topic of ${name}`, topicBy: "alice", key: null, members: new Map() };
+      const ch = this.addChannel(name);
+      ch.topic = `Topic of ${name}`;
+      ch.topicBy = "user1";
       for (let u = 1; u <= (n % 50) + 1; u++) this.addMember(ch, `user${u}`, "");
-      this.channels.set(this.lower(name), ch);
     }
   }
 
@@ -747,11 +762,17 @@ export class FakeIrcd {
 
   // ---- Channels ----
 
+  /** A new channel with no members and no topic. */
+  private addChannel(name: string): Channel {
+    const ch: Channel = { name, topic: "", topicBy: "", key: null, members: new Map() };
+    this.channels.set(this.lower(name), ch);
+    return ch;
+  }
+
   private ensureChannel(name: string): Channel {
     let ch = this.channels.get(this.lower(name));
     if (!ch) {
-      ch = { name, topic: "", topicBy: "", key: null, members: new Map() };
-      this.channels.set(this.lower(name), ch);
+      ch = this.addChannel(name);
       for (const u of this.defaultUsers) {
         const prefix = PREFIXES.includes(u[0]!) ? u[0]! : "";
         this.addMember(ch, u.slice(prefix.length), prefix);
@@ -922,24 +943,24 @@ export class FakeIrcd {
       if (m?.[1] === ">") min = Math.max(min, Number(m[2]) + 1);
       if (m?.[1] === "<") max = Math.min(max, Number(m[2]) - 1);
     }
-    const failure = this.failNextList;
-    this.failNextList = null;
+    const failure = this.listFailures.shift();
     if (failure === "refuse") {
       this.reply(c, "263", "LIST :This command could not be completed because it has been used recently, and is rate-limited.");
-      return this.reply(c, "323", ":End of /LIST");
-    }
-    if (failure === "notice") {
+    } else if (failure === "notice") {
       this.send(c, `:${SERVER_NAME} NOTICE ${c.nick} :You must wait 1m0s after connecting before you can use /LIST.`);
-      return this.reply(c, "323", ":End of /LIST");
+    } else {
+      const rows = this.emptyList
+        ? []
+        : [...this.channels.values()].filter((ch) => {
+            const users = ch.members.size;
+            return users > 0 && users >= min && users <= max;
+          });
+      this.reply(c, "321", "Channel :Users  Name");
+      const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
+      for (const ch of shown) this.reply(c, "322", `${ch.name} ${ch.members.size} :${ch.topic}`);
+      if (failure === "stall") return;
     }
-    const rows = [...this.channels.values()].filter((ch) => {
-      const users = ch.members.size;
-      return users > 0 && users >= min && users <= max;
-    });
-    this.reply(c, "321", "Channel :Users  Name");
-    const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
-    for (const ch of shown) this.reply(c, "322", `${ch.name} ${ch.members.size} :${ch.topic}`);
-    if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
+    this.reply(c, "323", ":End of /LIST");
   }
 
   private unknownCommand(c: Client, command: string): void {

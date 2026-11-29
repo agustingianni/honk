@@ -49,12 +49,15 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - LIST, as Solanum answers it: 321, one 322 per channel with users (count and topic),
   323. `ELIST=U` and `SAFELIST` are in 005, so `LIST >2` and `LIST <5` filter by user
   count. Masks and other conditions are ignored, and the whole list is sent, as ergo
-  does. In a test, `irc.addChannels(5000)` adds channels nobody joined, and
-  `irc.failNextList` makes the next LIST fail once:
+  does. In a test, `irc.addChannels(5000)` adds channels nobody joined,
+  `irc.emptyList = true` makes LIST answer with no channels, and
+  `irc.failList(how, times)` makes the next `times` LISTs (default 1) fail:
   - `"refuse"`: 263 (try again later) and an empty 323, as Solanum does when anyone
     on the server sent LIST in the last few seconds.
   - `"notice"`: a NOTICE that says to wait 1m0s, and an empty 323, as ergo does.
   - `"stall"`: 321 and the first half of the rows, then nothing; no 323 comes.
+
+  `irc.failList(null)` forgets the failures still to come.
 
 ## Control
 
@@ -98,7 +101,8 @@ curl $C/clients
 | `rejectcap` | `reject` | `{"reject":true}` makes CAP answer with 421, like a server from before IRCv3 |
 | `delay` | `ms` | New connections wait this long before any answer |
 | `addchannels` | `count?` (default 1000), `prefix?` (default `#chan`) | Adds channels for LIST that nobody joined |
-| `faillist` | `how`: `"refuse"`, `"notice"` or `"stall"` | The next LIST fails that way, once |
+| `faillist` | `how?`: `"refuse"`, `"notice"` or `"stall"`; `times?` (default 1) | The next `times` LISTs fail that way; no `how` forgets the failures still to come |
+| `emptylist` | `empty` | `{"empty":true}` makes LIST answer with no channels |
 
 GET routes: `clients`, `channels`, and `received` (the last 200 lines clients sent).
 

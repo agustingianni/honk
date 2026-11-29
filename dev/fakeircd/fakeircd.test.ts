@@ -289,13 +289,17 @@ describe("honk against FakeIrcd", () => {
 });
 
 describe("FakeIrcd LIST", () => {
-  /** The reply lines to one LIST (321, 322, 323, 263, NOTICE), once a line matching `end` has come. */
+  /** The reply lines to one LIST (321, 322, 323, 263, a NOTICE about /LIST), once a line matching `end` has come. */
   async function list(c: LineClient, line = "LIST", end = / 323 /): Promise<string[]> {
     const from = c.lines.length;
     c.send(line);
     await until(() => c.lines.slice(from).some((l) => end.test(l)), 1000);
-    return c.lines.slice(from).filter((l) => / (321|322|323|263) |NOTICE/.test(l));
+    return c.lines.slice(from).filter((l) => / (321|322|323|263) |NOTICE .*\/LIST/.test(l));
   }
+
+  /** The channel names in a LIST reply, sorted. */
+  const names = (lines: string[]) =>
+    lines.filter((l) => / 322 /.test(l)).map((l) => l.split(" ")[3]).sort();
 
   test("lists each channel with users, its user count and topic", async () => {
     irc = await FakeIrcd.start();
@@ -333,10 +337,6 @@ describe("FakeIrcd LIST", () => {
     expect(isupport).toContain("SAFELIST");
   });
 
-  /** The channel names in a LIST reply, sorted. */
-  const names = (lines: string[]) =>
-    lines.filter((l) => / 322 /.test(l)).map((l) => l.split(" ")[3]).sort();
-
   test("LIST >n and LIST <n keep channels with more or fewer than n users", async () => {
     irc = await FakeIrcd.start();
     irc.setUsers("#one", ["alice"]);
@@ -360,12 +360,12 @@ describe("FakeIrcd LIST", () => {
     expect(names(await list(c, "LIST #go C<60"))).toEqual(["#go", "#rust"]);
   });
 
-  test('failNextList "refuse" answers one LIST with 263 and an empty 323', async () => {
+  test('failList("refuse") answers one LIST with 263 and an empty 323', async () => {
     irc = await FakeIrcd.start();
     irc.setTopic("#rust", "Rust talk");
     const c = client();
     await c.register("goose");
-    irc.failNextList = "refuse";
+    irc.failList("refuse");
     expect(await list(c)).toEqual([
       ":fake.irc 263 goose LIST :This command could not be completed because it has been used recently, and is rate-limited.",
       ":fake.irc 323 goose :End of /LIST",
@@ -373,12 +373,12 @@ describe("FakeIrcd LIST", () => {
     expect(names(await list(c))).toEqual(["#rust"]);
   });
 
-  test('failNextList "notice" explains in a NOTICE and sends an empty 323, as ergo does', async () => {
+  test('failList("notice") explains in a NOTICE and sends an empty 323, as ergo does', async () => {
     irc = await FakeIrcd.start();
     irc.setTopic("#rust", "Rust talk");
     const c = client();
     await c.register("goose");
-    irc.failNextList = "notice";
+    irc.failList("notice");
     expect(await list(c)).toEqual([
       ":fake.irc NOTICE goose :You must wait 1m0s after connecting before you can use /LIST.",
       ":fake.irc 323 goose :End of /LIST",
@@ -386,12 +386,12 @@ describe("FakeIrcd LIST", () => {
     expect(names(await list(c))).toEqual(["#rust"]);
   });
 
-  test('failNextList "stall" sends the first half of the rows and never a 323', async () => {
+  test('failList("stall") sends the first half of the rows and never a 323', async () => {
     irc = await FakeIrcd.start();
     for (const name of ["#a", "#b", "#c"]) irc.setTopic(name, "topic");
     const c = client();
     await c.register("goose");
-    irc.failNextList = "stall";
+    irc.failList("stall");
     const from = c.lines.length;
     const rows = () => c.lines.slice(from).filter((l) => / 322 /.test(l));
     c.send("LIST");
@@ -407,11 +407,36 @@ describe("FakeIrcd LIST", () => {
     irc.addChannels(5000);
     const c = client();
     await c.register("goose");
-    const rows = (await list(c, "LIST", / 323 /)).filter((l) => / 322 /.test(l));
+    const rows = (await list(c)).filter((l) => / 322 /.test(l));
     expect(rows).toHaveLength(5000);
     expect(rows).toContain(":fake.irc 322 goose #chan7 8 :Topic of #chan7");
     expect(rows).toContain(":fake.irc 322 goose #chan50 1 :Topic of #chan50");
     expect(rows).toContain(":fake.irc 322 goose #chan99 50 :Topic of #chan99");
     expect(c.lines.some((l) => / JOIN /.test(l))).toBe(false);
+  });
+
+  test("failList with a count fails that many LISTs in a row, and failList(null) stops it", async () => {
+    irc = await FakeIrcd.start();
+    irc.setTopic("#rust", "Rust talk");
+    const c = client();
+    await c.register("goose");
+    irc.failList("refuse", 2);
+    expect(await list(c)).toHaveLength(2);
+    expect(await list(c)).toHaveLength(2);
+    expect(names(await list(c))).toEqual(["#rust"]);
+    irc.failList("refuse", 5);
+    irc.failList(null);
+    expect(names(await list(c))).toEqual(["#rust"]);
+  });
+
+  test("emptyList answers LIST with no channels while it is true", async () => {
+    irc = await FakeIrcd.start();
+    irc.setTopic("#rust", "Rust talk");
+    const c = client();
+    await c.register("goose");
+    irc.emptyList = true;
+    expect(await list(c)).toEqual([":fake.irc 321 goose Channel :Users  Name", ":fake.irc 323 goose :End of /LIST"]);
+    irc.emptyList = false;
+    expect(names(await list(c))).toEqual(["#rust"]);
   });
 });
