@@ -1,3 +1,4 @@
+import { TextAttributes } from "@opentui/core";
 import { useMemo, type ReactNode } from "react";
 import { theme, useThemeVersion } from "../theme.ts";
 import { safeLinkUrl } from "../openUrl.ts";
@@ -51,6 +52,7 @@ export interface FormattedSegment {
   bold?: boolean;
   italic?: boolean;
   underline?: boolean;
+  strikethrough?: boolean;
   href?: string;
 }
 
@@ -122,13 +124,17 @@ function splitSegmentUrls(seg: FormattedSegment): FormattedSegment[] {
 
 /**
  * Parses mIRC formatting codes (\x02 bold, \x1D italic, \x1F underline,
- * \x16 reverse, \x03 color, \x04 hex color, \x0F reset) and splits out URLs.
+ * \x1E strikethrough, \x11 monospace, \x16 reverse, \x03 color, \x04 hex color,
+ * \x0F reset) and splits out URLs. The terminal is already monospace, so monospace
+ * text shows in theme.green, unless the sender gave it a color.
  */
 export function parseIrcText(input: string): FormattedSegment[] {
   const rawSegments: FormattedSegment[] = [];
   let bold = false;
   let italic = false;
   let underline = false;
+  let strikethrough = false;
+  let monospace = false;
   let reverse = false;
   let fg: string | undefined;
   let bg: string | undefined;
@@ -136,8 +142,9 @@ export function parseIrcText(input: string): FormattedSegment[] {
 
   const flush = () => {
     if (!buf) return;
-    const effFg = reverse ? (bg ?? theme.bgBase) : fg;
-    const effBg = reverse ? (fg ?? theme.fgPrimary) : bg;
+    const textFg = fg ?? (monospace ? theme.green : undefined);
+    const effFg = reverse ? (bg ?? theme.bgBase) : textFg;
+    const effBg = reverse ? (textFg ?? theme.fgPrimary) : bg;
     rawSegments.push({
       text: buf,
       ...(effFg ? { fg: effFg } : {}),
@@ -145,6 +152,7 @@ export function parseIrcText(input: string): FormattedSegment[] {
       ...(bold ? { bold: true } : {}),
       ...(italic ? { italic: true } : {}),
       ...(underline ? { underline: true } : {}),
+      ...(strikethrough ? { strikethrough: true } : {}),
     });
     buf = "";
   };
@@ -174,12 +182,19 @@ export function parseIrcText(input: string): FormattedSegment[] {
         bold = false;
         italic = false;
         underline = false;
+        strikethrough = false;
+        monospace = false;
         reverse = false;
         fg = undefined;
         bg = undefined;
         break;
-      case 0x1e: // Strikethrough (no native tag, strip cleanly)
-      case 0x11: // Monospace (already monospace terminal, strip cleanly)
+      case 0x1e: // Strikethrough
+        flush();
+        strikethrough = !strikethrough;
+        break;
+      case 0x11: // Monospace
+        flush();
+        monospace = !monospace;
         break;
       case 0x03: {
         // mIRC color: \x03[fg[,bg]]
@@ -354,18 +369,20 @@ export function Segments({
         if (seg.italic || forceItalic) node = <em>{node}</em>;
         if (seg.bold) node = <strong>{node}</strong>;
 
+        // OpenTUI has no tag for strikethrough, only the attribute.
+        const attributes = seg.strikethrough ? TextAttributes.STRIKETHROUGH : undefined;
         if (seg.href) {
           return (
             // Keyed by the URL too: OpenTUI reads `href` only when it creates
             // the link, so a reused <a> would show new text but open the old URL.
-            <a key={`${idx}:${seg.href}`} href={seg.href} fg={seg.fg ?? theme.cyan} bg={seg.bg}>
+            <a key={`${idx}:${seg.href}`} href={seg.href} fg={seg.fg ?? theme.cyan} bg={seg.bg} attributes={attributes}>
               {node}
             </a>
           );
         }
 
         return (
-          <span key={idx} fg={seg.fg ?? defaultFg} bg={seg.bg}>
+          <span key={idx} fg={seg.fg ?? defaultFg} bg={seg.bg} attributes={attributes}>
             {node}
           </span>
         );

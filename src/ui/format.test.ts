@@ -26,6 +26,40 @@ test("the line break of a draft/multiline message shows as a space, so its words
   expect(parseIrcText("one\ntwo").map((s) => s.text).join("")).toBe("one two");
 });
 
+describe("strikethrough and monospace", () => {
+  test("\\x1E toggles strikethrough, and reset ends it", () => {
+    expect(parseIrcText("I \x1Ehate\x1E love \x1Ethis\x0F too")).toEqual([
+      { text: "I " },
+      { text: "hate", strikethrough: true },
+      { text: " love " },
+      { text: "this", strikethrough: true },
+      { text: " too" },
+    ]);
+  });
+
+  test("\\x11 toggles monospace, shown in green, and reset ends it", () => {
+    expect(parseIrcText("run \x11bun test\x11 or \x11ls\x0F now")).toEqual([
+      { text: "run " },
+      { text: "bun test", fg: theme.green },
+      { text: " or " },
+      { text: "ls", fg: theme.green },
+      { text: " now" },
+    ]);
+  });
+
+  test("a color from the sender wins over the monospace green", () => {
+    expect(parseIrcText("\x11\x0304red code")).toEqual([{ text: "red code", fg: "#f7768e" }]);
+  });
+
+  test("monospace and reverse swap the green with the background", () => {
+    expect(parseIrcText("\x11\x16code")).toEqual([{ text: "code", fg: theme.bgBase, bg: theme.green }]);
+  });
+
+  test("system lines lose both codes", () => {
+    expect(plain("\x1Eold\x1E \x11new\x11")).toBe("old new");
+  });
+});
+
 test("URLs are still links", () => {
   expect(plainSegments("see https://docs.inspircd.org now")).toEqual([
     { text: "see " },
