@@ -49,7 +49,11 @@ const UPPER = /\p{Lu}/u;
 const NUMBER = /\p{N}/u;
 const LETTER = /\p{L}/u;
 
-/** As fzf's charClassOfNonAscii: a letter without case ("日") is a word character too. */
+/**
+ * As fzf's charClassOfNonAscii: a letter without case ("日") is a word character too. The
+ * classes come from the Unicode version of the JS engine, which may be older than the
+ * fold table's: a letter newer than the engine folds right but counts as NonWord.
+ */
 function classOf(ch: string): CharClass {
   if (LOWER.test(ch)) return CharClass.Lower;
   if (UPPER.test(ch)) return CharClass.Upper;
