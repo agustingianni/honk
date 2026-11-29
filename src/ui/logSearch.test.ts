@@ -1,10 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { searchCommand } from "../irc/commands.ts";
 import type { SearchHit } from "../log/search.ts";
 import { applyGlyphs } from "./glyphs.ts";
 import { hitRow, hitTime } from "./logSearch.ts";
 
 applyGlyphs(true);
+// Other test files expect the Unicode set, and bun may run them after this one.
+afterAll(() => applyGlyphs(false));
 
 const now = new Date(2026, 10, 28, 15, 0);
 
