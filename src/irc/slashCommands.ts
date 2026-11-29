@@ -90,6 +90,8 @@ export interface CommandHost {
   ): boolean;
   /** Tells React that the state changed. */
   emit(): void;
+  /** You emptied Buffer `name` with /clear: honk must not fill it again from the Log. */
+  cleared(serverId: string, name: string): void;
 }
 
 export class Commands {
@@ -362,6 +364,7 @@ export class Commands {
         const buf = server.buffers[activeBuffer];
         if (!buf) return;
         putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });
+        this.host.cleared(server.id, activeBuffer);
         this.host.emit();
         return;
       }

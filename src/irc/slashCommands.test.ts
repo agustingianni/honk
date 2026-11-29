@@ -62,6 +62,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     startDemo: () => {},
     demoCommand: () => false,
     emit: () => {},
+    cleared: () => {},
   };
   return { server, sent, replies, closed, asked, commands: new Commands(host) };
 }
