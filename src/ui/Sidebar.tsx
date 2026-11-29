@@ -9,6 +9,7 @@ import {
   scrollboxStyle,
   statusIndicator,
   truncate,
+  marksMention,
   unreadBadge,
   HEADER_HEIGHT,
 } from "./display.ts";
@@ -18,16 +19,18 @@ import { clamp, SCROLLBAR, SIDEBAR_MIN } from "./panelWidths.ts";
 const SIDEBAR_MAX = 32;
 
 /**
- * The cells of padding on each side of a server row, and on the right of a buffer row.
- * The JSX and the width functions below both use it, so they can't drift apart.
+ * The cells of padding on each side of a server row. A buffer row has none on the
+ * right: its badge or close mark has its own spaces, and a name with nothing after it
+ * stops this far from the edge (endRoom). The JSX and the width functions below both
+ * use it, so they can't drift apart.
  */
 const ROW_PAD = 1;
 /** The space between a row's mark (the status glyph, or the selection mark) and its name. */
 const GAP = " ";
 
-/** A buffer row: the selection mark, a space, the name, then its padding. */
+/** A buffer row: the selection mark, a space, then the name. Its end comes after (endRoom). */
 function bufferRowChrome(): number {
-  return cellWidth(glyphs.selectedRow) + GAP.length + ROW_PAD + SCROLLBAR;
+  return cellWidth(glyphs.selectedRow) + GAP.length + SCROLLBAR;
 }
 
 /** The close mark a row under the mouse shows in place of its unread count: 3 cells, so it is easy to hit. */
@@ -36,14 +39,14 @@ function closeMarkText(): string {
 }
 
 /**
- * The room a buffer row gives `end`, the text after its name: a space, then `end`.
- * The close mark has its own spaces, so it gets one cell more than it draws.
+ * The cells after a buffer row's name: `end` (a badge or the close mark, each with
+ * its own spaces), or the row's padding when it has none.
  */
 function endRoom(end: string): number {
-  return end ? 1 + cellWidth(end) : 0;
+  return end ? cellWidth(end) : ROW_PAD;
 }
 
-/** The widest end a buffer row can have: the badge "!99+", or the close mark. */
+/** The widest end a buffer row can have: the badge " 99+ ", or the close mark. */
 function badgeRoom(): number {
   return Math.max(endRoom(unreadBadge(100, true)), endRoom(closeMarkText()));
 }
@@ -152,7 +155,6 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       height={1}
       flexDirection="row"
       justifyContent="space-between"
-      paddingRight={ROW_PAD}
       backgroundColor={isActive ? theme.bgActiveRow : theme.bgSidebar}
       hoverColor={isActive ? undefined : theme.bgRowHover}
       onMouseDown={(event) => {
@@ -166,10 +168,10 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        const badge = unreadBadge(buf.unread, buf.hasMention);
+        const badge = unreadBadge(buf.unread, marksMention(buf));
         // Room for the widest badge of this kind, so the name keeps its length as the count
         // grows and under the mouse. With no badge, room for the close mark when it shows.
-        const end = badge ? unreadBadge(100, buf.hasMention) : mark ? closeMarkText() : "";
+        const end = badge ? unreadBadge(100, marksMention(buf)) : mark ? closeMarkText() : "";
         const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
@@ -183,11 +185,17 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
             ) : (
-              badge && (
+              badge &&
+              (marksMention(buf) ? (
+                // Dark text on red: OpenTUI's inverse attribute draws red on red here.
+                <text fg={theme.bgSidebar} bg={theme.red}>
+                  <strong>{badge}</strong>
+                </text>
+              ) : (
                 <text fg={buf.hasMention ? theme.red : theme.accent}>
                   <strong>{badge}</strong>
                 </text>
-              )
+              ))
             )}
           </>
         );

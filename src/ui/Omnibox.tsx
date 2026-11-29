@@ -8,7 +8,7 @@ import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
-import { bufferDisplayName, cellWidth, truncate, unreadBadge } from "./display.ts";
+import { bufferDisplayName, cellWidth, marksMention, truncate, unreadBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
@@ -20,6 +20,8 @@ interface OmniboxItem {
   detail?: string;
   badge?: string;
   badgeColor?: string;
+  /** Draw the badge filled, as a pill in `badgeColor`. See marksMention. */
+  badgeFilled?: boolean;
   hint?: string;
   /** Runs before the omnibox closes. */
   onSelect: () => void;
@@ -259,8 +261,9 @@ export function quickOpenRows(q: string, ctx: QuickOpenContext): OmniboxItem[] {
                 ? theme.accentAlt
                 : theme.fgMuted,
           detail: s.name,
-          badge: unreadBadge(buf.unread, buf.hasMention) || undefined,
+          badge: unreadBadge(buf.unread, marksMention(buf)) || undefined,
           badgeColor: buf.hasMention ? theme.red : theme.accent,
+          badgeFilled: marksMention(buf),
           onSelect: () => ctx.onSelectBuffer(s.id, bufName),
         },
       });
@@ -304,7 +307,7 @@ export function quickOpenRows(q: string, ctx: QuickOpenContext): OmniboxItem[] {
 
 /** Fits a row into `width` columns: the label keeps at least half, then the detail is cut. */
 function fitRow(item: OmniboxItem, width: number): { label: string; detail?: string } {
-  const extras = (item.hint ? cellWidth(item.hint) + 1 : 0) + (item.badge ? cellWidth(item.badge) + 1 : 0);
+  const extras = (item.hint ? cellWidth(item.hint) + 1 : 0) + (item.badge ? cellWidth(item.badge) : 0);
   const room = Math.max(4, width - extras);
   const detailWanted = item.detail ? cellWidth(item.detail) + 2 : 0;
   const labelMax = Math.max(room - detailWanted, Math.min(cellWidth(item.label), Math.ceil(room / 2)));
@@ -991,8 +994,14 @@ export function Omnibox({
                   ) : null}
                   {item.badge ? (
                     <span fg={item.badgeColor ?? theme.accent}>
-                      {" "}
-                      <strong>{item.badge}</strong>
+                      {/* The badge has its own spaces: see unreadBadge. */}
+                      {item.badgeFilled ? (
+                        <span fg={theme.bgOverlay} bg={item.badgeColor ?? theme.accent}>
+                          <strong>{item.badge}</strong>
+                        </span>
+                      ) : (
+                        <strong>{item.badge}</strong>
+                      )}
                     </span>
                   ) : null}
                 </text>

@@ -129,15 +129,26 @@ export function noticeLabel(from: string | undefined): string {
 }
 
 /**
- * The badge of a buffer: its unread count ("99+" past 99), after a "!" when a line
- * mentions you, so a mention does not rely on color alone. "!" alone is a mention
- * with no unread line, such as a kick of you. "" when there is neither.
+ * Whether a buffer's badge marks a mention: it is drawn filled, so it does not rely on
+ * color alone. Every line of a DM counts as one, and its "@" already says it is a DM,
+ * so only a channel (or *status) gets the mark.
+ */
+export function marksMention(buf: Pick<BufferState, "kind" | "hasMention">): boolean {
+  return buf.hasMention && buf.kind !== "dm";
+}
+
+/**
+ * The badge of a buffer: its unread count ("99+" past 99), with a space on each side.
+ * A badge that marks a mention is drawn filled, and the spaces make it a pill; on
+ * the others they keep every count in the same column. A mention with no unread
+ * line, such as a kick of you, is "!". "" when there is neither.
  *
- *   unreadBadge(3, false) -> "3"    unreadBadge(150, true) -> "!99+"    unreadBadge(0, true) -> "!"
+ *   unreadBadge(3, false) -> " 3 "    unreadBadge(150, true) -> " 99+ "    unreadBadge(0, true) -> " ! "
  */
 export function unreadBadge(unread: number, mention: boolean): string {
   const count = unread > 99 ? "99+" : unread > 0 ? String(unread) : "";
-  return mention ? `!${count}` : count;
+  const text = mention ? count || "!" : count;
+  return text ? ` ${text} ` : "";
 }
 
 export function scrollboxStyle(bg: string) {

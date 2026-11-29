@@ -77,15 +77,15 @@ test("the sidebar fits a buffer name and room for its unread count", () => {
   const width = sidebarWidth([server("libera", [{ name }])]);
   expect(width).toBeLessThanOrEqual(32);
   // Not cut, even when it shows an unread count.
-  expect(truncate(name, bufferNameRoom(width, "99+"))).toBe(name);
+  expect(truncate(name, bufferNameRoom(width, " 99+ "))).toBe(name);
   expect(truncate(name, bufferNameRoom(width, ""))).toBe(name);
 });
 
-test("a name gives a wider badge its room, and is not cut when the sidebar has room", () => {
-  const name = "#rust-beginners";
-  const width = sidebarWidth([server("libera", [{ name }])]);
-  expect(bufferNameRoom(width, "!99+")).toBe(bufferNameRoom(width, "99+") - 1);
-  expect(truncate(name, bufferNameRoom(width, "!99+"))).toBe(name);
+test("a name gives its badge the cells the badge draws, spaces and all", () => {
+  const width = sidebarWidth([server("libera", [{ name: "#rust-beginners" }])]);
+  expect(bufferNameRoom(width, " 3 ")).toBe(bufferNameRoom(width, " 99+ ") + 2);
+  // A row with nothing after its name keeps one cell of padding.
+  expect(bufferNameRoom(width, "")).toBe(bufferNameRoom(width, " 3 ") + 2);
 });
 
 test("the sidebar fits a long server name", () => {
