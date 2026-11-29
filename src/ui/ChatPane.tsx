@@ -1,4 +1,4 @@
-import type { InputRenderable, ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -15,6 +15,7 @@ import type { BufferState, ChatMessage, NickEntry, ServerState } from "../types.
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
+import { dayLabel, sameDay } from "./dayDivider.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
@@ -66,6 +67,31 @@ const WHEEL_LINES = 3;
 const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
+
+/**
+ * The day label of the top visible Line in `sb`, or null when it is from today.
+ * `rows` holds one box per Line, by rowId, in the order of `messages`.
+ */
+function dayOfTopLine(
+  sb: ScrollBoxRenderable,
+  rows: BoxRenderable | null,
+  messages: readonly ChatMessage[],
+): string | null {
+  // The first row that ends below the top of the viewport. Rows are in order, so
+  // a binary search finds it in a Buffer of thousands of Lines.
+  let lo = 0;
+  let hi = messages.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const row = rows?.getRenderable(rowId(messages[mid]!.id));
+    if (row && row.y + row.height > sb.viewport.y) hi = mid;
+    else lo = mid + 1;
+  }
+  const line = messages[lo];
+  if (!line) return null;
+  const now = new Date();
+  return sameDay(line.timestamp, now) ? null : dayLabel(line.timestamp, now);
+}
 
 /** Lines that the "new messages below" bar counts. */
 function isChatLine(m: ChatMessage): boolean {
@@ -501,8 +527,12 @@ export function ChatPane({
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
+  // The day of the top visible Line while scrolled up (#250), for the header.
+  const [topDay, setTopDay] = useState<string | null>(null);
+  const rowsRef = useRef<BoxRenderable>(null);
   useEffect(() => {
     setLastSeenId(null);
+    setTopDay(null);
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
@@ -511,6 +541,7 @@ export function ChatPane({
       if (top && !atTop) loadOlderAtTop();
       atTop = top;
       const atBottom = sb.scrollTop + sb.viewport.height >= sb.scrollHeight - 1;
+      setTopDay(atBottom ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current));
       setLastSeenId((prev) => {
         if (atBottom) return null;
         if (prev !== null) return prev;
@@ -582,8 +613,9 @@ export function ChatPane({
   const separator = ` ${glyphs.topicSeparator} `;
   const topicRoom =
     paneWidth - 4 - cellWidth(title) - cellWidth(separator) - (usersText ? cellWidth(usersText) + 2 : 0);
-  // At least 3 cells of the topic, plus the ellipsis.
-  const topic = topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (buffer?.topic ?? "") : "";
+  // At least 3 cells of the topic, plus the ellipsis. Scrolled up to another day,
+  // the day takes the place of the topic.
+  const topic = topicRoom >= 3 + cellWidth(glyphs.ellipsis) ? (topDay ?? buffer?.topic ?? "") : "";
   const promptLabel = server
     ? `${server.name}/${title}`
     : title;
@@ -679,7 +711,7 @@ export function ChatPane({
         style={scrollboxStyle(theme.bgBase)}
       >
         {/* No top padding: the header's own bottom padding is the gap. */}
-        <box flexDirection="column" paddingBottom={1}>
+        <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
           {buffer?.scrollbackFull && (
             <text fg={theme.fgMuted} paddingLeft={2}>
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}

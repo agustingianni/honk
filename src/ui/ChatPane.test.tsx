@@ -84,7 +84,15 @@ async function renderPane(
     destroy();
     throw error;
   }
-  return { screen: captureCharFrame().split("\n"), mockMouse, renderer, renderOnce, captureSpans, destroy };
+  return {
+    screen: captureCharFrame().split("\n"),
+    captureCharFrame,
+    mockMouse,
+    renderer,
+    renderOnce,
+    captureSpans,
+    destroy,
+  };
 }
 
 /** The cell of the `nth` (from 0) `text` on `screen`, plus `dx` cells. */
@@ -679,4 +687,74 @@ test("the input of a channel you are in says what it is for", async () => {
   } finally {
     pane.destroy();
   }
+});
+
+describe("the header while scrolled up", () => {
+  /** Noon `daysAgo` days before today. */
+  const noonDaysAgo = (daysAgo: number) => {
+    const date = noonToday();
+    date.setDate(date.getDate() - daysAgo);
+    return date;
+  };
+  /** 20 Lines on each of 2 days ago, yesterday, and today, in that order. */
+  const threeDays = (): ChatMessage[] =>
+    [2, 1, 0].flatMap((daysAgo) =>
+      Array.from({ length: 20 }, (_, i) => ({
+        ...message(daysAgo * 100 + i),
+        timestamp: noonDaysAgo(daysAgo),
+      })),
+    );
+
+  /** Renders `buffer` with the three days of Lines, at the bottom. */
+  async function scrolled(buffer: Partial<BufferState>) {
+    const pane = await renderPane({ topic: "be nice", messages: threeDays(), ...buffer });
+    /** The header row, trimmed, with each run of spaces cut to two. */
+    const header = () => pane.captureCharFrame().split("\n")[1]!.trim().replace(/ {2,}/g, "  ");
+    /** Turns the wheel `notches` times over the feed, 3 rows each. */
+    const wheel = async (direction: "up" | "down", notches: number) => {
+      for (let i = 0; i < notches; i++) await act(() => pane.mockMouse.scroll(10, 10, direction));
+      await pane.renderOnce();
+    };
+    return { ...pane, header, wheel };
+  }
+
+  test("shows the day of the top visible Line, and the topic again at the bottom", async () => {
+    const pane = await scrolled({});
+    try {
+      expect(pane.header()).toBe("#honk — be nice  0 users");
+      // 9 notches are 27 rows: past the 20 Lines of today, so the top Line is from yesterday.
+      await pane.wheel("up", 9);
+      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(1), new Date())}  0 users`);
+      await pane.wheel("up", 8);
+      expect(pane.header()).toBe(`#honk — ${dayLabel(noonDaysAgo(2), new Date())}  0 users`);
+      await pane.wheel("down", 40);
+      expect(pane.header()).toBe("#honk — be nice  0 users");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("shows the topic while the top visible Line is from today", async () => {
+    const pane = await scrolled({});
+    try {
+      await pane.wheel("up", 1);
+      expect(pane.header()).toBe("#honk — be nice  0 users");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test.each([
+    ["a DM", { name: "fern", kind: "dm" as const }, "fern"],
+    ["the status Buffer", { name: "*status", kind: "status" as const }, "*status"],
+  ])("works in %s", async (_, buffer, title) => {
+    const pane = await scrolled({ ...buffer, topic: "" });
+    try {
+      expect(pane.header()).toBe(title);
+      await pane.wheel("up", 9);
+      expect(pane.header()).toBe(`${title} — ${dayLabel(noonDaysAgo(1), new Date())}`);
+    } finally {
+      pane.destroy();
+    }
+  });
 });
