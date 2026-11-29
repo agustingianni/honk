@@ -7,7 +7,7 @@
  * See dev/fakeircd/README.md for every control route.
  */
 import { appendFileSync, writeFileSync } from "node:fs";
-import { FakeIrcd } from "./server.ts";
+import { FakeIrcd, LIST_FAILURES } from "./server.ts";
 
 const USAGE = `usage: bun run fakeircd [--port N] [--network NAME] [--tls] [--control N] [--log FILE] [--quiet]
 
@@ -126,6 +126,17 @@ const routes: Record<string, (b: Body) => unknown> = {
   },
   delay: (b) => {
     irc.acceptDelayMs = num(b, "ms") ?? 0;
+  },
+  addchannels: (b) => irc.addChannels(num(b, "count") ?? 1000, opt(b, "prefix")),
+  faillist: (b) => {
+    const how = opt(b, "how");
+    if (how === undefined) return irc.failList(null);
+    const failure = LIST_FAILURES.find((f) => f === how);
+    if (!failure) throw new Error(`"how" must be one of: ${LIST_FAILURES.join(", ")}`);
+    irc.failList(failure, num(b, "times") ?? 1);
+  },
+  emptylist: (b) => {
+    irc.emptyList = b.empty === true;
   },
 };
 
