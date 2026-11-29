@@ -14,6 +14,21 @@ export const selfJoinText = (channel: string) => `You joined ${channel}`;
 export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
+/** How someone came or went in a join, part, or quit Event. */
+export type Move = "join" | "part" | "quit";
+
+/**
+ * Who came or went in `line`, read back from its text, or null for any other Line
+ * (your own join too). A nick has no space, so the first word is the nick and the
+ * second tells the Move: "carol joined #rust", "frank left #rust", "gus quit".
+ */
+export function eventMove(line: ChatMessage): { nick: string; move: Move } | null {
+  if (line.isSelf || (line.kind !== "join" && line.kind !== "part")) return null;
+  const [nick, verb] = line.text.split(" ", 2);
+  const move = verb === "joined" ? "join" : verb === "left" ? "part" : verb === "quit" ? "quit" : null;
+  return nick && move ? { nick, move } : null;
+}
+
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;

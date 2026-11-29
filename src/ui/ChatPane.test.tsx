@@ -4,6 +4,7 @@ import { act, useState } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { BufferState, ChatMessage, ServerState } from "../types.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
+import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
@@ -762,6 +763,24 @@ describe("the header while scrolled up", () => {
     }
   });
 
+  test("reads the day of a row, not of the Line at the same index, when runs fold", async () => {
+    // 30 joins from 2 days ago fold into one row, so row 4 shows yesterday's 4th Line,
+    // while Line 4 of the Buffer is a join from 2 days ago.
+    const joins = Array.from({ length: 30 }, (_, i) => ({
+      id: `j${i}`,
+      timestamp: noonDaysAgo(2),
+      kind: "join" as const,
+      text: joinText(`n${i}`, "#honk"),
+    }));
+    const pane = await renderDays({ messages: [...joins, ...linesOn([1, 0])] });
+    try {
+      await pane.wheel("up", 7);
+      expect(pane.header()).toBe(`#honk — ${dayOf(1)}  0 users`);
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("adds the year for a Line from another year", async () => {
     const lastYear = noonToday();
     lastYear.setFullYear(lastYear.getFullYear() - 1, 2, 5);
@@ -792,5 +811,60 @@ describe("the header while scrolled up", () => {
     } finally {
       pane.destroy();
     }
+  });
+});
+
+describe("a run of joins, parts and quits", () => {
+  const at = (minute: number) => {
+    const date = noonToday();
+    date.setMinutes(minute);
+    return date;
+  };
+  const say = (i: number, text: string): ChatMessage => ({ ...message(i), timestamp: at(i), text });
+  const event = (i: number, kind: "join" | "part", text: string): ChatMessage => ({
+    id: `e${i}`,
+    timestamp: at(i),
+    kind,
+    text,
+  });
+
+  test("shows as one line with the time of its first Event", async () => {
+    const screen = await renderLines(
+      {
+        messages: [
+          say(1, "hi"),
+          event(2, "join", joinText("carol", "#honk")),
+          event(3, "join", joinText("dave", "#honk")),
+          event(4, "part", quitText("frank", "Ping timeout")),
+          event(5, "join", joinText("gus", "#honk")),
+          event(6, "part", partText("gus", "#honk")),
+          say(7, "ok"),
+        ],
+      },
+      80,
+    );
+    expect(dividerRows(screen)).toEqual([
+      "12:01 fern │ hi",
+      "12:02 → │ carol, dave joined ← frank quit · gus came and went",
+      "12:07 fern │ ok",
+    ]);
+  });
+
+  test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
+    const nicks = ["lou", "mallory", "nina", "oscar", "pat", "quinn", "rosa", "sam"];
+    const screen = await renderLines(
+      {
+        messages: [
+          ...nicks.map((nick, i) => event(i, "join", joinText(nick, "#honk"))),
+          event(8, "part", quitText("tess")),
+          event(9, "part", quitText("uma")),
+        ],
+      },
+      64,
+    );
+    expect(dividerRows(screen)).toEqual([
+      // 40 cells. One more name ("nina") would take 46, and the body has 44.
+      "12:00 → │ lou, mallory +6 joined ← tess, uma quit",
+    ]);
   });
 });
