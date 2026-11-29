@@ -105,6 +105,8 @@ const routes: Record<string, (b: Body) => unknown> = {
   unban: (b) => irc.unban(s(b, "channel")),
   silence: (b) => irc.silence(s(b, "channel")),
   unsilence: (b) => irc.unsilence(s(b, "channel")),
+  ignorepart: (b) => irc.ignorePart(s(b, "channel")),
+  unignorepart: (b) => irc.unignorePart(s(b, "channel")),
   forward: (b) => irc.forward(s(b, "from"), opt(b, "to") ?? null),
   history: (b) => irc.fillHistory(s(b, "channel"), num(b, "count") ?? 50),
   raw: (b) => ({ sent: irc.sendRaw(s(b, "line"), num(b, "client")) }),

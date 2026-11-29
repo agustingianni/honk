@@ -345,6 +345,15 @@ export class Session implements Disposable {
     return this.channelState.toRejoin();
   }
 
+  /**
+   * Leaves `channel` on this Session's side: a reconnect does not join it again. It
+   * sends nothing. Closing a channel's buffer calls it, so a channel closed while the
+   * connection is down stays closed.
+   */
+  leave(channel: string): void {
+    this.channelState.leave(channel);
+  }
+
   get chathistoryLimit(): number | undefined {
     return this.isupport.chathistoryLimit;
   }

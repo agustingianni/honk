@@ -180,10 +180,21 @@ export class Channels {
     return this.fold(nick) === this.fold(this.ctx.me());
   }
 
-  private forget(name: string): void {
+  /**
+   * You closed `name`: a reconnect does not join it again, even with no connection to
+   * send PART on. Unlike our PART echo, this also drops a key whose JOIN is on the way.
+   */
+  leave(name: string): void {
+    const k = this.forget(name);
+    this.keys.delete(k);
+  }
+
+  /** Our PART or KICK: we are out of `name`. Returns its folded name. */
+  private forget(name: string): string {
     const k = this.fold(name);
     this.joined.delete(k);
     this.rejoin.delete(k);
+    return k;
   }
 
   private onModes(channel: string, args: readonly string[]): void {

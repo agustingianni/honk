@@ -593,10 +593,11 @@ export function Omnibox({
             ...fill("/topic "),
           },
           {
-            id: "cmd-part",
-            label: `Channel: Part ${active.buffer}`,
+            id: "cmd-close",
+            label: `Channel: Close ${active.buffer}`,
             detail: activeServer?.name,
-            onSelect: () => onRunCommand(`/part ${active.buffer}`),
+            hint: "Alt+W",
+            onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
       }
@@ -608,9 +609,10 @@ export function Omnibox({
             onSelect: () => onRunCommand(`/whois ${active.buffer}`),
           },
           {
-            id: "cmd-close-dm",
+            id: "cmd-close",
             label: `User: Close DM with ${active.buffer}`,
-            onSelect: () => onRunCommand("/part"),
+            hint: "Alt+W",
+            onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
       }

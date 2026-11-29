@@ -75,6 +75,7 @@ curl $C/clients
 | `history` | `channel`, `count?` | Adds older lines for CHATHISTORY |
 | `ban` / `unban` | `channel` | JOIN gets 474 (banned) |
 | `silence` / `unsilence` | `channel` | JOIN gets no reply at all |
+| `ignorepart` / `unignorepart` | `channel` | PART gets no reply, and the client stays in |
 | `forward` | `from`, `to` | JOIN `from` gets 470 and lands in `to` |
 | `key` | `channel`, `key` | JOIN needs this key, or gets 475 |
 | `raw` | `line`, `client?` | Sends a raw line; `$NICK` becomes the client's nick |

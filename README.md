@@ -151,6 +151,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
+| Alt+W | Close this channel or DM (as `/close`; a channel is also left) |
 | Alt+Up, Alt+Down | Go to the previous or next buffer |
 | Tab, Shift+Tab | Complete a nick or channel name, and cycle through the matches |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
@@ -162,9 +163,9 @@ In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
 On macOS, the Option key types characters by default instead of acting as Alt,
-so Alt+U may not reach honk. Two ways around it:
+so Alt+U and Alt+W may not reach honk. Two ways around it:
 
-- Open the omnibox and pick "View: Toggle User List".
+- Open the omnibox and pick "View: Toggle User List" or "Close".
 - Make Option act as Alt in your terminal: "Use Option as Meta key" in
   Terminal.app (Settings > Profiles > Keyboard), "Esc+" for the Option key in
   iTerm2 (Settings > Profiles > Keys), or `macos-option-as-alt = true` in
@@ -211,6 +212,10 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `autoConnect` and `logExclude`.
+
+honk joins the `channels` at every start. A channel you close with `/close`
+or Alt+W stays closed until honk quits, also across reconnects, and honk never
+edits the config. To leave a channel for good, remove it from `channels`.
 
 Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
