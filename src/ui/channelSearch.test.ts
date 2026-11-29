@@ -1,0 +1,51 @@
+import { expect, test } from "bun:test";
+import type { ChannelEntry } from "../irc/channelList.ts";
+import { searchChannels } from "./channelSearch.ts";
+
+const ch = (name: string, users: number, topic = ""): ChannelEntry => ({ name, users, topic });
+const names = (query: string, list: ChannelEntry[]) => searchChannels(query, list).map((r) => r.channel.name);
+
+const LIST = [
+  ch("#gentoo-rust", 70, "Rust on Gentoo"),
+  ch("##rust", 1051, "Rust language | https://rust-lang.org"),
+  ch("#python", 900, "Python, with some rust bindings talk"),
+  ch("#debian-rust", 182, "Debian Rust packaging"),
+  ch("#rustdesk", 30),
+  ch("#go", 400, "trust no one"),
+];
+
+test("with no words: every channel, more users first", () => {
+  expect(names("", LIST)).toEqual(["##rust", "#python", "#go", "#debian-rust", "#gentoo-rust", "#rustdesk"]);
+});
+
+test("name matches first, best match first, then more users; topic matches after them", () => {
+  // The four names match "rust" equally well (right after "#" or "-"), so users decide.
+  expect(names("rust", LIST)).toEqual([
+    "##rust",
+    "#debian-rust",
+    "#gentoo-rust",
+    "#rustdesk",
+    "#python",
+    "#go",
+  ]);
+  // "rsk" fits "#rustdesk" only.
+  expect(names("rsk", LIST)).toEqual(["#rustdesk"]);
+});
+
+test("topic matches need 2 or more characters and the exact text, ignoring case", () => {
+  expect(names("r", [ch("#a", 5, "rust"), ch("#rb", 1)])).toEqual(["#rb"]);
+  expect(names("RU", [ch("#a", 5, "Rust"), ch("#b", 9, "r u s t")])).toEqual(["#a"]);
+});
+
+test("name matches carry the matched positions, for highlighting", () => {
+  const [first] = searchChannels("rst", [ch("#rust", 3)]);
+  expect(first?.highlights).toEqual([1, 3, 4]);
+  const [topicOnly] = searchChannels("packaging", [ch("#debian", 3, "packaging")]);
+  expect(topicOnly?.highlights).toEqual([]);
+});
+
+test("at most 200 rows", () => {
+  const many = Array.from({ length: 500 }, (_, i) => ch(`#c${i}`, i));
+  expect(searchChannels("", many)).toHaveLength(200);
+  expect(searchChannels("c", many)).toHaveLength(200);
+});
