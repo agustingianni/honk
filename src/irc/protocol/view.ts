@@ -37,7 +37,8 @@ export type Known =
   | { readonly type: "quit"; readonly nick: string; readonly reason: string }
   | { readonly type: "nick"; readonly from: string; readonly to: string }
   | { readonly type: "topic"; readonly nick: string; readonly channel: string; readonly text: string }
-  | { readonly type: "mode"; readonly target: string; readonly modes: readonly string[] }
+  /** `nick` set `modes` on `target`, a channel or a nick. A server sets modes too. */
+  | { readonly type: "mode"; readonly nick: string; readonly target: string; readonly modes: readonly string[] }
   | { readonly type: "chghost"; readonly nick: string; readonly user: string; readonly host: string }
   /**
    * draft/read-marker: how far you have read `target`, in ms. Undefined for "*", which
@@ -95,7 +96,7 @@ export function view(m: Message): Known | undefined {
     case "TOPIC":
       return { type: "topic", nick, channel: param(m, 0), text: param(m, 1) };
     case "MODE":
-      return { type: "mode", target: param(m, 0), modes: m.params.slice(1) };
+      return { type: "mode", nick, target: param(m, 0), modes: m.params.slice(1) };
     case "CHGHOST":
       return { type: "chghost", nick, user: param(m, 0), host: param(m, 1) };
     case "MARKREAD":

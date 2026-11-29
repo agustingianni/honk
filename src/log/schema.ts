@@ -20,7 +20,7 @@ const MIN_SQLITE = "3.39.0";
 /** Chat lines: these kinds go in the full-text index. The other kinds are Events. */
 export const CHAT_KINDS = ["message", "action", "notice", "topic"] as const;
 /** Events, which the Log keeps for `eventRetentionDays`. */
-export const EVENT_KINDS = ["join", "part", "quit", "nick", "kick"] as const;
+export const EVENT_KINDS = ["join", "part", "quit", "nick", "kick", "mode"] as const;
 
 /** `kinds` as an SQL list: "'message', 'action'". */
 export function sqlList(kinds: readonly string[]): string {

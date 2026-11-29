@@ -15,6 +15,7 @@ const joined = (nick: string) => event("join", joinText(nick, "#rust"), { nick, 
 const left = (nick: string) => event("part", partText(nick, "#rust", "bye"), { nick, move: "part" });
 const quit = (nick: string) => event("part", quitText(nick, "Ping timeout"), { nick, move: "quit" });
 const chat = (text: string): ChatMessage => ({ ...event("join", text), kind: "message", from: "bob" });
+const voiced = (nick: string): ChatMessage => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: { by: "ChanServ", args: ["+v", nick] } });
 
 /** Each row as the ids it shows: one id, or the ids of a folded run joined by "+". */
 function shape(
@@ -63,6 +64,18 @@ describe("feedRows", () => {
     const lines = [chat("hi"), joined("a"), joined("b"), joined("c")];
     const more = [...lines, quit("d")];
     expect(shape(more)).toEqual([more[0]!.id, more.slice(1).map((l) => l.id).join("+")]);
+  });
+
+  test("a mode change in a run does not end it, and shows after the folded line", () => {
+    const lines = [joined("a"), voiced("a"), joined("b"), voiced("b"), joined("c"), chat("hi")];
+    const [a, va, b, vb, c, hi] = lines.map((l) => l.id);
+    expect(shape(lines)).toEqual([`${a}+${b}+${c}`, va, vb, hi]);
+    expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 3, 5]);
+  });
+
+  test("a mode change before a run, or in a run too short to fold, stays where it is", () => {
+    const lines = [voiced("z"), joined("a"), voiced("a"), joined("b"), chat("hi")];
+    expect(shape(lines)).toEqual(lines.map((l) => l.id));
   });
 
   test("each row knows the index of its first Line", () => {

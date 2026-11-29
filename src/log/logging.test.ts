@@ -176,6 +176,20 @@ test("live lines, Events, and your line with its Echo each enter the Log once", 
   checkIndex();
 });
 
+test("a mode change shows in its channel, enters the Log as an Event, and reads the same after a restart", async () => {
+  const { fake, rows, start } = await connect();
+  fake.sendRaw(":ChanServ!s@services MODE #honk +o $NICK");
+  await until(() => rows().some((r) => r.kind === "mode"));
+  expect(rows().find((r) => r.kind === "mode")).toMatchObject({ buffer: "#honk", nick: "ChanServ", text: "+o goose", self: 0 });
+  const onScreen = () => m!.getSnapshot().servers[0]!.buffers["#honk"]!.messages.map((x) => x.text);
+  expect(onScreen()).toContain("ChanServ sets +o goose");
+
+  quitSynced();
+  await start();
+  await until(() => onScreen().includes("ChanServ sets +o goose"));
+  expect(onScreen().filter((t) => t === "ChanServ sets +o goose")).toHaveLength(1);
+});
+
 test("without echo-message, your line enters the Log when the delivery check confirms it", async () => {
   const { manager, rows, texts } = await connect({ withhold: ["echo-message"] });
   manager.handleInput("no echo here");

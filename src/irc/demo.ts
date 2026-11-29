@@ -4,7 +4,8 @@
  *
  * This file is only data. demoMode.ts turns it into servers and plays the timeline.
  */
-import type { MessageKind } from "../types.ts";
+import type { ChatMessage, MessageKind } from "../types.ts";
+import { modeText } from "./eventText.ts";
 import type { WhoisInfo } from "./replies.ts";
 
 export const DEMO_NICK = "goose";
@@ -17,7 +18,17 @@ export interface DemoLine {
   text: string;
   /** Not read yet: counts toward the buffer's unread badge, and the first one gets the divider. */
   unread?: boolean;
+  /** A mode change in a channel. Make one with modeLine. */
+  modeChange?: ChatMessage["modeChange"];
 }
+
+/** "alice sets +v dave", `mins` minutes back. */
+const modeLine = (mins: number, by: string, ...args: string[]): DemoLine => ({
+  mins,
+  kind: "system",
+  text: modeText(by, args.join(" ")),
+  modeChange: { by, args },
+});
 
 export interface DemoBuffer {
   name: string;
@@ -74,6 +85,7 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 52, kind: "system", text: "Connecting to irc.libera.chat:6697 (TLS)..." },
           { mins: 52, kind: "system", text: "Logged in with SASL as goose" },
           { mins: 52, kind: "notice", from: "NickServ", text: "You are now identified for goose." },
+          { mins: 52, kind: "system", text: "Your modes: +Ziw" },
           { mins: 52, kind: "system", text: "Joined #honk, #bun, #opentui and #birds" },
         ],
       },
@@ -98,6 +110,9 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 32, kind: "message", from: "bob", text: "tip: run \x11bun run demo\x11 to try it with no server" },
           { mins: 31, kind: "part", text: "dave left #honk" },
           { mins: 30, kind: "join", text: "dave joined #honk" },
+          modeLine(30, "gander", "+v", "dave"),
+          modeLine(29, "ChanServ", "+o", "heron"),
+          modeLine(29, "gander", "+b", "*!*@spam.example"),
           { mins: 24, kind: "message", from: "robin", text: "is there a way to load older messages?" },
           { mins: 23, kind: "message", from: "alice", text: "/history, if the network supports chathistory. libera does" },
           { mins: 9, kind: "message", from: "mallard", text: "goose: the new omnibox is great, ctrl+k and type", unread: true },

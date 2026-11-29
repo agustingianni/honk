@@ -627,3 +627,59 @@ test("a click on a channel name joins it once, then only switches to it", async 
   const joins = irc.received.filter((l) => l.command === "JOIN" && l.params[0] === "#rust");
   expect(joins.length).toBe(1);
 });
+
+test("a mode change in a channel shows there; one in a channel you are not in does not", async () => {
+  await inHonk();
+  irc.sendRaw(":alice!a@h MODE #elsewhere +m");
+  irc.sendRaw(":alice!a@h MODE #honk +b *!*@spam");
+  irc.sendRaw(":irc.lab MODE #honk +nt");
+  await until(() => texts("#honk").includes("irc.lab sets +nt"));
+  expect(texts("#honk")).toContain("alice sets +b *!*@spam");
+  expect(server().buffers["#elsewhere"]).toBeUndefined();
+  expect(allTexts().some((t) => t.includes("+m"))).toBe(false);
+});
+
+test("an op given in a channel also shows in its user list", async () => {
+  await inHonk();
+  irc.sendRaw(":ChanServ!s@services MODE #honk +o $NICK");
+  await until(() => texts("#honk").includes("ChanServ sets +o goose"));
+  expect(server().buffers["#honk"]!.users.find((u) => u.nick === "goose")?.prefix).toBe("@");
+  // The line keeps what the chat needs to color it, and the server what the modes mean.
+  expect(server().buffers["#honk"]!.messages.at(-1)?.modeChange).toEqual({ by: "ChanServ", args: ["+o", "goose"] });
+  expect(server().modeSyntax).toEqual({ prefix: "(ov)@+", chanmodes: "beI,k,l,imnpst" });
+});
+
+test("a 005 that changes or takes away PREFIX changes how mode lines are read", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 005 $NICK PREFIX=(qaohv)~&@%+ CHANMODES=b,k,l,mnt :are supported by this server");
+  await until(() => server().modeSyntax?.prefix === "(qaohv)~&@%+");
+  expect(server().modeSyntax?.chanmodes).toBe("b,k,l,mnt");
+  irc.sendRaw(":irc.lab 005 $NICK -PREFIX :are supported by this server");
+  await until(() => server().modeSyntax?.prefix === "(ov)@+");
+});
+
+test("a mode on you shows in *status", async () => {
+  await inHonk();
+  irc.sendRaw(":$NICK!u@h MODE $NICK :+i");
+  irc.sendRaw(":irc.lab MODE $NICK :+x");
+  await until(() => texts(STATUS_BUFFER).includes("Your modes: +x (set by irc.lab)"));
+  expect(texts(STATUS_BUFFER)).toContain("Your modes: +i");
+});
+
+test("a channel's modes and creation time show only when you asked for them", async () => {
+  await inHonk();
+  // A bouncer sends these unasked when it joins the channel again.
+  irc.sendRaw(":irc.lab 324 $NICK #honk +ntl 50");
+  irc.sendRaw(":irc.lab 329 $NICK #honk 1764338580");
+  // Lines come in order: once this one shows, honk has read the two above.
+  irc.sendRaw(":alice!a@h PRIVMSG #honk :read up to here");
+  await until(() => texts("#honk").includes("read up to here"));
+  // fakeircd answers with "324 #honk +nt", and the 329 comes right after it.
+  m.handleInput("/raw MODE #honk");
+  await until(() => texts("#honk").includes("Modes of #honk: +nt"));
+  irc.sendRaw(":irc.lab 329 $NICK #honk 1764338580");
+  await until(() => texts("#honk").some((t) => t.startsWith("#honk was created on ")));
+  const shown = texts("#honk").filter((t) => t.startsWith("Modes of") || t.includes("was created"));
+  expect(shown).toHaveLength(2);
+  expect(shown[0]).toBe("Modes of #honk: +nt");
+});

@@ -31,5 +31,9 @@ export const redactedText = (by: string) => `[message deleted by ${by}]`;
 export function redactedMessage(m: ChatMessage, by: string): ChatMessage {
   return { ...m, kind: "message", text: redactedText(by), isMention: false, redactedBy: by };
 }
+/** A mode change in a channel: "ChanServ sets +o goose", "alice sets +b *!*@spam". */
+export const modeText = (who: string, modes: string) => `${who} sets ${modes}`;
+/** Your own modes changed: "Your modes: +iw", and who set them when it was not you. */
+export const userModeText = (modes: string, by?: string) => `Your modes: ${modes}${by ? ` (set by ${by})` : ""}`;
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;

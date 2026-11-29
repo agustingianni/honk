@@ -24,6 +24,11 @@ export interface FeedRow {
  * The rows that show `lines`. A run is MIN_RUN or more join, part and quit Events in a
  * row. A divider above a Line (`splitBefore` of its index) splits a run there, and a
  * Line that is `alone` (a search hit) is never folded.
+ *
+ * A mode change inside a run, such as the +v a channel gives each nick that joins,
+ * does not end it: it shows on its own row, right after the folded line.
+ *
+ *   join a, +v a, join b, +v b, join c  ->  "a, b, c joined", "+v a", "+v b"
  */
 export function feedRows(
   lines: readonly ChatMessage[],
@@ -32,12 +37,26 @@ export function feedRows(
 ): FeedRow[] {
   const rows: FeedRow[] = [];
   const folds = (line: ChatMessage) => line.event !== undefined && !alone(line);
+  const passes = (line: ChatMessage) => line.modeChange !== undefined && !alone(line);
   let i = 0;
   while (i < lines.length) {
+    // Most Lines start no run: they cost no arrays.
+    if (!folds(lines[i]!)) {
+      rows.push({ line: lines[i]!, index: i });
+      i++;
+      continue;
+    }
+    const run: ChatMessage[] = [];
+    const after: FeedRow[] = [];
     let end = i;
-    while (end < lines.length && folds(lines[end]!) && (end === i || !splitBefore(end))) end++;
-    if (end - i >= MIN_RUN) {
-      rows.push({ line: lines[i]!, index: i, run: lines.slice(i, end) });
+    for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
+      const line = lines[end]!;
+      if (folds(line)) run.push(line);
+      else if (passes(line)) after.push({ line, index: end });
+      else break;
+    }
+    if (run.length >= MIN_RUN) {
+      rows.push({ line: lines[i]!, index: i, run }, ...after);
       i = end;
     } else {
       rows.push({ line: lines[i]!, index: i });

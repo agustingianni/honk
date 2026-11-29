@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { storedMessages } from "../log/scrollback.ts";
 import type { LogContext } from "../log/search.ts";
 import { theme } from "../theme.ts";
+import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
 import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
@@ -17,6 +18,8 @@ interface ContextViewProps {
   onBack: () => void;
   /** The most cells the nick column takes, from the "nickColumnMax" config key. */
   nickColumnMax: number;
+  /** The server the Log lines are from, when it is in honk: its mode syntax and your nick there. */
+  server: ServerState | undefined;
 }
 
 
@@ -30,6 +33,7 @@ export function ContextView({
   focused,
   onBack,
   nickColumnMax,
+  server,
 }: ContextViewProps) {
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
@@ -88,6 +92,9 @@ export function ContextView({
                   highlightMentions={context.bufferKind === "channel"}
                   highlighted={idx === context.match}
                   nickWidth={nickWidth}
+                  modeSyntax={server?.modeSyntax}
+                  myNick={server?.nick}
+                  casemapping={server?.casemapping}
                 />
               </box>
             );

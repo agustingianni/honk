@@ -16,7 +16,7 @@
  */
 
 import type { NickEntry } from "../types.ts";
-import { parseModes } from "./protocol/channels.ts";
+import { parseModes, parsePrefix } from "./protocol/channels.ts";
 
 interface Member {
   nick: string;
@@ -32,12 +32,6 @@ export interface UserListServer {
   prefix(): string;
   /** ISUPPORT CHANMODES, such as "beI,k,l,imnpst". */
   chanmodes(): string;
-}
-
-/** "(qaohv)~&@%+" -> { modes: "qaohv", symbols: "~&@%+" }. The RFC default is "(ov)@+". */
-function parsePrefix(value: string): { modes: string; symbols: string } {
-  const m = /^\(([^)]*)\)(.*)$/.exec(value);
-  return m ? { modes: m[1]!, symbols: m[2]! } : { modes: "ov", symbols: "@+" };
 }
 
 export class UserLists {

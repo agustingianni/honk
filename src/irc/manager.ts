@@ -178,6 +178,13 @@ interface ServerControl {
    * other numeric ends it: a 333 is optional (RFC 2812 has none).
    */
   topicWhoNext?: string;
+  /**
+   * Channels (by nameKey) whose modes you asked for (/raw MODE #honk), so their 324
+   * shows. The 324 or an error that names the channel ends the ask.
+   */
+  modesAsked: Set<string>;
+  /** The channel of a 324 you asked for, while its 329 (when it was made) may come next. */
+  createdNext?: string;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
   /**
@@ -227,6 +234,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     topicAsked: new Set(),
+    modesAsked: new Set(),
     historyRequests: [],
     awayShown: new Map(),
     markReadFailShown: false,
@@ -541,6 +549,8 @@ export class IrcManager {
     ctrl.pendingWhois.clear();
     ctrl.topicAsked.clear();
     ctrl.topicWhoNext = undefined;
+    ctrl.modesAsked.clear();
+    ctrl.createdNext = undefined;
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);
     for (const key of this.requestedJoins.keys()) {
@@ -775,7 +785,7 @@ export class IrcManager {
     });
     const users = new UserLists({
       fold: (name) => this.key(serverId, name),
-      prefix: () => session.isupport.get("PREFIX") ?? "(ov)@+",
+      prefix: () => session.isupport.prefix,
       chanmodes: () => session.isupport.chanmodes,
     });
     const conn: Connection = {
@@ -1004,6 +1014,7 @@ export class IrcManager {
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     server.casemapping = DEFAULT_CASEMAPPING;
+    server.modeSyntax = undefined;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1151,7 +1162,7 @@ export class IrcManager {
       case "topic":
         return this.membership.topic(serverId, v, tags);
       case "mode":
-        return this.membership.mode(conn.users, v.target, v.modes);
+        return this.membership.mode(serverId, conn.users, v, tags);
       case "markread": {
         // The loose parse, as before: a server time with no fraction counts too.
         const mark = parseMarkRead(msg.params);
@@ -1323,6 +1334,8 @@ export class IrcManager {
     const session = conn.session;
     const topicWhoNext = ctrl.topicWhoNext;
     ctrl.topicWhoNext = undefined;
+    const createdNext = ctrl.createdNext;
+    ctrl.createdNext = undefined;
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1378,6 +1391,21 @@ export class IrcManager {
         if (topicWhoNext === this.key(serverId, channel)) this.membership.topicSetBy(serverId, channel, who, setAt);
         return;
       }
+      case "324": {
+        // "#honk +nt", or "#honk +lk 50 key". Only one you asked for shows: a bouncer
+        // sends one unasked when it joins the channel again.
+        const [channel = "", ...modes] = args;
+        const key = this.key(serverId, channel);
+        if (!ctrl.modesAsked.delete(key)) return;
+        ctrl.createdNext = key;
+        return this.membership.modesReply(serverId, channel, modes, this.replyTarget(serverId));
+      }
+      case "329": {
+        // "#honk 1764338580", right after the 324 you asked for.
+        const [channel = "", createdAt = ""] = args;
+        if (createdNext !== this.key(serverId, channel)) return;
+        return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
+      }
       case "353":
         // "= #honk :@alice +bob"
         conn.users.namesReply(args[1] ?? "", args[2] ?? "");
@@ -1413,7 +1441,11 @@ export class IrcManager {
     if (code === "465" || (!ctrl.registered && LOGIN_NUMERICS.has(code))) return;
     const name = ERROR_NUMERICS[code];
     // "403 #gone :No such channel" answers a /topic too.
-    if (name && args[0]) ctrl.topicAsked.delete(this.key(serverId, args[0]));
+    if (name && args[0]) {
+      const key = this.key(serverId, args[0]);
+      ctrl.topicAsked.delete(key);
+      ctrl.modesAsked.delete(key);
+    }
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
     if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
   }
@@ -1458,7 +1490,8 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     for (const token of args.slice(0, -1)) {
-      const key = token.split("=")[0]!.toUpperCase();
+      // "-PREFIX" takes PREFIX away: the Session is back at the default, and so is honk.
+      const key = token.split("=")[0]!.replace(/^-/, "").toUpperCase();
       if (key === "NETWORK") {
         const net = session.isupport.get("NETWORK")?.trim();
         if (!net) continue;
@@ -1476,6 +1509,11 @@ export class IrcManager {
         server.casemapping = parseCasemapping(session.isupport.get("CASEMAPPING"));
         this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
         this.settleCasemapping(serverId);
+        this.emit();
+      } else if (key === "PREFIX" || key === "CHANMODES") {
+        // Which mode letters give a rank, and which take an argument: the chat colors
+        // a mode line with them.
+        server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
         this.emit();
       }
     }
@@ -2374,6 +2412,7 @@ export class IrcManager {
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
+    askingModes: (serverId, channel) => void this.getControl(serverId).modesAsked.add(this.key(serverId, channel)),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,

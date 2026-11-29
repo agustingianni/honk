@@ -16,6 +16,7 @@ import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
+import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -68,6 +69,8 @@ export interface CommandHost {
   joining(serverId: string, channel: string): void;
   /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
   askingTopic(serverId: string, channel: string): void;
+  /** You asked for a channel's modes (/raw MODE #honk), so its 324 and 329 replies show. */
+  askingModes(serverId: string, channel: string): void;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
   split(session: Session, target: string, kind: "message" | "action", text: string): string[] | string;
   /** Shows your chat line and sends its parts. */
@@ -355,7 +358,15 @@ export class Commands {
         if (!rest) return reply(usage("raw"), "error");
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
+        // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
+        // one unasked, when it joins the channel again, and that one does not.
         session.sendRaw(rest);
+        const sent = parseMessage(rest);
+        const target = sent?.params[0];
+        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
+        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
+          this.host.askingModes(activeServerId, target);
+        }
         return;
       }
 
