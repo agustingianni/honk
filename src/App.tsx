@@ -257,7 +257,7 @@ export function App({
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
     if ((key.meta || key.option) && key.name === "w") {
-      submit("/close");
+      manager.closeActive();
       return;
     }
     if ((key.meta || key.option) && key.name === "up") {

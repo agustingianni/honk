@@ -36,3 +36,18 @@ test("the demo has wide characters to show how honk measures them", () => {
   expect(birds?.lines.some((l) => wide(l.text))).toBe(true);
   expect(birds?.lines.some((l) => l.text.includes("\u200d"))).toBe(true);
 });
+
+test("/demo after closing the demo servers brings them back", async () => {
+  m = new IrcManager();
+  m.startDemo();
+  await Bun.sleep(0);
+  const ids = () => m!.getSnapshot().servers.map((s) => s.id);
+  const demoIds = ids();
+  for (const id of demoIds) m.runCommandOn(id, "/close");
+  await Bun.sleep(0);
+  expect(ids()).toEqual(["local"]);
+  m.handleInput("/demo");
+  await Bun.sleep(0);
+  expect(ids()).toEqual(demoIds);
+  expect(m.getSnapshot().active).toEqual({ serverId: "demo-libera", buffer: "#honk" });
+});

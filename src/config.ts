@@ -31,6 +31,11 @@ export function sameHost(a: string | undefined, b: string | undefined): boolean 
   return a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 }
 
+/** True if `config` is the server at `host`, and at `port` when one is given. */
+export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: string, port: number | undefined): boolean {
+  return sameHost(config.host, host) && (port === undefined || config.port === port);
+}
+
 /**
  * Parses a port argument. "+6697" means TLS (the HexChat style); otherwise only 6697 is TLS.
  * Returns undefined if `arg` isn't a port.
@@ -263,9 +268,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
     const portGiven = Boolean(portPart) || typeof flags.port === "string";
-    const existing = config.servers.find(
-      (s) => sameHost(s.host, host) && (!portGiven || s.port === port),
-    );
+    const existing = config.servers.find((s) => matchesHost(s, host, portGiven ? port : undefined));
     const merged: ServerConfig = existing
       ? {
           ...existing,
