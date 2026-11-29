@@ -51,6 +51,12 @@ _Avoid_: ack, receipt
 A **Chat line** that names your nick, or any **Chat line** in a **DM**.
 _Avoid_: highlight, ping
 
+**Offline time**:
+The time from honk losing a registered connection to a **Server** until it
+registers again. Each channel and **DM** shows it as a divider after its last
+**Line** from before the drop. Kept only while honk runs, not in the **Log**.
+_Avoid_: outage, downtime, gap (a gap is missing **History**)
+
 **Redacted line**:
 A **Chat line** that its author or an operator deleted after it was sent.
 _Avoid_: deleted message, removed line

@@ -125,6 +125,9 @@ import { UserLists } from "./userList.ts";
 const MAX_PASTE_LINES = 10;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
+/** Offline times a Server keeps. A connection that drops all day keeps only the newest. */
+const MAX_OFFLINE_TIMES = 50;
+
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -149,7 +152,6 @@ interface ServerControl {
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
   linkUp: boolean;
-  hasEverConnected: boolean;
   /** When this connection last received anything from the server (local clock, ms). */
   lastHeardAt?: number;
   /** The server time of the newest live line on this connection, in ms. See logSync.ts. */
@@ -225,7 +227,6 @@ function createControl(): ServerControl {
     fatalError: false,
     registered: false,
     linkUp: false,
-    hasEverConnected: false,
     missedMentions: [],
     missedTimer: null,
     targetsAsked: false,
@@ -842,7 +843,7 @@ export class IrcManager {
         STATUS_BUFFER,
         makeMessage("system", "Disconnected."),
       );
-      if (wasTrying) this.noteOffline(serverId, "Disconnected. Type /connect to reconnect.");
+      if (wasTrying) this.emptyUserLists(serverId);
     }
   }
 
@@ -982,7 +983,7 @@ export class IrcManager {
     // An STS upgrade said where it goes; nothing was lost.
     if (wasUp && !sts) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connection lost."));
-      this.noteOffline(serverId, "Connection lost. Reconnecting...");
+      this.emptyUserLists(serverId);
     }
     // An STS upgrade connects again at once, with TLS: no attempt to count.
     if (sts) {
@@ -1011,25 +1012,20 @@ export class IrcManager {
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     server.casemapping = DEFAULT_CASEMAPPING;
     this.logRecorder?.registered(serverId);
-    const isReconnect = ctrl.hasEverConnected;
-    ctrl.hasEverConnected = true;
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
 
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
+    // The offline time ends: a new array, so the snapshot shows the change.
+    const last = server.offline?.at(-1);
+    if (last && !last.to) server.offline = [...server.offline!.slice(0, -1), { ...last, to: new Date() }];
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
       makeMessage("system", `Registered as ${server.nick}.`),
     );
-    // Channels show "You joined" when the server re-joins them; DMs get a line here.
-    if (isReconnect) {
-      for (const name of dmNames(server)) {
-        this.pushMessage(serverId, name, makeMessage("system", "Reconnected."));
-      }
-    }
   }
 
   /**
@@ -1518,16 +1514,15 @@ export class IrcManager {
     session.reconnect(LOOKS_DEAD);
   }
 
-  private noteOffline(serverId: string, text: string): void {
+  /** Nobody is in a channel while the server is offline. */
+  private emptyUserLists(serverId: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
     for (const name of server.bufferOrder) {
       const buf = server.buffers[name];
-      if (!buf || buf.kind === "status") continue;
-      if (buf.users.length > 0) {
+      if (buf && buf.kind !== "status" && buf.users.length > 0) {
         putBuffer(server, name, { ...buf, users: [] });
       }
-      this.pushMessage(serverId, name, makeMessage("system", text));
     }
   }
 
@@ -2174,11 +2169,22 @@ export class IrcManager {
     for (const nick of nicks) this.logRecorder?.askedLatest(serverId, nick);
   }
 
-  /** Remembers what honk knew when a registered connection is lost. See missed.ts. */
+  /**
+   * Remembers what honk knew when a registered connection is lost: the start of its
+   * offline time, which the chat pane shows as a marker in each channel and DM (#248),
+   * and what it may miss (see missed.ts).
+   */
   private noteConnectionLost(serverId: string, ctrl: ServerControl): void {
     this.logRecorder?.connectionLost(serverId);
     const server = this.servers.get(serverId);
-    if (!server || !ctrl.registered || ctrl.lastHeardAt === undefined) return;
+    if (!server || !ctrl.registered) return;
+    const after = server.bufferOrder.flatMap((name) => {
+      const buf = server.buffers[name];
+      const lastLine = buf?.kind === "status" ? undefined : buf?.messages.at(-1);
+      return lastLine ? [lastLine.id] : [];
+    });
+    server.offline = [...(server.offline ?? []), { from: new Date(), after }].slice(-MAX_OFFLINE_TIMES);
+    if (ctrl.lastHeardAt === undefined) return;
     ctrl.missed = {
       since: ctrl.lastHeardAt,
       nick: server.nick,

@@ -138,6 +138,22 @@ export interface ReconnectInfo {
   nextRetryAt: number;
 }
 
+/**
+ * An offline time: from the moment honk lost a registered connection to the next
+ * registration. `to` is unset while honk is still offline.
+ */
+export interface OfflineTime {
+  from: Date;
+  to?: Date;
+  /**
+   * The id of the last Line of each channel and DM at the drop. Line ids are unique in
+   * a run of honk, so the marker of each Buffer goes right after the one it holds. This
+   * does not compare times, because Lines carry the server's clock and `from` is
+   * honk's. A Buffer with no Line then shows no marker.
+   */
+  after: readonly string[];
+}
+
 export interface ServerState {
   id: string;
   name: string;
@@ -155,6 +171,8 @@ export interface ServerState {
   tls: boolean;
   buffers: Record<string, BufferState>;
   bufferOrder: string[];
+  /** The times this Server was offline in this run of honk, oldest first. Not kept in the Log. */
+  offline?: readonly OfflineTime[];
 }
 
 export interface ActiveBuffer {

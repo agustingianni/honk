@@ -15,7 +15,7 @@ import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
-import { dayLabelBefore } from "./dayDivider.ts";
+import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
@@ -119,7 +119,7 @@ export function useNickColumn(
  * width the feed has, with or without its scrollbar. Each half keeps at least
  * one dash.
  */
-export function Divider({ label, color, paneWidth }: { label: string; color: string; paneWidth: number }) {
+function Divider({ label, color, paneWidth }: { label: string; color: string; paneWidth: number }) {
   const half = (
     <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="none" fg={color}>
       {glyphs.rule.repeat(Math.max(1, paneWidth))}
@@ -132,6 +132,23 @@ export function Divider({ label, color, paneWidth }: { label: string; color: str
         <strong>{` ${label} `}</strong>
       </text>
       {half}
+    </box>
+  );
+}
+
+/** The dividers above a Line, or after the last one, with a blank line above and below them. */
+export function Dividers({ marks, paneWidth }: { marks: readonly DividerMark[]; paneWidth: number }) {
+  if (marks.length === 0) return null;
+  return (
+    <box flexDirection="column" marginTop={1} marginBottom={1}>
+      {marks.map((mark) => (
+        <Divider
+          key={mark.kind}
+          label={mark.label}
+          color={mark.kind === "new" ? theme.red : theme.fgMuted}
+          paneWidth={paneWidth}
+        />
+      ))}
     </box>
   );
 }
@@ -596,6 +613,15 @@ export function ChatPane({
   };
 
   const now = new Date();
+  const marks = buffer
+    ? dividers(buffer.messages, {
+        now,
+        // The status buffer has no Line in them: it says in words when the connection drops.
+        offline: server?.offline,
+        waitsForConnect: server?.status === "disconnected" || server?.status === "error",
+        firstUnreadId: buffer.firstUnreadId,
+      })
+    : [];
 
   return (
     // Links anywhere in the pane open with a click: the topic and the messages.
@@ -659,12 +685,10 @@ export function ChatPane({
             </text>
           )}
           {buffer?.messages.map((msg, idx) => {
-            const isFirstUnread = msg.id === buffer.firstUnreadId;
             const prev = idx > 0 ? buffer.messages[idx - 1] : undefined;
-            const day = dayLabelBefore(prev?.timestamp, msg.timestamp, now);
+            const above = marks[idx] ?? [];
             const grouped =
-              !isFirstUnread &&
-              day === null &&
+              above.length === 0 &&
               msg.kind === "message" &&
               prev?.kind === "message" &&
               sameNick(prev.from, msg.from, casemapping) &&
@@ -672,13 +696,7 @@ export function ChatPane({
 
             return (
               <box key={msg.id} id={rowId(msg.id)} flexDirection="column" width="100%">
-                {(day !== null || isFirstUnread) && (
-                  /* The day goes first, then "new". A blank line above and below the pair. */
-                  <box flexDirection="column" marginTop={1} marginBottom={1}>
-                    {day !== null && <Divider label={day} color={theme.fgMuted} paneWidth={paneWidth} />}
-                    {isFirstUnread && <Divider label="new" color={theme.red} paneWidth={paneWidth} />}
-                  </box>
-                )}
+                <Dividers marks={above} paneWidth={paneWidth} />
                 <MessageRow
                   msg={msg}
                   grouped={grouped}
@@ -690,6 +708,7 @@ export function ChatPane({
               </box>
             );
           })}
+          <Dividers marks={marks.at(-1) ?? []} paneWidth={paneWidth} />
         </box>
       </scrollbox>
 

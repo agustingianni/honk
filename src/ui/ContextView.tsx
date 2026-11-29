@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { storedMessages } from "../log/scrollback.ts";
 import type { LogContext } from "../log/search.ts";
 import { theme } from "../theme.ts";
-import { Divider, MessageRow, useNickColumn } from "./ChatPane.tsx";
-import { dayLabelBefore } from "./dayDivider.ts";
+import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
+import { dividers } from "./dividers.ts";
 import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 
 interface ContextViewProps {
@@ -53,7 +53,8 @@ export function ContextView({
     }
   });
 
-  const now = new Date();
+  // Only days: the Log keeps no offline times, and a Context view has no "new".
+  const marks = dividers(messages, { now: new Date() });
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
       <box
@@ -78,14 +79,9 @@ export function ContextView({
       <scrollbox ref={scrollRef} flexGrow={1} scrollX={false} style={scrollboxStyle(theme.bgBase)}>
         <box flexDirection="column" paddingBottom={1}>
           {messages.map((msg, idx) => {
-            const day = dayLabelBefore(messages[idx - 1]?.timestamp, msg.timestamp, now);
             return (
               <box key={msg.id} id={`ctx-${msg.id}`} flexDirection="column" width="100%">
-                {day !== null && (
-                  <box marginTop={1} marginBottom={1}>
-                    <Divider label={day} color={theme.fgMuted} paneWidth={paneWidth} />
-                  </box>
-                )}
+                <Dividers marks={marks[idx] ?? []} paneWidth={paneWidth} />
                 <MessageRow
                   msg={msg}
                   grouped={false}
