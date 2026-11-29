@@ -458,12 +458,25 @@ export class Log {
     this.push({ type: "sync", net: this.networkOf(serverId), time });
   }
 
-  /** The Sync marker of the Server's Network, or undefined if it has none yet. */
+  /**
+   * The Sync marker of the Server's Network, or undefined if the Log has nothing of it.
+   * A Network with Lines but no marker yet (every run so far quit before the marker
+   * first moved) gets the server time of its newest Line instead: each run asked the
+   * latest History of every Buffer it joined, so the Log holds them up to then.
+   *
+   *   run 1 logs #honk up to 23:16, quits after 10 s       -> no marker written
+   *   run 2: syncMarker = 23:16 -> asks the History since then, and fills the gap
+   */
   syncMarker(serverId: string): number | undefined {
     this.flushUnlessFailing();
     const net = this.networkOf(serverId);
     const row = this.db
-      .query("SELECT synced_until AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
+      .query(
+        `SELECT coalesce(n.synced_until, (
+           SELECT max(m.ts) FROM buffer b JOIN message m ON m.buffer_id = b.id
+           WHERE b.network_id = n.id AND m.ts_server = 1)) AS t
+         FROM network n WHERE n.config_id = ? AND n.bouncer_net = ?`,
+      )
       .get(serverId, net.bouncerNetId) as { t: number | null } | null;
     return row?.t ?? undefined;
   }

@@ -24,6 +24,11 @@
  * A crash in the middle of a fill leaves the marker where it was, and the next start
  * asks for the same History again; the Replay rule drops what the Log has. A fill that
  * stops at MAX_FILL_PAGES also leaves it there, so the gap is not forgotten.
+ *
+ * A run that quits before the marker first moves (in SETTLE_MS, or with no live Line)
+ * writes none. The next start then takes the newest Line the Log has of the Network
+ * (Log.syncMarker), so it still fills the gap, instead of asking as if the Log were
+ * empty.
  */
 
 import { systemClock, type Clock } from "../clock.ts";

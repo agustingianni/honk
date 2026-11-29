@@ -562,6 +562,22 @@ test("after a restart, the screen shows the Log and then the History it missed, 
   expect(onScreen()[0]).toBe("before");
 });
 
+test("after a run that quit before it wrote a Sync marker, a restart still fills the History it missed", async () => {
+  const { fake, texts, query, start } = await connect();
+  fake.say("alice", "#honk", "before");
+  await until(() => texts().includes("before"));
+  // The run quits within SETTLE_MS, so no marker is written. See logSync.ts.
+  m!.disconnectAll();
+  expect(query("SELECT synced_until FROM network")).toEqual([{ synced_until: null }]);
+  log!.close();
+  // 60 lines while honk is closed: more than the 50 the screen asks for on join.
+  for (let i = 1; i <= 60; i++) fake.say("alice", "#honk", `away ${i}`);
+  await start();
+  await until(() => texts().includes("away 1"), HISTORY_WAIT_MS);
+  const away = texts().filter((t) => t.startsWith("away "));
+  expect(away.toSorted()).toEqual(Array.from({ length: 60 }, (_, i) => `away ${i + 1}`).toSorted());
+});
+
 test("loadOlder above a Line not from the Log keeps the Log's Lines of the same time", async () => {
   const t = Date.parse("2026-11-27T21:35:07Z");
   

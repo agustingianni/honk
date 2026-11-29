@@ -533,6 +533,23 @@ test("the Sync marker is per Network and never moves back", () => {
   expect(log.syncMarker("libera")).toBeUndefined();
 });
 
+test("a Network with Lines but no Sync marker has its newest server-time Line as the marker", () => {
+  const { log } = open();
+  log.add("libera", honk, line("old", { time: T - 60_000 }));
+  log.add("libera", honk, line("newest", { time: T - 30_000 }));
+  // honk's own clock says nothing about what the server had.
+  log.add("libera", honk, line("no server time", { time: T, timeFromServer: false }));
+  log.add("libera", { name: "dave", kind: "dm" }, line("in a DM", { time: T - 40_000 }));
+  expect(log.syncMarker("libera")).toBe(T - 30_000);
+  // Another Network's Lines do not count for it.
+  log.setNetwork("libera", { bouncerNetId: "7" });
+  expect(log.syncMarker("libera")).toBeUndefined();
+  log.setNetwork("libera", { bouncerNetId: "" });
+  // A written marker wins, even when it is older.
+  log.setSyncMarker("libera", T - 50_000);
+  expect(log.syncMarker("libera")).toBe(T - 50_000);
+});
+
 test("a server time far ahead of honk's clock does not hold the Sync marker", () => {
   const { log } = open();
   const year2099 = Date.parse("2099-01-01T00:00:00Z");
