@@ -25,6 +25,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const replies: string[] = [];
   const closed: string[] = [];
   const asked: string[] = [];
+  const cleared: string[] = [];
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -62,12 +63,19 @@ function setup(buffer = "#rust", caps: string[] = []) {
     startDemo: () => {},
     demoCommand: () => false,
     emit: () => {},
-    cleared: () => {},
+    cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, cleared, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
+  test("/clear empties the buffer and says which one, so honk does not fill it again", () => {
+    const { server, cleared, commands } = setup();
+    commands.run("clear");
+    expect(server.buffers["#rust"]!.messages).toEqual([]);
+    expect(cleared).toEqual(["lab/#rust"]);
+  });
+
   test("/join adds # to a bare name and sends one JOIN for all channels", () => {
     const { sent, commands } = setup();
     commands.run("join go,#bun");

@@ -60,7 +60,7 @@ async function connect(
     openDms?: string[];
     /** Act as a bouncer such as soju, with this BOUNCER_NETID. */
     bouncerNetId?: string;
-    /** Runs after the server is added and before it connects, as you type at start. */
+    /** Runs after the server is added and before it connects, at every start(). */
     beforeConnect?: (manager: IrcManager) => void;
   } = {},
 ) {
@@ -728,8 +728,11 @@ test("a DM you clear before the connection is ready stays cleared", async () => 
       manager.handleInput("/clear");
     },
   });
-  // The DM's History is asked after the connection is ready.
+  // The DM's History is asked after the connection is ready. A line sent after the
+  // request comes after its reply, so once it shows, the reply was handled too.
   await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "erin"), HISTORY_WAIT_MS);
+  fake.say("frank", "goose", "later");
+  await until(() => shown(server().buffers["frank"]?.messages ?? []).includes("later"));
   expect(shown(server().buffers["erin"]!.messages)).toEqual([]);
 });
 
