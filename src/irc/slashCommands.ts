@@ -128,7 +128,7 @@ export class Commands {
     reason: string,
     reply: (text: string, kind?: MessageKind) => void,
   ): void {
-    if (!server) return;
+    if (!server) return reply(notConnectedText(server), "error");
     if (!server.buffers[bufferKey(server, name)]) {
       return reply(`No buffer named ${name} on ${server.name}.`, "error");
     }

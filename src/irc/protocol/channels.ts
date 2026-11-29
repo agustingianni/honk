@@ -181,14 +181,18 @@ export class Channels {
   }
 
   /**
-   * We left `name`, or are leaving it: a reconnect does not join it again. Our PART or
-   * KICK does this, and so does closing the channel's buffer, even with no connection.
+   * You closed `name`: a reconnect does not join it again, even with no connection to
+   * send PART on. Unlike our PART echo, this also drops a key whose JOIN is on the way.
    */
-  forget(name: string): void {
+  leave(name: string): void {
+    this.forget(name);
+    this.keys.delete(this.fold(name));
+  }
+
+  private forget(name: string): void {
     const k = this.fold(name);
     this.joined.delete(k);
     this.rejoin.delete(k);
-    this.keys.delete(k);
   }
 
   private onModes(channel: string, args: readonly string[]): void {

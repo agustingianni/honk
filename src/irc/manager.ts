@@ -200,10 +200,11 @@ interface ServerControl {
    */
   leaving: Set<string>;
   /**
-   * Channels (by nameKey) you closed in this run. A reconnect joins the config's
-   * channels again, but not these. A /join of one ends that.
+   * Channels you closed in this run, by nameKey, with their names. A reconnect joins
+   * the config's channels again, but not these, and a Bouncer's replay of one is
+   * parted. A /join of one, or a JOIN the server makes for you, ends that.
    */
-  left: Set<string>;
+  left: Map<string, string>;
 }
 
 function createControl(): ServerControl {
@@ -225,7 +226,7 @@ function createControl(): ServerControl {
     whois: new Map(),
     motd: [],
     leaving: new Set(),
-    left: new Set(),
+    left: new Map(),
   };
 }
 
@@ -487,6 +488,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server || server.casemapping === ctrl.keyCasemapping) return;
     ctrl.keyCasemapping = server.casemapping;
+    ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
     this.readMarkerTracker.forget(serverId);
     this.forgetPendingRequests(serverId);
     this.outbox.casemappingChanged(serverId);
@@ -1168,6 +1170,19 @@ export class IrcManager {
   ): void {
     const conn = this.conns.get(serverId);
     if (!conn) return;
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    if (ctrl.left.has(channelKey)) {
+      // A Bouncer kept you in a channel you closed while it was down: leave it now.
+      // The JOIN of a /join sent before you closed it is answered by the PART that follows.
+      if (replayed || ctrl.leaving.has(channelKey)) {
+        this.removeBuffer(serverId, channel);
+        if (!ctrl.leaving.has(channelKey)) this.leave(serverId, channel, "");
+        return;
+      }
+      // The server put you in it (or another client of yours on a Bouncer did): it is open again.
+      ctrl.left.delete(channelKey);
+    }
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -1510,9 +1525,10 @@ export class IrcManager {
    * asked for on another server (from the omnibox) also shows where you are.
    */
   private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
-    // The answer to the PART of a channel you closed: you are out of it, as you wanted.
-    if (name === "err_notonchannel" && subject[0] && this.getControl(serverId).leaving.delete(this.key(serverId, subject[0]))) {
-      return;
+    // An error about a channel you closed answers its PART: it is no longer leaving.
+    // "Not in it" and "no such channel" mean you are out, as you wanted: they show nothing.
+    if (subject[0] && this.getControl(serverId).leaving.delete(this.key(serverId, subject[0]))) {
+      if (name === "err_notonchannel" || name === "err_nosuchchannel") return;
     }
     // The bookkeeping runs even for an error that shows nothing.
     const requested =
@@ -1713,10 +1729,12 @@ export class IrcManager {
     const buf = server?.buffers[key];
     if (!server || !buf || buf.kind === "status") return;
     if (buf.kind === "channel") this.leave(serverId, buf.name, reason);
-    const at = server.bufferOrder.indexOf(key);
-    const next = server.bufferOrder[at - 1] ?? server.bufferOrder[at + 1] ?? STATUS_BUFFER;
+    // Switch first, as a click would: the buffer you land on is read, and loses its badge.
+    if (this.active?.serverId === serverId && this.active.buffer === key) {
+      const at = server.bufferOrder.indexOf(key);
+      this.setActive(serverId, server.bufferOrder[at - 1] ?? server.bufferOrder[at + 1] ?? STATUS_BUFFER);
+    }
     removeBuffer(server, key);
-    this.moveActive(serverId, key, next);
     this.emit();
   }
 
@@ -1724,7 +1742,7 @@ export class IrcManager {
   private leave(serverId: string, channel: string, reason: string): void {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
-    ctrl.left.add(channelKey);
+    ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
     this.requestedJoins.delete(joinKey(serverId, channelKey));
     this.conns.get(serverId)?.session.forget(channel);
@@ -2142,7 +2160,11 @@ export class IrcManager {
     isTrying: (serverId) => this.isTrying(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     showFrom: (serverId, kind, text) => this.showInActiveFrom(serverId, kind, text),
-    openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name),
+    // A buffer you ask for (/msg #rust) opens, even for a channel you are leaving.
+    openBuffer: (serverId, name) => {
+      this.getControl(serverId).leaving.delete(this.key(serverId, name));
+      this.ensureBuffer(serverId, name);
+    },
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),

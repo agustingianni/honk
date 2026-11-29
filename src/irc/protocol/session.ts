@@ -351,7 +351,7 @@ export class Session implements Disposable {
    * connection is down stays closed.
    */
   forget(channel: string): void {
-    this.channelState.forget(channel);
+    this.channelState.leave(channel);
   }
 
   get chathistoryLimit(): number | undefined {

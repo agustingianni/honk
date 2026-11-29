@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { MARK_READ_DELAY_MS } from "./readMarker.ts";
 
 /** Closing a channel or DM: /close, /part and Alt+W all end in IrcManager.close. */
 
@@ -136,6 +137,50 @@ test("a channel joined with /join is not closed by the reconnect", async () => {
   expect(open()).toContain("#go");
 });
 
+test("the buffer you land on after a close is read: its badge goes", async () => {
+  m.setFocused(true);
+  m.setActive("alpha", "#rust");
+  irc.say("alice", "#honk", "while you were in #rust");
+  await until(() => server().buffers["#honk"]!.unread === 1);
+  // Read #rust past MARK_READ_DELAY_MS, so no read timer is left waiting.
+  await Bun.sleep(MARK_READ_DELAY_MS + 200);
+  m.noteInput();
+  await type("/close");
+  expect(active()).toBe("#honk");
+  await until(() => server().buffers["#honk"]!.unread === 0);
+});
+
+test("a 403 for a channel you closed shows nothing, and ends its leaving", async () => {
+  irc.ignorePart("#rust");
+  m.setActive("alpha", "#rust");
+  await type("/close");
+  irc.sendRaw(":fake.irc 403 goose #rust :No such channel");
+  irc.say("alice", "#rust", "hello?");
+  await until(() => open().includes("#rust"));
+  expect(texts().some((t) => /no such channel/i.test(t))).toBe(false);
+});
+
+// A reconnect of the same Session rejoins what it is in anyway; `left` matters for a
+// new Session (a /connect with another nick), whose autojoin skips the channels in it.
+test("a closed channel that the server joins you to again is rejoined after a reconnect", async () => {
+  await type("/close #rust");
+  await until(() => !inChannel("#rust"));
+  // As SAJOIN, or another client of yours on a Bouncer, would.
+  irc.sendRaw(":goose!u@h JOIN #rust");
+  await until(() => open().includes("#rust"));
+  m.disconnectServer("alpha");
+  await m.connectServer("alpha");
+  await until(() => connected() && inChannel("#rust"));
+});
+
+test("/msg to a channel you are leaving shows your line", async () => {
+  irc.ignorePart("#rust");
+  m.setActive("alpha", "#honk");
+  await type("/close #rust");
+  await type("/msg #rust one more thing");
+  await until(() => texts().includes("one more thing"));
+});
+
 test("/close #nothere says there is no such buffer and sends nothing", async () => {
   m.setActive("alpha", "#honk");
   await type("/close #nothere");
@@ -159,4 +204,18 @@ test("/close in a DM closes it without sending anything, and a new line from tha
   expect(irc.channelList()).toEqual(before);
   irc.say("erin", "goose", "are you there?");
   await until(() => open().includes("erin"));
+});
+
+test("a channel closed while a Bouncer kept you in it is parted when the Bouncer replays it", async () => {
+  m.disconnectServer("alpha");
+  await until(() => !inChannel("#rust"));
+  m.handleInput("/close #rust");
+  // soju stayed in #rust, and replays its JOIN after the MOTD.
+  irc.bouncerNetId = "1";
+  irc.replayChannels = ["#honk", "#rust"];
+  const part = irc.waitFor((l) => l.command === "PART");
+  await m.connectServer("alpha");
+  expect((await part).params).toEqual(["#rust"]);
+  await until(() => connected() && open().includes("#honk"));
+  expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
 });

@@ -193,6 +193,33 @@ describe("Session", () => {
     expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
   });
 
+  test("a PART echo that comes between a /join and its JOIN keeps the key of that /join", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~g@h JOIN #locked");
+    await flush();
+    s.join([{ name: "#locked", key: "sekrit" }]);
+    srv.send(":goose!~g@h PART #locked");
+    srv.send(":goose!~g@h JOIN #locked");
+    await flush();
+    expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
+  });
+
+  test("forget leaves a channel: a reconnect does not rejoin it, and its pending key is gone", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    srv.send(":goose!~g@h JOIN #a");
+    srv.send(":goose!~g@h JOIN #b");
+    await flush();
+    s.forget("#a");
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    expect(srv.written.filter((l) => l.startsWith("JOIN")).at(-1)).toBe("JOIN #b");
+  });
+
   test("History JOINs (event-playback) do not change the channel list", async () => {
     const { s, srv, welcome, start, events } = setup();
     await start();
