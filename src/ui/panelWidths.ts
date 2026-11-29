@@ -39,12 +39,12 @@ export function chatBodyRoom(paneWidth: number, nickWidth: number): number {
   return paneWidth - 2 - chatTimeWidth() - nickWidth - 3 - SCROLLBAR;
 }
 
-/** The sidebar's width limits. Sidebar.tsx measures the width it wants (sidebarWidth). */
+/**
+ * The narrowest sidebar and user list that panelLayout shrinks them to. Sidebar.tsx and
+ * Nicklist.tsx measure the widths they want (sidebarWidth, nicklistWidth).
+ */
 export const SIDEBAR_MIN = 16;
-export const SIDEBAR_MAX = 32;
-/** The user list's width limits. Nicklist.tsx measures the width it wants (nicklistWidth). */
 export const NICKLIST_MIN = 12;
-export const NICKLIST_MAX = 24;
 /** A scrollbar takes one column of a panel when its list is longer than the panel. */
 export const SCROLLBAR = 1;
 

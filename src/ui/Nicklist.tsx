@@ -4,7 +4,9 @@ import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { cellWidth, HEADER_HEIGHT, scrollboxStyle, truncate } from "./display.ts";
-import { clamp, NICKLIST_MAX, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
+import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
+
+const NICKLIST_MAX = 24;
 
 /**
  * The padding of the header and of a user row. The JSX and the width functions
@@ -20,7 +22,7 @@ const PREFIX = NO_PREFIX.length;
 const NICK_ROW_CHROME = ROW_PAD + PREFIX + ROW_PAD + SCROLLBAR;
 
 /** The text of the user list header. */
-export function nicklistHeader(count: number): string {
+function nicklistHeader(count: number): string {
   return `USERS (${count})`;
 }
 

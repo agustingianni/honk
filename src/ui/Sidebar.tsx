@@ -13,7 +13,9 @@ import {
   HEADER_HEIGHT,
 } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
-import { clamp, SCROLLBAR, SIDEBAR_MAX, SIDEBAR_MIN } from "./panelWidths.ts";
+import { clamp, SCROLLBAR, SIDEBAR_MIN } from "./panelWidths.ts";
+
+const SIDEBAR_MAX = 32;
 
 /**
  * The cells of padding on each side of a server row, and on the right of a buffer row.
@@ -28,9 +30,17 @@ function bufferRowChrome(): number {
   return cellWidth(glyphs.selectedRow) + GAP.length + ROW_PAD + SCROLLBAR;
 }
 
-/** A space and the widest unread count, "99+". */
+/** The close mark a row under the mouse shows in place of its unread count: 3 cells, so it is easy to hit. */
+function closeMarkText(): string {
+  return ` ${glyphs.close} `;
+}
+
+/**
+ * The room at the end of a buffer row: the widest unread count ("99+") after a space,
+ * or the close mark that takes its place, whichever is wider.
+ */
 function badgeRoom(): number {
-  return 1 + cellWidth(unreadBadge(100));
+  return Math.max(1 + cellWidth(unreadBadge(100)), cellWidth(closeMarkText()));
 }
 
 /** A server row: its padding, the widest status glyph and a space, the name, its padding. */
@@ -99,13 +109,13 @@ function nameColor(buf: BufferState, isActive: boolean): string {
 }
 
 /**
- * The close mark at the end of a row under the mouse: 3 cells, so it is easy to hit,
- * red when the mouse is on it. A click on it closes the row and does not select it.
+ * The close mark at the end of a row under the mouse (closeMarkText), red when the
+ * mouse is on it. A click on it closes the row and does not select it.
  */
 function CloseMark({ handlers }: { handlers: GuardedHandlers }) {
   return (
     <Clickable height={1} {...handlers}>
-      {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{` ${glyphs.close} `}</text>}
+      {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{closeMarkText()}</text>}
     </Clickable>
   );
 }
@@ -234,7 +244,7 @@ export function Sidebar({
                 }}
               >
                 <text>
-                  <span fg={st.color}>{`${st.glyph}${GAP}`}</span>
+                  <span fg={st.color}>{st.glyph}{GAP}</span>
                   <span fg={theme.fgBright}>
                     <strong>{truncate(server.name, serverNameRoom(width))}</strong>
                   </span>
