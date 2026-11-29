@@ -16,12 +16,13 @@ import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
+import { type FeedRow, feedRows, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
-import { nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
+import { chatBodyRoom, nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
 
 interface ChatPaneProps {
@@ -75,30 +76,29 @@ function isAtBottom(sb: ScrollBoxRenderable): boolean {
 
 /**
  * The day label of the top visible Line in `sb`, or null when it is from today.
- * `rows` holds one box per Line, by rowId, in the order of `messages`, after at
- * most a notice above them.
+ * `rows` holds one box per row of `feed`, in order, after at most a notice above them.
  */
 function dayOfTopLine(
   sb: ScrollBoxRenderable,
   rows: BoxRenderable | null,
-  messages: readonly ChatMessage[],
+  feed: readonly FeedRow[],
 ): string | null {
-  if (!rows || messages.length === 0) return null;
+  if (!rows || feed.length === 0) return null;
   // Boxes by index: getRenderable(id) looks through every child.
   const boxes = rows.getChildren();
-  const first = boxes.findIndex((box) => box.id === rowId(messages[0]!.id));
+  const first = boxes.findIndex((box) => box.id === rowId(feed[0]!.line.id));
   if (first === -1) return null;
-  // The first Line whose box (its dividers and the Line) ends below the top of the
+  // The first row whose box (its dividers and the Line) ends below the top of the
   // viewport. Boxes are in order, so a binary search finds it among thousands.
   let lo = 0;
-  let hi = messages.length - 1;
+  let hi = feed.length - 1;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
     const box = boxes[first + mid];
     if (box && box.y + box.height > sb.viewport.y) hi = mid;
     else lo = mid + 1;
   }
-  const line = messages[lo];
+  const line = feed[lo]?.line;
   if (!line) return null;
   const now = new Date();
   return sameDay(line.timestamp, now) ? null : dayLabel(line.timestamp, now);
@@ -203,6 +203,7 @@ export const MessageRow = memo(function MessageRow({
   names,
   highlighted = false,
   nickWidth,
+  eventGlyph,
 }: {
   msg: ChatMessage;
   grouped: boolean;
@@ -214,6 +215,8 @@ export const MessageRow = memo(function MessageRow({
   names?: NameActions;
   /** The search hit in a Context view. */
   highlighted?: boolean;
+  /** For a folded run of Events: the glyph of its first kind, in place of the one of `msg.kind`. */
+  eventGlyph?: string;
 }) {
   const themeVersion = useThemeVersion(); // re-render when the theme changes
   const mention = highlightMentions && Boolean(msg.isMention);
@@ -263,7 +266,7 @@ export const MessageRow = memo(function MessageRow({
       break;
     default: {
       // join, part, system
-      label = msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system;
+      label = eventGlyph ?? (msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system);
       labelFg = theme.fgDim;
       body =
         msg.kind === "system" ? (
@@ -541,6 +544,9 @@ export function ChatPane({
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
+  const foldsRef = useRef(new Map<string, { line: ChatMessage; glyph: string }>());
+  /** The rows of the feed, one box each in rowsRef. */
+  const feedRef = useRef<readonly FeedRow[]>([]);
   useEffect(() => {
     setLastSeenId(null);
     setTopDay(null);
@@ -549,7 +555,7 @@ export function ChatPane({
     let atTop = false;
     let shownDay: string | null = null;
     const noteTopDay = (atBottom: boolean) => {
-      shownDay = atBottom ? null : dayOfTopLine(sb, rowsRef.current, messagesRef.current);
+      shownDay = atBottom ? null : dayOfTopLine(sb, rowsRef.current, feedRef.current);
       setTopDay(shownDay);
     };
     // A size change comes before the rows have their new places, so this reads
@@ -592,7 +598,9 @@ export function ChatPane({
     const id = keepAtTopRef.current;
     if (id === null) return;
     keepAtTopRef.current = null;
-    scrollRef.current?.scrollChildIntoView(rowId(id), { align: "start" });
+    // Older Events can join the run it was in, which then starts earlier.
+    const row = rowWith(feedRef.current, id);
+    if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
   }, [buffer?.messages]);
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
@@ -691,6 +699,32 @@ export function ChatPane({
       })
     : [];
 
+  // A run of joins, parts and quits shows as one line (#251). A divider splits a run,
+  // and a search hit opened here stays on its own line.
+  const feed = feedRows(
+    messages,
+    (i) => (marks[i]?.length ?? 0) > 0,
+    (line) => line.id === jump?.lineId,
+  );
+  feedRef.current = feed;
+  const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
+  // The folded Line of each run, kept from the last render while its run and width
+  // stay the same, so its memoized row does not draw again for each new Line.
+  const lastFolds = foldsRef.current;
+  const folds = new Map<string, { line: ChatMessage; glyph: string }>();
+  foldsRef.current = folds;
+  const foldedLine = (first: ChatMessage, run: ChatMessage[]) => {
+    // History can fill a gap inside a run, so its length is part of the name too.
+    const key = `${first.id} ${run.at(-1)!.id} ${run.length} ${bodyWidth}`;
+    let folded = lastFolds.get(key);
+    if (!folded) {
+      const { first: move, text } = runText(run, bodyWidth);
+      folded = { line: { ...first, text }, glyph: runGlyph(move) };
+    }
+    folds.set(key, folded);
+    return folded;
+  };
+
   return (
     // Links anywhere in the pane open with a click: the topic and the messages.
     <LinkArea
@@ -752,9 +786,11 @@ export function ChatPane({
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}
             </text>
           )}
-          {buffer?.messages.map((msg, idx) => {
+          {buffer && feed.map(({ line, index: idx, run }) => {
             const prev = idx > 0 ? buffer.messages[idx - 1] : undefined;
             const above = marks[idx] ?? [];
+            const folded = run && foldedLine(line, run);
+            const msg = folded?.line ?? line;
             const grouped =
               above.length === 0 &&
               msg.kind === "message" &&
@@ -772,6 +808,7 @@ export function ChatPane({
                   highlighted={msg.id === jump?.lineId}
                   names={names}
                   nickWidth={nickWidth}
+                  eventGlyph={folded?.glyph}
                 />
               </box>
             );

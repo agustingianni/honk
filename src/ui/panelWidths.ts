@@ -31,6 +31,15 @@ export function nickColumnInPane(width: number, paneWidth: number): number {
   return clamp(Math.floor(paneWidth / 2) - chatTimeWidth(), NICK_COL_MIN, width);
 }
 
+/**
+ * The cells of a Line's text in a chat pane `paneWidth` cells wide, with a nick
+ * column of `nickWidth`: the pane less MessageRow's padding (1 each side), the time
+ * and nick columns, the gutter (a space, the line, a space), and a scrollbar.
+ */
+export function chatBodyRoom(paneWidth: number, nickWidth: number): number {
+  return paneWidth - 2 - chatTimeWidth() - nickWidth - 3 - SCROLLBAR;
+}
+
 export const SIDEBAR_MIN = 16;
 const SIDEBAR_MAX = 32;
 /** A scrollbar takes one column of a panel when its list is longer than the panel. */

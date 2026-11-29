@@ -2,8 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
-import type { BufferState, ChatMessage, ServerState } from "../types.ts";
+import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
+import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
@@ -762,6 +763,25 @@ describe("the header while scrolled up", () => {
     }
   });
 
+  test("reads the day of a row, not of the Line at the same index, when runs fold", async () => {
+    // 30 joins from 2 days ago fold into one row, so row 4 shows yesterday's 4th Line,
+    // while Line 4 of the Buffer is a join from 2 days ago.
+    const joins = Array.from({ length: 30 }, (_, i) => ({
+      id: `j${i}`,
+      timestamp: noonDaysAgo(2),
+      kind: "join" as const,
+      text: joinText(`n${i}`, "#honk"),
+      event: { nick: `n${i}`, move: "join" as const },
+    }));
+    const pane = await renderDays({ messages: [...joins, ...linesOn([1, 0])] });
+    try {
+      await pane.wheel("up", 7);
+      expect(pane.header()).toBe(`#honk — ${dayOf(1)}  0 users`);
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("adds the year for a Line from another year", async () => {
     const lastYear = noonToday();
     lastYear.setFullYear(lastYear.getFullYear() - 1, 2, 5);
@@ -792,5 +812,133 @@ describe("the header while scrolled up", () => {
     } finally {
       pane.destroy();
     }
+  });
+});
+
+describe("a run of joins, parts and quits", () => {
+  const at = (minute: number) => {
+    const date = noonToday();
+    date.setMinutes(minute);
+    return date;
+  };
+  const say = (i: number, text: string): ChatMessage => ({ ...message(i), timestamp: at(i), text });
+  /** A join, part, or quit Event at minute `i`, as honk makes it live. */
+  const event = (i: number, nick: string, move: Move): ChatMessage => ({
+    id: `e${i}`,
+    timestamp: at(i),
+    kind: move === "join" ? "join" : "part",
+    text: move === "join" ? joinText(nick, "#honk") : move === "part" ? partText(nick, "#honk") : quitText(nick, "Ping timeout"),
+    event: { nick, move },
+  });
+
+  test("shows as one line with the time of its first Event", async () => {
+    const screen = await renderLines(
+      {
+        messages: [
+          say(1, "hi"),
+          event(2, "carol", "join"),
+          event(3, "dave", "join"),
+          event(4, "frank", "quit"),
+          event(5, "gus", "join"),
+          event(6, "gus", "part"),
+          say(7, "ok"),
+        ],
+      },
+      80,
+    );
+    expect(dividerRows(screen)).toEqual([
+      "12:01 fern │ hi",
+      "12:02 → │ carol, dave joined ← frank quit · gus came and went",
+      "12:07 fern │ ok",
+    ]);
+  });
+
+  test("the new marker inside a run splits it in two", async () => {
+    const screen = await renderLines(
+      {
+        messages: ["a", "b", "c", "d", "e"].map((nick, i) => event(i, nick, "join")),
+        unread: 1,
+        firstUnreadId: "e2",
+      },
+      80,
+    );
+    // Two before the marker are too few to fold; the three from it fold.
+    expect(dividerRows(screen)).toEqual([
+      "12:00 → │ a joined #honk",
+      "12:01 → │ b joined #honk",
+      "- new -",
+      "12:02 → │ c, d, e joined",
+    ]);
+  });
+
+  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
+    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
+    // so after the load the run starts earlier, at v.
+    const newer = [
+      event(10, "x", "join"),
+      event(11, "y", "join"),
+      event(12, "z", "join"),
+      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
+    ];
+    const older = [
+      ...Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` })),
+      event(8, "v", "join"),
+      event(9, "w", "join"),
+    ];
+    let loaded = false;
+    let load: () => void = () => {};
+    function Pane() {
+      const [messages, setMessages] = useState(newer);
+      load = () => setMessages([...older, ...newer]);
+      const buffer: BufferState = { name: "#honk", kind: "channel", topic: "", messages, users: [], unread: 0, hasMention: false };
+      return (
+        <ChatPane
+          server={undefined}
+          buffer={buffer}
+          inputFocused={false}
+          paneWidth={80}
+          onSubmit={() => {}}
+          onPasteLines={() => {}}
+          onSelectUser={() => {}}
+          onJoinChannel={() => {}}
+          onLoadOlder={() => {
+            if (loaded) return 0;
+            loaded = true;
+            load();
+            return older.length;
+          }}
+        />
+      );
+    }
+    const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(<Pane />, { width: 80, height: 24 });
+    try {
+      await renderOnce();
+      for (let i = 0; i < 15; i++) await act(() => mockMouse.scroll(10, 10, "up"));
+      for (let i = 0; i < 3; i++) await act(() => renderOnce());
+      expect(loaded).toBe(true);
+      // The first chat row under the header is the run, now with v and w in it.
+      const rows = dividerRows(captureCharFrame().split("\n"));
+      expect(rows[0]).toBe("12:08 → │ v, w, x, y, z joined");
+    } finally {
+      act(() => renderer.destroy());
+    }
+  });
+
+  test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
+    const nicks = ["lou", "mallory", "nina", "oscar", "pat", "quinn", "rosa", "sam"];
+    const screen = await renderLines(
+      {
+        messages: [
+          ...nicks.map((nick, i) => event(i, nick, "join")),
+          event(8, "tess", "quit"),
+          event(9, "uma", "quit"),
+        ],
+      },
+      64,
+    );
+    expect(dividerRows(screen)).toEqual([
+      // 40 cells. One more name ("nina") would take 46, and the body has 44.
+      "12:00 → │ lou, mallory +6 joined ← tess, uma quit",
+    ]);
   });
 });

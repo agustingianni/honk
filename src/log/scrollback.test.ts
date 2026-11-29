@@ -27,6 +27,25 @@ test("storedMessages: Events read as they do on screen, and a Redacted line says
   ]);
 });
 
+test("storedMessages: a join, part, or quit of someone else says who moved and how, as it does live", () => {
+  const lines = (
+    [
+      { id: 1, kind: "join", nick: "bob", text: "" },
+      { id: 2, kind: "join", nick: "me", text: "", self: true },
+      { id: 3, kind: "part", nick: "bob", text: "bye" },
+      { id: 4, kind: "quit", nick: "carol", text: "" },
+      { id: 5, kind: "nick", nick: "dave", subject: "dave_", text: "" },
+    ] as const
+  ).map((l) => ({ time: 0, self: false, mention: false, timeFromServer: true, ...l }) as StoredLine);
+  expect(storedMessages("#rust", lines).map((m) => m.event)).toEqual([
+    { nick: "bob", move: "join" },
+    undefined,
+    { nick: "bob", move: "part" },
+    { nick: "carol", move: "quit" },
+    undefined,
+  ]);
+});
+
 test("storedMessages: a kick of you (logged as a Mention) reads as it does live", () => {
   const kick = { id: 1, time: 0, kind: "kick", nick: "op", subject: "goose", text: "spam", self: false, mention: true, timeFromServer: true } as StoredLine;
   const message = storedMessages("#rust", [kick])[0]!;
