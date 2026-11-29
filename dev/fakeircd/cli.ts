@@ -127,6 +127,14 @@ const routes: Record<string, (b: Body) => unknown> = {
   delay: (b) => {
     irc.acceptDelayMs = num(b, "ms") ?? 0;
   },
+  addchannels: (b) => irc.addChannels(num(b, "count") ?? 1000, opt(b, "prefix")),
+  faillist: (b) => {
+    const how = opt(b, "how");
+    if (how !== "refuse" && how !== "notice" && how !== "stall") {
+      throw new Error(`"how" must be "refuse", "notice" or "stall"`);
+    }
+    irc.failNextList = how;
+  },
 };
 
 const controlPort = Number(str("control") ?? port + 1);
