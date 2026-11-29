@@ -355,6 +355,7 @@ export function App({
               paneWidth={chatWidth}
               onBack={closeHit}
               nickColumnMax={nickColumnMax}
+              server={snapshot.servers.find((s) => s.id === context.view.serverId)}
             />
           ) : (
           <ChatPane

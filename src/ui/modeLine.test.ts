@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nickColor, prefixColor } from "../theme.ts";
+import { nickColor, prefixColor, theme } from "../theme.ts";
 import { modeSegments } from "./modeLine.ts";
 
 const colored = (by: string, args: string[], prefix = "(ov)@+", chanmodes = "beI,k,l,imnpst") =>
@@ -43,4 +43,9 @@ test("the server's PREFIX decides: on libera +q is a quiet, not an owner", () =>
 
 test("the text reads as the plain line does", () => {
   expect(modeSegments("alice", ["+o", "bob"]).map((s) => s.text).join("")).toBe("alice sets +o bob");
+});
+
+test("your own nick is in the accent color, as everywhere else", () => {
+  const segs = modeSegments("ChanServ", ["+o", "Goose"], undefined, (n) => n.toLowerCase() === "goose");
+  expect(segs.at(-1)).toEqual({ text: "Goose", fg: theme.accent });
 });

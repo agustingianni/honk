@@ -649,6 +649,15 @@ test("an op given in a channel also shows in its user list", async () => {
   expect(server().modeSyntax).toEqual({ prefix: "(ov)@+", chanmodes: "beI,k,l,imnpst" });
 });
 
+test("a 005 that changes or takes away PREFIX changes how mode lines are read", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 005 $NICK PREFIX=(qaohv)~&@%+ CHANMODES=b,k,l,mnt :are supported by this server");
+  await until(() => server().modeSyntax?.prefix === "(qaohv)~&@%+");
+  expect(server().modeSyntax?.chanmodes).toBe("b,k,l,mnt");
+  irc.sendRaw(":irc.lab 005 $NICK -PREFIX :are supported by this server");
+  await until(() => server().modeSyntax?.prefix === "(ov)@+");
+});
+
 test("a mode on you shows in *status", async () => {
   await inHonk();
   irc.sendRaw(":$NICK!u@h MODE $NICK :+i");

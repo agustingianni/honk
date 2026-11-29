@@ -32,6 +32,10 @@ function unescapeIsupportValue(raw: string): string {
   return utf8.decode(new Uint8Array(out));
 }
 
+/** The RFC's PREFIX and CHANMODES, for a server that sends none. */
+export const DEFAULT_PREFIX = "(ov)@+";
+export const DEFAULT_CHANMODES = "beI,k,l,imnpst";
+
 export class Isupport {
   private readonly map = new Map<string, string>();
   /** Parsed once per change: fold() runs several times for each line. */
@@ -113,7 +117,12 @@ export class Isupport {
 
   /** CHANMODES, "A,B,C,D", or the RFC default. */
   get chanmodes(): string {
-    return this.get("CHANMODES") ?? "beI,k,l,imnpst";
+    return this.get("CHANMODES") ?? DEFAULT_CHANMODES;
+  }
+
+  /** PREFIX, such as "(qaohv)~&@%+", or the RFC default. */
+  get prefix(): string {
+    return this.get("PREFIX") ?? DEFAULT_PREFIX;
   }
 
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */

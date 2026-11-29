@@ -785,7 +785,7 @@ export class IrcManager {
     });
     const users = new UserLists({
       fold: (name) => this.key(serverId, name),
-      prefix: () => session.isupport.get("PREFIX") ?? "(ov)@+",
+      prefix: () => session.isupport.prefix,
       chanmodes: () => session.isupport.chanmodes,
     });
     const conn: Connection = {
@@ -1490,7 +1490,8 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     for (const token of args.slice(0, -1)) {
-      const key = token.split("=")[0]!.toUpperCase();
+      // "-PREFIX" takes PREFIX away: the Session is back at the default, and so is honk.
+      const key = token.split("=")[0]!.replace(/^-/, "").toUpperCase();
       if (key === "NETWORK") {
         const net = session.isupport.get("NETWORK")?.trim();
         if (!net) continue;
@@ -1512,7 +1513,7 @@ export class IrcManager {
       } else if (key === "PREFIX" || key === "CHANMODES") {
         // Which mode letters give a rank, and which take an argument: the chat colors
         // a mode line with them.
-        server.modeSyntax = { prefix: session.isupport.get("PREFIX") ?? "(ov)@+", chanmodes: session.isupport.chanmodes };
+        server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
         this.emit();
       }
     }

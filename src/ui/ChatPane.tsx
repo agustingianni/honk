@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import {
   type Casemapping,
   casemappingOf,
+  DEFAULT_CASEMAPPING,
   isUserSender,
   nameKey,
   sameNick,
@@ -206,6 +207,8 @@ export const MessageRow = memo(function MessageRow({
   nickWidth,
   eventGlyph,
   modeSyntax,
+  myNick,
+  casemapping = DEFAULT_CASEMAPPING,
 }: {
   msg: ChatMessage;
   grouped: boolean;
@@ -221,6 +224,9 @@ export const MessageRow = memo(function MessageRow({
   eventGlyph?: string;
   /** What the server's MODE lines mean, to color a mode change. */
   modeSyntax?: ModeSyntax;
+  /** Your nick, in the accent color in a mode change, and how the server compares nicks. */
+  myNick?: string;
+  casemapping?: Casemapping;
 }) {
   const themeVersion = useThemeVersion(); // re-render when the theme changes
   const mention = highlightMentions && Boolean(msg.isMention);
@@ -274,7 +280,9 @@ export const MessageRow = memo(function MessageRow({
       labelFg = theme.fgDim;
       body = msg.modeChange ? (
         <Segments
-          segments={modeSegments(msg.modeChange.by, msg.modeChange.args, modeSyntax)}
+          segments={modeSegments(msg.modeChange.by, msg.modeChange.args, modeSyntax, (n) =>
+            sameNick(n, myNick, casemapping),
+          )}
           defaultFg={theme.fgSecondary}
           forceItalic={false}
         />
@@ -819,6 +827,8 @@ export function ChatPane({
                   nickWidth={nickWidth}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}
+                  myNick={myNick}
+                  casemapping={casemapping}
                 />
               </box>
             );
