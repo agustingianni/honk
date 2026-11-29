@@ -94,12 +94,7 @@ test("/join with no channel, in a kicked channel, rejoins it in the same buffer"
 });
 
 test("/join with no channel rejoins a kicked channel with its key", async () => {
-  irc.setKey("#locked", "sekrit");
-  m.handleInput("/join #locked sekrit");
-  await until(() => Boolean(server().buffers["#locked"]) && inChannel("#locked"));
-  m.setActive("alpha", "#locked");
-  irc.kick("op", "#locked", "goose");
-  await until(() => server().buffers["#locked"]?.kicked === true);
+  await kickedFromLocked();
   const join = irc.waitFor((l) => l.command === "JOIN");
   m.handleInput("/join");
   expect((await join).params).toEqual(["#locked", "sekrit"]);
@@ -190,4 +185,14 @@ test("a kick from a channel you closed says so in *status", async () => {
   irc.kick("op", "#rust", "goose", "spam");
   await until(() => texts(STATUS_BUFFER).includes("op kicked you from #rust (spam)"));
   expect(rust()).toBeUndefined();
+});
+
+test("/msg to a kicked channel from another buffer is not sent either", async () => {
+  m.setActive("alpha", "#honk");
+  await kicked();
+  const first = irc.waitFor((l) => l.command === "PRIVMSG");
+  m.handleInput("/msg #rust sneaky");
+  m.runCommandOn("alpha", "/msg #honk marker");
+  expect((await first).params).toEqual(["#honk", "marker"]);
+  await until(() => texts("#rust").includes(REFUSED));
 });

@@ -27,8 +27,8 @@ test("storedMessages: Events read as they do on screen, and a Redacted line says
   ]);
 });
 
-test("storedMessages: a kick of you reads as it does live, in any case of your nick", () => {
-  const kick = { id: 1, time: 0, kind: "kick", nick: "op", subject: "Goose", text: "spam", self: false, mention: false, timeFromServer: true } as StoredLine;
-  expect(storedMessages("#rust", [kick], "goose")[0]!.text).toBe("op kicked you from #rust (spam)");
-  expect(storedMessages("#rust", [kick])[0]!.text).toBe("Goose was kicked by op (spam)");
+test("storedMessages: a kick of you (logged as a Mention) reads as it does live", () => {
+  const kick = { id: 1, time: 0, kind: "kick", nick: "op", subject: "goose", text: "spam", self: false, mention: true, timeFromServer: true } as StoredLine;
+  const message = storedMessages("#rust", [kick])[0]!;
+  expect(message.text).toBe("op kicked you from #rust (spam)");
 });

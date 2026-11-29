@@ -28,8 +28,8 @@ export interface MembershipHost {
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
-  /** You were kicked from `channel`: its buffer stays open, marked kicked, if it is open. */
-  kicked(serverId: string, channel: string): void;
+  /** You were kicked from `channel` (whose key was `key`): its buffer stays open, marked kicked. */
+  kicked(serverId: string, channel: string, key: string | undefined): void;
   renameBuffer(serverId: string, from: string, to: string): void;
   mergeBuffer(serverId: string, from: string, into: string): void;
   /**
@@ -83,7 +83,8 @@ export class Membership {
     }
   }
 
-  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: LineTags): void {
+  /** `key`: for a kick of you, the channel's key, for a /join back. */
+  kick(serverId: string, users: UserLists, v: ViewOf<"kick">, tags: LineTags, key?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { channel, nick, reason } = v;
@@ -92,7 +93,7 @@ export class Membership {
     if (same(server, nick, server.nick)) {
       users.forget(channel);
       // The buffer stays, with the kick as a Mention, so you notice it from anywhere.
-      this.host.kicked(serverId, channel);
+      this.host.kicked(serverId, channel, key);
       const text = selfKickText(by, channel, reason);
       // A channel you closed has no buffer: say it in *status.
       if (hasBuffer(server, channel)) {

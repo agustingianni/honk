@@ -11,8 +11,8 @@
  */
 
 import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
-import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { insideOnly, kickedText, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
+import { bufferKey, hasBuffer, isKicked, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -239,21 +239,21 @@ export class Commands {
         if (!words[0]) return reply(usage("join"), "error");
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = words[1]?.split(",") ?? [];
-        const kicked = (name: string) => server.buffers[bufferKey(server, name)]?.kicked === true;
+
         const targets = words[0]
           .split(",")
           .filter(Boolean)
           .map((c) => (isChannelName(c) ? c : `#${c}`));
         // A channel you were kicked from rejoins with its key, unless you give another.
         const descriptions = targets.map((name, i) => {
-          const key = keys[i] || (kicked(name) ? this.host.kickedKey(server.id, name) : undefined);
+          const key = keys[i] || this.host.kickedKey(server.id, name);
           return key ? { name, key } : { name };
         });
         if (descriptions.length === 0) return reply(usage("join"), "error");
         for (const target of targets) {
           // Already in it: the server sends no JOIN, so switch now. A channel you were
           // kicked from waits for its JOIN, like a new one.
-          if (server.buffers[bufferKey(server, target)]?.kind === "channel" && !kicked(target)) {
+          if (server.buffers[bufferKey(server, target)]?.kind === "channel" && !isKicked(server, target)) {
             this.host.focus(server.id, target);
           } else {
             this.host.joining(server.id, target);
@@ -310,8 +310,6 @@ export class Commands {
       case "me": {
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
-        const kicked = server.buffers[bufferKey(server, activeBuffer)];
-        if (kicked?.kicked) return reply(kickedText(kicked.name), "error");
         if (!rest) return reply(usage("me"), "error");
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);

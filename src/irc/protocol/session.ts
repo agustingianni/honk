@@ -296,6 +296,7 @@ export class Session implements Disposable {
         view: view(i.msg),
         history: historyOf(i) !== undefined,
         replayed,
+        kickedKey: this.channelState.kickedKey(i),
         nickBefore: this.nickBefore,
       });
     });
@@ -352,11 +353,6 @@ export class Session implements Disposable {
    */
   leave(channel: string): void {
     this.channelState.leave(channel);
-  }
-
-  /** The key of a channel we were kicked from, for a /join back. */
-  kickedKey(channel: string): string | undefined {
-    return this.channelState.kickedKey(channel);
   }
 
   get chathistoryLimit(): number | undefined {

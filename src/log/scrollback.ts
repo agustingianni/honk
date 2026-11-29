@@ -19,8 +19,7 @@ export const SCROLLBACK_LINES = 200;
  * Lines of Buffer `buffer` from the Log as ChatMessages, worded as the chat pane words
  * them live. A Redacted line reads "[message deleted by alice]".
  */
-/** `me` is your nick: a kick of you reads "op kicked you from #rust". */
-export function storedMessages(buffer: string, lines: readonly StoredLine[], me?: string): ChatMessage[] {
+export function storedMessages(buffer: string, lines: readonly StoredLine[]): ChatMessage[] {
   return lines.map((row) => {
     const line = (kind: MessageKind, text: string, from?: string): ChatMessage => ({
       id: `log-${row.id}`,
@@ -53,12 +52,8 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[], me?
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
       case "kick":
-        return line(
-          "error",
-          me !== undefined && row.subject?.toLowerCase() === me.toLowerCase()
-            ? selfKickText(row.nick, buffer, row.text)
-            : kickText(row.subject ?? "", row.nick, row.text),
-        );
+        // A kick of you is logged as a Mention.
+        return line("error", row.mention ? selfKickText(row.nick, buffer, row.text) : kickText(row.subject ?? "", row.nick, row.text));
       default:
         return line("system", topicText(row.nick, row.text));
     }
