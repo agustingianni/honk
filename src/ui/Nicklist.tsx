@@ -1,10 +1,45 @@
 import { memo } from "react";
 import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
-import type { BufferState } from "../types.ts";
+import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
-import { HEADER_HEIGHT, scrollboxStyle, truncate } from "./display.ts";
-import { nicklistHeader, nicklistNickRoom } from "./panelWidths.ts";
+import { cellWidth, HEADER_HEIGHT, scrollboxStyle, truncate } from "./display.ts";
+import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
+
+const NICKLIST_MAX = 24;
+
+/**
+ * The padding of the header and of a user row. The JSX and the width functions
+ * below both use these, so they can't drift apart.
+ */
+const HEADER_PAD_LEFT = 2;
+const HEADER_PAD_RIGHT = 1;
+const ROW_PAD = 1;
+/** What a user row shows in place of a mode prefix ("@", "+"), and the cells a prefix takes. */
+const NO_PREFIX = " ";
+const PREFIX = NO_PREFIX.length;
+/** A user row: its padding, the mode prefix, the nick, its padding. */
+const NICK_ROW_CHROME = ROW_PAD + PREFIX + ROW_PAD + SCROLLBAR;
+
+/** The text of the user list header. */
+function nicklistHeader(count: number): string {
+  return `USERS (${count})`;
+}
+
+/** The cells a nick gets in a user list `width` cells wide. */
+export function nicklistNickRoom(width: number): number {
+  return width - NICK_ROW_CHROME;
+}
+
+/**
+ * The cells of the user list: the longest nick in the channel, or the header
+ * with its padding, between NICKLIST_MIN and NICKLIST_MAX.
+ */
+export function nicklistWidth(users: readonly NickEntry[]): number {
+  let need = HEADER_PAD_LEFT + cellWidth(nicklistHeader(users.length)) + HEADER_PAD_RIGHT;
+  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(u.nick));
+  return clamp(need, NICKLIST_MIN, NICKLIST_MAX);
+}
 
 interface NicklistProps {
   /** Cells, from nicklistWidth and panelLayout. */
@@ -39,8 +74,8 @@ export const Nicklist = memo(function Nicklist({
         height={HEADER_HEIGHT}
         paddingTop={1}
         paddingBottom={1}
-        paddingLeft={2}
-        paddingRight={1}
+        paddingLeft={HEADER_PAD_LEFT}
+        paddingRight={HEADER_PAD_RIGHT}
         backgroundColor={theme.bgNicklist}
       >
         <text fg={theme.fgMuted}>
@@ -96,15 +131,15 @@ const NickRow = memo(function NickRow({ nick, room, prefix, isSelf, onSelectUser
   return (
     <Clickable
       height={1}
-      paddingLeft={1}
-      paddingRight={1}
+      paddingLeft={ROW_PAD}
+      paddingRight={ROW_PAD}
       backgroundColor={theme.bgNicklist}
       hoverColor={theme.bgRowHover}
       // Your own nick does nothing on a click, so it gets no hover look.
       onMouseDown={isSelf ? undefined : () => onSelectUser(nick)}
     >
       <text>
-        <span fg={prefixColor(prefix)}>{prefix ? prefix : " "}</span>
+        <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>
         <span fg={isSelf ? theme.accent : nickColor(nick)}>
           {isSelf ? <strong>{truncate(nick, room)}</strong> : truncate(nick, room)}
         </span>

@@ -2,16 +2,9 @@ import { expect, test } from "bun:test";
 import type { BufferState, ChatMessage, ServerState } from "../types.ts";
 import { truncate } from "./display.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
-import {
-  bufferNameRoom,
-  nickColumnInPane,
-  nickColumnWidth,
-  nicklistNickRoom,
-  nicklistWidth,
-  panelLayout,
-  serverNameRoom,
-  sidebarWidth,
-} from "./panelWidths.ts";
+import { nicklistNickRoom, nicklistWidth } from "./Nicklist.tsx";
+import { nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
+import { bufferNameRoom, serverNameRoom, sidebarWidth } from "./Sidebar.tsx";
 
 let nextId = 1;
 function said(from: string, kind: ChatMessage["kind"] = "message"): ChatMessage {
