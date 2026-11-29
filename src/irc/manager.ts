@@ -711,6 +711,9 @@ export class IrcManager {
         status: "disconnected",
         nick: config.nick,
         casemapping: DEFAULT_CASEMAPPING,
+        // What the Network's mode lines meant at its last 005, so the Lines from the Log
+        // read right before the next one comes.
+        modeSyntax: this.log?.modeSyntax(config.id),
         tls: config.tls ?? true,
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
@@ -727,10 +730,6 @@ export class IrcManager {
       display: config.name || config.host,
       exclude: config.logExclude ?? [],
     });
-    // What the Network's mode lines meant at its last 005, so the Lines from the Log
-    // read right before the next one comes.
-    const server = this.servers.get(config.id)!;
-    server.modeSyntax ??= this.logRecorder?.modeSyntax(config.id);
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
     for (const nick of openDms) {
       if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
@@ -1497,6 +1496,7 @@ export class IrcManager {
   private onIsupport(serverId: string, session: Session, args: readonly string[]): void {
     const server = this.servers.get(serverId);
     if (!server) return;
+    let modesChanged = false;
     for (const token of args.slice(0, -1)) {
       // "-PREFIX" takes PREFIX away: the Session is back at the default, and so is honk.
       const key = token.split("=")[0]!.replace(/^-/, "").toUpperCase();
@@ -1519,12 +1519,15 @@ export class IrcManager {
         this.settleCasemapping(serverId);
         this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
-        // Which mode letters give a rank, and which take an argument: the chat colors
-        // a mode line with them. The Log keeps them for the next start.
-        server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
-        this.logRecorder?.setNetwork(serverId, { modeSyntax: server.modeSyntax });
-        this.emit();
+        modesChanged = true;
       }
+    }
+    if (modesChanged) {
+      // Which mode letters give a rank, and which take an argument: the chat colors a
+      // mode line with them. The Log keeps them for the next start.
+      server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
+      this.logRecorder?.setNetwork(serverId, { modeSyntax: server.modeSyntax });
+      this.emit();
     }
   }
 

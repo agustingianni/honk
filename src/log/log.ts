@@ -45,7 +45,7 @@ import {
   searchLog,
 } from "./search.ts";
 import { SCROLLBACK_LINES } from "./scrollback.ts";
-import { type LineCursor, linesBeside, type StoredLine } from "./storedLine.ts";
+import { type LineCursor, linesBeside, modeSyntaxOf, type StoredLine } from "./storedLine.ts";
 
 /** The `logs` settings in the config file. */
 export interface LogSettings {
@@ -514,13 +514,12 @@ export class Log {
       () =>
         this.db
           .query(
-            `SELECT prefix, chanmodes FROM network
-             WHERE config_id = ? AND prefix IS NOT NULL AND chanmodes IS NOT NULL
+            `SELECT prefix, chanmodes FROM network WHERE config_id = ? AND prefix IS NOT NULL
              ORDER BY bouncer_net = ? DESC, id DESC LIMIT 1`,
           )
-          .get(serverId, net.bouncerNetId) as ModeSyntax | null,
+          .get(serverId, net.bouncerNetId) as { prefix: string | null; chanmodes: string | null } | null,
     );
-    return result && !("error" in result) ? result : undefined;
+    return result && !("error" in result) ? modeSyntaxOf(result) : undefined;
   }
 
   /**

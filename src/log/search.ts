@@ -26,7 +26,7 @@ import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { ModeSyntax } from "../types.ts";
 import { CHAT_KINDS, sqlList } from "./schema.ts";
-import { linesBeside, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
+import { linesBeside, modeSyntaxOf, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
 export interface SearchWord {
   text: string;
@@ -333,7 +333,7 @@ export function logContext(db: Database, id: number, around: number): LogContext
     network: hit.network,
     buffer: hit.buffer,
     bufferKind: hit.bkind,
-    ...(hit.prefix !== null && hit.chanmodes !== null && { modeSyntax: { prefix: hit.prefix, chanmodes: hit.chanmodes } }),
+    modeSyntax: modeSyntaxOf(hit),
     lines: [...before, storedLine(hit), ...after],
     match: before.length,
   };

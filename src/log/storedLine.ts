@@ -7,6 +7,7 @@
  */
 
 import type { Database } from "bun:sqlite";
+import type { ModeSyntax } from "../types.ts";
 
 /** One Line as the Log keeps it, for a Context view or scrollback. */
 export interface StoredLine {
@@ -62,6 +63,14 @@ export interface StoredRow {
 }
 
 /** A row as a StoredLine. */
+/**
+ * A Network row's 005 PREFIX and CHANMODES, or undefined while the Log has none. They
+ * are always written together.
+ */
+export function modeSyntaxOf(row: { prefix: string | null; chanmodes: string | null }): ModeSyntax | undefined {
+  return row.prefix === null || row.chanmodes === null ? undefined : { prefix: row.prefix, chanmodes: row.chanmodes };
+}
+
 export function storedLine(r: StoredRow): StoredLine {
   return {
     id: r.id,
