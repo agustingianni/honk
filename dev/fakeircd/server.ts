@@ -159,7 +159,6 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
   };
 }
 
-/** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
 /**
  * The ways failList can make a LIST fail:
  * "refuse": 263 (try again later) and an empty 323, as Solanum answers while its
@@ -172,6 +171,7 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
 export const LIST_FAILURES = ["refuse", "notice", "stall"] as const;
 export type ListFailure = (typeof LIST_FAILURES)[number];
 
+/** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
 const NICK_REFUSALS: Record<string, string> = {
   "432": "Erroneous nickname",
   "433": "Nickname is already in use",
@@ -255,8 +255,8 @@ export class FakeIrcd {
   readonly extraCaps: string[] = [];
   /** LIST answers with 321 and 323 and no channels while this is true, like an empty network. */
   emptyList = false;
-  /** How the next LISTs fail, one entry per LIST, oldest first. See failList. */
-  private listFailures: ListFailure[] = [];
+  /** How the next `left` LISTs fail. See failList. */
+  private listFailure: { how: ListFailure; left: number } | null = null;
 
   private server: Server | null = null;
   /**
@@ -565,7 +565,7 @@ export class FakeIrcd {
    * again. null forgets the failures still to come.
    */
   failList(how: ListFailure | null, times = 1): void {
-    this.listFailures = how ? Array<ListFailure>(times).fill(how) : [];
+    this.listFailure = how && times > 0 ? { how, left: times } : null;
   }
 
   /**
@@ -936,31 +936,30 @@ export class FakeIrcd {
    * other conditions are ignored, as ergo does.
    */
   private onList(c: Client, params: string[]): void {
-    let min = 0;
+    const failure = this.listFailure?.how;
+    if (this.listFailure && --this.listFailure.left === 0) this.listFailure = null;
+    if (failure === "refuse") {
+      this.reply(c, "263", "LIST :This command could not be completed because it has been used recently, and is rate-limited.");
+      return this.reply(c, "323", ":End of /LIST");
+    }
+    if (failure === "notice") {
+      this.send(c, `:${SERVER_NAME} NOTICE ${c.nick} :You must wait 1m0s after connecting before you can use /LIST.`);
+      return this.reply(c, "323", ":End of /LIST");
+    }
+    let min = 1;
     let max = Infinity;
     for (const cond of params.join(",").split(",")) {
       const m = /^([<>])(\d+)$/.exec(cond);
       if (m?.[1] === ">") min = Math.max(min, Number(m[2]) + 1);
       if (m?.[1] === "<") max = Math.min(max, Number(m[2]) - 1);
     }
-    const failure = this.listFailures.shift();
-    if (failure === "refuse") {
-      this.reply(c, "263", "LIST :This command could not be completed because it has been used recently, and is rate-limited.");
-    } else if (failure === "notice") {
-      this.send(c, `:${SERVER_NAME} NOTICE ${c.nick} :You must wait 1m0s after connecting before you can use /LIST.`);
-    } else {
-      const rows = this.emptyList
-        ? []
-        : [...this.channels.values()].filter((ch) => {
-            const users = ch.members.size;
-            return users > 0 && users >= min && users <= max;
-          });
-      this.reply(c, "321", "Channel :Users  Name");
-      const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
-      for (const ch of shown) this.reply(c, "322", `${ch.name} ${ch.members.size} :${ch.topic}`);
-      if (failure === "stall") return;
-    }
-    this.reply(c, "323", ":End of /LIST");
+    const rows = this.emptyList
+      ? []
+      : [...this.channels.values()].filter((ch) => ch.members.size >= min && ch.members.size <= max);
+    this.reply(c, "321", "Channel :Users  Name");
+    const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
+    for (const ch of shown) this.reply(c, "322", `${ch.name} ${ch.members.size} :${ch.topic}`);
+    if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
   }
 
   private unknownCommand(c: Client, command: string): void {
