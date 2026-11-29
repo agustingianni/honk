@@ -77,7 +77,7 @@ export interface LogHost {
 export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
 
 /** The typed views of the IRC lines that are Events or topics. */
-export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic">;
+export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic" | "mode">;
 
 /**
  * The Event (or topic) an IRC line stands for, and the channel it names. A QUIT or
@@ -87,6 +87,7 @@ export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "top
  *   :dave JOIN #honk           -> join by dave, in #honk
  *   :alice KICK #honk dave :x  -> kick by alice of dave, reason "x", in #honk
  *   :dave NICK dave_           -> nick change of dave to dave_, no channel
+ *   :alice MODE #honk +o dave  -> mode "+o dave" by alice, in #honk
  *
  * Live lines and History both go through here. The Replay check (ADR 0003) merges a
  * live Event with its History copy only when kind, nick, subject and text match, so
@@ -112,6 +113,10 @@ export function eventOf(v: Known | undefined): { channel?: string; event: EventI
       break;
     case "nick":
       found = { event: { kind: "nick", nick: v.from, subject: v.to, text: "" } };
+      break;
+    case "mode":
+      // Only a channel's modes. Your own user modes stay out of the Log.
+      if (isChannelName(v.target)) found = { channel: v.target, event: { kind: "mode", nick: v.nick, text: v.modes.join(" ") } };
       break;
   }
   return found?.event.nick ? found : undefined;

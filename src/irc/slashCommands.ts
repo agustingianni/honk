@@ -68,6 +68,8 @@ export interface CommandHost {
   joining(serverId: string, channel: string): void;
   /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
   askingTopic(serverId: string, channel: string): void;
+  /** You asked for a channel's modes (/raw MODE #honk), so its 324 and 329 replies show. */
+  askingModes(serverId: string, channel: string): void;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
   split(session: Session, target: string, kind: "message" | "action", text: string): string[] | string;
   /** Shows your chat line and sends its parts. */
@@ -355,6 +357,12 @@ export class Commands {
         if (!rest) return reply(usage("raw"), "error");
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
+        // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
+        // one unasked, when it joins the channel again, and that one does not.
+        const [command, target, ...modes] = rest.trim().split(/\s+/);
+        if (activeServerId && command?.toUpperCase() === "MODE" && target && isChannelName(target) && modes.length === 0) {
+          this.host.askingModes(activeServerId, target);
+        }
         session.sendRaw(rest);
         return;
       }

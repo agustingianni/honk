@@ -10,11 +10,11 @@
  */
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
-import { joinText, kickText, nickText, partText, quitText, selfKickText, topicText } from "./eventText.ts";
+import { joinText, kickText, modeText, nickText, partText, quitText, selfKickText, topicText, userModeText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import type { ViewOf } from "./protocol/index.ts";
-import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
 
@@ -140,9 +140,25 @@ export class Membership {
   }
 
   /** A MODE on a channel: "+o alice" moves alice to the ops. */
-  mode(users: UserLists, target: string, modes: readonly string[]): void {
-    users.mode(target, modes);
-    this.host.emit();
+  /**
+   * A MODE line. In a channel you are in, it shows and is logged as an Event: "ChanServ
+   * sets +o goose". One on you shows in *status: "Your modes: +i". The user list
+   * follows the op and voice changes.
+   */
+  mode(serverId: string, users: UserLists, v: ViewOf<"mode">, tags: LineTags): void {
+    users.mode(v.target, v.modes);
+    const modes = v.modes.join(" ");
+    const by = v.nick || "The server";
+    if (isChannelName(v.target)) {
+      if (!this.host.openBuffer(serverId, v.target, "channel")) return this.host.emit();
+      this.host.log(serverId, v.target, tags, v);
+      this.host.show(serverId, v.target, makeMessage("system", modeText(by, modes), { tags }));
+      return;
+    }
+    const server = this.host.server(serverId);
+    if (!sameNick(v.target, server?.nick, casemappingOf(server))) return this.host.emit();
+    const self = sameNick(v.nick, server?.nick, casemappingOf(server));
+    this.host.show(serverId, STATUS_BUFFER, makeMessage("system", userModeText(modes, self ? undefined : by), { tags }));
   }
 
   /** Someone set the topic: "alice changed the topic to: ...". */
@@ -184,6 +200,28 @@ export class Membership {
     // No time, 0, or one out of range: say only who.
     const when = date.getTime() > 0 ? ` on ${dateTime(date)}` : "";
     this.host.show(serverId, channel, makeMessage("system", `Set by ${nick}${when}`));
+  }
+
+  /**
+   * 324, the modes of `channel` you asked for: "Modes of #honk: +nt". In the channel, or
+   * in `elsewhere` (where you are) when honk has no buffer for it.
+   */
+  modesReply(serverId: string, channel: string, modes: readonly string[], elsewhere: string): void {
+    const text = modes.length ? `Modes of ${channel}: ${modes.join(" ")}` : `${channel} has no modes set.`;
+    this.host.show(serverId, this.channelOr(serverId, channel, elsewhere), makeMessage("system", text));
+  }
+
+  /** 329, after a 324 you asked for: "#honk was created on 2026-11-28 14:03". `createdAt` is in Unix seconds. */
+  createdReply(serverId: string, channel: string, createdAt: string, elsewhere: string): void {
+    const date = new Date(Number(createdAt) * 1000);
+    if (!(date.getTime() > 0)) return;
+    this.host.show(serverId, this.channelOr(serverId, channel, elsewhere), makeMessage("system", `${channel} was created on ${dateTime(date)}`));
+  }
+
+  /** `channel` if it has a buffer, else `elsewhere`. */
+  private channelOr(serverId: string, channel: string, elsewhere: string): string {
+    const server = this.host.server(serverId);
+    return server && hasBuffer(server, channel) ? channel : elsewhere;
   }
 
   /** 366: the NAMES list of `channel` is complete. */

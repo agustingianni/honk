@@ -40,7 +40,7 @@ _Avoid_: text, post
 
 **Event**:
 A **Line** that records something happening, not something said: a join, part,
-quit, nick change, or kick.
+quit, nick change, kick, or mode change in a channel.
 _Avoid_: status line, system message
 
 **Folded run**:

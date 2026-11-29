@@ -58,6 +58,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     focus: () => {},
     joining: () => {},
     askingTopic: (_id, channel) => void asked.push(channel),
+    askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
@@ -112,6 +113,16 @@ describe("Commands", () => {
     commands.run("topic");
     expect(sent).toEqual(["TOPIC #rust"]);
     expect(asked).toEqual(["#rust"]);
+  });
+
+  test("/raw MODE #channel asks for its modes; a mode change does not", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("raw MODE #rust");
+    commands.run("raw mode #go");
+    commands.run("raw MODE #rust +b *!*@spam");
+    commands.run("raw MODE goose +i");
+    expect(asked).toEqual(["modes #rust", "modes #go"]);
+    expect(sent.length).toBe(4);
   });
 
   test("/me in *status says to use it inside a channel or DM", () => {
