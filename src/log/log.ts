@@ -337,9 +337,7 @@ export class Log {
   /**
    * Servers whose Lines were dropped from a full queue this run, with the time of the
    * oldest one. Their Sync markers no longer move, so the next start asks for the lost
-   * History again. A Network with no marker gets one from just before that time with
-   * the next write that works: else the next start would take the newest Line written
-   * after them as its marker (see syncMarker).
+   * History again. A Network with no marker gets one from just before it (pinLost).
    */
   private lostLines = new Map<string, number>();
   private pruneTimer: unknown;
@@ -464,31 +462,29 @@ export class Log {
   /**
    * The Sync marker of the Server's Network, or undefined if the Log has nothing of it.
    * A Network with Lines but no marker yet (every run so far quit before the marker
-   * first moved) gets the server time of its newest Line instead: each run asked the
-   * latest History of every Buffer it joined, so the Log holds them up to then. That
-   * time is written as the marker at once, so the History this run logs next (newer,
-   * with maybe a gap before it) never becomes the marker of a later start.
-   *
-   *   run 1 logs #honk up to 23:16, quits after 10 s       -> no marker written
-   *   run 2: syncMarker = 23:16, written -> asks the History since then, fills the gap
+   * first moved) gets the server time of its newest Line: each run asked the latest
+   * History of every Buffer it joined, so the Log holds them up to then. It is written
+   * as the marker at once, so the newer History this run logs, with maybe a gap before
+   * it, never becomes the marker of a later start.
    */
   syncMarker(serverId: string): number | undefined {
     this.flushUnlessFailing();
     const net = this.networkOf(serverId);
-    // The newest server-time Line of each Buffer, found with message_buffer_ts.
     const row = this.db
+      .query("SELECT id, synced_until AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
+      .get(serverId, net.bouncerNetId) as { id: number; t: number | null } | null;
+    if (!row || row.t !== null) return row?.t ?? undefined;
+    // The newest server-time Line of each Buffer, each found with message_buffer_ts.
+    const newest = this.db
       .query(
-        `SELECT n.synced_until AS marker, (
-           SELECT max((SELECT m.ts FROM message m WHERE m.buffer_id = b.id AND m.ts_server = 1
-                       ORDER BY m.ts DESC LIMIT 1))
-           FROM buffer b WHERE b.network_id = n.id) AS newest
-         FROM network n WHERE n.config_id = ? AND n.bouncer_net = ?`,
+        `SELECT max((SELECT m.ts FROM message m WHERE m.buffer_id = b.id AND m.ts_server = 1
+                     ORDER BY m.ts DESC LIMIT 1)) AS t
+         FROM buffer b WHERE b.network_id = ?`,
       )
-      .get(serverId, net.bouncerNetId) as { marker: number | null; newest: number | null } | null;
-    if (row?.marker != null) return row.marker;
-    if (row?.newest == null) return undefined;
-    this.setSyncMarker(serverId, row.newest);
-    return row.newest;
+      .get(row.id) as { t: number | null };
+    if (newest.t === null) return undefined;
+    this.setSyncMarker(serverId, newest.t);
+    return newest.t;
   }
 
   /**
@@ -566,8 +562,7 @@ export class Log {
     while (this.queue.length > MAX_QUEUE) {
       for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
         const time = op.type === "line" ? op.line.time : op.time;
-        const since = this.lostLines.get(op.net.serverId) ?? time;
-        this.lostLines.set(op.net.serverId, Math.min(since, time));
+        this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
       }
     }
     this.report(
@@ -651,6 +646,7 @@ export class Log {
     this.usedRedactions = [];
     try {
       this.db.transaction(() => {
+        this.pinLost(ops);
         for (const op of ops) each(op);
       })();
     } catch (err) {
@@ -658,6 +654,25 @@ export class Log {
       throw err;
     }
     for (const key of this.usedRedactions) this.earlyRedactions.delete(key);
+  }
+
+  /**
+   * Gives a Network of `ops` that lost Lines and has no Sync marker one from just before
+   * the oldest lost Line, in the write's transaction, so a write that fails tries again.
+   * Without it, the next start would take the newest Line written after them as its
+   * marker (see syncMarker).
+   */
+  private pinLost(ops: Op[]): void {
+    if (this.lostLines.size === 0) return;
+    const done = new Set<string>();
+    for (const op of ops) {
+      const since = this.lostLines.get(op.net.serverId);
+      if (since === undefined || done.has(op.net.serverId)) continue;
+      done.add(op.net.serverId);
+      this.db
+        .query("UPDATE network SET synced_until = ? WHERE id = ? AND synced_until IS NULL")
+        .run(since - 1, this.networkId(op.net));
+    }
   }
 
   /** The cached ids may name rows a rollback removed. */
@@ -697,15 +712,9 @@ export class Log {
 
   private apply(op: Op): void {
     const networkId = this.networkId(op.net);
-    const lostSince = this.lostLines.get(op.net.serverId);
-    if (lostSince !== undefined) {
-      this.db
-        .query("UPDATE network SET synced_until = ? WHERE id = ? AND synced_until IS NULL")
-        .run(lostSince - 1, networkId);
-    }
     if (op.type === "sync") {
       // Lines of this Server were lost: the marker must stay before them.
-      if (lostSince !== undefined) return;
+      if (this.lostLines.has(op.net.serverId)) return;
       this.db
         .query(
           "UPDATE network SET synced_until = max(coalesce(synced_until, 0), ?) WHERE id = ?",

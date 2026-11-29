@@ -25,10 +25,8 @@
  * asks for the same History again; the Replay rule drops what the Log has. A fill that
  * stops at MAX_FILL_PAGES also leaves it there, so the gap is not forgotten.
  *
- * A run that quits before the marker first moves (in SETTLE_MS, or with no live Line)
- * writes none. The next start then takes the newest Line the Log has of the Network
- * (Log.syncMarker), so it still fills the gap, instead of asking as if the Log were
- * empty.
+ * A run that quits before the marker first moves writes none. The next start then
+ * takes the newest Line in the Log (see Log.syncMarker), not "no History yet".
  */
 
 import { systemClock, type Clock } from "../clock.ts";
