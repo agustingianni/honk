@@ -12,7 +12,10 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "../irc/manager.ts";
 import type { SessionOptions } from "../irc/protocol/index.ts";
 import { type Casemapping, STATUS_BUFFER } from "../irc/names.ts";
+import { nickColor } from "../theme.ts";
+import { modeSegments } from "../ui/modeLine.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
+import { storedMessages } from "./scrollback.ts";
 
 /** How long a test waits for History after a reconnect. */
 const HISTORY_WAIT_MS = 5000;
@@ -62,21 +65,26 @@ async function connect(
     bouncerNetId?: string;
     /** Runs after the server is added and before it connects, at every start(). */
     beforeConnect?: (manager: IrcManager) => void;
+    /** CHANMODES in the server's 005. */
+    chanmodes?: string;
+    /** The Server's `logExclude`. */
+    logExclude?: string[];
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
   for (const cap of opts.withhold ?? []) irc.withheldCaps.add(cap);
   irc.rejectCap = opts.noCaps ?? false;
   irc.bouncerNetId = opts.bouncerNetId ?? null;
+  irc.chanmodes = opts.chanmodes ?? null;
   dir = mkdtempSync(join(tmpdir(), "honk-logging-"));
   const path = join(dir, "logs.db");
   const channel = opts.channel ?? "#honk";
   const port = irc.port;
   /**
    * Starts honk on the Log at `path`, with the DMs `openDms` open from the last run,
-   * connects, and waits for the join.
+   * connects, and waits for the join. With `connect` false, it stops before connecting.
    */
-  const start = async (openDms: readonly string[] = []) => {
+  const start = async (openDms: readonly string[] = [], { connect = true } = {}) => {
     log = openLog(path, DEFAULT_LOG_SETTINGS).log!;
     const manager = new IrcManager({ log, protocol: opts.protocol });
     m = manager;
@@ -89,8 +97,10 @@ async function connect(
       nick: "goose",
       channels: [channel],
       autoConnect: false,
+      logExclude: opts.logExclude,
     }, openDms);
     opts.beforeConnect?.(manager);
+    if (!connect) return manager;
     await manager.connectServer("net");
     await until(() => server().buffers[channel]?.messages.some((x) => x.kind === "join") === true);
     manager.setActive("net", channel);
@@ -188,6 +198,49 @@ test("a mode change shows in its channel, enters the Log as an Event, and reads 
   await start();
   await until(() => onScreen().includes("ChanServ sets +o goose"));
   expect(onScreen().filter((t) => t === "ChanServ sets +o goose")).toHaveLength(1);
+});
+
+/** libera's 005 PREFIX and CHANMODES: +f takes an argument, which the RFC defaults don't know. */
+const LIBERA_MODES = { prefix: "(ov)@+", chanmodes: "eIbq,k,flj,CFLMPQScgimnprstuz" };
+
+test("the server's PREFIX and CHANMODES are kept in the Log, and read its mode lines at the next start before honk connects", async () => {
+  const { fake, rows, query, server, start } = await connect({ chanmodes: LIBERA_MODES.chanmodes });
+  fake.sendRaw(":ChanServ!s@services MODE #honk +fo #overflow bob");
+  await until(() => rows().some((r) => r.kind === "mode"));
+  const [mode] = query<{ id: number }>("SELECT id FROM message WHERE kind = 'mode'");
+
+  quitSynced();
+  await start([], { connect: false });
+  expect(server().status).toBe("disconnected");
+  expect(server().modeSyntax).toEqual(LIBERA_MODES);
+  // The Context view of a search hit has it too, for a Server that is not in honk.
+  const context = log!.context(mode!.id)!;
+  expect(context.modeSyntax).toEqual(LIBERA_MODES);
+  const line = storedMessages(context.buffer, context.lines).find((x) => x.modeChange)!;
+  const colors = modeSegments(line.modeChange!.by, line.modeChange!.args, server().modeSyntax);
+  // +f takes "#overflow" and +o takes "bob". The RFC defaults would give "#overflow" the +o.
+  expect(colors.find((x) => x.text === "#overflow")?.fg).toBeUndefined();
+  expect(colors.find((x) => x.text === "bob")?.fg).toBe(nickColor("bob"));
+});
+
+test("the mode syntax is kept even when the run logs no Line and moves no Sync marker", async () => {
+  const { server, start } = await connect({ chanmodes: LIBERA_MODES.chanmodes, logExclude: ["#honk"], noCaps: true });
+  m!.disconnectAll();
+  log!.close();
+  await start([], { connect: false });
+  expect(server().modeSyntax).toEqual(LIBERA_MODES);
+});
+
+test("the mode syntax of the last connection stays through the next 001 until a 005 changes it", async () => {
+  const { fake, server } = await connect({ chanmodes: LIBERA_MODES.chanmodes });
+  expect(server().modeSyntax).toEqual(LIBERA_MODES);
+  m!.disconnectAll();
+  fake.sendIsupport = false;
+  await m!.connectServer("net");
+  await until(() => server().status === "connected");
+  expect(server().modeSyntax).toEqual(LIBERA_MODES);
+  fake.sendRaw(":irc.lab 005 $NICK CHANMODES=b,k,l,mnt :are supported by this server");
+  await until(() => server().modeSyntax?.chanmodes === "b,k,l,mnt");
 });
 
 test("without echo-message, your line enters the Log when the delivery check confirms it", async () => {

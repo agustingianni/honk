@@ -12,7 +12,7 @@ import { MAX_AHEAD_MS } from "../clock.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -131,10 +131,20 @@ UPDATE message SET server_ts = ts, ts = ${now}, ts_server = 0 WHERE ts > ${now +
 UPDATE network SET synced_until = NULL WHERE synced_until > ${now + MAX_AHEAD_MS};
 `;
 
+/**
+ * Version 3: the Network's 005 PREFIX and CHANMODES, so its mode lines read right
+ * before the next 005 (#278). NULL until a server sends them: then the RFC defaults hold.
+ */
+const SCHEMA_V3 = `
+ALTER TABLE network ADD COLUMN prefix TEXT;
+ALTER TABLE network ADD COLUMN chanmodes TEXT;
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
   (db) => db.run(schemaV2(Date.now())),
+  (db) => db.run(SCHEMA_V3),
 ];
 
 /**

@@ -711,6 +711,9 @@ export class IrcManager {
         status: "disconnected",
         nick: config.nick,
         casemapping: DEFAULT_CASEMAPPING,
+        // What the Network's mode lines meant at its last 005, so the Lines from the Log
+        // read right before the next one comes.
+        modeSyntax: this.log?.modeSyntax(config.id),
         tls: config.tls ?? true,
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
@@ -1015,8 +1018,9 @@ export class IrcManager {
     ctrl.targetsAsked = false;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
+    // The mode syntax stays: the Lines on screen were read with it, and the Network
+    // most likely still uses it. A 005 with PREFIX or CHANMODES replaces it.
     server.casemapping = DEFAULT_CASEMAPPING;
-    server.modeSyntax = undefined;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1042,6 +1046,7 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
+    this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
       this.pushMessage(
@@ -1491,6 +1496,7 @@ export class IrcManager {
   private onIsupport(serverId: string, session: Session, args: readonly string[]): void {
     const server = this.servers.get(serverId);
     if (!server) return;
+    let modesChanged = false;
     for (const token of args.slice(0, -1)) {
       // "-PREFIX" takes PREFIX away: the Session is back at the default, and so is honk.
       const key = token.split("=")[0]!.replace(/^-/, "").toUpperCase();
@@ -1513,11 +1519,15 @@ export class IrcManager {
         this.settleCasemapping(serverId);
         this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
-        // Which mode letters give a rank, and which take an argument: the chat colors
-        // a mode line with them.
-        server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
-        this.emit();
+        modesChanged = true;
       }
+    }
+    if (modesChanged) {
+      // Which mode letters give a rank, and which take an argument: the chat colors a
+      // mode line with them. The Log keeps them for the next start.
+      server.modeSyntax = { prefix: session.isupport.prefix, chanmodes: session.isupport.chanmodes };
+      this.logRecorder?.setNetwork(serverId, { modeSyntax: server.modeSyntax });
+      this.emit();
     }
   }
 

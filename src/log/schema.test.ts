@@ -39,7 +39,7 @@ test("the upgrade to version 2 gives honk's time to a Line stuck far in the futu
     );
   }
   const before = Date.now();
-  prepare(db);
+  prepare(db, 2);
   expect(userVersion(db)).toBe(2);
   const rows = db.query("SELECT text, ts, ts_server, server_ts FROM message ORDER BY id").all() as {
     text: string; ts: number; ts_server: number; server_ts: number | null;
@@ -55,6 +55,17 @@ test("the upgrade to version 2 gives honk's time to a Line stuck far in the futu
   // The time of the upgrade.
   expect(rows[0]!.ts).toBeGreaterThanOrEqual(before);
   expect(rows[0]!.ts).toBeLessThanOrEqual(Date.now());
+});
+
+test("the upgrade to version 3 keeps a Network, with no mode syntax until a 005 brings it", () => {
+  const db = new Database(":memory:");
+  prepare(db, 2);
+  db.run("INSERT INTO network (config_id, display, casemapping) VALUES ('libera', 'Libera', 'rfc1459')");
+  prepare(db);
+  expect(userVersion(db)).toBe(3);
+  expect(db.query("SELECT config_id, casemapping, prefix, chanmodes FROM network").all()).toEqual([
+    { config_id: "libera", casemapping: "rfc1459", prefix: null, chanmodes: null },
+  ]);
 });
 
 test("prepare refuses a file from a newer honk", () => {
