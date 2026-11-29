@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, putBuffer, renameBuffer } from "./buffers.ts";
 import { Outbox, type OutboxHost } from "./outbox.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { formatMessage, type Session } from "./protocol/index.ts";
 import type { LineTags } from "./ircLine.ts";
-import type { ServerState } from "../types.ts";
 
 /** The tags of an echo that came now, as lineTags gives them, with `more` on top. */
 const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ time: Date.now(), timeFromServer: false, ...more });
@@ -15,7 +15,7 @@ const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ time: Date.now()
  * delivered"; `delivery("bobby")` is the same for that Buffer.
  */
 function setup(caps: string[] = []) {
-  const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
+  const server = testServer("lab");
   for (const name of [STATUS_BUFFER, "#rust", "bob"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
   const wire: string[] = [];
   const logged: string[] = [];

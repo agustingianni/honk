@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
+import { server as testServer } from "../testFixtures.ts";
 import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { Batch, Line, Session } from "./protocol/index.ts";
-import type { ChatMessage, ServerState } from "../types.ts";
+import type { ChatMessage } from "../types.ts";
 
 /** A Session that records each line it sends as "COMMAND params... [label]". */
 function fakeSession(caps: string[] = ["labeled-response"]): { session: Session; sent: string[] } {
@@ -45,7 +46,7 @@ function historyBatch(target: string, lines: string[], label?: string): Batch {
 
 /** A History whose host records each Line it shows as "buffer: from text". */
 function setup(pending: HistoryRequest[] = []) {
-  const server = { id: "lab", nick: "goose", casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
+  const server = testServer("lab");
   const shown: string[] = [];
   const lines: ChatMessage[] = [];
   const replies: ({ target: string } & LatestReply)[] = [];

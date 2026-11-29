@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { act, useState } from "react";
+import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
+import { buffer, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
@@ -25,10 +26,26 @@ function message(i: number): ChatMessage {
   };
 }
 
-interface Handlers {
-  onOpenLink?: (href: string) => void;
-  onSelectUser?: (nick: string) => void;
-  onJoinChannel?: (channel: string) => void;
+type PaneProps = ComponentProps<typeof ChatPane>;
+
+/** A #honk channel with no Lines, with `fields` on top. */
+function fullBuffer(fields: Partial<BufferState> = {}): BufferState {
+  return buffer(fields.name ?? "#honk", fields);
+}
+
+/** Every prop a ChatPane needs, with no server, an empty #honk and handlers that do nothing, then `props` on top. */
+function paneProps(props: Partial<PaneProps> = {}): PaneProps {
+  return {
+    server: undefined,
+    buffer: fullBuffer(),
+    inputFocused: false,
+    paneWidth: 60,
+    onSubmit: () => {},
+    onPasteLines: () => {},
+    onSelectUser: () => {},
+    onJoinChannel: () => {},
+    ...props,
+  };
 }
 
 /**
@@ -39,43 +56,13 @@ interface Handlers {
 async function renderPane(
   buffer: Partial<BufferState>,
   width = 60,
-  handlers: Handlers = {},
+  props: Partial<PaneProps> = {},
   serverFields: Partial<ServerState> = {},
 ) {
-  const full: BufferState = {
-    name: "#honk",
-    kind: "channel",
-    topic: "",
-    messages: [],
-    users: [],
-    unread: 0,
-    hasMention: false,
-    ...buffer,
-  };
-  const server: ServerState = {
-    id: "test",
-    name: "test",
-    config: { id: "test", host: "127.0.0.1", nick: "me" },
-    status: "connected",
-    nick: "me",
-    casemapping: "rfc1459",
-    tls: false,
-    buffers: { [full.name]: full },
-    bufferOrder: [full.name],
-    ...serverFields,
-  };
+  const full = fullBuffer(buffer);
+  const server = testServer("test", [full], { nick: "me", ...serverFields });
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
-    <ChatPane
-      server={server}
-      buffer={full}
-      inputFocused={false}
-      paneWidth={width}
-      onSubmit={() => {}}
-      onPasteLines={() => {}}
-      onSelectUser={handlers.onSelectUser ?? (() => {})}
-      onJoinChannel={handlers.onJoinChannel ?? (() => {})}
-      onOpenLink={handlers.onOpenLink}
-    />,
+    <ChatPane {...paneProps({ server, buffer: full, paneWidth: width, ...props })} />,
     { width, height: 24 },
   );
   const destroy = () => act(() => renderer.destroy());
@@ -93,6 +80,46 @@ async function renderPane(
     renderOnce,
     captureSpans,
     destroy,
+  };
+}
+
+/** A change to a statefulPane: fields for its buffer, props, and whether it is mounted. */
+interface PaneChange extends Partial<Omit<PaneProps, "buffer">> {
+  buffer?: Partial<BufferState>;
+  shown?: boolean;
+}
+
+/**
+ * A mounted ChatPane whose buffer and props a test can change, as App changes them.
+ * `set` merges a change in (call it inside act, or from a ChatPane handler), and
+ * `update` does it inside act. `shown: false` unmounts the pane and `shown: true`
+ * mounts it again. `screen` renders a frame and returns its rows.
+ */
+async function statefulPane(buffer: Partial<BufferState>, props: Partial<PaneProps> = {}, height = 12) {
+  let set: (change: PaneChange) => void = () => {};
+  function Pane() {
+    const [state, setState] = useState({ buffer, props, shown: true });
+    set = ({ buffer: bufferChange, shown, ...propsChange }) =>
+      setState((old) => ({
+        buffer: { ...old.buffer, ...bufferChange },
+        props: { ...old.props, ...propsChange },
+        shown: shown ?? old.shown,
+      }));
+    if (!state.shown) return null;
+    return <ChatPane {...paneProps({ ...state.props, buffer: fullBuffer(state.buffer) })} />;
+  }
+  const rendered = await testRender(<Pane />, { width: props.paneWidth ?? 60, height });
+  return {
+    ...rendered,
+    set: (change: PaneChange) => set(change),
+    update: (change: PaneChange) => act(async () => set(change)),
+    screen: async () => {
+      await act(async () => {
+        await rendered.renderOnce();
+      });
+      return rendered.captureCharFrame().split("\n");
+    },
+    destroy: () => act(() => rendered.renderer.destroy()),
   };
 }
 
@@ -248,50 +275,18 @@ test("short nicks get a nick column of 8 cells", async () => {
 });
 
 test("the nick column grows when a longer nick speaks, and does not shrink when it leaves", async () => {
-  let setMessages: (messages: ChatMessage[]) => void = () => {};
   const short = { ...message(0), from: "al", text: "hello 0" };
   const long = { ...message(1), from: "fernando_cuts", text: "hello 1" };
-  function Pane() {
-    const [messages, set] = useState<ChatMessage[]>([short]);
-    setMessages = set;
-    const buffer: BufferState = {
-      name: "#honk",
-      kind: "channel",
-      topic: "",
-      messages,
-      users: [],
-      unread: 0,
-      hasMention: false,
-    };
-    return (
-      <ChatPane
-        server={undefined}
-        buffer={buffer}
-        inputFocused={false}
-        paneWidth={60}
-        onSubmit={() => {}}
-        onPasteLines={() => {}}
-        onSelectUser={() => {}}
-        onJoinChannel={() => {}}
-      />
-    );
-  }
-  const { renderOnce, captureCharFrame, renderer } = await testRender(<Pane />, { width: 60, height: 12 });
-  const screen = async () => {
-    await act(async () => {
-      await renderOnce();
-    });
-    return captureCharFrame().split("\n");
-  };
+  const pane = await statefulPane({ messages: [short] });
   try {
-    expect(labelsOf(await screen())).toEqual([" 12:00       al │"]);
-    await act(async () => setMessages([short, long]));
-    expect(labelsOf(await screen())).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00       al │"]);
+    await pane.update({ buffer: { messages: [short, long] } });
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
     // The long nick's line leaves the buffer; the lines do not move.
-    await act(async () => setMessages([short]));
-    expect(labelsOf(await screen())).toEqual([" 12:00            al │"]);
+    await pane.update({ buffer: { messages: [short] } });
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00            al │"]);
   } finally {
-    act(() => renderer.destroy());
+    await pane.destroy();
   }
 });
 
@@ -304,65 +299,15 @@ describe("the nick column after the pane unmounts", () => {
    * view opens and closes. `memory` lives outside the pane, as it does in App.
    */
   async function remountablePane() {
-    let setMessages: (messages: ChatMessage[]) => void = () => {};
-    let setShown: (shown: boolean) => void = () => {};
-    let setName: (name: string) => void = () => {};
-    let setMax: (max: number) => void = () => {};
     const memory: NickColumnMemory = { current: null };
-    function Pane() {
-      const [messages, set] = useState<ChatMessage[]>([short, long]);
-      const [shown, show] = useState(true);
-      const [name, rename] = useState("#honk");
-      const [max, changeMax] = useState(16);
-      setMax = changeMax;
-      setMessages = set;
-      setShown = show;
-      setName = rename;
-      const buffer: BufferState = {
-        name,
-        kind: "channel",
-        topic: "",
-        messages,
-        users: [],
-        unread: 0,
-        hasMention: false,
-      };
-      if (!shown) return null;
-      return (
-        <ChatPane
-          server={undefined}
-          buffer={buffer}
-          inputFocused={false}
-          paneWidth={60}
-          onSubmit={() => {}}
-          onPasteLines={() => {}}
-          onSelectUser={() => {}}
-          onJoinChannel={() => {}}
-          nickColumnMax={max}
-          nickColumnMemory={memory}
-        />
-      );
-    }
-    const { renderOnce, captureCharFrame, renderer } = await testRender(<Pane />, { width: 60, height: 12 });
-    const screen = async () => {
-      await act(async () => {
-        await renderOnce();
-      });
-      return labelsOf(captureCharFrame().split("\n"));
-    };
+    const pane = await statefulPane({ messages: [short, long] }, { nickColumnMax: 16, nickColumnMemory: memory });
+    const screen = async () => labelsOf(await pane.screen());
     const remount = async () => {
-      await act(async () => setShown(false));
+      await pane.update({ shown: false });
       await screen();
-      await act(async () => setShown(true));
+      await pane.update({ shown: true });
     };
-    return {
-      screen,
-      remount,
-      setMessages: (messages: ChatMessage[]) => act(async () => setMessages(messages)),
-      setName: (name: string) => act(async () => setName(name)),
-      setMax: (max: number) => act(async () => setMax(max)),
-      destroy: () => act(() => renderer.destroy()),
-    };
+    return { ...pane, screen, remount };
   }
 
   test("the same buffer keeps its width", async () => {
@@ -370,7 +315,7 @@ describe("the nick column after the pane unmounts", () => {
     try {
       expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
       // The long nick's line leaves the buffer, then a Context view opens and closes.
-      await pane.setMessages([short]);
+      await pane.update({ buffer: { messages: [short] } });
       expect(await pane.screen()).toEqual([" 12:00            al │"]);
       await pane.remount();
       expect(await pane.screen()).toEqual([" 12:00            al │"]);
@@ -383,9 +328,9 @@ describe("the nick column after the pane unmounts", () => {
     const pane = await remountablePane();
     try {
       expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
-      await pane.setMessages([short]);
+      await pane.update({ buffer: { messages: [short] } });
       await pane.remount();
-      await pane.setName("#other");
+      await pane.update({ buffer: { name: "#other" } });
       expect(await pane.screen()).toEqual([" 12:00       al │"]);
     } finally {
       await pane.destroy();
@@ -396,9 +341,9 @@ describe("the nick column after the pane unmounts", () => {
     const pane = await remountablePane();
     try {
       expect(await pane.screen()).toEqual([" 12:00            al │", " 12:00 fernando_cuts │"]);
-      await pane.setMessages([short]);
+      await pane.update({ buffer: { messages: [short] } });
       // The config changes while a Context view is open.
-      await pane.setMax(10);
+      await pane.update({ nickColumnMax: 10 });
       await pane.remount();
       expect(await pane.screen()).toEqual([" 12:00         al │"]);
     } finally {
@@ -497,49 +442,22 @@ test("a topic link that is cut to fit is not a link", async () => {
 test("after the topic changes, a click opens the link it shows now", async () => {
   // OpenTUI reads a link's URL only when it creates it, so a reused link kept the old one.
   const opened: string[] = [];
-  let setTopic: (topic: string) => void = () => {};
-  function Pane() {
-    const [topic, set] = useState("docs: https://evil.example/phish");
-    setTopic = set;
-    const buffer: BufferState = {
-      name: "#honk",
-      kind: "channel",
-      topic,
-      messages: [],
-      users: [],
-      unread: 0,
-      hasMention: false,
-    };
-    return (
-      <ChatPane
-        server={undefined}
-        buffer={buffer}
-        inputFocused={false}
-        paneWidth={80}
-        onSubmit={() => {}}
-        onPasteLines={() => {}}
-        onSelectUser={() => {}}
-        onJoinChannel={() => {}}
-        onOpenLink={(href) => opened.push(href)}
-      />
-    );
-  }
-  const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(<Pane />, {
-    width: 80,
-    height: 12,
-  });
+  const pane = await statefulPane(
+    { topic: "docs: https://evil.example/phish" },
+    { paneWidth: 80, onOpenLink: (href) => opened.push(href) },
+  );
   try {
-    await renderOnce();
-    await act(async () => setTopic("docs: https://github.com/agustingianni/honk"));
-    await renderOnce();
-    const screen = captureCharFrame().split("\n");
+    await pane.renderOnce();
+    await pane.update({ buffer: { topic: "docs: https://github.com/agustingianni/honk" } });
+    await pane.renderOnce();
+    const screen = pane.captureCharFrame().split("\n");
     // A few cells into the URL, which starts after "docs: ".
     const y = screen.findIndex((line) => line.includes("docs: "));
-    await act(() => mockMouse.click(screen[y]!.indexOf("docs: ") + 9, y));
+    await act(() => pane.mockMouse.click(screen[y]!.indexOf("docs: ") + 9, y));
     await Bun.sleep(400);
     expect(opened).toEqual(["https://github.com/agustingianni/honk"]);
   } finally {
-    act(() => renderer.destroy());
+    await pane.destroy();
   }
 });
 
@@ -563,7 +481,7 @@ test("bidi and control characters from the server never reach the screen", async
 });
 
 describe("names in messages", () => {
-  const users = ["alice", "bob", "Hello_", "me", "sent"].map((nick) => ({ prefix: "", nick }));
+  const users = nicks("alice", "bob", "Hello_", "me", "sent");
   const lines: ChatMessage[] = [
     { ...message(0), from: "carol", text: "bob: look at #rust, or ask me" },
     { ...message(1), kind: "action", from: "alice", text: "waves at BOB" },
@@ -886,44 +804,33 @@ describe("a run of joins, parts and quits", () => {
       event(9, "w", "join"),
     ];
     let loaded = false;
-    let load: () => void = () => {};
-    function Pane() {
-      const [messages, setMessages] = useState(newer);
-      load = () => setMessages([...older, ...newer]);
-      const buffer: BufferState = { name: "#honk", kind: "channel", topic: "", messages, users: [], unread: 0, hasMention: false };
-      return (
-        <ChatPane
-          server={undefined}
-          buffer={buffer}
-          inputFocused={false}
-          paneWidth={80}
-          onSubmit={() => {}}
-          onPasteLines={() => {}}
-          onSelectUser={() => {}}
-          onJoinChannel={() => {}}
-          onLoadOlder={() => {
-            if (loaded) return 0;
-            loaded = true;
-            load();
-            return older.length;
-          }}
-        />
-      );
-    }
-    const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(<Pane />, { width: 80, height: 24 });
+    const pane = await statefulPane(
+      { messages: newer },
+      {
+        paneWidth: 80,
+        onLoadOlder: () => {
+          if (loaded) return 0;
+          loaded = true;
+          // ChatPane calls this inside its own update, so it can't use pane.update and its act.
+          pane.set({ buffer: { messages: [...older, ...newer] } });
+          return older.length;
+        },
+      },
+      24,
+    );
     try {
-      await renderOnce();
+      await pane.renderOnce();
       // Up to the load, and no further: a turn of the wheel after it scrolls the older
       // Lines into view. How far one turn goes depends on timing, so the old fixed 15
       // turns failed most runs on their own.
-      for (let i = 0; i < 15 && !loaded; i++) await act(() => mockMouse.scroll(10, 10, "up"));
-      for (let i = 0; i < 3; i++) await act(() => renderOnce());
+      for (let i = 0; i < 15 && !loaded; i++) await act(() => pane.mockMouse.scroll(10, 10, "up"));
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
       // The first chat row under the header is the run, now with v and w in it.
-      const rows = dividerRows(captureCharFrame().split("\n"));
+      const rows = dividerRows(pane.captureCharFrame().split("\n"));
       expect(rows[0]).toBe("12:08 → │ v, w, x, y, z joined");
     } finally {
-      act(() => renderer.destroy());
+      await pane.destroy();
     }
   });
 

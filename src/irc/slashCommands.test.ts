@@ -1,25 +1,16 @@
 import { describe, expect, test } from "bun:test";
+import { server as testServer } from "../testFixtures.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
-import type { ServerState } from "../types.ts";
 
 /**
  * Commands on one connected server "lab", typed in `buffer`. The host records each
  * reply as "kind: text" and each line the Session sends as "COMMAND params...".
  */
 function setup(buffer = "#rust", caps: string[] = []) {
-  const server = {
-    id: "lab",
-    name: "lab",
-    nick: "goose",
-    status: "connected",
-    casemapping: "rfc1459",
-    config: { id: "lab", host: "irc.lab", nick: "goose" },
-    buffers: {},
-    bufferOrder: [],
-  } as unknown as ServerState;
+  const server = testServer("lab");
   for (const name of [STATUS_BUFFER, "#rust", "alice"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
   const sent: string[] = [];
   const replies: string[] = [];
