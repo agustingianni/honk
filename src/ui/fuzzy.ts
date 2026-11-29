@@ -71,6 +71,16 @@ function bonusFor(prev: CharClass, cur: CharClass): number {
   return 0;
 }
 
+function isHighSurrogate(s: string, i: number): boolean {
+  const c = s.charCodeAt(i);
+  return c >= 0xd800 && c <= 0xdbff;
+}
+
+function isLowSurrogate(s: string, i: number): boolean {
+  const c = s.charCodeAt(i);
+  return c >= 0xdc00 && c <= 0xdfff;
+}
+
 // "ς" and "σ": escapes, since code in src/ui outside glyphs.ts holds only ASCII
 // (glyphs.test.ts). Comments may hold any character.
 const FINAL_SIGMA = "\u03c2";
@@ -138,6 +148,12 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     const back = new Int32Array(m).fill(-1);
     const prevRow = i > 0 ? score[i - 1]! : null;
     const prevRuns = i > 0 ? runBonus[i - 1]! : null;
+    // A character of two units (an emoji) matches only as a whole: its first unit only
+    // where the target holds both units, and its second unit only right after the first.
+    // Otherwise "😀" (D83D DE00) would match the first unit of "🔥" (D83D DD25) and the
+    // second unit of the math letter "𝘀" (D835 DE00).
+    const pairStart = isHighSurrogate(q, i) && isLowSurrogate(q, i + 1);
+    const pairEnd = isLowSurrogate(q, i) && isHighSurrogate(q, i - 1);
     // The best score of a match of query[i - 1] before j - 1, with the gap up to j paid.
     let gapBest = NONE;
     let gapFrom = -1;
@@ -154,6 +170,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
         }
       }
       if (t[j] !== q[i]) continue;
+      if (pairStart && t[j + 1] !== q[i + 1]) continue;
       const b = bonus[j]!;
       if (i === 0) {
         row[j] = SCORE_MATCH + b * BONUS_FIRST_CHAR_MULTIPLIER;
@@ -172,7 +189,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
         back[j] = j - 1;
       }
       // After a gap: a new run starts here.
-      if (gapBest !== NONE) {
+      if (gapBest !== NONE && !pairEnd) {
         const withGap = gapBest + SCORE_MATCH + b;
         if (withGap > best) {
           row[j] = withGap;

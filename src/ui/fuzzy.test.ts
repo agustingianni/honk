@@ -92,3 +92,13 @@ test("case does not matter for letters of two units either", () => {
   expect(positions("\u{10428}", "\u{10400}x")).toEqual([0, 1]);
   expect(positions("\u{10400}", "İ\u{10428}")).toEqual([1, 2]);
 });
+
+test("an emoji in the query matches only that whole emoji, not halves of two characters", () => {
+  // "😀" is D83D DE00. "🔥" starts with D83D and the math letter "𝘀" ends with DE00.
+  expect(fuzzyMatch("😀", "🔥 𝘀𝘁𝘆𝗹𝗲")).toBeNull();
+  expect(fuzzyMatch("😀", "🔥 hello 𝘀")).toBeNull();
+  expect(fuzzyMatch("🐀", "😀 𝐀")).toBeNull();
+  expect(positions("😀", "hi 😀")).toEqual([3, 4]);
+  expect(positions("a😀", "a 🔥 😀")).toEqual([0, 5, 6]);
+  expect(positions("😀", "😀")).toEqual([0, 1]);
+});
