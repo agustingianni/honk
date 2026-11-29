@@ -151,3 +151,13 @@ test("/connect to the host of a closed server brings it back with its config and
   expect(server("alpha")?.bufferOrder).toContain("erin");
   expect(active()?.serverId).toBe("alpha");
 });
+
+test("closeSoftly (the sidebar's close mark) leaves a connected server open, and closes a disconnected one", async () => {
+  expect(m.closeSoftly("beta", STATUS_BUFFER)).toBe(false);
+  await settle();
+  expect(ids()).toEqual(["alpha", "beta"]);
+  m.disconnectServer("beta");
+  expect(m.closeSoftly("beta", STATUS_BUFFER)).toBe(true);
+  await settle();
+  expect(ids()).toEqual(["alpha"]);
+});

@@ -29,6 +29,8 @@ export interface Glyphs {
   prompt: string;
   /** The keys that switch buffers, in the status bar hints. */
   upDown: string;
+  /** The close mark of a sidebar row under the mouse. */
+  close: string;
   /** The characters of box borders. Undefined draws the box's `borderStyle`. */
   border: BorderCharacters | undefined;
   /**
@@ -51,6 +53,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   topicSeparator: "—",
   prompt: "❯",
   upDown: "↑/↓",
+  close: "×",
   border: undefined,
   scrollbar: true,
 };
@@ -69,6 +72,7 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   topicSeparator: "-",
   prompt: ">",
   upDown: "Up/Down",
+  close: "x",
   border: {
     topLeft: "+",
     topRight: "+",

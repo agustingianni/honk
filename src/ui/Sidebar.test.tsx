@@ -1,0 +1,158 @@
+import { afterEach, expect, test } from "bun:test";
+import { testRender } from "@opentui/react/test-utils";
+import { act } from "react";
+import { addBuffer, createBuffer } from "../irc/buffers.ts";
+import { bufferKindFor, STATUS_BUFFER } from "../irc/names.ts";
+import type { ConnectionStatus, ServerState } from "../types.ts";
+import { Sidebar } from "./Sidebar.tsx";
+
+/** A server "lab" with *status, #rust (3 unread) and erin. */
+function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
+  const server = {
+    id: "lab",
+    name: "lab",
+    nick: "goose",
+    status,
+    casemapping: "rfc1459",
+    config: { id: "lab", host, nick: "goose" },
+    buffers: {},
+    bufferOrder: [],
+  } as unknown as ServerState;
+  for (const name of [STATUS_BUFFER, "#rust", "erin"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  server.buffers["#rust"]!.unread = 3;
+  return server;
+}
+
+let destroy: (() => void) | undefined;
+afterEach(() => destroy?.());
+
+/** The sidebar for `server`, with the screen as text, the mouse, and what was selected or closed. */
+async function render(server: ServerState) {
+  const selected: string[] = [];
+  const closed: string[] = [];
+  const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
+    <Sidebar
+      width={24}
+      servers={[server]}
+      active={{ serverId: "lab", buffer: STATUS_BUFFER }}
+      onSelect={(_id, buf) => void selected.push(buf)}
+      onConnectServer={() => {}}
+      onClose={(_id, buf) => void closed.push(buf)}
+    />,
+    { width: 24, height: 12 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  const screen = async () => {
+    await act(async () => {
+      await renderOnce();
+    });
+    return captureCharFrame().split("\n");
+  };
+  /** The screen row that shows `name`. */
+  const rowOf = async (name: string) => (await screen()).findIndex((l) => l.includes(name));
+  /** Hovers the row that shows `name`, and returns where its close mark is. */
+  const markOf = async (name: string) => {
+    const y = await rowOf(name);
+    await act(() => mockMouse.moveTo(3, y));
+    return { x: (await screen())[y]!.indexOf("×"), y };
+  };
+  return { screen, rowOf, markOf, mockMouse, renderer, selected, closed };
+}
+
+test("a row under the mouse shows its close mark in place of the unread count", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf("#rust");
+  expect((await s.screen())[y]).toContain("3");
+  await act(() => s.mockMouse.moveTo(3, y));
+  const row = (await s.screen())[y]!;
+  expect(row).toContain(" × ");
+  expect(row).not.toContain("3");
+});
+
+test("a press on the close mark closes the row and does not select it", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("@erin");
+  await act(() => s.mockMouse.click(x, y));
+  expect(s.closed).toEqual(["erin"]);
+  expect(s.selected).toEqual([]);
+});
+
+test("a middle click on a row closes it; a left click selects it", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf("#rust");
+  await act(() => s.mockMouse.click(3, y, 1));
+  expect(s.closed).toEqual(["#rust"]);
+  await act(() => s.mockMouse.click(3, y));
+  expect(s.selected).toEqual(["#rust"]);
+});
+
+test("the *status of a connected server has no close mark, and a middle click does nothing", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf(STATUS_BUFFER);
+  await act(() => s.mockMouse.moveTo(3, y));
+  expect((await s.screen())[y]).not.toContain("×");
+  await act(() => s.mockMouse.click(3, y, 1));
+  expect(s.closed).toEqual([]);
+});
+
+test("the *status of a disconnected server has a close mark", async () => {
+  const s = await render(lab("disconnected"));
+  const { x, y } = await s.markOf(STATUS_BUFFER);
+  expect(x).toBeGreaterThan(0);
+  await act(() => s.mockMouse.click(x, y));
+  expect(s.closed).toEqual([STATUS_BUFFER]);
+});
+
+test("the welcome screen's *status has no close mark", async () => {
+  const welcome = lab("disconnected", "");
+  welcome.id = "local";
+  const s = await render(welcome);
+  const y = await s.rowOf(STATUS_BUFFER);
+  await act(() => s.mockMouse.moveTo(3, y));
+  expect((await s.screen())[y]).not.toContain("×");
+});
+
+test("a middle click on a server header does nothing", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf("lab");
+  await act(() => s.mockMouse.click(3, y, 1));
+  expect(s.selected).toEqual([]);
+  expect(s.closed).toEqual([]);
+});
+
+test("a double-click on a close mark closes one row, not the row that moves under it", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("@erin");
+  await act(() => s.mockMouse.doubleClick(x, y));
+  expect(s.closed).toEqual(["erin"]);
+});
+
+test("a press on one close mark and a release on another row closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.pressDown(x, y));
+  await act(() => s.mockMouse.release(x, y + 1));
+  expect(s.closed).toEqual([]);
+});
+
+test("a click on a close mark with Shift held closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.click(x, y, 0, { modifiers: { shift: true } }));
+  expect(s.closed).toEqual([]);
+});
+
+test("a right-click on a close mark closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.click(x, y, 2));
+  expect(s.closed).toEqual([]);
+});
+
+test("the click that focuses the terminal window closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  s.renderer.emit("focus");
+  await act(() => s.mockMouse.click(x, y));
+  expect(s.closed).toEqual([]);
+});

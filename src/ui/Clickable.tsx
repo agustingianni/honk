@@ -205,6 +205,56 @@ function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void
   return { later, cancel };
 }
 
+/** The mouse handlers of a guarded click. See useGuardedClick. */
+export interface GuardedHandlers {
+  onMouseDown: (event: MouseEvent) => void;
+  onMouseUp: (event: MouseEvent) => void;
+}
+
+/**
+ * Guards clicks that close or remove something, such as the close mark of a sidebar
+ * row. One guard serves a whole list, because the rows move when one goes away. It
+ * returns `handlers(button, key, act)`, the mouse handlers of one target. They keep
+ * the click from the boxes around it, and `act` runs only when:
+ *
+ * - The press and the release are `button`, with no Shift, Alt or Ctrl, and hit the
+ *   same target (`key`). A row can move under a still mouse (a new DM above it), and
+ *   a press on one row released on another does nothing.
+ * - The terminal window did not just get focus: that click may be the one that
+ *   focused it.
+ * - It is not the second click of a double-click right after an act: the row below
+ *   moves up under the mouse, and the second press would close it too.
+ *
+ *   const handlers = useGuardedClick();
+ *   <box {...handlers(LEFT_BUTTON, "lab #rust", close)} />
+ */
+export function useGuardedClick(): (button: number, key: string, act: () => void) => GuardedHandlers {
+  const renderer = useRenderer();
+  trackFocus(renderer);
+  const pressed = useRef<string | undefined>(undefined);
+  const actedAt = useRef(Number.NEGATIVE_INFINITY);
+  const plain = (event: MouseEvent, button: number) =>
+    event.button === button && !event.modifiers.ctrl && !event.modifiers.alt && !event.modifiers.shift;
+  return (button, key, act) => {
+    const id = `${button} ${key}`;
+    return {
+      onMouseDown: (event) => {
+        event.stopPropagation();
+        const afterAct = performance.now() - actedAt.current < DOUBLE_CLICK_MS;
+        pressed.current = plain(event, button) && !afterAct ? id : undefined;
+      },
+      onMouseUp: (event) => {
+        event.stopPropagation();
+        const same = pressed.current === id;
+        pressed.current = undefined;
+        if (!same || !plain(event, button) || justFocused(renderer)) return;
+        actedAt.current = performance.now();
+        act();
+      },
+    };
+  };
+}
+
 type LinkAreaProps = Omit<
   BoxProps,
   "onMouseOver" | "onMouseOut" | "onMouseMove" | "onMouseDown" | "onMouseUp"

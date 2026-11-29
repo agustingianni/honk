@@ -1,7 +1,8 @@
+import { canCloseSoftly } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
-import { Clickable } from "./Clickable.tsx";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
+import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
   scrollboxStyle,
@@ -20,6 +21,99 @@ interface SidebarProps {
   active: ActiveBuffer | null;
   onSelect: (serverId: string, buffer: string) => void;
   onConnectServer: (serverId: string) => void;
+  /** Closes a buffer, if one click may (see canCloseSoftly). */
+  onClose: (serverId: string, buffer: string) => void;
+}
+
+/** MouseEvent.button of the left and the middle button (the wheel). */
+const LEFT_BUTTON = 0;
+const MIDDLE_BUTTON = 1;
+
+/** The color of a buffer's name: the one on screen, then a mention, unread lines, *status. */
+function nameColor(buf: BufferState, isActive: boolean): string {
+  if (isActive) return theme.fgBright;
+  if (buf.hasMention) return theme.red;
+  if (buf.unread > 0) return theme.fgPrimary;
+  return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;
+}
+
+/**
+ * The close mark at the end of a row under the mouse: 3 cells, so it is easy to hit,
+ * red when the mouse is on it. A click on it closes the row and does not select it.
+ */
+function CloseMark({ handlers }: { handlers: GuardedHandlers }) {
+  return (
+    <Clickable height={1} {...handlers}>
+      {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{` ${glyphs.close} `}</text>}
+    </Clickable>
+  );
+}
+
+interface BufferRowProps {
+  server: ServerState;
+  buf: BufferState;
+  /** Its key in the server's buffers. */
+  bufName: string;
+  isActive: boolean;
+  width: number;
+  guarded: ReturnType<typeof useGuardedClick>;
+  onSelect: (serverId: string, buffer: string) => void;
+  onClose: (serverId: string, buffer: string) => void;
+}
+
+/**
+ * A buffer in the sidebar. A click selects it. If one click may close it, the mouse
+ * over it shows the close mark in place of the unread count, and a middle click
+ * closes it too.
+ */
+function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, onClose }: BufferRowProps) {
+  const closable = canCloseSoftly(server, buf);
+  const key = `${server.id}\n${bufName}`;
+  const close = () => onClose(server.id, bufName);
+  const middle = guarded(MIDDLE_BUTTON, key, close);
+  return (
+    <Clickable
+      height={1}
+      flexDirection="row"
+      justifyContent="space-between"
+      paddingRight={1}
+      backgroundColor={isActive ? theme.bgActiveRow : theme.bgSidebar}
+      hoverColor={isActive ? undefined : theme.bgRowHover}
+      onMouseDown={(event) => {
+        if (event.button !== MIDDLE_BUTTON) onSelect(server.id, bufName);
+        else if (closable) middle.onMouseDown(event);
+      }}
+      onMouseUp={(event) => {
+        if (closable) middle.onMouseUp(event);
+      }}
+    >
+      {(hovered) => {
+        // Under the mouse, the close mark takes the unread count's place.
+        const mark = hovered && closable;
+        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, buf.unread > 0 || mark));
+        return (
+          <>
+            <text>
+              <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " "}</span>
+              <span fg={nameColor(buf, isActive)}>
+                {" "}
+                {isActive ? <strong>{name}</strong> : name}
+              </span>
+            </text>
+            {mark ? (
+              <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
+            ) : (
+              buf.unread > 0 && (
+                <text fg={buf.hasMention ? theme.red : theme.accent}>
+                  <strong>{unreadBadge(buf.unread)}</strong>
+                </text>
+              )
+            )}
+          </>
+        );
+      }}
+    </Clickable>
+  );
 }
 
 export function Sidebar({
@@ -28,7 +122,10 @@ export function Sidebar({
   active,
   onSelect,
   onConnectServer,
+  onClose,
 }: SidebarProps) {
+  // One for all rows: closing one moves the others. See useGuardedClick.
+  const guarded = useGuardedClick();
   return (
     <box
       flexDirection="column"
@@ -66,7 +163,9 @@ export function Sidebar({
                 paddingRight={1}
                 backgroundColor={theme.bgSidebar}
                 hoverColor={theme.bgRowHover}
-                onMouseDown={() => {
+                onMouseDown={(event) => {
+                  // A middle click closes rows, and a server header is not one.
+                  if (event.button === MIDDLE_BUTTON) return;
                   onSelect(server.id, STATUS_BUFFER);
                   if (server.status === "disconnected" && server.config.host) {
                     onConnectServer(server.id);
@@ -85,56 +184,18 @@ export function Sidebar({
               {server.bufferOrder.map((bufName) => {
                 const buf = server.buffers[bufName];
                 if (!buf) return null;
-                const isActive =
-                  active?.serverId === server.id && active?.buffer === bufName;
-                const displayName = bufferDisplayName(buf);
-                const maxNameLen = bufferNameRoom(width, buf.unread > 0);
-
                 return (
-                  <Clickable
+                  <BufferRow
                     key={bufName}
-                    height={1}
-                    flexDirection="row"
-                    justifyContent="space-between"
-                    paddingRight={1}
-                    backgroundColor={
-                      isActive ? theme.bgActiveRow : theme.bgSidebar
-                    }
-                    hoverColor={isActive ? undefined : theme.bgRowHover}
-                    onMouseDown={() => onSelect(server.id, bufName)}
-                  >
-                    <text>
-                      <span fg={isActive ? theme.accent : theme.bgSidebar}>
-                        {isActive ? glyphs.selectedRow : " "}
-                      </span>
-                      <span
-                        fg={
-                          isActive
-                            ? theme.fgBright
-                            : buf.hasMention
-                              ? theme.red
-                              : buf.unread > 0
-                                ? theme.fgPrimary
-                                : buf.kind === "status"
-                                  ? theme.fgMuted
-                                  : theme.fgSecondary
-                        }
-                      >
-                        {" "}
-                        {isActive ? (
-                          <strong>{truncate(displayName, maxNameLen)}</strong>
-                        ) : (
-                          truncate(displayName, maxNameLen)
-                        )}
-                      </span>
-                    </text>
-
-                    {buf.unread > 0 && (
-                      <text fg={buf.hasMention ? theme.red : theme.accent}>
-                        <strong>{unreadBadge(buf.unread)}</strong>
-                      </text>
-                    )}
-                  </Clickable>
+                    server={server}
+                    buf={buf}
+                    bufName={bufName}
+                    isActive={active?.serverId === server.id && active?.buffer === bufName}
+                    width={width}
+                    guarded={guarded}
+                    onSelect={onSelect}
+                    onClose={onClose}
+                  />
                 );
               })}
             </box>

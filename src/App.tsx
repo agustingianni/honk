@@ -344,6 +344,7 @@ export function App({
               onConnectServer={(serverId) =>
                 void manager.connectServer(serverId)
               }
+              onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
             />
           )}
 
