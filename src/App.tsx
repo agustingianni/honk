@@ -182,6 +182,14 @@ export function App({
     },
     [manager, quit],
   );
+  // The sidebar's close mark and middle click: /close on that row.
+  const closeBuffer = useCallback(
+    (serverId: string, buf: string) => {
+      if (buf === STATUS_BUFFER) manager.closeServer(serverId);
+      else manager.close(serverId, buf);
+    },
+    [manager],
+  );
   // Going to a buffer leaves a Context view, and ends a jump.
   const selectBuffer = useCallback(
     (serverId: string, buf: string) => {
@@ -344,6 +352,7 @@ export function App({
               onConnectServer={(serverId) =>
                 void manager.connectServer(serverId)
               }
+              onClose={closeBuffer}
             />
           )}
 

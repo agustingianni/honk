@@ -1,7 +1,8 @@
+import { isOnline } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable } from "./Clickable.tsx";
-import type { ActiveBuffer, ServerState } from "../types.ts";
+import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
   scrollboxStyle,
@@ -20,6 +21,39 @@ interface SidebarProps {
   active: ActiveBuffer | null;
   onSelect: (serverId: string, buffer: string) => void;
   onConnectServer: (serverId: string) => void;
+  /** Closes a buffer, as /close does there. See canClose for which rows offer it. */
+  onClose: (serverId: string, buffer: string) => void;
+}
+
+/** MouseEvent.button of the middle button (the wheel). */
+const MIDDLE_BUTTON = 1;
+
+/**
+ * Whether a row can be closed with its close mark or a middle click: a channel or DM,
+ * or the *status of a server that is not connected, so one stray click never drops
+ * every channel of a server. /close in *status closes a connected one. The welcome
+ * screen's server (no host) never closes.
+ */
+export function canClose(server: ServerState, buf: BufferState): boolean {
+  return buf.kind !== "status" || (!isOnline(server) && Boolean(server.config.host));
+}
+
+/**
+ * The close mark at the end of a row under the mouse: 3 cells, so it is easy to hit,
+ * red when the mouse is on it. A press on it closes the row and does not select it.
+ */
+function CloseMark({ onClose }: { onClose: () => void }) {
+  return (
+    <Clickable
+      height={1}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        onClose();
+      }}
+    >
+      {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{` ${glyphs.close} `}</text>}
+    </Clickable>
+  );
 }
 
 export function Sidebar({
@@ -28,6 +62,7 @@ export function Sidebar({
   active,
   onSelect,
   onConnectServer,
+  onClose,
 }: SidebarProps) {
   return (
     <box
@@ -66,7 +101,9 @@ export function Sidebar({
                 paddingRight={1}
                 backgroundColor={theme.bgSidebar}
                 hoverColor={theme.bgRowHover}
-                onMouseDown={() => {
+                onMouseDown={(event) => {
+                  // A middle click closes rows, and a server header is not one.
+                  if (event.button === MIDDLE_BUTTON) return;
                   onSelect(server.id, STATUS_BUFFER);
                   if (server.status === "disconnected" && server.config.host) {
                     onConnectServer(server.id);
@@ -88,7 +125,7 @@ export function Sidebar({
                 const isActive =
                   active?.serverId === server.id && active?.buffer === bufName;
                 const displayName = bufferDisplayName(buf);
-                const maxNameLen = bufferNameRoom(width, buf.unread > 0);
+                const closable = canClose(server, buf);
 
                 return (
                   <Clickable
@@ -101,39 +138,50 @@ export function Sidebar({
                       isActive ? theme.bgActiveRow : theme.bgSidebar
                     }
                     hoverColor={isActive ? undefined : theme.bgRowHover}
-                    onMouseDown={() => onSelect(server.id, bufName)}
+                    onMouseDown={(event) => {
+                      if (event.button !== MIDDLE_BUTTON) onSelect(server.id, bufName);
+                      else if (closable) onClose(server.id, bufName);
+                    }}
                   >
-                    <text>
-                      <span fg={isActive ? theme.accent : theme.bgSidebar}>
-                        {isActive ? glyphs.selectedRow : " "}
-                      </span>
-                      <span
-                        fg={
-                          isActive
-                            ? theme.fgBright
-                            : buf.hasMention
-                              ? theme.red
-                              : buf.unread > 0
-                                ? theme.fgPrimary
-                                : buf.kind === "status"
-                                  ? theme.fgMuted
-                                  : theme.fgSecondary
-                        }
-                      >
-                        {" "}
-                        {isActive ? (
-                          <strong>{truncate(displayName, maxNameLen)}</strong>
-                        ) : (
-                          truncate(displayName, maxNameLen)
-                        )}
-                      </span>
-                    </text>
-
-                    {buf.unread > 0 && (
-                      <text fg={buf.hasMention ? theme.red : theme.accent}>
-                        <strong>{unreadBadge(buf.unread)}</strong>
-                      </text>
-                    )}
+                    {(hovered) => {
+                      // Under the mouse, the close mark takes the unread count's place.
+                      const mark = hovered && closable;
+                      const name = truncate(displayName, bufferNameRoom(width, buf.unread > 0 || mark));
+                      return (
+                        <>
+                          <text>
+                            <span fg={isActive ? theme.accent : theme.bgSidebar}>
+                              {isActive ? glyphs.selectedRow : " "}
+                            </span>
+                            <span
+                              fg={
+                                isActive
+                                  ? theme.fgBright
+                                  : buf.hasMention
+                                    ? theme.red
+                                    : buf.unread > 0
+                                      ? theme.fgPrimary
+                                      : buf.kind === "status"
+                                        ? theme.fgMuted
+                                        : theme.fgSecondary
+                              }
+                            >
+                              {" "}
+                              {isActive ? <strong>{name}</strong> : name}
+                            </span>
+                          </text>
+                          {mark ? (
+                            <CloseMark onClose={() => onClose(server.id, bufName)} />
+                          ) : (
+                            buf.unread > 0 && (
+                              <text fg={buf.hasMention ? theme.red : theme.accent}>
+                                <strong>{unreadBadge(buf.unread)}</strong>
+                              </text>
+                            )
+                          )}
+                        </>
+                      );
+                    }}
                   </Clickable>
                 );
               })}
