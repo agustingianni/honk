@@ -77,8 +77,15 @@ test("the sidebar fits a buffer name and room for its unread count", () => {
   const width = sidebarWidth([server("libera", [{ name }])]);
   expect(width).toBeLessThanOrEqual(32);
   // Not cut, even when it shows an unread count.
-  expect(truncate(name, bufferNameRoom(width, true))).toBe(name);
-  expect(truncate(name, bufferNameRoom(width, false))).toBe(name);
+  expect(truncate(name, bufferNameRoom(width, " 99+ "))).toBe(name);
+  expect(truncate(name, bufferNameRoom(width, ""))).toBe(name);
+});
+
+test("a name gives its badge the cells the badge draws, spaces and all", () => {
+  const width = sidebarWidth([server("libera", [{ name: "#rust-beginners" }])]);
+  expect(bufferNameRoom(width, " 3 ")).toBe(bufferNameRoom(width, " 99+ ") + 2);
+  // A row with nothing after its name keeps one cell of padding.
+  expect(bufferNameRoom(width, "")).toBe(bufferNameRoom(width, " 3 ") + 2);
 });
 
 test("the sidebar fits a long server name", () => {
@@ -95,13 +102,13 @@ test("the sidebar measures a CJK buffer name in cells", () => {
   const name = "#日本語のチャンネル"; // 10 characters, 19 cells
   const width = sidebarWidth([server("libera", [{ name }])]);
   expect(width).toBeGreaterThan(sidebarWidth([server("libera", [{ name: "#" + "a".repeat(9) }])]));
-  expect(truncate(name, bufferNameRoom(width, true))).toBe(name);
+  expect(truncate(name, bufferNameRoom(width, "99+"))).toBe(name);
 });
 
 test("a DM counts with its @ in the sidebar", () => {
   const name = "a".repeat(20);
   const width = sidebarWidth([server("libera", [{ name, kind: "dm" }])]);
-  expect(truncate(`@${name}`, bufferNameRoom(width, true))).toBe(`@${name}`);
+  expect(truncate(`@${name}`, bufferNameRoom(width, "99+"))).toBe(`@${name}`);
 });
 
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "@", nick }));

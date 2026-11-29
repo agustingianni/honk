@@ -9,25 +9,27 @@ import {
   scrollboxStyle,
   statusIndicator,
   truncate,
-  unreadBadge,
+  bufferBadge,
+  WIDEST_BADGE,
   HEADER_HEIGHT,
 } from "./display.ts";
+import { BadgeText } from "./Badge.tsx";
 import { glyphs } from "./glyphs.ts";
 import { clamp, SCROLLBAR, SIDEBAR_MIN } from "./panelWidths.ts";
 
 const SIDEBAR_MAX = 32;
 
 /**
- * The cells of padding on each side of a server row, and on the right of a buffer row.
- * The JSX and the width functions below both use it, so they can't drift apart.
+ * The cells of padding on each side of a server row. The JSX and the width functions
+ * below both use it, so they can't drift apart.
  */
 const ROW_PAD = 1;
 /** The space between a row's mark (the status glyph, or the selection mark) and its name. */
 const GAP = " ";
 
-/** A buffer row: the selection mark, a space, the name, then its padding. */
+/** A buffer row: the selection mark, a space, then the name. What comes after: see bufferNameRoom. */
 function bufferRowChrome(): number {
-  return cellWidth(glyphs.selectedRow) + GAP.length + ROW_PAD + SCROLLBAR;
+  return cellWidth(glyphs.selectedRow) + GAP.length + SCROLLBAR;
 }
 
 /** The close mark a row under the mouse shows in place of its unread count: 3 cells, so it is easy to hit. */
@@ -35,12 +37,9 @@ function closeMarkText(): string {
   return ` ${glyphs.close} `;
 }
 
-/**
- * The room at the end of a buffer row: the widest unread count ("99+") after a space,
- * or the close mark that takes its place, whichever is wider.
- */
+/** The widest end a buffer row can have: the badge " 99+ ", or the close mark. */
 function badgeRoom(): number {
-  return Math.max(1 + cellWidth(unreadBadge(100)), cellWidth(closeMarkText()));
+  return Math.max(cellWidth(WIDEST_BADGE), cellWidth(closeMarkText()));
 }
 
 /** A server row: its padding, the widest status glyph and a space, the name, its padding. */
@@ -55,16 +54,17 @@ export function serverNameRoom(width: number): number {
 }
 
 /**
- * The cells a buffer name gets in a sidebar `width` cells wide. A row with an
- * unread count gives the count its room.
+ * The cells a buffer name gets in a sidebar `width` cells wide, in a row that shows
+ * `end` after the name: a badge or the close mark, each with its own spaces. A row
+ * with nothing after its name keeps ROW_PAD cells free at its end instead.
  */
-export function bufferNameRoom(width: number, hasBadge: boolean): number {
-  return width - bufferRowChrome() - (hasBadge ? badgeRoom() : 0);
+export function bufferNameRoom(width: number, end: string): number {
+  return width - bufferRowChrome() - (end ? cellWidth(end) : ROW_PAD);
 }
 
 /**
- * The cells of the sidebar: the longest server or buffer name, and room for an
- * unread count beside every buffer, so the width does not change when one comes in.
+ * The cells of the sidebar: the longest server or buffer name, and room for a
+ * badge beside every buffer, so the width does not change when one comes in.
  * Between SIDEBAR_MIN and SIDEBAR_MAX.
  */
 export function sidebarWidth(servers: readonly ServerState[]): number {
@@ -97,12 +97,13 @@ const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
 /**
- * The color of a buffer's name: the one on screen, then a mention (the kick of you is
- * one), then a channel you were kicked from (muted, as *status), unread lines, *status.
+ * The color of a buffer's name: the one on screen, then a mention in a DM, then a
+ * channel you were kicked from (muted, as *status), unread lines, *status. A mention
+ * elsewhere (the kick of you is one) shows in its filled badge, not in the name.
  */
 function nameColor(buf: BufferState, isActive: boolean): string {
   if (isActive) return theme.fgBright;
-  if (buf.hasMention) return theme.red;
+  if (buf.hasMention && buf.kind === "dm") return theme.red;
   if (buf.kicked) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;
@@ -147,7 +148,6 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       height={1}
       flexDirection="row"
       justifyContent="space-between"
-      paddingRight={ROW_PAD}
       backgroundColor={isActive ? theme.bgActiveRow : theme.bgSidebar}
       hoverColor={isActive ? undefined : theme.bgRowHover}
       onMouseDown={(event) => {
@@ -161,7 +161,11 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
       {(hovered) => {
         // Under the mouse, the close mark takes the unread count's place.
         const mark = hovered && closable;
-        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, buf.unread > 0 || mark));
+        const badge = bufferBadge(buf);
+        // Room for the widest badge, so the name keeps its length as the count grows and
+        // under the mouse. With no badge, room for the close mark when it shows.
+        const end = badge ? WIDEST_BADGE : mark ? closeMarkText() : "";
+        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
         return (
           <>
             <text>
@@ -174,9 +178,9 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
             ) : (
-              buf.unread > 0 && (
-                <text fg={buf.hasMention ? theme.red : theme.accent}>
-                  <strong>{unreadBadge(buf.unread)}</strong>
+              badge && (
+                <text>
+                  <BadgeText badge={badge} surface={theme.bgSidebar} />
                 </text>
               )
             )}

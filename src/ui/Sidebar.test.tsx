@@ -58,14 +58,20 @@ async function render(server: ServerState) {
     await act(() => mockMouse.moveTo(3, y));
     return { x: (await screen())[y]!.indexOf("×"), y };
   };
-  /** The color of the text `name` on screen. */
-  const colorOf = async (name: string) => {
-    await screen();
-    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(name));
-    if (!span) throw new Error(`"${name}" is not on screen`);
-    return span.fg;
+  /** The span that shows `text`: anywhere on screen, or in the row that shows `row`. */
+  const spanOf = async (text: string, row?: string) => {
+    // rowOf renders a frame; with no row, render one here.
+    const y = row === undefined ? (await screen(), undefined) : await rowOf(row);
+    const lines = captureSpans().lines;
+    const span = (y === undefined ? lines.flatMap((l) => l.spans) : lines[y]?.spans ?? []).find((sp) => sp.text.includes(text));
+    if (!span) throw new Error(`"${text}" is not on screen${row === undefined ? "" : ` in the row of "${row}"`}`);
+    return span;
   };
-  return { screen, rowOf, markOf, colorOf, mockMouse, renderer, selected, closed };
+  /** The color of the text `name` on screen. */
+  const colorOf = async (name: string) => (await spanOf(name)).fg;
+  /** The background of the text `text` in the row that shows `row`. */
+  const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
+  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -176,4 +182,37 @@ test("a kicked channel's name is muted, a channel you are in is not", async () =
   server.buffers["#rust"]!.kicked = true;
   const kicked = await render(server);
   expect((await kicked.colorOf("#rust")).equals(muted)).toBe(true);
+});
+
+test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
+  const server = lab("connected");
+  server.buffers["#rust"]!.hasMention = true;
+  // Every line of a DM is a mention, and its "@" says so already.
+  server.buffers["erin"]!.hasMention = true;
+  server.buffers["erin"]!.unread = 2;
+  // A mention with no unread line, as a kick of you leaves.
+  server.buffers[STATUS_BUFFER]!.hasMention = true;
+  const s = await render(server);
+  const rows = await s.screen();
+  const red = parseColor(theme.red);
+  expect(rows[await s.rowOf("#rust")]).toContain(" 3 ");
+  expect((await s.bgOf("#rust", " 3 ")).equals(red)).toBe(true);
+  expect(rows[await s.rowOf(STATUS_BUFFER)]).toContain(" ! ");
+  expect((await s.bgOf(STATUS_BUFFER, " ! ")).equals(red)).toBe(true);
+  expect(rows[await s.rowOf("@erin")]).toContain(" 2 ");
+  expect((await s.bgOf("@erin", " 2 ")).equals(red)).toBe(false);
+  // The filled badge says it, so the channel's name keeps its unread color; a DM's stays red.
+  expect((await s.colorOf("#rust")).equals(red)).toBe(false);
+  expect((await s.colorOf("@erin")).equals(red)).toBe(true);
+});
+
+test("a filled count and a plain one keep their digits in the same column", async () => {
+  const server = lab("connected");
+  server.buffers["#rust"]!.hasMention = true;
+  server.buffers["erin"]!.unread = 7;
+  const s = await render(server);
+  const rows = await s.screen();
+  const rust = rows[await s.rowOf("#rust")]!;
+  const erin = rows[await s.rowOf("@erin")]!;
+  expect(rust.lastIndexOf("3")).toBe(erin.lastIndexOf("7"));
 });
