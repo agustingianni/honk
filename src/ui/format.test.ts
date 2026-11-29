@@ -37,22 +37,18 @@ describe("strikethrough and monospace", () => {
     ]);
   });
 
-  test("\\x11 toggles monospace, shown in green, and reset ends it", () => {
+  test("\\x11 toggles monospace, and reset ends it", () => {
     expect(parseIrcText("run \x11bun test\x11 or \x11ls\x0F now")).toEqual([
       { text: "run " },
-      { text: "bun test", fg: theme.green },
+      { text: "bun test", monospace: true },
       { text: " or " },
-      { text: "ls", fg: theme.green },
+      { text: "ls", monospace: true },
       { text: " now" },
     ]);
   });
 
-  test("a color from the sender wins over the monospace green", () => {
-    expect(parseIrcText("\x11\x0304red code")).toEqual([{ text: "red code", fg: "#f7768e" }]);
-  });
-
-  test("monospace and reverse swap the green with the background", () => {
-    expect(parseIrcText("\x11\x16code")).toEqual([{ text: "code", fg: theme.bgBase, bg: theme.green }]);
+  test("monospace keeps the sender's color", () => {
+    expect(parseIrcText("\x11\x0304red code")).toEqual([{ text: "red code", fg: "#f7768e", monospace: true }]);
   });
 
   test("system lines lose both codes", () => {

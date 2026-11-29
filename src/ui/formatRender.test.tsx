@@ -6,13 +6,16 @@ import { theme } from "../theme.ts";
 import { FormattedText } from "./format.tsx";
 
 let destroy: (() => void) | undefined;
-afterEach(() => destroy?.());
+afterEach(() => {
+  destroy?.();
+  destroy = undefined;
+});
 
-/** The spans of `text` drawn by FormattedText, as [text, struck through, fg]. */
-async function drawn(text: string): Promise<[string, boolean, RGBA][]> {
+/** The spans of `text` drawn by FormattedText in `fg`, as [text, struck through, fg, bg]. */
+async function drawn(text: string, fg = theme.fgPrimary): Promise<[string, boolean, RGBA, RGBA][]> {
   const { renderOnce, captureSpans, renderer } = await testRender(
     <text>
-      <FormattedText text={text} />
+      <FormattedText text={text} defaultFg={fg} />
     </text>,
     { width: 40, height: 1 },
   );
@@ -20,7 +23,7 @@ async function drawn(text: string): Promise<[string, boolean, RGBA][]> {
   await renderOnce();
   return captureSpans()
     .lines[0]!.spans.filter((s) => s.text.trim())
-    .map((s) => [s.text.trim(), (s.attributes & TextAttributes.STRIKETHROUGH) !== 0, s.fg]);
+    .map((s) => [s.text.trim(), (s.attributes & TextAttributes.STRIKETHROUGH) !== 0, s.fg, s.bg]);
 }
 
 test("struck-through text is drawn struck through, also when it is bold", async () => {
@@ -33,9 +36,11 @@ test("struck-through text is drawn struck through, also when it is bold", async 
   ]);
 });
 
-test("monospace text is drawn in the theme's green", async () => {
-  const spans = await drawn("run \x11bun test\x11 now");
-  const fg = (shown: string) => spans.find(([text]) => text === shown)?.[2];
-  expect(fg("bun test")).toEqual(parseColor(theme.green));
-  expect(fg("run")).toEqual(parseColor(theme.fgPrimary));
+test("monospace text is drawn on a background, in the line's own color", async () => {
+  // A line you sent that the server has not confirmed yet is muted, code and all.
+  const spans = await drawn("run \x11bun test\x11 now", theme.fgMuted);
+  const span = (shown: string) => spans.find(([text]) => text === shown)!;
+  expect(span("bun test")[3]).toEqual(parseColor(theme.bgActiveRow));
+  expect(span("bun test")[2]).toEqual(parseColor(theme.fgMuted));
+  expect(span("run")[3]).not.toEqual(parseColor(theme.bgActiveRow));
 });

@@ -53,6 +53,8 @@ export interface FormattedSegment {
   italic?: boolean;
   underline?: boolean;
   strikethrough?: boolean;
+  /** Drawn on theme.bgActiveRow, as the terminal is already monospace. */
+  monospace?: boolean;
   href?: string;
 }
 
@@ -125,8 +127,7 @@ function splitSegmentUrls(seg: FormattedSegment): FormattedSegment[] {
 /**
  * Parses mIRC formatting codes (\x02 bold, \x1D italic, \x1F underline,
  * \x1E strikethrough, \x11 monospace, \x16 reverse, \x03 color, \x04 hex color,
- * \x0F reset) and splits out URLs. The terminal is already monospace, so monospace
- * text shows in theme.green, unless the sender gave it a color.
+ * \x0F reset) and splits out URLs.
  */
 export function parseIrcText(input: string): FormattedSegment[] {
   const rawSegments: FormattedSegment[] = [];
@@ -142,9 +143,8 @@ export function parseIrcText(input: string): FormattedSegment[] {
 
   const flush = () => {
     if (!buf) return;
-    const textFg = fg ?? (monospace ? theme.green : undefined);
-    const effFg = reverse ? (bg ?? theme.bgBase) : textFg;
-    const effBg = reverse ? (textFg ?? theme.fgPrimary) : bg;
+    const effFg = reverse ? (bg ?? theme.bgBase) : fg;
+    const effBg = reverse ? (fg ?? theme.fgPrimary) : bg;
     rawSegments.push({
       text: buf,
       ...(effFg ? { fg: effFg } : {}),
@@ -153,6 +153,7 @@ export function parseIrcText(input: string): FormattedSegment[] {
       ...(italic ? { italic: true } : {}),
       ...(underline ? { underline: true } : {}),
       ...(strikethrough ? { strikethrough: true } : {}),
+      ...(monospace ? { monospace: true } : {}),
     });
     buf = "";
   };
@@ -371,18 +372,21 @@ export function Segments({
 
         // OpenTUI has no tag for strikethrough, only the attribute.
         const attributes = seg.strikethrough ? TextAttributes.STRIKETHROUGH : undefined;
+        // Monospace text gets a background, like inline code, and keeps the line's text
+        // color, such as the dimmed color of a line the server has not confirmed yet.
+        const bg = seg.bg ?? (seg.monospace ? theme.bgActiveRow : undefined);
         if (seg.href) {
           return (
             // Keyed by the URL too: OpenTUI reads `href` only when it creates
             // the link, so a reused <a> would show new text but open the old URL.
-            <a key={`${idx}:${seg.href}`} href={seg.href} fg={seg.fg ?? theme.cyan} bg={seg.bg} attributes={attributes}>
+            <a key={`${idx}:${seg.href}`} href={seg.href} fg={seg.fg ?? theme.cyan} bg={bg} attributes={attributes}>
               {node}
             </a>
           );
         }
 
         return (
-          <span key={idx} fg={seg.fg ?? defaultFg} bg={seg.bg} attributes={attributes}>
+          <span key={idx} fg={seg.fg ?? defaultFg} bg={bg} attributes={attributes}>
             {node}
           </span>
         );
