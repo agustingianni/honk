@@ -9,10 +9,13 @@
 
 import type { Database } from "bun:sqlite";
 import { MAX_AHEAD_MS } from "../clock.ts";
+import type { Casemapping } from "../irc/names.ts";
+import { hideYourPasswords, isServicesNick } from "../irc/protocol/redact.ts";
+import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -140,11 +143,60 @@ ALTER TABLE network ADD COLUMN prefix TEXT;
 ALTER TABLE network ADD COLUMN chanmodes TEXT;
 `;
 
+/**
+ * Version 4: a Line's text can change, such as a password hidden after the fact, and
+ * the index follows: the new text replaces the old one, unless the Line is out of the
+ * index (an Event, or redacted).
+ */
+const SCHEMA_V4 = `
+CREATE TRIGGER message_fts_au AFTER UPDATE OF plain ON message
+WHEN old.redacted_at IS NULL AND new.redacted_at IS NULL AND old.kind IN (${chatKindList}) BEGIN
+  INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, old.plain);
+  INSERT INTO message_fts (rowid, plain) VALUES (new.id, new.plain);
+END;
+`;
+
+/**
+ * Also version 4: your Lines to NickServ and other services, kept before #161, get their
+ * passwords hidden as Log.add hides them now ("IDENTIFY (hidden)"), with the same
+ * hideYourPasswords. 'optimize' then rewrites the index without the old words.
+ * secure_delete zeroes the pages and cells this frees. Free space from before this
+ * upgrade, and old frames of the -wal file, may still hold a copy until SQLite reuses
+ * them.
+ */
+function hideOldPasswords(db: Database): void {
+  const dms = db
+    .query(
+      `SELECT b.id, b.name, n.casemapping FROM buffer b JOIN network n ON n.id = b.network_id
+       WHERE b.kind = 'dm'`,
+    )
+    .all() as { id: number; name: string; casemapping: Casemapping }[];
+  const lines = db.query("SELECT id, nick, text FROM message WHERE buffer_id = ?");
+  const update = db.query("UPDATE message SET text = ?, plain = ? WHERE id = ?");
+  const { secure_delete: before } = db.query("PRAGMA secure_delete").get() as { secure_delete: number };
+  db.run("PRAGMA secure_delete = ON");
+  let changed = false;
+  for (const b of dms.filter((dm) => isServicesNick(dm.name))) {
+    for (const r of lines.all(b.id) as { id: number; nick: string; text: string }[]) {
+      const text = hideYourPasswords(b.name, r.nick, r.text, b.casemapping);
+      if (text === r.text) continue;
+      update.run(text, stripIrcFormatting(text), r.id);
+      changed = true;
+    }
+  }
+  if (changed) db.run("INSERT INTO message_fts (message_fts) VALUES ('optimize')");
+  db.run(`PRAGMA secure_delete = ${before}`);
+}
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
   (db) => db.run(schemaV2(Date.now())),
   (db) => db.run(SCHEMA_V3),
+  (db) => {
+    db.run(SCHEMA_V4);
+    hideOldPasswords(db);
+  },
 ];
 
 /**

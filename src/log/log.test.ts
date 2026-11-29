@@ -677,3 +677,24 @@ test("a History Line from a broken server clock with a msgid gives it to the sam
   log.flush();
   expect(times()).toEqual([{ text: "from 2099", msgid: "m2", ts: T, ts_server: 0, server_ts: YEAR_2099 }]);
 });
+
+test("your login to a services nick is kept with its password hidden, and search can't find the password", () => {
+  const { log } = open();
+  const nickserv = { name: "NickServ", kind: "dm" } as const;
+  log.add("net", nickserv, line("IDENTIFY goose hunter2", { nick: "goose", self: true }));
+  // NickServ's answer, and the same words from someone else, are kept as they are.
+  log.add("net", nickserv, line("You are now identified for goose.", { nick: "NickServ" }));
+  log.add("net", { name: "alice", kind: "dm" }, line("IDENTIFY goose hunter2", { nick: "goose", self: true }));
+  log.flush();
+  expect(texts()).toEqual(["IDENTIFY (hidden)", "You are now identified for goose.", "IDENTIFY goose hunter2"]);
+  expect(search("hunter2")).toEqual(["IDENTIFY goose hunter2"]);
+  checkIndex();
+});
+
+test("your login to a services nick from an earlier nick is hidden too, when History plays it back", () => {
+  const { log } = open();
+  // You were goose_ when you sent it, and are goose now: the Line is not "self".
+  log.add("net", { name: "NickServ", kind: "dm" }, line("GHOST goose hunter2", { nick: "goose_", history: true }));
+  log.flush();
+  expect(texts()).toEqual(["GHOST (hidden)"]);
+});

@@ -275,6 +275,15 @@ test("a DM is its own Buffer, and every line in it is a Mention", async () => {
   expect(rows().find((r) => r.text === "psst")).toMatchObject({ buffer: "alice", mention: 1 });
 });
 
+test("your IDENTIFY to NickServ enters the Log with its password hidden, and search can't find it", async () => {
+  const { fake, manager, rows, search } = await connect();
+  fake.join("NickServ", "#honk");
+  manager.handleInput("/msg NickServ IDENTIFY goose hunter2");
+  await until(() => rows().some((r) => r.buffer === "NickServ"));
+  expect(rows().find((r) => r.buffer === "NickServ")).toMatchObject({ nick: "goose", self: 1, text: "IDENTIFY (hidden)" });
+  expect(search("hunter2")).toEqual([]);
+});
+
 test("two identical lines in one second stay two after a Replay without msgids", async () => {
   const { fake, texts, checkIndex } = await connect({ withhold: ["message-tags"] });
   fake.sendRaw(`@time=${at(7, 100)} :alice!a@h PRIVMSG #honk :lol`);

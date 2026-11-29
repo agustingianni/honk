@@ -32,6 +32,7 @@ import { dirname, join } from "node:path";
 import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
+import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
@@ -447,6 +448,12 @@ export class Log {
     const now = this.clock.now();
     if (line.serverTime === undefined && tooFarAhead(line.time, now)) {
       line = { ...line, time: now, timeFromServer: false, serverTime: line.time };
+    }
+    // Your login to NickServ never enters the file: "IDENTIFY (hidden)". Live, from
+    // History, or an Echo, every Line comes through here.
+    if (buffer.kind === "dm") {
+      const text = hideYourPasswords(buffer.name, line.nick, line.text, net.casemapping);
+      if (text !== line.text) line = { ...line, text };
     }
     this.push({ type: "line", net, buffer: { ...buffer, key }, line, batch });
   }
