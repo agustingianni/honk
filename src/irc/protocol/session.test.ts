@@ -5,7 +5,7 @@ import { fakeServer, flush } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, isLoopback, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -173,6 +173,23 @@ describe("Session", () => {
         state: { plaintextPassword: false },
       });
       expect(s.state.kind).not.toBe("stopped");
+    });
+
+    test("every way to write this machine is loopback; other hosts are not", () => {
+      for (const host of ["localhost", "LOCALHOST.", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"]) {
+        expect([host, isLoopback(host)]).toEqual([host, true]);
+      }
+      for (const host of ["irc.example.org", "localhost.example.org", "128.0.0.1", "::2", "::ffff:10.0.0.1", "127.0.0.1.nip.io"]) {
+        expect([host, isLoopback(host)]).toEqual([host, false]);
+      }
+    });
+
+    test("without the flag, the connecting state does not say a password goes out", async () => {
+      const { start, events } = setup({ ...plain, password: "hunter2" });
+      await start();
+      expect(events.find((e) => e.kind === "state" && e.state.kind === "connecting")).toMatchObject({
+        state: { plaintextPassword: false },
+      });
     });
 
     test("SASL EXTERNAL, or no password: it connects", async () => {

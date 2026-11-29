@@ -610,9 +610,10 @@ export class Session implements Disposable {
     const target = this.target();
     // Anyone on the path reads a password sent without TLS. To this machine, no one is
     // on the path. The check is on the target, so an STS upgrade to TLS passes.
-    const plaintextPassword = !target.tls && this.sendsPassword && !isLoopback(target.host);
+    const exposed = !target.tls && this.sendsPassword && !isLoopback(target.host);
+    const plaintextPassword = exposed && this.o.allowPlaintextPassword === true;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, plaintextPassword });
-    if (plaintextPassword && !this.o.allowPlaintextPassword) {
+    if (exposed && !plaintextPassword) {
       return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password" } });
     }
     let link: Link;
@@ -1045,10 +1046,23 @@ export function describeState(s: SessionState): string {
 }
 
 /**
- * True if `host` is this machine: "localhost", 127.0.0.0/8 or ::1. What goes there
- * never crosses a network, such as to a bouncer that runs next to honk.
+ * True if `host` is this machine: "localhost", 127.0.0.0/8 or ::1, in any way to write
+ * them. What goes there never crosses a network, such as to a Bouncer next to honk.
+ *
+ *   isLoopback("127.0.0.1") -> true     isLoopback("0:0:0:0:0:0:0:1") -> true
+ *   isLoopback("::ffff:127.0.0.1") -> true     isLoopback("127.0.0.1.nip.io") -> false
  */
 export function isLoopback(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1");
-  return h === "localhost" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
+  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
+  if (h === "localhost" || /^127\.\d+\.\d+\.\d+$/.test(h)) return true;
+  if (!h.includes(":")) return false;
+  // URL writes an IPv6 address the short way: "0:0:0:0:0:0:0:1" -> "::1", and
+  // "::ffff:127.0.0.1" -> "::ffff:7f00:1".
+  let short: string;
+  try {
+    short = new URL(`http://[${h}]/`).hostname.slice(1, -1);
+  } catch {
+    return false;
+  }
+  return short === "::1" || /^::ffff:7f[0-9a-f]{2}:/.test(short);
 }
