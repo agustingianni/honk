@@ -22,7 +22,7 @@ import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
-import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
+import { casemappingOf, nameKey, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
@@ -303,9 +303,11 @@ export class History {
       const ctcp = parseCtcp(rawText);
       if (!isShown(cmd === "NOTICE" ? "notice" : "privmsg", ctcp)) continue;
       const isSelf = sameNick(from, server.nick, casemapping);
-      const target = batchTarget || routeTarget(msg.params[0] ?? STATUS_BUFFER, from, isSelf);
+      // A line to "@#rust" (its ops only) goes to #rust, marked "[@]", as it does live.
+      const routed = routeLine(msg.params[0] ?? STATUS_BUFFER, ctcp ? ctcp.text : rawText, from, isSelf, session.isupport.statusmsg);
+      const target = batchTarget || routed.target;
+      const { text } = routed;
       const msgKind = cmd === "NOTICE" ? "notice" : ctcp ? "action" : "message";
-      const text = ctcp ? ctcp.text : rawText;
       const key = bufferKey(server, target);
       let replays = batchReplays.get(key);
       if (!replays) batchReplays.set(key, (replays = new HistoryBatch()));

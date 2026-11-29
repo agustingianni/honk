@@ -8,6 +8,7 @@
  *   :alice!a@h PRIVMSG #rust :goose: hi     -> #rust: "goose: hi" from alice, a Mention
  *   :alice!a@h PRIVMSG goose :hi            -> the DM "alice"
  *   :alice!a@h PRIVMSG goose :\x01VERSION\x01  -> not shown (honk never answers CTCP)
+ *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
 import { makeMessage } from "./buffers.ts";
@@ -19,8 +20,9 @@ import {
   isChannelName,
   isUserSender,
   mentionsNick,
-  routeTarget,
+  routeLine,
   sameNick,
+  statusLine,
   STATUS_BUFFER,
   UNKNOWN_SENDER,
 } from "./names.ts";
@@ -45,6 +47,8 @@ export interface ChatHost {
    * that line and returns true. See outbox.ts and echo.ts.
    */
   takeEcho(serverId: string, target: string, part: SentPart, tags: LineTags): boolean;
+  /** The server's STATUSMSG characters, such as "@+". See statusLine. */
+  statusmsg(serverId: string): string;
 }
 
 export class Chat {
@@ -65,16 +69,17 @@ export class Chat {
     if (!isShown("notice", v.ctcp)) return;
     const server = this.host.server(serverId);
     const from = v.from || "server";
-    const target = isChannelName(v.target) ? v.target : STATUS_BUFFER;
     const self = sameNick(from, server?.nick, casemappingOf(server));
-    const logTarget = noticeLogTarget(server, v.target, from, self);
+    const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId));
+    const target = isChannelName(to) ? to : STATUS_BUFFER;
+    const logTarget = noticeLogTarget(server, to, from, self);
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", v.text, { from, tags, isHistory: false }),
+      makeMessage("notice", text, { from, tags, isHistory: false }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
-    if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text: v.text, tags, self });
+    if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text, tags, self });
   }
 
   /**
@@ -94,7 +99,7 @@ export class Chat {
     if (!server) return;
     const from = nick || UNKNOWN_SENDER;
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
-    const target = routeTarget(rawTarget, from, isSelf);
+    const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId));
     // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
     if (!isSelf && !isChannelName(target)) this.host.renameBuffer(serverId, target, target);
     // Someone who writes is back, so their next "is away" shows again, even with the same text.
@@ -109,7 +114,7 @@ export class Chat {
     this.host.show(
       serverId,
       target,
-      makeMessage(kind, text, {
+      makeMessage(kind, shown, {
         from,
         tags,
         isMention,
@@ -117,7 +122,7 @@ export class Chat {
         isHistory: false,
       }),
     );
-    this.host.log(serverId, target, { kind, from, text, tags, self: isSelf });
+    this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });
   }
 }
 

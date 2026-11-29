@@ -152,7 +152,52 @@ export function mentionsNick(text: string, nick: string, mapping: Casemapping): 
   return plain !== text && word.test(nameKey(plain, mapping));
 }
 
-/** The buffer a chat line belongs to: the channel, or for a DM the other person. */
-export function routeTarget(rawTarget: string, from: string, isSelf: boolean): string {
-  return isChannelName(rawTarget) || isSelf ? rawTarget : from;
+/**
+ * A target that sends a message to some members of a channel only: one or more
+ * STATUSMSG characters, then the channel. Undefined for any other target.
+ *
+ *   statusTarget("@#honk", "@+")  -> { prefix: "@", channel: "#honk" }
+ *   statusTarget("+#honk", "@+")  -> { prefix: "+", channel: "#honk" }
+ *   statusTarget("#honk", "@+")   -> undefined
+ *   statusTarget("+honk", "@+")   -> undefined (the channel "+honk")
+ */
+export function statusTarget(target: string, statusmsg: string): { prefix: string; channel: string } | undefined {
+  let i = 0;
+  while (i < target.length && statusmsg.includes(target[i]!)) i++;
+  const channel = target.slice(i);
+  return i > 0 && isChannelName(channel) ? { prefix: target.slice(0, i), channel } : undefined;
+}
+
+/**
+ * A chat line to `target`, as honk shows it: one from someone else to some members of
+ * a channel only goes to the channel, with the prefix before its text. Your own stays
+ * in the buffer "@#honk", where the Outbox shows what you send there, live and from
+ * History alike. Other lines stay as they are.
+ *
+ *   ("@#honk", "kick the spammer", false) -> { target: "#honk", text: "[@] kick the spammer" }
+ *   ("@#honk", "kick the spammer", true)  -> { target: "@#honk", text: "kick the spammer" }
+ */
+export function statusLine(
+  target: string,
+  text: string,
+  isSelf: boolean,
+  statusmsg: string,
+): { target: string; text: string } {
+  const st = isSelf ? undefined : statusTarget(target, statusmsg);
+  return st ? { target: st.channel, text: `[${st.prefix}] ${text}` } : { target, text };
+}
+
+/**
+ * The buffer a chat line belongs to, and its text as shown: the channel (see
+ * statusLine for "@#honk"), or for a DM the other person.
+ */
+export function routeLine(
+  rawTarget: string,
+  text: string,
+  from: string,
+  isSelf: boolean,
+  statusmsg: string,
+): { target: string; text: string } {
+  const line = statusLine(rawTarget, text, isSelf, statusmsg);
+  return isChannelName(line.target) || isSelf ? line : { target: from, text };
 }

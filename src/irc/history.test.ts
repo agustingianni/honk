@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
 import type { LatestReply } from "./offlineTimes.ts";
+import { Isupport } from "./protocol/isupport.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { Batch, Line, Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -12,6 +13,7 @@ function fakeSession(caps: string[] = ["labeled-response"]): { session: Session;
   const session = {
     caps: new Set(caps),
     chathistoryLimit: undefined,
+    isupport: new Isupport(),
     send: (command: string, params: string[], opts?: { tags?: { label?: string } }) =>
       void sent.push([command, ...params, opts?.tags?.label ?? ""].join(" ").trim()),
   } as unknown as Session;
@@ -114,6 +116,17 @@ describe("History.batchEnd", () => {
     ]);
     history.batchEnd("lab", fakeSession().session, batch);
     expect(shown).toEqual(["#rust: alice hi", "#rust: alice waves", "#rust: alice heads up"]);
+  });
+
+  test("a line to the ops of the channel (@#rust) shows marked, as it does live", () => {
+    const { shown, history } = setup();
+    const batch = historyBatch("#rust", [
+      ":alice!a@h PRIVMSG @#rust :ops only",
+      ":ChanServ!s@services NOTICE +#rust :voiced only",
+      ":alice!a@h PRIVMSG #rust :everyone",
+    ]);
+    history.batchEnd("lab", fakeSession().session, batch);
+    expect(shown).toEqual(["#rust: alice [@] ops only", "#rust: ChanServ [+] voiced only", "#rust: alice everyone"]);
   });
 
   test("an Ergo HistServ line shows as an Event with its text as it came, not as chat", () => {

@@ -7,6 +7,9 @@
 import { parsePrefix } from "./channels.ts";
 import { nameKey, parseCasemapping, type Casemapping } from "../names.ts";
 
+/** STATUSMSG when the server sends none. */
+export const DEFAULT_STATUSMSG = "@+";
+
 const utf8 = new TextDecoder();
 const enc = new TextEncoder();
 
@@ -124,6 +127,14 @@ export class Isupport {
   /** PREFIX, such as "(qaohv)~&@%+", or the RFC default. */
   get prefix(): string {
     return this.get("PREFIX") ?? DEFAULT_PREFIX;
+  }
+
+  /**
+   * The characters that send a message to some members of a channel only, such as
+   * the "@" of "@#honk" (its ops). Without a STATUSMSG token, ops and voiced users.
+   */
+  get statusmsg(): string {
+    return this.get("STATUSMSG") ?? DEFAULT_STATUSMSG;
   }
 
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */
