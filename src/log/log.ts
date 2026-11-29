@@ -192,7 +192,8 @@ type Op =
       batch?: HistoryBatch;
     }
   | { type: "redact"; net: NetworkSnapshot; msgid: string; by: string; time: number }
-  | { type: "sync"; net: NetworkSnapshot; time: number };
+  | { type: "sync"; net: NetworkSnapshot; time: number }
+  | { type: "network"; net: NetworkSnapshot };
 
 interface KeptRow {
   id: number;
@@ -456,6 +457,15 @@ export class Log {
   }
 
   /**
+   * Writes what the Log knows of the Server's Network now, such as its mode syntax, even
+   * if no Line comes to write it with. Call once the 005 lines are over: before them, a
+   * bouncer's Network is not known yet (BOUNCER_NETID).
+   */
+  saveNetwork(serverId: string): void {
+    this.push({ type: "network", net: this.networkOf(serverId) });
+  }
+
+  /**
    * Moves the Sync marker of the Server's Network to `time`: History up to then is in
    * the Log. It never moves back. A `time` too far ahead of honk's clock is ignored
    * (see MAX_AHEAD_MS). Written with the Lines added before it.
@@ -607,6 +617,7 @@ export class Log {
     if (this.queue.length <= MAX_QUEUE) return;
     while (this.queue.length > MAX_QUEUE) {
       for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
+        if (op.type === "network") continue;
         const time = op.type === "line" ? op.line.time : op.time;
         this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
       }
@@ -768,7 +779,8 @@ export class Log {
         .run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
-    } else {
+    } else if (op.type === "line") {
+      // A "network" op needs no more: networkId above wrote the row.
       this.applyLine(networkId, this.bufferId(networkId, op.buffer), op.line, op.batch);
     }
   }

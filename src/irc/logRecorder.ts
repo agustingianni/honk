@@ -160,11 +160,18 @@ export class LogRecorder {
 
   /**
    * A connection registered. Its 005 lines come next: CASEMAPPING, and BOUNCER_NETID
-   * from a bouncer. Until then the defaults hold.
+   * from a bouncer. Until then the defaults hold. The mode syntax is unset, so a Line
+   * logged before the 005 can't write the last Network's syntax to another one; the
+   * Log keeps what it has.
    */
   registered(serverId: string): void {
-    this.log.setNetwork(serverId, { bouncerNetId: "", casemapping: DEFAULT_CASEMAPPING });
+    this.log.setNetwork(serverId, { bouncerNetId: "", casemapping: DEFAULT_CASEMAPPING, modeSyntax: undefined });
     if (this.host.hasCap(serverId, "draft/chathistory")) this.sync.start(serverId);
+  }
+
+  /** The 005 lines are over: the Log writes what they said of the Network. */
+  ready(serverId: string): void {
+    this.log.saveNetwork(serverId);
   }
 
   /** The connection is gone. */

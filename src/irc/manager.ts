@@ -1047,6 +1047,7 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
+    this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
       this.pushMessage(
