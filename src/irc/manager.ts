@@ -39,6 +39,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
+import { type ChannelList, ChannelLists } from "./channelList.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -344,6 +345,13 @@ export class IrcManager {
     log: (serverId, line) => this.logRecorder?.redact(serverId, line),
     emit: () => this.emit(),
   });
+  /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
+  private channelLists = new ChannelLists({
+    sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
+    elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
+    network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
+    emit: () => this.emit(),
+  });
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
@@ -583,6 +591,26 @@ export class IrcManager {
   };
 
   getSnapshot = (): StoreSnapshot => this.snapshot;
+
+  /** The channel list of a Server, as far as LIST has answered. See channelList.ts. */
+  channelList(serverId: string): ChannelList | undefined {
+    return this.channelLists.get(serverId);
+  }
+
+  /** True with no channel list yet, or one old enough to ask again. */
+  channelListStale(serverId: string): boolean {
+    return this.channelLists.isStale(serverId);
+  }
+
+  /** True if the Server can list channels with 1 or 2 users too (its ELIST has U). */
+  canListSmallChannels(serverId: string): boolean {
+    return this.channelLists.canIncludeSmall(serverId);
+  }
+
+  /** Asks a Server for its channel list. `includeSmall`: also channels with 1 or 2 users. */
+  requestChannelList(serverId: string, opts: { includeSmall?: boolean } = {}): void {
+    if (this.liveSession(serverId)) this.channelLists.request(serverId, opts);
+  }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */
   onMention(listener: (event: MentionEvent) => void): () => void {
@@ -965,8 +993,10 @@ export class IrcManager {
         }
         return;
       case "waiting":
+        this.channelLists.disconnected(serverId);
         return this.onAttemptEnded(serverId, conn, st);
       case "stopped":
+        this.channelLists.disconnected(serverId);
         // After /disconnect, disconnectServer has said it.
         if (!ctrl.manualDisconnect) this.onAttemptEnded(serverId, conn, st);
         return;
@@ -1175,6 +1205,8 @@ export class IrcManager {
       case "privmsg":
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
+        // A NOTICE from the server itself may say why LIST was refused.
+        if (msg.source !== undefined && !msg.source.includes("!")) this.channelLists.notice(serverId, v.text);
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
@@ -1367,6 +1399,17 @@ export class IrcManager {
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
+      // The answer to LIST goes to the Channel list, never to a Buffer.
+      case "321":
+        return this.channelLists.start(serverId);
+      case "322":
+        return this.channelLists.row(serverId, args[0] ?? "", Number(args[1]) || 0, args[2] ?? "");
+      case "323":
+        return this.channelLists.end(serverId);
+      case "263":
+        // "263 LIST :... try again": the server is busy. A 263 for another command shows as before.
+        if (args[0]?.toUpperCase() === "LIST") return this.channelLists.tryAgain(serverId);
+        break;
       case "301":
         return this.onAway(serverId, args[0], args[1]);
       // A WHOIS reply runs from 311 to 318. Tracked by the reply itself, so a /raw WHOIS works the same.

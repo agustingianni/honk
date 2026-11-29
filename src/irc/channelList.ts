@@ -36,8 +36,8 @@ export interface ChannelList {
 
 /** What ChannelLists needs from the manager. */
 export interface ChannelListHost {
-  /** Sends a line to the server. */
-  send(serverId: string, line: string): void;
+  /** Sends LIST with these arguments, such as [] or [">0"]. */
+  sendList(serverId: string, args: readonly string[]): void;
   /** The server's ISUPPORT ELIST, such as "CMNTU", or undefined. */
   elist(serverId: string): string | undefined;
   /** The server's ISUPPORT NETWORK, such as "Libera.Chat", or undefined. */
@@ -112,7 +112,7 @@ export class ChannelLists {
 
   private send(serverId: string, loading: Loading): void {
     this.begin(serverId, loading);
-    this.host.send(serverId, loading.includeSmall ? "LIST >0" : "LIST");
+    this.host.sendList(serverId, loading.includeSmall ? [">0"] : []);
   }
 
   /** Starts collecting the rows of a LIST. */
