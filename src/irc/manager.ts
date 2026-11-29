@@ -87,10 +87,13 @@ import {
   mergeBuffers,
   placeLine,
   putBuffer,
+  canCloseSoftly,
   isOnline,
+  isWelcome,
   removeBuffer,
   renameBuffer,
   updateLines,
+  WELCOME_SERVER_ID,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
@@ -241,13 +244,6 @@ function createControl(): ServerControl {
   };
 }
 
-/** The id of the welcome screen's placeholder server, which a real server replaces. */
-const WELCOME_SERVER_ID = "local";
-
-/** The welcome screen's placeholder. A real server may be called "local" too, but it has a host. */
-function isWelcome(server: ServerState): boolean {
-  return server.id === WELCOME_SERVER_ID && !server.config.host;
-}
 
 /** One Session per Server, made from the config it was made with. */
 interface Connection {
@@ -1883,31 +1879,27 @@ export class IrcManager {
   }
 
   /**
-   * Closes a server only when it is not connected or connecting: the sidebar's close
-   * mark and middle click, which one stray click must not turn into a QUIT.
+   * Closes a buffer the way one key or click may (Alt+W, the sidebar's close mark, a
+   * middle click): see canCloseSoftly. Returns false if it did not close it.
    */
-  closeServerIfOffline(serverId: string): void {
+  closeSoftly(serverId: string, name: string): boolean {
     const server = this.servers.get(serverId);
-    if (server && !isOnline(server)) this.closeServer(serverId);
+    const buf = server?.buffers[this.bufferKey(serverId, name)];
+    if (!server || !buf || !canCloseSoftly(server, buf)) return false;
+    if (buf.kind === "status") return this.closeServer(serverId);
+    this.close(serverId, name);
+    return true;
   }
 
-  /**
-   * Alt+W: /close on the buffer on screen. In *status it closes the server only when it
-   * is not connected or connecting, so a key pressed once too often never drops all of
-   * a server's channels; /close always does.
-   */
+  /** Alt+W: closes the buffer on screen if closeSoftly may, or says how to close it. */
   closeActive(): void {
     const active = this.active;
     const server = active && this.servers.get(active.serverId);
-    if (!active || !server) return;
-    // As the sidebar shows it: a demo server counts as connected too.
-    if (active.buffer === STATUS_BUFFER && isOnline(server)) {
-      const state = server.status === "connected" ? "connected" : "connecting";
-      const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
-      this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", text));
-      return;
-    }
-    this.commands.run("close");
+    if (!active || !server || this.closeSoftly(active.serverId, active.buffer)) return;
+    if (!isOnline(server)) return void this.commands.run("close"); // the welcome screen says why
+    const state = server.status === "connected" ? "connected" : "connecting";
+    const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
+    this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", text));
   }
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */

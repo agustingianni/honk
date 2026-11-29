@@ -197,6 +197,24 @@ export function isOnline(server: ServerState): boolean {
   return server.status === "connected" || server.status === "connecting" || server.status === "reconnecting";
 }
 
+/** The id of the welcome screen's placeholder server, which a real server replaces. */
+export const WELCOME_SERVER_ID = "local";
+
+/** The welcome screen's placeholder. A real server may be called "local" too, but it has a host. */
+export function isWelcome(server: ServerState): boolean {
+  return server.id === WELCOME_SERVER_ID && !server.config.host;
+}
+
+/**
+ * Whether one key or click may close `buf` (Alt+W, the sidebar's close mark, a middle
+ * click): a channel or DM, or the *status of a server that is not connected, so one
+ * stray press never drops every channel of a server. /close in *status closes a
+ * connected one too. The welcome screen's server never closes.
+ */
+export function canCloseSoftly(server: ServerState, buf: BufferState): boolean {
+  return buf.kind !== "status" || (!isOnline(server) && !isWelcome(server));
+}
+
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
 export function removeBuffer(server: ServerState, name: string): string | undefined {
   const key = bufferKey(server, name);

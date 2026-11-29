@@ -71,9 +71,7 @@ test("a row under the mouse shows its close mark in place of the unread count", 
 
 test("a press on the close mark closes the row and does not select it", async () => {
   const s = await render(lab("connected"));
-  const y = await s.rowOf("@erin");
-  await act(() => s.mockMouse.moveTo(3, y));
-  const x = (await s.screen())[y]!.indexOf("×");
+  const { x, y } = await s.markOf("@erin");
   await act(() => s.mockMouse.click(x, y));
   expect(s.closed).toEqual(["erin"]);
   expect(s.selected).toEqual([]);
@@ -99,16 +97,16 @@ test("the *status of a connected server has no close mark, and a middle click do
 
 test("the *status of a disconnected server has a close mark", async () => {
   const s = await render(lab("disconnected"));
-  const y = await s.rowOf(STATUS_BUFFER);
-  await act(() => s.mockMouse.moveTo(3, y));
-  const x = (await s.screen())[y]!.indexOf("×");
+  const { x, y } = await s.markOf(STATUS_BUFFER);
   expect(x).toBeGreaterThan(0);
   await act(() => s.mockMouse.click(x, y));
   expect(s.closed).toEqual([STATUS_BUFFER]);
 });
 
-test("the welcome screen's *status (no host) has no close mark", async () => {
-  const s = await render(lab("disconnected", ""));
+test("the welcome screen's *status has no close mark", async () => {
+  const welcome = lab("disconnected", "");
+  welcome.id = "local";
+  const s = await render(welcome);
   const y = await s.rowOf(STATUS_BUFFER);
   await act(() => s.mockMouse.moveTo(3, y));
   expect((await s.screen())[y]).not.toContain("×");
@@ -134,6 +132,13 @@ test("a press on one close mark and a release on another row closes nothing", as
   const { x, y } = await s.markOf("#rust");
   await act(() => s.mockMouse.pressDown(x, y));
   await act(() => s.mockMouse.release(x, y + 1));
+  expect(s.closed).toEqual([]);
+});
+
+test("a click on a close mark with Shift held closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.click(x, y, 0, { modifiers: { shift: true } }));
   expect(s.closed).toEqual([]);
 });
 
