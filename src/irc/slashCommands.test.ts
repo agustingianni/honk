@@ -121,8 +121,9 @@ describe("Commands", () => {
     commands.run("raw mode #go");
     commands.run("raw MODE #rust +b *!*@spam");
     commands.run("raw MODE goose +i");
+    commands.run("raw MODE #a,#b");
     expect(asked).toEqual(["modes #rust", "modes #go"]);
-    expect(sent.length).toBe(4);
+    expect(sent.length).toBe(5);
   });
 
   test("/me in *status says to use it inside a channel or DM", () => {

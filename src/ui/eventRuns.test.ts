@@ -65,6 +65,20 @@ describe("feedRows", () => {
     expect(shape(more)).toEqual([more[0]!.id, more.slice(1).map((l) => l.id).join("+")]);
   });
 
+  test("a mode change in a run does not end it, and shows after the folded line", () => {
+    const voiced = (nick: string) => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: true });
+    const lines = [joined("a"), voiced("a"), joined("b"), voiced("b"), joined("c"), chat("hi")];
+    const [a, va, b, vb, c, hi] = lines.map((l) => l.id);
+    expect(shape(lines)).toEqual([`${a}+${b}+${c}`, va, vb, hi]);
+    expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 3, 5]);
+  });
+
+  test("a mode change before a run, or in a run too short to fold, stays where it is", () => {
+    const voiced = (nick: string) => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: true });
+    const lines = [voiced("z"), joined("a"), voiced("a"), joined("b"), chat("hi")];
+    expect(shape(lines)).toEqual(lines.map((l) => l.id));
+  });
+
   test("each row knows the index of its first Line", () => {
     const lines = [chat("hi"), joined("a"), joined("b"), joined("c"), chat("yo")];
     expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 4]);

@@ -139,7 +139,6 @@ export class Membership {
     }
   }
 
-  /** A MODE on a channel: "+o alice" moves alice to the ops. */
   /**
    * A MODE line. In a channel you are in, it shows and is logged as an Event: "ChanServ
    * sets +o goose". One on you shows in *status: "Your modes: +i". The user list
@@ -148,17 +147,17 @@ export class Membership {
   mode(serverId: string, users: UserLists, v: ViewOf<"mode">, tags: LineTags): void {
     users.mode(v.target, v.modes);
     const modes = v.modes.join(" ");
-    const by = v.nick || "The server";
     if (isChannelName(v.target)) {
-      if (!this.host.openBuffer(serverId, v.target, "channel")) return this.host.emit();
+      // One with no source can't go in the Log, so it does not show either.
+      if (!v.nick || !this.host.openBuffer(serverId, v.target, "channel")) return this.host.emit();
       this.host.log(serverId, v.target, tags, v);
-      this.host.show(serverId, v.target, makeMessage("system", modeText(by, modes), { tags }));
+      this.host.show(serverId, v.target, makeMessage("system", modeText(v.nick, modes), { tags, modeChange: true }));
       return;
     }
     const server = this.host.server(serverId);
     if (!sameNick(v.target, server?.nick, casemappingOf(server))) return this.host.emit();
-    const self = sameNick(v.nick, server?.nick, casemappingOf(server));
-    this.host.show(serverId, STATUS_BUFFER, makeMessage("system", userModeText(modes, self ? undefined : by), { tags }));
+    const self = !v.nick || sameNick(v.nick, server?.nick, casemappingOf(server));
+    this.host.show(serverId, STATUS_BUFFER, makeMessage("system", userModeText(modes, self ? undefined : v.nick), { tags }));
   }
 
   /** Someone set the topic: "alice changed the topic to: ...". */

@@ -359,11 +359,12 @@ export class Commands {
         // can't send is said by Commands.run.
         // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
         // one unasked, when it joins the channel again, and that one does not.
+        session.sendRaw(rest);
         const [command, target, ...modes] = rest.trim().split(/\s+/);
-        if (activeServerId && command?.toUpperCase() === "MODE" && target && isChannelName(target) && modes.length === 0) {
+        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
+        if (activeServerId && command?.toUpperCase() === "MODE" && oneChannel && modes.length === 0) {
           this.host.askingModes(activeServerId, target);
         }
-        session.sendRaw(rest);
         return;
       }
 
