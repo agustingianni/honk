@@ -1,7 +1,7 @@
 import { isOnline } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
-import { Clickable } from "./Clickable.tsx";
+import { Clickable, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
@@ -25,7 +25,8 @@ interface SidebarProps {
   onClose: (serverId: string, buffer: string) => void;
 }
 
-/** MouseEvent.button of the middle button (the wheel). */
+/** MouseEvent.button of the left and the middle button (the wheel). */
+const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
 /**
@@ -40,15 +41,20 @@ export function canClose(server: ServerState, buf: BufferState): boolean {
 
 /**
  * The close mark at the end of a row under the mouse: 3 cells, so it is easy to hit,
- * red when the mouse is on it. A press on it closes the row and does not select it.
+ * red when the mouse is on it. A left click on it closes the row (see useGuardedClick)
+ * and does not select it.
  */
-function CloseMark({ onClose }: { onClose: () => void }) {
+function CloseMark({ id, guard, onClose }: { id: string; guard: ReturnType<typeof useGuardedClick>; onClose: () => void }) {
   return (
     <Clickable
       height={1}
       onMouseDown={(event) => {
         event.stopPropagation();
-        onClose();
+        if (event.button === LEFT_BUTTON) guard.press(`mark ${id}`);
+      }}
+      onMouseUp={(event) => {
+        event.stopPropagation();
+        if (event.button === LEFT_BUTTON) guard.release(`mark ${id}`, onClose);
       }}
     >
       {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{` ${glyphs.close} `}</text>}
@@ -64,6 +70,8 @@ export function Sidebar({
   onConnectServer,
   onClose,
 }: SidebarProps) {
+  // One for all rows: closing one moves the others. See useGuardedClick.
+  const guard = useGuardedClick();
   return (
     <box
       flexDirection="column"
@@ -126,6 +134,7 @@ export function Sidebar({
                   active?.serverId === server.id && active?.buffer === bufName;
                 const displayName = bufferDisplayName(buf);
                 const closable = canClose(server, buf);
+                const id = `${server.id}\n${bufName}`;
 
                 return (
                   <Clickable
@@ -140,7 +149,12 @@ export function Sidebar({
                     hoverColor={isActive ? undefined : theme.bgRowHover}
                     onMouseDown={(event) => {
                       if (event.button !== MIDDLE_BUTTON) onSelect(server.id, bufName);
-                      else if (closable) onClose(server.id, bufName);
+                      else if (closable) guard.press(`middle ${id}`);
+                    }}
+                    onMouseUp={(event) => {
+                      if (event.button === MIDDLE_BUTTON && closable) {
+                        guard.release(`middle ${id}`, () => onClose(server.id, bufName));
+                      }
                     }}
                   >
                     {(hovered) => {
@@ -171,7 +185,7 @@ export function Sidebar({
                             </span>
                           </text>
                           {mark ? (
-                            <CloseMark onClose={() => onClose(server.id, bufName)} />
+                            <CloseMark id={id} guard={guard} onClose={() => onClose(server.id, bufName)} />
                           ) : (
                             buf.unread > 0 && (
                               <text fg={buf.hasMention ? theme.red : theme.accent}>

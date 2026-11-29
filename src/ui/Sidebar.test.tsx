@@ -50,7 +50,13 @@ async function render(server: ServerState) {
   };
   /** The screen row that shows `name`. */
   const rowOf = async (name: string) => (await screen()).findIndex((l) => l.includes(name));
-  return { screen, rowOf, mockMouse, selected, closed };
+  /** Hovers the row that shows `name`, and returns where its close mark is. */
+  const markOf = async (name: string) => {
+    const y = await rowOf(name);
+    await act(() => mockMouse.moveTo(3, y));
+    return { x: (await screen())[y]!.indexOf("×"), y };
+  };
+  return { screen, rowOf, markOf, mockMouse, renderer, selected, closed };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -113,5 +119,35 @@ test("a middle click on a server header does nothing", async () => {
   const y = await s.rowOf("lab");
   await act(() => s.mockMouse.click(3, y, 1));
   expect(s.selected).toEqual([]);
+  expect(s.closed).toEqual([]);
+});
+
+test("a double-click on a close mark closes one row, not the row that moves under it", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("@erin");
+  await act(() => s.mockMouse.doubleClick(x, y));
+  expect(s.closed).toEqual(["erin"]);
+});
+
+test("a press on one close mark and a release on another row closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.pressDown(x, y));
+  await act(() => s.mockMouse.release(x, y + 1));
+  expect(s.closed).toEqual([]);
+});
+
+test("a right-click on a close mark closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  await act(() => s.mockMouse.click(x, y, 2));
+  expect(s.closed).toEqual([]);
+});
+
+test("the click that focuses the terminal window closes nothing", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("#rust");
+  s.renderer.emit("focus");
+  await act(() => s.mockMouse.click(x, y));
   expect(s.closed).toEqual([]);
 });

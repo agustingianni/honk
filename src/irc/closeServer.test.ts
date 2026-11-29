@@ -151,3 +151,13 @@ test("/connect to the host of a closed server brings it back with its config and
   expect(server("alpha")?.bufferOrder).toContain("erin");
   expect(active()?.serverId).toBe("alpha");
 });
+
+test("closeServerIfOffline (the sidebar's close mark) leaves a connected server open, and closes a disconnected one", async () => {
+  m.closeServerIfOffline("beta");
+  await settle();
+  expect(ids()).toEqual(["alpha", "beta"]);
+  m.disconnectServer("beta");
+  m.closeServerIfOffline("beta");
+  await settle();
+  expect(ids()).toEqual(["alpha"]);
+});

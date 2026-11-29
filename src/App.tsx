@@ -185,7 +185,8 @@ export function App({
   // The sidebar's close mark and middle click: /close on that row.
   const closeBuffer = useCallback(
     (serverId: string, buf: string) => {
-      if (buf === STATUS_BUFFER) manager.closeServer(serverId);
+      // The row was drawn a moment ago: the server may be connecting by now.
+      if (buf === STATUS_BUFFER) manager.closeServerIfOffline(serverId);
       else manager.close(serverId, buf);
     },
     [manager],

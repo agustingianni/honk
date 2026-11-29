@@ -205,6 +205,45 @@ function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void
   return { later, cancel };
 }
 
+/**
+ * Guards clicks that close or remove something, such as the close mark of a sidebar
+ * row. One guard serves a whole list, because the rows move when one goes away. A
+ * click acts only when:
+ *
+ * - The press and the release hit the same target (`key`). A row can move under a
+ *   still mouse (a new DM above it), and a press on one row released on another
+ *   does nothing.
+ * - The terminal window did not just get focus: that click may be the one that
+ *   focused it.
+ * - It is not the second click of a double-click right after an act: the row
+ *   below moves up under the mouse, and the second press would close it too.
+ *
+ *   const guard = useGuardedClick();
+ *   onMouseDown={() => guard.press("lab/#rust")}
+ *   onMouseUp={() => guard.release("lab/#rust", close)}
+ */
+export function useGuardedClick(doubleClickMs = DOUBLE_CLICK_MS): {
+  press: (key: string) => void;
+  release: (key: string, act: () => void) => void;
+} {
+  const renderer = useRenderer();
+  trackFocus(renderer);
+  const pressed = useRef<string | undefined>(undefined);
+  const actedAt = useRef(Number.NEGATIVE_INFINITY);
+  return {
+    press: (key) => {
+      pressed.current = performance.now() - actedAt.current < doubleClickMs ? undefined : key;
+    },
+    release: (key, act) => {
+      const same = pressed.current === key;
+      pressed.current = undefined;
+      if (!same || justFocused(renderer)) return;
+      actedAt.current = performance.now();
+      act();
+    },
+  };
+}
+
 type LinkAreaProps = Omit<
   BoxProps,
   "onMouseOver" | "onMouseOut" | "onMouseMove" | "onMouseDown" | "onMouseUp"

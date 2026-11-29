@@ -1883,6 +1883,15 @@ export class IrcManager {
   }
 
   /**
+   * Closes a server only when it is not connected or connecting: the sidebar's close
+   * mark and middle click, which one stray click must not turn into a QUIT.
+   */
+  closeServerIfOffline(serverId: string): void {
+    const server = this.servers.get(serverId);
+    if (server && !isOnline(server)) this.closeServer(serverId);
+  }
+
+  /**
    * Alt+W: /close on the buffer on screen. In *status it closes the server only when it
    * is not connected or connecting, so a key pressed once too often never drops all of
    * a server's channels; /close always does.
