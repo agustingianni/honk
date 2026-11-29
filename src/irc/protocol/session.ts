@@ -350,7 +350,7 @@ export class Session implements Disposable {
    * sends nothing. Closing a channel's buffer calls it, so a channel closed while the
    * connection is down stays closed.
    */
-  forget(channel: string): void {
+  leave(channel: string): void {
     this.channelState.leave(channel);
   }
 

@@ -206,14 +206,14 @@ describe("Session", () => {
     expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
   });
 
-  test("forget leaves a channel: a reconnect does not rejoin it, and its pending key is gone", async () => {
+  test("leave: a reconnect does not rejoin it, and its pending key is gone", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();
     await welcome();
     srv.send(":goose!~g@h JOIN #a");
     srv.send(":goose!~g@h JOIN #b");
     await flush();
-    s.forget("#a");
+    s.leave("#a");
     srv.close();
     await advance(3_000);
     await welcome();

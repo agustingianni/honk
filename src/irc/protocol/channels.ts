@@ -185,14 +185,16 @@ export class Channels {
    * send PART on. Unlike our PART echo, this also drops a key whose JOIN is on the way.
    */
   leave(name: string): void {
-    this.forget(name);
-    this.keys.delete(this.fold(name));
+    const k = this.forget(name);
+    this.keys.delete(k);
   }
 
-  private forget(name: string): void {
+  /** Our PART or KICK: we are out of `name`. Returns its folded name. */
+  private forget(name: string): string {
     const k = this.fold(name);
     this.joined.delete(k);
     this.rejoin.delete(k);
+    return k;
   }
 
   private onModes(channel: string, args: readonly string[]): void {

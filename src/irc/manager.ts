@@ -1173,11 +1173,13 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
     if (ctrl.left.has(channelKey)) {
+      // The JOIN of a /join sent before you closed it: the PART that follows answers it,
+      // and ensureBuffer opened no buffer.
+      if (ctrl.leaving.has(channelKey)) return;
       // A Bouncer kept you in a channel you closed while it was down: leave it now.
-      // The JOIN of a /join sent before you closed it is answered by the PART that follows.
-      if (replayed || ctrl.leaving.has(channelKey)) {
+      if (replayed) {
         this.removeBuffer(serverId, channel);
-        if (!ctrl.leaving.has(channelKey)) this.leave(serverId, channel, "");
+        this.leave(serverId, channel, "");
         return;
       }
       // The server put you in it (or another client of yours on a Bouncer did): it is open again.
@@ -1527,9 +1529,8 @@ export class IrcManager {
   private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
     // An error about a channel you closed answers its PART: it is no longer leaving.
     // "Not in it" and "no such channel" mean you are out, as you wanted: they show nothing.
-    if (subject[0] && this.getControl(serverId).leaving.delete(this.key(serverId, subject[0]))) {
-      if (name === "err_notonchannel" || name === "err_nosuchchannel") return;
-    }
+    const closed = subject[0] !== undefined && this.getControl(serverId).leaving.delete(this.key(serverId, subject[0]));
+    if (closed && (name === "err_notonchannel" || name === "err_nosuchchannel")) return;
     // The bookkeeping runs even for an error that shows nothing.
     const requested =
       isErrorKind(name, "join") && subject[0] ? this.takeRequestedJoin(serverId, subject[0]) : false;
@@ -1734,8 +1735,7 @@ export class IrcManager {
       const at = server.bufferOrder.indexOf(key);
       this.setActive(serverId, server.bufferOrder[at - 1] ?? server.bufferOrder[at + 1] ?? STATUS_BUFFER);
     }
-    removeBuffer(server, key);
-    this.emit();
+    this.removeBuffer(serverId, key);
   }
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
@@ -1745,7 +1745,7 @@ export class IrcManager {
     ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
     this.requestedJoins.delete(joinKey(serverId, channelKey));
-    this.conns.get(serverId)?.session.forget(channel);
+    this.conns.get(serverId)?.session.leave(channel);
     const session = this.liveSession(serverId);
     if (!session) return;
     ctrl.leaving.add(channelKey);

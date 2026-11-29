@@ -1,14 +1,15 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import { MARK_READ_DELAY_MS } from "./readMarker.ts";
 
 /** Closing a channel or DM: /close, /part and Alt+W all end in IrcManager.close. */
 
 let irc: FakeIrcd;
 let m: IrcManager;
+/** A short MARK_READ_DELAY_MS, so a test can wait out the read timer. */
+const READ_DELAY_MS = 50;
 
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const open = () => server().bufferOrder;
@@ -24,7 +25,7 @@ async function type(line: string): Promise<void> {
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  m = new IrcManager();
+  m = new IrcManager({ markReadDelayMs: READ_DELAY_MS });
   m.addServer({
     id: "alpha",
     name: "alpha",
@@ -44,6 +45,13 @@ afterEach(async () => {
   await irc.stop();
 });
 
+/** Closes #rust, on screen, while the server holds its PART: #rust stays leaving. */
+async function closeRustUnanswered(): Promise<void> {
+  irc.ignorePart("#rust");
+  m.setActive("alpha", "#rust");
+  await type("/close");
+}
+
 /** Disconnects, connects again, and waits until honk is back in `channel`. */
 async function reconnectUntilIn(channel: string): Promise<void> {
   m.disconnectServer("alpha");
@@ -62,33 +70,29 @@ test("/close in a channel closes it at once, sends PART, and shows the buffer ab
 });
 
 test("lines for a closed channel open nothing until the PART is answered", async () => {
-  // The server holds our PART, so alice's line comes while #rust is leaving.
-  irc.ignorePart("#rust");
-  m.setActive("alpha", "#rust");
-  await type("/close");
+  await closeRustUnanswered();
   irc.say("alice", "#rust", "one more thing");
   irc.say("alice", "#honk", "after");
   await until(() => texts().includes("after"));
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
 });
 
-test("a 442 for a channel you closed shows nothing, and ends its leaving", async () => {
-  irc.ignorePart("#rust");
-  m.setActive("alpha", "#rust");
-  await type("/close");
-  irc.sendRaw(":fake.irc 442 goose #rust :You're not on that channel");
-  irc.say("alice", "#honk", "after");
-  await until(() => texts().includes("after"));
-  expect(texts().some((t) => t.includes("not in #rust"))).toBe(false);
-  // No longer leaving: a line for #rust opens it again.
-  irc.say("alice", "#rust", "hello?");
-  await until(() => open().includes("#rust"));
+describe("an answer to the PART of a channel you closed shows nothing, and ends its leaving", () => {
+  test.each([
+    ["442", "You're not on that channel"],
+    ["403", "No such channel"],
+  ])("%s", async (numeric, text) => {
+    await closeRustUnanswered();
+    irc.sendRaw(`:fake.irc ${numeric} goose #rust :${text}`);
+    // No longer leaving: a line for #rust opens it again.
+    irc.say("alice", "#rust", "hello?");
+    await until(() => open().includes("#rust"));
+    expect(texts().filter((t) => /not in #rust|no such channel/i.test(t))).toEqual([]);
+  });
 });
 
 test("a lost connection ends the leaving of a closed channel, and the reconnect does not rejoin it", async () => {
-  irc.ignorePart("#rust");
-  m.setActive("alpha", "#rust");
-  await type("/close");
+  await closeRustUnanswered();
   irc.drop();
   await until(() => server().status === "reconnecting");
   await m.connectServer("alpha");
@@ -142,22 +146,12 @@ test("the buffer you land on after a close is read: its badge goes", async () =>
   m.setActive("alpha", "#rust");
   irc.say("alice", "#honk", "while you were in #rust");
   await until(() => server().buffers["#honk"]!.unread === 1);
-  // Read #rust past MARK_READ_DELAY_MS, so no read timer is left waiting.
-  await Bun.sleep(MARK_READ_DELAY_MS + 200);
+  // Read #rust past the read delay, so no read timer is left waiting.
+  await Bun.sleep(READ_DELAY_MS * 2);
   m.noteInput();
   await type("/close");
   expect(active()).toBe("#honk");
   await until(() => server().buffers["#honk"]!.unread === 0);
-});
-
-test("a 403 for a channel you closed shows nothing, and ends its leaving", async () => {
-  irc.ignorePart("#rust");
-  m.setActive("alpha", "#rust");
-  await type("/close");
-  irc.sendRaw(":fake.irc 403 goose #rust :No such channel");
-  irc.say("alice", "#rust", "hello?");
-  await until(() => open().includes("#rust"));
-  expect(texts().some((t) => /no such channel/i.test(t))).toBe(false);
 });
 
 // A reconnect of the same Session rejoins what it is in anyway; `left` matters for a

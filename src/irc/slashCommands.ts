@@ -11,7 +11,7 @@
  */
 
 import { defaultNick, parsePortArg, sameHost, serverIdFromHost } from "../config.ts";
-import { bufferKey, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
@@ -118,20 +118,20 @@ export class Commands {
   }
 
   /**
-   * /close and /part. Works offline too: a channel closed then is not rejoined.
+   * /close and /part (`command`). Works offline too: a channel closed then is not rejoined.
    *
    *   /close #nothere   -> "No buffer named #nothere on lab."
    */
   private close(
+    command: string,
     server: ServerState | undefined,
     name: string,
     reason: string,
     reply: (text: string, kind?: MessageKind) => void,
   ): void {
+    if (name === STATUS_BUFFER) return reply(insideOnly(command), "error");
     if (!server) return reply(notConnectedText(server), "error");
-    if (!server.buffers[bufferKey(server, name)]) {
-      return reply(`No buffer named ${name} on ${server.name}.`, "error");
-    }
+    if (!hasBuffer(server, name)) return reply(`No buffer named ${name} on ${server.name}.`, "error");
     this.host.close(server.id, name, reason);
   }
 
@@ -255,15 +255,11 @@ export class Commands {
         const named = args[0] !== undefined && isChannelName(args[0]);
         const target = named ? args[0]! : activeBuffer;
         const reason = named ? args.slice(1).join(" ") : rest;
-        if (target === STATUS_BUFFER) return reply(insideOnly("part"), "error");
-        return this.close(server, target, reason, reply);
+        return this.close("part", server, target, reason, reply);
       }
 
-      case "close": {
-        const target = args[0] ?? activeBuffer;
-        if (target === STATUS_BUFFER) return reply(insideOnly("close"), "error");
-        return this.close(server, target, "", reply);
-      }
+      case "close":
+        return this.close("close", server, args[0] ?? activeBuffer, "", reply);
 
       case "msg":
       case "query": {
