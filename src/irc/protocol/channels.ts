@@ -82,6 +82,12 @@ export class Channels {
    * the PART) does not put us in the channel.
    */
   private readonly parting = new Set<string>();
+  /**
+   * Channels we sent JOIN for on this connection, until its echo. A join the server
+   * refuses stays here until a new connection: that only costs one PART, whose 442
+   * shows nothing (see answersPart).
+   */
+  private readonly joining = new Set<string>();
   /** The 442 and 403 replies that answered a PART of ours. See answersPart. */
   private readonly partAnswers = new WeakSet<Line>();
 
@@ -96,6 +102,7 @@ export class Channels {
     this.joined.clear();
     this.keys.clear();
     this.parting.clear();
+    this.joining.clear();
   }
 
   /**
@@ -122,6 +129,7 @@ export class Channels {
       if (c.key !== undefined) this.keys.set(k, c.key);
       // A JOIN sent after our PART: its echo puts us in, even if the PART gets no answer.
       this.parting.delete(k);
+      this.joining.add(k);
       sending.push(c);
     }
     return { sending, refused };
@@ -139,6 +147,15 @@ export class Channels {
 
   private fold(name: string): string {
     return this.ctx.isupport.fold(name);
+  }
+
+  /**
+   * True when we are in `name`, or on our way in: its JOIN is sent, or it waits to be
+   * joined again after a reconnect. A PART for it then has something to leave.
+   */
+  wantsIn(name: string): boolean {
+    const k = this.fold(name);
+    return this.joined.has(k) || this.joining.has(k) || this.rejoin.has(k);
   }
 
   /** True when we are in `name` on this connection, and have not sent PART for it. */
@@ -176,6 +193,7 @@ export class Channels {
           this.joined.set(k, { name: ch, key });
           this.keys.delete(k);
           this.rejoin.delete(k);
+          this.joining.delete(k);
         }
         return;
       case "PART":
@@ -235,6 +253,7 @@ export class Channels {
     this.parting.delete(k);
     this.joined.delete(k);
     this.rejoin.delete(k);
+    this.joining.delete(k);
     return k;
   }
 

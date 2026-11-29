@@ -367,6 +367,11 @@ export class Session implements Disposable {
     return fitted;
   }
 
+  /** True when you are in `channel`, or its JOIN is on the way (also a rejoin). See Channels.wantsIn. */
+  wantsIn(channel: string): boolean {
+    return this.channelState.wantsIn(channel);
+  }
+
   /** True when you are in `channel` on this connection and have not sent PART for it. */
   isIn(channel: string): boolean {
     return this.channelState.isIn(channel);
