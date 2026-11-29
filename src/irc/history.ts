@@ -20,7 +20,7 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
-import type { LatestReply } from "./offlineFill.ts";
+import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeTarget, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
@@ -239,7 +239,7 @@ export interface HistoryHost {
   pending(serverId: string): HistoryRequest[];
   /**
    * The latest History of `target` came: the reply to the request on a JOIN or for a DM,
-   * not to a /history or a fill. It may fill an Offline time. See offlineFill.ts.
+   * not to a /history or a fill. It may fill an Offline time. See offlineTimes.ts.
    */
   latestCame(serverId: string, target: string, reply: LatestReply): void;
 }
@@ -273,7 +273,7 @@ export class History {
     let anyNew = false;
     let lines = 0;
     // For the latest History: the time of its oldest Line, and of each new chat Line.
-    let oldest: number | undefined;
+    let oldest = Infinity;
     const newTimes: number[] = [];
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
@@ -324,9 +324,11 @@ export class History {
       });
       const isNew = this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
-      const time = shown.timestamp.getTime();
-      oldest = Math.min(oldest ?? time, time);
-      if (isNew && !event) newTimes.push(time);
+      if (!request) {
+        const time = shown.timestamp.getTime();
+        oldest = Math.min(oldest, time);
+        if (isNew && !event) newTimes.push(time);
+      }
       // After the screen: a Buffer this opens loads the Log, and must not find this
       // Line there already, or the screen drops it as a Replay without its badge.
       logHistory?.add(target, { kind: msgKind, from, text, tags, self: isSelf });
@@ -341,7 +343,7 @@ export class History {
     if (!request && batchTarget) {
       this.host.latestCame(serverId, batchTarget, {
         newTimes,
-        ...(oldest === undefined ? {} : { oldest }),
+        oldest,
         full: wireLines >= asked,
         incomplete: batch.incomplete,
       });

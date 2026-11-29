@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
-import type { LatestReply } from "./offlineFill.ts";
+import type { LatestReply } from "./offlineTimes.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { Batch, Line, Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";

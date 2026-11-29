@@ -154,7 +154,7 @@ export interface OfflineTime {
   after: readonly string[];
   /**
    * Whether the History asked after the reconnect filled this time, by the id in `after`
-   * of each Buffer that has an answer (#249). See src/irc/offlineFill.ts.
+   * of each Buffer that has an answer (#249). See src/irc/offlineTimes.ts.
    */
   filled?: Readonly<Record<string, OfflineFill>>;
 }

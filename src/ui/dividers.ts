@@ -1,6 +1,6 @@
 import type { ChatMessage, OfflineFill, OfflineTime } from "../types.ts";
 import { dayLabelBefore, sameDay, shortDayTime } from "./dayDivider.ts";
-import { lastLineIndex } from "../irc/offlineFill.ts";
+import { lastLineIndex } from "../irc/offlineTimes.ts";
 import { formatTime } from "./timeFormat.ts";
 
 /** One divider: a rule with a label across the chat, above a Line or after the last one. */
@@ -28,9 +28,10 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
   const offline = offlineAt(messages, input.offline ?? []);
   const offlineMark = (idx: number): DividerMark[] => {
     const time = offline.get(idx);
-    // The Line before the marker is the one in `after`.
-    const lastId = messages[idx - 1]?.id;
-    return time && lastId ? [{ kind: "offline", label: offlineLabel(time, time.filled?.[lastId], input) }] : [];
+    if (!time) return [];
+    // offlineAt puts a marker only after a Line: the one in `after`.
+    const lastId = messages[idx - 1]!.id;
+    return [{ kind: "offline", label: offlineLabel(time, time.filled?.[lastId], input) }];
   };
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
