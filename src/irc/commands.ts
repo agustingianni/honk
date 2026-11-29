@@ -28,6 +28,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "raw", args: "<COMMAND ...>", summary: "Send a raw IRC line" },
   { name: "clear", summary: "Clear this buffer" },
   { name: "search", args: "[words]", summary: "Search your chat logs (also Ctrl+F)" },
+  { name: "list", args: "[words]", summary: "List and search this server's channels (also Alt+L)" },
   { name: "demo", summary: "Open the offline demo" },
   { name: "help", summary: "List the commands" },
   { name: "quit", summary: "Quit the app" },
@@ -46,6 +47,12 @@ export function syntax(cmd: SlashCommand): string {
 /** The words after "/search", or undefined if `line` is not a /search command. */
 export function searchCommand(line: string): string | undefined {
   const m = /^\/search(?:\s+(.*))?$/i.exec(line.trim());
+  return m ? (m[1] ?? "") : undefined;
+}
+
+/** The words after /list, "" for /list alone, or undefined when the line is not /list. */
+export function listCommand(line: string): string | undefined {
+  const m = /^\/list(?:\s+(.*))?$/i.exec(line.trim());
   return m ? (m[1] ?? "") : undefined;
 }
 

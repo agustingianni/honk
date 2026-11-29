@@ -9,7 +9,7 @@
  * key, against 4 to 9 ms for this (see docs/research/channel-list.md).
  */
 
-import type { ChannelEntry } from "../irc/channelList.ts";
+import type { ChannelEntry, ChannelList } from "../irc/channelList.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 /** The picker shows at most this many channels. */
@@ -44,4 +44,34 @@ export function searchChannels(query: string, channels: readonly ChannelEntry[])
   const hits: ChannelHit[] = byName.map(({ channel, highlights }) => ({ channel, highlights }));
   for (const channel of byTopic) hits.push({ channel, highlights: [] });
   return hits.slice(0, MAX_CHANNEL_ROWS);
+}
+
+/**
+ * The line above the Channel list:
+ *
+ *   "Channels on libera   1,834..."                     the first list, still loading
+ *   "Channels on libera   6,556   updated 3 min ago"    a list
+ *
+ * then "   refreshing..." while a new list loads, and "   + small ones" for a
+ * list that has channels with 1 or 2 users too.
+ */
+export function channelListHeader(serverName: string, list: ChannelList | undefined, now: number): string {
+  const title = `Channels on ${serverName}`;
+  if (!list) return title;
+  const loading = list.state === "loading" || list.state === "retrying";
+  if (list.updatedAt === undefined) {
+    return loading && list.received > 0 ? `${title}   ${list.received.toLocaleString("en-US")}...` : title;
+  }
+  const parts = [title, list.channels.length.toLocaleString("en-US"), `updated ${age(now - list.updatedAt)}`];
+  if (loading) parts.push("refreshing...");
+  if (list.includeSmall) parts.push("+ small ones");
+  return parts.join("   ");
+}
+
+/** "just now", "3 min ago", "2 h ago". */
+function age(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} min ago`;
+  return `${Math.floor(min / 60)} h ago`;
 }

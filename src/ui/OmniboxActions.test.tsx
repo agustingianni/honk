@@ -6,12 +6,21 @@ import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
-import { Omnibox } from "./Omnibox.tsx";
+import { type ChannelPickerApi, Omnibox } from "./Omnibox.tsx";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
+
+/** No Channel list: these tests do not open it. */
+const NO_CHANNELS: ChannelPickerApi = {
+  list: () => undefined,
+  canIncludeSmall: () => false,
+  open: () => {},
+  refresh: () => {},
+  join: () => {},
+};
 
 /** A connected server "lab" with #rust, kicked or not. */
 function lab(kicked: boolean): ServerState {
@@ -54,6 +63,7 @@ async function actions(
       onPreviewTheme={noop}
       onChooseTheme={noop}
       recentActions={{}}
+      channels={NO_CHANNELS}
       onActionUsed={noop}
       logSearch={{ off: "not in this test" }}
       onOpenHit={noop}

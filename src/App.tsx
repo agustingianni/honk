@@ -5,7 +5,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { searchCommand } from "./irc/commands.ts";
+import { listCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -16,7 +16,7 @@ import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelPickerApi, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
@@ -48,6 +48,8 @@ interface OmniboxOpen {
   key: number;
   search?: string;
   hitId?: number;
+  /** Open on this Server's Channel list (Alt+L, /list), with these words typed. */
+  channels?: { serverId: string; words: string };
 }
 
 /**
@@ -95,6 +97,32 @@ export function App({
       openOmnibox({ search: text });
     },
     [openOmnibox],
+  );
+  /** The Channel list, as the omnibox's "channels" mode sees it. */
+  const channelPicker = useMemo<ChannelPickerApi>(
+    () => ({
+      list: (serverId) => manager.channelList(serverId),
+      canIncludeSmall: (serverId) => manager.canListSmallChannels(serverId),
+      open: (serverId) => {
+        if (!manager.channelListStale(serverId)) return;
+        manager.requestChannelList(serverId, { includeSmall: manager.channelList(serverId)?.includeSmall });
+      },
+      refresh: (serverId, includeSmall) => manager.requestChannelList(serverId, { includeSmall }),
+      join: (serverId, channel) => {
+        setHit(null);
+        manager.openChannel(serverId, channel);
+      },
+    }),
+    [manager],
+  );
+  /** Alt+L and /list: the Channel list of a Server, with `words` typed. */
+  const openChannels = useCallback(
+    (serverId: string, words: string) => {
+      setHit(null);
+      channelPicker.open(serverId);
+      openOmnibox({ channels: { serverId, words } });
+    },
+    [channelPicker, openOmnibox],
   );
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [themeId, setThemeId] = useState(initialThemeId);
@@ -163,11 +191,14 @@ export function App({
     (value: string) => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
+      const listWords = listCommand(value);
+      const serverId = manager.getSnapshot().active?.serverId;
+      if (listWords !== undefined && serverId) return openChannels(serverId, listWords);
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
       if (manager.handleInput(value) === "quit") quit();
     },
-    [manager, quit, openSearch],
+    [manager, quit, openSearch, openChannels],
   );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
@@ -255,6 +286,11 @@ export function App({
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
     if ((key.meta || key.option) && key.name === "u") {
       setNicklistOpen((v) => !v);
+      return;
+    }
+    if ((key.meta || key.option) && key.name === "l") {
+      const serverId = snapshot.active?.serverId;
+      if (serverId) openChannels(serverId, "");
       return;
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
@@ -410,6 +446,8 @@ export function App({
             key={omnibox.key}
             initialSearch={omnibox.search}
             initialHitId={omnibox.hitId}
+            initialChannels={omnibox.channels}
+            channels={channelPicker}
             logSearch={logSearch}
             onOpenHit={openHit}
             servers={snapshot.servers}

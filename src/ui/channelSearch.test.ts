@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChannelEntry } from "../irc/channelList.ts";
-import { searchChannels } from "./channelSearch.ts";
+import { channelListHeader, searchChannels } from "./channelSearch.ts";
 
 const ch = (name: string, users: number, topic = ""): ChannelEntry => ({ name, users, topic });
 const names = (query: string, list: ChannelEntry[]) => searchChannels(query, list).map((r) => r.channel.name);
@@ -48,4 +48,33 @@ test("at most 200 rows", () => {
   const many = Array.from({ length: 500 }, (_, i) => ch(`#c${i}`, i));
   expect(searchChannels("", many)).toHaveLength(200);
   expect(searchChannels("c", many)).toHaveLength(200);
+});
+
+describe("channelListHeader", () => {
+  const base = { channels: [ch("#a", 3), ch("#b", 4)], state: "idle", received: 0, includeSmall: false } as const;
+  const NOW = 10 * 3_600_000;
+
+  test("before the first list: the count so far", () => {
+    expect(channelListHeader("libera", undefined, NOW)).toBe("Channels on libera");
+    expect(channelListHeader("libera", { ...base, channels: [], state: "loading", received: 1834 }, NOW)).toBe(
+      "Channels on libera   1,834...",
+    );
+  });
+
+  test("a list: its size and age, and whether a new one loads", () => {
+    const list = { ...base, updatedAt: NOW - 30_000 };
+    expect(channelListHeader("libera", list, NOW)).toBe("Channels on libera   2   updated just now");
+    expect(channelListHeader("libera", { ...list, updatedAt: NOW - 3 * 60_000 }, NOW)).toBe(
+      "Channels on libera   2   updated 3 min ago",
+    );
+    expect(channelListHeader("libera", { ...list, updatedAt: NOW - 2 * 3_600_000 }, NOW)).toBe(
+      "Channels on libera   2   updated 2 h ago",
+    );
+    expect(channelListHeader("libera", { ...list, state: "loading" }, NOW)).toBe(
+      "Channels on libera   2   updated just now   refreshing...",
+    );
+    expect(channelListHeader("libera", { ...list, includeSmall: true }, NOW)).toBe(
+      "Channels on libera   2   updated just now   + small ones",
+    );
+  });
 });
