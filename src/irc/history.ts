@@ -312,7 +312,7 @@ export class History {
         target,
         makeMessage(event ? "join" : msgKind, text, {
           from: event ? undefined : from,
-          ...tags,
+          tags,
           isSelf,
           isHistory: true,
         }),

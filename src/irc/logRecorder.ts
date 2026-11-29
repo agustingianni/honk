@@ -24,12 +24,10 @@ import type { SentLine } from "./delivery.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 
-/** A shown Line's time, or a line's LineTags, as the Log keeps it. */
-function toLogTime(t: {
-  timestamp: Date;
-  timeFromServer?: boolean;
-  serverTime?: Date;
-}): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
+/** A shown Line's time as the Log keeps it, in ms. */
+function toLogTime(
+  t: Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime">,
+): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
   return {
     time: t.timestamp.getTime(),
     timeFromServer: t.timeFromServer === true,
@@ -221,8 +219,7 @@ export class LogRecorder {
       kind: input.kind,
       nick: input.from,
       text: input.text,
-      ...toLogTime(input.tags),
-      msgid: input.tags.msgid,
+      ...input.tags,
       self: input.self,
       mention: !input.self && this.host.isMentionIn(serverId, target, input.text),
     };
@@ -243,8 +240,7 @@ export class LogRecorder {
   private eventLine(serverId: string, event: EventInput, tags: LineTags): LogLine {
     return {
       ...event,
-      ...toLogTime(tags),
-      msgid: tags.msgid,
+      ...tags,
       self: this.host.same(serverId, event.nick, this.host.nick(serverId)),
     };
   }
@@ -274,7 +270,7 @@ export class LogRecorder {
         // An Ergo HistServ line is an Event played back as a PRIVMSG, for a client without
         // draft/event-playback. Its text is translated, so honk can't read the Event back
         // out of it. It still counts for the gap check.
-        if (isHistoryService(input.from)) noteTime(toLogTime(input.tags));
+        if (isHistoryService(input.from)) noteTime(input.tags);
         else addLine(lineTarget, this.chatLine(serverId, lineTarget, input));
       },
       event: (v, tags) => {

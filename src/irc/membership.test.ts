@@ -8,7 +8,7 @@ import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
 
 /** The time and msgid of a line, where the test does not look at them. */
-const TAGS: LineTags = { timestamp: new Date(0) };
+const TAGS: LineTags = { time: 0, timeFromServer: false };
 
 /**
  * A Membership with a host that keeps one server in memory and records what it

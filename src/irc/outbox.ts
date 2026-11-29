@@ -214,10 +214,10 @@ export class Outbox {
       ...m,
       text: part.text,
       ...(tags.msgid && { msgid: tags.msgid }),
-      ...(tags.timeFromServer && { timestamp: tags.timestamp, timeFromServer: true }),
+      ...(tags.timeFromServer && { timestamp: new Date(tags.time), timeFromServer: true }),
       // A broken server clock: the line keeps the time you sent it, and the echo's
       // time goes aside for the Replay rule (ADR 0003, rule 6).
-      ...(tags.serverTime && { serverTime: tags.serverTime }),
+      ...(tags.serverTime !== undefined && { serverTime: new Date(tags.serverTime) }),
     }));
     if (tags.timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);

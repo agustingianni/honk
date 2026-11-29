@@ -54,7 +54,7 @@ export class Membership {
       this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }
-    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), tags));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags }));
   }
 
   part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: LineTags): void {

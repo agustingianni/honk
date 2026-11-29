@@ -7,7 +7,7 @@ import type { LineTags } from "./ircLine.ts";
 import type { ServerState } from "../types.ts";
 
 /** The tags of an echo that came now, as lineTags gives them, with `more` on top. */
-const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ timestamp: new Date(), ...more });
+const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ time: Date.now(), timeFromServer: false, ...more });
 
 /**
  * An Outbox for one server "lab" with #rust and a DM with bob open. `delivery()` is the
@@ -83,7 +83,7 @@ describe("Outbox", () => {
     outbox.send("lab", session, "#rust", "message", "hi", ["hi"]);
     const sentAt = server.buffers["#rust"]!.messages[0]!.timestamp;
     outbox.sent("lab", formatMessage("PRIVMSG", ["#rust", "hi"]));
-    outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags({ serverTime: new Date("2099-01-01T00:00:00Z") }));
+    outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags({ serverTime: Date.parse("2099-01-01T00:00:00Z") }));
     const line = server.buffers["#rust"]!.messages[0]!;
     expect(line.timestamp).toEqual(sentAt);
     expect(line.timeFromServer).toBeUndefined();

@@ -1159,7 +1159,7 @@ export class IrcManager {
       this.pushMessage(
         serverId,
         channel,
-        makeMessage("join", selfJoinText(channel), { ...joinTags, isSelf: true }),
+        makeMessage("join", selfJoinText(channel), { tags: joinTags, isSelf: true }),
       );
     }
     // Ask for the latest History. The Sync marker is for the whole Network: when the

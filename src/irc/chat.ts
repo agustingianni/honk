@@ -71,7 +71,7 @@ export class Chat {
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", v.text, { from, ...tags, isHistory: false }),
+      makeMessage("notice", v.text, { from, tags, isHistory: false }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text: v.text, tags, self });
@@ -111,7 +111,7 @@ export class Chat {
       target,
       makeMessage(kind, text, {
         from,
-        ...tags,
+        tags,
         isMention,
         isSelf,
         isHistory: false,

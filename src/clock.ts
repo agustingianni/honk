@@ -36,6 +36,15 @@ export interface LineTime {
   readonly serverTime?: number;
 }
 
+/** Only the time of a Line, a Batch or a HistoryMessage, without the rest of it. */
+export function timeOf(t: LineTime): LineTime {
+  return {
+    time: t.time,
+    timeFromServer: t.timeFromServer,
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
+  };
+}
+
 /**
  * A line's time from its server-time tag (`tagged`, in ms, undefined without one) and
  * honk's clock `now`. A tag too far ahead (a broken server clock) gives `now`, and the
