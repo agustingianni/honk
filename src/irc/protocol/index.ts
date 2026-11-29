@@ -36,3 +36,4 @@ export { isMarker, type Rate, type Window, type Lane } from "./sendQueue.ts";
 export { fileStsStore, memoryStsStore, type StsStore } from "./sts.ts";
 export { tcpTransport, type Transport } from "./transport.ts";
 export type { Caps, Isupport } from "./isupport.ts";
+export { DEFAULT_STATUSMSG } from "./isupport.ts";

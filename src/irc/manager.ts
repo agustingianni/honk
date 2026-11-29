@@ -104,6 +104,7 @@ import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
 import {
+  DEFAULT_STATUSMSG,
   batchOf,
   clampLimit,
   DEFAULT_CAPS,
@@ -363,6 +364,7 @@ export class IrcManager {
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
+    statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
   });
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */

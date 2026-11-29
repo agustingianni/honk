@@ -32,6 +32,15 @@ describe("Isupport", () => {
     expect(i.chanlimit("+")).toEqual({ prefixes: "+", limit: Infinity });
     expect(i.chanlimit("!")).toBeUndefined();
   });
+
+  test("STATUSMSG: @ and + when the server sends none, or deletes it", () => {
+    const i = new Isupport();
+    expect(i.statusmsg).toBe("@+");
+    i.apply(["me", "STATUSMSG=~&@%+", "x"]);
+    expect(i.statusmsg).toBe("~&@%+");
+    i.apply(["me", "-STATUSMSG", "x"]);
+    expect(i.statusmsg).toBe("@+");
+  });
 });
 
 describe("Caps", () => {

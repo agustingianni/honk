@@ -9,12 +9,13 @@ import type { ServerState } from "../types.ts";
 const TAGS: LineTags = { time: 0, timeFromServer: false };
 
 /** A Chat whose host records each Line as "buffer: from text" and each Log row as "buffer: kind from". */
-function setup(echoes: string[] = [], nick = "goose") {
+function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+") {
   const server = { id: "lab", nick, casemapping: "rfc1459", buffers: {}, bufferOrder: [] } as unknown as ServerState;
   const shown: string[] = [];
   const mentions: string[] = [];
   const logged: string[] = [];
   const renamed: string[] = [];
+  const echoTargets: string[] = [];
   const host: ChatHost = {
     server: () => server,
     show: (_id, buffer, m) => {
@@ -25,9 +26,13 @@ function setup(echoes: string[] = [], nick = "goose") {
     renameBuffer: (_id, from, to) => void renamed.push(`${from} -> ${to}`),
     spoke: () => {},
     // An echo is taken when its text was sent from here.
-    takeEcho: (_id, _target, part) => echoes.includes(part.text),
+    takeEcho: (_id, target, part) => {
+      echoTargets.push(target);
+      return echoes.includes(part.text);
+    },
+    statusmsg: () => statusmsg,
   };
-  return { shown, mentions, logged, renamed, chat: new Chat(host) };
+  return { shown, mentions, logged, renamed, echoTargets, chat: new Chat(host) };
 }
 
 function line(type: "privmsg" | "notice", from: string, target: string, text: string): ChatView {
@@ -78,5 +83,48 @@ describe("Chat", () => {
     chat.notice("lab", line("notice", "irc.lab", "goose", "Looking up your hostname"), TAGS);
     expect(shown.length).toBe(1);
     expect(logged).toEqual([]);
+  });
+
+  describe("a line to some members of a channel (@#rust)", () => {
+    test("a message shows in the channel, marked with the prefix, and is kept there", () => {
+      const { shown, logged, renamed, chat } = setup();
+      chat.privmsg("lab", line("privmsg", "alice", "@#rust", "ops, kick the spammer"), TAGS);
+      expect(shown).toEqual(["#rust: alice [@] ops, kick the spammer"]);
+      expect(logged).toEqual(["#rust: message alice"]);
+      expect(renamed).toEqual([]);
+    });
+
+    test("an action shows in the channel, marked", () => {
+      const { shown, chat } = setup();
+      chat.privmsg("lab", line("privmsg", "alice", "+#rust", "\x01ACTION waves\x01"), TAGS);
+      expect(shown).toEqual(["#rust: alice [+] waves"]);
+    });
+
+    test("a notice shows in the channel, not in *status", () => {
+      const { shown, logged, chat } = setup();
+      chat.notice("lab", line("notice", "ChanServ", "@#rust", "goose was opped"), TAGS);
+      expect(shown).toEqual(["#rust: ChanServ [@] goose was opped"]);
+      expect(logged).toEqual(["#rust: notice ChanServ"]);
+    });
+
+    test("the server's STATUSMSG decides which characters count", () => {
+      const { shown, chat } = setup([], "goose", "~&@%+");
+      chat.privmsg("lab", line("privmsg", "alice", "%#rust", "halfops only"), TAGS);
+      expect(shown).toEqual(["#rust: alice [%] halfops only"]);
+    });
+
+    test("your own line to @#rust is still found by its echo", () => {
+      const { shown, echoTargets, chat } = setup(["for the ops"]);
+      chat.privmsg("lab", line("privmsg", "goose", "@#rust", "for the ops"), TAGS);
+      expect(shown).toEqual([]);
+      expect(echoTargets).toEqual(["@#rust"]);
+    });
+
+    test("your own line to @#rust from another client stays in @#rust, where yours from here are", () => {
+      const { shown, logged, chat } = setup();
+      chat.privmsg("lab", line("privmsg", "goose", "@#rust", "from my phone"), TAGS);
+      expect(shown).toEqual(["@#rust: goose from my phone"]);
+      expect(logged).toEqual(["@#rust: message goose"]);
+    });
   });
 });

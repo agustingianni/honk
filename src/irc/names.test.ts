@@ -6,6 +6,8 @@ import {
   nameKey,
   parseCasemapping,
   sameNick,
+  statusLine,
+  statusTarget,
   UNKNOWN_SENDER,
 } from "./names.ts";
 
@@ -104,5 +106,36 @@ describe("mentionsNick", () => {
   test("a nick inside a longer word is no mention", () => {
     expect(mentionsNick("gooseberry pie", "goose", "rfc1459")).toBe(false);
     expect(mentionsNick("\x0304gooseberry\x03 pie", "goose", "rfc1459")).toBe(false);
+  });
+});
+
+describe("statusTarget", () => {
+  test("STATUSMSG characters before a channel name a message to some of its members", () => {
+    expect(statusTarget("@#honk", "~&@%+")).toEqual({ prefix: "@", channel: "#honk" });
+    expect(statusTarget("%#honk", "~&@%+")).toEqual({ prefix: "%", channel: "#honk" });
+    expect(statusTarget("@+#honk", "@+")).toEqual({ prefix: "@+", channel: "#honk" });
+  });
+
+  test("with @+, only @ and + count", () => {
+    expect(statusTarget("@#honk", "@+")).toEqual({ prefix: "@", channel: "#honk" });
+    expect(statusTarget("+#honk", "@+")).toEqual({ prefix: "+", channel: "#honk" });
+    expect(statusTarget("%#honk", "@+")).toBeUndefined();
+  });
+
+  test("a channel, a nick, or a + channel is no such target", () => {
+    expect(statusTarget("#honk", "@+")).toBeUndefined();
+    expect(statusTarget("goose", "@+")).toBeUndefined();
+    // "+honk" is a channel whose name starts with +, not "+" and "honk".
+    expect(statusTarget("+honk", "@+")).toBeUndefined();
+    expect(statusTarget("@", "@+")).toBeUndefined();
+  });
+
+  test("a line to it goes to the channel, marked with the prefix", () => {
+    expect(statusLine("@#honk", "kick the spammer", false, "@+")).toEqual({ target: "#honk", text: "[@] kick the spammer" });
+    expect(statusLine("#honk", "hi", false, "@+")).toEqual({ target: "#honk", text: "hi" });
+  });
+
+  test("your own line stays in its buffer, as the Outbox shows it", () => {
+    expect(statusLine("@#honk", "kick the spammer", true, "@+")).toEqual({ target: "@#honk", text: "kick the spammer" });
   });
 });
