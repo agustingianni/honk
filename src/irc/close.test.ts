@@ -45,7 +45,7 @@ afterEach(async () => {
   await irc.stop();
 });
 
-/** Closes #rust, on screen, while the server holds its PART: #rust stays leaving. */
+/** Closes #rust, on screen, while the server holds its PART: #rust stays parting. */
 async function closeRustUnanswered(): Promise<void> {
   irc.ignorePart("#rust");
   m.setActive("alpha", "#rust");
@@ -77,21 +77,21 @@ test("lines for a closed channel open nothing until the PART is answered", async
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
 });
 
-describe("an answer to the PART of a channel you closed shows nothing, and ends its leaving", () => {
+describe("an answer to the PART of a channel you closed shows nothing, and ends its parting", () => {
   test.each([
     ["442", "You're not on that channel"],
     ["403", "No such channel"],
   ])("%s", async (numeric, text) => {
     await closeRustUnanswered();
     irc.sendRaw(`:fake.irc ${numeric} goose #rust :${text}`);
-    // No longer leaving: a line for #rust opens it again.
-    irc.say("alice", "#rust", "hello?");
+    // No longer parting: a JOIN the server makes for you opens #rust again.
+    irc.sendRaw(":goose!u@h JOIN #rust");
     await until(() => open().includes("#rust"));
     expect(texts().filter((t) => /not in #rust|no such channel/i.test(t))).toEqual([]);
   });
 });
 
-test("a lost connection ends the leaving of a closed channel, and the reconnect does not rejoin it", async () => {
+test("a lost connection ends the parting of a closed channel, and the reconnect does not rejoin it", async () => {
   await closeRustUnanswered();
   irc.drop();
   await until(() => server().status === "reconnecting");
@@ -167,7 +167,7 @@ test("a closed channel that the server joins you to again is rejoined after a re
   await until(() => connected() && inChannel("#rust"));
 });
 
-test("/msg to a channel you are leaving shows your line", async () => {
+test("/msg to a channel you are parting shows your line", async () => {
   irc.ignorePart("#rust");
   m.setActive("alpha", "#honk");
   await type("/close #rust");
@@ -206,4 +206,24 @@ test("a channel closed while a Bouncer kept you in it is parted when the Bouncer
   expect((await part).params).toEqual(["#rust"]);
   await until(() => connected() && open().includes("#honk"));
   expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
+});
+
+test("the topic of a channel you are not in shows where you are, and opens no buffer", async () => {
+  irc.setTopic("#other", "Rust news");
+  m.setActive("alpha", "#honk");
+  await type("/raw TOPIC #other");
+  await until(() => texts().includes("Topic of #other: Rust news"));
+  expect(open()).toEqual([STATUS_BUFFER, "#honk", "#rust"]);
+  expect(server().buffers["#honk"]?.messages.map((x) => x.text)).toContain("Topic of #other: Rust news");
+});
+
+test("a JOIN that comes before the PART is answered does not undo the close", async () => {
+  await closeRustUnanswered();
+  // The JOIN of a /join sent just before the close.
+  irc.sendRaw(":goose!u@h JOIN #rust");
+  irc.say("alice", "#honk", "after the join");
+  await until(() => texts().includes("after the join"));
+  expect(open()).toEqual([STATUS_BUFFER, "#honk"]);
+  await reconnectUntilIn("#honk");
+  expect(inChannel("#rust")).toBe(false);
 });

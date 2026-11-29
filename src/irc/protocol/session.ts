@@ -297,6 +297,7 @@ export class Session implements Disposable {
         history: historyOf(i) !== undefined,
         replayed,
         kickedKey: this.channelState.kickedKey(i),
+        answersPart: this.channelState.answersPart(i),
         nickBefore: this.nickBefore,
       });
     });
@@ -353,6 +354,20 @@ export class Session implements Disposable {
    */
   leave(channel: string): void {
     this.channelState.leave(channel);
+  }
+
+  /**
+   * Sends PART for `channel`, with `reason` if it has one, and leaves it (see leave).
+   * Until the server answers, a JOIN for it does not put you in it: see isIn.
+   */
+  part(channel: string, reason: string): void {
+    if (!this.send("PART", reason ? [channel, reason] : [channel])) return;
+    this.channelState.part(channel);
+  }
+
+  /** True when you are in `channel` on this connection and have not sent PART for it. */
+  isIn(channel: string): boolean {
+    return this.channelState.isIn(channel);
   }
 
   get chathistoryLimit(): number | undefined {

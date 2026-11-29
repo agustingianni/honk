@@ -49,6 +49,8 @@ test("on an rfc1459 server, #foo[ and #FOO{ are one Buffer", async () => {
 test("on an ascii server, #foo[ and #FOO{ are two Buffers", async () => {
   const { fake, server, texts } = await connect("ascii");
   expect(server().casemapping).toBe("ascii");
+  // Another channel on this server: you are in it too.
+  fake.sendRaw(":$NICK!u@fake.host JOIN #FOO{");
   fake.sendRaw(":alice!alice@fake.host PRIVMSG #FOO{ :hello");
   await until(() => texts("#FOO{").includes("hello"));
   expect(server().bufferOrder.toSorted()).toEqual(["#FOO{", "#foo[", "*status"].toSorted());

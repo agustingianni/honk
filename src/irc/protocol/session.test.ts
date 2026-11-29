@@ -206,6 +206,54 @@ describe("Session", () => {
     expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
   });
 
+  test("part: a JOIN that comes before the PART echo does not put you in the channel", async () => {
+    const { s, srv, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.part("#a", "");
+    expect(srv.written.at(-1)).toBe("PART #a");
+    // The JOIN of a /join sent before the PART.
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.isIn("#a")).toBe(false);
+    srv.send(":goose!~g@h PART #a");
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.isIn("#a")).toBe(true);
+  });
+
+  test("part: a 442 or 403 answers it, and says so on the event", async () => {
+    const { s, srv, welcome, start, events } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.part("#a", "bye");
+    s.part("#b", "");
+    srv.send(":irc.test 442 goose #a :You're not on that channel");
+    srv.send(":irc.test 403 goose #b :No such channel");
+    srv.send(":irc.test 442 goose #c :You're not on that channel");
+    await flush();
+    const answers = events.flatMap((e) =>
+      e.kind === "message" && (e.line.msg.command === "442" || e.line.msg.command === "403") ? [e.answersPart] : [],
+    );
+    expect(answers).toEqual([true, true, false]);
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.isIn("#a")).toBe(true);
+  });
+
+  test("part: a new connection ends it", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.part("#a", "");
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    srv.send(":goose!~g@h JOIN #a");
+    await flush();
+    expect(s.isIn("#a")).toBe(true);
+  });
+
   test("leave: a reconnect does not rejoin it, and its pending key is gone", async () => {
     const { s, srv, welcome, advance, start } = setup({ rate: false });
     await start();

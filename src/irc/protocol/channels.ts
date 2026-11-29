@@ -76,6 +76,14 @@ export class Channels {
   private readonly replays = new WeakSet<Line>();
   /** The key of the channel each KICK of us removed, by the KICK line. See kickedKey. */
   private readonly kickKeys = new WeakMap<Line, string>();
+  /**
+   * Channels we sent PART for, until the server answers it: our PART echo, a KICK, a
+   * 442 or 403, or a new connection. A JOIN that comes first (of a /join sent before
+   * the PART) does not put us in the channel.
+   */
+  private readonly parting = new Set<string>();
+  /** The 442 and 403 replies that answered a PART of ours. See answersPart. */
+  private readonly partAnswers = new WeakSet<Line>();
 
   constructor(private readonly ctx: ChannelsContext) {}
 
@@ -87,6 +95,7 @@ export class Channels {
     for (const [k, j] of this.joined) this.rejoin.set(k, j);
     this.joined.clear();
     this.keys.clear();
+    this.parting.clear();
   }
 
   /**
@@ -98,7 +107,7 @@ export class Channels {
     const refused: RefusedJoin[] = [];
     const counts = new Map<string, number>();
     for (const c of channels) {
-      const cap = this.has(c.name) ? undefined : this.ctx.isupport.chanlimit(c.name.charAt(0));
+      const cap = this.isIn(c.name) ? undefined : this.ctx.isupport.chanlimit(c.name.charAt(0));
       if (cap && Number.isFinite(cap.limit)) {
         const n = counts.get(cap.prefixes) ?? this.countWith(cap.prefixes);
         if (n >= cap.limit) {
@@ -129,7 +138,8 @@ export class Channels {
     return this.ctx.isupport.fold(name);
   }
 
-  private has(name: string): boolean {
+  /** True when we are in `name` on this connection, and have not sent PART for it. */
+  isIn(name: string): boolean {
     return this.joined.has(this.fold(name));
   }
 
@@ -157,6 +167,7 @@ export class Channels {
       case "JOIN":
         if (this.isMe(nickOf(m))) {
           const k = this.fold(ch);
+          if (this.parting.has(k)) return;
           if (this.joined.has(k) || this.ctx.replaying()) this.replays.add(i);
           const key = this.keys.get(k) ?? this.joined.get(k)?.key ?? this.rejoin.get(k)?.key;
           this.joined.set(k, { name: ch, key });
@@ -173,6 +184,10 @@ export class Channels {
           if (key !== undefined) this.kickKeys.set(i, key);
           this.forget(ch);
         }
+        return;
+      case "442": // ERR_NOTONCHANNEL
+      case "403": // ERR_NOSUCHCHANNEL
+        if (this.parting.delete(this.fold(m.params[1] ?? ""))) this.partAnswers.add(i);
         return;
       case "MODE":
         return this.onModes(ch, m.params.slice(1));
@@ -195,6 +210,17 @@ export class Channels {
     this.keys.delete(k);
   }
 
+  /** We sent PART for `name`: like leave, and we are out of it until the server answers. */
+  part(name: string): void {
+    this.leave(name);
+    this.parting.add(this.fold(name));
+  }
+
+  /** True when `line` is a 442 or 403 that answered a PART of ours. */
+  answersPart(line: Line): boolean {
+    return this.partAnswers.has(line);
+  }
+
   /** The key of the channel that `line`, a KICK of us, removed us from, if it had one. */
   kickedKey(line: Line): string | undefined {
     return this.kickKeys.get(line);
@@ -203,6 +229,7 @@ export class Channels {
   /** Our PART or KICK: we are out of `name`. Returns its folded name. */
   private forget(name: string): string {
     const k = this.fold(name);
+    this.parting.delete(k);
     this.joined.delete(k);
     this.rejoin.delete(k);
     return k;
