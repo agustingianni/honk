@@ -158,12 +158,12 @@ export class Membership {
   /**
    * The topic the server says a channel has (332), or that it has none (331). As you
    * join it shows only a changed topic; `asked` (you typed /topic) always shows it,
-   * or "No topic is set.".
+   * or "No topic is set.". False when the channel has no buffer (you are not in it).
    */
-  topicReply(serverId: string, channel: string, topic: string, asked = false): void {
+  topicReply(serverId: string, channel: string, topic: string, asked = false): boolean {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
-    if (!server || !buf) return;
+    if (!server || !buf) return false;
     const changed = buf.topic !== topic;
     setTopic(server, channel, buf, topic);
     if (asked || (topic && changed)) {
@@ -171,6 +171,7 @@ export class Membership {
     } else {
       this.host.emit();
     }
+    return true;
   }
 
   /**

@@ -108,7 +108,12 @@ test("/topic in a channel with no topic says so", async () => {
 test("a /topic the server refuses does not make a later topic say who set it", async () => {
   await inHonk();
   // A channel Buffer for a channel the server does not have: TOPIC gets 403.
-  (m as unknown as { ensureBuffer(serverId: string, name: string, kind: string): void }).ensureBuffer("alpha", "#gone", "channel");
+  (m as unknown as { ensureBuffer(serverId: string, name: string, kind: string, asked: boolean): void }).ensureBuffer(
+    "alpha",
+    "#gone",
+    "channel",
+    true,
+  );
   m.setActive("alpha", "#gone");
   m.handleInput("/topic");
   await until(() => irc.received.some((l) => l.command === "TOPIC"));
