@@ -193,14 +193,14 @@ export class Membership {
    * The topic the server says a channel has (332), or that it has none (331). It always
    * goes in the header. In the chat it shows when `asked` (you typed /topic, which also
    * says "No topic is set."), when `joined` (you typed /join), or when it replaces another
-   * topic. So opening honk on a Bouncer, which joins every channel again, prints none.
+   * topic, even no topic. So opening honk on a Bouncer, which joins every channel again, prints none.
    * False when the channel has no buffer (you are not in it).
    */
   topicReply(serverId: string, channel: string, topic: string, why: { asked?: boolean; joined?: boolean } = {}): boolean {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!server || !buf) return false;
-    const replaced = buf.topic !== "" && buf.topic !== topic;
+    const replaced = Boolean(buf.topicKnown) && buf.topic !== topic;
     setTopic(server, channel, buf, topic);
     if (why.asked || (topic && (why.joined || replaced))) {
       this.host.show(serverId, channel, makeMessage("system", topic ? `Topic: ${topic}` : "No topic is set."));
@@ -282,7 +282,7 @@ function channelBuffers(server: ServerState, keys: readonly string[]): string[] 
 
 /** A new Buffer object with the topic, so React sees the change. */
 function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
-  putBuffer(server, bufferKey(server, channel), { ...buf, topic });
+  putBuffer(server, bufferKey(server, channel), { ...buf, topic, topicKnown: true });
 }
 
 /** A local date and time, such as "2026-11-28 14:03". */

@@ -141,6 +141,8 @@ export interface BufferState {
   name: string;
   kind: BufferKind;
   topic: string;
+  /** True once the server told honk the topic (332, 331, or TOPIC), even an empty one. */
+  topicKnown?: boolean;
   messages: ChatMessage[];
   users: NickEntry[];
   unread: number;

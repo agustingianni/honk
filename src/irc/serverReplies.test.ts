@@ -159,6 +159,16 @@ test("the topic of a channel the config joins goes in the header, not the chat",
   expect(texts("#honk").some((t) => t.startsWith("Topic:"))).toBe(false);
 });
 
+test("a /join of a channel with no topic does not make a later topic look like a join's", async () => {
+  await inHonk();
+  m.handleInput("/join #empty");
+  await until(() => Boolean(server().buffers["#empty"]?.users.length));
+  // Unasked, as when another client of yours on a Bouncer asks. honk knows no topic yet.
+  irc.sendRaw(":fake.irc 332 $NICK #empty :x");
+  await until(() => server().buffers["#empty"]?.topic === "x");
+  expect(texts("#empty").some((t) => t.startsWith("Topic:"))).toBe(false);
+});
+
 test("/history with nothing older says so", async () => {
   await inHonk();
   m.handleInput("/history 5");

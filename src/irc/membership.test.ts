@@ -156,6 +156,14 @@ describe("Membership", () => {
     expect(shown).toEqual(["#rust: Topic: Rust 2027"]);
   });
 
+  test("a topic set on a channel that had none shows", () => {
+    // Someone set it while you were offline, and a reconnect joined again.
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "");
+    m.topicReply("lab", "#rust", "Rust talk");
+    expect(shown).toEqual(["#rust: Topic: Rust talk"]);
+  });
+
   test("a topic you asked for with /topic shows even when it did not change", () => {
     const { shown, m } = setup("#rust");
     m.topicReply("lab", "#rust", "Rust talk");
