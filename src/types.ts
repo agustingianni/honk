@@ -230,6 +230,8 @@ export interface ServerState {
   channelList?: ChannelList;
   /** The server can list channels with 1 or 2 users too: its ELIST has U. */
   canListSmall?: boolean;
+  /** Set while you are away (/away, confirmed by 306): your away text, "" for none. */
+  away?: string;
 }
 
 /** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */

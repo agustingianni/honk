@@ -261,6 +261,24 @@ test("without echo-message, your line enters the Log when the delivery check con
   });
 });
 
+test("your /notice enters the Log once as a notice, with or without echo-message", async () => {
+  for (const withhold of [[], ["echo-message"]]) {
+    const { fake, manager, rows } = await connect({ withhold });
+    fake.join("alice", "#honk");
+    manager.handleInput("/notice #honk to the channel");
+    manager.handleInput("/notice alice to alice");
+    await until(() => rows().filter((r) => r.text.startsWith("to ")).length === 2);
+    await Bun.sleep(50);
+    expect(rows().filter((r) => r.text.startsWith("to ")).map((r) => [r.buffer, r.kind, r.nick, r.self])).toEqual([
+      ["#honk", "notice", "goose", 1],
+      ["alice", "notice", "goose", 1],
+    ]);
+    m!.disconnectAll();
+    log!.close();
+    await irc!.stop();
+  }
+});
+
 test("your line whose Echo never came is not logged", async () => {
   const { fake, manager, server, texts } = await connect();
   fake.holdEchoes = true;

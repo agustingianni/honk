@@ -63,7 +63,8 @@ export class Chat {
 
   /**
    * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
-   * keeps it in the DM with the sender. A CTCP reply is not shown.
+   * keeps it in the DM with the sender. A CTCP reply is not shown. The echo of your
+   * own /notice is not shown again: the line /notice showed takes it.
    */
   notice(serverId: string, v: ChatView, tags: LineTags): void {
     if (!isShown("notice", v.ctcp)) return;
@@ -71,6 +72,8 @@ export class Chat {
     const from = v.from || "server";
     const self = sameNick(from, server?.nick, casemappingOf(server));
     const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId));
+    // The echo of a /notice you sent here takes over the line already shown (echo.ts).
+    if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
     const target = isChannelName(to) ? to : STATUS_BUFFER;
     const logTarget = noticeLogTarget(server, to, from, self);
     this.host.show(

@@ -7,6 +7,7 @@
  * each line goes.
  */
 
+import { hostPort } from "../connectTarget.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
 import { isCertErrorCode, PIN_MISMATCH, type CertError } from "./protocol/certErrors.ts";
@@ -304,7 +305,7 @@ type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
  */
 function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromCommand: boolean): string {
   const { stsUntil, names = [], fingerprint } = f;
-  const where = `The TLS certificate of ${at.host}:${at.port} was rejected`;
+  const where = `The TLS certificate of ${hostPort(at.host, at.port)} was rejected`;
   if (code === PIN_MISMATCH) {
     // The value shown came from whoever answered, maybe someone in between. A pin from
     // the config changes only there (trust.ts), and honk reads the config when it starts.
@@ -312,7 +313,7 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
     const sent = fingerprint ? ` (the server sent ${fingerprint})` : "";
     const fix = pinFromCommand
       ? "If you typed it wrong, or the server got a new certificate, check its fingerprint on the server itself, then type /trust with it."
-      : "If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and start honk again.";
+      : `If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and ${RESTART}.`;
     return `${where}: it does not match ${pin}${sent}. ${STOPPED} Someone may be between you and the server. ${fix}`;
   }
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
@@ -352,7 +353,7 @@ function listNames(names: readonly string[]): string {
 
 /** One line for a socket error by its code, or null for a code honk has no words for. */
 function describeSocketError(code: string, at: Endpoint): string | null {
-  const where = `${at.host}:${at.port}`;
+  const where = hostPort(at.host, at.port);
   switch (code) {
     case "ECONNREFUSED":
       return `${where} refused the connection. Check the host and port.`;
@@ -383,15 +384,11 @@ export interface SessionEnd {
 }
 
 const STOPPED = "honk stopped reconnecting.";
-
-/** True if a /connect command can name `host`. It can't read an IPv6 host, so a hint for one names the config. */
-function connectCanName(host: string): boolean {
-  return !host.includes(":");
-}
+/** After advice to change the config: honk reads the file only when it starts, so /connect would not see it. */
+const RESTART = "start honk again";
 
 /** How to log in with another nick. */
 function anotherNickHint(host: string): string {
-  if (!connectCanName(host)) return "Set another nick in your config, then type /connect.";
   return `To try another nick, type /connect ${host} <nick>.`;
 }
 
@@ -404,7 +401,7 @@ function anotherNickHint(host: string): string {
  */
 export function connectedText(c: { host: string; port: number; how: string; nick: string; refused: string | undefined }): string {
   const as = c.refused === undefined ? `${c.nick}.` : `${c.nick}, because ${c.refused} was not available. Type /nick <nick> to choose another.`;
-  return `Connected to ${c.host}:${c.port} (${c.how}) as ${as}`;
+  return `Connected to ${hostPort(c.host, c.port)} (${c.how}) as ${as}`;
 }
 
 /**
@@ -423,7 +420,7 @@ export function rememberText(host: string): string {
  *   -> "honk forgot ircs.overthewire.org. To add it again, type /connect ircs.overthewire.org."
  */
 export function forgotText(host: string): string {
-  return `honk forgot ${host}.${connectCanName(host) ? ` To add it again, type /connect ${host}.` : ""}`;
+  return `honk forgot ${host}. To add it again, type /connect ${host}.`;
 }
 
 /**
@@ -433,7 +430,7 @@ export function forgotText(host: string): string {
  *   -> "irc.overthewire.org:6667 is the SmashTheStack network."
  */
 export function networkText(host: string, port: number, network: string): string {
-  return `${host}:${port} is the ${network} network.`;
+  return `${hostPort(host, port)} is the ${network} network.`;
 }
 
 /**
@@ -453,26 +450,26 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
       case "sasl-failed":
-        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then ${RESTART}.`;
       case "sasl-unavailable":
-        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then type /connect.`;
+        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then ${RESTART}.`;
       case "sasl-mech-unavailable":
-        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then type /connect.`;
+        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then ${RESTART}.`;
       case "nick-refused":
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
-        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then type /connect.`;
+        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then ${RESTART}.`;
       case "plaintext-password":
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
-        return `Not logging in to ${at.host}:${at.port}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.`;
+        return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then ${RESTART}.`;
       case "no-tls":
-        return `${at.host}:${at.port} does not offer TLS. ${STOPPED} To connect without TLS, ${connectCanName(at.host) ? `type /connect -notls ${at.host} ${at.port}, or set` : "set"} "tls": false for this server in your config. Anyone on the network path can then read your messages.`;
+        return `${hostPort(at.host, at.port)} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config and ${RESTART}. Anyone on the network path can then read your messages.`;
       case "banned":
         return `You are banned from this server${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Type /connect to try again.`;
     }
   }
   const why = end.why;
-  const problem = `Connection problem with ${at.host}:${at.port}: ${reasonOf(why)}.`;
+  const problem = `Connection problem with ${hostPort(at.host, at.port)}: ${reasonOf(why)}.`;
   if (end.code) return describeSocketError(end.code, at) ?? problem;
   if (why.startsWith("server said: ")) {
     return `The server closed the connection: ${reasonOf(why.slice("server said: ".length))}.`;

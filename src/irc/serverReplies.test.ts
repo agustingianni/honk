@@ -73,6 +73,55 @@ test("someone away is said once in the DM, not on every message", async () => {
   expect(texts("alice").filter((t) => t.includes("is away"))).toHaveLength(1);
 });
 
+test("/away sets you away with one short line and the server's state, and /away alone brings you back", async () => {
+  await inHonk();
+  m.handleInput("/away out for lunch");
+  await until(() => server().away !== undefined);
+  expect(irc.received.some((l) => l.command === "AWAY" && l.params[0] === "out for lunch")).toBe(true);
+  expect(server().away).toBe("out for lunch");
+  expect(texts("#honk").at(-1)).toBe("You are away: out for lunch.");
+  m.handleInput("/away");
+  await until(() => server().away === undefined);
+  expect(texts("#honk").at(-1)).toBe("You are back.");
+});
+
+test("after a reconnect honk sends your away text again, so you stay away", async () => {
+  await inHonk();
+  m.handleInput("/away lunch");
+  await until(() => server().away !== undefined);
+  m.disconnectServer("alpha", "bye");
+  await until(() => server().status === "disconnected");
+  await m.connectServer("alpha");
+  const aways = () => irc.received.filter((l) => l.command === "AWAY" && l.params[0] === "lunch");
+  await until(() => aways().length === 2);
+  await until(() => allTexts().filter((t) => t === "You are away: lunch.").length === 2);
+  expect(server().away).toBe("lunch");
+});
+
+test("/notice to a channel shows once in it as your notice, also with echo-message", async () => {
+  await inHonk();
+  m.handleInput("/notice #honk the build is green");
+  await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "#honk"));
+  const mine = () => server().buffers["#honk"]!.messages.filter((x) => x.text === "the build is green");
+  await until(() => mine()[0]?.delivery === undefined);
+  await Bun.sleep(50);
+  expect(mine()).toHaveLength(1);
+  expect(mine()[0]).toMatchObject({ kind: "notice", from: "goose", isSelf: true });
+  expect(texts(STATUS_BUFFER)).not.toContain("the build is green");
+});
+
+test("/notice to a nick shows in the DM with that nick and puts it on screen, as /msg does, not twice in *status", async () => {
+  await inHonk();
+  irc.join("alice", "#honk");
+  m.handleInput("/notice alice ping");
+  await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "alice"));
+  await until(() => server().buffers["alice"]?.messages[0]?.delivery === undefined);
+  await Bun.sleep(50);
+  expect(texts("alice")).toEqual(["ping"]);
+  expect(texts(STATUS_BUFFER)).not.toContain("ping");
+  expect(m.getSnapshot().active?.buffer).toBe("alice");
+});
+
 test("WHOIS shows one fact per line, with the away text once", async () => {
   await inHonk();
   irc.setAway("alice", "Gone fishing");
@@ -248,7 +297,7 @@ test("a rejected SASL login is one line that says what to do", async () => {
   await Bun.sleep(100);
   const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
-    "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then type /connect.",
+    "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then start honk again.",
   ]);
 });
 
