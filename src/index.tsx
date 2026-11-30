@@ -96,6 +96,7 @@ if (!g.__ircHot) {
   // Writes the Lines still waiting, however honk exits. bun:sqlite is synchronous.
   if (log) process.on("exit", () => log.close());
   // A server's STS policy outlives honk, so the next start goes straight to TLS (#158).
+  // Its Channel list does too, so the first Alt+L shows it at once (#301).
   const manager = new IrcManager({
     log,
     ...(demo

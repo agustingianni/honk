@@ -77,13 +77,12 @@ interface Loading {
   timeout?: unknown;
   /** When the request went out or the last entry came (clock ms). */
   lastEntryAt: number;
-  /** This LIST is the retry after a 263. */
-  retry: boolean;
   /**
-   * honk sent this LIST itself (request, or its retry), so it lists every channel and may
-   * be saved. A /raw LIST may carry a filter, such as `LIST #rust*`.
+   * Who sent this LIST: honk (`request`, or the `retry` after a 263), or the user (`raw`,
+   * such as /raw LIST). Only honk's LIST lists every channel and is saved: a /raw LIST
+   * may carry a filter, such as `LIST #rust*`.
    */
-  asked: boolean;
+  kind: "request" | "retry" | "raw";
   /** It was sent as `LIST >0`. See ChannelList.includeSmall. */
   includeSmall: boolean;
   /** The server answered 263: the 323 that follows holds no list. */
@@ -138,7 +137,7 @@ export class ChannelLists {
   request(serverId: string, opts: { includeSmall?: boolean } = {}): void {
     if (this.loading.has(serverId) || this.retryTimers.has(serverId)) return;
     const includeSmall = (opts.includeSmall ?? false) && this.canIncludeSmall(serverId);
-    this.send(serverId, this.newLoading(includeSmall, false, true));
+    this.send(serverId, this.newLoading("request", includeSmall));
   }
 
   /** True if the server can be asked for channels with 1 or 2 users too: its ELIST has U. */
@@ -146,8 +145,8 @@ export class ChannelLists {
     return this.host.elist(serverId)?.toUpperCase().includes("U") ?? false;
   }
 
-  private newLoading(includeSmall: boolean, retry: boolean, asked: boolean): Loading {
-    return { entries: [], retry, asked, includeSmall, lastEntryAt: this.clock.now() };
+  private newLoading(kind: Loading["kind"], includeSmall: boolean): Loading {
+    return { entries: [], kind, includeSmall, lastEntryAt: this.clock.now() };
   }
 
   private send(serverId: string, loading: Loading): void {
@@ -207,7 +206,7 @@ export class ChannelLists {
   start(serverId: string): void {
     if (this.loading.has(serverId)) return;
     this.cancelRetry(serverId);
-    this.begin(serverId, this.newLoading(false, false, false));
+    this.begin(serverId, this.newLoading("raw", false));
   }
 
   /** A 322: one channel. InspIRCd shows a +p channel as "*": it is left out. */
@@ -251,7 +250,7 @@ export class ChannelLists {
     const loading = this.loading.get(serverId);
     if (!loading) return;
     this.stop(serverId, loading);
-    if (loading.refused && loading.retry) {
+    if (loading.refused && loading.kind === "retry") {
       return this.set(serverId, { state: "failed", note: BUSY_NOTE });
     }
     if (loading.refused) {
@@ -259,7 +258,7 @@ export class ChannelLists {
         serverId,
         this.clock.setTimeout(() => {
           this.retryTimers.delete(serverId);
-          this.send(serverId, this.newLoading(loading.includeSmall, true, true));
+          this.send(serverId, this.newLoading("retry", loading.includeSmall));
         }, LIST_RETRY_MS),
       );
       return this.set(serverId, {
@@ -275,7 +274,7 @@ export class ChannelLists {
     }
     const updatedAt = this.clock.now();
     this.set(serverId, { state: "idle", channels: loading.entries, updatedAt, note: undefined });
-    if (loading.asked) {
+    if (loading.kind !== "raw") {
       this.store.save(serverId, { savedAt: updatedAt, includeSmall: loading.includeSmall, channels: loading.entries });
     }
   }

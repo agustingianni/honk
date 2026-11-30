@@ -76,6 +76,13 @@ describe("channelListHeader", () => {
     expect(channelListHeader("libera", { ...list, updatedAt: NOW - 2 * 3_600_000 }, NOW)).toBe(
       "Channels on libera   2   updated 2 h ago",
     );
+    expect(channelListHeader("libera", { ...list, updatedAt: NOW - 23 * 3_600_000 }, NOW)).toBe(
+      "Channels on libera   2   updated 23 h ago",
+    );
+    // A list saved by an earlier run (#301) can be up to 7 days old.
+    expect(channelListHeader("libera", { ...list, updatedAt: NOW - 6 * 24 * 3_600_000 - 5 * 3_600_000 }, NOW)).toBe(
+      "Channels on libera   2   updated 6 d ago",
+    );
     expect(channelListHeader("libera", { ...list, state: "loading" }, NOW)).toBe(
       `Channels on libera   2   updated just now   refreshing${glyphs.ellipsis}`,
     );
