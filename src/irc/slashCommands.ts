@@ -191,7 +191,7 @@ export class Commands {
           if (server && server.config.host) {
             this.host.connect(server.id);
           } else {
-            reply(`${usage("connect")} (port 6697, or +port, uses TLS)`, "error");
+            reply(`${usage("connect")} (TLS unless -notls or port 6667)`, "error");
           }
           return;
         }
@@ -204,11 +204,14 @@ export class Commands {
         const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
+          // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
+          const toPlain = target.tls === false && resolvePort(known.config).tls;
+          if (toPlain) known.config = { ...known.config, tls: false };
           this.host.focus(known.id, STATUS_BUFFER);
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
-          if (this.host.session(known.id) && channels.length > 0 && !nickArg) {
+          if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain) {
             this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
             return;
           }

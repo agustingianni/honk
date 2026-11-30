@@ -21,7 +21,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", args: "[count]", summary: "Load older messages" },
   {
     name: "connect",
-    args: "<host|ircs://url> [port|+tlsport] [nick] [#channel...]",
+    args: "[-notls] <host|ircs://url> [port] [nick] [#channel...]",
     summary: "Connect to a server (no host: reconnect this one)",
   },
   { name: "disconnect", args: "[reason]", summary: "Disconnect from this server" },

@@ -97,10 +97,13 @@ describe("parseConnectArgs", () => {
 });
 
 describe("resolvePort", () => {
-  test("TLS on 6697 unless told otherwise", () => {
+  test("TLS on any port but 6667, unless told otherwise; 6697 when no port is given", () => {
     expect(resolvePort({})).toEqual({ port: 6697, tls: true });
     expect(resolvePort({ port: 6697 })).toEqual({ port: 6697, tls: true });
+    expect(resolvePort({ port: 7000 })).toEqual({ port: 7000, tls: true });
+    expect(resolvePort({ port: 7000, tls: false })).toEqual({ port: 7000, tls: false });
     expect(resolvePort({ port: 6667 })).toEqual({ port: 6667, tls: false });
+    expect(resolvePort({ port: 6667, tls: true })).toEqual({ port: 6667, tls: true });
     expect(resolvePort({ port: 7000, tls: true })).toEqual({ port: 7000, tls: true });
     expect(resolvePort({ tls: false })).toEqual({ port: 6667, tls: false });
     expect(resolvePort({ tls: true })).toEqual({ port: 6697, tls: true });

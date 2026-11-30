@@ -35,7 +35,8 @@ Usage:
                           installed honk
 
 Options:
-  --server host[:port]    connect to this server (TLS on port 6697 by default),
+  --server host[:port]    connect to this server (TLS unless --no-tls or port
+                          6667; port 6697 by default),
                           or give an irc:// or ircs:// URL
   --port port             the server's port
   --nick nick             your nick

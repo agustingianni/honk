@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultPort, isIrcUrl, mergeChannels, parseConnectArgs, type ConnectTarget } from "./connectTarget.ts";
+import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -39,10 +39,16 @@ export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: s
 
 /**
  * True if `config` is the server that /connect or a URL names: the same host, and the
- * same port and TLS when they are given. "-ssl" or "ircs://" never picks a plain-text one.
+ * same port when one is given. TLS only one way: "-ssl" or "ircs://" never picks a
+ * plain-text server, while "-notls host port" picks the TLS one on that port, which the
+ * caller then switches to plain text (the "does not offer TLS" stop says to type it).
  */
 export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: ConnectTarget): boolean {
-  return matchesHost(config, target.host, target.port) && (target.tls === undefined || (config.tls ?? true) === target.tls);
+  if (!matchesHost(config, target.host, target.port)) return false;
+  const tls = resolvePort(config).tls;
+  if (target.tls === true) return tls;
+  if (target.tls === false) return !tls || target.port !== undefined;
+  return true;
 }
 
 /** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
@@ -184,8 +190,7 @@ function readConfigFile(path: string): AppConfig | null {
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
-      port: s.port ?? defaultPort(s.tls !== false),
-      tls: s.tls ?? true,
+      ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
       username: s.username,
       realname: s.realname,
@@ -247,10 +252,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     if (typeof target === "string") throw new ConfigError(target);
     const host = target.host;
     const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
-    // Unlike /connect, a port without "+" keeps TLS here: --no-tls turns it off.
-    const tls = tlsFlag ?? target.tls ?? true;
     const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
-    const port = target.port ?? portFlag ?? defaultPort(tls);
+    const { port, tls } = resolvePort({ port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
     const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =
       typeof flags.password === "string" ? flags.password : undefined;

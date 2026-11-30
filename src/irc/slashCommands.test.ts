@@ -208,7 +208,7 @@ describe("Commands", () => {
       commands.run("connect -sssl ircs.overthewire.org");
       expect(added).toEqual([]);
       expect(replies).toEqual([
-        "error: Unknown option -sssl. Usage: /connect <host|ircs://url> [port|+tlsport] [nick] [#channel...]",
+        "error: Unknown option -sssl. Usage: /connect [-notls] <host|ircs://url> [port] [nick] [#channel...]",
       ]);
     });
 
@@ -237,6 +237,15 @@ describe("Commands", () => {
       expect(joining).toEqual(["#a", "#b"]);
       expect(connected).toEqual(["lab"]);
       expect(sent).toEqual([]);
+    });
+
+    test("-notls host port, as the no-TLS stop says, switches that server to plain text", () => {
+      const { server, added, connected, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, port: 7000, tls: true, channels: ["#a"] };
+      commands.run("connect -notls 127.0.0.1 7000");
+      expect(added).toEqual([]);
+      expect(connected).toEqual(["lab"]);
+      expect(server.config).toMatchObject({ port: 7000, tls: false, channels: ["#a"] });
     });
 
     test("on a known server, a new nick reconnects", () => {

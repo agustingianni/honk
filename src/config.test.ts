@@ -295,8 +295,15 @@ describe("a server on the command line", () => {
     expect(config.servers).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false, channels: ["#honk", "#more"] }]);
   });
 
-  test("--server keeps TLS on any port, as before", () => {
+  test("--server and the config file use the /connect rule: TLS on any port but 6667", () => {
     expect(load(["--server", "irc.example.org:7000"]).servers).toMatchObject([{ port: 7000, tls: true }]);
+    expect(load(["--server", "irc.example.org:6667"]).servers).toMatchObject([{ port: 6667, tls: false }]);
+    expect(load(["--server", "irc.example.org:6667", "--tls"]).servers).toMatchObject([{ port: 6667, tls: true }]);
+    const file = JSON.stringify({ servers: [{ host: "a.example.org", port: 6667 }, { host: "b.example.org" }] });
+    expect(load([], file).servers).toMatchObject([
+      { port: 6667, tls: false },
+      { port: 6697, tls: true },
+    ]);
     expect(load(["--server", "irc.example.org", "--no-tls"]).servers).toMatchObject([{ port: 6667, tls: false }]);
   });
 

@@ -1,5 +1,5 @@
 import { defaultNick, matchesTarget } from "../config.ts";
-import { defaultPort, mergeChannels, type ConnectTarget } from "../connectTarget.ts";
+import { mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -813,7 +813,7 @@ export class IrcManager {
       existing.name = existing.networkName || config.name || config.host;
       existing.via = via;
       existing.nick = config.nick;
-      existing.tls = config.tls ?? true;
+      existing.tls = resolvePort(config).tls;
     } else {
       const statusBuf = createBuffer(STATUS_BUFFER, "status");
       const server: ServerState = {
@@ -827,7 +827,7 @@ export class IrcManager {
         // What the Network's mode lines meant at its last 005, so the Lines from the Log
         // read right before the next one comes.
         modeSyntax: this.log?.modeSyntax(config.id),
-        tls: config.tls ?? true,
+        tls: resolvePort(config).tls,
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
       };
@@ -1752,11 +1752,10 @@ export class IrcManager {
     }
   }
 
-  /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */
+  /** The host, port and TLS setting a server connects with. */
   private endpoint(serverId: string): Endpoint & { tls: boolean } {
     const cfg = this.servers.get(serverId)?.config;
-    const tls = cfg?.tls ?? true;
-    return { host: cfg?.host || serverId, port: cfg?.port ?? defaultPort(tls), tls };
+    return { host: cfg?.host || serverId, ...resolvePort(cfg ?? {}) };
   }
 
   /**
