@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -238,4 +238,30 @@ test("a URL to another port of a remembered host gets its own id, and both start
     ["x.example:7000", 7000, "new"],
     ["x.example", 6697, "remembered"],
   ]);
+});
+
+describe("a remembered server's certificate pin (#180)", () => {
+  const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+
+  test("loads back; a value that is no fingerprint is dropped, and the server stays", () => {
+    const path = join(dir, "state.json");
+    const good = { ...remembered("a.example", "a.example", 6697), tlsFingerprint: PIN };
+    const bad = { ...remembered("b.example", "b.example", 6697), tlsFingerprint: "abc" };
+    writeFileSync(path, JSON.stringify({ servers: { "/x.json": [good, bad] } }));
+    expect(loadState(path).servers).toEqual({ "/x.json": [good, remembered("b.example", "b.example", 6697)] });
+  });
+
+  test("a pin on a server without TLS is dropped: nothing would check it", () => {
+    const path = join(dir, "state.json");
+    const plain = { ...remembered("c.example", "c.example", 6667), tls: false };
+    writeFileSync(path, JSON.stringify({ servers: { "/x.json": [{ ...plain, tlsFingerprint: PIN }] } }));
+    expect(loadState(path).servers).toEqual({ "/x.json": [plain] });
+  });
+
+  test("starts with the server, also when a URL takes the remembered one's place", () => {
+    const saved = [{ ...remembered("x.example", "x.example", 6697), tlsFingerprint: PIN }];
+    expect(startServers([], undefined, saved)[0]?.config.tlsFingerprint).toBe(PIN);
+    const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: [] };
+    expect(startServers([url], { id: "x.example", nickGiven: false }, saved)[0]?.config.tlsFingerprint).toBe(PIN);
+  });
 });

@@ -65,6 +65,11 @@ test("/save keeps a pin from /connect -fingerprint, so the next start trusts it 
     m.runCommandOn(id()!, "/save");
     await settle();
     expect(saved().servers).toEqual([expect.objectContaining({ host: ID, port: secure.port, tlsFingerprint: pin })]);
+    // The config holds the pin now: a command no longer changes it.
+    const other = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    m.runCommandOn(id()!, `/trust ${other}`);
+    await settle();
+    expect(texts(id()!).at(-1)).toStartWith(`Your config trusts the certificate ${pin}`);
   } finally {
     m.disconnectAll();
     await secure.stop();

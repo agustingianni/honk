@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
@@ -147,4 +147,56 @@ test("Alt+W on an offline remembered server closes it for this run only: it stay
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
   await until(() => connected(ID));
   expect(remembered()).toEqual([expect.objectContaining({ id: ID, connect: true })]);
+});
+
+describe("the certificate pin of a server you added (#180)", () => {
+  let secure: FakeIrcd;
+  beforeEach(async () => {
+    secure = await FakeIrcd.start({ network: "Wargames", tls: true });
+  });
+  afterEach(async () => {
+    m.disconnectAll();
+    await secure.stop();
+  });
+  const at = () => m.getSnapshot().servers.find((s) => s.config.port === secure.port);
+
+  test("/connect -fingerprint: honk says it remembers the pin, and does after the login", async () => {
+    const pin = secure.certFingerprint!;
+    m.handleInput(`/connect 127.0.0.1 ${secure.port} -fingerprint ${pin}`);
+    await until(() => at()?.status === "connected");
+    expect(texts(at()!.id)).toContain(`Trusting the certificate ${pin} for 127.0.0.1. honk remembers it with this server once it logs in.`);
+    await until(() => remembered().length === 1);
+    expect(remembered()[0]).toMatchObject({ host: ID, port: secure.port, tls: true, tlsFingerprint: pin });
+  });
+
+  test("a pin from state.json connects, and /trust may still change it", async () => {
+    const pin = secure.certFingerprint!;
+    const config = { id: "x", host: ID, port: secure.port, tls: true, nick: "goose", channels: [], tlsFingerprint: pin };
+    m.addServer(config, [], {}, "remembered");
+    await until(() => connected("x"));
+    const other = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    m.runCommandOn("x", `/trust ${other}`);
+    await until(() => texts("x").some((t) => t.startsWith(`Trusting the certificate ${other}`)));
+    expect(server("x")?.config.tlsFingerprint).toBe(other);
+  });
+
+  test("on a server added with a password, which honk won't remember, /trust says to /save", async () => {
+    const config = { id: "pw", host: ID, port: secure.port, tls: true, nick: "goose", channels: [], autoConnect: false, password: "pw" };
+    m.addServer(config, [], {}, "new");
+    const pin = secure.certFingerprint!;
+    m.runCommandOn("pw", `/trust ${pin}`);
+    await until(() => texts("pw").some((t) => t.startsWith("Trusting")));
+    expect(texts("pw")).toContain(`Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, type /save.`);
+  });
+
+  test("on a config server, /trust lasts until honk quits", async () => {
+    m.addServer({ id: "cfg", host: ID, port: secure.port, tls: true, nick: "goose", channels: [], autoConnect: false });
+    const pin = secure.certFingerprint!;
+    m.runCommandOn("cfg", `/trust ${pin}`);
+    await until(() => connected("cfg"));
+    expect(texts("cfg")).toContain(
+      `Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, add "tlsFingerprint": "${pin}" to this server in your config.`,
+    );
+    expect(remembered()).toEqual([]);
+  });
 });

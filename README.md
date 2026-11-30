@@ -383,8 +383,9 @@ the new fingerprint in the config.
 ```
 
 To trust it without editing the config, type `/trust` with the fingerprint in
-that server's `*status`, or give it to `/connect` with `-fingerprint`. Either
-lasts until honk quits; `/save` writes the server to the config with its
+that server's `*status`, or give it to `/connect` with `-fingerprint`. honk
+remembers the pin with a server you added; on a server from the config it
+lasts until honk quits. `/save` writes the server to the config with its
 `tlsFingerprint`:
 
 ```
