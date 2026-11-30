@@ -114,7 +114,10 @@ export class ChannelLists {
     this.restored.add(serverId);
     if (this.lists.has(serverId)) return;
     const saved = this.store.load(serverId);
-    if (!saved || this.clock.now() - saved.savedAt > SAVED_LIST_MAX_AGE_MS) return;
+    if (!saved) return;
+    // A list from the future was saved under a wrong clock: it would never look stale.
+    const age = this.clock.now() - saved.savedAt;
+    if (age < 0 || age > SAVED_LIST_MAX_AGE_MS) return;
     this.set(serverId, {
       state: "idle",
       channels: saved.channels,

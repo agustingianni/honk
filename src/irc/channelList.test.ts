@@ -343,3 +343,11 @@ test("a 263 and its retry save the list the retry brings", () => {
   lists.end("s");
   expect(store.load("s")?.channels.map((c) => c.name)).toEqual(["#rust"]);
 });
+
+test("a saved list from the future (a wrong clock when it was saved) is not shown", () => {
+  const store = memoryChannelListStore();
+  store.save("s", { savedAt: 1_000_000 + HOUR, includeSmall: false, channels: [{ name: "#x", users: 3, topic: "" }] });
+  const { lists, list } = setup({ store });
+  lists.restore("s");
+  expect(list()).toBeUndefined();
+});

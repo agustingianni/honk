@@ -9,7 +9,7 @@
  * See ChannelLists (channelList.ts) for when a list is saved and loaded.
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ChannelEntry } from "./channelList.ts";
 
@@ -65,6 +65,7 @@ export function fileChannelListStore(dir: string): ChannelListStore {
         renameSync(tmp, path);
       } catch {
         // Not saved: the next start shows no list until LIST answers, as before #301.
+        rmSync(tmp, { force: true });
       }
     },
   };
