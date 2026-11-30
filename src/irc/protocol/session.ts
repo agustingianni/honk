@@ -286,8 +286,8 @@ export class Session implements Disposable {
   private current: AbortController | undefined;
   private attempt: Attempt | undefined;
   private failures = 0;
-  /** Attempts in a row whose held link ignored CAP (Registration.ignoredCap). */
-  private capIgnored = 0;
+  /** The last attempt's held link ignored CAP (Registration.ignoredCap). */
+  private lastIgnoredCap = false;
   private attempts = 0;
   private fences = 0;
   private lives = 0;
@@ -430,7 +430,7 @@ export class Session implements Disposable {
   /** Starts connecting. A manual connect also starts the backoff over. */
   connect(): void {
     this.failures = 0;
-    this.capIgnored = 0;
+    this.lastIgnoredCap = false;
     // A person asked: an sts port from a CAP LS in this Session (never stored, as it
     // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
     this.upgrade = undefined;
@@ -1030,11 +1030,9 @@ export class Session implements Disposable {
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
   private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
-    // A server that ignored CAP twice in a row has no CAP, so no STS (#153, #158).
-    // Once may be a busy server, slow to answer: that retries.
-    const ignored = this.attempt?.reg.ignoredCap;
-    this.capIgnored = ignored === undefined ? 0 : this.capIgnored + 1;
-    if (!fatal && ignored !== undefined && this.capIgnored >= 2) fatal = { code: "plaintext-password", address: ignored };
+    const ignored = this.attempt?.reg.ignoredCap; // the second time in a row stops honk
+    if (ignored && this.lastIgnoredCap) fatal ??= ignored;
+    this.lastIgnoredCap = ignored !== undefined;
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
     if (fatal) return this.set({ kind: "stopped", why, fatal, ...(code ? { code } : {}) });

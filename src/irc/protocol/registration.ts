@@ -156,7 +156,7 @@ export class Registration {
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
-  /** On a held link: some line came, and some CAP line came. */
+  /** For ignoredCap: a line other than CAP or ERROR came, and a CAP line came. */
   private heard = false;
   private heardCap = false;
   nick: string;
@@ -187,10 +187,8 @@ export class Registration {
   }
 
   handle(m: Message): RegOut[] {
-    if (this.cfg.plaintextHold && m.command !== "ERROR") {
-      this.heard = true;
-      if (m.command === "CAP") this.heardCap = true;
-    }
+    if (m.command === "CAP") this.heardCap = true;
+    else if (m.command !== "ERROR") this.heard = true;
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
     if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
@@ -273,14 +271,15 @@ export class Registration {
   }
 
   /**
-   * On a held link: its address, if the server sent lines but no CAP reply. Such a
-   * server ignores CAP, so it has no STS. ircd 2.11 does this, with no 421 or 451: it
-   * sends a notice, then closes the link after its own timeout. An ERROR line does not
-   * count, so a bare "Too many connections" is not taken for it. The Session decides,
-   * over two attempts, since a busy server can also be slow to answer CAP.
+   * On a held link: the stop, if the server sent lines but no CAP reply. Such a server
+   * ignores CAP, so it has no STS. ircd 2.11 does this, with no 421 or 451: it sends a
+   * notice, then closes the link after its own timeout. An ERROR line does not count, so
+   * a bare "Too many connections" is not taken for it. A busy server can also be slow to
+   * answer CAP, so the Session stops only when two attempts in a row ignored CAP.
    */
-  get ignoredCap(): string | undefined {
-    return this.heard && !this.heardCap ? this.cfg.plaintextHold?.address : undefined;
+  get ignoredCap(): Fatal | undefined {
+    const hold = this.cfg.plaintextHold;
+    return hold && this.heard && !this.heardCap ? { code: "plaintext-password", address: hold.address } : undefined;
   }
 
   /**
