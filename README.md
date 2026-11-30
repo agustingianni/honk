@@ -242,7 +242,7 @@ honk asks for the list when you open it, never when it connects, and keeps it
 while it runs. A list older than 5 minutes shows at once while a new one loads.
 Many servers allow one list for everybody every few seconds, or none in the
 first minute after you connect. honk then tries once more after 12 seconds, or
-shows what the server said. On Libera, IRCnet and EsperNet, the `alis` service
+shows what the server said. On Libera and EsperNet, the `alis` service
 also searches channels: `/msg alis LIST *rust*`.
 
 ### What honk does not do yet

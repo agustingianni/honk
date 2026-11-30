@@ -195,8 +195,9 @@ export class ChannelLists {
 
   /**
    * A NOTICE from the server itself (not from a user). One that mentions LIST while a
-   * LIST runs says why the list is empty or short: ergo and Snoonet ask you to wait a
-   * minute after connecting, EsperNet asks you to log in, IRCnet points to alis.
+   * LIST runs may say why the list is empty: ergo and Snoonet ask you to wait a minute
+   * after connecting, EsperNet asks you to log in. It counts only when no channels come
+   * (see end): IRCnet sends one with every full list, pointing to an alis it no longer has.
    */
   notice(serverId: string, text: string): void {
     const loading = this.loading.get(serverId);
@@ -234,22 +235,22 @@ export class ChannelLists {
         note: `The server is busy. Trying again in ${LIST_RETRY_MS / 1000} s.`,
       });
     }
-    // A notice and no entries: the server refused, so the old list is still the best one.
-    if (loading.notice && loading.entries.length === 0) {
-      return this.set(serverId, { state: "failed", note: loading.notice });
+    if (loading.entries.length === 0) {
+      // A notice and no entries: the server refused, so the old list is still the best one.
+      if (loading.notice) return this.set(serverId, { state: "failed", note: loading.notice });
+      const note = this.alisHint(serverId);
+      return this.set(serverId, { state: "idle", channels: [], updatedAt: this.clock.now(), note });
     }
-    const note = loading.notice ?? (loading.entries.length === 0 ? this.alisHint(serverId) : undefined);
-    this.set(serverId, { state: "idle", channels: loading.entries, updatedAt: this.clock.now(), note });
+    this.set(serverId, { state: "idle", channels: loading.entries, updatedAt: this.clock.now(), note: undefined });
   }
 
   /**
    * For an empty list: how to search with alis, the channel search service of Atheme,
-   * on the networks that have it. IRCnet's runs as a service, so it takes /squery.
+   * on the networks that have it.
    */
   private alisHint(serverId: string): string | undefined {
     const network = this.host.network(serverId)?.toLowerCase();
     if (network === "libera.chat" || network === "espernet") return "No channels listed. Try /msg alis LIST *words*";
-    if (network === "ircnet") return "No channels listed. Try /squery alis LIST *words*";
     return undefined;
   }
 

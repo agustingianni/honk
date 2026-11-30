@@ -132,6 +132,16 @@ test("a server NOTICE about LIST becomes the note; with no entries after it, the
   expect(list()?.channels.map((c) => c.name)).toEqual(["#old"]);
 });
 
+test("a NOTICE about LIST with a list after it is left out: IRCnet's points to a service that is gone", () => {
+  const { lists, list } = setup({ network: "IRCnet" });
+  lists.request("s");
+  lists.notice("s", 'Usage of /list for listing all channels is deprecated. Please use "/squery alis help" instead.');
+  lists.entry("s", "#rust", 3, "");
+  lists.end("s");
+  expect(list()).toMatchObject({ state: "idle", note: undefined });
+  expect(list()?.channels).toHaveLength(1);
+});
+
 test("a NOTICE about LIST when no LIST runs changes nothing", () => {
   const { lists, list } = setup();
   lists.notice("s", "Usage of /list is deprecated.");
@@ -218,7 +228,7 @@ test("an empty list on a network with alis says how to search with it", () => {
   const cases: [string | undefined, string | undefined][] = [
     ["Libera.Chat", "No channels listed. Try /msg alis LIST *words*"],
     ["EsperNet", "No channels listed. Try /msg alis LIST *words*"],
-    ["IRCnet", "No channels listed. Try /squery alis LIST *words*"],
+    ["IRCnet", undefined],
     ["OFTC", undefined],
     [undefined, undefined],
   ];

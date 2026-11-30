@@ -77,7 +77,7 @@ in steps, using at most half of the client's SendQ
 | `NOTICE :This server requires that you wait 1m0s after connecting before you can use /LIST` | ergo.chat | Ergo's `list-delay`, default 0, set to 1 minute there. |
 | `NOTICE :*** You cannot view the channel list right now. Please login to an account or try again in 54s.` | Snoonet | The same idea on InspIRCd. |
 | `NOTICE :/LIST requires services login`, then 263 | EsperNet | No list without an account. |
-| `NOTICE :Usage of /list for listing all channels is deprecated. Please use "/squery alis help" instead.` | IRCnet | The list still came. |
+| `NOTICE :Usage of /list for listing all channels is deprecated. Please use "/squery alis help" instead.` | IRCnet | The list still came, with this notice once or twice. The advice is stale: `SQUERY alis :help` gets `408 alis :No such service`; `SERVLIST` names the service `Clis@irc.ircnet.ca` ("Channel List Service"), and `SQUERY Clis :help` answers. Checked 2026-11-30. |
 | The `*rust*` mask was ignored, all channels came back | ergo (lab) | Server-side masks are not reliable. |
 | `C<60` returned nearly the whole list | DALnet, GIMPnet | These servers read `C<` the other way round; the spec warns of this (https://modern.ircdocs.horse/#elist-parameter). On Libera `C<60` returned 1 channel and `T<1440` returned 42. |
 | A filtered LIST (`>100`) got 263 | Libera | Filters use up the same 10 s slot. |
@@ -99,8 +99,9 @@ The research also found, from source code:
 Services-side search: Atheme's alis (`/msg alis LIST *rust* -min 10 -topic
 *foo*`) returns at most 64 channels, with `-skip` for more
 (https://github.com/atheme/atheme/blob/master/help/default/alis/list,
-https://libera.chat/guides/findingchannels). Libera, IRCnet (`/squery alis`) and
-EsperNet have it.
+https://libera.chat/guides/findingchannels). Libera and
+EsperNet have it. IRCnet's server notice still points to `/squery alis`, but its
+service is now Clis (`/squery Clis help`).
 
 ## The lab
 
