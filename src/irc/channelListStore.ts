@@ -2,13 +2,14 @@
  * Where each Server's Channel list is kept between runs (#301), so the picker has a list
  * to show at once after a start, while a new LIST loads:
  *
- *   ~/.local/state/honk/channels/libera.json
+ *   ~/.local/state/honk/channels/3f9a1c07b2e4d856.json
  *   { "version": 1, "savedAt": 1764497734000, "includeSmall": false,
  *     "channels": [{ "name": "#rust", "users": 1051, "topic": "Rust language" }] }
  *
  * See ChannelLists (channelList.ts) for when a list is saved and loaded.
  */
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../state.ts";
@@ -41,14 +42,13 @@ export function memoryChannelListStore(): ChannelListStore {
 const VERSION = 1;
 
 /**
- * A store with one JSON file per Server in `dir`. The file is named after the Server
- * `id`, encoded, so an id such as "my/server" stays one file: `my%2Fserver.json`.
+ * A store with one JSON file per Server in `dir` (see fileName).
  *
  * A missing, broken or unknown file loads as no list, and the next complete list writes
  * over it. A write that fails is dropped: the list is still shown for this run.
  */
 export function fileChannelListStore(dir: string): ChannelListStore {
-  const file = (serverId: string) => join(dir, `${encodeURIComponent(serverId)}.json`);
+  const file = (serverId: string) => join(dir, fileName(serverId));
   return {
     load: (serverId) => {
       try {
@@ -65,6 +65,15 @@ export function fileChannelListStore(dir: string): ChannelListStore {
       }
     },
   };
+}
+
+/**
+ * The file of a Server: 16 hex characters of the SHA-256 of its exact `id`. An id may
+ * hold "/", and the macOS disk ignores case, so "Work" and "work" as names would be one
+ * file. Nobody reads these names, so a hash is enough.
+ */
+function fileName(serverId: string): string {
+  return `${createHash("sha256").update(serverId).digest("hex").slice(0, 16)}.json`;
 }
 
 /** The list in a file's JSON, or undefined when it is not one honk wrote. */

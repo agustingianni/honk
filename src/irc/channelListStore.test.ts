@@ -22,10 +22,13 @@ const LIST = {
   channels: [{ name: "#rust", users: 1051, topic: "Rust language" }],
 };
 
-test("a saved list loads back, from a file named after the Server id", () => {
+/** A file name made from a Server id: 16 hex characters of its hash. */
+const HASHED = /^[0-9a-f]{16}\.json$/;
+
+test("a saved list loads back, from one file for the Server id", () => {
   const d = dir();
   fileChannelListStore(d).save("libera", LIST);
-  expect(readdirSync(d)).toEqual(["libera.json"]);
+  expect(readdirSync(d)).toEqual([expect.stringMatching(HASHED)]);
   expect(fileChannelListStore(d).load("libera")).toEqual(LIST);
   expect(fileChannelListStore(d).load("oftc")).toBeUndefined();
 });
@@ -33,18 +36,33 @@ test("a saved list loads back, from a file named after the Server id", () => {
 test("an id with / in it stays one file in the folder", () => {
   const d = dir();
   fileChannelListStore(d).save("../my/server", LIST);
-  expect(readdirSync(d)).toEqual(["..%2Fmy%2Fserver.json"]);
+  expect(readdirSync(d)).toEqual([expect.stringMatching(HASHED)]);
   expect(fileChannelListStore(d).load("../my/server")).toEqual(LIST);
+});
+
+test("ids that differ only in case keep separate lists, also on a disk that ignores case", () => {
+  const d = dir();
+  const store = fileChannelListStore(d);
+  const other = { ...LIST, channels: [{ name: "#work", users: 3, topic: "" }] };
+  store.save("Work", LIST);
+  store.save("work", other);
+  expect(store.load("Work")).toEqual(LIST);
+  expect(store.load("work")).toEqual(other);
+  // Two names on any disk, so a case-sensitive one (Linux CI) catches it too.
+  expect(new Set(readdirSync(d).map((n) => n.toLowerCase())).size).toBe(2);
 });
 
 test("a broken file, or one of another version, loads as no list", () => {
   const d = dir();
   const store = fileChannelListStore(d);
   store.save("a", LIST);
-  writeFileSync(join(d, "a.json"), "{ not json");
+  const names = readdirSync(d);
+  expect(names).toHaveLength(1);
+  const file = join(d, names[0]!);
+  writeFileSync(file, "{ not json");
   expect(store.load("a")).toBeUndefined();
-  writeFileSync(join(d, "a.json"), JSON.stringify({ ...LIST, version: 2 }));
+  writeFileSync(file, JSON.stringify({ ...LIST, version: 2 }));
   expect(store.load("a")).toBeUndefined();
-  writeFileSync(join(d, "a.json"), JSON.stringify({ version: 1, savedAt: "today" }));
+  writeFileSync(file, JSON.stringify({ version: 1, savedAt: "today" }));
   expect(store.load("a")).toBeUndefined();
 });
