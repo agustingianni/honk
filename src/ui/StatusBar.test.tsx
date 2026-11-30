@@ -18,7 +18,7 @@ async function render(status: ServerState["status"], extra: Partial<ServerState>
       sidebarFits
       nicklistFits
       pinCount={0}
-      notice={null}
+      copied={null}
       update={null}
     />,
     { width, height: 3 },

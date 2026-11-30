@@ -17,7 +17,7 @@ const MESSAGES: ChatMessage[] = [
   { id: "b", timestamp: at(3), kind: "message", from: "kai", text: "café Привет 🎉 done" },
   { id: "c", timestamp: at(4), kind: "action", from: "fern", text: "waves" },
   // U+202E would make "gpj.exe" show as "exe.jpg" where the text is pasted.
-  { id: "d", timestamp: at(5), kind: "message", from: "eve", text: "photo‮gpj.exe" },
+  { id: "d", timestamp: at(5), kind: "message", from: "eve", text: "photo\u202Egpj.exe" },
 ];
 
 let destroy: (() => void) | undefined;
@@ -31,15 +31,17 @@ afterEach(() => {
  * The chat pane with useSelectionCopy, as in App. Narrow, so kai's first line
  * wraps. `keys` are the keys that got past the copy to the rest of honk.
  */
-async function setup(options: { inputFocused?: boolean } = {}) {
+async function setup(
+  options: { inputFocused?: boolean; messages?: ChatMessage[]; copyText?: (text: string) => Promise<CopyResult> } = {},
+) {
   const copies: string[] = [];
   const keys: string[] = [];
   const sent: string[] = [];
   const copyText = async (text: string): Promise<CopyResult> => {
     copies.push(text);
-    return "copied";
+    return options.copyText ? options.copyText(text) : "copied";
   };
-  const chan = buffer("#honk", { messages: MESSAGES });
+  const chan = buffer("#honk", { messages: options.messages ?? MESSAGES });
   const srv = server("test", [chan], { nick: "me" });
   let notice: string | null = null;
   function Screen() {
@@ -92,7 +94,7 @@ describe("copy on release", () => {
         "14:04 * fern waves",
       ].join("\n"),
     ]);
-    expect(h.notice()).toBe("Copied");
+    expect(h.notice()).toBe("copied");
   });
 
   test("a drag inside one message copies only the selected part", async () => {
@@ -117,6 +119,27 @@ describe("copy on release", () => {
     const h = await setup();
     await h.drag(h.cell("photo"), h.cell("exe", 2));
     expect(h.copies).toEqual(["photogpj.exe"]);
+  });
+
+  test("control characters hidden in a line are not copied", async () => {
+    // A quit reason is drawn as it came. An ESC in a paste could end a shell's bracketed paste.
+    const quit: ChatMessage = { id: "q", timestamp: at(6), kind: "quit", from: "mal", text: "mal quit (bye \x1b[201~echo hi \x03" + "4red)" };
+    const h = await setup({ messages: [quit] });
+    await h.drag(h.cell("bye"), h.cell("red)", 3));
+    expect(h.copies).toEqual(["bye [201~echo hi 4red)"]);
+  });
+
+  test("copies run in order, and the last one decides the notice", async () => {
+    // The double-click's copy is slow and fails; the triple-click's copy is quick.
+    let calls = 0;
+    const h = await setup({
+      copyText: async () => (++calls === 1 ? new Promise((r) => setTimeout(() => r("failed"), 300)) : "copied"),
+    });
+    const word = h.cell("colors", 2);
+    for (let i = 0; i < 3; i++) await act(() => h.mockMouse.click(word.x, word.y));
+    await act(() => new Promise((r) => setTimeout(r, 400)));
+    expect(h.copies).toEqual(["colors", "0.9.8 adds renderer-wide selection colors"]);
+    expect(h.notice()).toBe("copied");
   });
 
   test("a plain click copies nothing", async () => {

@@ -159,7 +159,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines |
-| Ctrl+C | Quit. With text selected, clear the selection instead (it is already copied) |
+| Ctrl+C | Quit. With text selected, copy it and clear the selection instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.

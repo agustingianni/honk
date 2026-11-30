@@ -186,8 +186,8 @@ export function App({
     setRecentKeys((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 20));
   }, [snapshot.active?.serverId, snapshot.active?.buffer]);
 
-  // "Copied" in the status line after a copy. Also handles Ctrl+C and Esc while text is selected.
-  const copyNotice = useSelectionCopy(copyText);
+  // How a copy went, for the status line. Also handles Ctrl+C and Esc while text is selected.
+  const copied = useSelectionCopy(copyText);
 
   const quit = useCallback(() => {
     manager.disconnectAll();
@@ -448,7 +448,7 @@ export function App({
           nicklistFits={nicklistFits}
           pinCount={snapshot.pins.length}
           update={snapshot.update}
-          notice={copyNotice}
+          copied={copied}
         />
 
         {omnibox && (
