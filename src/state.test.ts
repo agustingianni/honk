@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   defaultStatePath,
+  pinsOfServers,
   emptyState,
   loadState,
   MAX_RECENT_ACTIONS,
@@ -41,8 +42,8 @@ test("only the newest actions are kept, and the numbers stay small", () => {
 
 test("saved state loads back", () => {
   const path = join(dir, "nested", "honk", "state.json");
-  saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
-  expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {} });
+  saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {}, pins: [] });
+  expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {}, pins: [] });
   expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);
 });
 
@@ -64,14 +65,14 @@ test("entries that are not numbers are dropped, the rest renumbered", () => {
 test("the open DMs of each server load back, in their order", () => {
   const path = join(dir, "state.json");
   const openDms = { libera: ["erin", "NickServ"], oftc: ["bob"] };
-  saveState(path, { recentActions: {}, openDms });
+  saveState(path, { recentActions: {}, openDms, pins: [] });
   expect(loadState(path).openDms).toEqual(openDms);
 });
 
 test("a broken openDms keeps the recent actions and drops what is not a nick", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ recentActions: { a: 1 }, openDms: ["erin"] }));
-  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {} });
+  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {}, pins: [] });
   writeFileSync(
     path,
     JSON.stringify({ recentActions: {}, openDms: { libera: ["erin", 3, "", null], oftc: "bob", x: [] } }),
@@ -89,3 +90,38 @@ test("new open DMs replace only the servers of this run, so another config keeps
   expect(withOpenDms(saved, ["libera", "oftc"], { libera: ["erin"] })).toEqual({ libera: ["erin"] });
 });
 
+
+test("the pins load back as one ordered list", () => {
+  const path = join(dir, "state.json");
+  const pins = [
+    { serverId: "libera", buffer: "#rust" },
+    { serverId: "oftc", buffer: "#rust" },
+    { serverId: "0x4f", buffer: "_Z4hlpvv" },
+  ];
+  saveState(path, { recentActions: {}, openDms: {}, pins });
+  expect(loadState(path).pins).toEqual(pins);
+  expect(JSON.parse(readFileSync(path, "utf8")).pins).toEqual([["libera", "#rust"], ["oftc", "#rust"], ["0x4f", "_Z4hlpvv"]]);
+});
+
+test("a pin that is not a pair of names is dropped, and the others keep their order", () => {
+  const path = join(dir, "state.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ pins: [["oftc", "#rust"], "x", ["libera"], ["libera", ""], ["a", "b", "c"], [1, "#x"], ["libera", "#bun"]] }),
+  );
+  expect(loadState(path).pins).toEqual([
+    { serverId: "oftc", buffer: "#rust" },
+    { serverId: "libera", buffer: "#bun" },
+  ]);
+  writeFileSync(path, JSON.stringify({ pins: { libera: "#rust" } }));
+  expect(loadState(path).pins).toEqual([]);
+});
+
+test("at startup, the pins of a server no longer in the config are dropped", () => {
+  const [rust, gone, bob] = [
+    { serverId: "libera", buffer: "#rust" },
+    { serverId: "gone", buffer: "#x" },
+    { serverId: "oftc", buffer: "bob" },
+  ];
+  expect(pinsOfServers([rust, gone, bob], ["oftc", "libera"])).toEqual([rust, bob]);
+});

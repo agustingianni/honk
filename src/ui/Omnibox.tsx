@@ -4,6 +4,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { findSlashCommand, needsArgs, searchCommand, SLASH_COMMANDS, syntax } from "../irc/commands.ts";
 import { isOnline } from "../irc/buffers.ts";
+import { isPinned } from "../irc/pins.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -43,6 +44,12 @@ export type RecentActions = Readonly<Record<string, number>>;
 interface OmniboxProps {
   servers: ServerState[];
   active: ActiveBuffer | null;
+  /** The Pinned buffers, in their order. See src/irc/pins.ts. */
+  pins: readonly ActiveBuffer[];
+  /** Pins a channel or DM of any server (true), or unpins it. */
+  onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
+  /** Moves a pin one place up (-1) or down (1). */
+  onMovePin: (serverId: string, buffer: string, delta: 1 | -1) => void;
   recentKeys: string[];
   width: number;
   onClose: () => void;
@@ -340,6 +347,9 @@ export function highlightRuns(
 export function Omnibox({
   servers,
   active,
+  pins,
+  onSetPinned,
+  onMovePin,
   recentKeys,
   width,
   onClose,
@@ -621,6 +631,37 @@ export function Omnibox({
           },
         );
       }
+      // Pin or unpin the buffer you are in, and, once you type, any channel or DM of any
+      // server ("pin rust"). Not all of them with nothing typed: that list could be long.
+      for (const s of activeFirst(servers, activeServer)) {
+        for (const name of s.bufferOrder) {
+          const b = s.buffers[name];
+          const here = s.id === active?.serverId && name === active.buffer;
+          if (!b || b.kind === "status" || (!here && !q)) continue;
+          const pinned = isPinned(pins, s.id, name);
+          const verb = pinned ? "Unpin" : "Pin";
+          add({
+            id: `cmd-${verb.toLowerCase()}-${s.id}:${name}`,
+            label: `Sidebar: ${verb} ${bufferDisplayName(b)}`,
+            detail: s.name,
+            // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
+            historyKey: undefined,
+            onSelect: () => onSetPinned(s.id, name, !pinned),
+          });
+        }
+      }
+      // Stays open, so Enter again moves the pin one more place.
+      if (active && pins.length > 1 && isPinned(pins, active.serverId, active.buffer)) {
+        for (const [verb, delta] of [["Up", -1], ["Down", 1]] as const) {
+          add({
+            id: `cmd-pin-${verb.toLowerCase()}`,
+            label: `Sidebar: Move Pin ${verb}`,
+            detail: active.buffer,
+            keepOpen: true,
+            onSelect: () => onMovePin(active.serverId, active.buffer, delta),
+          });
+        }
+      }
       if (buf && buf.kind !== "status") {
         add({
           id: "cmd-history",
@@ -818,6 +859,9 @@ export function Omnibox({
     servers,
     active,
     activeServer,
+    pins,
+    onSetPinned,
+    onMovePin,
     recentKeys,
     recentActions,
     onSelectBuffer,

@@ -17,6 +17,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const closed: string[] = [];
   const asked: string[] = [];
   const cleared: string[] = [];
+  const pins: string[] = [];
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -44,6 +45,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
     openBuffer: () => {},
     close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     closeServer: () => true,
+    pin: (_id, name) => !pins.includes(name) && pins.push(name) > 0,
+    unpin: (_id, name) => pins.includes(name) && pins.splice(pins.indexOf(name), 1).length > 0,
     reopenServer: () => false,
     kickedKey: () => undefined,
     focus: () => {},
@@ -62,7 +65,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, cleared, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, cleared, pins, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -140,6 +143,36 @@ describe("Commands", () => {
     const { replies, commands } = setup();
     commands.run("raw PRIVMSG #rust :a\nQUIT");
     expect(replies).toEqual(["error: Can't send that line: a line can't hold a line break."]);
+  });
+
+  test("/pin and /unpin act on the buffer you are in", () => {
+    const { pins, replies, commands } = setup("alice");
+    commands.run("pin");
+    expect(pins).toEqual(["alice"]);
+    commands.run("unpin");
+    expect(pins).toEqual([]);
+    expect(replies).toEqual([]);
+  });
+
+  test("/pin in *status, /pin on a pinned buffer and /unpin on an unpinned one each say why in one line", () => {
+    const status = setup(STATUS_BUFFER);
+    status.commands.run("pin");
+    expect(status.replies).toEqual(["error: *status cannot be pinned."]);
+    expect(status.pins).toEqual([]);
+
+    const { pins, replies, commands } = setup("#rust");
+    commands.run("unpin");
+    commands.run("pin");
+    commands.run("pin");
+    expect(replies).toEqual(["system: #rust is not pinned.", "system: #rust is already pinned."]);
+    expect(pins).toEqual(["#rust"]);
+  });
+
+  test("/pin with a name says that it takes none, and pins nothing", () => {
+    const { pins, replies, commands } = setup("#rust");
+    commands.run("pin alice");
+    expect(replies).toEqual(["error: /pin takes no name: it acts on the buffer you are in."]);
+    expect(pins).toEqual([]);
   });
 
   test("an unknown command points to /help, and /quit returns quit", () => {

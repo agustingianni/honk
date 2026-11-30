@@ -175,6 +175,15 @@ export function App({
     },
     [manager, quit],
   );
+  const setPinned = useCallback(
+    (serverId: string, buf: string, pinned: boolean) =>
+      void (pinned ? manager.pin(serverId, buf) : manager.unpin(serverId, buf)),
+    [manager],
+  );
+  const movePin = useCallback(
+    (serverId: string, buf: string, delta: 1 | -1) => manager.movePin(serverId, buf, delta),
+    [manager],
+  );
   // Going to a buffer leaves a Context view, and ends a jump.
   const selectBuffer = useCallback(
     (serverId: string, buf: string) => {
@@ -301,7 +310,10 @@ export function App({
 
   // The panels fit the names in them. The theme version changes when the width
   // method does, and then names are measured again.
-  const wantedSidebar = useMemo(() => sidebarWidth(snapshot.servers), [snapshot.servers, themeVersion]);
+  const wantedSidebar = useMemo(
+    () => sidebarWidth(snapshot.servers, snapshot.pins),
+    [snapshot.servers, snapshot.pins, themeVersion],
+  );
   const users = activeBuffer?.kind === "channel" ? activeBuffer.users : undefined;
   const wantedNicklist = useMemo(() => (users ? nicklistWidth(users) : 0), [users, themeVersion]);
   // DMs and *status have no user list, so the panel would only show "No users".
@@ -333,6 +345,7 @@ export function App({
               width={layout.sidebar}
               servers={snapshot.servers}
               active={snapshot.active}
+              pins={snapshot.pins}
               onSelect={selectBuffer}
               onConnectServer={(serverId) =>
                 void manager.connectServer(serverId)
@@ -395,6 +408,9 @@ export function App({
             onOpenHit={openHit}
             servers={snapshot.servers}
             active={snapshot.active}
+            pins={snapshot.pins}
+            onSetPinned={setPinned}
+            onMovePin={movePin}
             recentKeys={recentKeys}
             width={width}
             onClose={closeOmnibox}

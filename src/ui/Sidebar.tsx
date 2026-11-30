@@ -42,10 +42,14 @@ function badgeRoom(): number {
   return Math.max(cellWidth(WIDEST_BADGE), cellWidth(closeMarkText()));
 }
 
-/** A server row: its padding, the widest status glyph and a space, the name, its padding. */
+/** The cells of the widest status glyph of a server row. */
+function statusWidth(): number {
+  return Math.max(cellWidth(glyphs.statusOn), cellWidth(glyphs.statusConnecting), cellWidth(glyphs.statusOff));
+}
+
+/** A server row: its padding, the name, a space and the widest status glyph, its padding. */
 function serverRowChrome(): number {
-  const status = Math.max(cellWidth(glyphs.statusOn), cellWidth(glyphs.statusConnecting), cellWidth(glyphs.statusOff));
-  return ROW_PAD + status + GAP.length + ROW_PAD + SCROLLBAR;
+  return ROW_PAD + statusWidth() + GAP.length + ROW_PAD + SCROLLBAR;
 }
 
 /** The cells a server name gets in a sidebar `width` cells wide. */
@@ -63,11 +67,40 @@ export function bufferNameRoom(width: number, end: string): number {
 }
 
 /**
- * The cells of the sidebar: the longest server or buffer name, and room for a
- * badge beside every buffer, so the width does not change when one comes in.
- * Between SIDEBAR_MIN and SIDEBAR_MAX.
+ * A Pinned buffer's name in `room` cells, in two parts: the name as its server's group
+ * shows it ("#rust", "@erin"), and " server" (its id) when honk has more than one server
+ * (`withServer`). The name is cut first, so " server" stays whole:
+ *
+ *   #rust-offtopic on libera, 17 cells  -> "#rust-off..." + " libera"
+ *   DM erin on 0x4f                     -> "@erin" + " 0x4f"
+ *   DM erin, one server                 -> "@erin" + ""
  */
-export function sidebarWidth(servers: readonly ServerState[]): number {
+export function pinnedLabel(
+  buf: BufferState,
+  serverId: string,
+  withServer: boolean,
+  room: number,
+): { name: string; suffix: string } {
+  const name = bufferDisplayName(buf);
+  if (!withServer) return { name: truncate(name, room), suffix: "" };
+  const suffix = ` ${serverId}`;
+  const nameRoom = room - cellWidth(suffix);
+  // Too narrow for a letter of the name and the ellipsis: the name alone.
+  if (nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(name, room), suffix: "" };
+  return { name: truncate(name, nameRoom), suffix };
+}
+
+/** The key of a buffer row: its server's id and the buffer's key. */
+function rowKey(serverId: string, buffer: string): string {
+  return `${serverId}\n${buffer}`;
+}
+
+/**
+ * The cells of the sidebar: the longest server or buffer name (a pinned one with its
+ * server), and room for a badge beside every buffer, so the width does not change
+ * when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
+ */
+export function sidebarWidth(servers: readonly ServerState[], pins: readonly ActiveBuffer[] = []): number {
   let server = 0;
   let buffer = 0;
   for (const s of servers) {
@@ -76,6 +109,13 @@ export function sidebarWidth(servers: readonly ServerState[]): number {
       const buf = s.buffers[name];
       if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
     }
+  }
+  const withServer = servers.length > 1;
+  for (const pin of pins) {
+    const buf = servers.find((s) => s.id === pin.serverId)?.buffers[pin.buffer];
+    if (!buf) continue;
+    const { name, suffix } = pinnedLabel(buf, pin.serverId, withServer, Number.POSITIVE_INFINITY);
+    buffer = Math.max(buffer, cellWidth(name + suffix));
   }
   const need = Math.max(serverRowChrome() + server, bufferRowChrome() + badgeRoom() + buffer);
   return clamp(need, SIDEBAR_MIN, SIDEBAR_MAX);
@@ -86,23 +126,30 @@ interface SidebarProps {
   width: number;
   servers: ServerState[];
   active: ActiveBuffer | null;
+  /** The Pinned buffers, shown in their order above the servers. See src/irc/pins.ts. */
+  pins: readonly ActiveBuffer[];
   onSelect: (serverId: string, buffer: string) => void;
   onConnectServer: (serverId: string) => void;
   /** Closes a buffer, if one click may (see canCloseSoftly). */
   onClose: (serverId: string, buffer: string) => void;
 }
 
+/** The first character of a buffer name that says its kind: a channel, a DM, *status. */
+const SIGILS = "#&+!@*";
+
 /** MouseEvent.button of the left and the middle button (the wheel). */
 const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
 /**
- * The color of a buffer's name: the one on screen, then a mention in a DM, then a
- * channel you were kicked from (muted, as *status), unread lines, *status. A mention
- * elsewhere (the kick of you is one) shows in its filled badge, not in the name.
+ * The color of a buffer's name: the one on screen, then a pinned one of a server that
+ * is not connected (muted), a mention in a DM, a channel you were kicked from (muted,
+ * as *status), unread lines, *status. A mention elsewhere (the kick of you is one)
+ * shows in its filled badge, not in the name.
  */
-function nameColor(buf: BufferState, isActive: boolean): string {
+function nameColor(buf: BufferState, isActive: boolean, pinnedOffline: boolean): string {
   if (isActive) return theme.fgBright;
+  if (pinnedOffline) return theme.fgMuted;
   if (buf.hasMention && buf.kind === "dm") return theme.red;
   if (buf.kicked) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
@@ -127,6 +174,8 @@ interface BufferRowProps {
   /** Its key in the server's buffers. */
   bufName: string;
   isActive: boolean;
+  /** In the Pinned section: no close mark, and its server's id after its name. */
+  pinned?: { withServer: boolean };
   width: number;
   guarded: ReturnType<typeof useGuardedClick>;
   onSelect: (serverId: string, buffer: string) => void;
@@ -136,11 +185,11 @@ interface BufferRowProps {
 /**
  * A buffer in the sidebar. A click selects it. If one click may close it, the mouse
  * over it shows the close mark in place of the unread count, and a middle click
- * closes it too.
+ * closes it too. A pinned one never closes that way.
  */
-function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, onClose }: BufferRowProps) {
-  const closable = canCloseSoftly(server, buf);
-  const key = `${server.id}\n${bufName}`;
+function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose }: BufferRowProps) {
+  const closable = canCloseSoftly(server, buf, pinned !== undefined);
+  const key = rowKey(server.id, bufName);
   const close = () => onClose(server.id, bufName);
   const middle = guarded(MIDDLE_BUTTON, key, close);
   return (
@@ -165,15 +214,23 @@ function BufferRow({ server, buf, bufName, isActive, width, guarded, onSelect, o
         // Room for the widest badge, so the name keeps its length as the count grows and
         // under the mouse. With no badge, room for the close mark when it shows.
         const end = badge ? WIDEST_BADGE : mark ? closeMarkText() : "";
-        const name = truncate(bufferDisplayName(buf), bufferNameRoom(width, end));
+        const room = bufferNameRoom(width, end);
+        const { name, suffix } = pinned
+          ? pinnedLabel(buf, server.id, pinned.withServer, room)
+          : { name: truncate(bufferDisplayName(buf), room), suffix: "" };
+        const offline = pinned !== undefined && server.status !== "connected";
+        // The sigil (#, @, *) is muted, so the names line up after a quiet column.
+        const first = name.slice(0, 1);
+        const sigil = first && SIGILS.includes(first) ? first : "";
+        const rest = name.slice(sigil.length);
         return (
           <>
             <text>
               <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " ".repeat(cellWidth(glyphs.selectedRow))}</span>
-              <span fg={nameColor(buf, isActive)}>
-                {GAP}
-                {isActive ? <strong>{name}</strong> : name}
-              </span>
+              {GAP}
+              {sigil && <span fg={theme.fgMuted}>{sigil}</span>}
+              <span fg={nameColor(buf, isActive, offline)}>{isActive ? <strong>{rest}</strong> : rest}</span>
+              {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
             </text>
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
@@ -195,12 +252,22 @@ export function Sidebar({
   width,
   servers,
   active,
+  pins,
   onSelect,
   onConnectServer,
   onClose,
 }: SidebarProps) {
   // One for all rows: closing one moves the others. See useGuardedClick.
   const guarded = useGuardedClick();
+  const pinnedRows = pins.flatMap((pin) => {
+    const server = servers.find((s) => s.id === pin.serverId);
+    const buf = server?.buffers[pin.buffer];
+    return server && buf ? [{ server, buf, bufName: pin.buffer }] : [];
+  });
+  const pinnedKeys = new Set(pinnedRows.map((row) => rowKey(row.server.id, row.bufName)));
+  const withServer = servers.length > 1;
+  const isActive = (serverId: string, bufName: string) =>
+    active?.serverId === serverId && active.buffer === bufName;
   return (
     <box
       flexDirection="column"
@@ -217,7 +284,7 @@ export function Sidebar({
         backgroundColor={theme.bgSidebar}
       >
         <text fg={theme.fgMuted}>
-          <strong>SERVERS</strong>
+          <strong>CHATS</strong>
         </text>
       </box>
 
@@ -226,14 +293,41 @@ export function Sidebar({
         scrollX={false}
         style={scrollboxStyle(theme.bgSidebar)}
       >
+        {pinnedRows.length > 0 && (
+          <box flexDirection="column">
+            {/* Laid out like a server header, with a star where a server has its status. */}
+            <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={ROW_PAD} paddingRight={ROW_PAD}>
+              <text fg={theme.fgBright}>
+                <strong>Pinned</strong>
+              </text>
+              <text fg={theme.accent}>{glyphs.pinned}</text>
+            </box>
+            {pinnedRows.map(({ server, buf, bufName }) => (
+              <BufferRow
+                key={rowKey(server.id, bufName)}
+                server={server}
+                buf={buf}
+                bufName={bufName}
+                isActive={isActive(server.id, bufName)}
+                pinned={{ withServer }}
+                width={width}
+                guarded={guarded}
+                onSelect={onSelect}
+                onClose={onClose}
+              />
+            ))}
+          </box>
+        )}
         {servers.map((server, i) => {
           const st = statusIndicator(server.status);
           return (
-            // The header's bottom padding already spaces the first server; later ones get a gap.
-            <box key={server.id} flexDirection="column" marginTop={i === 0 ? 0 : 1}>
+            // The header's bottom padding already spaces the first group; later ones get a gap.
+            <box key={server.id} flexDirection="column" marginTop={i === 0 && pinnedRows.length === 0 ? 0 : 1}>
               {/* Server header */}
               <Clickable
                 height={1}
+                flexDirection="row"
+                justifyContent="space-between"
                 paddingLeft={ROW_PAD}
                 paddingRight={ROW_PAD}
                 backgroundColor={theme.bgSidebar}
@@ -247,25 +341,23 @@ export function Sidebar({
                   }
                 }}
               >
-                <text>
-                  <span fg={st.color}>{st.glyph}{GAP}</span>
-                  <span fg={theme.fgBright}>
-                    <strong>{truncate(server.name, serverNameRoom(width))}</strong>
-                  </span>
+                <text fg={theme.fgBright}>
+                  <strong>{truncate(server.name, serverNameRoom(width))}</strong>
                 </text>
+                <text fg={st.color}>{st.glyph}</text>
               </Clickable>
 
-              {/* Buffers under this server */}
+              {/* Buffers under this server, but for the pinned ones */}
               {server.bufferOrder.map((bufName) => {
                 const buf = server.buffers[bufName];
-                if (!buf) return null;
+                if (!buf || pinnedKeys.has(rowKey(server.id, bufName))) return null;
                 return (
                   <BufferRow
                     key={bufName}
                     server={server}
                     buf={buf}
                     bufName={bufName}
-                    isActive={active?.serverId === server.id && active?.buffer === bufName}
+                    isActive={isActive(server.id, bufName)}
                     width={width}
                     guarded={guarded}
                     onSelect={onSelect}
