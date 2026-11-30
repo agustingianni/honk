@@ -29,6 +29,7 @@ import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
+import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
 interface ChatPaneProps {
   server: ServerState | undefined;
@@ -58,7 +59,7 @@ interface ChatPaneProps {
   /** The most cells the nick column takes, from the "nickColumnMax" config key. 16 when left out. */
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
-  nickColumnMemory?: NickColumnMemory;
+  nickColumnMemory?: WidthMemory;
   /** Which join, part and quit lines show, from the "joinPart" config key. "all" when left out. */
   joinPart?: JoinPartMode;
   /**
@@ -167,46 +168,25 @@ function isChatLine(m: ChatMessage): boolean {
   return isTalkKind(m.kind) && !m.isSelf;
 }
 
-
-/** The widest nick column seen for a buffer, by its key. */
-interface NickColumnSeen {
-  key: string;
-  width: number;
-}
-
-/**
- * Where a chat pane keeps its widest nick column when it unmounts, such as while
- * a Context view is open, so it gets the same width when it mounts again.
- */
-export interface NickColumnMemory {
-  current: NickColumnSeen | null;
-}
-
 /**
  * The cells of the nick column for `messages` in a chat pane `paneWidth` cells
  * wide. It only grows while the same `key` (a buffer) is on screen, so the lines
  * do not move left and right as people with long nicks come and go. A new key
- * starts over. With `memory`, the width also survives an unmount of the pane.
+ * starts over. With `memory`, the width also survives an unmount of the pane,
+ * such as while a Context view is open.
  */
 export function useNickColumn(
   key: string,
   messages: readonly ChatMessage[],
   max: number,
   paneWidth: number,
-  memory?: NickColumnMemory,
+  memory?: WidthMemory,
 ): number {
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
   const fitted = useMemo(() => nickColumnWidth(messages, max), [messages, max, themeVersion]);
-  // State set during render, as React suggests for a value that depends on earlier renders.
-  const [seen, setSeen] = useState<NickColumnSeen>(() => memory?.current ?? { key, width: fitted });
-  // `fitted` is at most `max`, and so is what was seen when `max` gets smaller.
-  const width = seen.key === key ? Math.max(Math.min(seen.width, max), fitted) : fitted;
-  if (seen.key !== key || seen.width !== width) setSeen({ key, width });
-  useEffect(() => {
-    if (memory) memory.current = seen;
-  }, [memory, seen]);
-  return nickColumnInPane(width, paneWidth);
+  // The width kept from the old measure may be too wide, so a new theme version starts over.
+  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth);
 }
 
 /**

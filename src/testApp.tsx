@@ -52,5 +52,17 @@ export async function renderApp(logSearch: LogSearch, manager = welcome()) {
       mockInput.pressEscape();
       await Bun.sleep(50);
     });
-  return { screen, mockInput, mockMouse, escape, destroy, manager };
+  /** Renders until `check` passes on the screen, while the IRC side catches up. */
+  const screenUntil = async (check: (s: string) => boolean) => {
+    let last = "";
+    for (let i = 0; i < 100; i++) {
+      last = await screen();
+      if (check(last)) return last;
+      await act(async () => {
+        await Bun.sleep(20);
+      });
+    }
+    throw new Error(`screen never matched; last:\n${last}`);
+  };
+  return { screen, screenUntil, mockInput, mockMouse, escape, destroy, manager };
 }

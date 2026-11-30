@@ -140,6 +140,27 @@ user name as the nick, unless you give a port or a nick:
 /connect irc.libera.chat #libera alex
 ```
 
+honk tells the words apart by how they look: digits are a port, a word that
+starts with `#` or `&` is a channel, and the first other word after the host is
+your nick. So the word after the port is your nick. In irssi
+(`/connect host port password nick`) and HexChat (`/server host port password`),
+that word is a password:
+
+```
+/connect irc.example.org 6697 secret
+```
+
+In honk, this logs in with the nick `secret` and no password. A password of
+only digits is read as a second port, so `/connect irc.example.org 6697 123456`
+stops with an error. honk ignores a password in a URL, such as
+`ircs://alex:secret@irc.example.org`.
+
+`/connect` cannot take a password. To log in with one, add the server with
+`/connect` and type `/save` (see below). The login does not have to work
+first. Then add `"password"` (SASL) or `"serverPassword"` to that server in
+your config file, and start honk again. Or start honk with `--password`:
+`honk --server irc.example.org --nick alex --password secret`.
+
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
 `ircs://` or `irc://` URLs. An IPv6 host goes in brackets when a port follows it,
