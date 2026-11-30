@@ -303,6 +303,22 @@ test("a fill that gave up goes on at the next connect from the newest Line it re
   });
 });
 
+test("a fill does not go on from where an earlier one gave up once the marker is another one", () => {
+  // Such as a Server entry now pointed at another bouncer network: its marker is not the
+  // one the fill gave up under, and its gap starts at its own marker.
+  const fill = startFill({ pages: MAX_FILL_PAGES });
+  sync.batchEnded("libera", "#honk", fullPage(T - 2_000_000), fill);
+  sync.stop("libera");
+  log.setSyncMarker("libera", T - 2_500_000);
+
+  sync.start("libera");
+  sync.askedLatest("libera", "#honk");
+  expect(sync.batchEnded("libera", "#honk", full(T - 300_000, T - 10))).toEqual({
+    type: "next",
+    request: { after: T - 2_500_000 - SYNC_FUZZ_MS, until: T - 300_000, pages: 1 },
+  });
+});
+
 test("a gap longer than MAX_FILL_PAGES pages fills over several connects, and then the marker moves (#193)", () => {
   // A weekend away: 5000 Lines in #honk after the marker, one a second.
   const marker = T - 3_600_000;

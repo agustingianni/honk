@@ -125,9 +125,10 @@ export class LogSync {
    * Per Server, then per Buffer (nameKey): the `after` of the page a fill that gave up
    * would have asked for next. The next connect's fill starts there, not at the marker,
    * so each connect fills up to MAX_FILL_PAGES more pages of a long gap (#193). Kept
-   * across connects while honk runs.
+   * across connects while honk runs, with the marker it gave up under: the marker stays
+   * while a gap is open, so another marker means another Network or a closed gap.
    */
-  private resume = new Map<string, Map<string, number>>();
+  private resume = new Map<string, Map<string, { marker: number; after: number }>>();
 
   /**
    * `serverTime(serverId)`: the server time of the newest live Line on that connection,
@@ -260,7 +261,7 @@ export class LogSync {
     // The fill starts SYNC_FUZZ_MS before the marker, or where the fill of an earlier
     // connect gave up: the Log has the Lines before it.
     const resumed = this.resume.get(serverId)?.get(target);
-    const after = Math.max(marker - SYNC_FUZZ_MS, resumed ?? -Infinity);
+    const after = resumed?.marker === marker ? resumed.after : marker - SYNC_FUZZ_MS;
     // A batch cut short lost its newest Lines, after the cut: the fill goes up to now.
     if (page.incomplete) {
       const now = Math.max(this.clock.now(), this.serverTime(serverId) ?? 0);
@@ -298,9 +299,11 @@ export class LogSync {
 
   /** The fill of `target` stops; the next connect's fill starts at `after`. */
   private giveUp(serverId: string, target: string, after: number): FillStep {
+    const marker = this.syncMarker(serverId);
+    if (marker === undefined) return { type: "gave-up" };
     let buffers = this.resume.get(serverId);
     if (!buffers) this.resume.set(serverId, (buffers = new Map()));
-    buffers.set(target, after);
+    buffers.set(target, { marker, after });
     return { type: "gave-up" };
   }
 
