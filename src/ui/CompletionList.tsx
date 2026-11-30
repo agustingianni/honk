@@ -55,7 +55,11 @@ export function CompletionList({
 }) {
   // All the matches, not only the ones in view, so the box keeps its width as it
   // scrolls. Measured once: the matches stay the same while you move in the list.
-  const widestLabel = useMemo(() => Math.max(...matches.map((m) => cellWidth(m.label))), [matches]);
+  // A detail (a user count) sits 2 cells right of the label.
+  const widestLabel = useMemo(
+    () => Math.max(...matches.map((m) => cellWidth(m.label) + (m.detail ? 2 + cellWidth(m.detail) : 0))),
+    [matches],
+  );
   const rows = rowsFor(matches.length, maxHeight);
   const start = windowStart(selected, matches.length, rows);
   const visible = matches.slice(start, start + rows);
@@ -82,17 +86,29 @@ export function CompletionList({
     >
       {visible.map((match, row) => {
         const isSel = start + row === selected;
+        // The label keeps its room first: the detail shows only when it fits beside it.
+        const label = truncate(match.label, labelRoom);
+        const detailRoom = labelRoom - cellWidth(label) - 2;
+        const detail = match.detail && cellWidth(match.detail) <= detailRoom ? match.detail : undefined;
         return (
-          <box key={match.line} height={1} backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}>
+          <box
+            key={match.line}
+            height={1}
+            paddingRight={1}
+            flexDirection="row"
+            justifyContent="space-between"
+            backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
+          >
             <text>
               <MatchLabel
-                label={truncate(match.label, labelRoom)}
+                label={label}
                 full={match.label}
                 highlights={match.highlights}
                 color={labelColor(match)}
                 selected={isSel}
               />
             </text>
+            {detail ? <text fg={theme.fgMuted}>{detail}</text> : null}
           </box>
         );
       })}

@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { getCompletions } from "./completion.ts";
+import { getCompletions, MAX_KNOWN_CHANNELS } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
@@ -59,4 +59,40 @@ test("adds a colon after a nick only at the start of the line", () => {
   const ctx = { users: users("alice") };
   expect(lines("al", ctx)).toEqual(["alice: "]);
   expect(lines("hi al", ctx)).toEqual(["hi alice "]);
+});
+
+describe("channel completion", () => {
+  const known = (...entries: [string, number][]) => () =>
+    entries.map(([name, users]) => ({ name, users, topic: "" }));
+
+  test("puts the channels you are in first, then the channel list, bigger ones first", () => {
+    const knownChannels = known(["#rust-beginners", 98], ["#ruby", 412], ["#Rust", 1051], ["#trust", 5000]);
+    expect(complete("/join #ru", { channels: ["#rust"], knownChannels })).toEqual([
+      { line: "/join #rust ", label: "#rust", highlights: [0, 1, 2], kind: "channel", detail: undefined },
+      // #Rust is #rust, which you are in. #trust does not start with "#ru", so it comes last.
+      { line: "/join #ruby ", label: "#ruby", highlights: [0, 1, 2], kind: "channel", detail: "412" },
+      { line: "/join #rust-beginners ", label: "#rust-beginners", highlights: [0, 1, 2], kind: "channel", detail: "98" },
+      { line: "/join #trust ", label: "#trust", highlights: [0, 2, 3], kind: "channel", detail: "5,000" },
+    ]);
+  });
+
+  test("offers at most MAX_KNOWN_CHANNELS from the channel list", () => {
+    const many = Array.from({ length: MAX_KNOWN_CHANNELS + 50 }, (_, i): [string, number] => [`#c${i}`, i]);
+    const offered = complete("#c", { knownChannels: known(...many) });
+    expect(offered).toHaveLength(MAX_KNOWN_CHANNELS);
+    expect(offered[0]!.label).toBe(`#c${MAX_KNOWN_CHANNELS + 49}`);
+  });
+
+  test("reads the channel list only for a word that starts with #", () => {
+    let reads = 0;
+    const knownChannels = () => {
+      reads++;
+      return [];
+    };
+    complete("al", { users: users("alice"), knownChannels });
+    complete("/jo", { knownChannels });
+    expect(reads).toBe(0);
+    complete("#a", { knownChannels });
+    expect(reads).toBe(1);
+  });
 });

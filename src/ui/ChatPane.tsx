@@ -10,6 +10,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "../irc/names.ts";
+import type { ChannelEntry } from "../irc/channelList.ts";
 import { kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
@@ -41,6 +42,8 @@ interface ChatPaneProps {
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
   onJoinChannel: (channel: string) => void;
+  /** The server's Channel list, for Tab completion of "#" words. See Manager.knownChannels. */
+  knownChannels?: () => readonly ChannelEntry[];
   /** A plain click on a link in a message or the topic. Opens it in the browser by default. */
   onOpenLink?: (href: string) => void;
   /**
@@ -444,6 +447,7 @@ export function ChatPane({
   onPasteLines,
   onSelectUser,
   onJoinChannel,
+  knownChannels,
   onOpenLink = openLink,
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
@@ -522,6 +526,7 @@ export function ChatPane({
         users: buffer?.users ?? [],
         messages: buffer?.messages ?? [],
         channels,
+        knownChannels,
         myNick: server?.nick ?? "",
         casemapping,
       });

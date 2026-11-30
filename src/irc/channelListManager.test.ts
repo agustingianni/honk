@@ -111,3 +111,16 @@ test("the next run shows the list at once, before it connects, from the store", 
     next.disconnectAll();
   }
 });
+
+test("knownChannels reads the saved list for Tab completion, and sends no LIST", async () => {
+  const store = memoryChannelListStore();
+  const rust = { name: "#rust", users: 1051, topic: "Rust language" };
+  store.save("alpha", { savedAt: Date.now(), includeSmall: false, channels: [rust] });
+  const m = await connected(store);
+  expect(m.knownChannels("alpha")).toEqual([rust]);
+  // The saved list shows on the snapshot too, as when the picker opens. A LIST would
+  // make it load: it stays as it was saved.
+  await until(() => listOf(m) !== undefined);
+  expect(listOf(m)?.state).toBe("idle");
+  expect(m.knownChannels("nowhere")).toEqual([]);
+});

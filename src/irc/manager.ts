@@ -46,7 +46,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { ChannelLists } from "./channelList.ts";
+import { type ChannelEntry, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
@@ -679,6 +679,15 @@ export class IrcManager {
     if (opts.ifStale && !this.channelLists.isStale(serverId)) return;
     const includeSmall = opts.includeSmall ?? this.channelLists.get(serverId)?.includeSmall;
     this.channelLists.request(serverId, { includeSmall });
+  }
+
+  /**
+   * The channels in a Server's Channel list, for Tab completion. The first call reads the
+   * list an earlier run saved, if this run has none yet. It never sends a LIST.
+   */
+  knownChannels(serverId: string): readonly ChannelEntry[] {
+    this.channelLists.restore(serverId);
+    return this.channelLists.get(serverId)?.channels ?? [];
   }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */

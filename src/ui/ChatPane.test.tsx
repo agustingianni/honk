@@ -915,8 +915,12 @@ describe("a run of joins, parts and quits", () => {
 
 describe("the Tab completion list", () => {
   /** A #honk with alice, alan and kalle in it, focused, with `typed` in the input. */
-  async function typedPane(typed: string, users = nicks("me", "alice", "alan", "kalle")) {
-    const pane = await renderPane({ users }, 60, { inputFocused: true });
+  async function typedPane(
+    typed: string,
+    users = nicks("me", "alice", "alan", "kalle"),
+    props: Partial<PaneProps> = {},
+  ) {
+    const pane = await renderPane({ users }, 60, { inputFocused: true, ...props });
     await act(async () => pane.mockInput.typeText(typed));
     await pane.renderOnce();
     const press = async (key: KeyInput, modifiers?: { shift?: boolean }) => {
@@ -996,6 +1000,23 @@ describe("the Tab completion list", () => {
       const inputRow = rows.find((row) => row.includes("test/#honk"))!;
       const top = rows.find((row) => row.includes(glyphs.border?.topLeft ?? "╭"))!;
       expect(top.indexOf(glyphs.border?.topLeft ?? "╭")).toBe(inputRow.indexOf("alan"));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("channels from the channel list show their user count", async () => {
+    const knownChannels = () => [
+      { name: "#ruby", users: 412, topic: "" },
+      { name: "#rust", users: 1051, topic: "" },
+    ];
+    const pane = await typedPane("/join #ru", undefined, { knownChannels });
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("/join #rust");
+      const rows = pane.screen().split("\n");
+      expect(rows.find((row) => row.includes("#rust ") && !row.includes("/join"))).toMatch(/#rust +1,051 /);
+      expect(rows.find((row) => row.includes("#ruby"))).toMatch(/#ruby +412 /);
     } finally {
       pane.destroy();
     }
