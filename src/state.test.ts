@@ -5,6 +5,7 @@ import {
   defaultStatePath,
   defaultStsPath,
   pinsOfServers,
+  rememberedToRestore,
   emptyState,
   loadState,
   MAX_RECENT_ACTIONS,
@@ -53,6 +54,9 @@ test("saved state loads back", () => {
     pins: [],
     channelRenames: { libera: { "#honk": "#goose" } },
     motds: { libera: "3f2a9c41d07be815" },
+    servers: [
+      { id: "ircs.overthewire.org", host: "ircs.overthewire.org", port: 6697, tls: true, nick: "goose", channels: ["#wargames"], name: "OverTheWire", connect: true },
+    ],
   };
   saveState(path, state);
   expect(loadState(path)).toEqual(state);
@@ -151,4 +155,40 @@ test("a MOTD hash that is not a non-empty string is dropped", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ motds: { libera: "3f2a9c41d07be815", oftc: "", x: 3 } }));
   expect(loadState(path).motds).toEqual({ libera: "3f2a9c41d07be815" });
+});
+
+test("a remembered server with a wrong field is dropped, and so is a second one with the same id", () => {
+  const path = join(dir, "state.json");
+  const good = { id: "a.example", host: "a.example", port: 6697, tls: true, nick: "goose", channels: ["#x", 3, ""], connect: false };
+  writeFileSync(
+    path,
+    JSON.stringify({
+      servers: [
+        good,
+        { ...good, nick: "other" },
+        { ...good, id: "b", port: 0 },
+        { ...good, id: "c", tls: "yes" },
+        { ...good, id: "d", host: "" },
+        { ...good, id: "e", password: "secret", name: "" },
+        "x",
+      ],
+    }),
+  );
+  expect(loadState(path).servers).toEqual([
+    { ...good, channels: ["#x"] },
+    { id: "e", host: "a.example", port: 6697, tls: true, nick: "goose", channels: ["#x"], connect: false },
+  ]);
+});
+
+test("a remembered server comes back as a config, unless the config has its host and port or its id", () => {
+  const r = (id: string, host: string, port: number) => ({ id, host, port, tls: true, nick: "goose", channels: ["#a"], connect: false });
+  const configured = [{ id: "libera", host: "irc.libera.chat", port: 6697, nick: "goose" }];
+  expect(
+    rememberedToRestore(
+      [r("irc.libera.chat", "IRC.libera.chat", 6697), r("libera", "other.example", 6697), r("x.example", "x.example", 7000)],
+      configured,
+    ),
+  ).toEqual([
+    { id: "x.example", name: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: ["#a"], autoConnect: false },
+  ]);
 });

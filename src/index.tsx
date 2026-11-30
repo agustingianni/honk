@@ -22,6 +22,7 @@ import {
   type HonkState,
   loadState,
   pinsOfServers,
+  rememberedToRestore,
   saveState,
   withServerEntries,
 } from "./state.ts";
@@ -137,26 +138,38 @@ if (!g.__ircHot) {
         }),
   });
 
+  // The servers you added with /connect or a URL come back after the config's ones,
+  // unless the config has them now (docs/adr/0006).
+  const remembered = demo ? [] : rememberedToRestore(state.servers, config.servers);
   if (demo) {
     manager.startDemo();
-  } else if (config.servers.length === 0) {
+  } else if (config.servers.length + remembered.length === 0) {
     manager.initWelcome();
   } else {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
-    // servers still in the config. The config's renamed channels join their new names.
-    // Each is saved when it changes.
-    const serverIds = config.servers.map((server) => server.id);
-    manager.restorePins(pinsOfServers(state.pins, serverIds));
+    // servers still here. The config's renamed channels join their new names.
+    const startIds = [...config.servers, ...remembered].map((server) => server.id);
+    manager.restorePins(pinsOfServers(state.pins, startIds));
     for (const server of config.servers) {
-      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id]);
+      const added = server.id === config.addedServerId ? "new" : undefined;
+      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
     }
+    for (const server of remembered) {
+      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], "remembered");
+    }
+  }
+  if (!demo) {
+    // Each is saved when it changes, also for a server added with /connect later.
     manager.subscribe(() => {
+      const serverIds = manager.serverIds();
       const openDms = withServerEntries(state.openDms, serverIds, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
       const pins = manager.pinnedBuffers();
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
+      const servers = manager.rememberedServers();
+      if (JSON.stringify(servers) !== JSON.stringify(state.servers)) saveChange({ servers });
     });
   }
   // Before the first render. Problems go to *status, so they need a server.

@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
+
+/** The servers added with /connect or a URL, which honk remembers in state.json (docs/adr/0006). */
+
+let irc: FakeIrcd;
+let m: IrcManager;
+
+const ID = "127.0.0.1";
+const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
+const texts = (id: string) => server(id)?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
+const connected = (id: string) => server(id)?.status === "connected";
+const remembered = () => m.rememberedServers();
+
+beforeEach(async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  m = new IrcManager();
+  m.initWelcome();
+});
+
+afterEach(async () => {
+  m.disconnectAll();
+  await irc.stop();
+});
+
+/** /connect to the fake server, from the welcome screen, and wait for #honk. */
+async function connect(extra = "#honk"): Promise<void> {
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} ${extra}`);
+  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+}
+
+test("a server added with /connect is remembered after its first login, without a password", async () => {
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} #honk`);
+  expect(remembered()).toEqual([]);
+  await until(() => Boolean(server(ID)?.buffers["#honk"]));
+  expect(remembered()).toEqual([
+    { id: ID, host: ID, port: irc.port, tls: false, nick: server(ID)!.nick, channels: ["#honk"], name: "Wargames", connect: true },
+  ]);
+  expect(texts(ID)).toContain(
+    "honk will remember 127.0.0.1 and connect to it at the next start. To forget it, type /close here.",
+  );
+});
+
+test("a server that never logs in is not remembered", async () => {
+  await irc.stop();
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+  await until(() => texts(ID).some((t) => t.includes("Connection problem") || t.includes("refused")));
+  expect(server(ID)).toBeDefined();
+  expect(remembered()).toEqual([]);
+  irc = await FakeIrcd.start({ network: "Wargames" });
+});
+
+test("its channels follow /join and /part", async () => {
+  await connect();
+  m.runCommandOn(ID, "/join #rust");
+  await until(() => Boolean(server(ID)?.buffers["#rust"]));
+  expect(remembered()[0]?.channels).toEqual(["#honk", "#rust"]);
+  m.runCommandOn(ID, "/part #honk");
+  await until(() => !server(ID)?.buffers["#honk"]);
+  expect(remembered()[0]?.channels).toEqual(["#rust"]);
+});
+
+test("/disconnect makes it come back disconnected; quitting honk does not", async () => {
+  await connect();
+  m.disconnectAll();
+  expect(remembered()[0]?.connect).toBe(true);
+  m.runCommandOn(ID, "/connect");
+  await until(() => connected(ID));
+  m.runCommandOn(ID, "/disconnect");
+  expect(remembered()[0]?.connect).toBe(false);
+  m.runCommandOn(ID, "/connect");
+  expect(remembered()[0]?.connect).toBe(true);
+});
+
+test("/close forgets it and says how to add it again; /connect brings it back, remembered at its login", async () => {
+  await connect();
+  m.runCommandOn(ID, "/close");
+  await until(() => server(ID) === undefined);
+  expect(remembered()).toEqual([]);
+  const active = m.getSnapshot().active!;
+  expect(texts(active.serverId)).toContain("honk forgot 127.0.0.1. To add it again, type /connect 127.0.0.1.");
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+  await until(() => remembered().length === 1);
+  expect(remembered()[0]?.channels).toEqual(["#honk"]);
+});
+
+test("a server from state.json is remembered at once, and one saved as off stays off", async () => {
+  const config = { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false };
+  m.addServer(config, [], {}, "remembered");
+  await Bun.sleep(0); // the snapshot comes in a microtask
+  expect(server(ID)?.status).toBe("disconnected");
+  expect(remembered()).toEqual([
+    { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], connect: false },
+  ]);
+  // Not said again: it is remembered already.
+  m.runCommandOn(ID, "/connect");
+  await until(() => connected(ID));
+  expect(texts(ID).some((t) => t.startsWith("honk will remember"))).toBe(false);
+  expect(remembered()[0]?.connect).toBe(true);
+});
+
+test("a server from the config is never remembered, and is not forgotten by /close", async () => {
+  m.addServer({ id: "cfg", host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"] });
+  await until(() => Boolean(server("cfg")?.buffers["#honk"]));
+  expect(remembered()).toEqual([]);
+  expect(texts("cfg").some((t) => t.startsWith("honk will remember"))).toBe(false);
+  m.runCommandOn("cfg", "/close");
+  await until(() => server("cfg") === undefined);
+  expect(texts(m.getSnapshot().active!.serverId).some((t) => t.startsWith("honk forgot"))).toBe(false);
+});

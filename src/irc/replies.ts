@@ -396,6 +396,25 @@ export function connectedText(c: { host: string; port: number; how: string; nick
 }
 
 /**
+ * After the first login to a server you added with /connect or a URL. honk saves it in
+ * its state file, not the config (docs/adr/0006):
+ *
+ *   -> "honk will remember ircs.overthewire.org and connect to it at the next start. To forget it, type /close here."
+ */
+export function rememberText(host: string): string {
+  return `honk will remember ${host} and connect to it at the next start. To forget it, type /close here.`;
+}
+
+/**
+ * After /close of a server honk remembered:
+ *
+ *   -> "honk forgot ircs.overthewire.org. To add it again, type /connect ircs.overthewire.org."
+ */
+export function forgotText(host: string): string {
+  return `honk forgot ${host}.${connectCanName(host) ? ` To add it again, type /connect ${host}.` : ""}`;
+}
+
+/**
  * Which Network a host led to, from this connection's 005 NETWORK. It shows a surprise
  * such as overthewire's port 6667, which answers as another network:
  *
