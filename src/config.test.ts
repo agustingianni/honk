@@ -256,3 +256,39 @@ describe("the logs settings", () => {
     );
   });
 });
+
+describe("a server on the command line", () => {
+  /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
+  function load(args: string[]) {
+    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
+    try {
+      const path = join(dir, "config.json");
+      writeFileSync(path, "{}");
+      return loadConfig(["--config", path, ...args]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  }
+
+  test("an ircs URL gives the host, port, nick and channels", () => {
+    const config = load(["ircs://alex@irc.oftc.net:9999/#oftc,asahi-dev"]);
+    expect(config.servers).toMatchObject([
+      { host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: ["#oftc", "#asahi-dev"] },
+    ]);
+  });
+
+  test("a URL after a flag that takes no value is still the server", () => {
+    const config = load(["--ascii", "irc://irc.example.org/honk", "--channel", "#more"]);
+    expect(config.ascii).toBe(true);
+    expect(config.servers).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false, channels: ["#honk", "#more"] }]);
+  });
+
+  test("--server keeps TLS on any port, as before", () => {
+    expect(load(["--server", "irc.example.org:7000"]).servers).toMatchObject([{ port: 7000, tls: true }]);
+    expect(load(["--server", "irc.example.org", "--no-tls"]).servers).toMatchObject([{ port: 6667, tls: false }]);
+  });
+
+  test("a bad URL says what is wrong", () => {
+    expect(() => load(["ircs://irc.example.org:abc"])).toThrow("Invalid port: abc");
+  });
+});

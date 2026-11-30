@@ -720,7 +720,11 @@ export class IrcManager {
       makeMessage("system", "Welcome to honk, a terminal IRC client."),
       makeMessage(
         "system",
-        "Connect to a server with: /connect irc.libera.chat 6697 yournick",
+        "Connect to a server with: /connect irc.libera.chat #libera",
+      ),
+      makeMessage(
+        "system",
+        `honk uses TLS on port 6697 and the nick ${defaultNick()}. To choose another nick: /connect irc.libera.chat #libera alex`,
       ),
       makeMessage(
         "system",
@@ -2112,14 +2116,16 @@ export class IrcManager {
   /**
    * /connect to the host (and port, if given) of a server closed in this run: it comes
    * back with its config (SASL, channels, id) and its DMs, and connects. A nick, if
-   * given, replaces the config's. Returns false if no closed server matches.
+   * given, replaces the config's, and `channels` join the config's. Returns false if no
+   * closed server matches.
    */
-  reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean {
+  reopenServer(host: string, port: number | undefined, nick: string | undefined, channels: readonly string[]): boolean {
     const found = [...this.closedServers].find(([, closed]) => matchesHost(closed.config, host, port));
     if (!found) return false;
     const [id, { config, dms }] = found;
     this.closedServers.delete(id);
-    this.addServer({ ...config, ...(nick ? { nick } : {}), autoConnect: false }, dms);
+    const joins = [...new Set([...(config.channels ?? []), ...channels])];
+    this.addServer({ ...config, ...(nick ? { nick } : {}), channels: joins, autoConnect: false }, dms);
     this.setActive(id, STATUS_BUFFER);
     void this.connectServer(id);
     return true;
@@ -2689,7 +2695,7 @@ export class IrcManager {
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
-    reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
+    reopenServer: (host, port, nick, channels) => this.reopenServer(host, port, nick, channels),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),

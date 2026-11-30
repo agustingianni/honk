@@ -4,6 +4,7 @@ import { Commands, type CommandHost } from "./slashCommands.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
+import type { ServerConfig } from "../types.ts";
 
 /**
  * Commands on one connected server "lab", typed in `buffer`. The host records each
@@ -18,6 +19,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const asked: string[] = [];
   const cleared: string[] = [];
   const pins: string[] = [];
+  const added: ServerConfig[] = [];
+  const connected: string[] = [];
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -56,8 +59,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
-    connect: () => {},
-    addServer: () => {},
+    connect: (id) => void connected.push(id),
+    addServer: (config) => void added.push(config),
     disconnect: () => {},
     disconnectAll: () => {},
     startDemo: () => {},
@@ -65,7 +68,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, cleared, pins, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, cleared, pins, added, connected, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -180,5 +183,46 @@ describe("Commands", () => {
     commands.run("frobnicate");
     expect(replies).toEqual(["error: /frobnicate is not a command. Type /help to list the commands."]);
     expect(commands.run("quit")).toBe("quit");
+  });
+
+  describe("/connect", () => {
+    test("takes what the OverTheWire page says, and a URL, as the same server", () => {
+      for (const line of ["connect -ssl ircs.overthewire.org 6697", "connect ircs://ircs.overthewire.org/"]) {
+        const { added, replies, commands } = setup(STATUS_BUFFER);
+        commands.run(line);
+        expect(replies).toEqual([]);
+        expect(added).toMatchObject([{ host: "ircs.overthewire.org", port: 6697, tls: true, nick: "goose" }]);
+      }
+    });
+
+    test("joins the channels it names after login", () => {
+      const { added, commands } = setup(STATUS_BUFFER);
+      commands.run("connect ircs.overthewire.org #wargames alex");
+      expect(added).toMatchObject([{ host: "ircs.overthewire.org", nick: "alex", channels: ["#wargames"] }]);
+    });
+
+    test("an unknown flag is an error, not a host", () => {
+      const { added, replies, commands } = setup(STATUS_BUFFER);
+      commands.run("connect -sssl ircs.overthewire.org");
+      expect(added).toEqual([]);
+      expect(replies).toEqual([
+        "error: Unknown option -sssl. Usage: /connect <host|ircs://url> [port|+tlsport] [nick] [#channel...]",
+      ]);
+    });
+
+    test("on a connected server, a channel joins with no reconnect", () => {
+      const { sent, connected, server, commands } = setup(STATUS_BUFFER);
+      commands.run("connect 127.0.0.1 #new");
+      expect(sent).toEqual(["JOIN #new"]);
+      expect(connected).toEqual([]);
+      expect(server.config.channels).toEqual(["#new"]);
+    });
+
+    test("on a known server, a new nick reconnects", () => {
+      const { connected, server, commands } = setup(STATUS_BUFFER);
+      commands.run("connect 127.0.0.1 alex");
+      expect(connected).toEqual(["lab"]);
+      expect(server.config.nick).toBe("alex");
+    });
   });
 });

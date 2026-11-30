@@ -10,7 +10,8 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesHost, parsePortArg, serverIdFromHost } from "../config.ts";
+import { defaultNick, matchesHost, serverIdFromHost } from "../config.ts";
+import { parseConnectArgs, resolvePort } from "../connectTarget.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -27,7 +28,7 @@ export function cutNote(what: string, sent: string): string {
 /** Why a command or a message can't go out now, and what to do about it. */
 export function notConnectedText(server: ServerState | undefined): string {
   if (!server?.config.host) {
-    return "Not connected. Connect with /connect <host> [port] [nick].";
+    return "Not connected. Connect with /connect <host> [#channel].";
   }
   switch (server.status) {
     case "connecting":
@@ -65,7 +66,7 @@ export interface CommandHost {
   /** The key of a channel you were kicked from, for a /join back. */
   kickedKey(serverId: string, channel: string): string | undefined;
   /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
-  reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean;
+  reopenServer(host: string, port: number | undefined, nick: string | undefined, channels: readonly string[]): boolean;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -186,8 +187,7 @@ export class Commands {
       }
 
       case "connect": {
-        const hostArg = args[0];
-        if (!hostArg) {
+        if (!args[0]) {
           if (server && server.config.host) {
             this.host.connect(server.id);
           } else {
@@ -195,25 +195,30 @@ export class Commands {
           }
           return;
         }
-        const [host = "", inlinePort] = hostArg.split(":");
-        const portArg = inlinePort ?? (parsePortArg(args[1]) ? args[1] : undefined);
-        const parsedPort = parsePortArg(portArg);
-        if (portArg !== undefined && !parsedPort) {
-          return reply(`Invalid port: ${portArg}`, "error");
-        }
-        const nickArg = inlinePort || !parsedPort ? args[1] : args[2];
+        const target = parseConnectArgs(args);
+        if (typeof target === "string") return reply(`${target} ${usage("connect")}`, "error");
+        const { host, nick: nickArg, channels } = target;
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
-        const known = this.host.servers().find((s) => matchesHost(s.config, host, parsedPort?.port));
+        const known = this.host.servers().find((s) => matchesHost(s.config, host, target.port));
         if (known) {
-          if (nickArg) known.config = { ...known.config, nick: nickArg };
           this.host.focus(known.id, STATUS_BUFFER);
+          const joined = new Set(known.config.channels ?? []);
+          if (channels.some((c) => !joined.has(c))) {
+            known.config = { ...known.config, channels: [...joined, ...channels] };
+          }
+          // Connected, and only new channels asked for: join them, with no reconnect.
+          if (this.host.session(known.id) && channels.length > 0 && !nickArg) {
+            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
+            return;
+          }
+          if (nickArg) known.config = { ...known.config, nick: nickArg };
           this.host.connect(known.id);
           return;
         }
-        if (this.host.reopenServer(host, parsedPort?.port, nickArg)) return;
+        if (this.host.reopenServer(host, target.port, nickArg, channels)) return;
 
-        const { port, tls } = parsedPort ?? { port: 6697, tls: true };
+        const { port, tls } = resolvePort(target);
         let id = serverIdFromHost(host);
         if (this.host.server(id)) id = `${id}:${port}`;
         this.host.addServer({
@@ -223,6 +228,7 @@ export class Commands {
           port,
           tls,
           nick: nickArg || server?.nick || defaultNick(),
+          channels,
           autoConnect: true,
         });
         this.host.focus(id, STATUS_BUFFER);

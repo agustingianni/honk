@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
+import { isIrcUrl, parseConnectArgs } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -30,17 +31,6 @@ export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: s
   return sameHost(config.host, host) && (port === undefined || config.port === port);
 }
 
-/**
- * Parses a port argument. "+6697" means TLS (the HexChat style); otherwise only 6697 is TLS.
- * Returns undefined if `arg` isn't a port.
- */
-export function parsePortArg(arg: string | undefined): { port: number; tls: boolean } | undefined {
-  const m = arg ? /^(\+)?(\d+)$/.exec(arg) : null;
-  if (!m) return undefined;
-  const port = Number(m[2]);
-  return { port, tls: Boolean(m[1]) || port === 6697 };
-}
-
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean | string[]> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -52,7 +42,8 @@ function parseArgs(argv: string[]) {
       continue;
     }
     const next = argv[i + 1];
-    if (next === undefined || next.startsWith("--")) {
+    // "--ascii ircs://host": the URL is the server, not the value of --ascii.
+    if (next === undefined || next.startsWith("--") || isIrcUrl(next)) {
       flags[key] = true;
     } else {
       i++;
@@ -224,26 +215,25 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   if (typeof flags.ascii === "boolean") config = { ...config, ascii: flags.ascii };
   if (typeof flags.timestamps === "string") config = { ...config, timestamps: flags.timestamps };
 
-  // 2. Allow quick CLI --server override/addition
-  if (typeof flags.server === "string") {
-    const [hostPart, portPart] = flags.server.split(":");
-    const host = hostPart!;
-    const tls = flags.tls === undefined ? true : Boolean(flags.tls);
-    const port = portPart
-      ? Number(portPart)
-      : typeof flags.port === "string"
-        ? Number(flags.port)
-        : tls
-          ? 6697
-          : 6667;
-    const nick = typeof flags.nick === "string" ? flags.nick : defaultNick();
+  // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera
+  const serverArg = typeof flags.server === "string" ? flags.server : argv.find(isIrcUrl);
+  if (serverArg !== undefined) {
+    const target = parseConnectArgs([serverArg]);
+    if (typeof target === "string") throw new ConfigError(target);
+    const host = target.host;
+    // Unlike /connect, a port without "+" keeps TLS here: --no-tls turns it off.
+    const tls = typeof flags.tls === "boolean" ? flags.tls : (target.tls ?? true);
+    const portGiven = target.port !== undefined || typeof flags.port === "string";
+    const port = target.port ?? (typeof flags.port === "string" ? Number(flags.port) : tls ? 6697 : 6667);
+    const nick = typeof flags.nick === "string" ? flags.nick : (target.nick ?? defaultNick());
     const password =
       typeof flags.password === "string" ? flags.password : undefined;
-    const channels = Array.isArray(flags.channel)
-      ? flags.channel
-      : typeof flags.channel === "string"
-        ? [flags.channel]
-        : [];
+    const channels = [
+      ...new Set([
+        ...target.channels,
+        ...(Array.isArray(flags.channel) ? flags.channel : typeof flags.channel === "string" ? [flags.channel] : []),
+      ]),
+    ];
     const authMethod: AuthMethod | undefined =
       flags.sasl === true || password ? "sasl" : undefined;
 
@@ -262,14 +252,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
 
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
-    const portGiven = Boolean(portPart) || typeof flags.port === "string";
     const existing = config.servers.find((s) => matchesHost(s, host, portGiven ? port : undefined));
     const merged: ServerConfig = existing
       ? {
           ...existing,
           ...(portGiven ? { port } : {}),
-          ...(flags.tls !== undefined ? { tls } : {}),
-          ...(typeof flags.nick === "string" ? { nick } : {}),
+          ...(typeof flags.tls === "boolean" || target.tls !== undefined ? { tls } : {}),
+          ...(typeof flags.nick === "string" || target.nick ? { nick } : {}),
           ...(password ? { password, authMethod } : {}),
           channels: [...new Set([...(existing.channels ?? []), ...channels])],
           autoConnect: true,
