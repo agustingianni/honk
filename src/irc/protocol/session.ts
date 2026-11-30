@@ -428,6 +428,9 @@ export class Session implements Disposable {
   /** Starts connecting. A manual connect also starts the backoff over. */
   connect(): void {
     this.failures = 0;
+    // A person asked: an sts port from a CAP LS in this Session (never stored, as it
+    // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
+    this.upgrade = undefined;
     this.current?.abort();
     this.cleanup(new DisconnectedError("reconnecting"));
     this.startAttempt();
@@ -668,22 +671,27 @@ export class Session implements Disposable {
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
-    // the socket reached, before the first line: a Bouncer at home or over a VPN, by any
-    // name, passes. An STS upgrade made `target` TLS, so it passes too.
+    // the socket reached: a Bouncer at home or over a VPN, by any name, passes. An STS
+    // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
+    // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
     const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
-    if (plaintextPassword && !this.o.allowPlaintextPassword) {
-      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password", address: link.peer } });
-    }
+    const hold = plaintextPassword && !this.o.allowPlaintextPassword ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });
-      await this.readLoop(n, ac, link, target, plaintextPassword);
+      await this.readLoop(n, ac, link, target, { warn: plaintextPassword && !hold, hold });
     } finally {
       link.close();
     }
   }
 
-  private async readLoop(n: number, ac: AbortController, link: Link, target: Target, plaintextPassword: boolean): Promise<void> {
+  private async readLoop(
+    n: number,
+    ac: AbortController,
+    link: Link,
+    target: Target,
+    password: { warn: boolean; hold: { address: string } | undefined },
+  ): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
     const reg = new Registration({
@@ -695,6 +703,7 @@ export class Session implements Disposable {
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
+      ...(password.hold ? { plaintextHold: password.hold } : {}),
     });
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
@@ -734,7 +743,7 @@ export class Session implements Disposable {
     this.isupport.clear();
     this.channelState.newConnection();
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
-    this.set({ kind: "registering", attempt: n, plaintextPassword });
+    this.set({ kind: "registering", attempt: n, plaintextPassword: password.warn });
     after(this.clock, this.t.register, () => {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
