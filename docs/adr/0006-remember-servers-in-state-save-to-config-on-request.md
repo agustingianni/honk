@@ -25,6 +25,8 @@ saved.
 - No password is ever saved. Passwords and SASL belong in the config, so a
   server added with a password (`--password`) is not remembered: honk could
   not log in the same way at the next start.
+- A certificate pin set with `/trust` or `/connect -fingerprint` is saved: it
+  is not a secret, and without it the server fails its TLS check at the next start.
 - Each config file has its own list, keyed by its path. A test run with
   `--config test.json` does not connect to the servers of the usual config.
 - Running `honk ircs://host` again for a remembered server keeps what honk

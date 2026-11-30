@@ -53,8 +53,8 @@ test("storedMessages: a kick of you (logged as a Mention) reads as it does live"
   expect(message.text).toBe("op kicked you from #rust (spam)");
 });
 
-test("storedMessages: a part, quit or kick reason from the Log loses its formatting codes, as it does live", () => {
-  const text = "\x0304bye\x03 \x02bold\x02 \x1funder\x0f";
+test("storedMessages: a part, quit or kick reason from the Log keeps its codes, as it does live, and only codes is no reason", () => {
+  const text = "\x0304bye\x03 https://honk.example/faq\x0304now";
   const lines = [
     storedLine({ id: 1, kind: "part", nick: "bob", text }),
     storedLine({ id: 2, kind: "quit", nick: "carol", text }),
@@ -63,10 +63,10 @@ test("storedMessages: a part, quit or kick reason from the Log loses its formatt
     storedLine({ id: 5, kind: "quit", nick: "dave", text: "\x02\x02 " }),
   ];
   expect(storedMessages("#rust", lines).map((m) => m.text)).toEqual([
-    "bob left #rust (bye bold under)",
-    "carol quit (bye bold under)",
-    "eve was kicked by op (bye bold under)",
-    "op kicked you from #rust (bye bold under)",
+    `bob left #rust (${text})`,
+    `carol quit (${text})`,
+    `eve was kicked by op (${text})`,
+    `op kicked you from #rust (${text})`,
     "dave quit",
   ]);
 });

@@ -132,7 +132,7 @@ test("#180: /trust with the fingerprint from the error connects", async () => {
   m.handleInput(`/trust ${irc.certFingerprint}`);
   await until(() => server().status === "connected");
   expect(texts(STATUS_BUFFER)).toContain(
-    `Trusting the certificate ${irc.certFingerprint} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${irc.certFingerprint}" to this server in your config.`,
+    `Trusting the certificate ${irc.certFingerprint} for 127.0.0.1 until honk quits. To keep it, add "tlsFingerprint": "${irc.certFingerprint}" to this server in your config.`,
   );
 });
 
@@ -144,7 +144,7 @@ test("#180: a pin given with -fingerprint that does not match says to fix it wit
   const status = () => textsOf((s) => s.config.host === "127.0.0.1", STATUS_BUFFER);
   await until(() => status().some((t) => t.includes("was rejected")));
   expect(status()).toContain(
-    `Trusting the certificate ${wrong} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${wrong}" to this server in your config.`,
+    `Trusting the certificate ${wrong} for 127.0.0.1. honk remembers it with this server once it logs in.`,
   );
   expect(status().find((t) => t.includes("was rejected"))).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match the fingerprint you gave honk (the server sent ${irc.certFingerprint}). ` +

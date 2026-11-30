@@ -170,7 +170,7 @@ means plain text. To connect without TLS on another port, add `-notls`. If the
 port has no TLS, honk stops and shows the command to type:
 
 ```
-irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.
+irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.
 ```
 
 The same rule holds for `--server` and for a server in the config file. So a
@@ -383,8 +383,9 @@ the new fingerprint in the config.
 ```
 
 To trust it without editing the config, type `/trust` with the fingerprint in
-that server's `*status`, or give it to `/connect` with `-fingerprint`. Either
-lasts until honk quits; `/save` writes the server to the config with its
+that server's `*status`, or give it to `/connect` with `-fingerprint`. honk
+remembers the pin with a server you added; on a server from the config it
+lasts until honk quits. `/save` writes the server to the config with its
 `tlsFingerprint`:
 
 ```

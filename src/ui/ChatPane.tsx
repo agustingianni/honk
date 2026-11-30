@@ -318,7 +318,7 @@ export const MessageRow = memo(function MessageRow({
     case "error":
       label = "!";
       labelFg = theme.red;
-      body = <span fg={theme.red}>{msg.text}</span>;
+      body = <LinkedText text={msg.text} fg={theme.red} />;
       break;
     default: {
       // join, part, system
@@ -332,11 +332,9 @@ export const MessageRow = memo(function MessageRow({
           defaultFg={theme.fgSecondary}
           forceItalic={false}
         />
-      ) : msg.kind === "system" ? (
-        // honk's own lines (the update notice) and the MOTD can hold links.
-        <LinkedText text={msg.text} fg={theme.fgSecondary} />
       ) : (
-        <span fg={theme.fgMuted}>{msg.text}</span>
+        // Server text (the MOTD, a quit reason) can hold formatting codes and links.
+        <LinkedText text={msg.text} fg={msg.kind === "system" ? theme.fgSecondary : theme.fgMuted} />
       );
     }
   }

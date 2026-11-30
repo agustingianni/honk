@@ -27,7 +27,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
-import { pinByCommand, type Pinning } from "./trust.ts";
+import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
@@ -380,6 +380,21 @@ function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined 
   return oldest && { time: oldest.timestamp.getTime(), id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
 }
 
+/**
+ * A server you added is remembered at its first login unless it has a password: honk
+ * never saves one (docs/adr/0006), so it could not log in the same way next time.
+ */
+function rememberable(config: ServerConfig): boolean {
+  return !config.password && !config.serverPassword;
+}
+
+/** How a pin set by a command is kept on a server, by whether you added it (see trust.ts). */
+function pinKeep(added: "new" | "remembered" | undefined, config: ServerConfig): PinKeep {
+  if (added === "remembered") return "remembered";
+  if (added === "new") return rememberable(config) ? "at-login" : "save";
+  return "config";
+}
+
 export class IrcManager {
   /** The Session of each Server that has connected, with what honk keeps beside it. */
   private conns = new Map<string, Connection>();
@@ -467,8 +482,9 @@ export class IrcManager {
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
   /**
-   * The servers whose `tlsFingerprint` came from /trust or /connect -fingerprint in this
-   * run, not from the config file, so another command may change it. See trust.ts.
+   * The servers whose `tlsFingerprint` came from /trust or /connect -fingerprint, in this
+   * run or (for a remembered server) from state.json, not from the config file, so
+   * another command may change it. See trust.ts.
    */
   private pinnedByCommand = new Set<string>();
   /**
@@ -919,6 +935,8 @@ export class IrcManager {
       const ctrl = this.getControl(config.id);
       ctrl.added = added;
       ctrl.stayOff = added === "remembered" && config.autoConnect === false;
+      // Only a command pins a server you added (from state.json, or brought back): another may change it.
+      if (config.tlsFingerprint) this.pinnedByCommand.add(config.id);
     }
 
     if (!this.active) {
@@ -1262,8 +1280,7 @@ export class IrcManager {
     this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
     // Said once: a Bouncer's second 001 on this link is not about this nick.
     ctrl.nickRefused = undefined;
-    // A password is not saved, so honk can't log in the same way next time: not remembered.
-    if (ctrl.added === "new" && !server.config.password && !server.config.serverPassword) {
+    if (ctrl.added === "new" && rememberable(server.config)) {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
@@ -2361,7 +2378,8 @@ export class IrcManager {
   trust(serverId: string, fingerprint: string): Pinning {
     const server = this.servers.get(serverId);
     if (!server) return { kind: "refused", text: "That server is gone." };
-    const pinning = pinByCommand(server.config, this.pinnedByCommand.has(serverId), fingerprint);
+    const keep = pinKeep(this.getControl(serverId).added, server.config);
+    const pinning = pinByCommand(server.config, fingerprint, { fromCommand: this.pinnedByCommand.has(serverId), keep });
     if (pinning.kind === "set") {
       server.config = pinning.config;
       this.pinnedByCommand.add(serverId);
@@ -2802,6 +2820,8 @@ export class IrcManager {
         channels,
         ...(name !== config.host ? { name } : {}),
         connect: !stayOff,
+        // Without TLS nothing checks a pin (after /connect -notls): not saved.
+        ...(config.tlsFingerprint && tls ? { tlsFingerprint: config.tlsFingerprint } : {}),
       };
     };
     const open = this.serverOrder.flatMap((id) => {
@@ -2853,6 +2873,8 @@ export class IrcManager {
         : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
     this.getControl(serverId).added = undefined;
+    // The config file holds its pin now: a command no longer changes it.
+    this.pinnedByCommand.delete(serverId);
     this.emit();
     return [
       { text: `Saved ${config.host} to ${path}:`, kind: "system" },
