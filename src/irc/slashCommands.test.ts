@@ -133,6 +133,34 @@ describe("Commands", () => {
     expect(asked).toEqual(["#rust"]);
   });
 
+  test("/topic -delete clears this channel's topic (#183)", () => {
+    const { sent, replies, asked, commands } = setup();
+    commands.run("topic -delete");
+    expect(sent).toEqual(["TOPIC #rust "]);
+    expect(replies).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("/topic -delete #channel clears that channel's topic, from any buffer", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    commands.run("topic -delete #go");
+    expect(sent).toEqual(["TOPIC #go "]);
+  });
+
+  test("/topic -delete with a name that is not a channel says so", () => {
+    const { sent, replies, commands } = setup();
+    commands.run("topic -delete alice");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual([expect.stringMatching(/^error: Usage: \/topic /)]);
+  });
+
+  test("/topic -delete alone outside a channel says to use it inside one", () => {
+    const { sent, replies, commands } = setup("alice");
+    commands.run("topic -delete");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: Use /topic inside a channel."]);
+  });
+
   test("/raw MODE #channel asks for its modes; a mode change does not", () => {
     const { sent, asked, commands } = setup();
     commands.run("raw MODE #rust");

@@ -435,12 +435,24 @@ export class Commands {
       }
 
       case "topic": {
+        // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
+        // A topic that is the word "-delete" goes out with /raw.
+        if (args[0]?.toLowerCase() === "-delete" && args[1] !== undefined) {
+          if (!session) return reply(notConnectedText(server), "error");
+          if (args.length > 2 || !isChannelName(args[1])) return reply(usage("topic"), "error");
+          session.send("TOPIC", [args[1], ""]);
+          return;
+        }
         if (!activeServerId || !session || !isChannelName(activeBuffer)) {
           return reply("Use /topic inside a channel.", "error");
         }
         if (!rest) {
           this.host.askingTopic(activeServerId, activeBuffer);
           session.send("TOPIC", [activeBuffer]);
+          return;
+        }
+        if (rest.toLowerCase() === "-delete") {
+          session.send("TOPIC", [activeBuffer, ""]);
           return;
         }
         const topic = session.fit("TOPIC", activeBuffer, rest);

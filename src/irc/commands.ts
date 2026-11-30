@@ -18,7 +18,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "notice", args: "<nick|#channel> <text>", summary: "Send a notice" },
   { name: "nick", args: "<newnick>", summary: "Change your nick" },
   { name: "away", args: "[text]", summary: "Set yourself away with a text, or come back with none" },
-  { name: "topic", args: "[text]", summary: "Show or set this channel's topic" },
+  { name: "topic", args: "[text | -delete [#channel]]", summary: "Show or set this channel's topic; -delete clears it" },
   { name: "whois", args: "<nick>", summary: "Look up a user" },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: "[count]", summary: "Load older messages" },

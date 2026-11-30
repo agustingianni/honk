@@ -3186,14 +3186,13 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
-    // Spaces at the end are dropped, as they always were; one at the start is kept (#183).
-    const text = raw.trimEnd();
-    const parts = splitForSend(session, buffer, "message", text);
+    // Spaces at the start and the end are kept, as in ASCII art (#183).
+    const parts = splitForSend(session, buffer, "message", raw);
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    return this.send(serverId, session, buffer, "message", text, parts);
+    return this.send(serverId, session, buffer, "message", raw, parts);
   }
 
   /**

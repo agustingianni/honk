@@ -127,10 +127,10 @@ describe("your own lines with echo-message", () => {
   });
 
   test("a line ending in a space shows once, as sent", async () => {
-    // handleInput drops the spaces at the end, so the line and its echo are "brb".
+    // The space at the end goes out (#183), and the echo "brb " matches the line.
     m.handleInput("brb ");
     await echoed(1);
-    expect(texts()).toEqual(["hi", "brb"]);
+    expect(texts()).toEqual(["hi", "brb "]);
   });
 
   test("an echo that comes back after a minute still matches", async () => {
@@ -208,6 +208,14 @@ describe("your own lines with echo-message", () => {
     await echoed(1);
     expect(texts()).toEqual(["hi", " ok"]);
     expect(irc.received.some((l) => l.command === "PRIVMSG" && l.params[1] === " ok")).toBe(true);
+  });
+
+  test("a line that ends with spaces keeps them, as in ASCII art (#183)", async () => {
+    // "PRIVMSG dave :(o.o)  ": the spaces at the end go out too.
+    m.handleInput("(o.o)  ");
+    await echoed(1);
+    expect(texts()).toEqual(["hi", "(o.o)  "]);
+    expect(irc.received.some((l) => l.command === "PRIVMSG" && l.params[1] === "(o.o)  ")).toBe(true);
   });
 
   test("a line the server refused doesn't hide the same text later", async () => {
