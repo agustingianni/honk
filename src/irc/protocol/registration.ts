@@ -35,8 +35,8 @@ export interface RegConfig {
   /**
    * A plain link to `address`, a public address, where honk may not send the password
    * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158).
-   * A server that answers it has no STS stops honk, and so does one that sends lines but
-   * never answers it (see timedOut). Anything else (a close, an ERROR, silence) is left
+   * A server that answers it has no STS stops honk, and so may one that sends lines but
+   * never answers it (see ignoredCap). Anything else (a close, an ERROR, silence) is left
    * to the Session, which retries as on any link.
    */
   readonly plaintextHold?: { readonly address: string };
@@ -187,7 +187,7 @@ export class Registration {
   }
 
   handle(m: Message): RegOut[] {
-    if (this.cfg.plaintextHold) {
+    if (this.cfg.plaintextHold && m.command !== "ERROR") {
       this.heard = true;
       if (m.command === "CAP") this.heardCap = true;
     }
@@ -273,14 +273,14 @@ export class Registration {
   }
 
   /**
-   * The Session's register timeout passed with no welcome. On a held link, a server that
-   * sent lines but no CAP reply ignores CAP, so it has no STS: the stop. ircd 2.11 does
-   * this, with no 421 or 451. A server that sent nothing may be down or slow: undefined,
-   * and the Session retries.
+   * On a held link: its address, if the server sent lines but no CAP reply. Such a
+   * server ignores CAP, so it has no STS. ircd 2.11 does this, with no 421 or 451: it
+   * sends a notice, then closes the link after its own timeout. An ERROR line does not
+   * count, so a bare "Too many connections" is not taken for it. The Session decides,
+   * over two attempts, since a busy server can also be slow to answer CAP.
    */
-  timedOut(): RegOut | undefined {
-    const hold = this.cfg.plaintextHold;
-    return hold && this.heard && !this.heardCap ? fatal({ code: "plaintext-password", address: hold.address }) : undefined;
+  get ignoredCap(): string | undefined {
+    return this.heard && !this.heardCap ? this.cfg.plaintextHold?.address : undefined;
   }
 
   /**
