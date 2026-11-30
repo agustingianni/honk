@@ -282,6 +282,11 @@ omnibox (Ctrl+K, then `>`), "Sidebar: Pin" and "Sidebar: Unpin" work on any
 channel or DM of any server (type part of its name, such as `>pin rust`), and
 "Sidebar: Move Pin Up" and "Sidebar: Move Pin Down" change the order.
 
+With the mouse, point at a channel or DM in the sidebar: a `☆` shows next to
+the close mark `×`, and a click on it pins the row. A pinned row shows `★`
+there instead, and a click on it unpins the row. With `--ascii`, the marks are
+`-` and `+`.
+
 ```
  Pinned           ★
   #rust libera   3

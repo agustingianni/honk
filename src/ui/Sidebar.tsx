@@ -37,9 +37,25 @@ function closeMarkText(): string {
   return ` ${glyphs.close} `;
 }
 
-/** The widest end a buffer row can have: the badge " 99+ ", or the close mark. */
+/**
+ * The pin mark a channel or DM under the mouse shows: the unpinned glyph, which a click
+ * pins, or on a pinned row the pinned one, which a click unpins. Before a close mark it
+ * leaves out its last space, so the two fit in the room of the badge " 99+ ":
+ *
+ *   #bun under the mouse   -> " ☆ × "
+ *   pinned #rust           -> " ★ "
+ */
+function pinMarkText(pinned: boolean, beforeClose: boolean): string {
+  return ` ${pinned ? glyphs.pinned : glyphs.unpinned}${beforeClose ? "" : " "}`;
+}
+
+/** The widest end a buffer row can have: the badge " 99+ ", or the pin and close marks. */
 function badgeRoom(): number {
-  return Math.max(cellWidth(WIDEST_BADGE), cellWidth(closeMarkText()));
+  return Math.max(
+    cellWidth(WIDEST_BADGE),
+    cellWidth(pinMarkText(false, true) + closeMarkText()),
+    cellWidth(pinMarkText(true, false)),
+  );
 }
 
 /** The cells of the widest status glyph of a server row, or of the reconnect mark. */
@@ -138,6 +154,8 @@ interface SidebarProps {
   onConnectServer: (serverId: string) => void;
   /** Closes a buffer, if one click may (see canCloseSoftly). */
   onClose: (serverId: string, buffer: string) => void;
+  /** Pins a channel or DM (true), or unpins it. */
+  onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
 }
 
 /** The first character of a buffer name that says its kind: a channel, a DM, *status. */
@@ -174,6 +192,19 @@ function CloseMark({ handlers }: { handlers: GuardedHandlers }) {
   );
 }
 
+/**
+ * The pin mark at the end of a row under the mouse (pinMarkText), in the accent color
+ * when it is pinned or the mouse is on it. A click on it pins or unpins the row and
+ * does not select it.
+ */
+function PinMark({ text, pinned, handlers }: { text: string; pinned: boolean; handlers: GuardedHandlers }) {
+  return (
+    <Clickable height={1} {...handlers}>
+      {(hovered) => <text fg={hovered || pinned ? theme.accent : theme.fgMuted}>{text}</text>}
+    </Clickable>
+  );
+}
+
 interface BufferRowProps {
   server: ServerState;
   buf: BufferState;
@@ -186,17 +217,21 @@ interface BufferRowProps {
   guarded: ReturnType<typeof useGuardedClick>;
   onSelect: (serverId: string, buffer: string) => void;
   onClose: (serverId: string, buffer: string) => void;
+  onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
 }
 
 /**
- * A buffer in the sidebar. A click selects it. If one click may close it, the mouse
- * over it shows the close mark in place of the unread count, and a middle click
- * closes it too. A pinned one never closes that way.
+ * A buffer in the sidebar. A click selects it. The mouse over a channel or DM shows
+ * its pin mark in place of the unread count. If one click may close it, the mouse
+ * over it shows the close mark there too, and a middle click closes it. A pinned one
+ * never closes that way.
  */
-function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose }: BufferRowProps) {
+function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose, onSetPinned }: BufferRowProps) {
   const closable = canCloseSoftly(server, buf, pinned !== undefined);
+  const pinnable = buf.kind !== "status";
   const key = rowKey(server.id, bufName);
   const close = () => onClose(server.id, bufName);
+  const togglePin = () => onSetPinned(server.id, bufName, pinned === undefined);
   const middle = guarded(MIDDLE_BUTTON, key, close);
   return (
     <Clickable
@@ -214,12 +249,14 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
       }}
     >
       {(hovered) => {
-        // Under the mouse, the close mark takes the unread count's place.
-        const mark = hovered && closable;
+        // Under the mouse, the pin and close marks take the unread count's place.
+        const closeMark = hovered && closable;
+        const pinMark = hovered && pinnable ? pinMarkText(pinned !== undefined, closeMark) : "";
+        const marks = pinMark + (closeMark ? closeMarkText() : "");
         const badge = bufferBadge(buf);
         // Room for the widest badge, so the name keeps its length as the count grows and
-        // under the mouse. With no badge, room for the close mark when it shows.
-        const end = badge ? WIDEST_BADGE : mark ? closeMarkText() : "";
+        // under the mouse. With no badge, room for the marks when they show.
+        const end = badge ? WIDEST_BADGE : marks;
         const room = bufferNameRoom(width, end);
         const { name, suffix } = pinned
           ? pinnedLabel(buf, server.id, pinned.withServer, room)
@@ -238,8 +275,13 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
               <span fg={nameColor(buf, isActive, offline)}>{isActive ? <strong>{rest}</strong> : rest}</span>
               {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
             </text>
-            {mark ? (
-              <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
+            {marks ? (
+              <box flexDirection="row">
+                {pinMark && (
+                  <PinMark text={pinMark} pinned={pinned !== undefined} handlers={guarded(LEFT_BUTTON, `${key}\npin`, togglePin)} />
+                )}
+                {closeMark && <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />}
+              </box>
             ) : (
               badge && (
                 <text>
@@ -262,6 +304,7 @@ export function Sidebar({
   onSelect,
   onConnectServer,
   onClose,
+  onSetPinned,
 }: SidebarProps) {
   // One for all rows: closing one moves the others. See useGuardedClick.
   const guarded = useGuardedClick();
@@ -320,6 +363,7 @@ export function Sidebar({
                 guarded={guarded}
                 onSelect={onSelect}
                 onClose={onClose}
+                onSetPinned={onSetPinned}
               />
             ))}
           </box>
@@ -376,6 +420,7 @@ export function Sidebar({
                     guarded={guarded}
                     onSelect={onSelect}
                     onClose={onClose}
+                    onSetPinned={onSetPinned}
                   />
                 );
               })}

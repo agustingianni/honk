@@ -28,6 +28,8 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const selected: string[] = [];
   const closed: string[] = [];
   const connected: string[] = [];
+  /** "+#rust" for a pin, "-#rust" for an unpin. */
+  const pinChanges: string[] = [];
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
       width={width}
@@ -37,6 +39,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
       onSelect={(_id, buf) => void selected.push(buf)}
       onConnectServer={(id) => void connected.push(id)}
       onClose={(_id, buf) => void closed.push(buf)}
+      onSetPinned={(_id, buf, pin) => void pinChanges.push(`${pin ? "+" : "-"}${buf}`)}
     />,
     { width, height: 16 },
   );
@@ -49,11 +52,11 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   };
   /** The screen row that shows `name`. */
   const rowOf = async (name: string) => (await screen()).findIndex((l) => l.includes(name));
-  /** Hovers the row that shows `name`, and returns where its close mark is. */
-  const markOf = async (name: string) => {
+  /** Hovers the row that shows `name`, and returns where its close mark (or `mark`) is. */
+  const markOf = async (name: string, mark = "×") => {
     const y = await rowOf(name);
     await act(() => mockMouse.moveTo(3, y));
-    return { x: (await screen())[y]!.indexOf("×"), y };
+    return { x: (await screen())[y]!.indexOf(mark), y };
   };
   /** The span that shows `text`: anywhere on screen, or in the row that shows `row`. */
   const spanOf = async (text: string, row?: string) => {
@@ -68,7 +71,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
   const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
-  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected };
+  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -79,6 +82,40 @@ test("a row under the mouse shows its close mark in place of the unread count", 
   const row = (await s.screen())[y]!;
   expect(row).toContain(" × ");
   expect(row).not.toContain("3");
+});
+
+test("a channel or DM under the mouse shows its pin mark before the close mark", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf("#rust");
+  await act(() => s.mockMouse.moveTo(3, y));
+  expect((await s.screen())[y]).toEndWith(" ☆ × ");
+});
+
+test("a press on the pin mark pins the row and does not select or close it", async () => {
+  const s = await render(lab("connected"));
+  const { x, y } = await s.markOf("@erin", "☆");
+  await act(() => s.mockMouse.click(x, y));
+  expect(s.pinChanges).toEqual(["+erin"]);
+  expect(s.selected).toEqual([]);
+  expect(s.closed).toEqual([]);
+});
+
+test("a pinned row under the mouse shows the pinned mark, and a press on it unpins the row", async () => {
+  const s = await render([lab("connected"), oftc()], [{ serverId: "lab", buffer: "#rust" }]);
+  const { x, y } = await s.markOf("#rust lab", "★");
+  expect((await s.screen())[y]).toEndWith(" ★ ");
+  await act(() => s.mockMouse.click(x, y));
+  expect(s.pinChanges).toEqual(["-#rust"]);
+  expect(s.selected).toEqual([]);
+});
+
+test("*status has no pin mark", async () => {
+  const s = await render(lab("disconnected"));
+  const y = await s.rowOf("*status");
+  await act(() => s.mockMouse.moveTo(3, y));
+  const row = (await s.screen())[y]!;
+  expect(row).toContain("×");
+  expect(row).not.toContain("☆");
 });
 
 test("a press on the close mark closes the row and does not select it", async () => {

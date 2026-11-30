@@ -415,6 +415,7 @@ export function App({
                 void manager.connectServer(serverId)
               }
               onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
+              onSetPinned={setPinned}
             />
           )}
 
