@@ -16,7 +16,7 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
+import { insideOnly, SLASH_COMMANDS, syntax, topicToDelete, usage } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -435,8 +435,16 @@ export class Commands {
       }
 
       case "topic": {
-        if (!activeServerId || !session || !isChannelName(activeBuffer)) {
+        // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
+        // A topic that is the word "-delete" alone goes out with /raw.
+        const toDelete = topicToDelete(args);
+        const channel = toDelete || activeBuffer;
+        if (!activeServerId || !session || !isChannelName(channel)) {
           return reply("Use /topic inside a channel.", "error");
+        }
+        if (toDelete !== undefined) {
+          session.send("TOPIC", [channel, ""]);
+          return;
         }
         if (!rest) {
           this.host.askingTopic(activeServerId, activeBuffer);

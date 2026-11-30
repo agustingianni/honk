@@ -154,6 +154,17 @@ test("/topic in a channel with no topic says so", async () => {
   await until(() => texts("#honk").includes("No topic is set."));
 });
 
+test("/topic -delete sends an empty topic, and the channel then has none (#183)", async () => {
+  await inHonk();
+  irc.setTopic("#honk", "Rust talk", "alice");
+  await until(() => texts("#honk").includes("alice changed the topic to: Rust talk"));
+  m.handleInput("/topic -delete");
+  await until(() => irc.received.some((l) => l.command === "TOPIC"));
+  expect(irc.received.find((l) => l.command === "TOPIC")!.raw).toBe("TOPIC #honk :");
+  m.handleInput("/topic");
+  await until(() => texts("#honk").includes("No topic is set."));
+});
+
 test("a /topic the server refuses does not make a later topic say who set it", async () => {
   await inHonk();
   // A channel Buffer for a channel the server does not have: TOPIC gets 403.
