@@ -1230,8 +1230,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.nick = next;
-    const ctrl = this.getControl(serverId);
-    ctrl.nickRefused ??= tried;
+    this.getControl(serverId).nickRefused ??= tried;
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
