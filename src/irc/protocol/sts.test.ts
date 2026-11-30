@@ -6,25 +6,24 @@ import { tempDir } from "../../testTempDir.ts";
 
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
-const dir = () => tempDir("sts");
 /** The permission bits of a file or folder, in octal, such as "600". */
 const modeOf = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
 describe("fileStsStore", () => {
   test("the folder it makes for sts.json is private (0700)", () => {
-    const folder = join(dir(), "honk");
+    const folder = join(tempDir("sts"), "honk");
     fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
     expect(modeOf(folder)).toBe("700");
   });
 
   test("a policy is read back by a new store, as after a restart", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     fileStsStore(path).set("irc.libera.chat", policy());
     expect(fileStsStore(path).get("IRC.Libera.Chat", NOW)).toEqual(policy());
   });
 
   test("a duration of 0 removes the policy from the file", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const store = fileStsStore(path);
     store.set("irc.libera.chat", policy());
     store.set("irc.libera.chat", { port: 6697, duration: 0, expiresAt: NOW });
@@ -32,13 +31,13 @@ describe("fileStsStore", () => {
   });
 
   test("the folder is made when it is not there yet", () => {
-    const path = join(dir(), "honk", "sts.json");
+    const path = join(tempDir("sts"), "honk", "sts.json");
     fileStsStore(path).set("irc.libera.chat", policy());
     expect(fileStsStore(path).get("irc.libera.chat", NOW)).toEqual(policy());
   });
 
   test("a file honk can't write keeps the policy for this run, and does not throw", () => {
-    const folder = dir();
+    const folder = tempDir("sts");
     chmodSync(folder, 0o500);
     try {
       const store = fileStsStore(join(folder, "sts.json"));
@@ -50,7 +49,7 @@ describe("fileStsStore", () => {
   });
 
   test("two honks on one file keep each other's policies", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const first = fileStsStore(path);
     const second = fileStsStore(path);
     first.set("irc.libera.chat", policy(6697));
@@ -61,7 +60,7 @@ describe("fileStsStore", () => {
   });
 
   test("a removal by one honk is not undone by the other", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const first = fileStsStore(path);
     first.set("irc.libera.chat", policy());
     const second = fileStsStore(path);
@@ -71,7 +70,7 @@ describe("fileStsStore", () => {
   });
 
   test("a file honk can't read is kept as sts.json.broken, not written over", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     writeFileSync(path, '{"irc.libera.chat": {"port": 6697, "dur');
     fileStsStore(path).set("irc.oftc.net", policy(6698));
     expect(readFileSync(path + ".broken", "utf8")).toBe('{"irc.libera.chat": {"port": 6697, "dur');
@@ -80,7 +79,7 @@ describe("fileStsStore", () => {
   });
 
   test("a host removed from the file by hand is gone at the next get, without a restart", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const store = fileStsStore(path);
     store.set("irc.libera.chat", policy());
     writeFileSync(path, "{}");
@@ -88,7 +87,7 @@ describe("fileStsStore", () => {
   });
 
   test("deleting the whole file by hand ends every policy at the next get", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const store = fileStsStore(path);
     store.set("irc.libera.chat", policy());
     rmSync(path);
@@ -96,7 +95,7 @@ describe("fileStsStore", () => {
   });
 
   test("a broken file is copied aside, never moved: another honk's good file can't be lost", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     writeFileSync(path, "not json 1");
     fileStsStore(path).get("irc.libera.chat", NOW);
     writeFileSync(path, "not json 2");
@@ -109,7 +108,7 @@ describe("fileStsStore", () => {
   });
 
   test("a file honk can read but not write keeps a new policy in memory, also for the next get", () => {
-    const folder = dir();
+    const folder = tempDir("sts");
     const path = join(folder, "sts.json");
     writeFileSync(path, JSON.stringify({ "irc.oftc.net": policy(6698) }));
     chmodSync(folder, 0o500);
@@ -124,7 +123,7 @@ describe("fileStsStore", () => {
   });
 
   test("a file honk can't read is never written over, and a new policy lives in memory", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const before = JSON.stringify({ "irc.libera.chat": policy() });
     writeFileSync(path, before);
     chmodSync(path, 0o000);
@@ -139,7 +138,7 @@ describe("fileStsStore", () => {
   });
 
   test("two honk processes writing at the same time lose none of each other's policies", async () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     const fixture = join(import.meta.dir, "stsRace.fixture.ts");
     const run = (who: string) => Bun.spawn([process.execPath, fixture, path, who]).exited;
     await Promise.all([run("a"), run("b")]);
@@ -147,7 +146,7 @@ describe("fileStsStore", () => {
   });
 
   test("no file yet leaves no .broken file", () => {
-    const path = join(dir(), "sts.json");
+    const path = join(tempDir("sts"), "sts.json");
     fileStsStore(path).set("irc.oftc.net", policy(6698));
     expect(existsSync(path + ".broken")).toBe(false);
   });

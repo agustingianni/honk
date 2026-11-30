@@ -8,12 +8,10 @@ import { renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { tempDir } from "./testTempDir.ts";
 
-let dir: string;
 let log: Log;
 
 beforeEach(() => {
-  dir = tempDir("app");
-  log = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS).log!;
+  log = openLog(join(tempDir("app"), "logs.db"), DEFAULT_LOG_SETTINGS).log!;
 });
 
 afterEach(() => {

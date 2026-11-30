@@ -16,7 +16,6 @@ import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 import { tempDir } from "../testTempDir.ts";
 
 const T = Date.parse("2026-11-27T21:00:00Z");
-let dir: string;
 let log: Log;
 let clock: ReturnType<typeof fakeClock>;
 /** The server time of the newest live Line. */
@@ -24,9 +23,8 @@ let serverTime: number | undefined;
 let sync: LogSync;
 
 beforeEach(() => {
-  dir = tempDir("sync");
   clock = fakeClock(T);
-  log = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS, { clock }).log!;
+  log = openLog(join(tempDir("sync"), "logs.db"), DEFAULT_LOG_SETTINGS, { clock }).log!;
   serverTime = T;
   sync = new LogSync(log, () => serverTime, clock);
 });
