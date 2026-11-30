@@ -1,3 +1,4 @@
+import { stripIrcFormatting } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 
 /**
@@ -6,7 +7,12 @@ import type { ChatMessage } from "../types.ts";
  */
 
 /** " (reason)", or nothing for no reason. */
-const reason = (text: string | undefined) => (text ? ` (${text})` : "");
+const rawReason = (text: string | undefined) => (text ? ` (${text})` : "");
+/**
+ * The same without formatting codes, for Lines the pane draws as plain text (a part, a
+ * quit, a kick). A reason of only codes reads as no reason.
+ */
+const reason = (text: string | undefined) => rawReason(text && stripIrcFormatting(text).trim());
 
 export const joinText = (who: string, channel: string) => `${who} joined ${channel}`;
 /** Your own join. A Line from the Log reads the same, so the two match as Replays. */
@@ -15,8 +21,9 @@ export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
+/** A system Line: LinkedText removes its codes, and ends a link where a code was. */
 export const renameText = (by: string, oldName: string, newName: string, why?: string) =>
-  `${by} renamed ${oldName} to ${newName}${reason(why)}`;
+  `${by} renamed ${oldName} to ${newName}${rawReason(why)}`;
 /** In *status, when a channel your config names was renamed. honk never edits the config. */
 export const configRenameHint = (configName: string, newName: string) =>
   `${configName} in your config is now ${newName}. honk joins ${newName} from now on; you can change "${configName}" to "${newName}" in your config.`;
