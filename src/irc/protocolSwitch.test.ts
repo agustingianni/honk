@@ -4,8 +4,7 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
@@ -14,6 +13,7 @@ import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { fileStsStore, type SessionOptions } from "./protocol/index.ts";
 import { tcpTransport } from "./protocol/transport.ts";
+import { tempDir } from "../testTempDir.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -496,7 +496,7 @@ test("#158: an STS policy from a TLS connection is kept, and the next honk uses 
   irc = await FakeIrcd.start({ network: "alpha", tls: true });
   irc.extraCaps.push("sts=duration=600");
   const ca = readFileSync(irc.certPath!, "utf-8");
-  const path = join(mkdtempSync(join(tmpdir(), "honk-sts-")), "sts.json");
+  const path = join(tempDir("sts"), "sts.json");
   const alpha = { id: "alpha", name: "alpha", host: "localhost", port: irc.port, nick: "goose", autoConnect: false };
 
   m = new IrcManager({ protocol: { ca }, sts: fileStsStore(path) });

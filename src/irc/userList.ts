@@ -149,6 +149,36 @@ export class UserLists {
     return chans;
   }
 
+  /** A channel was renamed (RENAME #old #new). Moves its user list and nick index. */
+  renameChannel(from: string, to: string): void {
+    const fromKey = this.server.fold(from);
+    const toKey = this.server.fold(to);
+    if (fromKey === toKey) return;
+    const list = this.channels.get(fromKey);
+    if (list) {
+      this.dropMembers(toKey);
+      this.channels.delete(fromKey);
+      this.channels.set(toKey, list);
+      for (const nickKey of list.keys()) {
+        this.unindex(nickKey, fromKey);
+        this.index(nickKey, toKey);
+      }
+    }
+    const pending = this.names.get(fromKey);
+    if (pending) {
+      this.names.delete(fromKey);
+      this.names.set(toKey, pending);
+    }
+    const cached = this.sorted.get(fromKey);
+    if (cached) {
+      this.sorted.delete(fromKey);
+      this.sorted.set(toKey, cached);
+    } else {
+      this.sorted.delete(toKey);
+    }
+    if (this.dirty.delete(fromKey)) this.dirty.add(toKey);
+  }
+
   /** A channel MODE: "+o-v alice bob" gives alice "@" and takes "+" from bob. */
   mode(channel: string, args: readonly string[]): void {
     const key = this.server.fold(channel);

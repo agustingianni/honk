@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   allThemes,
@@ -23,6 +22,7 @@ import {
   schemeToTheme,
   type Theme,
 } from "./scheme.ts";
+import { tempDir } from "../testTempDir.ts";
 
 // A valid Base16 palette (Catppuccin Mocha).
 const PALETTE16 = {
@@ -234,26 +234,22 @@ describe("schemeToTheme", () => {
 
 describe("user themes", () => {
   test("loads good files and skips bad ones with a warning", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-themes-"));
-    try {
-      writeFileSync(join(dir, "mine.yaml"), yaml());
-      writeFileSync(join(dir, "nord.yml"), yaml());
-      writeFileSync(join(dir, "dim.yaml"), yaml({ ...PALETTE16, base05: "#303040" }));
-      writeFileSync(join(dir, "broken.yaml"), "palette: [");
-      writeFileSync(join(dir, "notes.txt"), "not a theme");
+    const dir = tempDir("themes");
+    writeFileSync(join(dir, "mine.yaml"), yaml());
+    writeFileSync(join(dir, "nord.yml"), yaml());
+    writeFileSync(join(dir, "dim.yaml"), yaml({ ...PALETTE16, base05: "#303040" }));
+    writeFileSync(join(dir, "broken.yaml"), "palette: [");
+    writeFileSync(join(dir, "notes.txt"), "not a theme");
 
-      const { entries, warnings } = loadUserThemes(dir);
-      expect(entries.map((e) => e.id)).toEqual(["mine", "nord"]);
-      expect(warnings.length).toBe(2);
-      expect(warnings[0]).toStartWith("theme broken.yaml skipped:");
-      expect(warnings[1]).toStartWith("theme dim.yaml skipped: text is hard to read");
+    const { entries, warnings } = loadUserThemes(dir);
+    expect(entries.map((e) => e.id)).toEqual(["mine", "nord"]);
+    expect(warnings.length).toBe(2);
+    expect(warnings[0]).toStartWith("theme broken.yaml skipped:");
+    expect(warnings[1]).toStartWith("theme dim.yaml skipped: text is hard to read");
 
-      // A user file replaces the bundled theme with the same id.
-      const nord = allThemes(entries).find((t) => t.id === "nord")!;
-      expect(nord.source).toBe("user");
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    // A user file replaces the bundled theme with the same id.
+    const nord = allThemes(entries).find((t) => t.id === "nord")!;
+    expect(nord.source).toBe("user");
   });
 
   test("a missing folder gives no themes and no warnings", () => {

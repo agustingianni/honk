@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, type LogLine, openLog } from "./log.ts";
 import { ftsMatch, parseSearch, type SearchQuery } from "./search.ts";
+import { tempDir } from "../testTempDir.ts";
 
 /** The query `text` parses to. Fails the test on a parse error. */
 function query(text: string): SearchQuery {
@@ -93,12 +92,11 @@ let dir: string;
 const opened: Log[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-search-"));
+  dir = tempDir("search");
 });
 
 afterEach(() => {
   for (const log of opened.splice(0)) log.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const T = Date.parse("2026-11-27T21:35:07.412Z");

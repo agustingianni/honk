@@ -4,14 +4,11 @@ import {
   chmodSync,
   closeSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   renameSync,
-  rmSync,
   statSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import { HistoryBatch } from "../irc/replay.ts";
@@ -25,19 +22,19 @@ import {
   openLog,
 } from "./log.ts";
 import { SCHEMA_VERSION } from "./schema.ts";
+import { tempDir } from "../testTempDir.ts";
 
 let dir: string;
 let path: string;
 const opened: Log[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-log-"));
+  dir = tempDir("log");
   path = join(dir, "honk", "logs.db");
 });
 
 afterEach(() => {
   for (const log of opened.splice(0)) log.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const T = Date.parse("2026-11-27T21:35:07.412Z");
@@ -193,6 +190,22 @@ test("Lines dropped from a full queue stop the Sync marker, so the next start as
   expect(errors[1]).toStartWith("the log lost lines");
   expect(texts()).toHaveLength(9001);
   expect(log.syncMarker("libera")).toBe(T - 60_000);
+});
+
+test("a full queue keeps a channel rename, so the old Lines still move to the new name", () => {
+  const { log } = open();
+  log.add("libera", honk, line("before the rename"));
+  log.flush();
+  const other = new Database(path);
+  other.run("BEGIN IMMEDIATE");
+  log.renameBuffer("libera", "#honk", "#goose");
+  for (let i = 0; i < 10_001; i++) log.add("libera", honk, line(`n${i}`, { time: T + i }));
+  other.run("COMMIT");
+  other.close();
+  log.flush();
+  expect(
+    rows("SELECT b.name FROM message m JOIN buffer b ON b.id = m.buffer_id WHERE m.text = 'before the rename'"),
+  ).toEqual([{ name: "#goose" }]);
 });
 
 test("Lines dropped from a full queue of a Network with no marker give it one from before them", () => {

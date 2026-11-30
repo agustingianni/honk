@@ -22,7 +22,7 @@ import {
   loadState,
   pinsOfServers,
   saveState,
-  withOpenDms,
+  withServerEntries,
 } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
@@ -127,17 +127,20 @@ if (!g.__ircHot) {
     manager.initWelcome();
   } else {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
-    // servers still in the config. Both lists are saved when they change.
+    // servers still in the config. The config's renamed channels join their new names.
+    // Each is saved when it changes.
     const serverIds = config.servers.map((server) => server.id);
     manager.restorePins(pinsOfServers(state.pins, serverIds));
     for (const server of config.servers) {
-      manager.addServer(server, state.openDms[server.id]);
+      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id]);
     }
     manager.subscribe(() => {
-      const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
+      const openDms = withServerEntries(state.openDms, serverIds, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
       const pins = manager.pinnedBuffers();
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
+      const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
+      if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
     });
   }
   // Before the first render. Problems go to *status, so they need a server.

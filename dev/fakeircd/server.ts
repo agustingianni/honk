@@ -105,6 +105,7 @@ interface StoredMessage {
 const SERVER_NAME = "fake.irc";
 const CAPS = [
   "batch",
+  "draft/channel-rename",
   "draft/chathistory",
   "draft/event-playback",
   "draft/message-redaction",
@@ -456,6 +457,44 @@ export class FakeIrcd {
     if (!ch || !m) return;
     this.channelEvent(ch, m.nick, `PART ${ch.name}${reason ? ` :${reason}` : ""}`);
     ch.members.delete(this.lower(nick));
+  }
+
+  /**
+   * Renames a channel (IRCv3 draft/channel-rename). Clients with the cap get RENAME;
+   * others get PART of the old name followed by JOIN of the new one.
+   */
+  renameChannel(oldName: string, newName: string, reason = "", by?: string): void {
+    const oldKey = this.lower(oldName);
+    const ch = this.channels.get(oldKey);
+    if (!ch) return;
+    const prevName = ch.name;
+    const newKey = this.lower(newName);
+    // A real server refuses it (ERR_CHANNAME_INUSE).
+    if (newKey !== oldKey && this.channels.has(newKey)) throw new Error(`${newName} exists`);
+    this.channels.delete(oldKey);
+    ch.name = newName;
+    this.channels.set(newKey, ch);
+    if (oldKey !== newKey && this.readMarkers.has(oldKey)) {
+      this.readMarkers.set(newKey, this.readMarkers.get(oldKey)!);
+      this.readMarkers.delete(oldKey);
+    }
+    for (const h of this.history) {
+      if (this.lower(h.target) === oldKey) h.target = newName;
+    }
+    const source = by ? hostmask(by) : SERVER_NAME;
+    const tags = this.storeEvent(by ?? SERVER_NAME, [newName], `RENAME ${prevName} ${newName} :${reason}`);
+    for (const m of ch.members.values()) {
+      const c = m.client;
+      if (!c) continue;
+      if (c.caps.has("draft/channel-rename")) {
+        this.send(c, `:${source} RENAME ${prevName} ${newName} :${reason}`, tags);
+      } else {
+        this.send(c, `:${hostmask(c.nick!)} PART ${prevName} :Channel renamed to ${newName}`);
+        this.send(c, `:${hostmask(c.nick!)} JOIN ${newName}`);
+        if (ch.topic) this.sendTopic(c, ch);
+        this.sendNames(c, ch);
+      }
+    }
   }
 
   /** A fake user, or a client by nick, quits the network. A client's connection is closed. */

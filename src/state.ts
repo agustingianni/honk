@@ -1,8 +1,10 @@
 /**
  * What honk remembers between runs that is not a setting: which omnibox actions you used
  * last, so they rank first among equal matches (see Omnibox.rankActions), the DMs that
- * were open, so they open again at the next start, and the Pinned buffers in their order
- * (see src/irc/pins.ts). It lives apart from the config, which you edit by hand:
+ * were open, so they open again at the next start, the Pinned buffers in their order
+ * (see src/irc/pins.ts), and the channels a server renamed, so the config's old name
+ * joins the new one (see src/irc/channelRenames.ts). It lives apart from the config,
+ * which you edit by hand:
  *
  *   $XDG_STATE_HOME/honk/state.json, or ~/.local/state/honk/state.json
  *
@@ -10,7 +12,8 @@
  *     "version": 1,
  *     "recentActions": { "cmd-clear": 3, "cmd-theme": 2, "cmd-reconnect": 1 },
  *     "openDms": { "libera": ["erin", "NickServ"] },
- *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]]
+ *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]],
+ *     "channelRenames": { "libera": { "#honk": "#goose" } }
  *   }
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
@@ -18,6 +21,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { ChannelRenames } from "./irc/channelRenames.ts";
 import type { Pin } from "./irc/pins.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -28,6 +32,8 @@ export interface HonkState {
   openDms: Record<string, string[]>;
   /** The Pinned buffers in their order. The file keeps each as [server id, buffer name]. */
   pins: Pin[];
+  /** Server id -> old channel name -> the name the server renamed it to. */
+  channelRenames: Record<string, ChannelRenames>;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -52,7 +58,7 @@ function stateDir(env: Record<string, string | undefined>): string {
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {}, openDms: {}, pins: [] };
+  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -68,6 +74,7 @@ export function loadState(path: string): HonkState {
     recentActions: recentActionsOf(parsed.recentActions),
     openDms: openDmsOf(parsed.openDms),
     pins: pinsOf(parsed.pins),
+    channelRenames: channelRenamesOf(parsed.channelRenames),
   };
 }
 
@@ -97,6 +104,20 @@ function openDmsOf(value: unknown): Record<string, string[]> {
   return result;
 }
 
+/** The servers with old name -> new name pairs. A pair that is not two non-empty strings is dropped. */
+function channelRenamesOf(value: unknown): Record<string, ChannelRenames> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, ChannelRenames> = {};
+  for (const [serverId, renames] of Object.entries(value)) {
+    if (!isRecord(renames)) continue;
+    const kept = Object.entries(renames).filter(
+      (e): e is [string, string] => e[0] !== "" && typeof e[1] === "string" && e[1] !== "",
+    );
+    if (kept.length > 0) result[serverId] = Object.fromEntries(kept);
+  }
+  return result;
+}
+
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */
 function pinsOf(value: unknown): Pin[] {
   if (!Array.isArray(value)) return [];
@@ -118,15 +139,15 @@ export function pinsOfServers(saved: readonly Pin[], serverIds: readonly string[
 }
 
 /**
- * The open DMs to save: `now` for the servers of this run (`serverIds`), and the saved
- * ones of every other server, so a server left out of this config, or used by another
- * honk with another config, keeps its DMs.
+ * A value to save for each server, such as its open DMs: `now` for the servers of this
+ * run (`serverIds`), and the saved ones of every other server, so a server left out of
+ * this config, or used by another honk with another config, keeps its own.
  */
-export function withOpenDms(
-  saved: Readonly<Record<string, string[]>>,
+export function withServerEntries<T>(
+  saved: Readonly<Record<string, T>>,
   serverIds: readonly string[],
-  now: Readonly<Record<string, string[]>>,
-): Record<string, string[]> {
+  now: Readonly<Record<string, T>>,
+): Record<string, T> {
   const ours = new Set(serverIds);
   const kept = Object.entries(saved).filter(([id]) => !ours.has(id));
   return { ...Object.fromEntries(kept), ...now };

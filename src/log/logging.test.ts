@@ -4,8 +4,6 @@
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
@@ -18,6 +16,7 @@ import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 import { storedMessages } from "./scrollback.ts";
 import { BACKFILL_SINCE } from "./backfill.ts";
 import { timestampParam } from "../irc/ircLine.ts";
+import { tempDir } from "../testTempDir.ts";
 
 /** How long a test waits for History after a reconnect. */
 const HISTORY_WAIT_MS = 5000;
@@ -28,14 +27,12 @@ setDefaultTimeout(3 * HISTORY_WAIT_MS);
 let irc: FakeIrcd | undefined;
 let m: IrcManager | undefined;
 let log: Log | undefined;
-let dir: string | undefined;
 
 afterEach(async () => {
   m?.disconnectAll();
   log?.close();
   await irc?.stop();
-  if (dir) rmSync(dir, { recursive: true, force: true });
-  irc = m = log = dir = undefined;
+  irc = m = log = undefined;
 });
 
 interface Row {
@@ -83,8 +80,7 @@ async function connect(
   irc.bouncerNetId = opts.bouncerNetId ?? null;
   irc.chanmodes = opts.chanmodes ?? null;
   opts.serverSetup?.(irc);
-  dir = mkdtempSync(join(tmpdir(), "honk-logging-"));
-  const path = join(dir, "logs.db");
+  const path = join(tempDir("logging"), "logs.db");
   const channel = opts.channel ?? "#honk";
   const port = irc.port;
   /**
