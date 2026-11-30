@@ -7,19 +7,23 @@ import { renderApp } from "./testApp.tsx";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
-let destroy: (() => void) | undefined;
+let destroy: (() => Promise<void>) | undefined;
 
 afterEach(async () => {
-  destroy?.();
+  await destroy?.();
+  destroy = undefined;
   manager?.disconnectAll();
   await irc?.stop();
 });
 
-/** The screen is 100 cells wide, and the user list header starts 2 cells into the list. */
-function userListWidth(screen: string): number {
+/**
+ * The column of the user list header. The list is on the right edge of the
+ * screen, so a smaller column is a wider list.
+ */
+function userListLeft(screen: string): number {
   const at = screen.split("\n").map((l) => l.indexOf("USERS (")).find((i) => i >= 0);
   expect(at).toBeDefined();
-  return 100 - at! + 2;
+  return at!;
 }
 
 test("the user list grows when a long nick joins, keeps its width when it leaves, and fits again after a buffer switch", async () => {
@@ -42,12 +46,12 @@ test("the user list grows when a long nick joins, keeps its width when it leaves
   await until(() => usersOf("#a") === 3 && usersOf("#b") === 2);
   await act(async () => manager.setActive("alpha", "#a"));
   const app = await renderApp({ off: "no log in this test" }, manager);
-  destroy = () => void app.destroy();
+  destroy = app.destroy;
   /** Renders until the user list shows `count` users, while the IRC side catches up. */
-  const widthWith = async (count: number) => {
+  const leftWith = async (count: number) => {
     for (let i = 0; i < 100; i++) {
       const screen = await app.screen();
-      if (screen.includes(`USERS (${count})`)) return userListWidth(screen);
+      if (screen.includes(`USERS (${count})`)) return userListLeft(screen);
       await act(async () => {
         await Bun.sleep(20);
       });
@@ -55,18 +59,18 @@ test("the user list grows when a long nick joins, keeps its width when it leaves
     throw new Error(`the user list never showed ${count} users`);
   };
 
-  const narrow = await widthWith(3);
+  const narrow = await leftWith(3);
   irc.join("fernando_cutss_long", "#a");
-  const wide = await widthWith(4);
-  expect(wide).toBeGreaterThan(narrow);
+  const wide = await leftWith(4);
+  expect(wide).toBeLessThan(narrow);
 
   // The long nick leaves: the list keeps its width, so the chat text does not move.
   irc.part("fernando_cutss_long", "#a");
-  expect(await widthWith(3)).toBe(wide);
+  expect(await leftWith(3)).toBe(wide);
 
   // Another buffer and back: the list fits the users it has now.
   await act(async () => manager.setActive("alpha", "#b"));
-  await widthWith(2);
+  await leftWith(2);
   await act(async () => manager.setActive("alpha", "#a"));
-  expect(await widthWith(3)).toBe(narrow);
+  expect(await leftWith(3)).toBe(narrow);
 });

@@ -186,7 +186,8 @@ export function useNickColumn(
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
   const fitted = useMemo(() => nickColumnWidth(messages, max), [messages, max, themeVersion]);
-  return nickColumnInPane(useGrowingWidth(key, fitted, max, memory), paneWidth);
+  // The width kept from the old measure may be too wide, so a new theme version starts over.
+  return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth);
 }
 
 /**

@@ -375,7 +375,11 @@ export function App({
   const fittedNicklist = useMemo(() => (users ? nicklistWidth(users) : 0), [users, themeVersion]);
   // Like the nick column, the user list only grows while a buffer is on screen,
   // so the chat text does not wrap again each time someone with a long nick leaves.
-  const wantedNicklist = useGrowingWidth(`${activeServerId ?? ""}:${activeBuffer?.name ?? ""}`, fittedNicklist);
+  // A new theme version starts over, as the nicks were measured again.
+  const wantedNicklist = useGrowingWidth(
+    `${activeServerId ?? ""}:${activeBuffer?.name ?? ""}:${themeVersion}`,
+    fittedNicklist,
+  );
   // DMs and *status have no user list, so the panel would only show "No users".
   const nicklistWanted = nicklistOpen && users !== undefined && !context;
   const layout = panelLayout(width, {
