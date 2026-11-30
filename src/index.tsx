@@ -4,6 +4,7 @@ import { App } from "./App.tsx";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
+import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
@@ -13,7 +14,16 @@ import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
-import { defaultStatePath, defaultStsPath, type HonkState, loadState, pinsOfServers, saveState, withOpenDms } from "./state.ts";
+import {
+  defaultChannelListDir,
+  defaultStatePath,
+  defaultStsPath,
+  type HonkState,
+  loadState,
+  pinsOfServers,
+  saveState,
+  withOpenDms,
+} from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
@@ -86,7 +96,13 @@ if (!g.__ircHot) {
   // Writes the Lines still waiting, however honk exits. bun:sqlite is synchronous.
   if (log) process.on("exit", () => log.close());
   // A server's STS policy outlives honk, so the next start goes straight to TLS (#158).
-  const manager = new IrcManager({ log, ...(demo ? {} : { sts: fileStsStore(defaultStsPath()) }) });
+  // Its Channel list does too, so the first Alt+L shows it at once (#301).
+  const manager = new IrcManager({
+    log,
+    ...(demo
+      ? {}
+      : { sts: fileStsStore(defaultStsPath()), channelListStore: fileChannelListStore(defaultChannelListDir()) }),
+  });
 
   // What honk remembers between runs (see state.ts). Each change writes the whole file
   // at once, so a /quit right after it can't lose it. A failure is said once in

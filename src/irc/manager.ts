@@ -41,6 +41,7 @@ import {
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
 import { ChannelLists } from "./channelList.ts";
+import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
@@ -354,12 +355,7 @@ export class IrcManager {
     emit: () => this.emit(),
   });
   /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
-  private channelLists = new ChannelLists({
-    sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
-    elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
-    network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
-    emit: () => this.emit(),
-  });
+  private readonly channelLists: ChannelLists;
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
@@ -426,12 +422,30 @@ export class IrcManager {
    * `markReadDelayMs`: see MARK_READ_DELAY_MS in readMarker.ts. Tests pass a shorter one.
    * `log`: the Log to write Lines to; none keeps no Log.
    * `sts`: where STS policies are kept; see sts.ts.
+   * `channelListStore`: where Channel lists are kept between runs; none keeps them in
+   * memory only. See channelListStore.ts.
    * `protocol`: options for each Session, for tests. Real use keeps the defaults,
    * pacing included.
    */
   constructor(
-    options: { markReadDelayMs?: number; log?: Log; sts?: StsStore; protocol?: Partial<SessionOptions> } = {},
+    options: {
+      markReadDelayMs?: number;
+      log?: Log;
+      sts?: StsStore;
+      channelListStore?: ChannelListStore;
+      protocol?: Partial<SessionOptions>;
+    } = {},
   ) {
+    this.channelLists = new ChannelLists(
+      {
+        sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
+        elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
+        network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
+        emit: () => this.emit(),
+      },
+      undefined,
+      options.channelListStore,
+    );
     this.log = options.log;
     this.sts = options.sts;
     this.protocol = options.protocol ?? {};
@@ -607,10 +621,13 @@ export class IrcManager {
 
   /**
    * Asks a Server for its Channel list; it shows on the snapshot (ServerState.channelList).
+   * The first call for a Server also shows the list an earlier run saved, if any.
    * `includeSmall`: also channels with 1 or 2 users; by default, as the last list asked.
    * `ifStale`: only when there is no list, or it is old (see LIST_STALE_MS).
    */
   requestChannelList(serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean } = {}): void {
+    // First, so a stopped Server shows its saved list too.
+    this.channelLists.restore(serverId);
     if (!this.liveSession(serverId)) return;
     if (opts.ifStale && !this.channelLists.isStale(serverId)) return;
     const includeSmall = opts.includeSmall ?? this.channelLists.get(serverId)?.includeSmall;

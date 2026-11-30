@@ -84,10 +84,12 @@ export function channelListHeader(serverName: string, list: ChannelList | undefi
   return parts.join("   ");
 }
 
-/** "just now", "3 min ago", "2 h ago". */
+/** "just now", "3 min ago", "2 h ago", "6 d ago". */
 function age(ms: number): string {
   const min = Math.floor(ms / 60_000);
   if (min < 1) return "just now";
   if (min < 60) return `${min} min ago`;
-  return `${Math.floor(min / 60)} h ago`;
+  const hours = Math.floor(min / 60);
+  if (hours < 24) return `${hours} h ago`;
+  return `${Math.floor(hours / 24)} d ago`;
 }
