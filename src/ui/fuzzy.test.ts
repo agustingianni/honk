@@ -121,3 +121,37 @@ test("a letter of two units counts as one letter for the word bonuses", () => {
   expect(score("\u{10428}", "x\u{10400}")).toBe(score("y", "xY"));
   expect(positions("𝘁", "𝘀𝘁")).toEqual([2, 3]);
 });
+
+test("a letter typed without an accent finds it with one", () => {
+  expect(positions("cafe", "#café")).toEqual([1, 2, 3, 4]);
+  expect(fuzzyMatch("e", "É")).not.toBeNull();
+  expect(fuzzyMatch("a", "Å")).not.toBeNull();
+  expect(fuzzyMatch("sao", "#são-paulo")).not.toBeNull();
+});
+
+test("a letter typed with an accent matches only that accent, in either case", () => {
+  expect(fuzzyMatch("é", "e")).toBeNull();
+  expect(fuzzyMatch("é", "É")).not.toBeNull();
+  expect(fuzzyMatch("caf", "#cafè")).not.toBeNull();
+  expect(fuzzyMatch("cafe", "#cafè")).not.toBeNull();
+  expect(fuzzyMatch("cafè", "#café")).toBeNull();
+});
+
+test("only letters that split into an ASCII letter and an accent fold", () => {
+  expect(fuzzyMatch("и", "й")).toBeNull();
+  expect(fuzzyMatch("o", "ø")).toBeNull();
+  expect(fuzzyMatch("l", "ł")).toBeNull();
+});
+
+test("a match through an accent scores like the same match without one", () => {
+  expect(score("cafe", "#café")).toBe(score("cafe", "#cafe"));
+  expect(positions("cafe", "Café: Le Café")).toEqual(positions("cafe", "Cafe: Le Cafe"));
+});
+
+test("a character that only folds to a letter is not typed as one, so it finds no accents", () => {
+  // The Kelvin sign folds to "k", and "ſ" (long s) to "s".
+  expect(fuzzyMatch("K", "k")).not.toBeNull();
+  expect(fuzzyMatch("K", "ḱ")).toBeNull();
+  expect(fuzzyMatch("ſ", "š")).toBeNull();
+  expect(fuzzyMatch("s", "š")).not.toBeNull();
+});

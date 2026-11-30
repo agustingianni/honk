@@ -101,6 +101,92 @@ function fold(c: number): number {
   return FOLD.get(c) ?? c;
 }
 
+// Accent folding: a letter whose NFD form starts with an ASCII letter folds to that
+// letter, so "é" (e + U+0301) and "Å" (A + U+030A) fold to "e" and "a". Letters with no
+// such form ("ø", "ł", "ß") and other scripts ("й" is "и" + U+0306) stay as they are.
+// Every such letter is in Latin-1 Supplement and Latin Extended-A and B (U+00C0 to
+// U+024F), in Latin Extended Additional (U+1E00 to U+1EFF), or is the Kelvin or Angstrom
+// sign, so other characters (emoji, CJK, Greek) skip it. BASE caches each result, by
+// baseSlot; 0 is not computed yet.
+const LATIN_START = 0xc0;
+const LATIN_END = 0x24f;
+const ADDITIONAL_START = 0x1e00;
+const ADDITIONAL_END = 0x1eff;
+const KELVIN_SIGN = 0x212a;
+const ANGSTROM_SIGN = 0x212b;
+const ADDITIONAL_SLOT = LATIN_END - LATIN_START + 1;
+const SIGN_SLOT = ADDITIONAL_SLOT + ADDITIONAL_END - ADDITIONAL_START + 1;
+const BASE = new Int32Array(SIGN_SLOT + 2);
+
+/** The slot of `c` in BASE, or -1 if it cannot fold its accent. */
+function baseSlot(c: number): number {
+  if (c < LATIN_START) return -1;
+  if (c <= LATIN_END) return c - LATIN_START;
+  if (c >= ADDITIONAL_START && c <= ADDITIONAL_END) return ADDITIONAL_SLOT + c - ADDITIONAL_START;
+  if (c === KELVIN_SIGN || c === ANGSTROM_SIGN) return SIGN_SLOT + c - KELVIN_SIGN;
+  return -1;
+}
+
+/** The accent folded form of `c`, given its slot in BASE. */
+function accentBase(c: number, slot: number): number {
+  let b = BASE[slot]!;
+  if (b === 0) {
+    const first = fold(String.fromCodePoint(c).normalize("NFD").charCodeAt(0));
+    b = isAsciiLetter(first) ? first : fold(c);
+    BASE[slot] = b;
+  }
+  return b;
+}
+
+/**
+ * Whether the target character `c` matches the folded query character `want`, which
+ * finds accented forms when it was typed as a `plain` letter.
+ */
+function matches(c: number, want: number, plain: boolean): boolean {
+  if (fold(c) === want) return true;
+  const slot = plain ? baseSlot(c) : -1;
+  return slot !== -1 && accentBase(c, slot) === want;
+}
+
+/**
+ * Where the folded query `q` can first start in `target`, with accents, or -1 if `target`
+ * does not hold it in order. `known` is a start found without accents, or -1: then the
+ * query is known to fit, and only an earlier start for its first character is looked for.
+ */
+function firstMatch(q: readonly number[], notPlain: readonly number[] | null, target: string, known: number): number {
+  let first = -1;
+  let matched = 0;
+  let plain = isPlain(q, 0, notPlain);
+  for (let u = 0, j = 0; u < target.length; j++) {
+    if (j === known) return known;
+    const c = codePointAt(target, u);
+    if (matches(c, q[matched]!, plain)) {
+      if (matched === 0) {
+        if (known !== -1) return j;
+        first = j;
+      }
+      if (++matched === q.length) return first;
+      plain = isPlain(q, matched, notPlain);
+    }
+    u += width(c);
+  }
+  return -1;
+}
+
+/** Whether a folded character is an ASCII letter. */
+function isAsciiLetter(c: number): boolean {
+  return c >= 0x61 && c <= 0x7a;
+}
+
+/**
+ * Whether query character `i` was typed as an ASCII letter: one that finds its accented
+ * forms. The Kelvin sign, "ſ" and "İ" fold to "k", "s" and "i" but were not typed as
+ * plain letters; `notPlain` lists where they are, and is null without them.
+ */
+function isPlain(q: readonly number[], i: number, notPlain: readonly number[] | null): boolean {
+  return isAsciiLetter(q[i]!) && (notPlain === null || !notPlain.includes(i));
+}
+
 /**
  * The code point at unit `u` of `s`. ASCII, the common case, needs only charCodeAt. A lone
  * surrogate is a character of its own.
@@ -119,15 +205,28 @@ function width(c: number): number {
  * How well `query` matches `target`, ignoring case, or null if it doesn't. An empty
  * query matches everything with score 0.
  *
+ * A letter typed without an accent also matches its accented forms ("cafe" finds
+ * "#café"); one typed with an accent matches only itself ("é" finds "É", not "e"), as
+ * fzf and nucleo do.
+ *
  * Both are compared as code points, so a character of two UTF-16 units (an emoji, the
  * math letter "𝘀") matches only as a whole. Positions are UTF-16 indexes into `target`:
  * both units of such a character are listed, so "a😀" in "a 🔥 😀" is [0, 5, 6].
  */
 export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
   const q: number[] = [];
+  let notPlain: number[] | null = null;
+  // Whether some query character was typed as an ASCII letter: without one, accents
+  // change nothing.
+  let anyPlain = false;
   for (let u = 0; u < query.length; ) {
     const c = codePointAt(query, u);
-    q.push(fold(c));
+    const f = fold(c);
+    if (isAsciiLetter(f)) {
+      if (c >= 0x80) (notPlain ??= []).push(q.length);
+      else anyPlain = true;
+    }
+    q.push(f);
     u += width(c);
   }
   const n = q.length;
@@ -135,20 +234,30 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
   if (n > target.length) return null;
 
   // Quick reject, and the first place the query can start, before anything is allocated.
+  // This loop is the hottest code in the omnibox, so it ignores accents and only notes
+  // a character that may have one; firstMatch then decides with accents. Checking accents
+  // here, in one loop, measured about 10% slower over the omnibox's items. The
+  // `c >= LATIN_START` test first keeps ASCII to one comparison.
   let first = -1;
   let matched = 0;
+  let accented = false;
   for (let u = 0, j = 0; u < target.length; j++) {
     const c = codePointAt(target, u);
+    if (c >= LATIN_START && baseSlot(c) !== -1) accented = true;
     if (fold(c) === q[matched]) {
       if (matched === 0) first = j;
       if (++matched === n) break;
     }
     u += width(c);
   }
-  if (matched < n) return null;
+  if (matched < n) first = -1;
+  if (accented && anyPlain) first = firstMatch(q, notPlain, target, first);
+  if (first === -1) return null;
 
   // The target as folded code points, the bonus of each, and the unit each starts at.
+  // tBase is the target accent folded, made only when it has a letter that may fold.
   const t = new Int32Array(target.length);
+  let tBase: Int32Array | null = null;
   const start = new Int32Array(target.length + 1);
   const bonus = new Int32Array(target.length);
   let m = 0;
@@ -157,6 +266,12 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     const c = codePointAt(target, u);
     const cls = charClass(c);
     t[m] = fold(c);
+    const slot = baseSlot(c);
+    if (slot !== -1 && anyPlain && !tBase) {
+      tBase = new Int32Array(target.length);
+      tBase.set(t.subarray(0, m));
+    }
+    if (tBase) tBase[m] = slot === -1 ? t[m]! : accentBase(c, slot);
     bonus[m] = bonusFor(prev, cls);
     start[m] = u;
     prev = cls;
@@ -180,6 +295,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     // The best score of a match of query[i - 1] before j - 1, with the gap up to j paid.
     let gapBest = NONE;
     let gapFrom = -1;
+    const ti = tBase && isPlain(q, i, notPlain) ? tBase : t;
     for (let j = first + i; j < m; j++) {
       if (prevRow && j >= 2) {
         // Extend every open gap by one character, or open a new one after j - 2.
@@ -192,7 +308,7 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
           gapBest = extended;
         }
       }
-      if (t[j] !== q[i]) continue;
+      if (ti[j] !== q[i]) continue;
       const b = bonus[j]!;
       if (i === 0) {
         row[j] = SCORE_MATCH + b * BONUS_FIRST_CHAR_MULTIPLIER;
