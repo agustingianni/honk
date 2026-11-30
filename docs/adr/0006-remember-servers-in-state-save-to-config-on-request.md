@@ -7,10 +7,12 @@ server logs you in (001). A typo such as `/connect irc.libera.chta` is never
 saved.
 
 ```json
-"servers": [
-  { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "port": 6697, "tls": true,
-    "nick": "goose", "channels": ["#wargames"], "name": "OverTheWire", "connect": true }
-]
+"servers": {
+  "/home/goose/.config/honk/config.json": [
+    { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "port": 6697, "tls": true,
+      "nick": "goose", "channels": ["#wargames"], "name": "OverTheWire", "connect": true }
+  ]
+}
 ```
 
 - At the next start, each remembered server comes back in the sidebar. It
@@ -19,7 +21,13 @@ saved.
 - Its channels are the channel buffers you had open on it. `/join` adds one,
   and `/part` or `/close` removes it.
 - `/close` in its *status forgets it.
-- No password is ever saved. Passwords and SASL belong in the config.
+- No password is ever saved. Passwords and SASL belong in the config, so a
+  server added with a password (`--password`) is not remembered: honk could
+  not log in the same way at the next start.
+- Each config file has its own list, keyed by its path. A test run with
+  `--config test.json` does not connect to the servers of the usual config.
+- Running `honk ircs://host` again for a remembered server keeps what honk
+  remembered and adds the channels of the URL.
 - The config wins. A config server with the same host and port replaces the
   remembered one, and the remembered one is dropped.
 

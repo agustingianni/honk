@@ -167,9 +167,11 @@ honk will remember ircs.overthewire.org and connect to it at the next start. To 
 
 After `/disconnect`, it comes back disconnected. `/close` in its *status
 forgets it. honk keeps these servers in its state file,
-`~/.local/state/honk/state.json`, not in your config, and never saves a
-password there. If you later add the same host and port to your config, the
-config's entry replaces the remembered one.
+`~/.local/state/honk/state.json`, not in your config, with one list for each
+config file: `honk --config test.json` does not connect to the servers you use
+every day. honk never saves a password there, so a server you started with
+`--password` is not remembered. If you later add the same host and port to
+your config, the config's entry replaces the remembered one.
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

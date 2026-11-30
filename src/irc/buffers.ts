@@ -52,6 +52,14 @@ export function dmNames(server: ServerState): string[] {
   return server.bufferOrder.filter((name) => server.buffers[name]?.kind === "dm");
 }
 
+/** The names of a server's channel Buffers, in sidebar order. */
+export function channelNames(server: ServerState): string[] {
+  return server.bufferOrder.flatMap((key) => {
+    const buf = server.buffers[key];
+    return buf?.kind === "channel" ? [buf.name] : [];
+  });
+}
+
 /**
  * The key of the buffer called `name`, ignoring case (IRC nicks and channels are
  * case-insensitive), or `name` itself if there is none yet.

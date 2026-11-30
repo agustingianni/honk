@@ -22,7 +22,7 @@ import {
   type HonkState,
   loadState,
   pinsOfServers,
-  rememberedToRestore,
+  startServers,
   saveState,
   withServerEntries,
 } from "./state.ts";
@@ -139,23 +139,21 @@ if (!g.__ircHot) {
   });
 
   // The servers you added with /connect or a URL come back after the config's ones,
-  // unless the config has them now (docs/adr/0006).
-  const remembered = demo ? [] : rememberedToRestore(state.servers, config.servers);
+  // unless the config has them now (docs/adr/0006). Each config file has its own.
+  const configKey = config.path ?? defaultConfigPath();
+  const start = demo ? [] : startServers(config.servers, config.addedServerId, state.servers[configKey] ?? []);
   if (demo) {
     manager.startDemo();
-  } else if (config.servers.length + remembered.length === 0) {
+  } else if (start.length === 0) {
+    // Kept, so the saved pins survive a start with no servers: none of them shows.
+    manager.restorePins(state.pins);
     manager.initWelcome();
   } else {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
     // servers still here. The config's renamed channels join their new names.
-    const startIds = [...config.servers, ...remembered].map((server) => server.id);
-    manager.restorePins(pinsOfServers(state.pins, startIds));
-    for (const server of config.servers) {
-      const added = server.id === config.addedServerId ? "new" : undefined;
+    manager.restorePins(pinsOfServers(state.pins, start.map((s) => s.config.id)));
+    for (const { config: server, added } of start) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
-    }
-    for (const server of remembered) {
-      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], "remembered");
     }
   }
   if (!demo) {
@@ -168,8 +166,11 @@ if (!g.__ircHot) {
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
-      const servers = manager.rememberedServers();
-      if (JSON.stringify(servers) !== JSON.stringify(state.servers)) saveChange({ servers });
+      const remembered = manager.rememberedServers();
+      if (JSON.stringify(remembered) !== JSON.stringify(state.servers[configKey] ?? [])) {
+        const { [configKey]: _, ...others } = state.servers;
+        saveChange({ servers: remembered.length > 0 ? { ...others, [configKey]: remembered } : others });
+      }
     });
   }
   // Before the first render. Problems go to *status, so they need a server.

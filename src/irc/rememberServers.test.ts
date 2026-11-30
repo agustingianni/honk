@@ -111,3 +111,26 @@ test("a server from the config is never remembered, and is not forgotten by /clo
   await until(() => server("cfg") === undefined);
   expect(texts(m.getSnapshot().active!.serverId).some((t) => t.startsWith("honk forgot"))).toBe(false);
 });
+
+test("a server added with a password is not remembered: honk would log in without it next time", async () => {
+  m.addServer(
+    { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], serverPassword: "pw", allowPlaintextPassword: true },
+    [],
+    {},
+    "new",
+  );
+  await until(() => connected(ID));
+  expect(remembered()).toEqual([]);
+  expect(texts(ID).some((t) => t.startsWith("honk will remember"))).toBe(false);
+});
+
+test("/close forgets the server's DMs too, so state.json drops them", async () => {
+  await connect();
+  m.runCommandOn(ID, "/query erin");
+  await until(() => Boolean(server(ID)?.buffers["erin"]));
+  expect(m.openDms()).toEqual({ [ID]: ["erin"] });
+  m.runCommandOn(ID, "/close");
+  await until(() => server(ID) === undefined);
+  expect(m.openDms()).toEqual({});
+  expect(m.serverIds()).toContain(ID);
+});
