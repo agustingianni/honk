@@ -63,12 +63,13 @@ import { NetworkWatcher } from "./netwatch.ts";
 import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS, sameLine } from "./replay.ts";
 import { DEMO_START } from "./demo.ts";
 import {
+  connectedText,
   describeEnd,
   describeErrorReply,
   describeStandardReply,
   ERROR_NUMERICS,
   isErrorKind,
-  registeredText,
+  networkText,
   replyKind,
   whoisLines,
   type Endpoint,
@@ -286,6 +287,10 @@ interface Connection {
   reportedTooLong: boolean;
   /** The port of the current attempt. An STS upgrade moves it off the config's port. */
   port?: number;
+  /** "TLS", "no TLS" or why, for the current attempt (see tlsLabel). */
+  how?: string;
+  /** This connection's 005 named its Network, and *status said so. */
+  networkSaid?: boolean;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -1049,6 +1054,7 @@ export class IrcManager {
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
+        conn.how = tlsLabel(st);
         server.status = "connecting";
         server.reconnectInfo = undefined;
         server.tls = st.tls;
@@ -1069,7 +1075,8 @@ export class IrcManager {
         conn.users.clear();
         ctrl.whois.clear();
         ctrl.motd = [];
-        this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connected. Registering..."));
+        conn.networkSaid = false;
+        this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Logging in..."));
         if (st.plaintextPassword) {
           this.pushMessage(
             serverId,
@@ -1167,13 +1174,18 @@ export class IrcManager {
     server.nick = nick || server.nick;
     // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
     // Lines back by itself, and that playback fills the offline time.
-    const session = this.conns.get(serverId)?.session;
+    const conn = this.conns.get(serverId);
+    const session = conn?.session;
     endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
-    this.pushMessage(
-      serverId,
-      STATUS_BUFFER,
-      makeMessage("system", registeredText(server.nick, ctrl.nickRefused)),
-    );
+    const at = this.endpoint(serverId);
+    const text = connectedText({
+      host: at.host,
+      port: conn?.port ?? at.port,
+      how: conn?.how ?? (at.tls ? "TLS" : "no TLS"),
+      nick: server.nick,
+      refused: ctrl.nickRefused,
+    });
+    this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
     // Said once: a Bouncer's second 001 on this link is not about this nick.
     ctrl.nickRefused = undefined;
   }
@@ -1672,6 +1684,12 @@ export class IrcManager {
         if (!net) continue;
         server.networkName = net;
         server.name = net;
+        const conn = this.conns.get(serverId);
+        if (conn && !conn.networkSaid) {
+          conn.networkSaid = true;
+          const at = this.endpoint(serverId);
+          this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", networkText(at.host, conn.port ?? at.port, net)));
+        }
         this.logRecorder?.setNetwork(serverId, { display: net });
         this.emit();
       } else if (key === "BOUNCER_NETID") {

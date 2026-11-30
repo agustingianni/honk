@@ -173,11 +173,20 @@ test("#166: a nick the server calls erroneous stops honk, with the server's reas
   );
 });
 
+const lineStarting = (start: string) => texts(STATUS_BUFFER).filter((t) => t.startsWith(start));
+
+test("the login says where, how and as whom, then which Network the host led to", async () => {
+  await start();
+  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  expect(lineStarting("Connected to ")).toEqual([expect.stringMatching(/^Connected to 127\.0\.0\.1:\d+ \(no TLS\) as goose\.$/)]);
+  expect(lineStarting("127.0.0.1:")).toEqual([expect.stringMatching(/^127\.0\.0\.1:\d+ is the alpha network\.$/)]);
+});
+
 test("a nick in use: the login says which nick honk took, and how to change it", async () => {
   await start({}, { irc: (i) => i.refusedNicks.set("goose", "433") });
-  await until(() => server().status === "connected");
-  expect(texts(STATUS_BUFFER)).toContain(
-    "Registered as goose_, because goose was not available. Type /nick <nick> to choose another.",
+  await until(() => lineStarting("Connected to ").length > 0);
+  expect(lineStarting("Connected to ")[0]).toMatch(
+    /^Connected to 127\.0\.0\.1:\d+ \(no TLS\) as goose_, because goose was not available\. Type \/nick <nick> to choose another\.$/,
   );
 });
 

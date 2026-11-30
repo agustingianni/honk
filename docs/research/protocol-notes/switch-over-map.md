@@ -70,8 +70,8 @@ goes away (see section 5).
 | 1238 | `error` | Shows describeCertError or describeConnectionError. Cert code or `isFatalErrorMessage` text -> fatal (status "error", no retry). `err.type === "connect"` or "Ping timeout" -> scheduleReconnect | `err.message`, `err.code`, `err.type` | `state` event: `waiting` (why) and `stopped` (why, fatal). | High: Session keeps only a string `why`. `err.code` (ECONNREFUSED, ENOTFOUND, CERT_HAS_EXPIRED...) is lost, so these texts can't be made. Gap G1. |
 | 1271 | `raw` | `lastHeardAt = now`. For the Log's Sync marker: newest server time, unless `tooFarAhead` (#135) | `tags.time` | Every `message` event: `lastHeardAt`. Sync time from `line.time` when `line.timeFromServer`, only when `line.batch === undefined`. | High: today `raw` does not fire for lines inside any batch (the batch plugin holds them). The layer delivers them. If History lines count, the Sync marker jumps forward and the Log skips a gap. Keep "no batch" or at least "not history". |
 | 1288 | `pong` | `delivery.pong(serverId, key ?? daemon)` | `params.key`, `params.daemon` | `message`, command PONG, token `params.at(-1)` | High: the layer's own liveness PING is `PING :honk-<Date.now()>`. delivery.ts reads any `honk-<integer>` as its own seq, so that PONG marks every waiting line as delivered. Gap G2. The window marker `honk-w7` is safe (not an integer). |
-| 1293 | `connected` | "Connected. Registering..." | none | `state` `registering` | Low |
-| 1302 | `register` | Clears connect timer; `registered`; resets casemapping, targetsAsked, markReadFailShown, nick tries; LogRecorder.registered; readMarkerTracker.onConnected; stable timer for backoff; status connected; "Registered as X."; "Reconnected." in each DM on a reconnect | `params.nick` | `registered` event (`nick`, `caps`). Timers go to the layer. | Med: ZNC's second 001 gives a second `registered` today and in the layer; keep "Reconnected." behavior the same. |
+| 1293 | `connected` | "Logging in..." (was "Connected. Registering...") | none | `state` `registering` | Low |
+| 1302 | `register` | Clears connect timer; `registered`; resets casemapping, targetsAsked, markReadFailShown, nick tries; LogRecorder.registered; readMarkerTracker.onConnected; stable timer for backoff; status connected; "Connected to host:port (TLS) as X." (was "Registered as X."); "Reconnected." in each DM on a reconnect | `params.nick` | `registered` event (`nick`, `caps`). Timers go to the layer. | Med: ZNC's second 001 gives a second `registered` today and in the layer; keep "Reconnected." behavior the same. |
 | 1350 | `batch_end` (TARGETS) | `loadMissedDms` with the batch lines | `params.type`, `params.messages` | `batch-end`, `batch.type` in TARGETS_BATCH_TYPES, lines from `linesOf(batch)` | Med: lines now have `command: "CHATHISTORY"` (uppercase), never undefined. `dmTargets` already accepts that. |
 | 1355 | `isupport:network` | Server name and Log network name | `params.value` | `message` 005: `session.isupport.get("NETWORK")` or `ctx.network` | Low. Fixes #188 (unescaped). |
 | 1367 | `isupport:bouncer_netid` | Log network key (ADR 0002) | `params.value` | `message` 005: `isupport.get("BOUNCER_NETID")` | Med: keys are stored. Must be the same string as today (trimmed). |
@@ -314,8 +314,8 @@ otherwise.
 | manager.ts line | Text | Source today | Source after | Same? |
 |---|---|---|---|---|
 | 997 | `Connecting to <host>:<port> (TLS\|no TLS) as <nick>...` | connectServer | `state connecting` (has host, port, tls) | Yes. Note: after an STS upgrade the port and TLS change. |
-| 1298 | `Connected. Registering...` | `connected` | `state registering` | Yes |
-| 1338 | `Registered as <nick>.` | `register` | `registered` | Yes |
+| 1298 | `Logging in...` | `connected` | `state registering` | Yes |
+| 1338 | `Connected to <host>:<port> (<TLS>) as <nick>.` | `register` | `registered` | Yes |
 | 1344 | `Reconnected.` (each DM) | `register` on a reconnect | `registered` with `hasEverConnected` | Yes |
 | 1420 / 1422 | `Connection lost.` / `Connection lost. Reconnecting...` (each buffer) | `disconnected` | `state waiting` after `registered` | Yes |
 | 1127 | `Reconnecting in <s>s (attempt <n>)...` | scheduleReconnect | `state waiting` (`retryAt`, `attempt`) | No: the layer counts the first try as attempt 1, so the first retry says "attempt 2". Show `attempt - 1`. |
