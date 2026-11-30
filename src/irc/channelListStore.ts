@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../state.ts";
 import { writeFileAtomic } from "../writeFileAtomic.ts";
@@ -42,6 +42,12 @@ export function memoryChannelListStore(): ChannelListStore {
 const VERSION = 1;
 
 /**
+ * A saved list older than this is not shown: after a week, the old list may mislead.
+ * A file this old is deleted at the next save (see removeOld).
+ */
+export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+
+/**
  * A store with one JSON file per Server in `dir` (see fileName).
  *
  * A missing, broken or unknown file loads as no list, and the next complete list writes
@@ -63,6 +69,7 @@ export function fileChannelListStore(dir: string): ChannelListStore {
       } catch {
         // Not saved: the next start shows no list until LIST answers, as before #301.
       }
+      removeOld(dir, Date.now() - SAVED_LIST_MAX_AGE_MS);
     },
   };
 }
@@ -74,6 +81,29 @@ export function fileChannelListStore(dir: string): ChannelListStore {
  */
 function fileName(serverId: string): string {
   return `${createHash("sha256").update(serverId).digest("hex").slice(0, 16)}.json`;
+}
+
+/**
+ * Deletes the files in `dir` last written before `before` (ms since the epoch): honk would
+ * not show them. They are the lists of servers no longer in the config, and temp files a
+ * crash left. The file's time, not its savedAt, so no file is read: the two are the same,
+ * since each file is written when its list is saved.
+ */
+function removeOld(dir: string, before: number): void {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return; // No folder: the save failed too.
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      if (statSync(path).mtimeMs < before) rmSync(path, { force: true });
+    } catch {
+      // Gone already (another honk), or not a file: left as it is.
+    }
+  }
 }
 
 /** The list in a file's JSON, or undefined when it is not one honk wrote. */

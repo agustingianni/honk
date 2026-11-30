@@ -11,7 +11,7 @@
 
 import { type Clock, systemClock, tooFarAhead } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
+import { type ChannelListStore, memoryChannelListStore, SAVED_LIST_MAX_AGE_MS } from "./channelListStore.ts";
 
 export interface ChannelEntry {
   readonly name: string;
@@ -56,8 +56,6 @@ export const LIST_EMIT_MS = 250;
 export const LIST_RETRY_MS = 12_000;
 /** A list older than this is shown, but a new one is asked for (as Halloy does). */
 export const LIST_STALE_MS = 5 * 60_000;
-/** A saved list older than this is not shown: after a week, the old list may mislead. */
-export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** With no 323 this long after the last entry (or the request), the LIST is over. */
 export const LIST_TIMEOUT_MS = 60_000;
 
