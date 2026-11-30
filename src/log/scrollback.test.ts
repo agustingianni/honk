@@ -60,6 +60,7 @@ test("storedMessages: a part, quit or kick reason from the Log loses its formatt
       { id: 2, kind: "quit", nick: "carol" },
       { id: 3, kind: "kick", nick: "op", subject: "eve" },
       { id: 4, kind: "kick", nick: "op", subject: "goose", mention: true },
+      { id: 5, kind: "quit", nick: "dave", text: "\x02\x02 " },
     ] as const
   ).map((l) => ({ time: 0, self: false, mention: false, timeFromServer: true, text: reason, ...l }) as StoredLine);
   expect(storedMessages("#rust", lines).map((m) => m.text)).toEqual([
@@ -67,5 +68,6 @@ test("storedMessages: a part, quit or kick reason from the Log loses its formatt
     "carol quit (bye bold under)",
     "eve was kicked by op (bye bold under)",
     "op kicked you from #rust (bye bold under)",
+    "dave quit",
   ]);
 });
