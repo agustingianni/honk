@@ -180,9 +180,8 @@ export function askOlder(
   let replays = 0;
   while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
   if (edge && (time === undefined || edge.time <= time)) {
-    // The Lines at that time on screen may be some of the edge's, so this may ask for a
-    // few too many. Too few would make a full page look like the end.
-    replays = edge.time === time ? replays + edge.count : edge.count;
+    // The Lines at that time on screen are mostly the edge's own, so the larger count.
+    replays = edge.time === time ? Math.max(replays, edge.count) : edge.count;
     time = edge.time;
   }
   // At most the server's page cap (#147), or a full page would look like the end.
@@ -446,9 +445,9 @@ export class History {
     // older than where it asked from is older too, though it goes to the Log only (#150).
     // A full batch of Replays may have more behind it, so it does not say so.
     const history = request?.history;
-    const before = history?.before;
-    const olderCame = messages.some((m) => before === undefined || (m.timeFromServer && m.time < before));
-    if (history && batchTarget && !anyNew && !olderCame && wireLines < history.asked) {
+    if (!history || !batchTarget || anyNew || wireLines >= history.asked) return;
+    const { before } = history;
+    if (!messages.some((m) => before === undefined || (m.timeFromServer && m.time < before))) {
       this.host.show(
         serverId,
         batchTarget,

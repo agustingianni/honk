@@ -124,12 +124,12 @@ describe("History requests", () => {
     expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[0]!.id, before: at(2) });
   });
 
-  test("/history asks for the edge's lines and the screen's on top when they have the same time", () => {
+  test("/history asks for the larger count on top when the edge and the screen have the same time", () => {
     const { session, sent } = fakeSession([]);
     const at = Date.UTC(2026, 10, 28, 21, 35, 2);
     const messages = [makeMessage("message", "hi", { from: "alice", timestamp: new Date(at) })];
     askOlder(session, [], "#rust", "#rust", messages, 50, { time: at, count: 3 });
-    expect(sent).toEqual(["CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:02.001Z 54"]);
+    expect(sent).toEqual(["CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:02.001Z 53"]);
   });
 
   test("/history in a Buffer with no chat Line anchors on the last batch, not LATEST again (#150)", () => {
