@@ -17,6 +17,7 @@ async function render(status: ServerState["status"], extra: Partial<ServerState>
       width={width}
       sidebarFits
       nicklistFits
+      pinCount={0}
       update={null}
     />,
     { width, height: 3 },
