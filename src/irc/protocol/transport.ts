@@ -63,6 +63,22 @@ export function mayBePlainText(e: unknown): boolean {
   return code === "ERR_SSL_WRONG_VERSION_NUMBER" || code === "ECONNRESET";
 }
 
+/**
+ * The host names a certificate is for, from the error of a rejected one:
+ *
+ *   e.cert.subjectaltname "DNS:ircs.overthewire.org, IP Address:192.0.2.5"
+ *     -> ["ircs.overthewire.org", "192.0.2.5"]
+ */
+export function certNames(e: unknown): string[] {
+  const cert = e && typeof e === "object" && "cert" in e ? e.cert : undefined;
+  const san = cert && typeof cert === "object" && "subjectaltname" in cert ? cert.subjectaltname : undefined;
+  if (typeof san !== "string") return [];
+  return san.split(", ").flatMap((entry) => {
+    const m = /^(?:DNS|IP Address):(.+)$/.exec(entry);
+    return m ? [m[1]!] : [];
+  });
+}
+
 /** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);

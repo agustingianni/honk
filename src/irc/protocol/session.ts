@@ -52,7 +52,7 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { errorCode, isCertError, mayBePlainText, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certNames, errorCode, isCertError, mayBePlainText, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
 export type SessionState =
@@ -700,7 +700,9 @@ export class Session implements Disposable {
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
-        return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
+        const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
+        const fatal = { code: "tls-failed", text, ...(names.length ? { names } : {}), ...(tlsFromSts ? { stsUntil } : {}) } as const;
+        return this.end(ac, { why: text, fatal, code });
       }
       // A plain-text port: stop at once, as a retry would get the same. Never after STS:
       // the server promised TLS there. One probe per connect(), not one per retry.

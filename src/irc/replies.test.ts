@@ -152,6 +152,20 @@ describe("describeEnd", () => {
     );
   });
 
+  test("a certificate for another host name says which names it is for", () => {
+    const end = (names?: string[]) =>
+      ({ why: "x", code: "ERR_TLS_CERT_ALTNAME_INVALID", fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}) } }) as const;
+    const where = { host: "irc.overthewire.org", port: 6697 };
+    expect(describeEnd(end(["ircs.overthewire.org"]), where)).toBe(
+      "The TLS certificate of irc.overthewire.org:6697 was rejected: it is for a different host name (it is for ircs.overthewire.org). honk stopped reconnecting. Check the host and port, then type /connect.",
+    );
+    expect(describeEnd(end(["a.test", "b.test"]), where)).toContain("(it is for a.test or b.test)");
+    expect(describeEnd(end(["a.test", "b.test", "c.test", "d.test", "e.test"]), where)).toContain(
+      "(it is for a.test, b.test, c.test or 2 more)",
+    );
+    expect(describeEnd(end(), where)).toContain("it is for a different host name. honk stopped");
+  });
+
   test("a password without TLS says what to set (#153)", () => {
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, at)).toBe(
       'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
