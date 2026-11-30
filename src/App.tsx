@@ -13,7 +13,7 @@ import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
 import { ChatPane } from "./ui/ChatPane.tsx";
-import { useGrowingWidth, type WidthMemory } from "./ui/useGrowingWidth.ts";
+import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
@@ -100,7 +100,7 @@ export function App({
   const context = hit?.kind === "context" ? hit : null;
   const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
-  const nickColumnMemory = useRef<WidthMemory["current"]>(null);
+  const nickColumnMemory = useRef<WidthSeen | null>(null);
   /** Ctrl+F and /search: the search mode of the omnibox, over whatever is on screen. */
   const openSearch = useCallback(
     (text: string) => {

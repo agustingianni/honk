@@ -47,17 +47,9 @@ test("the user list grows when a long nick joins, keeps its width when it leaves
   await act(async () => manager.setActive("alpha", "#a"));
   const app = await renderApp({ off: "no log in this test" }, manager);
   destroy = app.destroy;
-  /** Renders until the user list shows `count` users, while the IRC side catches up. */
-  const leftWith = async (count: number) => {
-    for (let i = 0; i < 100; i++) {
-      const screen = await app.screen();
-      if (screen.includes(`USERS (${count})`)) return userListLeft(screen);
-      await act(async () => {
-        await Bun.sleep(20);
-      });
-    }
-    throw new Error(`the user list never showed ${count} users`);
-  };
+  /** The column of the user list header, once the list shows `count` users. */
+  const leftWith = async (count: number) =>
+    userListLeft(await app.screenUntil((s) => s.includes(`USERS (${count})`)));
 
   const narrow = await leftWith(3);
   irc.join("fernando_cutss_long", "#a");

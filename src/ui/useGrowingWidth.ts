@@ -19,7 +19,8 @@ export interface WidthMemory {
  * screen, so a column does not get narrower when a long name leaves and the
  * text next to it does not move. A new key starts over. The width kept is at
  * most `max`, in case `max` gets smaller. With `memory`, the width also survives
- * an unmount.
+ * an unmount. The key must also change when the way of measuring does, such
+ * as with the theme version, or a width measured the old way stays.
  *
  *   useGrowingWidth("net:#a", 12) -> 12
  *   useGrowingWidth("net:#a", 20) -> 20   a long nick joins

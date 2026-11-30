@@ -168,7 +168,6 @@ function isChatLine(m: ChatMessage): boolean {
   return isTalkKind(m.kind) && !m.isSelf;
 }
 
-
 /**
  * The cells of the nick column for `messages` in a chat pane `paneWidth` cells
  * wide. It only grows while the same `key` (a buffer) is on screen, so the lines
