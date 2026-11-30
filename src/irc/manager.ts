@@ -68,6 +68,7 @@ import {
   describeStandardReply,
   ERROR_NUMERICS,
   isErrorKind,
+  registeredText,
   replyKind,
   whoisLines,
   type Endpoint,
@@ -162,6 +163,8 @@ const REQUESTED_JOIN_TTL_MS = 30_000;
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 interface ServerControl {
   manualDisconnect: boolean;
+  /** The nick this login asked for, once the server refused it and honk tried another. */
+  nickRefused?: string;
   fatalError: boolean;
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
@@ -1052,6 +1055,7 @@ export class IrcManager {
         return;
       case "registering":
         ctrl.linkUp = true;
+        ctrl.nickRefused = undefined;
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
@@ -1160,7 +1164,7 @@ export class IrcManager {
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
-      makeMessage("system", `Registered as ${server.nick}.`),
+      makeMessage("system", registeredText(server.nick, ctrl.nickRefused)),
     );
   }
 
@@ -1224,6 +1228,8 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.nick = next;
+    const ctrl = this.getControl(serverId);
+    ctrl.nickRefused ??= tried;
     this.pushMessage(
       serverId,
       STATUS_BUFFER,

@@ -169,7 +169,15 @@ test("#166: a nick the server calls erroneous stops honk, with the server's reas
   await start({}, { irc: (i) => i.refusedNicks.set("goose", "432") });
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).at(-1)).toBe(
-    "The server refused the nick goose: Erroneous nickname. honk stopped reconnecting. Set another nick in your config, then type /connect.",
+    "The server refused the nick goose: Erroneous nickname. honk stopped reconnecting. To try another nick, type /connect 127.0.0.1 <nick>.",
+  );
+});
+
+test("a nick in use: the login says which nick honk took, and how to change it", async () => {
+  await start({}, { irc: (i) => i.refusedNicks.set("goose", "433") });
+  await until(() => server().status === "connected");
+  expect(texts(STATUS_BUFFER)).toContain(
+    "Registered as goose_, because goose was not available. Type /nick <nick> to choose another.",
   );
 });
 
