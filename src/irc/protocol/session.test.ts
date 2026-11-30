@@ -301,6 +301,22 @@ describe("Session", () => {
     expect(writes.length).toBeLessThanOrEqual(11);
   });
 
+  test("STS: a server repeating CAP NEW sts can't make honk write the file for each line", async () => {
+    const writes: number[] = [];
+    const mem = memoryStsStore();
+    const sts = { get: mem.get, set: (h: string, p: Parameters<typeof mem.set>[1]) => (writes.push(1), mem.set(h, p)) };
+    const { srv, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=300 batch");
+    for (let i = 0; i < 200; i++) srv.send(":s CAP goose NEW :sts=duration=300");
+    await flush();
+    expect(writes.length).toBe(1);
+    // A changed value is written at once.
+    srv.send(":s CAP goose NEW :sts=duration=0");
+    await flush();
+    expect(writes.length).toBe(2);
+  });
+
   test("STS: CAP NEW on a TLS link updates the policy, and duration=0 removes it", async () => {
     const sts = memoryStsStore();
     const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });

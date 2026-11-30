@@ -99,6 +99,44 @@ describe("fileStsStore", () => {
     expect(readdirSync(dirname(path)).filter((f) => f.startsWith("sts.json.broken")).length).toBe(2);
   });
 
+  test("a file honk can read but not write keeps a new policy in memory, also for the next get", () => {
+    const folder = dir();
+    const path = join(folder, "sts.json");
+    writeFileSync(path, JSON.stringify({ "irc.oftc.net": policy(6698) }));
+    chmodSync(folder, 0o500);
+    try {
+      const store = fileStsStore(path);
+      store.set("irc.libera.chat", policy());
+      expect(store.get("irc.libera.chat", NOW)).toEqual(policy());
+      expect(store.get("irc.oftc.net", NOW)?.port).toBe(6698);
+    } finally {
+      chmodSync(folder, 0o700);
+    }
+  });
+
+  test("a file honk can't read is never written over, and a new policy lives in memory", () => {
+    const path = join(dir(), "sts.json");
+    const before = JSON.stringify({ "irc.libera.chat": policy() });
+    writeFileSync(path, before);
+    chmodSync(path, 0o000);
+    try {
+      const store = fileStsStore(path);
+      store.set("irc.oftc.net", policy(6698));
+      expect(store.get("irc.oftc.net", NOW)?.port).toBe(6698);
+    } finally {
+      chmodSync(path, 0o600);
+    }
+    expect(readFileSync(path, "utf8")).toBe(before);
+  });
+
+  test("two honk processes writing at the same time lose none of each other's policies", async () => {
+    const path = join(dir(), "sts.json");
+    const fixture = join(import.meta.dir, "stsRace.fixture.ts");
+    const run = (who: string) => Bun.spawn([process.execPath, fixture, path, who]).exited;
+    await Promise.all([run("a"), run("b")]);
+    expect(Object.keys(JSON.parse(readFileSync(path, "utf8"))).length).toBe(400);
+  });
+
   test("no file yet leaves no .broken file", () => {
     const path = join(dir(), "sts.json");
     fileStsStore(path).set("irc.oftc.net", policy(6698));
@@ -116,6 +154,9 @@ describe("the host of a policy", () => {
     store.set("irc.bücher.de", policy(6698));
     expect(store.get("irc.xn--bcher-kva.de", NOW)?.port).toBe(6698);
     expect(store.get("IRC.BÜCHER.DE.", NOW)?.port).toBe(6698);
+    // Two trailing dots, or an ideographic full stop, are the same host too.
+    expect(store.get("irc.libera.chat..", NOW)).toEqual(policy());
+    expect(store.get("irc.libera.chat\u3002", NOW)).toEqual(policy());
   });
 
   test("an IP address, in any form, gets no policy", () => {

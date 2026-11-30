@@ -116,8 +116,11 @@ export interface Timeouts {
  */
 const STS_REFRESH_MS = 3_600_000;
 
-/** Half the duration, between a minute (a server can't make honk write every tick) and an hour. */
-const stsRefreshMs = (duration: number): number => Math.max(60_000, Math.min(STS_REFRESH_MS, duration * 500));
+/** The least time between two writes of an unchanged policy: a server can't make honk write all the time. */
+const STS_MIN_WRITE_MS = 60_000;
+
+/** Half the duration, between STS_MIN_WRITE_MS and an hour. */
+const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
@@ -925,7 +928,8 @@ export class Session implements Disposable {
           const want = added.filter((c) => this.wanted.includes(c) && !this.caps.has(c));
           if (want.length > 0) a.queue.push(`CAP REQ :${want.join(" ")}`, "immediate");
           const sts = added.includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", a.target.tls);
-          if (sts) this.onReg(a, sts);
+          const same = sts && sts.kind === "sts-policy" && sts.duration === a.stsDuration;
+          if (sts && !(same && this.clock.now() - a.stsSavedAt < STS_MIN_WRITE_MS)) this.onReg(a, sts);
         } else if (sub === "DEL") this.caps.removed(list);
         else if (sub === "ACK") this.caps.acked(list);
         return undefined;
