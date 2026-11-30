@@ -11,11 +11,13 @@ interface StatusBarProps {
   /** False when the terminal is too narrow for the panel, so its key does nothing. */
   sidebarFits: boolean;
   nicklistFits: boolean;
+  /** How many pins the sidebar shows. */
+  pinCount: number;
   /** A newer honk release, or null. */
   update: UpdateNotice | null;
 }
 
-export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: StatusBarProps) {
+export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update }: StatusBarProps) {
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -49,7 +51,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
-  const hints = statusHints({ sidebarFits, nicklistFits, update }, room);
+  const hints = statusHints({ sidebarFits, nicklistFits, pinCount, update }, room);
 
   return (
     <box

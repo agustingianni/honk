@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
+import { PIN_KEYS } from "./irc/pins.ts";
 import { withActionUsed } from "./state.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
@@ -262,6 +263,12 @@ export function App({
       manager.closeActive();
       return;
     }
+    // Alt+1 to Alt+9: the pins, in the order the sidebar shows them.
+    const digit = Number(key.name);
+    if ((key.meta || key.option) && /^[0-9]$/.test(key.name) && digit >= 1 && digit <= PIN_KEYS) {
+      manager.selectPin(digit);
+      return;
+    }
     if ((key.meta || key.option) && key.name === "up") {
       manager.cycleBuffer(-1);
       return;
@@ -396,6 +403,7 @@ export function App({
           width={width}
           sidebarFits={sidebarFits}
           nicklistFits={nicklistFits}
+          pinCount={snapshot.pins.length}
           update={snapshot.update}
         />
 

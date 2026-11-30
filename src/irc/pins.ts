@@ -16,6 +16,9 @@ import type { ActiveBuffer } from "../types.ts";
 /** A Pinned buffer: its Server's id, and its key in that Server's buffers. */
 export type Pin = ActiveBuffer;
 
+/** Alt+1 to Alt+9 select the first PIN_KEYS pins. */
+export const PIN_KEYS = 9;
+
 /** Where Buffer `buffer` of `serverId` is in `list` (pins, or Buffers in screen order), or -1. */
 export function pinIndex(list: readonly Pin[], serverId: string, buffer: string): number {
   return list.findIndex((p) => p.serverId === serverId && p.buffer === buffer);

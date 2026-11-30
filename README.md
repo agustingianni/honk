@@ -153,6 +153,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Alt+U | Show or hide the user list |
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
+| Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
 | Tab, Shift+Tab | Complete a nick or channel name, and cycle through the matches |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
@@ -163,9 +164,10 @@ In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
 On macOS, the Option key types characters by default instead of acting as Alt,
-so Alt+U and Alt+W may not reach honk. Two ways around it:
+so Alt+U, Alt+W and Alt+1 to Alt+9 may not reach honk. Two ways around it:
 
-- Open the omnibox and pick "View: Toggle User List" or "Close".
+- Open the omnibox and pick "View: Toggle User List" or "Close", or type part
+  of a pinned buffer's name to go to it.
 - Make Option act as Alt in your terminal: "Use Option as Meta key" in
   Terminal.app (Settings > Profiles > Keyboard), "Esc+" for the Option key in
   iTerm2 (Settings > Profiles > Keys), or `macos-option-as-alt = true` in
@@ -195,6 +197,8 @@ channel or DM of any server (type part of its name, such as `>pin rust`), and
 ```
 
 With more than one server, a pinned row shows its server's `id` after its name.
+Alt+1 to Alt+9 go to the 1st to 9th pinned row, on any server, also with the
+sidebar hidden. The status bar names the keys you can use, such as `Alt+1-3 pins`.
 A pinned row has no close mark, and Alt+W and a middle click don't close it.
 `/close` and `/part` do, and they also remove the pin. A kick keeps it.
 
