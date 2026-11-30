@@ -3,13 +3,18 @@ import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
+import type { Copied } from "./useSelectionCopy.ts";
 import { StatusBar } from "./StatusBar.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
 
 /** The status bar of a server "lab" with the nick goose and these fields, as text. */
-async function render(status: ServerState["status"], extra: Partial<ServerState> = {}): Promise<string> {
+async function render(
+  status: ServerState["status"],
+  extra: Partial<ServerState> = {},
+  copied: Copied | null = null,
+): Promise<string> {
   const width = 100;
   const { renderOnce, captureCharFrame, renderer } = await testRender(
     <StatusBar
@@ -18,7 +23,7 @@ async function render(status: ServerState["status"], extra: Partial<ServerState>
       sidebarFits
       nicklistFits
       pinCount={0}
-      copied={null}
+      copied={copied}
       update={null}
     />,
     { width, height: 3 },
@@ -29,6 +34,12 @@ async function render(status: ServerState["status"], extra: Partial<ServerState>
   });
   return captureCharFrame();
 }
+
+test("after a copy, the hints make room for how it went, as Claude Code says it", async () => {
+  expect(await render("connected", {}, { result: "copied", chars: 18 })).toContain("copied 18 chars to clipboard");
+  expect(await render("connected", {}, { result: "sent", chars: 3 })).toContain("sent 3 chars to the terminal clipboard");
+  expect(await render("connected", {}, { result: "failed", chars: 3 })).toContain("could not copy");
+});
 
 test("a connected server shows its nick", async () => {
   expect(await render("connected")).toContain("nick: goose");

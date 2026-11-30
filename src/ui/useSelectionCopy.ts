@@ -7,6 +7,12 @@ import { isUnmovedSelection } from "./Clickable.tsx";
 /** How long the status line shows how a copy went. */
 const NOTICE_MS = 2000;
 
+/** How a copy went, and how many characters it copied. */
+export interface Copied {
+  readonly result: CopyResult;
+  readonly chars: number;
+}
+
 /** True if the selection holds text: it moved, and some piece of it is not empty. */
 function hasText(selection: Selection): boolean {
   return !isUnmovedSelection(selection) && selection.selectedRenderables.some((r) => r.getSelectedText() !== "");
@@ -28,10 +34,10 @@ function hasText(selection: Selection): boolean {
  * Its key listener goes first, and a key it handles stops there: no other key
  * handler in honk, and no input, sees it.
  */
-export function useSelectionCopy(copyText: CopyText): CopyResult | null {
+export function useSelectionCopy(copyText: CopyText): Copied | null {
   const renderer = useRenderer();
   // A new object for each copy, so the same result twice still restarts the timer.
-  const [notice, setNotice] = useState<{ result: CopyResult } | null>(null);
+  const [notice, setNotice] = useState<Copied | null>(null);
   // Copies run one after another, and only the newest one sets the notice: a
   // triple-click copies the word, then the message, and the message must win.
   const queue = useRef(Promise.resolve());
@@ -51,7 +57,7 @@ export function useSelectionCopy(copyText: CopyText): CopyResult | null {
       .then(() => copyText(text))
       .catch((): CopyResult => "failed")
       .then((result) => {
-        if (queue.current === done) setNotice({ result });
+        if (queue.current === done) setNotice({ result, chars: [...text].length });
       }));
     return true;
   }, [renderer, copyText]);
@@ -80,5 +86,5 @@ export function useSelectionCopy(copyText: CopyText): CopyResult | null {
     };
   }, [renderer, copy]);
 
-  return notice?.result ?? null;
+  return notice;
 }

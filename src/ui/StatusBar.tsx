@@ -1,18 +1,23 @@
 import { useEffect, useState } from "react";
 import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
-import type { CopyResult } from "../clipboard.ts";
+import type { Copied } from "./useSelectionCopy.ts";
 import { cellWidth, statusIndicator, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
 
-/** The status line after a copy, with the theme color it is drawn in. */
-const COPY_NOTICES: Record<CopyResult, { text: string; color: "accent" | "yellow" | "red" }> = {
-  copied: { text: "Copied", color: "accent" },
-  sent: { text: "Sent to the terminal clipboard", color: "yellow" },
-  failed: { text: "Could not copy", color: "red" },
-};
+/** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
+function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
+  switch (result) {
+    case "copied":
+      return { text: `copied ${chars} chars to clipboard`, color: "accent" };
+    case "sent":
+      return { text: `sent ${chars} chars to the terminal clipboard`, color: "yellow" };
+    case "failed":
+      return { text: "could not copy", color: "red" };
+  }
+}
 
 interface StatusBarProps {
   server: ServerState | undefined;
@@ -25,7 +30,7 @@ interface StatusBarProps {
   /** A newer honk release, or null. */
   update: UpdateNotice | null;
   /** How a copy went, shown for a moment in place of the key hints. */
-  copied: CopyResult | null;
+  copied: Copied | null;
 }
 
 export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update, copied }: StatusBarProps) {
@@ -70,7 +75,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
   const room = width - 4 - leftWidth - 2;
   const hints = statusHints({ sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update }, room);
 
-  const notice = copied && COPY_NOTICES[copied];
+  const notice = copied && copyNotice(copied);
 
   return (
     <box

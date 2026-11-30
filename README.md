@@ -531,7 +531,8 @@ retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
 
 To copy text, select it with the mouse: a drag, a double-click for a word, or
 a triple-click for a whole message. honk copies it when you let go of the
-button, and the status line says "Copied". You get the text as the screen
+button, and the status line says how much, such as
+"copied 18 chars to clipboard". You get the text as the screen
 shows it, with wrapped lines joined. A drag that starts on the time also
 copies the time and the nick of each message:
 
@@ -542,7 +543,7 @@ copies the time and the nick of each message:
 
 honk writes to the system clipboard and also sends the text to the terminal
 (OSC 52). Over SSH it only sends it to the terminal, and the status line says
-"Sent to the terminal clipboard"; iTerm2 ignores that by default, and tmux
+"sent 18 chars to the terminal clipboard"; iTerm2 ignores that by default, and tmux
 passes it on only with `set -g allow-passthrough on`. Esc clears the
 selection, and any other key clears it and then does its normal job. Ctrl+C
 with text selected clears it and does not quit. In the input, text you select

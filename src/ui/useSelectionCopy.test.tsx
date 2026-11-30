@@ -2,12 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { useKeyboard } from "@opentui/react";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import type { CopyResult, CopyText } from "../clipboard.ts";
+import type { CopyText } from "../clipboard.ts";
 import { buffer, cellOf, server } from "../testFixtures.ts";
 import type { ChatMessage } from "../types.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
-import { useSelectionCopy } from "./useSelectionCopy.ts";
+import { useSelectionCopy, type Copied } from "./useSelectionCopy.ts";
 
 const at = (min: number) => new Date(2026, 10, 27, 14, min);
 
@@ -43,7 +43,7 @@ async function setup(
   };
   const chan = buffer("#honk", { messages: options.messages ?? MESSAGES });
   const srv = server("test", [chan], { nick: "me" });
-  let notice: CopyResult | null = null;
+  let notice: Copied | null = null;
   function Screen() {
     notice = useSelectionCopy(copyText);
     useKeyboard((key) => keys.push(key.ctrl ? `ctrl+${key.name}` : key.name));
@@ -99,7 +99,8 @@ describe("copy on release", () => {
         "14:04 * fern waves",
       ].join("\n"),
     ]);
-    expect(h.notice()).toBe("copied");
+    // Characters, not UTF-16 units: the emoji counts once.
+    expect(h.notice()).toEqual({ result: "copied", chars: [...h.copies[0]!].length });
   });
 
   test("a drag inside one message copies only the selected part", async () => {
@@ -141,7 +142,7 @@ describe("copy on release", () => {
     await h.click(word, 3);
     await act(() => new Promise((r) => setTimeout(r, 400)));
     expect(h.copies).toEqual(["colors", "0.9.8 adds renderer-wide selection colors"]);
-    expect(h.notice()).toBe("copied");
+    expect(h.notice()).toEqual({ result: "copied", chars: 41 });
   });
 
   test("a plain click copies nothing", async () => {
