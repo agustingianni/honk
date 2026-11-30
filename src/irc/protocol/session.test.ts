@@ -1172,6 +1172,17 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
   });
 
+  test("the pinned fingerprint goes with each TLS target, also after an STS upgrade (#180)", async () => {
+    const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    const { srv, start, clock } = setup({ fingerprint: pin });
+    await start();
+    srv.send(":s CAP * LS :sts=port=6697");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.at(-1)).toMatchObject({ port: 6697, tls: true, fingerprint: pin });
+  });
+
   test("a certificate for another host name keeps the names it is for", async () => {
     const { s, srv, start } = setup({ tls: true, port: 6697 });
     srv.failNext(

@@ -6,7 +6,8 @@
  *
  * See dev/fakeircd/README.md for every control route.
  */
-import { appendFileSync, writeFileSync } from "node:fs";
+import { X509Certificate } from "node:crypto";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { FakeIrcd, LIST_FAILURES } from "./server.ts";
 
 const USAGE = `usage: bun run fakeircd [--port N] [--network NAME] [--tls] [--control N] [--log FILE] [--quiet]
@@ -172,8 +173,10 @@ try {
 console.log(
   `fakeircd: ${irc.network} on ${irc.host}:${irc.port}${irc.certPath ? " (TLS)" : ""}, control on 127.0.0.1:${controlPort}`,
 );
-if (irc.certPath)
-  console.log(`fakeircd: trust the cert with NODE_EXTRA_CA_CERTS=${irc.certPath} bun run start`);
+if (irc.certPath) {
+  const fingerprint = new X509Certificate(readFileSync(irc.certPath, "utf-8")).fingerprint256;
+  console.log(`fakeircd: trust the cert with "tlsFingerprint": "${fingerprint}" on the server in honk's config`);
+}
 
 const shutdown = () => void irc.stop().then(() => process.exit(0));
 process.on("SIGINT", shutdown);

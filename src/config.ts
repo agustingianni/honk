@@ -181,6 +181,11 @@ function readConfigFile(path: string): AppConfig | null {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
     }
+    if (s.tlsFingerprint !== undefined && parseFingerprint(s.tlsFingerprint) === undefined) {
+      throw new ConfigError(
+        `${path}: "tlsFingerprint" must be a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits), not ${JSON.stringify(s.tlsFingerprint)}`,
+      );
+    }
   }
   return {
     notifications,
@@ -208,8 +213,22 @@ function readConfigFile(path: string): AppConfig | null {
       channels: s.channels ?? [],
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,
+      ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: parseFingerprint(s.tlsFingerprint) } : {}),
     })),
   };
+}
+
+/**
+ * A SHA-256 certificate fingerprint in the form Bun's `fingerprint256` and openssl print,
+ * or undefined if `value` is not one. Colons, spaces and case do not matter:
+ *
+ *   "6cba6d...f2a2" (64 hex digits) -> "6C:BA:6D:...:F2:A2"
+ */
+export function parseFingerprint(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const hex = value.replace(/[:\s]/g, "").toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(hex)) return undefined;
+  return hex.match(/../g)!.join(":");
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */

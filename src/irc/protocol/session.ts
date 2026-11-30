@@ -52,7 +52,8 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { certNames, errorCode, isCertError, mayBePlainText, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { PINNABLE_CERT_ERRORS } from "../replies.ts";
+import { certNames, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
 export type SessionState =
@@ -110,6 +111,8 @@ export interface Timeouts {
 
 /** How long the plain-text probe after a failed TLS hello waits for a line. */
 const PLAIN_PROBE_MS = 5_000;
+/** How long the extra connection that reads a rejected certificate's fingerprint may take. */
+const FINGERPRINT_PROBE_MS = 5_000;
 /** The longest first line the probe reads: an IRC line is at most 512 bytes. */
 const PLAIN_PROBE_BYTES = 512;
 
@@ -200,6 +203,8 @@ export interface SessionOptions {
   readonly tls: boolean;
   /** An extra CA (PEM). */
   readonly ca?: string;
+  /** The SHA-256 fingerprint of the server's certificate, "6C:BA:...": see Target. */
+  readonly fingerprint?: string;
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
@@ -659,6 +664,7 @@ export class Session implements Disposable {
     const base = {
       host: this.o.host,
       ...(this.o.ca ? { ca: this.o.ca } : {}),
+      ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
     const sts = up !== undefined;
@@ -701,7 +707,16 @@ export class Session implements Disposable {
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
         const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
-        const fatal = { code: "tls-failed", text, ...(names.length ? { names } : {}), ...(tlsFromSts ? { stsUntil } : {}) } as const;
+        const fingerprint =
+          sentFingerprint(e) ??
+          (!tlsFromSts && code !== undefined && PINNABLE_CERT_ERRORS.has(code) ? await this.readFingerprint(target, signal) : undefined);
+        const fatal = {
+          code: "tls-failed",
+          text,
+          ...(names.length ? { names } : {}),
+          ...(tlsFromSts ? { stsUntil } : {}),
+          ...(fingerprint ? { fingerprint } : {}),
+        } as const;
         return this.end(ac, { why: text, fatal, code });
       }
       // A plain-text port: stop at once, as a retry would get the same. Never after STS:
@@ -724,6 +739,26 @@ export class Session implements Disposable {
       await this.readLoop(n, ac, link, target, { warn: plaintextPassword && !hold, hold });
     } finally {
       link.close();
+    }
+  }
+
+  /**
+   * The fingerprint of a certificate honk just rejected, for the error text: Bun drops
+   * the certificate with the error, so one more connection reads it. It checks nothing
+   * and writes nothing. undefined if that fails or takes too long.
+   */
+  private async readFingerprint(target: Target, signal: AbortSignal): Promise<string | undefined> {
+    const transport = this.o.transport ?? tcpTransport;
+    if (!transport.fingerprint) return undefined;
+    const done = new AbortController();
+    const probe = AbortSignal.any([signal, done.signal]);
+    after(this.clock, FINGERPRINT_PROBE_MS, () => done.abort(new Error("no certificate in time")), probe);
+    try {
+      return await transport.fingerprint(target, probe);
+    } catch {
+      return undefined;
+    } finally {
+      done.abort();
     }
   }
 

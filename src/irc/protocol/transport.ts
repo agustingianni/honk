@@ -6,7 +6,7 @@
 
 import net from "node:net";
 import tls from "node:tls";
-import { CERT_REASONS } from "../replies.ts";
+import { CERT_REASONS, PIN_MISMATCH } from "../replies.ts";
 
 export interface Target {
   readonly host: string;
@@ -16,6 +16,12 @@ export interface Target {
   readonly servername?: string;
   /** An extra CA (PEM), for a server or bouncer with its own certificate (#180). */
   readonly ca?: string;
+  /**
+   * The SHA-256 fingerprint of the server's certificate, "6C:BA:...", as Bun's
+   * `fingerprint256` prints it. When set, it replaces the CA, host name and expiry checks
+   * (and `ca`): the server's own certificate must have exactly this fingerprint (#180).
+   */
+  readonly fingerprint?: string;
   /** A client certificate (PEM), for SASL EXTERNAL (#157). */
   readonly cert?: string;
   readonly key?: string;
@@ -38,6 +44,11 @@ export interface Link {
 export interface Transport {
   /** Opens a link. `signal` owns the link for its whole life: aborting it closes the link. */
   open(target: Target, signal: AbortSignal): Promise<Link>;
+  /**
+   * The SHA-256 fingerprint of the certificate a TLS server sends, read on a connection
+   * that checks nothing and writes nothing. Only for the text of a certificate error.
+   */
+  fingerprint?(target: Target, signal: AbortSignal): Promise<string>;
 }
 
 
@@ -102,10 +113,29 @@ function unquote(name: string): string | undefined {
   }
 }
 
+/**
+ * The fingerprint a server sent that did not match the pin, from the error of a
+ * rejected certificate, or undefined.
+ */
+export function sentFingerprint(e: unknown): string | undefined {
+  if (errorCode(e) !== PIN_MISMATCH) return undefined;
+  const fp = field(e, "fingerprint");
+  return typeof fp === "string" ? fp : undefined;
+}
+
 /** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);
   return code !== undefined && Object.hasOwn(CERT_REASONS, code);
+}
+
+/**
+ * The SNI name. RFC 6066: none for an IP address. Bun throws on one, and without it
+ * still checks the IP in the certificate (#160).
+ */
+function sni(t: Target): { servername?: string } {
+  if (t.servername) return { servername: t.servername };
+  return net.isIP(t.host) === 0 ? { servername: t.host } : {};
 }
 
 export const tcpTransport: Transport = {
@@ -116,10 +146,11 @@ export const tcpTransport: Transport = {
         ? tls.connect({
             host: t.host,
             port: t.port,
-            // RFC 6066: no SNI for an IP address. Bun throws on one, and without it
-            // still checks the IP in the certificate (#160).
-            ...(t.servername ? { servername: t.servername } : net.isIP(t.host) === 0 ? { servername: t.host } : {}),
-            ...(t.ca ? { ca: t.ca } : {}),
+            ...sni(t),
+            // A pin replaces the checks, so they must not stop the handshake. The pin is
+            // compared in secureConnect, before anything is written. Bun never calls
+            // checkServerIdentity for a self-signed certificate, so it can't go there.
+            ...(t.fingerprint ? { rejectUnauthorized: false } : t.ca ? { ca: t.ca } : {}),
             ...(t.cert ? { cert: t.cert, key: t.key } : {}),
           })
         : net.connect({ host: t.host, port: t.port });
@@ -133,6 +164,20 @@ export const tcpTransport: Transport = {
       sock.once("error", fail);
       sock.once(t.tls ? "secureConnect" : "connect", () => {
         sock.off("error", fail);
+        if (t.tls && t.fingerprint) {
+          // Only the server's own certificate: the handshake proves it holds that key. A
+          // match on any other certificate in the chain would prove nothing.
+          const got = (sock as tls.TLSSocket).getPeerCertificate().fingerprint256;
+          if (got !== t.fingerprint) {
+            sock.destroy();
+            return fail(
+              Object.assign(new Error(`the certificate does not match the pinned fingerprint: got ${got ?? "none"}`), {
+                code: PIN_MISMATCH,
+                ...(got ? { fingerprint: got } : {}),
+              }),
+            );
+          }
+        }
         sock.on("error", () => {}); // the read loop reports it instead
         // destroy() would drop what is still buffered, such as the QUIT that stop()
         // just wrote. end() sends it first; a server that doesn't close is cut off later.
@@ -149,6 +194,32 @@ export const tcpTransport: Transport = {
           close,
           peer: sock.remoteAddress ?? "",
         });
+      });
+    });
+  },
+
+  fingerprint(t, signal) {
+    return new Promise<string>((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason);
+      // No client certificate: it would name the user to a server nobody checked.
+      const sock = tls.connect({
+        host: t.host,
+        port: t.port,
+        ...sni(t),
+        rejectUnauthorized: false,
+      });
+      const onAbort = () => sock.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
+      signal.addEventListener("abort", onAbort, { once: true });
+      sock.once("error", (e) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e);
+      });
+      sock.once("secureConnect", () => {
+        signal.removeEventListener("abort", onAbort);
+        const fp = sock.getPeerCertificate().fingerprint256;
+        sock.destroy();
+        if (fp) resolve(fp);
+        else reject(new Error("the server sent no certificate"));
       });
     });
   },

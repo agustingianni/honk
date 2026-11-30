@@ -295,6 +295,31 @@ describe("the logs settings", () => {
   });
 });
 
+describe("tlsFingerprint", () => {
+  const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+  const server = (value: unknown) =>
+    `{ "servers": [ { "id": "bnc", "host": "h", "tlsFingerprint": ${JSON.stringify(value)} } ] }`;
+
+  test("is kept in the form openssl prints", () => {
+    expect(load(server(pin)).servers[0]?.tlsFingerprint).toBe(pin);
+  });
+
+  test("lowercase hex without colons means the same certificate", () => {
+    const plain = "6cba6dcde5abd0547f7aa8648d847676ec531f4ac70b76ce340305b82de5f2a2";
+    expect(load(server(plain)).servers[0]?.tlsFingerprint).toBe(pin);
+  });
+
+  test("a server without it has none", () => {
+    expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.tlsFingerprint).toBeUndefined();
+  });
+
+  test("a value that is not a SHA-256 fingerprint is a ConfigError", () => {
+    for (const bad of ["abc", pin.slice(0, -3), `${pin}:00`, 42, "ZZ" + pin.slice(2)]) {
+      expect(String(loadError(server(bad)))).toContain('"tlsFingerprint" must be a SHA-256 fingerprint');
+    }
+  });
+});
+
 describe("a server on the command line", () => {
   /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
   function load(args: string[], file = "{}") {
