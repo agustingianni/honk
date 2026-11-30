@@ -7,10 +7,10 @@ import { renderApp } from "./testApp.tsx";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
-let destroy: (() => Promise<void>) | undefined;
+let destroy: (() => void) | undefined;
 
 afterEach(async () => {
-  await destroy?.();
+  destroy?.();
   destroy = undefined;
   manager?.disconnectAll();
   await irc?.stop();
