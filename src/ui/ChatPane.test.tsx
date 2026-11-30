@@ -6,7 +6,8 @@ import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, nicks, server as testServer, storedLine } from "../testFixtures.ts";
-import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
+import { ChatPane } from "./ChatPane.tsx";
+import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
@@ -294,7 +295,7 @@ describe("the nick column after the pane unmounts", () => {
    * view opens and closes. `memory` lives outside the pane, as it does in App.
    */
   async function remountablePane() {
-    const memory: NickColumnMemory = { current: null };
+    const memory: WidthMemory = { current: null };
     const pane = await statefulPane({ messages: [short, long] }, { nickColumnMax: 16, nickColumnMemory: memory });
     const screen = async () => labelsOf(await pane.screen());
     const remount = async () => {

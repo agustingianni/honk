@@ -12,7 +12,8 @@ import { withActionUsed } from "./state.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
 import type { ThemeEntry } from "./themes/index.ts";
 import type { LogContext } from "./log/search.ts";
-import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
+import { ChatPane } from "./ui/ChatPane.tsx";
+import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
@@ -99,7 +100,7 @@ export function App({
   const context = hit?.kind === "context" ? hit : null;
   const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
-  const nickColumnMemory = useRef<NickColumnMemory["current"]>(null);
+  const nickColumnMemory = useRef<WidthSeen | null>(null);
   /** Ctrl+F and /search: the search mode of the omnibox, over whatever is on screen. */
   const openSearch = useCallback(
     (text: string) => {
@@ -371,7 +372,14 @@ export function App({
     [snapshot.servers, snapshot.pins, themeVersion],
   );
   const users = activeBuffer?.kind === "channel" ? activeBuffer.users : undefined;
-  const wantedNicklist = useMemo(() => (users ? nicklistWidth(users) : 0), [users, themeVersion]);
+  const fittedNicklist = useMemo(() => (users ? nicklistWidth(users) : 0), [users, themeVersion]);
+  // Like the nick column, the user list only grows while a buffer is on screen,
+  // so the chat text does not wrap again each time someone with a long nick leaves.
+  // A new theme version starts over, as the nicks were measured again.
+  const wantedNicklist = useGrowingWidth(
+    `${activeServerId ?? ""}:${activeBuffer?.name ?? ""}:${themeVersion}`,
+    fittedNicklist,
+  );
   // DMs and *status have no user list, so the panel would only show "No users".
   const nicklistWanted = nicklistOpen && users !== undefined && !context;
   const layout = panelLayout(width, {
