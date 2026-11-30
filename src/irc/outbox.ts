@@ -36,8 +36,8 @@ function sentPart(kind: ChatKind, text: string): SentPart {
 }
 
 /**
- * The PRIVMSG (or NOTICE) parts of `text` to `target` as they go out: a long line is split into
- * several. Or why it can't go out, to show instead of sending anything.
+ * The PRIVMSG (or NOTICE) parts of `text` to `target` as they go out: a long line is
+ * split into several. Or why it can't go out, to show instead of sending anything.
  */
 export function splitForSend(
   session: Session,
@@ -141,7 +141,9 @@ export class Outbox {
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
     const line: SentLine = { bufferName, messageId: message.id, echoed };
-    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map((part) => sentPart(kind, part)));
+    if (echoed) {
+      this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map((part) => sentPart(kind, part)));
+    }
     // Its delivery check starts when its last part leaves the send queue. See sent.
     const queue = this.queue(serverId);
     const command = commandOf(kind);

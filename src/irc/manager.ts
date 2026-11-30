@@ -1789,8 +1789,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const asked = ctrl.awayAsked;
     ctrl.awayAsked = undefined;
-    if (away) server.away = asked || server.away || "";
-    else server.away = undefined;
+    server.away = away ? asked || server.away || "" : undefined;
     const text = !away ? "You are back." : server.away ? `You are away: ${server.away}.` : "You are away.";
     this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
   }

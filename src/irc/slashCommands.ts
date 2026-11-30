@@ -43,6 +43,14 @@ export function notConnectedText(server: ServerState | undefined): string {
   }
 }
 
+/**
+ * Why a /msg or /notice to a name such as ":alice" is refused: a middle param can't start with ":",
+ * or the server would read the rest as the text.
+ */
+function colonTargetText(target: string): string {
+  return `Can't send to "${target}": a nick or channel name can't start with ":".`;
+}
+
 /** What Commands needs from the manager. */
 export interface CommandHost {
   /** The Buffer on screen. */
@@ -373,10 +381,7 @@ export class Commands {
         const text = args.slice(1).join(" ");
         if (!target)
           return reply(usage("msg"), "error");
-        // A middle param can't start with ":"; the server would read the rest as the text.
-        if (target.startsWith(":")) {
-          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
-        }
+        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return reply(parts, "error");
         this.host.openBuffer(server.id, target);
@@ -402,9 +407,7 @@ export class Commands {
         // The text as typed, with its inner spaces: "/notice #a  two  spaces".
         const text = target ? rest.slice(target.length).trimStart() : "";
         if (!target || !text) return reply(usage("notice"), "error");
-        if (target.startsWith(":")) {
-          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
-        }
+        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
         const parts = this.host.split(session, target, "notice", text);
         if (typeof parts === "string") return reply(parts, "error");
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
