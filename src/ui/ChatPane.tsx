@@ -27,7 +27,7 @@ import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } fro
 import { glyphs } from "./glyphs.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
-import { chatBodyRoom, nickColumnInPane, nickColumnWidth } from "./panelWidths.ts";
+import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
 import { useGrowingWidth, type WidthMemory } from "./useGrowingWidth.ts";
 
@@ -184,7 +184,17 @@ export function useNickColumn(
 ): number {
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
-  const fitted = useMemo(() => nickColumnWidth(messages, max), [messages, max, themeVersion]);
+  // A new buffer, max, or theme version measures all Lines again; otherwise only the new ones.
+  // The ref is written during render. A render React throws away is still safe: the next
+  // measure only skips Lines that the thrown-away one measured.
+  const measure = useRef<{ key: string; last: NickMeasure } | null>(null);
+  const measureKey = `${key}:${max}:${themeVersion}`;
+  const fitted = useMemo(() => {
+    const prev = measure.current?.key === measureKey ? measure.current.last : null;
+    const last = measureNickColumn(prev, messages, max);
+    measure.current = { key: measureKey, last };
+    return last.width;
+  }, [messages, max, measureKey]);
   // The width kept from the old measure may be too wide, so a new theme version starts over.
   return nickColumnInPane(useGrowingWidth(`${key}:${themeVersion}`, fitted, max, memory), paneWidth);
 }
@@ -308,7 +318,7 @@ export const MessageRow = memo(function MessageRow({
     case "error":
       label = "!";
       labelFg = theme.red;
-      body = <span fg={theme.red}>{msg.text}</span>;
+      body = <LinkedText text={msg.text} fg={theme.red} />;
       break;
     default: {
       // join, part, system
@@ -322,11 +332,9 @@ export const MessageRow = memo(function MessageRow({
           defaultFg={theme.fgSecondary}
           forceItalic={false}
         />
-      ) : msg.kind === "system" ? (
-        // honk's own lines (the update notice) and the MOTD can hold links.
-        <LinkedText text={msg.text} fg={theme.fgSecondary} />
       ) : (
-        <span fg={theme.fgMuted}>{msg.text}</span>
+        // Server text (the MOTD, a quit reason) can hold formatting codes and links.
+        <LinkedText text={msg.text} fg={msg.kind === "system" ? theme.fgSecondary : theme.fgMuted} />
       );
     }
   }

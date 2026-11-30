@@ -286,6 +286,20 @@ test("the nick column grows when a longer nick speaks, and does not shrink when 
   }
 });
 
+test("the nick column grows for a long nick in older lines loaded in front", async () => {
+  const short = { ...message(1), from: "al", text: "hello 1" };
+  const older = { ...message(0), from: "fernando_cuts", text: "hello 0" };
+  const pane = await statefulPane({ messages: [short] });
+  try {
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00       al │"]);
+    // The Log loads an older Line in front of the newest one, which was measured last.
+    await pane.update({ buffer: { messages: [older, short] } });
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00 fernando_cuts │", " 12:00            al │"]);
+  } finally {
+    await pane.destroy();
+  }
+});
+
 describe("the nick column after the pane unmounts", () => {
   const short = { ...message(0), from: "al", text: "hello 0" };
   const long = { ...message(1), from: "fernando_cuts", text: "hello 1" };
@@ -470,6 +484,33 @@ test("the formatting codes of a part, quit or kick reason never show as digits, 
   expect(screen).toContain("eve was kicked by op (bye bold under green)");
   expect(screen).toContain("ann left #honk (bye bold under green)");
   expect(screen).not.toMatch(/\(0|,01/);
+});
+
+test("server text in an error, join or part line shows no formatting codes, and its URLs are links", async () => {
+  const opened: string[] = [];
+  const { screen, mockMouse, destroy } = await renderPane(
+    {
+      messages: [
+        { id: "e", timestamp: noonToday(), kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
+        // A code right after the URL ends the link: it must not open .../faqnow.
+        { id: "p", timestamp: noonToday(), kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
+      ],
+    },
+    80,
+    { onOpenLink: (href) => opened.push(href) },
+  );
+  try {
+    const text = screen.join("\n");
+    expect(text).toContain("Can't join #x: you are banned");
+    expect(text).toContain("mal left #x (see https://honk.example/faqnow)");
+    const link = cellOf(screen, "https://honk.example/faq", 0, 2);
+    await act(() => mockMouse.click(link.x, link.y));
+    // A click waits for a possible second click before it opens the link.
+    await Bun.sleep(400);
+    expect(opened).toEqual(["https://honk.example/faq"]);
+  } finally {
+    destroy();
+  }
 });
 
 test("bidi and control characters from the server never reach the screen", async () => {

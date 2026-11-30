@@ -21,6 +21,38 @@ export function nickColumnWidth(messages: readonly ChatMessage[], max: number): 
   return clamp(longest, NICK_COL_MIN, max);
 }
 
+/** The Lines that measureNickColumn measured last, and the width they gave. */
+export interface NickMeasure {
+  messages: readonly ChatMessage[];
+  width: number;
+}
+
+/**
+ * The nick column width of `messages`, measuring only the Lines that are not in
+ * `prev`. A width only grows while a buffer is on screen, so `prev.width` stays
+ * even when its Lines leave. A Line counts as measured when the same object
+ * sits in the same place of `prev.messages`. Lines are lined up on `prev`'s last
+ * Line, so lines trimmed from the front keep their places. A new Line, a Line
+ * changed in place (a new object, such as a redacted one), or a Line after one
+ * that went in the middle is measured.
+ *
+ *   prev: 5000 lines, width 12; messages: the same 5000 lines + "bob"
+ *   -> width 12, after one cellWidth call
+ */
+export function measureNickColumn(
+  prev: NickMeasure | null,
+  messages: readonly ChatMessage[],
+  max: number,
+): NickMeasure {
+  const lastId = prev?.messages.at(-1)?.id;
+  const at = lastId === undefined ? -1 : messages.findLastIndex((m) => m.id === lastId);
+  if (!prev || at < 0) return { messages, width: nickColumnWidth(messages, max) };
+  // How many Lines went from the front, if only that happened before the last Line.
+  const trimmed = prev.messages.length - 1 - at;
+  const changed = messages.filter((m, i) => prev.messages[i + trimmed] !== m);
+  return { messages, width: Math.max(prev.width, nickColumnWidth(changed, max)) };
+}
+
 /**
  * The nick column of `width` cells, made smaller when the time (in the format
  * in use) and the nick would take more than half of a chat pane `paneWidth`

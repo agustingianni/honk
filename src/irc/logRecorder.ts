@@ -364,7 +364,7 @@ export class LogRecorder {
     if (step.type === "gave-up") {
       this.host.notice(
         serverId,
-        `The log misses older lines of ${target}: honk stopped asking the server after ${fill!.pages} pages. It asks again at the next connect.`,
+        `The log still misses older lines of ${target}: honk stopped asking the server after ${fill!.pages} pages. The next connect goes on from there, if honk keeps running.`,
       );
     } else if (step.type === "next") {
       this.host.requestFill(serverId, target, step.request);
