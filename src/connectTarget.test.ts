@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mergeChannels, parseConnectArgs, resolvePort } from "./connectTarget.ts";
+import { hostPort, mergeChannels, parseConnectArgs, resolvePort } from "./connectTarget.ts";
 
 const parse = (line: string) => parseConnectArgs(line.split(" "));
 
@@ -93,6 +93,51 @@ describe("parseConnectArgs", () => {
     expect(parse("irc.example.org 6697 7000")).toBe("Did not expect 7000: the port is 6697.");
     expect(parse("irc.example.org:6697:x")).toBe("Invalid port: 6697:x");
     expect(parse("irc.example.org alex bob")).toBe("Did not expect bob.");
+  });
+});
+
+describe("parseConnectArgs: IPv6 hosts (#320)", () => {
+  test("a bare address with more than one colon is the host, with no port", () => {
+    expect(parse("2001:db8::1")).toEqual({ host: "2001:db8::1", channels: [] });
+    expect(parse("::1")).toEqual({ host: "::1", channels: [] });
+  });
+
+  test("a bracketed address can carry a port, in the forms a host name can", () => {
+    expect(parse("[::1]:6697")).toEqual({ host: "::1", port: 6697, channels: [] });
+    expect(parse("[2001:db8::1]/+7000 alex")).toEqual({ host: "2001:db8::1", port: 7000, tls: true, nick: "alex", channels: [] });
+    expect(parse("[2001:db8::1]")).toEqual({ host: "2001:db8::1", channels: [] });
+  });
+
+  test("hostPort writes an endpoint that /connect reads back", () => {
+    expect(hostPort("2001:db8::1", 7000)).toBe("[2001:db8::1]:7000");
+    expect(hostPort("irc.example.org", 7000)).toBe("irc.example.org:7000");
+    expect(parse(hostPort("2001:db8::1", 7000))).toEqual({ host: "2001:db8::1", port: 7000, channels: [] });
+  });
+
+  test("a URL names an IPv6 host in brackets", () => {
+    expect(parse("ircs://[::1]:6697/")).toEqual({ host: "::1", port: 6697, tls: true, channels: [] });
+    expect(parse("irc://alex@[2001:db8::1]/#honk")).toEqual({
+      host: "2001:db8::1",
+      tls: false,
+      nick: "alex",
+      channels: ["#honk"],
+    });
+    expect(parse("ircs://[2001:db8::1]")).toEqual({ host: "2001:db8::1", tls: true, channels: [] });
+    // RFC 6874 writes the zone's "%" as "%25" in a URL.
+    expect(parse("ircs://[fe80::1%25en0]/")).toEqual({ host: "fe80::1%en0", tls: true, channels: [] });
+  });
+
+  test("says what is wrong with a bracketed host", () => {
+    const notIPv6 = (w: string) => `${w} is not an IPv6 address in brackets, such as [2001:db8::1]:6697.`;
+    expect(parse("[::1")).toBe(notIPv6("[::1"));
+    expect(parse("[irc.example.org]:6697")).toBe(notIPv6("[irc.example.org]:6697"));
+    expect(parse("[::1]x")).toBe(notIPv6("[::1]x"));
+    expect(parse("[::1]:99999")).toBe("Invalid port: 99999");
+    expect(parse("[::1]:")).toBe("Invalid port: ");
+    expect(parse("ircs://[::1/")).toBe(notIPv6("[::1"));
+    expect(parse("ircs://[irc.example.org]:6697/")).toBe(notIPv6("[irc.example.org]:6697"));
+    expect(parse("ircs://[::1]6697/")).toBe(notIPv6("[::1]6697"));
+    expect(parse("ircs://[::1]x")).toBe(notIPv6("[::1]x"));
   });
 });
 

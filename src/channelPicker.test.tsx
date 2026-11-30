@@ -37,20 +37,8 @@ async function picker() {
   await until(() => manager.getSnapshot().servers[0]?.status === "connected");
   const app = await renderApp({ off: "no log in this test" }, manager);
   destroy = () => void app.destroy();
-  /** Renders until `check` passes on the screen, while the IRC side catches up. */
-  const screenUntil = async (check: (s: string) => boolean) => {
-    let last = "";
-    for (let i = 0; i < 100; i++) {
-      last = await app.screen();
-      if (check(last)) return last;
-      await act(async () => {
-        await Bun.sleep(20);
-      });
-    }
-    throw new Error(`screen never matched; last:\n${last}`);
-  };
   const lists = () => irc.received.filter((l) => l.command === "LIST");
-  return { ...app, screenUntil, lists };
+  return { ...app, lists };
 }
 
 test("Alt+L lists the server's channels; typing narrows them; Enter joins", async () => {

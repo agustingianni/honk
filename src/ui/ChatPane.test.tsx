@@ -5,9 +5,11 @@ import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
-import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
-import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
-import { joinText, partText, quitText } from "../irc/eventText.ts";
+import { buffer, cellOf, nicks, server as testServer, storedLine } from "../testFixtures.ts";
+import { ChatPane } from "./ChatPane.tsx";
+import type { WidthMemory } from "./useGrowingWidth.ts";
+import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
+import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
@@ -293,7 +295,7 @@ describe("the nick column after the pane unmounts", () => {
    * view opens and closes. `memory` lives outside the pane, as it does in App.
    */
   async function remountablePane() {
-    const memory: NickColumnMemory = { current: null };
+    const memory: WidthMemory = { current: null };
     const pane = await statefulPane({ messages: [short, long] }, { nickColumnMax: 16, nickColumnMemory: memory });
     const screen = async () => labelsOf(await pane.screen());
     const remount = async () => {
@@ -453,6 +455,21 @@ test("after the topic changes, a click opens the link it shows now", async () =>
   } finally {
     await pane.destroy();
   }
+});
+
+test("the formatting codes of a part, quit or kick reason never show as digits, live or from the Log", async () => {
+  const reason = "\x0304bye\x03 \x02bold\x02 \x1funder\x0f \x0303,01green\x03";
+  // The kick between the quit and the part keeps the two from folding into one run.
+  const messages: ChatMessage[] = [
+    { id: "q", timestamp: noonToday(), kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
+    { id: "k", timestamp: noonToday(), kind: "error", text: kickText("eve", "op", reason) },
+    ...storedMessages("#honk", [storedLine({ id: 1, time: noonToday().getTime(), kind: "part", nick: "ann", text: reason })]),
+  ];
+  const screen = (await renderLines({ messages }, 80)).join("\n");
+  expect(screen).toContain("mal quit (bye bold under green)");
+  expect(screen).toContain("eve was kicked by op (bye bold under green)");
+  expect(screen).toContain("ann left #honk (bye bold under green)");
+  expect(screen).not.toMatch(/\(0|,01/);
 });
 
 test("bidi and control characters from the server never reach the screen", async () => {
