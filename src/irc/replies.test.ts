@@ -130,7 +130,19 @@ describe("describeEnd", () => {
       "You are banned from this server: Closing Link: x (K-Lined). honk stopped reconnecting. Type /connect to try again.",
     );
     expect(describeEnd({ why: "sasl", fatal: { code: "sasl-failed", numeric: "904", text: "failed" } }, at)).toBe(
-      "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then type /connect.",
+      "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then start honk again.",
+    );
+  });
+
+  test("advice that needs a config change says to start honk again: honk reads the config only when it starts", () => {
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-unavailable" } }, at)).toBe(
+      "Login failed: this server does not offer SASL login. honk stopped reconnecting. Remove the password from your config, or set authMethod, then start honk again.",
+    );
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", offered: ["PLAIN"] } }, at)).toBe(
+      "Login failed: this server does not offer the SASL method honk needs (it offers PLAIN). honk stopped reconnecting. Check authMethod in your config, then start honk again.",
+    );
+    expect(describeEnd({ why: "x", fatal: { code: "password-refused", text: "x" } }, at)).toBe(
+      "The server password is wrong. honk stopped reconnecting. Check serverPassword in your config, then start honk again.",
     );
   });
 
@@ -147,11 +159,11 @@ describe("describeEnd", () => {
 
   test("a port without TLS says the command for plain text, and what it costs", () => {
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "irc.example.org", port: 7000 })).toBe(
-      'irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
+      'irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.',
     );
     // /connect reads an IPv6 host too (#320).
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "2001:db8::1", port: 7000 })).toBe(
-      '[2001:db8::1]:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls 2001:db8::1 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
+      '[2001:db8::1]:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls 2001:db8::1 7000, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.',
     );
   });
 
@@ -172,7 +184,7 @@ describe("describeEnd", () => {
 
   test("a password without TLS says what to set (#153)", () => {
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, at)).toBe(
-      'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+      'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then start honk again.',
     );
     // A host that is the address already is not named twice.
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, { host: "203.0.113.5", port: 6667 })).toStartWith(
@@ -180,7 +192,7 @@ describe("describeEnd", () => {
     );
     // A server that never answered CAP (ircd 2.11): honk could not ask it about TLS.
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5", noCap: true } }, at)).toBe(
-      'Not logging in to irc.example.org:6697 (203.0.113.5): the server did not answer CAP, so honk can\'t tell if it offers TLS, and without TLS your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+      'Not logging in to irc.example.org:6697 (203.0.113.5): the server did not answer CAP, so honk can\'t tell if it offers TLS, and without TLS your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then start honk again.',
     );
   });
 

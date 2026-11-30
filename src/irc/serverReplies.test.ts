@@ -297,7 +297,7 @@ test("a rejected SASL login is one line that says what to do", async () => {
   await Bun.sleep(100);
   const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
-    "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then type /connect.",
+    "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then start honk again.",
   ]);
 });
 
