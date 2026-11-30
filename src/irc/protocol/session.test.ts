@@ -146,6 +146,13 @@ describe("Session", () => {
     const PUBLIC = "203.0.113.5";
     const registering = (events: ProtocolEvent[]) =>
       events.find((e) => e.kind === "state" && e.state.kind === "registering");
+    /** A password, no flag, a public address: honk holds the password back. */
+    const held = async () => {
+      const t = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      t.srv.peer = PUBLIC;
+      await t.start();
+      return t;
+    };
 
     test.each([
       ["SASL PLAIN", { password: "hunter2" }],
@@ -165,9 +172,7 @@ describe("Session", () => {
     });
 
     test("a public address that offers STS: honk moves to TLS, and the password goes out only there", async () => {
-      const { s, srv, start, clock } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
-      srv.peer = PUBLIC;
-      await start();
+      const { s, srv, clock } = await held();
       srv.send(":s CAP * LS :sts=port=6697,duration=300 sasl");
       await flush();
       expect(srv.written).toEqual(["CAP LS 302"]);
@@ -181,18 +186,14 @@ describe("Session", () => {
     });
 
     test("no answer to CAP LS: stopped after 10 s, not retried", async () => {
-      const { s, srv, start, advance } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
-      srv.peer = PUBLIC;
-      await start();
+      const { s, srv, advance } = await held();
       await advance(10_000);
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
       expect(srv.written).toEqual(["CAP LS 302"]);
     });
 
     test("an ERROR before CAP LS ends: stopped, not retried", async () => {
-      const { s, srv, start } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
-      srv.peer = PUBLIC;
-      await start();
+      const { s, srv } = await held();
       srv.send("ERROR :Closing Link: (Too many connections from your IP)");
       await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
@@ -200,9 +201,7 @@ describe("Session", () => {
     });
 
     test("the server closes the link before CAP LS ends: stopped, not retried", async () => {
-      const { s, srv, start } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
-      srv.peer = PUBLIC;
-      await start();
+      const { s, srv } = await held();
       srv.close();
       await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });

@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, stsOut, type Fatal, type PlaintextHold, type RegOut } from "./registration.ts";
+import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -106,6 +106,8 @@ export interface Timeouts {
   readonly identify: number;
   /** The longest wait for the PONG that ends a Bouncer's replay. */
   readonly replay: number;
+  /** Holding a password back on a plain link (#153): the longest wait for CAP LS. */
+  readonly plaintextHold: number;
 }
 
 /**
@@ -122,9 +124,6 @@ const STS_MIN_WRITE_MS = 60_000;
 /** Half the duration, between STS_MIN_WRITE_MS and an hour. */
 const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
-/** How long honk waits for CAP LS while it holds a password back on a plain link. */
-const PLAINTEXT_HOLD_MS = 10_000;
-
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
   register: 60_000,
@@ -134,6 +133,7 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
   sasl: 20_000,
   identify: 10_000,
   replay: 30_000,
+  plaintextHold: 10_000,
 };
 
 /**
@@ -245,6 +245,8 @@ interface Attempt {
   readonly queue: SendQueue;
   readonly link: Link;
   readonly target: Target;
+  /** The password is held back on this plain link, to `address` (#153). */
+  readonly hold: { readonly address: string } | undefined;
   /**
    * The duration of the STS policy this TLS link gave, in seconds. Its expiry is moved
    * to this long after the link closes, as the sts spec asks.
@@ -679,7 +681,7 @@ export class Session implements Disposable {
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });
-      await this.readLoop(n, ac, link, target, plaintextPassword, hold);
+      await this.readLoop(n, ac, link, target, { warn: plaintextPassword && !hold, hold });
     } finally {
       link.close();
     }
@@ -690,8 +692,7 @@ export class Session implements Disposable {
     ac: AbortController,
     link: Link,
     target: Target,
-    plaintextPassword: boolean,
-    hold: PlaintextHold | undefined,
+    password: { warn: boolean; hold: { address: string } | undefined },
   ): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
@@ -704,14 +705,8 @@ export class Session implements Disposable {
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
-      ...(hold ? { plaintextHold: hold } : {}),
+      ...(password.hold ? { plaintextHold: true } : {}),
     });
-    // While honk holds the password back, any end but an STS upgrade is this stop: a
-    // retry would only hold it back again.
-    const holdEnding: Ending | undefined = hold && {
-      why: "a password without TLS",
-      fatal: { code: "plaintext-password", address: hold.address },
-    };
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
     const queue = new SendQueue(
@@ -732,6 +727,7 @@ export class Session implements Disposable {
       queue,
       link,
       target,
+      hold: password.hold,
       stsDuration: undefined,
       stsSavedAt: 0,
       lastHeard: this.clock.now(),
@@ -750,12 +746,11 @@ export class Session implements Disposable {
     this.isupport.clear();
     this.channelState.newConnection();
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
-    // Held back, the password does not go out: no warning.
-    this.set({ kind: "registering", attempt: n, plaintextPassword: plaintextPassword && !hold });
+    this.set({ kind: "registering", attempt: n, plaintextPassword: password.warn });
     after(this.clock, this.t.register, () => {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
-    if (holdEnding) after(this.clock, PLAINTEXT_HOLD_MS, () => this.end(ac, holdEnding), signal);
+    if (password.hold) after(this.clock, this.t.plaintextHold, () => this.end(ac, { why: "no CAP LS reply" }), signal);
     this.tick(a);
     for (const out of reg.start()) this.onReg(a, out);
 
@@ -779,9 +774,9 @@ export class Session implements Disposable {
           if (signal.aborted) break;
         }
       }
-      this.end(ac, holdEnding ?? { why: "connection closed by the server" });
+      this.end(ac, { why: "connection closed by the server" });
     } catch (e) {
-      this.end(ac, holdEnding ?? { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
+      this.end(ac, { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
     }
   }
 
@@ -1034,8 +1029,15 @@ export class Session implements Disposable {
   }
 
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
-  private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
+  private end(ac: AbortController, ending: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
+    // While honk holds the password back (#153), any end but the STS upgrade is this
+    // stop: a timeout, a close, an ERROR, a CAP LS without sts. A retry would only
+    // hold the password back again.
+    const hold = this.attempt?.ac === ac && !this.upgrade ? this.attempt.hold : undefined;
+    const { why, fatal, code, delay }: Ending = hold
+      ? { why: "a password without TLS", fatal: { code: "plaintext-password", address: hold.address } }
+      : ending;
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
     if (fatal) return this.set({ kind: "stopped", why, fatal, ...(code ? { code } : {}) });
