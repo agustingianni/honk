@@ -17,7 +17,7 @@ import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
-import { askOlder, type HistoryRequest } from "./history.ts";
+import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -107,6 +107,8 @@ export interface CommandHost {
   ): void;
   /** The History requests of this server that wait for their reply. See history.ts. */
   pending(serverId: string): HistoryRequest[];
+  /** Where the last History batch of a Buffer (by nameKey) reached back to. See askOlder. */
+  historyEdge(serverId: string, key: string): HistoryEdge | undefined;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -506,7 +508,8 @@ export class Commands {
           );
         }
         const pending = this.host.pending(server.id);
-        askOlder(session, pending, activeBuffer, nameKey(activeBuffer, casemappingOf(server)), buf?.messages ?? [], limit);
+        const key = nameKey(activeBuffer, casemappingOf(server));
+        askOlder(session, pending, activeBuffer, key, buf?.messages ?? [], limit, this.host.historyEdge(server.id, key));
         return;
       }
 

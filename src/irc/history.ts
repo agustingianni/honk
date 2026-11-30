@@ -20,6 +20,7 @@
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
+import type { LineTime } from "../clock.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
@@ -61,6 +62,8 @@ export interface HistoryRequest {
     asked: number;
     /** The oldest Line on screen when it was asked: the batch's Lines go before it. */
     beforeLineId?: string;
+    /** The time it asked from, in ms: only a line older than it is older. Unset for LATEST. */
+    before?: number;
   };
 }
 
@@ -139,12 +142,25 @@ export function askBackfillTargets(session: Session, pending: HistoryRequest[], 
 }
 
 /**
+ * The oldest line of the last History batch of a Buffer, an Event too: its time and
+ * how many lines of the batch have that time. Events go to the Log only (see
+ * batchEnd), so in a busy channel the oldest chat Line on screen can be much newer,
+ * or missing (#150).
+ */
+export interface HistoryEdge {
+  time: number;
+  count: number;
+}
+
+/**
  * Sends the CHATHISTORY of a /history: up to `limit` Lines older than the oldest chat
- * Line in `messages`, or the latest ones when there is none. It adds the request to
- * `pending`, so its batch goes before that Line.
+ * Line in `messages`, or than `edge` when that is older. With neither it asks for the
+ * latest ones. It adds the request to `pending`, so its batch goes before that Line.
  *
  *   oldest chat Line at 21:35:07, two Lines at that time, limit 50
  *     -> CHATHISTORY BEFORE #rust timestamp=<21:35:07 + PAGE_OVERLAP_MS> 52
+ *   no chat Line, edge { 21:35:02, 1 }, limit 50
+ *     -> CHATHISTORY BEFORE #rust timestamp=<21:35:02 + PAGE_OVERLAP_MS> 51
  */
 export function askOlder(
   session: Session,
@@ -153,19 +169,25 @@ export function askOlder(
   targetKey: string,
   messages: readonly ChatMessage[],
   limit: number,
+  edge?: HistoryEdge,
 ): void {
   const first = messages.findIndex((m) => m.kind === "message" || m.kind === "action" || m.kind === "notice");
   const oldest = messages[first];
   // It asks just after the oldest Line, as a fill's page does (see PAGE_OVERLAP_MS).
   // The Lines on screen with its time come back as Replays, so they are asked for
   // on top. The buffer is in time order, so they follow it.
-  const time = oldest?.timestamp.getTime();
+  let time = oldest?.timestamp.getTime();
   let replays = 0;
   while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
+  if (edge && (time === undefined || edge.time <= time)) {
+    // The Lines at that time on screen are mostly the edge's own, so the larger count.
+    replays = edge.time === time ? Math.max(replays, edge.count) : edge.count;
+    time = edge.time;
+  }
   // At most the server's page cap (#147), or a full page would look like the end.
   const asked = clampLimit(limit + replays, session.chathistoryLimit);
   const label = historyLabel(session);
-  pending.push({ target: targetKey, label, history: { asked, beforeLineId: oldest?.id } });
+  pending.push({ target: targetKey, label, history: { asked, beforeLineId: oldest?.id, before: time } });
   const [subcommand, anchor] =
     time !== undefined
       ? (["BEFORE", timestampParam(time + PAGE_OVERLAP_MS)] as const)
@@ -278,6 +300,27 @@ export interface HistoryHost {
    * not to a /history or a fill. It may fill an Offline time. See offlineTimes.ts.
    */
   latestCame(serverId: string, target: string, reply: LatestReply): void;
+  /**
+   * Where the History of each Buffer (by nameKey) reached back to, oldest so far: the
+   * next /history asks from there (see askOlder). History updates it.
+   */
+  edges(serverId: string): Map<string, HistoryEdge>;
+}
+
+/**
+ * The oldest line of `messages` with a server time, and how many have that time.
+ * Undefined when there is none.
+ *
+ *   JOIN 21:35:02, PART 21:35:02, PRIVMSG 21:35:03 -> { time: 21:35:02, count: 2 }
+ */
+export function edgeOf(messages: readonly LineTime[]): HistoryEdge | undefined {
+  let edge: HistoryEdge | undefined;
+  for (const { time, timeFromServer } of messages) {
+    if (!timeFromServer) continue;
+    if (!edge || time < edge.time) edge = { time, count: 1 };
+    else if (time === edge.time) edge.count++;
+  }
+  return edge;
 }
 
 export class History {
@@ -306,10 +349,9 @@ export class History {
     // A backfill page goes to the Log only: nothing shows, no Buffer opens. See backfill.ts.
     const logOnly = request?.backfill !== undefined;
     const logHistory = this.host.log(serverId, batchTarget ?? "", request);
-    // Whether the screen got a Line it did not have, and how many Lines came. A /history
-    // asks from the time of the oldest Line on screen, so it may bring only Replays.
+    // Whether the screen got a Line it did not have. A /history asks from the time of
+    // the oldest Line on screen, so it may bring only Replays.
     let anyNew = false;
-    let lines = 0;
     // For the latest History: the time of its oldest Line, and of each new chat Line.
     let oldest = Infinity;
     const newTimes: number[] = [];
@@ -334,7 +376,6 @@ export class History {
         continue;
       }
 
-      lines++;
       const from = nickOf(msg) || UNKNOWN_SENDER;
       const v = message.view;
       const rawText = v?.type === "privmsg" || v?.type === "notice" ? v.text : (msg.params[1] ?? "");
@@ -388,12 +429,25 @@ export class History {
         incomplete: batch.incomplete,
       });
     }
+    // The latest History and a /history move the edge the next /history asks from back,
+    // with their Events too: those count toward the limit but go to the Log only (#150).
+    // Never forward: the latest History after a reconnect must not undo /history pages.
+    const edge = !request || request.history ? edgeOf(messages) : undefined;
+    if (edge && batchTarget) {
+      const edges = this.host.edges(serverId);
+      const key = nameKey(batchTarget, casemapping);
+      const known = edges.get(key);
+      if (!known || edge.time < known.time) edges.set(key, edge);
+    }
     // It also says nothing about what is older.
     if (batch.incomplete) return;
-    // A /history that found nothing older says so, instead of nothing happening. A full
-    // batch of Replays may have more behind it, so it does not say so.
+    // A /history that found nothing older says so, instead of nothing happening. An Event
+    // older than where it asked from is older too, though it goes to the Log only (#150).
+    // A full batch of Replays may have more behind it, so it does not say so.
     const history = request?.history;
-    if (history && batchTarget && !anyNew && lines < history.asked) {
+    if (!history || !batchTarget || anyNew || wireLines >= history.asked) return;
+    const { before } = history;
+    if (!messages.some((m) => before === undefined || (m.timeFromServer && m.time < before))) {
       this.host.show(
         serverId,
         batchTarget,

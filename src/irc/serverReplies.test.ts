@@ -385,7 +385,8 @@ test("/history sends a label, and a FAIL for one channel leaves another /history
   m.handleInput("/history 5");
   await until(() => texts("#honk").some((t) => t.includes("no older messages")));
   expect(texts("#honk").at(-1)).toBe("The server has no older messages in #honk.");
-  const sent = irc.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "LATEST");
+  // The two /history requests are the last two: LATEST, or BEFORE the Events of the join (#150).
+  const sent = irc.received.filter((l) => l.command === "CHATHISTORY");
   expect(sent.slice(-2).every((l) => l.raw.startsWith("@label="))).toBe(true);
 });
 

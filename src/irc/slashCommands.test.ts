@@ -79,6 +79,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
+    historyEdge: () => undefined,
     connect: (id) => void connected.push(id),
     addServer: (config) => void added.push(config),
     disconnect: () => {},
