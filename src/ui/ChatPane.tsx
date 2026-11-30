@@ -802,7 +802,11 @@ export function ChatPane({
 
   const handleSubmit = (val: string) => {
     const text = val || inputValue;
-    if (!text.trim()) return;
+    if (!text.trim()) {
+      // Enter alone joins a channel from a link (see BufferState.joinOnEnter).
+      if (buffer?.joinOnEnter) onSubmit("");
+      return;
+    }
     const hist = historyRef.current;
     if (hist[hist.length - 1] !== text) {
       hist.push(text);
@@ -1013,7 +1017,13 @@ export function ChatPane({
           flexGrow={1}
           focused={inputFocused}
           value={inputValue}
-          placeholder={buffer?.kicked ? kickedText(buffer.name, "...") : "Message or /help..."}
+          placeholder={
+            buffer?.kicked
+              ? kickedText(buffer.name, "...")
+              : buffer?.joinOnEnter
+                ? `Press Enter to join ${buffer.name}...`
+                : "Message or /help..."
+          }
           backgroundColor={theme.bgInput}
           textColor={theme.fgBright}
           // Set these too: the input copies them once, when it is created.

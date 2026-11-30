@@ -89,6 +89,11 @@ export function kickedText(channel: string, end = "."): string {
   return `You are not in ${channel}. Type /join to rejoin${end}`;
 }
 
+/** What a channel from a link says until you join it (see BufferState.joinOnEnter). */
+export function joinOnEnterText(channel: string, network: string): string {
+  return `Press Enter to join ${channel} on ${network}.`;
+}
+
 /** The error for a command that needs a channel or DM, used from *status. */
 export function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;

@@ -335,11 +335,17 @@ describe("a server on the command line", () => {
     return loadConfig(["--config", path, ...args]);
   }
 
-  test("an ircs URL gives the host, port, nick and channels", () => {
+  test("an ircs URL gives the host, port and nick, and its channels wait for Enter", () => {
     const config = load(["ircs://alex@irc.oftc.net:9999/#oftc,asahi-dev"]);
-    expect(config.servers).toMatchObject([
-      { host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: ["#oftc", "#asahi-dev"] },
-    ]);
+    expect(config.servers).toMatchObject([{ host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: [] }]);
+    expect(config.link).toEqual({ serverId: "irc.oftc.net", channels: ["#oftc", "#asahi-dev"] });
+  });
+
+  test("a link does not add its channels to a configured server's, which join as before", () => {
+    const file = JSON.stringify({ servers: [{ id: "libera", host: "irc.libera.chat", channels: ["#honk"] }] });
+    const config = load(["ircs://irc.libera.chat/#trap,#honk"], file);
+    expect(config.servers[0]?.channels).toEqual(["#honk"]);
+    expect(config.link).toEqual({ serverId: "libera", channels: ["#trap", "#honk"] });
   });
 
   test("a server the config file does not have is marked as added, so honk remembers it", () => {
@@ -352,20 +358,23 @@ describe("a server on the command line", () => {
 
   test("the key in a URL is for this run only, not in the server's config (#319)", () => {
     const config = load(["ircs://irc.example.org/#secret?key123"]);
-    expect(config.joinKeys).toEqual({ serverId: "irc.example.org", keys: { "#secret": "key123" } });
+    expect(config.link).toEqual({ serverId: "irc.example.org", channels: ["#secret"], keys: { "#secret": "key123" } });
     expect(JSON.stringify(config.servers)).not.toContain("key123");
     const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
-    expect(load(["ircs://irc.example.org/#secret?key123"], file).joinKeys).toEqual({
+    expect(load(["ircs://irc.example.org/#secret?key123"], file).link).toEqual({
       serverId: "ex",
+      channels: ["#secret"],
       keys: { "#secret": "key123" },
     });
-    expect(load(["ircs://irc.example.org/#secret"]).joinKeys).toBeUndefined();
+    expect(load(["ircs://irc.example.org/#secret"]).link?.keys).toBeUndefined();
+    expect(load(["ircs://irc.example.org"]).link).toBeUndefined();
   });
 
-  test("a URL after a flag that takes no value is still the server", () => {
+  test("a URL after a flag that takes no value is still the server; a typed --channel joins at once", () => {
     const config = load(["--ascii", "irc://irc.example.org/honk", "--channel", "#more"]);
     expect(config.ascii).toBe(true);
-    expect(config.servers).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false, channels: ["#honk", "#more"] }]);
+    expect(config.servers).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false, channels: ["#more"] }]);
+    expect(config.link?.channels).toEqual(["#honk"]);
   });
 
   test("--server and the config file use the /connect rule: TLS on any port but 6667", () => {

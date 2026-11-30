@@ -166,11 +166,12 @@ if (!g.__ircHot) {
     for (const { config: server, added } of start) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
     }
-    // The keys in a URL on the command line, before the login joins the channels, by the
-    // id its server got here, which may be a remembered one.
-    const { joinKeys } = config;
-    const keyed = joinKeys && startedId(config.servers, start, joinKeys.serverId);
-    if (joinKeys && keyed) manager.useKeys(keyed, joinKeys.keys);
+    // The channels of a URL on the command line wait for Enter, unless the config or the
+    // remembered server joins them anyway. By the id its server got here, which may be a
+    // remembered one, and before the login, so a config channel gets its key.
+    const { link } = config;
+    const linked = link && startedId(config.servers, start, link.serverId);
+    if (link && linked) manager.waitToJoin(linked, link.channels, link.keys);
   }
   if (!demo) {
     // Each is saved when it changes, also for a server added with /connect later.

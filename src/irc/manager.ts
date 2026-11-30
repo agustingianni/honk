@@ -28,7 +28,7 @@ import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
-import { kickedText } from "./commands.ts";
+import { joinOnEnterText, kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
@@ -1377,8 +1377,9 @@ export class IrcManager {
 
   /**
    * The channels this server should be in: the config's (by their new names, after a
-   * rename), then the open channel buffers if `open`, once each, but not one you left.
-   * autojoin joins them, and rememberedServers saves them.
+   * rename), then the open channel buffers if `open`, once each, but not one you left
+   * or one from a link that waits for Enter. autojoin joins them, and rememberedServers
+   * saves them.
    */
   private wantedChannels(serverId: string, server: ServerState, open: boolean): string[] {
     const renames = this.channelRenames.get(serverId) ?? {};
@@ -1386,7 +1387,8 @@ export class IrcManager {
     const configured = (server.config.channels ?? []).map((name) => renamedName(renames, name, fold));
     const left = this.getControl(serverId).left;
     const seen = new Set<string>();
-    return [...configured, ...(open ? channelNames(server) : [])].filter((name) => {
+    const opened = open ? channelNames(server).filter((name) => !server.buffers[this.bufferKey(serverId, name)]?.joinOnEnter) : [];
+    return [...configured, ...opened].filter((name) => {
       const key = this.key(serverId, name);
       if (seen.has(key) || left.has(key)) return false;
       seen.add(key);
@@ -1523,9 +1525,11 @@ export class IrcManager {
       // The server put you in it (or another client of yours on a Bouncer did): it is open again.
       ctrl.left.delete(channelKey);
     }
-    // Back in a channel you were kicked from, however you got there.
+    // Back in a channel you were kicked from, or in one from a link, however you got there.
     const server = this.servers.get(serverId);
-    if (server && buf?.kicked) putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false });
+    if (server && (buf?.kicked || buf?.joinOnEnter)) {
+      putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, joinOnEnter: false });
+    }
     ctrl.joinKeys.delete(channelKey);
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
@@ -2391,6 +2395,28 @@ export class IrcManager {
   }
 
   /**
+   * The channels of a link on the command line, which a web page may have chosen: each
+   * one honk does not join anyway (the config's, or remembered) opens, on screen, and
+   * waits for Enter there to join, with its key (see BufferState.joinOnEnter).
+   *
+   *   honk ircs://irc.libera.chat/#trap -> #trap: "Press Enter to join #trap on Libera."
+   */
+  waitToJoin(serverId: string, channels: readonly string[], keys?: Readonly<Record<string, string>>): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    this.useKeys(serverId, keys);
+    const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
+    const waiting = channels.filter((name) => !joinsAnyway.has(this.key(serverId, name)));
+    for (const name of waiting) {
+      const buf = this.ensureBuffer(serverId, name, "channel", true);
+      if (!buf) continue;
+      putBuffer(server, this.bufferKey(serverId, name), { ...buf, joinOnEnter: true });
+      this.pushMessage(serverId, name, makeMessage("system", joinOnEnterText(name, server.name)));
+    }
+    if (waiting[0]) this.setActive(serverId, waiting[0]);
+  }
+
+  /**
    * /connect to the host (and port, if given) of a server closed in this run: it comes
    * back with its config (SASL, channels, id) and its DMs, on screen. The caller
    * connects it. A nick, if given, replaces the config's, and `channels` join the
@@ -3222,7 +3248,12 @@ export class IrcManager {
 
   handleInput(raw: string): "quit" | void {
     const trimmed = raw.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      // Enter on an empty line joins a channel from a link (see waitToJoin).
+      const active = this.active;
+      if (active && this.servers.get(active.serverId)?.buffers[active.buffer]?.joinOnEnter) this.commands.run("join");
+      return;
+    }
 
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
@@ -3315,8 +3346,9 @@ export class IrcManager {
     parts: readonly string[],
   ): boolean {
     const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, target)];
-    if (buf?.kicked) {
-      this.pushMessage(serverId, target, makeMessage("error", kickedText(buf.name)));
+    if (buf?.kicked || buf?.joinOnEnter) {
+      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, this.servers.get(serverId)!.name);
+      this.pushMessage(serverId, target, makeMessage("error", why));
       return false;
     }
     this.outbox.send(serverId, session, target, kind, text, parts);
