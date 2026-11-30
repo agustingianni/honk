@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { isIrcUrl, parseConnectArgs } from "./connectTarget.ts";
+import { isIrcUrl, parseConnectArgs, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -29,6 +29,14 @@ export function sameHost(a: string | undefined, b: string | undefined): boolean 
 /** True if `config` is the server at `host`, and at `port` when one is given. */
 export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: string, port: number | undefined): boolean {
   return sameHost(config.host, host) && (port === undefined || config.port === port);
+}
+
+/**
+ * True if `config` is the server that /connect or a URL names: the same host, and the
+ * same port and TLS when they are given. "-ssl" or "ircs://" never picks a plain-text one.
+ */
+export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: ConnectTarget): boolean {
+  return matchesHost(config, target.host, target.port) && (target.tls === undefined || (config.tls ?? true) === target.tls);
 }
 
 function parseArgs(argv: string[]) {
@@ -216,7 +224,11 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   if (typeof flags.timestamps === "string") config = { ...config, timestamps: flags.timestamps };
 
   // 2. Allow quick CLI --server override/addition, or a URL: honk ircs://irc.libera.chat/#libera
-  const serverArg = typeof flags.server === "string" ? flags.server : argv.find(isIrcUrl);
+  const url = argv.find(isIrcUrl);
+  if (typeof flags.server === "string" && url !== undefined) {
+    throw new ConfigError(`Give --server or a URL, not both: ${flags.server} and ${url}`);
+  }
+  const serverArg = typeof flags.server === "string" ? flags.server : url;
   if (serverArg !== undefined) {
     const target = parseConnectArgs([serverArg]);
     if (typeof target === "string") throw new ConfigError(target);
@@ -237,8 +249,10 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const authMethod: AuthMethod | undefined =
       flags.sasl === true || password ? "sasl" : undefined;
 
+    // Another server on this host, with another port or TLS, keeps its id.
+    const hostId = serverIdFromHost(host);
     const cliServer: ServerConfig = {
-      id: serverIdFromHost(host),
+      id: config.servers.some((s) => s.id === hostId) ? `${hostId}:${port}` : hostId,
       name: host,
       host,
       port,
@@ -252,7 +266,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
 
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
-    const existing = config.servers.find((s) => matchesHost(s, host, portGiven ? port : undefined));
+    const existing = config.servers.find((s) =>
+      matchesTarget(s, { ...target, ...(portGiven ? { port } : {}), ...(typeof flags.tls === "boolean" ? { tls } : {}) }),
+    );
     const merged: ServerConfig = existing
       ? {
           ...existing,

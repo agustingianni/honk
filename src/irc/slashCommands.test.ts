@@ -21,6 +21,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const pins: string[] = [];
   const added: ServerConfig[] = [];
   const connected: string[] = [];
+  const joining: string[] = [];
+  const link = { up: true };
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -41,7 +43,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     active: () => ({ serverId: "lab", buffer }),
     server: () => server,
     servers: () => [server],
-    session: () => session,
+    session: () => (link.up ? session : undefined),
     isTrying: () => true,
     show: (_id, _buffer, m) => void replies.push(`${m.kind}: ${m.text}`),
     showFrom: (_id, kind, text) => void replies.push(`${kind}: ${text}`),
@@ -53,7 +55,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     reopenServer: () => false,
     kickedKey: () => undefined,
     focus: () => {},
-    joining: () => {},
+    joining: (_id, channel) => void joining.push(channel),
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     split: (_session, _target, _kind, text) => [text],
@@ -68,7 +70,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, cleared, pins, added, connected, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -216,6 +218,25 @@ describe("Commands", () => {
       expect(sent).toEqual(["JOIN #new"]);
       expect(connected).toEqual([]);
       expect(server.config.channels).toEqual(["#new"]);
+    });
+
+    test("a request for TLS never picks the same host without TLS", () => {
+      const { server, added, connected, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, port: 6667, tls: false };
+      commands.run("connect -ssl 127.0.0.1");
+      expect(connected).toEqual([]);
+      expect(added).toMatchObject([{ host: "127.0.0.1", port: 6697, tls: true }]);
+    });
+
+    test("on a known server that is down, a named channel joins again, also one closed in this run", () => {
+      const { server, connected, joining, sent, link, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, channels: ["#a"] };
+      link.up = false;
+      commands.run("connect 127.0.0.1 #a #b");
+      expect(server.config.channels).toEqual(["#a", "#b"]);
+      expect(joining).toEqual(["#a", "#b"]);
+      expect(connected).toEqual(["lab"]);
+      expect(sent).toEqual([]);
     });
 
     test("on a known server, a new nick reconnects", () => {

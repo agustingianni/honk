@@ -23,8 +23,10 @@ export interface ConnectTarget {
 
 const TLS_ON = new Set(["-ssl", "-tls"]);
 const TLS_OFF = new Set(["-nossl", "-notls"]);
-/** The draft's words for what a URL names: "irc://host/alice,isnick". Not channels. */
-const URL_FLAGS = new Set(["isnick", "isserver", "ischannel", "needkey", "needpass"]);
+/** The draft's words for what a URL names: "irc://host/#honk,needkey". Not channels. */
+const URL_FLAGS = new Set(["ischannel", "needkey", "needpass"]);
+/** A URL that names a nick or a server, not channels: "irc://host/alice,isnick". */
+const NOT_CHANNELS = new Set(["isnick", "isserver"]);
 
 /** "6697" or "+6697" (TLS, the HexChat style). Undefined if `word` isn't a port. */
 function readPort(word: string): { port: number; tls?: boolean } | undefined {
@@ -59,7 +61,9 @@ function readUrl(word: string): ConnectTarget | string {
   }
   const nick = m[2]?.split(":")[0] || undefined;
   const channels: string[] = [];
-  for (const raw of (m[5] ?? "").split(",")) {
+  const parts = (m[5] ?? "").split(",");
+  if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
+  for (const raw of parts) {
     let name = raw;
     try {
       name = decodeURIComponent(raw);
@@ -93,15 +97,18 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
         continue;
       }
       // "host:6697", "host/6697" or "host/+6697".
-      const [host = "", portText] = word.split(/[:/]/, 2);
-      if (!host) return `No host in ${word}.`;
+      const cut = word.search(/[:/]/);
+      const host = cut === -1 ? word : word.slice(0, cut);
+      const portText = cut === -1 ? undefined : word.slice(cut + 1);
+      if (!host || /^\+?\d+$/.test(host)) return "Which server? Give its host first.";
       target = { host, channels: [] };
       if (portText !== undefined) {
         const port = readPort(portText);
         if (!port) return `Invalid port: ${portText}`;
         target = { ...target, ...port };
       }
-    } else if (target.port === undefined && /^\+?\d+$/.test(word)) {
+    } else if (/^\+?\d+$/.test(word)) {
+      if (target.port !== undefined) return `Did not expect ${word}: the port is ${target.port}.`;
       const port = readPort(word);
       if (!port) return `Invalid port: ${word}`;
       target = { ...target, ...port, tls: port.tls ?? target.tls };
@@ -111,7 +118,7 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
       return `Did not expect ${word}.`;
     }
   }
-  if (!target) return "Which server? Give its host.";
+  if (!target) return "Which server? Give its host first.";
   return {
     ...target,
     ...(flagTls !== undefined ? { tls: flagTls } : {}),

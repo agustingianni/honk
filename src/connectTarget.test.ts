@@ -78,6 +78,7 @@ describe("parseConnectArgs", () => {
       tls: true,
       channels: [],
     });
+    expect(parse("irc://irc.example.org/alice,isnick")).toMatchObject({ channels: [] });
     expect(parse("IRCS://irc.libera.chat/ alex #more")).toMatchObject({ nick: "alex", channels: ["#more"] });
   });
 
@@ -87,7 +88,10 @@ describe("parseConnectArgs", () => {
     expect(parse("irc.example.org 0")).toBe("Invalid port: 0");
     expect(parse("ircs://irc.example.org:abc")).toBe("Invalid port: abc");
     expect(parse("ircs:///#honk")).toBe("No host in ircs:///#honk.");
-    expect(parse("#honk")).toBe("Which server? Give its host.");
+    expect(parse("#honk")).toBe("Which server? Give its host first.");
+    expect(parse("+6697 irc.example.org")).toBe("Which server? Give its host first.");
+    expect(parse("irc.example.org 6697 7000")).toBe("Did not expect 7000: the port is 6697.");
+    expect(parse("irc.example.org:6697:x")).toBe("Invalid port: 6697:x");
     expect(parse("irc.example.org alex bob")).toBe("Did not expect bob.");
   });
 });

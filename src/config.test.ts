@@ -259,9 +259,9 @@ describe("the logs settings", () => {
 
 describe("a server on the command line", () => {
   /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
-  function load(args: string[]) {
+  function load(args: string[], file = "{}") {
     const path = join(tempDir("config"), "config.json");
-    writeFileSync(path, "{}");
+    writeFileSync(path, file);
     return loadConfig(["--config", path, ...args]);
   }
 
@@ -281,6 +281,18 @@ describe("a server on the command line", () => {
   test("--server keeps TLS on any port, as before", () => {
     expect(load(["--server", "irc.example.org:7000"]).servers).toMatchObject([{ port: 7000, tls: true }]);
     expect(load(["--server", "irc.example.org", "--no-tls"]).servers).toMatchObject([{ port: 6667, tls: false }]);
+  });
+
+  test("an ircs URL never takes over a plain-text server on the same host", () => {
+    const file = JSON.stringify({ servers: [{ id: "irc.libera.chat", host: "irc.libera.chat", port: 6667, tls: false }] });
+    expect(load(["ircs://irc.libera.chat/"], file).servers).toMatchObject([
+      { id: "irc.libera.chat:6697", port: 6697, tls: true },
+      { id: "irc.libera.chat", port: 6667, tls: false },
+    ]);
+  });
+
+  test("--server and a URL together is an error", () => {
+    expect(() => load(["--server", "irc.libera.chat", "ircs://irc.oftc.net/"])).toThrow("not both");
   });
 
   test("a bad URL says what is wrong", () => {

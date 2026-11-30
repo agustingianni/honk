@@ -10,8 +10,8 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesHost, serverIdFromHost } from "../config.ts";
-import { parseConnectArgs, resolvePort } from "../connectTarget.ts";
+import { defaultNick, matchesTarget, serverIdFromHost } from "../config.ts";
+import { parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -66,7 +66,7 @@ export interface CommandHost {
   /** The key of a channel you were kicked from, for a /join back. */
   kickedKey(serverId: string, channel: string): string | undefined;
   /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
-  reopenServer(host: string, port: number | undefined, nick: string | undefined, channels: readonly string[]): boolean;
+  reopenServer(target: ConnectTarget): boolean;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -200,23 +200,25 @@ export class Commands {
         const { host, nick: nickArg, channels } = target;
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
-        const known = this.host.servers().find((s) => matchesHost(s.config, host, target.port));
+        // The one you are on first: two ZNC networks can share a host and port.
+        const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
+        const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
           this.host.focus(known.id, STATUS_BUFFER);
-          const joined = new Set(known.config.channels ?? []);
-          if (channels.some((c) => !joined.has(c))) {
-            known.config = { ...known.config, channels: [...joined, ...channels] };
-          }
-          // Connected, and only new channels asked for: join them, with no reconnect.
+          const joins = [...new Set([...(known.config.channels ?? []), ...channels])];
+          if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
+          // Connected, and only channels asked for: join them, with no reconnect.
           if (this.host.session(known.id) && channels.length > 0 && !nickArg) {
             this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
             return;
           }
           if (nickArg) known.config = { ...known.config, nick: nickArg };
+          // A channel you closed earlier in this run joins again: you named it.
+          for (const c of channels) this.host.joining(known.id, c);
           this.host.connect(known.id);
           return;
         }
-        if (this.host.reopenServer(host, target.port, nickArg, channels)) return;
+        if (this.host.reopenServer(target)) return;
 
         const { port, tls } = resolvePort(target);
         let id = serverIdFromHost(host);
