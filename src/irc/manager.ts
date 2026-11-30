@@ -960,7 +960,7 @@ export class IrcManager {
     for (const pin of this.pins) {
       if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
     }
-    if (this.reopen?.serverId === config.id) this.startReopen(config.id, this.reopen.buffer);
+    if (this.reopen?.serverId === config.id) this.startReopen(config.id);
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
@@ -1358,6 +1358,7 @@ export class IrcManager {
     if (want.length === 0) return;
     for (const r of session.join(want).refused) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
+      if (this.isReopen(serverId, r.name)) this.reopenFailed(serverId);
     }
   }
 
@@ -1518,11 +1519,10 @@ export class IrcManager {
     const requested = this.takeRequestedJoin(serverId, channel);
     if (requested) ctrl.topicOnJoin.add(channelKey);
     // The buffer on screen when honk quit takes the focus when it joins, and no other auto-join does.
+    // While honk waits, the *status on screen is the waiting server's (see startReopen).
+    // setActive ends the wait.
     const onStatus = this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER;
-    const waiting = this.reopen?.serverId === serverId;
-    const isReopen = this.isReopen(serverId, channel);
-    if (isReopen) this.reopen = null;
-    if (requested || (onStatus && (!waiting || isReopen))) {
+    if (requested || (onStatus && (!this.reopen || this.isReopen(serverId, channel)))) {
       this.setActive(serverId, channel);
     }
     // With the JOIN's msgid and time, the same Line from the Log is a Replay of
@@ -2828,7 +2828,7 @@ export class IrcManager {
 
   /** `channel` is the channel honk waits for to reopen. */
   private isReopen(serverId: string, channel: string): boolean {
-    return this.reopen?.serverId === serverId && this.key(serverId, this.reopen.buffer) === this.key(serverId, channel);
+    return this.reopen?.serverId === serverId && this.same(serverId, this.reopen.buffer, channel);
   }
 
   /**
@@ -2837,25 +2837,30 @@ export class IrcManager {
    */
   private reopenFailed(serverId: string): void {
     this.reopen = null;
+    // The *status on screen is saved, unless a channel replaces it.
     this.activeChosen = true;
     const server = this.servers.get(serverId);
-    const session = this.conns.get(serverId)?.session;
     if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
-    const first = server.bufferOrder.find((name) => server.buffers[name]?.kind === "channel" && session?.isIn(name));
+    const session = this.conns.get(serverId)?.session;
+    const first = channelNames(server).find((name) => session?.isIn(name));
     if (first) this.setActive(serverId, first);
   }
 
-  /** addServer of the server of `reopen`: shows `name` now, or waits for its channel to join. */
-  private startReopen(serverId: string, name: string): void {
+  /**
+   * addServer of the server of `reopen`: shows its buffer now, or its *status while it
+   * waits for the channel to join. Not setActive: at startup no buffer is left.
+   */
+  private startReopen(serverId: string): void {
     const server = this.servers.get(serverId)!;
-    const key = this.bufferKey(serverId, name);
-    this.reopen = null;
-    if (server.buffers[key]) {
-      this.active = { serverId, buffer: key };
+    const name = this.reopen!.buffer;
+    if (this.hasBuffer(serverId, name)) {
+      this.reopen = null;
+      this.active = { serverId, buffer: this.bufferKey(serverId, name) };
       this.activeChosen = true;
-    } else if (this.wantedChannels(serverId, server, false).some((c) => this.key(serverId, c) === this.key(serverId, name))) {
+    } else if (this.wantedChannels(serverId, server, false).some((c) => this.isReopen(serverId, c))) {
       this.active = { serverId, buffer: STATUS_BUFFER };
-      this.reopen = { serverId, buffer: name };
+    } else {
+      this.reopen = null;
     }
   }
 
@@ -2866,9 +2871,7 @@ export class IrcManager {
    * and for a server honk does not save, such as the demo's.
    */
   activeToSave(): ActiveBuffer | null {
-    const waiting = this.reopen && this.active?.serverId === this.reopen.serverId && this.active.buffer === STATUS_BUFFER;
-    if (!waiting && !this.activeChosen) return null;
-    const shown = waiting ? this.reopen : this.active;
+    const shown = this.reopen ?? (this.activeChosen ? this.active : null);
     if (!shown || !this.serverIds().includes(shown.serverId)) return null;
     return { ...shown };
   }

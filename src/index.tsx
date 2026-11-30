@@ -152,9 +152,11 @@ if (!g.__ircHot) {
   } else {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
     // servers still here. The config's renamed channels join their new names.
-    manager.restorePins(pinsOfServers(state.pins, start.map((s) => s.config.id)));
+    const startIds = start.map((s) => s.config.id);
+    manager.restorePins(pinsOfServers(state.pins, startIds));
     // The buffer on screen when honk quit opens again, if its server is still here.
-    if (state.active && start.some((s) => s.config.id === state.active?.serverId)) manager.restoreActive(state.active);
+    const [active] = pinsOfServers(state.active ? [state.active] : [], startIds);
+    if (active) manager.restoreActive(active);
     for (const { config: server, added } of start) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
     }
@@ -173,9 +175,6 @@ if (!g.__ircHot) {
         ...state.pins.filter((p) => !ours.has(p.serverId)),
       ];
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
-      // Kept until the focus first moves, so a quick start with another config does not lose it.
-      const active = manager.activeToSave() ?? state.active;
-      if (JSON.stringify(active) !== JSON.stringify(state.active)) saveChange({ active });
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
       const remembered = manager.rememberedServers();
@@ -183,6 +182,13 @@ if (!g.__ircHot) {
         const { [configPath]: _, ...others } = state.servers;
         saveChange({ servers: remembered.length > 0 ? { ...others, [configPath]: remembered } : others });
       }
+    });
+    // The buffer on screen is saved once, at quit: it changes with each key that moves
+    // the focus. It is kept until the focus first moves, so a quick start with another
+    // config does not lose it.
+    process.on("exit", () => {
+      const active = manager.activeToSave() ?? state.active;
+      if (JSON.stringify(active) !== JSON.stringify(state.active)) saveChange({ active });
     });
   }
   // Before the first render. Problems go to *status, so they need a server.
