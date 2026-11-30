@@ -323,14 +323,15 @@ function describeCertError(
   fingerprint?: string,
 ): string {
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
-  let reason = names.length
+  const where = `The TLS certificate of ${at.host}:${at.port} was rejected`;
+  if (code === PIN_MISMATCH) {
+    const sent = fingerprint ? ` (the server sent ${fingerprint})` : "";
+    return `${where}: ${CERT_REASONS[code]}${sent}. ${STOPPED} If the server got a new certificate, put its fingerprint in your config, then type /connect.`;
+  }
+  const reason = names.length
     ? `it is for ${listNames(names)}, not ${at.host}`
     : (CERT_REASONS[code] ?? `the check failed (${code})`);
-  if (code === PIN_MISMATCH && fingerprint) reason += ` (the server sent ${fingerprint})`;
-  const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting.`;
-  if (code === PIN_MISMATCH) {
-    return `${rejected} If the server got a new certificate, put its fingerprint in your config, then type /connect.`;
-  }
+  const rejected = `${where}: ${reason}. ${STOPPED}`;
   if (stsUntil === undefined && PINNABLE_CERT_ERRORS.has(code)) {
     // The user decides: honk never trusts a certificate on its own.
     if (!fingerprint) {

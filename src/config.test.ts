@@ -313,6 +313,13 @@ describe("tlsFingerprint", () => {
     expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.tlsFingerprint).toBeUndefined();
   });
 
+  test("a server without TLS can't have one: honk would never check it", () => {
+    for (const plain of ['"tls": false', '"port": 6667']) {
+      const text = `{ "servers": [ { "host": "h", ${plain}, "tlsFingerprint": ${JSON.stringify(pin)} } ] }`;
+      expect(String(loadError(text))).toContain('"tlsFingerprint" needs TLS');
+    }
+  });
+
   test("a value that is not a SHA-256 fingerprint is a ConfigError", () => {
     for (const bad of ["abc", pin.slice(0, -3), `${pin}:00`, 42, "ZZ" + pin.slice(2)]) {
       expect(String(loadError(server(bad)))).toContain('"tlsFingerprint" must be a SHA-256 fingerprint');

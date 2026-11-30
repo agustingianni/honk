@@ -114,6 +114,19 @@ function unquote(name: string): string | undefined {
 }
 
 /**
+ * A SHA-256 certificate fingerprint in the form Bun's `fingerprint256` and openssl print,
+ * or undefined if `value` is not one. Colons, spaces and case do not matter:
+ *
+ *   "6cba6d...f2a2" (64 hex digits) -> "6C:BA:6D:...:F2:A2"
+ */
+export function parseFingerprint(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const hex = value.replace(/[:\s]/g, "").toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(hex)) return undefined;
+  return hex.match(/../g)!.join(":");
+}
+
+/**
  * The fingerprint a server sent that did not match the pin, from the error of a
  * rejected certificate, or undefined.
  */
@@ -168,7 +181,8 @@ export const tcpTransport: Transport = {
           // Only the server's own certificate: the handshake proves it holds that key. A
           // match on any other certificate in the chain would prove nothing.
           const got = (sock as tls.TLSSocket).getPeerCertificate().fingerprint256;
-          if (got !== t.fingerprint) {
+          // Not only config.ts makes a Target: compare the normal forms.
+          if (!got || parseFingerprint(got) !== parseFingerprint(t.fingerprint)) {
             sock.destroy();
             return fail(
               Object.assign(new Error(`the certificate does not match the pinned fingerprint: got ${got ?? "none"}`), {

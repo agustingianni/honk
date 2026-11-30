@@ -317,7 +317,8 @@ and the error shows the certificate's SHA-256 fingerprint. If it matches the
 fingerprint on the bouncer (`openssl x509 -in znc.pem -noout -fingerprint -sha256`
 there), put it in `tlsFingerprint` for that server. honk then trusts that one
 certificate, and nothing else, for that server: a different certificate stops
-honk before it sends anything. When the bouncer gets a new certificate, put
+honk before it logs in or sends a message. (With `saslExternal`, the TLS
+handshake still shows your client certificate to that server first.) When the bouncer gets a new certificate, put
 the new fingerprint in the config.
 
 ```json

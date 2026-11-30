@@ -93,7 +93,9 @@ const rejected = () => texts(STATUS_BUFFER).find((t) => t.includes("was rejected
 test("#180: a self-signed server with its fingerprint in tlsFingerprint connects", async () => {
   irc = await FakeIrcd.start({ network: "alpha", tls: true });
   m = new IrcManager();
-  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false, tlsFingerprint: certFingerprint() });
+  // In lowercase without colons, as a server added without the config file may have it.
+  const pin = certFingerprint().replaceAll(":", "").toLowerCase();
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false, tlsFingerprint: pin });
   await m.connectServer("alpha");
   await until(() => server().status === "connected");
 });
