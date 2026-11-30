@@ -5,9 +5,6 @@ import { cellWidth, statusIndicator } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { statusHints } from "./statusHints.ts";
 
-/** A server honk stopped retrying. /connect with no argument reconnects the current server. */
-const STOPPED_TEXT = "  stopped, /connect to try again";
-
 interface StatusBarProps {
   server: ServerState | undefined;
   width: number;
@@ -41,16 +38,20 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
   const name = server?.name ?? "disconnected";
   const viaText = server?.via ? ` via ${server.via}` : "";
   const tlsText = server?.tls ? " TLS" : "";
-  const stateText =
+  // What the server is doing, in place of the nick when it is not connected.
+  const state =
     isReconnecting && server?.reconnectInfo
-      ? `  reconnecting in ${retrySeconds}s (attempt ${server.reconnectInfo.attempt})`
+      ? {
+          text: `  reconnecting in ${retrySeconds}s (attempt ${server.reconnectInfo.attempt})`,
+          color: theme.yellow,
+        }
       : status === "connecting"
-        ? `  connecting${glyphs.ellipsis}`
+        ? { text: `  connecting${glyphs.ellipsis}`, color: theme.yellow }
         : status === "error"
-          ? STOPPED_TEXT
-          : server?.nick
-            ? `  nick: ${server.nick}`
-            : "";
+          ? // honk stopped retrying. /connect with no argument reconnects the current server.
+            { text: "  stopped, /connect to try again", color: theme.red }
+          : undefined;
+  const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}` : "");
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
@@ -79,15 +80,8 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
           </span>
         )}
         {server?.tls && <span fg={theme.cyan}> TLS</span>}
-        {isReconnecting && server?.reconnectInfo ? (
-          <span fg={theme.yellow}>
-            {"  "}reconnecting in {retrySeconds}s (attempt{" "}
-            {server.reconnectInfo.attempt})
-          </span>
-        ) : status === "connecting" ? (
-          <span fg={theme.yellow}>{"  "}connecting{glyphs.ellipsis}</span>
-        ) : status === "error" ? (
-          <span fg={theme.red}>{STOPPED_TEXT}</span>
+        {state ? (
+          <span fg={state.color}>{state.text}</span>
         ) : (
           server?.nick && (
             <span fg={theme.fgMuted}>

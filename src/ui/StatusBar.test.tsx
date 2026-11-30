@@ -2,18 +2,18 @@ import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { server as testServer } from "../testFixtures.ts";
-import type { ConnectionStatus } from "../types.ts";
+import type { ServerState } from "../types.ts";
 import { StatusBar } from "./StatusBar.tsx";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
 
-/** The status bar of a server "lab" with the nick goose, as text. */
-async function render(status: ConnectionStatus): Promise<string> {
+/** The status bar of a server "lab" with the nick goose and these fields, as text. */
+async function render(status: ServerState["status"], extra: Partial<ServerState> = {}): Promise<string> {
   const width = 100;
   const { renderOnce, captureCharFrame, renderer } = await testRender(
     <StatusBar
-      server={testServer("lab", [], { status })}
+      server={testServer("lab", [], { status, ...extra })}
       width={width}
       sidebarFits
       nicklistFits
@@ -35,5 +35,17 @@ test("a connected server shows its nick", async () => {
 test("a server honk stopped retrying says so and how to try again, not its nick", async () => {
   const bar = await render("error");
   expect(bar).toContain("stopped, /connect to try again");
+  expect(bar).not.toContain("nick:");
+});
+
+test("a connecting server says so, not its nick", async () => {
+  const bar = await render("connecting");
+  expect(bar).toContain("connecting\u2026");
+  expect(bar).not.toContain("nick:");
+});
+
+test("a reconnecting server shows when it tries again, not its nick", async () => {
+  const bar = await render("reconnecting", { reconnectInfo: { attempt: 2, nextRetryAt: Date.now() + 5000 } });
+  expect(bar).toMatch(/reconnecting in [45]s \(attempt 2\)/);
   expect(bar).not.toContain("nick:");
 });
