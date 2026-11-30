@@ -469,6 +469,8 @@ export class FakeIrcd {
     if (!ch) return;
     const prevName = ch.name;
     const newKey = this.lower(newName);
+    // A real server refuses it (ERR_CHANNAME_INUSE).
+    if (newKey !== oldKey && this.channels.has(newKey)) throw new Error(`${newName} exists`);
     this.channels.delete(oldKey);
     ch.name = newName;
     this.channels.set(newKey, ch);

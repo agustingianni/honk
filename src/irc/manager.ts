@@ -767,7 +767,10 @@ export class IrcManager {
   addServer(config: ServerConfig, openDms: readonly string[] = [], renames: ChannelRenames = {}): void {
     this.dropWelcome();
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
-    if (this.closedServers.delete(config.id)) this.pins = this.pins.filter((p) => p.serverId !== config.id);
+    if (this.closedServers.delete(config.id)) {
+      this.pins = this.pins.filter((p) => p.serverId !== config.id);
+      this.channelRenames.delete(config.id);
+    }
 
     const existing = this.servers.get(config.id);
     const via =
@@ -1961,14 +1964,18 @@ export class IrcManager {
   }
 
   /**
-   * The server renamed channel `from` to `to`. Its Log rows move to the new name, and a
-   * config that names `from` joins `to` from now on, also after a restart.
+   * The server renamed channel `from` to `to`. Its Log rows move to the new name. If the
+   * config names `from` (or a name that became `from`), honk joins `to` in its place from
+   * now on, also after a restart.
    */
   private onChannelRenamed(serverId: string, from: string, to: string): void {
     // You are in `to` now, even if you closed a channel of that name before.
     this.getControl(serverId).left.delete(this.key(serverId, to));
-    const renames = this.channelRenames.get(serverId) ?? {};
-    this.channelRenames.set(serverId, withRename(renames, from, to, (n) => this.key(serverId, n)));
+    const fold = (name: string) => this.key(serverId, name);
+    const configured = this.servers.get(serverId)?.config.channels ?? [];
+    let renames = withRename(this.channelRenames.get(serverId) ?? {}, from, to, fold);
+    if (!configured.some((name) => fold(name) === fold(from))) renames = withoutRename(renames, from, fold);
+    this.channelRenames.set(serverId, renames);
     this.logRecorder?.rename(serverId, from, to);
   }
 

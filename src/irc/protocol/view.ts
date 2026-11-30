@@ -96,7 +96,8 @@ export function view(m: Message): Known | undefined {
     case "NICK":
       return { type: "nick", from: nick, to: param(m, 0) };
     case "RENAME":
-      return { type: "rename", by: nick, from: param(m, 0), to: param(m, 1), reason: param(m, 2) };
+      // With no source, the server did it: "the server renamed #a to #b".
+      return { type: "rename", by: nick || "the server", from: param(m, 0), to: param(m, 1), reason: param(m, 2) };
     case "TOPIC":
       return { type: "topic", nick, channel: param(m, 0), text: param(m, 1) };
     case "MODE":

@@ -222,3 +222,28 @@ test("a /join of the old name forgets the rename", async () => {
   await until(() => Boolean(buf("#honk")));
   expect(m!.renamedChannels()).toEqual({});
 });
+
+test("a rename of a channel the config does not name is not saved", async () => {
+  await start();
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/join #extra");
+  await until(() => Boolean(buf("#extra")));
+  irc!.renameChannel("#extra", "#more", "moved");
+  await until(() => Boolean(buf("#more")));
+  expect(m!.renamedChannels()).toEqual({});
+  // A config channel renamed after it keeps its entry, also through a second rename.
+  irc!.renameChannel("#honk", "#goose", "moved");
+  await until(() => Boolean(buf("#goose")));
+  irc!.renameChannel("#goose", "#duck", "again");
+  await until(() => Boolean(buf("#duck")));
+  expect(m!.renamedChannels()).toEqual({ alpha: { "#honk": "#duck" } });
+});
+
+test("a new server with the id of a closed one does not get its renames", async () => {
+  await start();
+  irc!.renameChannel("#honk", "#goose", "moved");
+  await until(() => Boolean(buf("#goose")));
+  expect(m!.closeServer("alpha")).toBe(true);
+  m!.addServer({ id: "alpha", name: "other", host: "", port: 6667, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
+  expect(m!.renamedChannels()).toEqual({});
+});

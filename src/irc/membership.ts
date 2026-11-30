@@ -33,7 +33,7 @@ export interface MembershipHost {
   renameBuffer(serverId: string, from: string, to: string): void;
   mergeBuffer(serverId: string, from: string, into: string): void;
   /** A channel was renamed: updates the Log and reconnect state. */
-  renameChannel?(serverId: string, from: string, to: string): void;
+  renameChannel(serverId: string, from: string, to: string): void;
   /**
    * Your own JOIN of `channel`, after the user list and the Log have it: focus, the
    * "You joined" Line and History are the manager's job. The Line is shown there, not
@@ -152,7 +152,7 @@ export class Membership {
     } else {
       this.host.renameBuffer(serverId, v.from, v.to);
     }
-    this.host.renameChannel?.(serverId, v.from, v.to);
+    this.host.renameChannel(serverId, v.from, v.to);
     this.host.show(serverId, v.to, makeMessage("system", renameText(v.by, v.from, v.to, v.reason), { tags }));
     this.host.log(serverId, v.to, tags, v);
   }

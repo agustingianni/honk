@@ -632,19 +632,22 @@ export class Log {
   }
 
   /**
-   * While writes fail, a full queue drops its oldest tenth. The Sync markers of the
-   * Servers those Lines came from stop for this run (see apply), so the next start asks
-   * for that History again.
+   * While writes fail, a full queue drops the oldest tenth of its Lines. The Sync markers
+   * of the Servers those Lines came from stop for this run (see apply), so the next start
+   * asks for that History again. A "network" or "rename" op stays: History can't bring
+   * it back.
    */
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
-    while (this.queue.length > MAX_QUEUE) {
-      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
-        if (op.type === "network" || op.type === "rename") continue;
-        const time = op.type === "line" ? op.line.time : op.time;
-        this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
-      }
-    }
+    // Whole tenths, oldest first.
+    let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
+    this.queue = this.queue.filter((op) => {
+      if (drop === 0 || op.type === "network" || op.type === "rename") return true;
+      drop--;
+      const time = op.type === "line" ? op.line.time : op.time;
+      this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
+      return false;
+    });
     this.report(
       "lost",
       `the log lost lines: honk keeps at most ${MAX_QUEUE.toLocaleString("en-US")} in memory while it can't write. A server that keeps History sends them again at the next start.`,
