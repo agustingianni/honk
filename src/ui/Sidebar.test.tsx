@@ -142,14 +142,14 @@ test("a click on the header of a connected server opens its *status and does not
 
 test("under the mouse, a server header that a click reconnects shows the reconnect mark", async () => {
   const s = await render([lab("error"), oftc("connected")]);
-  const lab_ = await s.rowOf("lab");
-  await act(() => s.mockMouse.moveTo(3, lab_));
-  expect((await s.screen())[lab_]!.trim()).toMatch(/^lab +\u21bb$/);
-  const oftc_ = await s.rowOf("oftc");
-  await act(() => s.mockMouse.moveTo(3, oftc_));
-  expect((await s.screen())[oftc_]!.trim()).toMatch(/^oftc +\u25cf$/);
+  const labY = await s.rowOf("lab");
+  await act(() => s.mockMouse.moveTo(3, labY));
+  expect((await s.screen())[labY]!.trim()).toMatch(/^lab +\u21bb$/);
+  const oftcY = await s.rowOf("oftc");
+  await act(() => s.mockMouse.moveTo(3, oftcY));
+  expect((await s.screen())[oftcY]!.trim()).toMatch(/^oftc +\u25cf$/);
   // The mouse left lab: its status shows again.
-  expect((await s.screen())[lab_]!.trim()).toMatch(/^lab +\u2298$/);
+  expect((await s.screen())[labY]!.trim()).toMatch(/^lab +\u2298$/);
 });
 
 test("a middle click on a server header does nothing", async () => {

@@ -1,4 +1,4 @@
-import { canCloseSoftly, isOnline } from "../irc/buffers.ts";
+import { canCloseSoftly, canConnect } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -326,9 +326,7 @@ export function Sidebar({
         )}
         {servers.map((server, i) => {
           const st = statusIndicator(server.status);
-          // A server that is not trying to connect (disconnected, or stopped: honk gave
-          // up retrying). A click connects it; connectServer starts over in both cases.
-          const reconnects = !isOnline(server) && Boolean(server.config.host);
+          const reconnects = canConnect(server);
           return (
             // The header's bottom padding already spaces the first group; later ones get a gap.
             <box key={server.id} flexDirection="column" marginTop={i === 0 && pinnedRows.length === 0 ? 0 : 1}>
@@ -350,18 +348,17 @@ export function Sidebar({
               >
                 {/* Under the mouse, the reconnect mark says what a click does, as a
                     buffer row's close mark does. */}
-                {(hovered) => (
-                  <>
-                    <text fg={theme.fgBright}>
-                      <strong>{truncate(server.name, serverNameRoom(width))}</strong>
-                    </text>
-                    {hovered && reconnects ? (
-                      <text fg={theme.accent}>{glyphs.reconnect}</text>
-                    ) : (
-                      <text fg={st.color}>{st.glyph}</text>
-                    )}
-                  </>
-                )}
+                {(hovered) => {
+                  const mark = hovered && reconnects;
+                  return (
+                    <>
+                      <text fg={theme.fgBright}>
+                        <strong>{truncate(server.name, serverNameRoom(width))}</strong>
+                      </text>
+                      <text fg={mark ? theme.accent : st.color}>{mark ? glyphs.reconnect : st.glyph}</text>
+                    </>
+                  );
+                }}
               </Clickable>
 
               {/* Buffers under this server, but for the pinned ones */}
