@@ -954,8 +954,13 @@ export class FakeIrcd {
       case "NOTICE":
         return this.onMessage(c, command, params);
       case "TAGMSG":
-      case "AWAY":
         return;
+      case "AWAY":
+        // "AWAY :text" sets you away, "AWAY" alone brings you back.
+        this.setAway(c.nick!, params[0] || null);
+        return params[0]
+          ? this.reply(c, "306", ":You have been marked as being away")
+          : this.reply(c, "305", ":You are no longer marked as being away");
       case "TOPIC":
         return this.onTopic(c, params);
       case "MOTD":

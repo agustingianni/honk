@@ -17,32 +17,38 @@
 
 import { bufferKey, bufferWithLine, makeMessage, moveOwnLine, updateLines } from "./buffers.ts";
 import { DeliveryTracker, type SentLine } from "./delivery.ts";
-import { EchoTracker, type SentPart } from "./echo.ts";
+import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
 import { formatMessage, InvalidLineError, isMarker, type Session } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
-/** A PRIVMSG text as a line: "\x01ACTION waves\x01" is the action "waves". */
-function sentPart(text: string): SentPart {
+/** The command a chat line goes out as: a notice as NOTICE, the rest as PRIVMSG. */
+function commandOf(kind: ChatKind): "PRIVMSG" | "NOTICE" {
+  return kind === "notice" ? "NOTICE" : "PRIVMSG";
+}
+
+/** A PRIVMSG or NOTICE text as a line: "\x01ACTION waves\x01" is the action "waves". */
+function sentPart(kind: ChatKind, text: string): SentPart {
+  if (kind === "notice") return { kind, text };
   if (!text.startsWith("\x01ACTION ")) return { kind: "message", text };
   return { kind: "action", text: text.slice(8, text.endsWith("\x01") ? -1 : undefined) };
 }
 
 /**
- * The PRIVMSG parts of `text` to `target` as they go out: a long line is split into
+ * The PRIVMSG (or NOTICE) parts of `text` to `target` as they go out: a long line is split into
  * several. Or why it can't go out, to show instead of sending anything.
  */
 export function splitForSend(
   session: Session,
   target: string,
-  kind: "message" | "action",
+  kind: ChatKind,
   text: string,
 ): string[] | string {
   try {
-    const parts = session.split(target, text, { action: kind === "action" });
+    const parts = session.split(target, text, { action: kind === "action", notice: kind === "notice" });
     // Throws as session.send would, before anything is shown or tracked.
-    for (const part of parts) formatMessage("PRIVMSG", [target, part]);
+    for (const part of parts) formatMessage(commandOf(kind), [target, part]);
     return parts;
   } catch (err) {
     // RangeError: a target so long that no text fits in the line.
@@ -119,7 +125,7 @@ export class Outbox {
     serverId: string,
     session: Session,
     target: string,
-    kind: "message" | "action",
+    kind: ChatKind,
     text: string,
     parts: readonly string[],
   ): void {
@@ -135,19 +141,20 @@ export class Outbox {
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
     const line: SentLine = { bufferName, messageId: message.id, echoed };
-    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map(sentPart));
+    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map((part) => sentPart(kind, part)));
     // Its delivery check starts when its last part leaves the send queue. See sent.
     const queue = this.queue(serverId);
+    const command = commandOf(kind);
     const last = parts.length - 1;
     parts.forEach((part, i) => {
       queue.outgoing.push({
-        wire: formatMessage("PRIVMSG", [target, part]),
+        wire: formatMessage(command, [target, part]),
         ...(i === last ? { line } : {}),
         ...(i === 0 && last > 0 ? { first: line } : {}),
       });
     });
     if (parts.length === 1) queue.oneLine.add(message.id);
-    for (const part of parts) session.send("PRIVMSG", [target, part]);
+    for (const part of parts) session.send(command, [target, part]);
   }
 
   /**
