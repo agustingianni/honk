@@ -77,10 +77,16 @@ export function pong(m: Message): string {
   return formatMessage("PONG", [m.params[0] ?? ""]);
 }
 
-/** The `duration` of an sts cap value, in seconds, or undefined when it has none. */
-export function stsDuration(value: string): number | undefined {
+/**
+ * What an sts cap value asks of this link, from CAP LS or CAP NEW. On a plain link with
+ * a port: close and come back with TLS. On a TLS link with a duration: keep the policy.
+ */
+export function stsOut(value: string, tls: boolean): RegOut | undefined {
   const policy = parseKv(value);
-  return policy.has("duration") ? Number(policy.get("duration")) : undefined;
+  const port = Number(policy.get("port"));
+  if (!tls && policy.has("port") && port > 0) return { kind: "sts-upgrade", port };
+  if (tls && policy.has("duration")) return { kind: "sts-policy", duration: Number(policy.get("duration")) };
+  return undefined;
 }
 
 /** "port=6697,duration=300" -> a map. */
@@ -222,9 +228,10 @@ export class Registration {
         return this.afterReplies();
       case "NAK":
         return this.onNak(list.map(([k]) => k));
-      case "NEW":
-        this.caps.added(last(m));
-        return [];
+      case "NEW": {
+        const sts = this.caps.added(last(m)).includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", this.cfg.tls);
+        return sts ? [sts] : [];
+      }
       case "DEL":
         this.caps.removed(last(m));
         return [];
@@ -235,15 +242,11 @@ export class Registration {
 
   private afterLs(): RegOut[] {
     const out: RegOut[] = [];
-    const sts = this.caps.offered.get("sts");
-    if (sts !== undefined) {
-      const policy = parseKv(sts);
-      const port = Number(policy.get("port"));
-      // On a plain link with a port: close and come back with TLS before anything else.
-      if (!this.cfg.tls && policy.has("port") && port > 0) return [{ kind: "sts-upgrade", port }];
-      const duration = stsDuration(sts);
-      if (this.cfg.tls && duration !== undefined) out.push({ kind: "sts-policy", duration });
-    }
+    const value = this.caps.offered.get("sts");
+    const sts = value === undefined ? undefined : stsOut(value, this.cfg.tls);
+    // An upgrade goes before anything else.
+    if (sts?.kind === "sts-upgrade") return [sts];
+    if (sts) out.push(sts);
     const mech = this.cfg.sasl;
     if (mech) {
       const v = this.caps.offered.get("sasl");

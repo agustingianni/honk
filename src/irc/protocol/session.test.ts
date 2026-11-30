@@ -284,6 +284,20 @@ describe("Session", () => {
     expect(sts.get("irc.test", clock.now())).toBeUndefined();
   });
 
+  test("STS: CAP NEW on a plain link moves to TLS on its port", async () => {
+    const { srv, clock, start, welcome } = setup();
+    await start();
+    await welcome();
+    srv.send(":s CAP goose NEW :sts=port=6697,duration=300");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6667, false],
+      [6697, true],
+    ]);
+  });
+
   test("ergo offers znc.in/playback but is not a Bouncer", async () => {
     const { s, srv, welcome, start } = setup();
     await start();

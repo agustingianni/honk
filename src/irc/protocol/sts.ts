@@ -22,15 +22,14 @@ export interface StsStore {
 
 const key = (host: string): string => host.toLowerCase();
 
+type Policies = Map<string, StsPolicy>;
+
 /**
- * A store backed by `data`. `set` first takes what `reload` finds on disk now, if
- * anything, then changes the one host and calls `save`.
+ * A store of the policies that `load` gives: `get` uses the last ones loaded, and `set`
+ * loads them again, changes the one host and calls `save`.
  */
-function store(
-  data: Map<string, StsPolicy>,
-  reload: () => Map<string, StsPolicy> | undefined,
-  save: (data: Map<string, StsPolicy>) => void,
-): StsStore {
+function store(load: () => Policies, save: (data: Policies) => void): StsStore {
+  let data = load();
   return {
     get: (host, now) => {
       const p = data.get(key(host));
@@ -38,7 +37,7 @@ function store(
     },
     set: (host, p) => {
       if (net.isIP(host) !== 0) return;
-      data = reload() ?? data;
+      data = load();
       if (!p || p.duration === 0) data.delete(key(host));
       else data.set(key(host), p);
       save(data);
@@ -47,7 +46,8 @@ function store(
 }
 
 export function memoryStsStore(): StsStore {
-  return store(new Map(), () => undefined, () => {});
+  const data: Policies = new Map();
+  return store(() => data, () => {});
 }
 
 /**
@@ -56,9 +56,9 @@ export function memoryStsStore(): StsStore {
  * keeps the policy in memory for this run: TLS still wins until honk quits.
  */
 export function fileStsStore(path: string): StsStore {
+  let last: Policies = new Map();
   return store(
-    read(path) ?? new Map(),
-    () => read(path),
+    () => (last = read(path) ?? last),
     (data) => {
       try {
         mkdirSync(dirname(path), { recursive: true });
@@ -74,10 +74,10 @@ export function fileStsStore(path: string): StsStore {
 }
 
 /** The policies in the file, or `undefined` when there is no file or honk can't read it. */
-function read(path: string): Map<string, StsPolicy> | undefined {
+function read(path: string): Policies | undefined {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    const data = new Map<string, StsPolicy>();
+    const data: Policies = new Map();
     if (parsed && typeof parsed === "object") {
       for (const [host, p] of Object.entries(parsed)) if (isPolicy(p)) data.set(key(host), p);
     }

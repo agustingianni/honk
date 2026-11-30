@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, stsDuration, type Fatal, type RegOut } from "./registration.ts";
+import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -227,8 +227,7 @@ interface Attempt {
   readonly reg: Registration;
   readonly queue: SendQueue;
   readonly link: Link;
-  readonly port: number;
-  readonly tls: boolean;
+  readonly target: Target;
   /**
    * The duration of the STS policy this TLS link gave, in seconds. Its expiry is moved
    * to this long after the link closes, as the sts spec asks.
@@ -697,8 +696,7 @@ export class Session implements Disposable {
       reg,
       queue,
       link,
-      port: target.port,
-      tls: target.tls,
+      target,
       stsDuration: undefined,
       lastHeard: this.clock.now(),
       pingSentAt: undefined,
@@ -908,9 +906,8 @@ export class Session implements Disposable {
           const added = this.caps.added(list);
           const want = added.filter((c) => this.wanted.includes(c) && !this.caps.has(c));
           if (want.length > 0) a.queue.push(`CAP REQ :${want.join(" ")}`, "immediate");
-          // The sts spec: a new sts value on a TLS link updates the policy.
-          const sts = added.includes("sts") && a.tls ? stsDuration(this.caps.offered.get("sts") ?? "") : undefined;
-          if (sts !== undefined) this.storeSts(a, sts);
+          const sts = added.includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", a.target.tls);
+          if (sts) this.onReg(a, sts);
         } else if (sub === "DEL") this.caps.removed(list);
         else if (sub === "ACK") this.caps.acked(list);
         return undefined;
@@ -1020,7 +1017,7 @@ export class Session implements Disposable {
   /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
   private storeSts(a: Attempt, duration: number): void {
     a.stsDuration = duration;
-    this.o.sts?.set(this.o.host, { port: a.port, duration, expiresAt: this.clock.now() + duration * 1000 });
+    this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
   }
 
   private cleanup(err: Error): void {
