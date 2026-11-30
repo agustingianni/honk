@@ -534,26 +534,41 @@ export class Log {
   }
 
   /**
-   * How many Lines the Log has of Buffer `name` on the Server's Network, and the time of
-   * its oldest. None for a Buffer the Server excludes from the Log, as if it were full:
-   * nothing of it would be stored.
+   * How many Chat lines the Log has of Buffer `name` on the Server's Network, and the
+   * time of its oldest Line of any kind. Events don't count: Retention removes them
+   * sooner. A Buffer the Server excludes counts as full, since nothing of it would be
+   * stored. Undefined when the Log can't tell: a failed read, or while writes fail, so
+   * Lines added now may never land.
    */
-  extent(serverId: string, name: string): { lines: number; oldest?: number } {
+  extent(serverId: string, name: string): { lines: number; oldest?: number } | undefined {
     const net = this.networkOf(serverId);
     const key = nameKey(name, net.casemapping);
     if (net.excludeKeys.has(key)) return { lines: Infinity };
-    const result = this.read(
-      () =>
-        this.db
-          .query(
-            `SELECT count(*) AS n, min(m.ts) AS oldest
-             FROM message m JOIN buffer b ON b.id = m.buffer_id JOIN network n ON n.id = b.network_id
-             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
-          )
-          .get(serverId, net.bouncerNetId, key) as { n: number; oldest: number | null },
-    );
-    if ("error" in result) return { lines: Infinity };
-    return { lines: result.n, ...(result.oldest !== null && { oldest: result.oldest }) };
+    if (this.failing || this.lostLines.has(serverId)) return undefined;
+    const result = this.read(() => {
+      const row = this.db
+        .query(
+          `SELECT b.id FROM buffer b JOIN network n ON n.id = b.network_id
+           WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+        )
+        .get(serverId, net.bouncerNetId, key) as { id: number } | null;
+      if (!row) return { lines: 0, oldest: null };
+      const { lines } = this.db
+        .query(`SELECT count(*) AS lines FROM message WHERE buffer_id = ? AND kind IN (${sqlList(CHAT_KINDS)})`)
+        .get(row.id) as { lines: number };
+      const { oldest } = this.db.query("SELECT min(ts) AS oldest FROM message WHERE buffer_id = ?").get(row.id) as {
+        oldest: number | null;
+      };
+      return { lines, oldest };
+    });
+    if ("error" in result || this.failing) return undefined;
+    return { lines: result.lines, ...(result.oldest !== null && { oldest: result.oldest }) };
+  }
+
+  /** The time before which the Log keeps no Chat lines (see Retention), or undefined if it keeps them all. */
+  keepsSince(): number | undefined {
+    const days = this.settings.retentionDays;
+    return days > 0 ? this.clock.now() - days * DAY_MS : undefined;
   }
 
   /**
@@ -830,6 +845,8 @@ export class Log {
         )
         .run(op.time, networkId);
     } else if (op.type === "backfilled") {
+      // Lines of this Server were lost: the next start pages for them again.
+      if (this.lostLines.has(op.net.serverId)) return;
       this.db.query("UPDATE network SET backfilled_at = ? WHERE id = ?").run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);

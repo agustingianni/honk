@@ -118,6 +118,21 @@ export function askBackfill(session: Session, pending: HistoryRequest[], targetK
 }
 
 /**
+ * Sends CHATHISTORY TARGETS for the backfill, with a label, so its reply is told apart
+ * from the one for the DMs you missed. Returns the label, or undefined without
+ * labeled-response: the backfill needs it (see LogRecorder.ready).
+ */
+export function askBackfillTargets(session: Session, from: number, to: number, limit: number): string | undefined {
+  const label = historyLabel(session);
+  if (label === undefined) return undefined;
+  session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(to), String(limit)], {
+    tags: { label },
+    lane: "background",
+  });
+  return label;
+}
+
+/**
  * Sends the CHATHISTORY of a /history: up to `limit` Lines older than the oldest chat
  * Line in `messages`, or the latest ones when there is none. It adds the request to
  * `pending`, so its batch goes before that Line.

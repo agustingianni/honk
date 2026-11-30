@@ -31,6 +31,7 @@ import { selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
   askBackfill,
+  askBackfillTargets,
   askFill,
   History,
   type HistoryRequest,
@@ -171,11 +172,8 @@ interface ServerControl {
   missed?: MissedWindow;
   /** True once this connection asked who wrote to you while it was down (TARGETS). */
   targetsAsked: boolean;
-  /**
-   * Who each CHATHISTORY TARGETS in flight is for, oldest first: the DMs you missed, or
-   * the backfill (backfill.ts). The server answers in the order it was asked.
-   */
-  targetsWaiting: ("missed" | "backfill")[];
+  /** The label of the backfill's CHATHISTORY TARGETS in flight, if one is. See backfill.ts. */
+  backfillTargetsLabel?: string;
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
@@ -245,7 +243,6 @@ function createControl(): ServerControl {
     missedMentions: [],
     missedTimer: null,
     targetsAsked: false,
-    targetsWaiting: [],
     pendingWhois: new Set(),
     topicAsked: new Set(),
     modesAsked: new Set(),
@@ -1129,7 +1126,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
     ctrl.targetsAsked = false;
-    ctrl.targetsWaiting = [];
+    ctrl.backfillTargetsLabel = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     // The mode syntax stays: the Lines on screen were read with it, and the Network
@@ -1436,8 +1433,13 @@ export class IrcManager {
         target === undefined ? undefined : this.key(serverId, target),
       );
       const buffer = failed?.target ?? target;
+      const label = labelOf(line.msg.tags, line.batch);
+      if (label !== undefined && label === ctrl.backfillTargetsLabel) {
+        // The backfill shows nothing on screen, its FAILs neither.
+        ctrl.backfillTargetsLabel = undefined;
+        return this.logRecorder?.backfillTargetsFailed(serverId);
+      }
       if (params[2]?.toUpperCase() === "TARGETS") {
-        if (ctrl.targetsWaiting.shift() === "backfill") return this.logRecorder?.backfillTargetsFailed(serverId);
         // No list comes. The DMs open on screen still ask.
         const session = this.liveSession(serverId);
         if (session) this.loadMissedDms(serverId, session, []);
@@ -1667,7 +1669,10 @@ export class IrcManager {
     if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       const lines = [...linesOf(batch)].map((l) => l.msg);
-      if (this.getControl(serverId).targetsWaiting.shift() === "backfill") {
+      const ctrl = this.getControl(serverId);
+      const label = labelOf(batch.tags, batch.parent);
+      if (label !== undefined && label === ctrl.backfillTargetsLabel) {
+        ctrl.backfillTargetsLabel = undefined;
         return this.logRecorder?.backfillTargets(serverId, backfillTargets(lines));
       }
       return this.loadMissedDms(serverId, conn.session, lines);
@@ -2176,10 +2181,7 @@ export class IrcManager {
         const session = this.liveSession(serverId);
         if (!session) return 0;
         const limit = clampLimit(BACKFILL_TARGETS_LIMIT, session.chathistoryLimit);
-        this.getControl(serverId).targetsWaiting.push("backfill");
-        session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(to), String(limit)], {
-          lane: "background",
-        });
+        this.getControl(serverId).backfillTargetsLabel = askBackfillTargets(session, from, to, limit);
         return limit;
       },
       requestBackfill: (serverId, page) => {
@@ -2380,7 +2382,6 @@ export class IrcManager {
     session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(Date.now()), "50"], {
       lane: "background",
     });
-    ctrl.targetsWaiting.push("missed");
     this.logRecorder?.askedTargets(serverId);
   }
 

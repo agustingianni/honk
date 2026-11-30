@@ -1270,6 +1270,20 @@ describe("the backfill of a new Network (#243)", () => {
     expect(backfillRequests(fake)).toEqual([]);
   });
 
+  test("a server without labeled-response gets no backfill: its replies can't be told from the History of a join", async () => {
+    const { fake, rows } = await connect({
+      backfill: true,
+      serverSetup: (fake) => {
+        fake.labeledResponse = false;
+        fake.fillHistory("#old", 30);
+      },
+    });
+    fake.say("alice", "#honk", "a live line");
+    await until(() => perBuffer(rows()).includes("#honk: a live line"));
+    expect(backfillRequests(fake)).toEqual([]);
+    expect(perBuffer(rows()).filter((r) => r.startsWith("#old"))).toEqual([]);
+  });
+
   test("a Network the Log knew before the backfill existed gets one backfill too", async () => {
     const { rows } = await connect({
       backfill: true,

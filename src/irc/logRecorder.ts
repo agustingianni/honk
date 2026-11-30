@@ -170,6 +170,7 @@ export class LogRecorder {
         askPage: (serverId, page) => host.requestBackfill(serverId, page),
         skip: (serverId, name) =>
           host.isStatus(serverId, name) || host.same(serverId, name, host.nick(serverId)),
+        key: (serverId, name) => host.key(serverId, name),
       },
       undefined,
       { startAfterMs: options.backfillAfterMs },
@@ -195,7 +196,11 @@ export class LogRecorder {
   /** The 005 lines are over: the Log writes what they said of the Network. */
   ready(serverId: string): void {
     this.log.saveNetwork(serverId);
-    if (this.host.hasCap(serverId, "draft/chathistory")) this.backfill.ready(serverId);
+    // The backfill matches its replies by label: without labeled-response, one could be
+    // taken for the History of a JOIN in the same channel.
+    if (this.host.hasCap(serverId, "draft/chathistory") && this.host.hasCap(serverId, "labeled-response")) {
+      this.backfill.ready(serverId);
+    }
   }
 
   /** The connection is gone. */

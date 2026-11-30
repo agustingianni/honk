@@ -15,6 +15,13 @@
  * marker moves. The Replay check drops what the Log has. Old Lines show up through log
  * search, or in a Buffer's scrollback.
  *
+ * It needs draft/chathistory and labeled-response: each request carries a label, so
+ * its reply is never taken for the History of a JOIN or of the DMs you missed.
+ *
+ * Retention: paging stops at the oldest Chat line the Log keeps, and the cap counts
+ * Chat lines only, since Events go sooner. A target that ends early (a FAIL, a page
+ * honk cut short) leaves the Network not done, so the next start tries it again.
+ *
  * It starts START_AFTER_MS after the connection is ready, so the joins and their
  * History go first, and every request goes on the background lane. Once every target
  * is done, the Log keeps that the Network is backfilled (network.backfilled_at), and it
@@ -55,8 +62,14 @@ export interface BackfillLog {
   /** True once the Network's backfill is done, or when the Log can't be written. */
   backfilled(serverId: string): boolean;
   setBackfilled(serverId: string, time: number): void;
-  /** How many Lines the Log has of Buffer `name`, and the time of its oldest. */
-  extent(serverId: string, name: string): { lines: number; oldest?: number };
+  /**
+   * How many Chat lines the Log has of Buffer `name`, and the time of its oldest Line.
+   * Undefined when it can't tell: a failed read, or writes that fail, so what the
+   * backfill brings may never land.
+   */
+  extent(serverId: string, name: string): { lines: number; oldest?: number } | undefined;
+  /** The time before which the Log keeps no Chat lines (its Retention), or undefined if it keeps them all. */
+  keepsSince(): number | undefined;
 }
 
 /** What the backfill sends, through IrcManager. */
@@ -65,8 +78,10 @@ export interface BackfillHost {
   askTargets(serverId: string, from: number, to: number): number;
   /** Sends the CHATHISTORY of `page`. Its batch comes back to `pageEnded`. */
   askPage(serverId: string, page: BackfillPage): void;
-  /** True for a target the backfill leaves alone: your own nick, *status, a name the Log excludes. */
+  /** True for a target the backfill leaves alone: your own nick, or *status. */
   skip(serverId: string, name: string): boolean;
+  /** `name` folded with the server's casemapping. See nameKey. */
+  key(serverId: string, name: string): string;
 }
 
 /** A target the reply to TARGETS named, with the time of its latest message. */
@@ -79,8 +94,10 @@ interface Run {
   timer?: unknown;
   /** The targets still to page through, the one in progress first. */
   targets: string[];
-  /** Every target the replies to TARGETS named, so one on two pages is paged once. */
+  /** Every target the replies to TARGETS named, as nameKey, so one on two pages is paged once. */
   named: Set<string>;
+  /** A target ended before its History did: the Network is not done, and the next start tries again. */
+  unfinished: boolean;
   /** The time range and limit of the TARGETS request in flight, while one is. */
   asking?: { from: number; to: number; limit: number };
 }
@@ -104,7 +121,7 @@ export class Backfill {
   ready(serverId: string): void {
     this.stop(serverId);
     if (this.log.backfilled(serverId)) return;
-    const run: Run = { targets: [], named: new Set() };
+    const run: Run = { targets: [], named: new Set(), unfinished: false };
     this.runs.set(serverId, run);
     run.timer = this.clock.setTimeout(() => {
       run.timer = undefined;
@@ -135,8 +152,9 @@ export class Backfill {
     if (!run || !asking) return;
     run.asking = undefined;
     for (const { name } of targets) {
-      if (run.named.has(name)) continue;
-      run.named.add(name);
+      const key = this.host.key(serverId, name);
+      if (run.named.has(key)) continue;
+      run.named.add(key);
       if (!this.host.skip(serverId, name)) run.targets.push(name);
     }
     const latest = Math.max(...targets.map((t) => t.time));
@@ -152,59 +170,68 @@ export class Backfill {
   }
 
   /**
-   * The server sent a FAIL for `page`. Asking again would most likely fail again (a
-   * service nick keeps no History), so the target is done.
+   * The server sent a FAIL for `page`. The other targets go on; this one waits for the
+   * next start, as the FAIL may not come again.
    */
   pageFailed(serverId: string, page: BackfillPage): void {
     const run = this.runs.get(serverId);
-    if (run && run.targets[0] === page.target) this.targetDone(serverId, run);
+    if (run && run.targets[0] === page.target) this.targetDone(serverId, run, false);
   }
 
   /**
    * A page of `page.target` came back. The next page asks before its oldest Line, with
-   * PAGE_OVERLAP_MS, and never from where the last one did. An empty page is the end of
-   * the target's History. So is a page honk cut short (a stream limit): it lost the
-   * newest Lines of its range, and the next page would leave them out for good.
+   * PAGE_OVERLAP_MS, and never from where the last one did. The target is done at an
+   * empty page, or a page past the Log's Retention. A page honk cut short (a stream
+   * limit) lost the newest Lines of its range, and one with no server times can't say
+   * where the next page starts: the target waits for the next start.
    */
   pageEnded(serverId: string, page: BackfillPage, result: BackfillResult): void {
     const run = this.runs.get(serverId);
     if (!run || run.targets[0] !== page.target) return;
-    if (result.lines === 0 || result.times.length === 0 || result.incomplete) {
-      return this.targetDone(serverId, run);
-    }
+    if (result.lines === 0) return this.targetDone(serverId, run, true);
+    if (result.times.length === 0 || result.incomplete) return this.targetDone(serverId, run, false);
     const oldest = Math.min(...result.times);
+    if (oldest < (this.log.keepsSince() ?? -Infinity)) return this.targetDone(serverId, run, true);
     const before = Math.min(oldest + PAGE_OVERLAP_MS, (page.before ?? Infinity) - 1);
-    if (!this.ask(serverId, page.target, before)) this.targetDone(serverId, run);
+    const asked = this.ask(serverId, page.target, before);
+    if (asked === "unknown") this.stop(serverId);
+    else if (asked === "full") this.targetDone(serverId, run, true);
   }
 
-  /** Goes on with the next target. */
-  private targetDone(serverId: string, run: Run): void {
+  /** Goes on with the next target. `complete`: the target's History is all in the Log. */
+  private targetDone(serverId: string, run: Run, complete: boolean): void {
+    run.unfinished ||= !complete;
     run.targets.shift();
     this.nextTarget(serverId, run);
   }
 
   /**
-   * Asks the first page of the next target, from the oldest Line the Log has of it, or
-   * marks the Network done when none is left.
+   * Asks the first page of the next target, from the oldest Line the Log has of it. When
+   * none is left, marks the Network done, unless a target ended early.
    */
   private nextTarget(serverId: string, run: Run): void {
     for (let target = run.targets[0]; target !== undefined; target = run.targets[0]) {
-      const { oldest } = this.log.extent(serverId, target);
-      if (this.ask(serverId, target, oldest === undefined ? undefined : oldest + PAGE_OVERLAP_MS)) return;
+      const asked = this.ask(serverId, target, "oldest");
+      if (asked === "unknown") return this.stop(serverId);
+      if (asked === "asked") return;
       run.targets.shift();
     }
-    this.log.setBackfilled(serverId, this.clock.now());
+    if (!run.unfinished) this.log.setBackfilled(serverId, this.clock.now());
     this.runs.delete(serverId);
   }
 
   /**
-   * Asks a page of `target` before `before` (LATEST when unset), at most what is left
-   * below MAX_BACKFILL_LINES. False if the Buffer has that many already.
+   * Asks a page of `target` before `before`, or before the oldest Line the Log has of it
+   * ("oldest"; LATEST when it has none), at most what is left below MAX_BACKFILL_LINES.
+   * "full" if the Buffer has that many already, "unknown" if the Log can't tell.
    */
-  private ask(serverId: string, target: string, before: number | undefined): boolean {
-    const left = MAX_BACKFILL_LINES - this.log.extent(serverId, target).lines;
-    if (left <= 0) return false;
-    this.host.askPage(serverId, { target, before, limit: Math.min(BACKFILL_PAGE, left) });
-    return true;
+  private ask(serverId: string, target: string, before: number | "oldest"): "asked" | "full" | "unknown" {
+    const extent = this.log.extent(serverId, target);
+    if (!extent) return "unknown";
+    const left = MAX_BACKFILL_LINES - extent.lines;
+    if (left <= 0) return "full";
+    const from = before !== "oldest" ? before : extent.oldest === undefined ? undefined : extent.oldest + PAGE_OVERLAP_MS;
+    this.host.askPage(serverId, { target, before: from, limit: Math.min(BACKFILL_PAGE, left) });
+    return "asked";
   }
 }
