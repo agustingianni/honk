@@ -22,11 +22,12 @@ afterEach(() => destroy?.());
 
 /**
  * The sidebar for `servers` (one, or several) with these `pins`, with the screen as
- * text, the mouse, and what was selected or closed.
+ * text, the mouse, and what was selected, closed or connected.
  */
 async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[] = [], width = 24) {
   const selected: string[] = [];
   const closed: string[] = [];
+  const connected: string[] = [];
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
       width={width}
@@ -34,7 +35,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
       active={{ serverId: "lab", buffer: STATUS_BUFFER }}
       pins={pins}
       onSelect={(_id, buf) => void selected.push(buf)}
-      onConnectServer={() => {}}
+      onConnectServer={(id) => void connected.push(id)}
       onClose={(_id, buf) => void closed.push(buf)}
     />,
     { width, height: 16 },
@@ -67,7 +68,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
   const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
-  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed };
+  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -121,6 +122,22 @@ test("the welcome screen's *status has no close mark", async () => {
   const y = await s.rowOf(STATUS_BUFFER);
   await act(() => s.mockMouse.moveTo(3, y));
   expect((await s.screen())[y]).not.toContain("×");
+});
+
+test("a click on the header of a server honk stopped retrying opens its *status and connects it", async () => {
+  const s = await render([lab("error"), oftc("connected")]);
+  const y = await s.rowOf("lab");
+  await act(() => s.mockMouse.click(3, y));
+  expect(s.selected).toEqual([STATUS_BUFFER]);
+  expect(s.connected).toEqual(["lab"]);
+});
+
+test("a click on the header of a connected server opens its *status and does not connect it", async () => {
+  const s = await render(lab("connected"));
+  const y = await s.rowOf("lab");
+  await act(() => s.mockMouse.click(3, y));
+  expect(s.selected).toEqual([STATUS_BUFFER]);
+  expect(s.connected).toEqual([]);
 });
 
 test("a middle click on a server header does nothing", async () => {

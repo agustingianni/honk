@@ -1,4 +1,4 @@
-import { canCloseSoftly } from "../irc/buffers.ts";
+import { canCloseSoftly, isOnline } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -341,7 +341,9 @@ export function Sidebar({
                   // A middle click closes rows, and a server header is not one.
                   if (event.button === MIDDLE_BUTTON) return;
                   onSelect(server.id, STATUS_BUFFER);
-                  if (server.status === "disconnected" && server.config.host) {
+                  // Connect a server that is not trying to: disconnected, or stopped (honk
+                  // gave up retrying). connectServer starts over in both cases.
+                  if (!isOnline(server) && server.config.host) {
                     onConnectServer(server.id);
                   }
                 }}
