@@ -1,14 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { App } from "./App.tsx";
 import { IrcManager } from "./irc/manager.ts";
 import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
-import { allThemes } from "./themes/index.ts";
+import { renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 
 let dir: string;
@@ -23,45 +21,6 @@ afterEach(() => {
   log.close();
   rmSync(dir, { recursive: true, force: true });
 });
-
-const themes = allThemes([]);
-
-function welcome(): IrcManager {
-  const manager = new IrcManager();
-  manager.initWelcome();
-  return manager;
-}
-
-/** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
-async function renderApp(logSearch: LogSearch, manager = welcome()) {
-  const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer } = await testRender(
-    <App
-      manager={manager}
-      themes={themes}
-      initialThemeId={themes[0]!.id}
-      onThemeChosen={() => {}}
-      initialRecentActions={{}}
-      onRecentActionsChanged={() => {}}
-      logSearch={logSearch}
-      nickColumnMax={16}
-    />,
-    { width: 100, height: 30 },
-  );
-  const screen = async () => {
-    await act(async () => {
-      await renderOnce();
-    });
-    return captureCharFrame();
-  };
-  const destroy = () => act(() => renderer.destroy());
-  // A lone ESC byte could start an escape sequence, so the key comes after a short wait.
-  const escape = () =>
-    act(async () => {
-      mockInput.pressEscape();
-      await Bun.sleep(50);
-    });
-  return { screen, mockInput, mockMouse, escape, destroy, manager };
-}
 
 test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then out", async () => {
   const T = Date.now() - 60_000;

@@ -1,3 +1,4 @@
+import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/names.ts";
 import type { LogSettings } from "./log/log.ts";
 
@@ -204,6 +205,10 @@ export interface ServerState {
   offline?: readonly OfflineTime[];
   /** What its MODE lines mean, from 005. Unset: the RFC defaults (see DEFAULT_MODE_SYNTAX). */
   modeSyntax?: ModeSyntax;
+  /** The channels LIST answered, for the Channel list picker. See channelList.ts. */
+  channelList?: ChannelList;
+  /** The server can list channels with 1 or 2 users too: its ELIST has U. */
+  canListSmall?: boolean;
 }
 
 /** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */

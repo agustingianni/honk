@@ -26,6 +26,8 @@ export interface StatusHintOptions {
   /** False when the terminal is too narrow for the panel, so its key does nothing. */
   sidebarFits: boolean;
   nicklistFits: boolean;
+  /** The server on screen has a host to ask for its Channel list, so Alt+L opens it. */
+  canListChannels: boolean;
   /** How many pins the sidebar shows: Alt+1 to Alt+9 select the first nine. */
   pinCount: number;
   update: UpdateNotice | null;
@@ -53,6 +55,7 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     { key: "^K", label: "omnibox", priority: 0 },
     ...(o.sidebarFits ? [{ key: "^B", label: "sidebar", priority: 3 }] : []),
     ...(o.nicklistFits ? [{ key: "Alt+U", label: "users", priority: 4 }] : []),
+    ...(o.canListChannels ? [{ key: "Alt+L", label: "channels", priority: 4.5 }] : []),
     { key: `Alt+${glyphs.upDown}`, label: "switch", priority: 2 },
     ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
