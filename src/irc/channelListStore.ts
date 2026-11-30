@@ -42,11 +42,16 @@ export function memoryChannelListStore(): ChannelListStore {
 
 const VERSION = 1;
 
-/**
- * A saved list older than this is not shown: after a week, the old list may mislead.
- * A file this old is deleted at the next start (see removeOld).
- */
+/** A saved list older than this is not shown: after a week, the old list may mislead. */
 export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * True when a list saved at `at` is not shown at `now`: it is too old, or from too far in
+ * the future (saved under a wrong clock, it would never look stale).
+ */
+export function tooOldToShow(at: number, now: number): boolean {
+  return now - at > SAVED_LIST_MAX_AGE_MS || tooFarAhead(at, now);
+}
 
 /**
  * A store with one JSON file per Server in `dir` (see fileName).
@@ -85,11 +90,9 @@ function fileName(serverId: string): string {
 }
 
 /**
- * Deletes the files in `dir` that honk would not show, by the rule of ChannelLists.restore:
- * written more than SAVED_LIST_MAX_AGE_MS before `now`, or too far after it (a wrong clock).
- * They are the lists of servers no longer in the config, and temp files a crash left. It
- * goes by the file's time, not its savedAt, so no file is read: the two are the same, since
- * each file is written when its list is saved. Once per start, so a few stat calls.
+ * Deletes the files in `dir` that honk would not show (tooOldToShow), such as the lists of
+ * servers no longer in the config. It goes by the file's time, which is its savedAt, so it
+ * reads no file.
  */
 function removeOld(dir: string, now: number): void {
   let names: string[];
@@ -102,7 +105,7 @@ function removeOld(dir: string, now: number): void {
     const path = join(dir, name);
     try {
       const at = statSync(path).mtimeMs;
-      if (now - at > SAVED_LIST_MAX_AGE_MS || tooFarAhead(at, now)) rmSync(path, { force: true });
+      if (tooOldToShow(at, now)) rmSync(path, { force: true });
     } catch {
       // Gone already (another honk), or not a file: left as it is.
     }
