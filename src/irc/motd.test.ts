@@ -65,6 +65,17 @@ test("/motd shows the whole MOTD, even an unchanged one", async () => {
   expect(status().filter((t) => t.startsWith("-"))).toEqual(["- Welcome to alpha.", "- Be nice."]);
 });
 
+test("/motd typed in a channel answers in that channel", async () => {
+  m = new IrcManager({ motds: store });
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
+  await m.connectServer("alpha");
+  const honk = () => m.getSnapshot().servers[0]?.buffers["#honk"]?.messages.map((x) => x.text) ?? [];
+  await until(() => honk().length > 0);
+  m.setActive("alpha", "#honk");
+  m.handleInput("/motd");
+  await until(() => honk().includes("- Be nice."));
+});
+
 test("/motd on a server with no MOTD says so; at login it says nothing", async () => {
   irc.motd = null;
   m = new IrcManager({ motds: store });

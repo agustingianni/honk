@@ -1608,7 +1608,7 @@ export class IrcManager {
         // No MOTD. Only an answer to /motd says so: many servers have none.
         if (!ctrl.motdAsked) break;
         ctrl.motdAsked = false;
-        return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "The server has no message of the day."));
+        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", "The server has no message of the day."));
       case "900": {
         // Logged in: worth saying, since a wrong password stops honk.
         const account = args[1];
@@ -1634,7 +1634,8 @@ export class IrcManager {
 
   /**
    * 376: the MOTD is complete. A MOTD the same as the last one this server sent, as a
-   * Bouncer sends each time honk opens, shows as one line. /motd shows it all.
+   * Bouncer sends each time honk opens, shows as one line. /motd shows it all, where you
+   * typed it.
    */
   private endOfMotd(serverId: string): void {
     const ctrl = this.getControl(serverId);
@@ -1649,7 +1650,8 @@ export class IrcManager {
       return;
     }
     this.motds?.set(serverId, hash);
-    for (const text of lines) this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
+    const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
+    for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
   }
 
   private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
