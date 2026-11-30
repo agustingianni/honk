@@ -267,6 +267,15 @@ export function startServers(
   return start;
 }
 
+/**
+ * The id that the configured server `id` got in `start`: startServers keeps the config's
+ * order, but may give the command line's server a remembered id or a new one.
+ */
+export function startedId(configured: readonly ServerConfig[], start: readonly StartServer[], id: string): string | undefined {
+  const i = configured.findIndex((c) => c.id === id);
+  return i === -1 ? undefined : start[i]?.config.id;
+}
+
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */
 function pinsOf(value: unknown): Pin[] {
   if (!Array.isArray(value)) return [];

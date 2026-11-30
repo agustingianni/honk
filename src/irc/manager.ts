@@ -265,9 +265,10 @@ interface ServerControl {
   /**
    * Keys honk joins with, by nameKey, for channels it is not in yet: the key of a
    * channel you were kicked from, for a /join back, or the key in an irc:// link
-   * (#319). Only for this run: a key is never saved. Once in, the Session keeps it.
+   * (#319), with the channel's name, to key it again when the casemapping changes.
+   * Only for this run: a key is never saved. Once in, the Session keeps it.
    */
-  joinKeys: Map<string, string>;
+  joinKeys: Map<string, { name: string; key: string }>;
 }
 
 /** A server closed in this run (see closeServer): what reopenServer and the next start need. */
@@ -676,6 +677,7 @@ export class IrcManager {
     if (!server || server.casemapping === ctrl.keyCasemapping) return;
     ctrl.keyCasemapping = server.casemapping;
     ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
+    ctrl.joinKeys = new Map([...ctrl.joinKeys.values()].map((k) => [this.key(serverId, k.name), k]));
     this.readMarkerTracker.forget(serverId);
     this.forgetPendingRequests(serverId);
     this.outbox.casemappingChanged(serverId);
@@ -1350,7 +1352,7 @@ export class IrcManager {
       // A channel you were kicked from waits for your /join.
       if (pending.has(key) || isKicked(server, name)) continue;
       pending.add(key);
-      const joinKey = joinKeys.get(key);
+      const joinKey = joinKeys.get(key)?.key;
       want.push(joinKey ? { name, key: joinKey } : { name });
     }
     if (want.length === 0) return;
@@ -2279,7 +2281,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
     // Kept here, not in the Session: a new Session (a changed config) starts empty.
-    if (joinKeyword !== undefined) ctrl.joinKeys.set(channelKey, joinKeyword);
+    if (joinKeyword !== undefined) ctrl.joinKeys.set(channelKey, { name: channel, key: joinKeyword });
     else ctrl.joinKeys.delete(channelKey);
     const server = this.servers.get(serverId);
     const key = this.bufferKey(serverId, channel);
@@ -2358,7 +2360,11 @@ export class IrcManager {
   /** Joins these channels with these keys, by name, until honk is in them (#319). */
   useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
     const joinKeys = this.getControl(serverId).joinKeys;
-    for (const [channel, key] of Object.entries(keys)) joinKeys.set(this.key(serverId, channel), key);
+    const session = this.liveSession(serverId);
+    for (const [name, key] of Object.entries(keys)) {
+      // Already in it: no JOIN comes to clear the key, and the Session has its own.
+      if (!session?.isIn(name)) joinKeys.set(this.key(serverId, name), { name, key });
+    }
   }
 
   /**
@@ -3062,7 +3068,7 @@ export class IrcManager {
     saveServer: (serverId) => this.saveServer(serverId),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
-    joinKey: (serverId, channel) => this.getControl(serverId).joinKeys.get(this.key(serverId, channel)),
+    joinKey: (serverId, channel) => this.getControl(serverId).joinKeys.get(this.key(serverId, channel))?.key,
     useKeys: (serverId, keys) => this.useKeys(serverId, keys),
     reopenServer: (target) => this.reopenServer(target),
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),

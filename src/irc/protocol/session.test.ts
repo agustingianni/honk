@@ -1022,6 +1022,23 @@ describe("Session: join() and CHANLIMIT", () => {
     expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual(["JOIN #a,&b"]);
   });
 
+  test("a name or key that would break the JOIN line is not sent; the result says why", async () => {
+    const { s, srv, start, welcome } = setup();
+    await start();
+    await welcome();
+    const reason = "A channel name or key can't hold a space, a comma or a line break.";
+    const r = s.join([
+      { name: "#ok", key: "k" },
+      { name: "#x", key: "k\r\nPRIVMSG NickServ :SET PASSWORD evil" },
+      { name: "#y", key: "a,b" },
+      { name: "#a b" },
+      { name: "#nul\0" },
+    ]);
+    expect(r.lines).toEqual(["JOIN #ok k"]);
+    expect(r.refused).toEqual(["#x", "#y", "#a b", "#nul\0"].map((name) => ({ name, reason })));
+    expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual(["JOIN #ok k"]);
+  });
+
   test("without CHANLIMIT every channel is sent", async () => {
     const { s, start, welcome } = setup();
     await start();

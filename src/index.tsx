@@ -22,6 +22,7 @@ import {
   type HonkState,
   loadState,
   pinsOfServers,
+  startedId,
   startServers,
   saveState,
   withServerEntries,
@@ -156,8 +157,11 @@ if (!g.__ircHot) {
     for (const { config: server, added } of start) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
     }
-    // The keys in a URL on the command line, before the login joins the channels.
-    if (config.joinKeys) manager.useKeys(config.joinKeys.serverId, config.joinKeys.keys);
+    // The keys in a URL on the command line, before the login joins the channels, by the
+    // id its server got here, which may be a remembered one.
+    const { joinKeys } = config;
+    const keyed = joinKeys && startedId(config.servers, start, joinKeys.serverId);
+    if (joinKeys && keyed) manager.useKeys(keyed, joinKeys.keys);
   }
   if (!demo) {
     // Each is saved when it changes, also for a server added with /connect later.

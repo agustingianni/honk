@@ -17,6 +17,7 @@ beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "Wargames" });
   irc.setKey("#secret", "key123");
   irc.setKey("#vault", "k2");
+  irc.setKey("#a[b]", "k3");
   m = new IrcManager();
   m.initWelcome();
 });
@@ -40,4 +41,10 @@ test("on a server honk is connected to, the link joins its channel with its key"
   m.handleInput(`/connect irc://127.0.0.1:${irc.port}/#vault?k2`);
   await until(() => joined("#vault"));
   expect(joins()).toEqual(["JOIN #honk", "JOIN #vault k2"]);
+});
+
+test("the key still matches after the server's CASEMAPPING arrives: ascii keeps [ apart from {", async () => {
+  m.handleInput(`/connect irc://127.0.0.1:${irc.port}/%23a%5Bb%5D?k3`);
+  await until(() => joined("#a[b]"));
+  expect(joins()).toEqual(["JOIN #a[b] k3"]);
 });

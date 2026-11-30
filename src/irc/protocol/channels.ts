@@ -62,11 +62,14 @@ interface ChannelsContext {
 }
 
 /** A channel join() did not send, and why. */
+/** What can't be in a JOIN's channel name or key: "JOIN #a,#b k1,k2" is split on these. */
+const BREAKS_JOIN = /[ ,\r\n\0]/;
+
 export interface RefusedJoin {
   readonly name: string;
-  /** CHANLIMIT for channels that start with one of `prefixes`. */
-  readonly limit: number;
-  readonly prefixes: string;
+  /** For a channel past CHANLIMIT: the limit for channels that start with one of `prefixes`. */
+  readonly limit?: number;
+  readonly prefixes?: string;
   /** For the user: "You are in 15 channels that start with #, the most this server allows." */
   readonly reason: string;
 }
@@ -118,6 +121,11 @@ export class Channels {
     const refused: RefusedJoin[] = [];
     const counts = new Map<string, number>();
     for (const c of channels) {
+      // A space, comma or line break would split the JOIN line, or add a command to it.
+      if (BREAKS_JOIN.test(c.name) || (c.key !== undefined && BREAKS_JOIN.test(c.key))) {
+        refused.push({ name: c.name, reason: "A channel name or key can't hold a space, a comma or a line break." });
+        continue;
+      }
       const cap = this.isIn(c.name) ? undefined : this.ctx.isupport.chanlimit(c.name.charAt(0));
       if (cap && Number.isFinite(cap.limit)) {
         const n = counts.get(cap.prefixes) ?? this.countWith(cap.prefixes);
