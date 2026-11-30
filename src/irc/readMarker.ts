@@ -280,6 +280,21 @@ export class ReadMarkerTracker {
     return this.serverMarkers.get(serverId)?.get(this.key(serverId, buffer));
   }
 
+  /** Moves a buffer's read markers when it is renamed (a channel rename or DM nick change). */
+  rename(serverId: string, from: string, to: string): void {
+    const fromKey = this.key(serverId, from);
+    const toKey = this.key(serverId, to);
+    if (fromKey === toKey) return;
+    for (const byServer of [this.serverMarkers, this.sentMarkers]) {
+      const markers = byServer.get(serverId);
+      const time = markers?.get(fromKey);
+      if (time === undefined) continue;
+      markers!.delete(fromKey);
+      const existing = markers!.get(toKey);
+      if (existing === undefined || time > existing) markers!.set(toKey, time);
+    }
+  }
+
   /**
    * Forgets a server's markers: when its ServerControl goes away, and when its
    * casemapping changes, since keys folded with the old one may no longer match.

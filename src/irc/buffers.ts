@@ -181,6 +181,7 @@ export function mergeBuffers(
     ...rest,
     [intoKey]: {
       ...dst,
+      ...(src.kind === "channel" ? { topic: src.topic, users: src.users, kicked: src.kicked } : {}),
       messages,
       messageLimit: limit,
       unread: src.unread + dst.unread,

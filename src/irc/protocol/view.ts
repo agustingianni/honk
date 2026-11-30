@@ -36,6 +36,7 @@ export type Known =
     }
   | { readonly type: "quit"; readonly nick: string; readonly reason: string }
   | { readonly type: "nick"; readonly from: string; readonly to: string }
+  | { readonly type: "rename"; readonly from: string; readonly to: string; readonly reason: string }
   | { readonly type: "topic"; readonly nick: string; readonly channel: string; readonly text: string }
   /** `nick` set `modes` on `target`, a channel or a nick. A server sets modes too. */
   | { readonly type: "mode"; readonly nick: string; readonly target: string; readonly modes: readonly string[] }
@@ -93,6 +94,8 @@ export function view(m: Message): Known | undefined {
       return { type: "quit", nick, reason: param(m, 0) };
     case "NICK":
       return { type: "nick", from: nick, to: param(m, 0) };
+    case "RENAME":
+      return { type: "rename", from: param(m, 0), to: param(m, 1), reason: param(m, 2) };
     case "TOPIC":
       return { type: "topic", nick, channel: param(m, 0), text: param(m, 1) };
     case "MODE":

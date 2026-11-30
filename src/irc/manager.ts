@@ -366,6 +366,7 @@ export class IrcManager {
     kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
+    renameChannel: (serverId, from, to) => this.onChannelRenamed(serverId, from, to),
     ownJoin: (serverId, channel, buf, tags, replayed) => this.onOwnJoin(serverId, channel, buf, tags, replayed),
     emit: () => this.emit(),
   });
@@ -1248,6 +1249,8 @@ export class IrcManager {
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick":
         return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
+      case "rename":
+        return this.membership.rename(serverId, conn.users, v, tags);
       case "topic":
         return this.membership.topic(serverId, v, tags);
       case "mode":
@@ -1940,6 +1943,19 @@ export class IrcManager {
   private bufferKeyChanged(serverId: string, from: string, to: string | undefined): void {
     this.moveActive(serverId, from, to ?? STATUS_BUFFER);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
+    if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
+  }
+
+  /** A channel was renamed: keep old Log rows under the new name, and don't auto-rejoin the old one. */
+  private onChannelRenamed(serverId: string, from: string, to: string): void {
+    const ctrl = this.getControl(serverId);
+    const fromKey = this.key(serverId, from);
+    const toKey = this.key(serverId, to);
+    if (fromKey !== toKey) {
+      ctrl.left.set(fromKey, from);
+      ctrl.left.delete(toKey);
+    }
+    this.logRecorder?.rename(serverId, from, to);
   }
 
   /**

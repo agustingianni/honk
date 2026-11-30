@@ -8,7 +8,7 @@
  * Redacted lines come too, with who deleted them; storedMessages words them.
  */
 
-import { joinText, kickText, modeText, nickText, partText, quitText, redactedMessage, selfJoinText, selfKickText, topicText } from "../irc/eventText.ts";
+import { joinText, kickText, modeText, nickText, partText, quitText, redactedMessage, renameText, selfJoinText, selfKickText, topicText } from "../irc/eventText.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
 
@@ -54,6 +54,8 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
         return line("part", quitText(row.nick, row.text), undefined, { nick: row.nick, move: "quit" });
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
+      case "rename":
+        return line("system", renameText(row.nick, row.subject ?? buffer, row.text));
       case "mode":
         return Object.assign(line("system", modeText(row.nick, row.text)), {
           modeChange: { by: row.nick, args: row.text.split(" ") },

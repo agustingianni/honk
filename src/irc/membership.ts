@@ -10,7 +10,7 @@
  */
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
-import { joinText, kickText, modeText, nickText, partText, quitText, selfKickText, topicText, userModeText } from "./eventText.ts";
+import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, userModeText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import type { ViewOf } from "./protocol/index.ts";
@@ -32,6 +32,8 @@ export interface MembershipHost {
   kicked(serverId: string, channel: string, key: string | undefined): void;
   renameBuffer(serverId: string, from: string, to: string): void;
   mergeBuffer(serverId: string, from: string, into: string): void;
+  /** A channel was renamed: updates the Log and reconnect state. */
+  renameChannel?(serverId: string, from: string, to: string): void;
   /**
    * Your own JOIN of `channel`, after the user list and the Log have it: focus, the
    * "You joined" Line and History are the manager's job. The Line is shown there, not
@@ -137,6 +139,22 @@ export class Membership {
       this.host.show(serverId, newNick, makeMessage("system", line));
       this.host.log(serverId, newNick, tags, v);
     }
+  }
+
+  /** A channel was renamed (IRCv3 draft/channel-rename): "RENAME #old #new :reason". */
+  rename(serverId: string, users: UserLists, v: ViewOf<"rename">, tags: LineTags): void {
+    const server = this.host.server(serverId);
+    if (!server || !v.from || !v.to) return;
+    users.renameChannel(v.from, v.to);
+    if (!hasBuffer(server, v.from)) return;
+    if (hasBuffer(server, v.to) && !same(server, v.from, v.to)) {
+      this.host.mergeBuffer(serverId, v.from, v.to);
+    } else {
+      this.host.renameBuffer(serverId, v.from, v.to);
+    }
+    this.host.renameChannel?.(serverId, v.from, v.to);
+    this.host.show(serverId, v.to, makeMessage("system", renameText(v.from, v.to, v.reason), { tags }));
+    this.host.log(serverId, v.to, tags, v);
   }
 
   /**

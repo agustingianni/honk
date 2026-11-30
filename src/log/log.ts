@@ -193,6 +193,7 @@ type Op =
       batch?: HistoryBatch;
     }
   | { type: "redact"; net: NetworkSnapshot; msgid: string; by: string; time: number }
+  | { type: "rename"; net: NetworkSnapshot; fromKey: string; toKey: string; toDisplay: string }
   | { type: "sync"; net: NetworkSnapshot; time: number }
   | { type: "network"; net: NetworkSnapshot };
 
@@ -464,6 +465,22 @@ export class Log {
   }
 
   /**
+   * Moves a Buffer's Log rows to its new name (after a channel rename). If the new name
+   * already has rows on this Network, merges the old ones into it.
+   */
+  renameBuffer(serverId: string, from: string, to: string): void {
+    if (!this.writable) return;
+    const net = this.networkOf(serverId);
+    this.push({
+      type: "rename",
+      net,
+      fromKey: nameKey(from, net.casemapping),
+      toKey: nameKey(to, net.casemapping),
+      toDisplay: to,
+    });
+  }
+
+  /**
    * Writes what the Log knows of the Server's Network now, such as its mode syntax, even
    * if no Line comes to write it with. Call once the 005 lines are over: before them, a
    * bouncer's Network is not known yet (BOUNCER_NETID).
@@ -623,7 +640,7 @@ export class Log {
     if (this.queue.length <= MAX_QUEUE) return;
     while (this.queue.length > MAX_QUEUE) {
       for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
-        if (op.type === "network") continue;
+        if (op.type === "network" || op.type === "rename") continue;
         const time = op.type === "line" ? op.line.time : op.time;
         this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
       }
@@ -785,6 +802,8 @@ export class Log {
         .run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
+    } else if (op.type === "rename") {
+      this.applyRename(networkId, op.fromKey, op.toKey, op.toDisplay);
     } else if (op.type === "line") {
       // A "network" op needs no more: networkId above wrote the row.
       this.applyLine(networkId, this.bufferId(networkId, op.buffer), op.line, op.batch);
@@ -944,6 +963,40 @@ export class Log {
     if (this.earlyRedactions.size > MAX_EARLY_REDACTIONS) {
       this.earlyRedactions.delete(this.earlyRedactions.keys().next().value!);
     }
+  }
+
+  /** Moves a Buffer's rows to `toKey`/`toDisplay`, merging if `toKey` already exists. */
+  private applyRename(networkId: number, fromKey: string, toKey: string, toDisplay: string): void {
+    const oldRow = this.db
+      .query("SELECT id FROM buffer WHERE network_id = ? AND name = ?")
+      .get(networkId, fromKey) as { id: number } | null;
+    if (!oldRow) return;
+    const oldCache = `${networkId}\0${fromKey}`;
+    const newCache = `${networkId}\0${toKey}`;
+    if (fromKey === toKey) {
+      this.db.query("UPDATE buffer SET display = ? WHERE id = ?").run(toDisplay, oldRow.id);
+      this.bufferIds.set(newCache, { id: oldRow.id, display: toDisplay });
+      return;
+    }
+    const existing = this.db
+      .query("SELECT id FROM buffer WHERE network_id = ? AND name = ?")
+      .get(networkId, toKey) as { id: number } | null;
+    if (!existing) {
+      this.db
+        .query("UPDATE buffer SET name = ?, display = ? WHERE id = ?")
+        .run(toKey, toDisplay, oldRow.id);
+      this.bufferIds.delete(oldCache);
+      this.bufferIds.set(newCache, { id: oldRow.id, display: toDisplay });
+      return;
+    }
+    this.db
+      .query("UPDATE OR IGNORE message SET buffer_id = ? WHERE buffer_id = ?")
+      .run(existing.id, oldRow.id);
+    this.db.query("DELETE FROM message WHERE buffer_id = ?").run(oldRow.id);
+    this.db.query("UPDATE buffer SET display = ? WHERE id = ?").run(toDisplay, existing.id);
+    this.db.query("DELETE FROM buffer WHERE id = ?").run(oldRow.id);
+    this.bufferIds.delete(oldCache);
+    this.bufferIds.set(newCache, { id: existing.id, display: toDisplay });
   }
 
   private schedulePrune(ms: number): void {
