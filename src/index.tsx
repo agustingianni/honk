@@ -99,6 +99,7 @@ if (!g.__ircHot) {
   // Its Channel list does too, so the first Alt+L shows it at once (#301).
   const manager = new IrcManager({
     log,
+    ctcpReplies: config.ctcpReplies,
     ...(demo
       ? {}
       : { sts: fileStsStore(defaultStsPath()), channelListStore: fileChannelListStore(defaultChannelListDir()) }),

@@ -163,6 +163,23 @@ describe("the mouse setting", () => {
   });
 });
 
+describe("the ctcpReplies setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "ctcpReplies": false, "servers": [] }').ctcpReplies).toBe(false);
+    expect(load('{ "ctcpReplies": true }').ctcpReplies).toBe(true);
+    expect(load('{ "servers": [] }').ctcpReplies).toBeUndefined();
+    expect(load('{ "ctcpReplies": null }').ctcpReplies).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    for (const value of ['"false"', "0"]) {
+      const err = loadError(`{ "ctcpReplies": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: "ctcpReplies" must be true or false, not ${value}`);
+    }
+  });
+});
+
 describe("the ascii setting", () => {
   test("comes from the file, and --ascii or --no-ascii wins for one run", () => {
     expect(load('{ "ascii": true, "servers": [] }').ascii).toBe(true);

@@ -7,7 +7,7 @@
  *
  *   :alice!a@h PRIVMSG #rust :goose: hi     -> #rust: "goose: hi" from alice, a Mention
  *   :alice!a@h PRIVMSG goose :hi            -> the DM "alice"
- *   :alice!a@h PRIVMSG goose :\x01VERSION\x01  -> not shown (honk never answers CTCP)
+ *   :alice!a@h PRIVMSG goose :\x01VERSION\x01  -> not shown (ctcpReplies.ts answers it)
  *   :alice!a@h PRIVMSG @#rust :kick him     -> #rust: "[@] kick him", sent to its ops only
  */
 
@@ -128,8 +128,9 @@ export class Chat {
 
 /**
  * Whether a PRIVMSG or NOTICE shows as a Line, live or from History. Of CTCP, only a
- * PRIVMSG ACTION (/me) shows, with or without its closing \x01 (#172). honk never
- * answers a CTCP query, and a CTCP NOTICE is the reply to one.
+ * PRIVMSG ACTION (/me) shows, with or without its closing \x01 (#172). A CTCP query
+ * is answered quietly or not at all (ctcpReplies.ts), and a CTCP NOTICE is the reply
+ * to one.
  *
  *   privmsg "\x01ACTION waves\x01" -> true
  *   privmsg "\x01VERSION\x01"      -> false
