@@ -211,7 +211,23 @@ curl -fL -o ~/.config/honk/config.json \
 
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
-(`sasl`, `saslExternal` or `NickServ`), `autoConnect` and `logExclude`.
+(`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`
+and `logExclude`.
+
+honk sends `password` and `serverPassword` only over TLS: the SASL login, the
+server password, and the NickServ IDENTIFY. With `"tls": false` or `--no-tls`,
+anyone on the network path could read them, so honk does not connect and says
+why. To send them anyway, set `"allowPlaintextPassword": true` on that server in
+the config (a server given only with `--server` has no way to set it); honk then
+warns in `*status` before it logs in. A server on your own machine, such as a
+bouncer at `localhost` or `127.0.0.1`, needs no flag: the password never leaves
+the machine. A server whose STS policy honk already knows is reached over TLS,
+and needs no flag either.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "tls": false, "nick": "goose",
+  "password": "hunter2", "allowPlaintextPassword": true }
+```
 
 honk joins the `channels` at every start. A channel you close with `/close`
 or Alt+W stays closed until honk quits, also across reconnects, and honk never

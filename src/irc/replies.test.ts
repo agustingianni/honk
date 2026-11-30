@@ -131,6 +131,12 @@ describe("describeEnd", () => {
     );
   });
 
+  test("a password without TLS says what to set (#153)", () => {
+    expect(describeEnd({ why: "x", fatal: { code: "plaintext-password" } }, at)).toBe(
+      'Not connecting to irc.example.org:6697: without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+    );
+  });
+
   test("a rejected certificate names the reason in words, and an unknown code is still shown", () => {
     const cert = (code: string) => describeEnd({ why: "tls", code, fatal: { code: "tls-failed", text: code } }, at);
     expect(cert("CERT_HAS_EXPIRED")).toBe(

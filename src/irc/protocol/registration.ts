@@ -42,7 +42,8 @@ export type Fatal =
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
-  | { readonly code: "tls-failed"; readonly text: string };
+  | { readonly code: "tls-failed"; readonly text: string }
+  | { readonly code: "plaintext-password" };
 
 export type RegOut =
   | { readonly kind: "send"; readonly line: string }

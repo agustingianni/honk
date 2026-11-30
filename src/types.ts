@@ -16,6 +16,8 @@ export interface ServerConfig {
   password?: string;
   serverPassword?: string;
   authMethod?: AuthMethod;
+  /** Send `password` or `serverPassword` without TLS, to a host that is not this machine (#153). */
+  allowPlaintextPassword?: boolean;
   channels?: string[];
   autoConnect?: boolean;
   /** Buffer names this Server never writes to the Log, such as "#secret". */

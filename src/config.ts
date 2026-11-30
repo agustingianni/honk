@@ -186,6 +186,7 @@ function readConfigFile(path: string): AppConfig | null {
       password: s.password,
       serverPassword: s.serverPassword,
       authMethod: s.authMethod ?? (s.password ? "sasl" : undefined),
+      allowPlaintextPassword: s.allowPlaintextPassword === true,
       channels: s.channels ?? [],
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,

@@ -11,6 +11,7 @@ import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { SessionOptions } from "./protocol/index.ts";
+import { tcpTransport } from "./protocol/transport.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -266,6 +267,35 @@ test("#152: NickServ identify goes out after 001, and autojoin waits for 900", a
   expect(texts(STATUS_BUFFER)).toContain("Logged in to the account goose.");
   // Nothing went out before registration that the server refused.
   expect(texts(STATUS_BUFFER).some((t) => t.includes("not finished logging you in"))).toBe(false);
+});
+
+/** A server on the network, as honk sees it: "irc.example.org", reached at fakeircd. */
+const remote = { host: "irc.example.org", password: "hunter2" } as const;
+const toFakeircd: Partial<SessionOptions> = {
+  transport: { open: (t, signal) => tcpTransport.open({ ...t, host: "127.0.0.1" }, signal) },
+};
+
+test("#153: a password without TLS stops before honk connects, and says what to set", async () => {
+  await start(remote, { protocol: toFakeircd });
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not connecting to irc.example.org")));
+  expect(texts(STATUS_BUFFER).at(-1)).toContain('"allowPlaintextPassword": true');
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password"))).toBe(false);
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Connecting to"))).toBe(false);
+  expect(irc.received).toEqual([]);
+});
+
+test("#153: with allowPlaintextPassword, honk warns and then logs in", async () => {
+  await start({ ...remote, allowPlaintextPassword: true }, { protocol: toFakeircd });
+  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  const status = texts(STATUS_BUFFER);
+  const warning = status.findIndex((t) => t.startsWith("Sending your password without TLS"));
+  expect(warning).toBeGreaterThan(status.findIndex((t) => t.startsWith("Connecting to irc.example.org")));
+  expect(received("AUTHENTICATE").length).toBeGreaterThan(0);
+});
+
+test("#153: to a bouncer on this machine, the password goes out with no warning", async () => {
+  await inHonk({ password: "hunter2" });
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password without TLS"))).toBe(false);
 });
 
 test("#165: a channel joined with a key is rejoined with it after a reconnect", async () => {
