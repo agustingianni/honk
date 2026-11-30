@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileChannelListStore } from "./channelListStore.ts";
+import { fileChannelListStore, SAVED_LIST_MAX_AGE_MS } from "./channelListStore.ts";
 
 const made: string[] = [];
 afterEach(() => {
@@ -65,4 +65,36 @@ test("a broken file, or one of another version, loads as no list", () => {
   expect(store.load("a")).toBeUndefined();
   writeFileSync(file, JSON.stringify({ version: 1, savedAt: "today" }));
   expect(store.load("a")).toBeUndefined();
+});
+
+/** Sets a file's modification time to `ms` before now. */
+function ageBy(path: string, ms: number): void {
+  const at = (Date.now() - ms) / 1000;
+  utimesSync(path, at, at);
+}
+
+test("a new store, at each start, deletes files older than 7 days: honk would not show them", () => {
+  const d = dir();
+  fileChannelListStore(d).save("removed", LIST);
+  ageBy(join(d, readdirSync(d)[0]!), SAVED_LIST_MAX_AGE_MS + 60_000);
+  writeFileSync(join(d, "libera.json"), "{}"); // a name from before the hash
+  ageBy(join(d, "libera.json"), SAVED_LIST_MAX_AGE_MS + 60_000);
+  writeFileSync(join(d, "future.json"), "{}"); // saved under a clock far ahead
+  ageBy(join(d, "future.json"), -2 * 60 * 60_000);
+  const store = fileChannelListStore(d);
+  expect(readdirSync(d)).toEqual([]);
+  expect(store.load("removed")).toBeUndefined();
+});
+
+test("a new store keeps files younger than 7 days", () => {
+  const d = dir();
+  fileChannelListStore(d).save("quiet", LIST);
+  ageBy(join(d, readdirSync(d)[0]!), SAVED_LIST_MAX_AGE_MS - 60_000);
+  expect(fileChannelListStore(d).load("quiet")).toEqual(LIST);
+});
+
+test("a new store with no folder yet makes none", () => {
+  const d = dir();
+  fileChannelListStore(d);
+  expect(() => readdirSync(d)).toThrow();
 });

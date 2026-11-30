@@ -10,8 +10,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { tooFarAhead } from "../clock.ts";
 import { isRecord } from "../state.ts";
 import { writeFileAtomic } from "../writeFileAtomic.ts";
 import type { ChannelEntry } from "./channelList.ts";
@@ -41,6 +42,17 @@ export function memoryChannelListStore(): ChannelListStore {
 
 const VERSION = 1;
 
+/** A saved list older than this is not shown: after a week, the old list may mislead. */
+export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * True when a list saved at `at` is not shown at `now`: it is too old, or from too far in
+ * the future (saved under a wrong clock, it would never look stale).
+ */
+export function tooOldToShow(at: number, now: number): boolean {
+  return now - at > SAVED_LIST_MAX_AGE_MS || tooFarAhead(at, now);
+}
+
 /**
  * A store with one JSON file per Server in `dir` (see fileName).
  *
@@ -48,6 +60,7 @@ const VERSION = 1;
  * over it. A write that fails is dropped: the list is still shown for this run.
  */
 export function fileChannelListStore(dir: string): ChannelListStore {
+  removeOld(dir, Date.now());
   const file = (serverId: string) => join(dir, fileName(serverId));
   return {
     load: (serverId) => {
@@ -74,6 +87,29 @@ export function fileChannelListStore(dir: string): ChannelListStore {
  */
 function fileName(serverId: string): string {
   return `${createHash("sha256").update(serverId).digest("hex").slice(0, 16)}.json`;
+}
+
+/**
+ * Deletes the files in `dir` that honk would not show (tooOldToShow), such as the lists of
+ * servers no longer in the config. It goes by the file's time, which is its savedAt, so it
+ * reads no file.
+ */
+function removeOld(dir: string, now: number): void {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return; // No folder: the save failed too.
+  }
+  for (const name of names) {
+    const path = join(dir, name);
+    try {
+      const at = statSync(path).mtimeMs;
+      if (tooOldToShow(at, now)) rmSync(path, { force: true });
+    } catch {
+      // Gone already (another honk), or not a file: left as it is.
+    }
+  }
 }
 
 /** The list in a file's JSON, or undefined when it is not one honk wrote. */
