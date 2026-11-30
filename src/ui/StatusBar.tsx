@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
-import { cellWidth, statusIndicator } from "./display.ts";
+import { cellWidth, statusIndicator, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
@@ -16,9 +16,11 @@ interface StatusBarProps {
   pinCount: number;
   /** A newer honk release, or null. */
   update: UpdateNotice | null;
+  /** A short message, such as "Copied", shown for a moment in place of the key hints. */
+  notice: string | null;
 }
 
-export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update }: StatusBarProps) {
+export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update, notice }: StatusBarProps) {
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -94,13 +96,15 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
         )}
       </text>
 
-      <text fg={theme.fgMuted} flexShrink={0} wrapMode="none">
-        {hints.map((h, i) => (
-          <span key={h.key}>
-            {i > 0 ? "  " : ""}
-            <span fg={theme.accent}>{h.key}</span> {h.label}
-          </span>
-        ))}
+      <text fg={notice ? theme.accent : theme.fgMuted} flexShrink={0} wrapMode="none">
+        {notice
+          ? truncate(notice, Math.max(1, room))
+          : hints.map((h, i) => (
+              <span key={h.key}>
+                {i > 0 ? "  " : ""}
+                <span fg={theme.accent}>{h.key}</span> {h.label}
+              </span>
+            ))}
       </text>
     </box>
   );

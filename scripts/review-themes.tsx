@@ -133,6 +133,7 @@ function show(): void {
           onRecentActionsChanged={() => {}}
           logSearch={{ off: "Search is off while you review themes." }}
           nickColumnMax={NICK_COL_MAX_DEFAULT}
+          copyText={async () => "copied"}
         />
       </box>
       <Bar item={item} position={`${index + 1}/${items.length}`} />

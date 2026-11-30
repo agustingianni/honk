@@ -20,8 +20,10 @@ import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
+import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
+import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 
 interface AppProps {
   manager: IrcManager;
@@ -39,6 +41,8 @@ interface AppProps {
   logSearch: LogSearch;
   /** The most cells the nick column in the chat takes, from the config. */
   nickColumnMax: number;
+  /** Puts text on the clipboard. See src/clipboard.ts. */
+  copyText: CopyText;
 }
 
 /**
@@ -72,6 +76,7 @@ export function App({
   onRecentActionsChanged,
   logSearch,
   nickColumnMax,
+  copyText,
 }: AppProps) {
   const renderer = useRenderer();
   const { width } = useTerminalDimensions();
@@ -180,6 +185,9 @@ export function App({
     const key = recentKey(snapshot.active.serverId, snapshot.active.buffer);
     setRecentKeys((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 20));
   }, [snapshot.active?.serverId, snapshot.active?.buffer]);
+
+  // "Copied" in the status line after a copy. Also handles Ctrl+C and Esc while text is selected.
+  const copyNotice = useSelectionCopy(copyText);
 
   const quit = useCallback(() => {
     manager.disconnectAll();
@@ -440,6 +448,7 @@ export function App({
           nicklistFits={nicklistFits}
           pinCount={snapshot.pins.length}
           update={snapshot.update}
+          notice={copyNotice}
         />
 
         {omnibox && (
