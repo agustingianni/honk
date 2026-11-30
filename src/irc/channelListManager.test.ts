@@ -112,54 +112,45 @@ test("the next run shows the list at once, before it connects, from the store", 
   }
 });
 
-test("channelsToComplete reads the saved list, and sends no LIST", async () => {
+test("ifMissing reads the saved list and returns it, and sends no LIST", async () => {
   const store = memoryChannelListStore();
   const rust = { name: "#rust", users: 1051, topic: "Rust language" };
   store.save("alpha", { savedAt: Date.now(), includeSmall: false, channels: [rust] });
   const m = await connected(store);
-  expect(m.channelsToComplete("alpha", { load: true })).toEqual({ channels: [rust], loading: false });
-  // The saved list shows on the snapshot too, as when the picker opens. A LIST would
-  // make it load: it stays as it was saved.
-  await until(() => listOf(m) !== undefined);
-  expect(listOf(m)?.state).toBe("idle");
-  expect(m.channelsToComplete("nowhere", { load: true })).toEqual({ channels: [], loading: false });
-});
-
-const lists = () => irc.received.filter((line) => line.command === "LIST").length;
-
-test("channelsToComplete with load sends one LIST when there is no list at all", async () => {
-  const m = await connected();
-  irc.setTopic("#rust", "Rust talk");
-  expect(m.channelsToComplete("alpha", { load: true })).toEqual({ channels: [], loading: true });
-  await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
-  const { channels, loading } = m.channelsToComplete("alpha", { load: true });
-  expect(loading).toBe(false);
-  expect(channels).toContainEqual({ name: "#rust", users: 3, topic: "Rust talk" });
-  expect(lists()).toBe(1);
-});
-
-test("channelsToComplete without load sends no LIST", async () => {
-  const m = await connected();
-  expect(m.channelsToComplete("alpha", { load: false })).toEqual({ channels: [], loading: false });
+  const list = m.requestChannelList("alpha", { ifMissing: true });
+  expect(list?.channels).toEqual([rust]);
+  expect(list?.state).toBe("idle");
   await Bun.sleep(50);
   expect(lists()).toBe(0);
 });
 
-test("channelsToComplete with load asks again after a LIST that failed", async () => {
+const lists = () => irc.received.filter((line) => line.command === "LIST").length;
+
+test("ifMissing sends one LIST when there is no list at all", async () => {
+  const m = await connected();
+  irc.setTopic("#rust", "Rust talk");
+  expect(m.requestChannelList("alpha", { ifMissing: true })?.state).toBe("loading");
+  await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
+  const list = m.requestChannelList("alpha", { ifMissing: true });
+  expect(list?.channels).toContainEqual({ name: "#rust", users: 3, topic: "Rust talk" });
+  expect(lists()).toBe(1);
+});
+
+test("ifMissing asks again after a LIST that failed", async () => {
   const m = await connected();
   irc.setTopic("#rust", "Rust talk");
   irc.failList("notice");
-  m.channelsToComplete("alpha", { load: true });
+  m.requestChannelList("alpha", { ifMissing: true });
   await until(() => listOf(m)?.state === "failed");
-  expect(m.channelsToComplete("alpha", { load: true }).loading).toBe(true);
+  expect(m.requestChannelList("alpha", { ifMissing: true })?.state).toBe("loading");
   await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
   expect(lists()).toBe(2);
 });
 
-test("channelsToComplete sends no LIST while disconnected", () => {
+test("ifMissing sends no LIST while disconnected", () => {
   const m = withAlpha(1);
   try {
-    expect(m.channelsToComplete("alpha", { load: true })).toEqual({ channels: [], loading: false });
+    expect(m.requestChannelList("alpha", { ifMissing: true })).toBeUndefined();
     expect(listOf(m)).toBeUndefined();
   } finally {
     m.disconnectAll();

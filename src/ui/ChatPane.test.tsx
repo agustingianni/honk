@@ -4,7 +4,7 @@ import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
-import type { ChannelEntry, ChannelList } from "../irc/channelList.ts";
+import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
@@ -920,8 +920,9 @@ describe("the Tab completion list", () => {
     typed: string,
     users = nicks("me", "alice", "alan", "kalle"),
     props: Partial<PaneProps> = {},
+    serverFields: Partial<ServerState> = {},
   ) {
-    const pane = await renderPane({ users }, 60, { inputFocused: true, ...props });
+    const pane = await renderPane({ users }, 60, { inputFocused: true, ...props }, serverFields);
     await act(async () => pane.mockInput.typeText(typed));
     await pane.renderOnce();
     const press = async (key: KeyInput, modifiers?: { shift?: boolean }) => {
@@ -1045,14 +1046,17 @@ describe("the Tab completion list", () => {
   });
 
   test("channels from the channel list show their user count", async () => {
-    const knownChannels = () => ({
+    const channelList: ChannelList = {
       channels: [
         { name: "#ruby", users: 412, topic: "" },
         { name: "#rust", users: 1051, topic: "" },
       ],
-      loading: false,
-    });
-    const pane = await typedPane("/join #ru", undefined, { knownChannels });
+      state: "idle",
+      received: 2,
+      includeSmall: false,
+      updatedAt: 1,
+    };
+    const pane = await typedPane("/join #ru", undefined, { onCompleteChannel: () => channelList }, { channelList });
     try {
       await pane.press("TAB");
       const rows = pane.screen().split("\n");
@@ -1080,8 +1084,7 @@ describe("the Tab completion list", () => {
   });
 
   test("a # word with one match and no list coming goes in at once", async () => {
-    const offline = () => ({ channels: [], loading: false });
-    const pane = await typedPane("#hon", undefined, { knownChannels: offline });
+    const pane = await typedPane("#hon", undefined, { onCompleteChannel: () => undefined });
     try {
       await pane.press("TAB");
       expect(pane.input()).toBe("#honk");
@@ -1092,8 +1095,7 @@ describe("the Tab completion list", () => {
   });
 
   test("a Tab with no match leaves nothing behind that opens the list later", async () => {
-    const offline = () => ({ channels: [], loading: false });
-    const pane = await typedPane("#hz", undefined, { knownChannels: offline });
+    const pane = await typedPane("#hz", undefined, { onCompleteChannel: () => undefined });
     try {
       await pane.press("TAB");
       // "#h" matches #honk, but no Tab asked for a list since.
@@ -1118,15 +1120,11 @@ describe("the Tab completion list", () => {
 });
 
 test("Tab on a # word waits for the channel list, then shows its matches", async () => {
-  let channels: ChannelEntry[] = [];
   const withList = (list: ChannelList) => testServer("test", [fullBuffer()], { nick: "me", channelList: list });
+  const loading: ChannelList = { channels: [], state: "loading", received: 1834, includeSmall: false };
   const pane = await statefulPane(
     {},
-    {
-      inputFocused: true,
-      knownChannels: () => ({ channels, loading: channels.length === 0 }),
-      server: withList({ channels: [], state: "loading", received: 1834, includeSmall: false }),
-    },
+    { inputFocused: true, onCompleteChannel: () => loading, server: withList(loading) },
     16,
   );
   const inputRow = (rows: string[]) => rows.find((row) => row.includes("test/#honk"))!;
@@ -1136,7 +1134,7 @@ test("Tab on a # word waits for the channel list, then shows its matches", async
     let rows = await pane.screen();
     expect(rows.join("\n")).toContain(`loading channels${glyphs.ellipsis} 1,834`);
 
-    channels = [
+    const channels = [
       { name: "#ruby", users: 412, topic: "" },
       { name: "#rust", users: 1051, topic: "" },
     ];

@@ -126,6 +126,11 @@ export class ChannelLists {
     return this.lists.get(serverId);
   }
 
+  /** True once a LIST has been complete, in this run or a saved one: not after a failed one. */
+  hasList(serverId: string): boolean {
+    return this.lists.get(serverId)?.updatedAt !== undefined;
+  }
+
   /** True with no list yet, or one older than LIST_STALE_MS: time to ask again. */
   isStale(serverId: string): boolean {
     const at = this.lists.get(serverId)?.updatedAt;

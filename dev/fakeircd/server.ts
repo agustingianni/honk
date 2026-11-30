@@ -1005,22 +1005,16 @@ export class FakeIrcd {
     this.reply(c, "321", "Channel :Users  Name");
     const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
     const lines = shown.map((ch) => `${ch.name} ${ch.members.size} :${ch.topic}`);
-    const finish = () => {
-      if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
-    };
-    if (this.listRate <= 0) {
-      for (const line of lines) this.reply(c, "322", line);
-      return finish();
-    }
-    // A chunk every LIST_TICK_MS, until the client leaves.
-    const perTick = Math.max(1, Math.round((this.listRate * LIST_TICK_MS) / 1000));
+    // A chunk every LIST_TICK_MS, until the client leaves. Unpaced, the first chunk is all.
+    const perTick =
+      this.listRate > 0 ? Math.max(1, Math.round((this.listRate * LIST_TICK_MS) / 1000)) : lines.length;
     let next = 0;
     const tick = () => {
       if (!this.clients.has(c)) return;
       for (const line of lines.slice(next, next + perTick)) this.reply(c, "322", line);
       next += perTick;
       if (next < lines.length) setTimeout(tick, LIST_TICK_MS);
-      else finish();
+      else if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
     };
     tick();
   }

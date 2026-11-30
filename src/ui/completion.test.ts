@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { getCompletions, MAX_KNOWN_CHANNELS } from "./completion.ts";
+import { getCompletions, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
@@ -55,6 +55,11 @@ test("marks the matched letters of each label", () => {
   ]);
 });
 
+test("offers at most MAX_NICKS nicks", () => {
+  const many = users(...Array.from({ length: MAX_NICKS + 50 }, (_, i) => `user${i}`));
+  expect(lines("u", { users: many })).toHaveLength(MAX_NICKS);
+});
+
 test("adds a colon after a nick only at the start of the line", () => {
   const ctx = { users: users("alice") };
   expect(lines("al", ctx)).toEqual(["alice: "]);
@@ -62,8 +67,7 @@ test("adds a colon after a nick only at the start of the line", () => {
 });
 
 describe("channel completion", () => {
-  const known = (...entries: [string, number][]) => () =>
-    entries.map(([name, users]) => ({ name, users, topic: "" }));
+  const known = (...entries: [string, number][]) => entries.map(([name, users]) => ({ name, users, topic: "" }));
 
   test("puts the channels you are in first, then the channel list, bigger ones first", () => {
     const knownChannels = known(["#rust-beginners", 98], ["#ruby", 412], ["#Rust", 1051], ["#trust", 5000]);
@@ -91,18 +95,5 @@ describe("channel completion", () => {
     const offered = complete("#c", { knownChannels: known(...many) });
     expect(offered).toHaveLength(MAX_KNOWN_CHANNELS);
     expect(offered[0]!.label).toBe(`#c${MAX_KNOWN_CHANNELS + 49}`);
-  });
-
-  test("reads the channel list only for a word that starts with #", () => {
-    let reads = 0;
-    const knownChannels = () => {
-      reads++;
-      return [];
-    };
-    complete("al", { users: users("alice"), knownChannels });
-    complete("/jo", { knownChannels });
-    expect(reads).toBe(0);
-    complete("#a", { knownChannels });
-    expect(reads).toBe(1);
   });
 });
