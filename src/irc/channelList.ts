@@ -198,10 +198,13 @@ export class ChannelLists {
    * LIST runs may say why the list is empty: ergo and Snoonet ask you to wait a minute
    * after connecting, EsperNet asks you to log in. It counts only when no channels come
    * (see end): IRCnet sends one with every full list, pointing to an alis it no longer has.
+   * True when the notice was taken: like the LIST replies, it is not shown as a Line.
    */
-  notice(serverId: string, text: string): void {
+  notice(serverId: string, text: string): boolean {
     const loading = this.loading.get(serverId);
-    if (loading && /list/i.test(text)) loading.notice = stripIrcFormatting(text);
+    if (!loading || !/list/i.test(text)) return false;
+    loading.notice = stripIrcFormatting(text);
+    return true;
   }
 
   /** The connection dropped: a LIST on its way, or its retry, is over. The old list stays. */

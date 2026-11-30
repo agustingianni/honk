@@ -1204,8 +1204,8 @@ export class IrcManager {
       case "privmsg":
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
-        // A NOTICE from the server itself may say why LIST was refused.
-        if (!isUserSender(v.from)) this.channelLists.notice(serverId, v.text);
+        // A NOTICE from the server itself about a running LIST belongs to the Channel list.
+        if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.

@@ -58,12 +58,13 @@ test("a 263 makes the list retry, and says so", async () => {
   expect(statusTexts().join("\n")).not.toContain("rate-limited");
 });
 
-test("a server NOTICE about LIST becomes the note", async () => {
+test("a server NOTICE about LIST becomes the note, and not a Line", async () => {
   const m = await connected();
   irc.failList("notice");
   m.requestChannelList("alpha");
   await until(() => listOf(m)?.state === "failed");
   expect(listOf(m)?.note).toBe("You must wait 1m0s after connecting before you can use /LIST.");
+  expect(statusTexts().join("\n")).not.toContain("wait 1m0s");
 });
 
 test("includeSmall sends LIST >0, since fakeircd has ELIST=U", async () => {
