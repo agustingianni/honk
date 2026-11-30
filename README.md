@@ -216,14 +216,16 @@ and `logExclude`.
 
 honk sends `password` and `serverPassword` without TLS only to a server on
 your own machine, your private network or a VPN: an address such as
-`127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, by any name.
-That covers the SASL login, the server password, and the NickServ IDENTIFY. To
+`127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, or one in
+the same subnet as your machine, such as your LAN's global IPv6 addresses. The
+name does not matter, only the address honk connects to. That covers the SASL login, the server password, and the NickServ IDENTIFY. To
 a public address without TLS, anyone on the network path could read them, so
 honk does not log in and says why. To send them anyway, set
 `"allowPlaintextPassword": true` on that server in the config (a server given
 only with `--server` has no way to set it); honk then warns in `*status` before
 it logs in. A server whose STS policy honk already knows is reached over TLS,
-and needs no flag.
+and needs no flag. honk can't see past a local forwarder: an `ssh -L` tunnel or
+a proxy on `127.0.0.1` gets the password, and sends it on as it is.
 
 ```json
 { "id": "lab", "host": "irc.example.org", "tls": false, "nick": "goose",

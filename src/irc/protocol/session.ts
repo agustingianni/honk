@@ -14,6 +14,7 @@
  */
 
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
 import type { AuthMethod } from "../../types.ts";
 import { nameKey } from "../names.ts";
@@ -642,7 +643,7 @@ export class Session implements Disposable {
     // Anyone on the path reads a password sent without TLS. The check is on the address
     // the socket reached, before the first line: a Bouncer at home or over a VPN, by any
     // name, passes. An STS upgrade made `target` TLS, so it passes too.
-    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
+    const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
     if (plaintextPassword && !this.o.allowPlaintextPassword) {
       return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password", address: link.peer } });
     }
@@ -1074,4 +1075,32 @@ PRIVATE.addSubnet("fe80::", 10, "ipv6");
 export function isPrivateAddress(address: string): boolean {
   const family = isIP(address);
   return family !== 0 && PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
+}
+
+/** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
+const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
+
+/**
+ * True if `address` is private (see isPrivateAddress), or in the subnet of one of this
+ * machine's network interfaces: the same LAN. A home network that gives each device a
+ * global IPv6 address, such as 2a02:1:2:3::5, needs this, since Bun tries IPv6 first.
+ *
+ *   en0 is 2a02:1:2:3::99/64:  isLocalAddress("2a02:1:2:3::5") -> true
+ *                              isLocalAddress("2a02:1:2:4::5") -> false
+ */
+export function isLocalAddress(
+  address: string,
+  interfaces: NodeJS.Dict<readonly { cidr: string | null; family: string }[]> = networkInterfaces(),
+): boolean {
+  if (isPrivateAddress(address)) return true;
+  const family = isIP(address);
+  if (family === 0) return false;
+  const lan = new BlockList();
+  for (const a of Object.values(interfaces).flat()) {
+    if (!a?.cidr) continue;
+    const [net, bits] = a.cidr.split("/");
+    const type = a.family === "IPv6" ? "ipv6" : "ipv4";
+    if (Number(bits) >= LAN_PREFIX[type]) lan.addSubnet(net!, Number(bits), type);
+  }
+  return lan.check(address, family === 6 ? "ipv6" : "ipv4");
 }

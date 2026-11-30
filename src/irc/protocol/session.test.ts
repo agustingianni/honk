@@ -5,7 +5,7 @@ import { fakeServer, flush } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, isPrivateAddress, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, isLocalAddress, isPrivateAddress, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -199,6 +199,27 @@ describe("Session", () => {
       "", "localhost", "irc.example.org", "203.0.113.5", "8.8.8.8", "128.0.0.1", "172.32.0.1", "100.128.0.1", "::2",
       "2001:db8::1", "::ffff:8.8.8.8",
     ])("%s is not", (address) => expect(isPrivateAddress(address)).toBe(false));
+
+    describe("an address in the subnet of one of this machine's interfaces is local too", () => {
+      const iface = (cidr: string, family: "IPv4" | "IPv6") =>
+        ({ address: cidr.split("/")[0]!, cidr, family, netmask: "", mac: "", internal: false }) as const;
+      // A home LAN that gives every device a global IPv6 address, and a public IPv4 one.
+      const interfaces = { en0: [iface("2a02:1:2:3::99/64", "IPv6"), iface("198.51.100.20/24", "IPv4")] };
+
+      test.each(["2a02:1:2:3::5", "198.51.100.7", "192.168.86.253"])("%s is local", (address) => {
+        expect(isLocalAddress(address, interfaces)).toBe(true);
+      });
+
+      test.each(["2a02:1:2:4::5", "198.51.101.7", "203.0.113.5", ""])("%s is not", (address) => {
+        expect(isLocalAddress(address, interfaces)).toBe(false);
+      });
+
+      test("a subnet too wide to be a LAN, such as a /8 or a /32 of IPv6, makes nothing local", () => {
+        const wide = { utun0: [iface("44.1.2.3/8", "IPv4"), iface("2a02::1/32", "IPv6")] };
+        expect(isLocalAddress("44.200.0.1", wide)).toBe(false);
+        expect(isLocalAddress("2a02:ffff::1", wide)).toBe(false);
+      });
+    });
 
     test("SASL EXTERNAL, or no password: it connects to a public address", async () => {
       for (const o of [{ authMethod: "saslExternal" }, {}] as const) {
