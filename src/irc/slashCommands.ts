@@ -73,6 +73,8 @@ export interface CommandHost {
   joining(serverId: string, channel: string): void;
   /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
   askingTopic(serverId: string, channel: string): void;
+  /** You typed /motd, so the whole MOTD shows, even one honk has seen. */
+  askingMotd(serverId: string): void;
   /** You asked for a channel's modes (/raw MODE #honk), so its 324 and 329 replies show. */
   askingModes(serverId: string, channel: string): void;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
@@ -368,6 +370,13 @@ export class Commands {
         if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
         session.send("TOPIC", [activeBuffer, topic]);
         if (topic !== rest) reply(cutNote("topic", topic));
+        return;
+      }
+
+      case "motd": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        this.host.askingMotd(server.id);
+        session.send("MOTD", []);
         return;
       }
 

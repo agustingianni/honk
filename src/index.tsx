@@ -101,16 +101,6 @@ if (!g.__ircHot) {
   const { log, notices: logNotices } = opened;
   // Writes the Lines still waiting, however honk exits. bun:sqlite is synchronous.
   if (log) process.on("exit", () => log.close());
-  // A server's STS policy outlives honk, so the next start goes straight to TLS (#158).
-  // Its Channel list does too, so the first Alt+L shows it at once (#301).
-  const manager = new IrcManager({
-    log,
-    ctcpReplies: config.ctcpReplies,
-    ...(demo
-      ? {}
-      : { sts: fileStsStore(defaultStsPath()), channelListStore: fileChannelListStore(defaultChannelListDir()) }),
-  });
-
   // What honk remembers between runs (see state.ts). Each change writes the whole file
   // at once, so a /quit right after it can't lose it. A failure is said once in
   // *status: honk works the same without the file.
@@ -127,6 +117,24 @@ if (!g.__ircHot) {
       manager.addAppNotice(`could not save honk's state in ${statePath}: ${(err as Error).message}`);
     }
   };
+
+  // A server's STS policy outlives honk, so the next start goes straight to TLS (#158).
+  // Its Channel list does too, so the first Alt+L shows it at once (#301).
+  const manager = new IrcManager({
+    log,
+    ctcpReplies: config.ctcpReplies,
+    ...(demo
+      ? {}
+      : {
+          sts: fileStsStore(defaultStsPath()),
+          channelListStore: fileChannelListStore(defaultChannelListDir()),
+          // The last MOTD of each server, so an unchanged one shows as one line.
+          motds: {
+            get: (serverId) => state.motds[serverId],
+            set: (serverId, hash) => saveChange({ motds: { ...state.motds, [serverId]: hash } }),
+          },
+        }),
+  });
 
   if (demo) {
     manager.startDemo();
