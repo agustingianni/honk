@@ -14,6 +14,7 @@
  */
 
 import { BlockList, isIP } from "node:net";
+import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
 import type { AuthMethod } from "../../types.ts";
 import { nameKey } from "../names.ts";
@@ -62,10 +63,13 @@ export type SessionState =
       readonly host: string;
       readonly port: number;
       readonly tls: boolean;
+    }
+  | {
+      readonly kind: "registering";
+      readonly attempt: number;
       /** A password goes out in plain text on this attempt: allowPlaintextPassword lets it (#153). */
       readonly plaintextPassword: boolean;
     }
-  | { readonly kind: "registering"; readonly attempt: number }
   | { readonly kind: "registered"; readonly nick: string; readonly since: number }
   | {
       readonly kind: "waiting";
@@ -171,8 +175,8 @@ export interface SessionOptions {
   /** Default: "sasl" when there is a password. */
   readonly authMethod?: AuthMethod;
   /**
-   * Send a password over a connection without TLS. Without it, such an attempt stops
-   * before it connects (#153), unless the host is this machine (see isLoopback).
+   * Send a password over a connection without TLS to a public address. Without it,
+   * such an attempt stops before it sends anything (#153). See isPrivateAddress.
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
@@ -610,14 +614,7 @@ export class Session implements Disposable {
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
     const target = this.target();
-    // Anyone on the path reads a password sent without TLS. To this machine, no one is
-    // on the path. The check is on the target, so an STS upgrade to TLS passes.
-    // It stops before "connecting", so *status never says honk connects when it doesn't.
-    const plaintextPassword = !target.tls && this.sendsPassword && !isLoopback(target.host);
-    if (plaintextPassword && !this.o.allowPlaintextPassword) {
-      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password" } });
-    }
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, plaintextPassword });
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -643,16 +640,23 @@ export class Session implements Disposable {
       if (target.tls && isCertError(e)) return this.end(ac, { why: text, fatal: { code: "tls-failed", text }, code });
       return this.end(ac, { why: text, code });
     }
+    // Anyone on the path reads a password sent without TLS. The check is on the address
+    // the socket reached, before the first line: a Bouncer at home or over a VPN, by any
+    // name, passes. An STS upgrade made `target` TLS, so it passes too.
+    const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
+    if (plaintextPassword && !this.o.allowPlaintextPassword) {
+      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password", address: link.peer } });
+    }
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });
-      await this.readLoop(n, ac, link, target);
+      await this.readLoop(n, ac, link, target, plaintextPassword);
     } finally {
       link.close();
     }
   }
 
-  private async readLoop(n: number, ac: AbortController, link: Link, target: Target): Promise<void> {
+  private async readLoop(n: number, ac: AbortController, link: Link, target: Target, plaintextPassword: boolean): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
     const reg = new Registration({
@@ -701,7 +705,7 @@ export class Session implements Disposable {
     this.isupport.clear();
     this.channelState.newConnection();
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
-    this.set({ kind: "registering", attempt: n });
+    this.set({ kind: "registering", attempt: n, plaintextPassword });
     after(this.clock, this.t.register, () => {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
@@ -1047,21 +1051,56 @@ export function describeState(s: SessionState): string {
   }
 }
 
-/** 127.0.0.0/8 and ::1. BlockList also matches ::ffff:127.0.0.1 and 0:0:0:0:0:0:0:1. */
-const LOOPBACK = new BlockList();
-LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
-LOOPBACK.addAddress("::1", "ipv6");
+/**
+ * Addresses whose traffic stays on this machine, a private network, or a VPN: loopback,
+ * RFC 1918, link-local, Tailscale's 100.64.0.0/10, and IPv6 unique-local. BlockList also
+ * matches the IPv4-mapped form, such as ::ffff:192.168.1.1.
+ */
+const PRIVATE = new BlockList();
+for (const [net, bits] of [["127.0.0.0", 8], ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["169.254.0.0", 16], ["100.64.0.0", 10]] as const) {
+  PRIVATE.addSubnet(net, bits, "ipv4");
+}
+PRIVATE.addAddress("::1", "ipv6");
+PRIVATE.addSubnet("fc00::", 7, "ipv6");
+PRIVATE.addSubnet("fe80::", 10, "ipv6");
 
 /**
- * True if `host` is this machine: "localhost", 127.0.0.0/8 or ::1, in any way to write
- * them. What goes there never crosses a network, such as to a Bouncer next to honk.
+ * True if `address` is on this machine, a private network or a VPN (see PRIVATE). A
+ * password sent there in plain text stays off the internet, such as to a Bouncer at
+ * home. A name, or "", is not an address: false.
  *
- *   isLoopback("127.0.0.1") -> true     isLoopback("0:0:0:0:0:0:0:1") -> true
- *   isLoopback("::ffff:127.0.0.1") -> true     isLoopback("127.0.0.1.nip.io") -> false
+ *   isPrivateAddress("192.168.86.253") -> true     isPrivateAddress("100.101.102.103") -> true
+ *   isPrivateAddress("203.0.113.5") -> false       isPrivateAddress("localhost") -> false
  */
-export function isLoopback(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
-  if (h === "localhost") return true;
-  const family = isIP(h);
-  return family !== 0 && LOOPBACK.check(h, family === 6 ? "ipv6" : "ipv4");
+export function isPrivateAddress(address: string): boolean {
+  const family = isIP(address);
+  return family !== 0 && PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
+}
+
+/** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
+const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
+
+/**
+ * True if `address` is private (see isPrivateAddress), or in the subnet of one of this
+ * machine's network interfaces: the same LAN. A home network that gives each device a
+ * global IPv6 address, such as 2a02:1:2:3::5, needs this, since Bun tries IPv6 first.
+ *
+ *   en0 is 2a02:1:2:3::99/64:  isLocalAddress("2a02:1:2:3::5") -> true
+ *                              isLocalAddress("2a02:1:2:4::5") -> false
+ */
+export function isLocalAddress(
+  address: string,
+  interfaces: NodeJS.Dict<readonly { cidr: string | null; family: string }[]> = networkInterfaces(),
+): boolean {
+  if (isPrivateAddress(address)) return true;
+  const family = isIP(address);
+  if (family === 0) return false;
+  const lan = new BlockList();
+  for (const a of Object.values(interfaces).flat()) {
+    if (!a?.cidr) continue;
+    const [net, bits] = a.cidr.split("/");
+    const type = a.family === "IPv6" ? "ipv6" : "ipv4";
+    if (Number(bits) >= LAN_PREFIX[type]) lan.addSubnet(net!, Number(bits), type);
+  }
+  return lan.check(address, family === 6 ? "ipv6" : "ipv4");
 }

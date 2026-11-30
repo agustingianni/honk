@@ -132,8 +132,12 @@ describe("describeEnd", () => {
   });
 
   test("a password without TLS says what to set (#153)", () => {
-    expect(describeEnd({ why: "x", fatal: { code: "plaintext-password" } }, at)).toBe(
-      'Not connecting to irc.example.org:6697: without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+    expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, at)).toBe(
+      'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+    );
+    // A host that is the address already is not named twice.
+    expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, { host: "203.0.113.5", port: 6667 })).toStartWith(
+      "Not logging in to 203.0.113.5:6667: without TLS",
     );
   });
 
