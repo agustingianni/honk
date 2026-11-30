@@ -1166,9 +1166,9 @@ export class IrcManager {
     server.nick = nick || server.nick;
     // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
     // Lines back by itself, and that playback fills the offline time.
-    const session = this.conns.get(serverId)?.session;
-    endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
     const conn = this.conns.get(serverId);
+    const session = conn?.session;
+    endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
     const at = this.endpoint(serverId);
     const text = connectedText({
       host: at.host,
