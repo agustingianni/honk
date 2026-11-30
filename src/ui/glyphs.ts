@@ -13,7 +13,8 @@ export interface Glyphs {
   statusOn: string;
   /**
    * A server honk stopped retrying (red). Not an X: buffer rows under the mouse
-   * show the close mark in the same column.
+   * show the close mark in the same column. The ASCII "!" is also the badge of
+   * a mention, but a server header has no badge, so the two never meet.
    */
   statusError: string;
   statusConnecting: string;
