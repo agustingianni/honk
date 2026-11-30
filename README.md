@@ -170,7 +170,7 @@ means plain text. To connect without TLS on another port, add `-notls`. If the
 port has no TLS, honk stops and shows the command to type:
 
 ```
-irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.
+irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.
 ```
 
 The same rule holds for `--server` and for a server in the config file. So a

@@ -384,6 +384,8 @@ export interface SessionEnd {
 }
 
 const STOPPED = "honk stopped reconnecting.";
+/** The end of advice to change the config: honk reads the file only when it starts, so /connect would not see it. */
+const RESTART = "then start honk again.";
 
 /** How to log in with another nick. */
 function anotherNickHint(host: string): string {
@@ -448,20 +450,20 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
       case "sasl-failed":
-        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, ${RESTART}`;
       case "sasl-unavailable":
-        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then type /connect.`;
+        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, ${RESTART}`;
       case "sasl-mech-unavailable":
-        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then type /connect.`;
+        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, ${RESTART}`;
       case "nick-refused":
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
-        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then type /connect.`;
+        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, ${RESTART}`;
       case "plaintext-password":
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
-        return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.`;
+        return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, ${RESTART}`;
       case "no-tls":
-        return `${hostPort(at.host, at.port)} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.`;
+        return `${hostPort(at.host, at.port)} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config and start honk again. Anyone on the network path can then read your messages.`;
       case "banned":
         return `You are banned from this server${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Type /connect to try again.`;
     }
