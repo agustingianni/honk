@@ -3,7 +3,9 @@
  * last, so they rank first among equal matches (see Omnibox.rankActions), the DMs that
  * were open, so they open again at the next start, the Pinned buffers in their order
  * (see src/irc/pins.ts), and the channels a server renamed, so the config's old name
- * joins the new one (see src/irc/channelRenames.ts). It lives apart from the config,
+ * joins the new one (see src/irc/channelRenames.ts), and a hash of each server's last
+ * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts).
+ * It lives apart from the config,
  * which you edit by hand:
  *
  *   $XDG_STATE_HOME/honk/state.json, or ~/.local/state/honk/state.json
@@ -13,7 +15,8 @@
  *     "recentActions": { "cmd-clear": 3, "cmd-theme": 2, "cmd-reconnect": 1 },
  *     "openDms": { "libera": ["erin", "NickServ"] },
  *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]],
- *     "channelRenames": { "libera": { "#honk": "#goose" } }
+ *     "channelRenames": { "libera": { "#honk": "#goose" } },
+ *     "motds": { "libera": "3f2a9c41d07be815" }
  *   }
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
@@ -34,6 +37,8 @@ export interface HonkState {
   pins: Pin[];
   /** Server id -> old channel name -> the name the server renamed it to. */
   channelRenames: Record<string, ChannelRenames>;
+  /** Server id -> the hash of the last message of the day it sent (see src/irc/motd.ts). */
+  motds: Record<string, string>;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -58,7 +63,7 @@ function stateDir(env: Record<string, string | undefined>): string {
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {} };
+  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {}, motds: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -75,6 +80,7 @@ export function loadState(path: string): HonkState {
     openDms: openDmsOf(parsed.openDms),
     pins: pinsOf(parsed.pins),
     channelRenames: channelRenamesOf(parsed.channelRenames),
+    motds: motdsOf(parsed.motds),
   };
 }
 
@@ -116,6 +122,14 @@ function channelRenamesOf(value: unknown): Record<string, ChannelRenames> {
     if (kept.length > 0) result[serverId] = Object.fromEntries(kept);
   }
   return result;
+}
+
+/** The servers with a hash. A hash that is not a non-empty string is dropped. */
+function motdsOf(value: unknown): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""),
+  );
 }
 
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */

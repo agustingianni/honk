@@ -18,6 +18,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "nick", args: "<newnick>", summary: "Change your nick" },
   { name: "topic", args: "[text]", summary: "Show or set this channel's topic" },
   { name: "whois", args: "<nick>", summary: "Look up a user" },
+  { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: "[count]", summary: "Load older messages" },
   {
     name: "connect",

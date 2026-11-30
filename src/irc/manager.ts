@@ -139,6 +139,7 @@ import {
 } from "./protocol/index.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
+import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
@@ -237,6 +238,8 @@ interface ServerControl {
   whois: Map<string, WhoisInfo>;
   /** MOTD lines being collected, from 375 to 376. */
   motd: string[];
+  /** True after /motd, until its 376 or 422: the whole MOTD shows, even an unchanged one. */
+  motdAsked: boolean;
   /**
    * Channels you closed in this run, by nameKey, with their names. A reconnect joins
    * the config's channels again, but not these, and a Bouncer's replay of one is
@@ -268,6 +271,7 @@ function createControl(): ServerControl {
     earlyBuffers: [],
     whois: new Map(),
     motd: [],
+    motdAsked: false,
     left: new Map(),
     kickedKeys: new Map(),
   };
@@ -449,6 +453,7 @@ export class IrcManager {
 
   /** The STS policies servers gave, kept across restarts (#158). None keeps them only per Session. */
   private readonly sts: StsStore | undefined;
+  private readonly motds: MotdStore | undefined;
 
   /**
    * `markReadDelayMs`: see MARK_READ_DELAY_MS in readMarker.ts. Tests pass a shorter one.
@@ -467,6 +472,7 @@ export class IrcManager {
       backfillAfterMs?: number;
       sts?: StsStore;
       channelListStore?: ChannelListStore;
+      motds?: MotdStore;
       protocol?: Partial<SessionOptions>;
       ctcpReplies?: boolean;
     } = {},
@@ -491,6 +497,7 @@ export class IrcManager {
           });
     this.log = options.log;
     this.sts = options.sts;
+    this.motds = options.motds;
     this.protocol = options.protocol ?? {};
     this.logRecorder = options.log && this.createLogRecorder(options.log, options.backfillAfterMs);
     this.readMarkerTracker = new ReadMarkerTracker(
@@ -642,6 +649,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.topicAsked.clear();
+    ctrl.motdAsked = false;
     ctrl.topicOnJoin.clear();
     ctrl.topicWhoNext = undefined;
     ctrl.modesAsked.clear();
@@ -1601,18 +1609,21 @@ export class IrcManager {
       case "375":
         ctrl.motd = [];
         return;
-      case "372":
-        ctrl.motd.push(args[0] ?? "");
-        return;
-      case "376": {
-        const motd = ctrl.motd;
-        ctrl.motd = [];
-        for (const text of motd) {
-          if (text.trim()) this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
-        }
-        this.settleCasemapping(serverId);
+      case "372": {
+        // An empty line is left out (a server's "- " is not empty).
+        const text = args[0] ?? "";
+        if (text.trim()) ctrl.motd.push(text);
         return;
       }
+      case "376":
+        this.endOfMotd(serverId);
+        this.settleCasemapping(serverId);
+        return;
+      case "422":
+        // No MOTD. Only an answer to /motd says so: many servers have none.
+        if (!ctrl.motdAsked) break;
+        ctrl.motdAsked = false;
+        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", "The server has no message of the day."));
       case "900": {
         // Logged in: worth saying, since a wrong password stops honk.
         const account = args[1];
@@ -1634,6 +1645,29 @@ export class IrcManager {
     }
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
     if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
+  }
+
+  /**
+   * 376: the MOTD is complete. A MOTD the same as the last one this server sent, as a
+   * Bouncer sends each time honk opens, shows as one line. /motd shows it all, where you
+   * typed it.
+   */
+  private endOfMotd(serverId: string): void {
+    const ctrl = this.getControl(serverId);
+    const lines = ctrl.motd;
+    const asked = ctrl.motdAsked;
+    ctrl.motd = [];
+    ctrl.motdAsked = false;
+    if (lines.length === 0) return;
+    const hash = motdHash(lines);
+    const unchanged = this.motds?.get(serverId) === hash;
+    if (unchanged && !asked) {
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", unchangedMotdText(lines.length)));
+      return;
+    }
+    if (!unchanged) this.motds?.set(serverId, hash);
+    const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
+    for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
   }
 
   private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
@@ -2753,6 +2787,7 @@ export class IrcManager {
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).modesAsked.add(this.key(serverId, channel)),
+    askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,

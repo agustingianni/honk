@@ -227,6 +227,8 @@ export class FakeIrcd {
   safeRate = true;
   /** A topic reply (332) comes without its 333 (who set it) while this is true, as RFC 2812 allows. */
   omitTopicWho = false;
+  /** The MOTD lines, sent at login and for MOTD. null: none (422). */
+  motd: string[] | null;
   /** PINGs get no PONG while this is true. The test answers them with sendRaw, in the order it wants. */
   ignorePings = false;
   /** Caps CAP LS offers but a CAP REQ that asks for one of them gets NAK, like a cap off by policy. */
@@ -301,6 +303,7 @@ export class FakeIrcd {
 
   private constructor(opts: FakeIrcdOptions) {
     this.network = opts.network ?? "FakeNet";
+    this.motd = [`This is ${this.network}, a fake IRC server for testing honk.`];
     this.casemapping = opts.casemapping ?? "ascii";
     this.host = opts.host ?? "127.0.0.1";
     this.defaultUsers = opts.defaultUsers ?? ["@alice", "+bob", "carol"];
@@ -944,6 +947,8 @@ export class FakeIrcd {
         return;
       case "TOPIC":
         return this.onTopic(c, params);
+      case "MOTD":
+        return this.sendMotd(c);
       case "NAMES": {
         const ch = this.channels.get(this.lower(params[0] ?? ""));
         if (ch) return this.sendNames(c, ch);
@@ -1120,10 +1125,15 @@ export class FakeIrcd {
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
-    this.reply(c, "375", `:- ${SERVER_NAME} Message of the day -`);
-    this.reply(c, "372", `:- This is ${this.network}, a fake IRC server for testing honk.`);
-    this.reply(c, "376", ":End of /MOTD command.");
+    this.sendMotd(c);
     for (const name of this.replayChannels) this.joinClient(c, name);
+  }
+
+  private sendMotd(c: Client): void {
+    if (this.motd === null) return this.reply(c, "422", ":MOTD File is missing");
+    this.reply(c, "375", `:- ${SERVER_NAME} Message of the day -`);
+    for (const line of this.motd) this.reply(c, "372", `:- ${line}`);
+    this.reply(c, "376", ":End of /MOTD command.");
   }
 
   private onJoin(c: Client, params: string[]): void {
