@@ -307,7 +307,8 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed): string {
   if (code === PIN_MISMATCH && fingerprint) reason += ` (the server sent ${fingerprint})`;
   const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. ${STOPPED}`;
   if (code === PIN_MISMATCH) {
-    return `${rejected} If the server got a new certificate, put its fingerprint in your config, then type /connect.`;
+    // The value shown came from whoever answered, maybe someone in between.
+    return `${rejected} Someone may be between you and the server. If the server got a new certificate, check its fingerprint on the server itself, put that in your config, then type /connect.`;
   }
   // The user decides: honk never trusts a certificate on its own.
   if (f.pinnable && fingerprint) {

@@ -1183,6 +1183,25 @@ describe("Session: what the switch-over needs", () => {
     expect(srv.targets.at(-1)).toMatchObject({ port: 6697, tls: true, fingerprint: pin });
   });
 
+  test("a self-signed certificate after an STS upgrade gets no pin offer: the upgrade must hold (#180)", async () => {
+    const { s, srv, start, clock } = setup();
+    await start();
+    srv.failNext(Object.assign(new Error("self signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));
+    srv.send(":s CAP * LS :sts=port=6697");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed" } });
+    expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.pinnable).toBeFalsy();
+  });
+
+  test("a self-signed certificate from the config's own TLS port gets a pin offer (#180)", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 6697 });
+    srv.failNext(Object.assign(new Error("self signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));
+    await start();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", pinnable: true } });
+  });
+
   test("a certificate for another host name keeps the names it is for", async () => {
     const { s, srv, start } = setup({ tls: true, port: 6697 });
     srv.failNext(

@@ -52,7 +52,7 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { isPinnable } from "./certErrors.ts";
+import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { certNames, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
@@ -708,8 +708,9 @@ export class Session implements Disposable {
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
         const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
-        // A stored STS policy came from a trusted certificate: a pin is no answer there.
-        const pinnable = !tlsFromSts && code !== undefined && isPinnable(code);
+        // Not after STS made this TLS: the config said plain text, and a failed upgrade
+        // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
+        const pinnable = !sts && code !== undefined && isPinnable(code);
         const fingerprint = sentFingerprint(e) ?? (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
@@ -752,7 +753,8 @@ export class Session implements Disposable {
   private readFingerprint(target: Target, signal: AbortSignal): Promise<string | undefined> {
     const transport = this.o.transport ?? tcpTransport;
     if (!transport.fingerprint) return Promise.resolve(undefined);
-    return this.probe(signal, undefined, (probe) => transport.fingerprint!(target, probe));
+    // A Transport's answer goes into the text: only a real fingerprint does.
+    return this.probe(signal, undefined, async (probe) => parseFingerprint(await transport.fingerprint!(target, probe)));
   }
 
   /**

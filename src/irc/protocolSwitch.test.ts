@@ -104,7 +104,8 @@ test("#180: a certificate that does not match tlsFingerprint stops honk before i
   await until(() => rejected() !== "");
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match "tlsFingerprint" in your config (the server sent ${irc.certFingerprint}). ` +
-      "honk stopped reconnecting. If the server got a new certificate, put its fingerprint in your config, then type /connect.",
+      "honk stopped reconnecting. Someone may be between you and the server. If the server got a new certificate, " +
+      "check its fingerprint on the server itself, put that in your config, then type /connect.",
   );
   expect(irc.received).toEqual([]);
 });

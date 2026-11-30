@@ -172,8 +172,10 @@ export const tcpTransport: Transport = {
           // Only the server's own certificate: the handshake proves it holds that key. A
           // match on any other certificate in the chain would prove nothing.
           const got = (sock as tls.TLSSocket).getPeerCertificate().fingerprint256;
-          // Not only config.ts makes a Target: compare the normal forms.
-          if (!got || parseFingerprint(got) !== parseFingerprint(t.fingerprint)) {
+          // Not only config.ts makes a Target: compare the normal forms. A pin that is
+          // no fingerprint matches nothing, so two bad values can't pass as equal.
+          const pin = parseFingerprint(t.fingerprint);
+          if (!got || pin === undefined || parseFingerprint(got) !== pin) {
             sock.destroy();
             return fail(
               Object.assign(new Error(`the certificate does not match the pinned fingerprint: got ${got ?? "none"}`), {
