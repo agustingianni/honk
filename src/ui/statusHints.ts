@@ -1,5 +1,4 @@
 import type { UpdateNotice } from "../types.ts";
-import { PIN_KEYS } from "../irc/pins.ts";
 import { glyphs } from "./glyphs.ts";
 
 export interface Hint {
@@ -32,10 +31,14 @@ export interface StatusHintOptions {
   update: UpdateNotice | null;
 }
 
-/** "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins": the keys that select a pin. It drops first. */
-function pinHint(pinCount: number): Hint {
-  const last = Math.min(pinCount, PIN_KEYS);
-  return last === 1 ? { key: "Alt+1", label: "pin", priority: 5 } : { key: `Alt+1-${last}`, label: "pins", priority: 5 };
+/**
+ * "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins" (App.tsx maps Alt+1 to Alt+9): the
+ * keys that select a pin, or nothing with no pins. It drops first.
+ */
+function pinHint(pinCount: number): Hint[] {
+  if (pinCount === 0) return [];
+  const last = Math.min(pinCount, 9);
+  return [{ key: last === 1 ? "Alt+1" : `Alt+1-${last}`, label: last === 1 ? "pin" : "pins", priority: 5 }];
 }
 
 /**
@@ -51,7 +54,7 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     ...(o.sidebarFits ? [{ key: "^B", label: "sidebar", priority: 3 }] : []),
     ...(o.nicklistFits ? [{ key: "Alt+U", label: "users", priority: 4 }] : []),
     { key: `Alt+${glyphs.upDown}`, label: "switch", priority: 2 },
-    ...(o.pinCount > 0 ? [pinHint(o.pinCount)] : []),
+    ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
   ];
 
