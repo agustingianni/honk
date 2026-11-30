@@ -25,6 +25,8 @@ export interface ConnectTarget {
   channels: string[];
   /** Only when given, by -fingerprint: the SHA-256 of the server's certificate, "6C:BA:...". */
   fingerprint?: string;
+  /** Only when given, by a URL's "?key": the key of a channel, by its name in `channels`. */
+  keys?: Record<string, string>;
 }
 
 const TLS_ON = new Set(["-ssl", "-tls"]);
@@ -83,13 +85,23 @@ function notBracketedIPv6(word: string): string {
   return `${word} is not an IPv6 address in brackets, such as [2001:db8::1]:6697.`;
 }
 
+/** `text` with its %XX escapes decoded, or as it is if it has a stray "%". */
+function decodeUrlPart(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
  * "ircs://alice@irc.libera.chat:6697/#libera,honk?key" -> its parts. A channel without
- * a prefix gets "#", as the draft says. An ircs URL without a port means 6697, as other
- * clients read it, not the draft's 994.
+ * a prefix gets "#", as the draft says. The key after "?" is the first channel's, as in
+ * "JOIN #libera,#honk key". An ircs URL without a port means 6697, as other clients
+ * read it, not the draft's 994.
  */
 function readUrl(word: string): ConnectTarget | string {
-  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/?#]*)\/?([^?]*)/i.exec(word);
+  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/?#]*)\/?([^?]*)(?:\?(.*))?/i.exec(word);
   if (!m) return `No host in ${word}.`;
   // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
   const split = splitHostPort(m[3]!.replaceAll("%25", "%"));
@@ -107,16 +119,13 @@ function readUrl(word: string): ConnectTarget | string {
   const parts = (m[4] ?? "").split(",");
   if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
   for (const raw of parts) {
-    let name = raw;
-    try {
-      name = decodeURIComponent(raw);
-    } catch {
-      // A stray "%": keep the text as it is.
-    }
+    const name = decodeUrlPart(raw);
     if (!name || URL_FLAGS.has(name.toLowerCase())) continue;
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
-  return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels };
+  const key = decodeUrlPart(m[5] ?? "");
+  const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
+  return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels, ...keys };
 }
 
 /**
