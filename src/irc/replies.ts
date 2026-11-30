@@ -353,15 +353,24 @@ function anotherNickHint(host: string): string {
 }
 
 /**
- * The line for a finished login. When the server refused the nick you asked for and
- * honk logged in with another one, it says so, and how to change it:
+ * The line for a login that is ready: which Network the host led to, how, and as whom.
+ * When the server refused the nick you asked for, it says so, and how to change it:
  *
- *   ("goose")           -> "Registered as goose."
- *   ("goose_", "goose") -> "Registered as goose_, because goose was not available. Type /nick <nick> to choose another."
+ *   -> "Connected to OverTheWire (ircs.overthewire.org:6697, TLS) as goose."
+ *   -> "Connected to irc.example.org:7000 (no TLS) as goose_, because goose was not available. Type /nick <nick> to choose another."
  */
-export function registeredText(nick: string, refused: string | undefined): string {
-  if (refused === undefined) return `Registered as ${nick}.`;
-  return `Registered as ${nick}, because ${refused} was not available. Type /nick <nick> to choose another.`;
+export function connectedText(c: {
+  network: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  nick: string;
+  refused: string | undefined;
+}): string {
+  const how = c.tls ? "TLS" : "no TLS";
+  const where = c.network === c.host ? `${c.host}:${c.port} (${how})` : `${c.network} (${c.host}:${c.port}, ${how})`;
+  const as = c.refused === undefined ? `${c.nick}.` : `${c.nick}, because ${c.refused} was not available. Type /nick <nick> to choose another.`;
+  return `Connected to ${where} as ${as}`;
 }
 
 /**

@@ -173,11 +173,20 @@ test("#166: a nick the server calls erroneous stops honk, with the server's reas
   );
 });
 
+const connectedLine = () => texts(STATUS_BUFFER).find((t) => t.startsWith("Connected to "));
+
+test("the login ends with one line: the Network the host led to, how, and as whom", async () => {
+  await start();
+  await until(() => connectedLine() !== undefined);
+  expect(connectedLine()).toMatch(/^Connected to alpha \(127\.0\.0\.1:\d+, no TLS\) as goose\.$/);
+  expect(texts(STATUS_BUFFER).filter((t) => t.startsWith("Connected to "))).toHaveLength(1);
+});
+
 test("a nick in use: the login says which nick honk took, and how to change it", async () => {
   await start({}, { irc: (i) => i.refusedNicks.set("goose", "433") });
-  await until(() => server().status === "connected");
-  expect(texts(STATUS_BUFFER)).toContain(
-    "Registered as goose_, because goose was not available. Type /nick <nick> to choose another.",
+  await until(() => connectedLine() !== undefined);
+  expect(connectedLine()).toMatch(
+    /^Connected to alpha \(127\.0\.0\.1:\d+, no TLS\) as goose_, because goose was not available\. Type \/nick <nick> to choose another\.$/,
   );
 });
 

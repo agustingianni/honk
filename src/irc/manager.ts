@@ -63,12 +63,12 @@ import { NetworkWatcher } from "./netwatch.ts";
 import { checkReplay, HistoryBatch, LOCAL_CLOCK_WINDOW_MS, sameLine } from "./replay.ts";
 import { DEMO_START } from "./demo.ts";
 import {
+  connectedText,
   describeEnd,
   describeErrorReply,
   describeStandardReply,
   ERROR_NUMERICS,
   isErrorKind,
-  registeredText,
   replyKind,
   whoisLines,
   type Endpoint,
@@ -1161,13 +1161,6 @@ export class IrcManager {
     // Lines back by itself, and that playback fills the offline time.
     const session = this.conns.get(serverId)?.session;
     endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
-    this.pushMessage(
-      serverId,
-      STATUS_BUFFER,
-      makeMessage("system", registeredText(server.nick, ctrl.nickRefused)),
-    );
-    // Said once: a Bouncer's second 001 on this link is not about this nick.
-    ctrl.nickRefused = undefined;
   }
 
   /**
@@ -1177,6 +1170,7 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
+    this.sayConnected(serverId, conn);
     this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
@@ -1188,6 +1182,28 @@ export class IrcManager {
     }
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
+  }
+
+  /**
+   * One line once the login is ready, after the 005 lines, so it can name the Network
+   * the host led to: overthewire's port 6667 answers as SmashTheStack, for example.
+   */
+  private sayConnected(serverId: string, conn: Connection): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const ctrl = this.getControl(serverId);
+    const { host, port } = this.endpoint(serverId);
+    const text = connectedText({
+      network: server.name,
+      host,
+      port: conn.port ?? port,
+      tls: server.tls,
+      nick: server.nick,
+      refused: ctrl.nickRefused,
+    });
+    // Said once: a Bouncer's second 001 on this link is not about this nick.
+    ctrl.nickRefused = undefined;
+    this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text));
   }
 
   /**
