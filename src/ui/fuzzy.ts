@@ -104,38 +104,33 @@ function fold(c: number): number {
 // Accent folding: a letter whose NFD form starts with an ASCII letter folds to that
 // letter, so "é" (e + U+0301) and "Å" (A + U+030A) fold to "e" and "a". Letters with no
 // such form ("ø", "ł", "ß") and other scripts ("й" is "и" + U+0306) stay as they are.
-// Every such letter is in Latin-1 Supplement and Latin Extended-A and B (U+00C0 to
-// U+024F), in Latin Extended Additional (U+1E00 to U+1EFF), or is the Kelvin or Angstrom
-// sign, so other characters (emoji, CJK, Greek) skip it. BASE caches each result, by
-// baseSlot; 0 is not computed yet.
+// After case folding, every such letter is in Latin-1 Supplement and Latin Extended-A
+// and B (U+00C0 to U+024F) or in Latin Extended Additional (U+1E00 to U+1EFF): the
+// Angstrom sign folds to "å", the Kelvin sign to "k". Other characters (emoji, CJK,
+// Greek) skip it. BASE caches each result by slot: 0 is not computed yet, -1 is none.
 const LATIN_START = 0xc0;
 const LATIN_END = 0x24f;
 const ADDITIONAL_START = 0x1e00;
 const ADDITIONAL_END = 0x1eff;
-const KELVIN_SIGN = 0x212a;
-const ANGSTROM_SIGN = 0x212b;
 const ADDITIONAL_SLOT = LATIN_END - LATIN_START + 1;
-const SIGN_SLOT = ADDITIONAL_SLOT + ADDITIONAL_END - ADDITIONAL_START + 1;
-const BASE = new Int32Array(SIGN_SLOT + 2);
+const BASE = new Int32Array(ADDITIONAL_SLOT + ADDITIONAL_END - ADDITIONAL_START + 1);
 
-/** The slot of `c` in BASE, or -1 if it cannot fold its accent. */
-function baseSlot(c: number): number {
-  if (c < LATIN_START) return -1;
-  if (c <= LATIN_END) return c - LATIN_START;
-  if (c >= ADDITIONAL_START && c <= ADDITIONAL_END) return ADDITIONAL_SLOT + c - ADDITIONAL_START;
-  if (c === KELVIN_SIGN || c === ANGSTROM_SIGN) return SIGN_SLOT + c - KELVIN_SIGN;
-  return -1;
+/** Whether the case folded character `f` is in the ranges where accents can fold. */
+function inLatin(f: number): boolean {
+  return f >= LATIN_START && (f <= LATIN_END || (f >= ADDITIONAL_START && f <= ADDITIONAL_END));
 }
 
-/** The accent folded form of `c`, given its slot in BASE. */
-function accentBase(c: number, slot: number): number {
-  let b = BASE[slot]!;
-  if (b === 0) {
-    const first = fold(String.fromCodePoint(c).normalize("NFD").charCodeAt(0));
-    b = isAsciiLetter(first) ? first : fold(c);
-    BASE[slot] = b;
+/** The ASCII letter the case folded character `f` folds to without its accent, or -1. */
+function accentLetter(f: number): number {
+  if (!inLatin(f)) return -1;
+  const slot = f <= LATIN_END ? f - LATIN_START : ADDITIONAL_SLOT + f - ADDITIONAL_START;
+  let letter = BASE[slot]!;
+  if (letter === 0) {
+    const first = fold(String.fromCodePoint(f).normalize("NFD").charCodeAt(0));
+    letter = isAsciiLetter(first) ? first : -1;
+    BASE[slot] = letter;
   }
-  return b;
+  return letter;
 }
 
 /**
@@ -143,28 +138,24 @@ function accentBase(c: number, slot: number): number {
  * finds accented forms when it was typed as a `plain` letter.
  */
 function matches(c: number, want: number, plain: boolean): boolean {
-  if (fold(c) === want) return true;
-  const slot = plain ? baseSlot(c) : -1;
-  return slot !== -1 && accentBase(c, slot) === want;
+  const f = fold(c);
+  if (f === want) return true;
+  if (!plain) return false;
+  return accentLetter(f) === want;
 }
 
 /**
  * Where the folded query `q` can first start in `target`, with accents, or -1 if `target`
- * does not hold it in order. `known` is a start found without accents, or -1: then the
- * query is known to fit, and only an earlier start for its first character is looked for.
+ * does not hold it in order.
  */
-function firstMatch(q: readonly number[], notPlain: readonly number[] | null, target: string, known: number): number {
+function firstMatch(q: readonly number[], notPlain: readonly number[] | null, target: string): number {
   let first = -1;
   let matched = 0;
   let plain = isPlain(q, 0, notPlain);
   for (let u = 0, j = 0; u < target.length; j++) {
-    if (j === known) return known;
     const c = codePointAt(target, u);
     if (matches(c, q[matched]!, plain)) {
-      if (matched === 0) {
-        if (known !== -1) return j;
-        first = j;
-      }
+      if (matched === 0) first = j;
       if (++matched === q.length) return first;
       plain = isPlain(q, matched, notPlain);
     }
@@ -243,15 +234,16 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
   let accented = false;
   for (let u = 0, j = 0; u < target.length; j++) {
     const c = codePointAt(target, u);
-    if (c >= LATIN_START && baseSlot(c) !== -1) accented = true;
-    if (fold(c) === q[matched]) {
+    const f = fold(c);
+    if (f >= LATIN_START && inLatin(f)) accented = true;
+    if (f === q[matched]) {
       if (matched === 0) first = j;
       if (++matched === n) break;
     }
     u += width(c);
   }
   if (matched < n) first = -1;
-  if (accented && anyPlain) first = firstMatch(q, notPlain, target, first);
+  if (accented && anyPlain) first = firstMatch(q, notPlain, target);
   if (first === -1) return null;
 
   // The target as folded code points, the bonus of each, and the unit each starts at.
@@ -266,12 +258,12 @@ export function fuzzyMatch(query: string, target: string): FuzzyMatch | null {
     const c = codePointAt(target, u);
     const cls = charClass(c);
     t[m] = fold(c);
-    const slot = baseSlot(c);
-    if (slot !== -1 && anyPlain && !tBase) {
+    const letter = anyPlain && t[m]! >= LATIN_START ? accentLetter(t[m]!) : -1;
+    if (letter !== -1 && !tBase) {
       tBase = new Int32Array(target.length);
       tBase.set(t.subarray(0, m));
     }
-    if (tBase) tBase[m] = slot === -1 ? t[m]! : accentBase(c, slot);
+    if (tBase) tBase[m] = letter === -1 ? t[m]! : letter;
     bonus[m] = bonusFor(prev, cls);
     start[m] = u;
     prev = cls;
