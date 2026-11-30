@@ -488,7 +488,8 @@ close mark at its end (`×`, or `x` with `--ascii`): click it, or middle-click
 the row, to close it as `/close` does. The `*status` of a connected server has no close mark, so a stray
 click never drops all of its channels. A click on a server's name opens its
 `*status`, and connects the server if it is disconnected or honk stopped
-retrying it (`⊘`, or `!` with `--ascii`). While honk has the mouse, a plain drag
+retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
+`--ascii`) in place of its status under the mouse. While honk has the mouse, a plain drag
 does not select text in the terminal. Hold a key while you drag instead: Shift
 in most terminals, Option in iTerm2, or Fn in Terminal.app.
 

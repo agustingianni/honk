@@ -39,6 +39,11 @@ export interface Glyphs {
   upDown: string;
   /** The close mark of a sidebar row under the mouse. */
   close: string;
+  /**
+   * In place of a server's status under the mouse, when a click connects it: it is
+   * disconnected, or honk stopped retrying it.
+   */
+  reconnect: string;
   /** The characters of box borders. Undefined draws the box's `borderStyle`. */
   border: BorderCharacters | undefined;
   /**
@@ -64,6 +69,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   prompt: "❯",
   upDown: "↑/↓",
   close: "×",
+  reconnect: "↻",
   border: undefined,
   scrollbar: true,
 };
@@ -85,6 +91,7 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   prompt: ">",
   upDown: "Up/Down",
   close: "x",
+  reconnect: "r",
   border: {
     topLeft: "+",
     topRight: "+",
