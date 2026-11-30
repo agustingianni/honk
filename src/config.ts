@@ -1,15 +1,9 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
+import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;
@@ -346,8 +340,5 @@ export function saveThemeSetting(configPath: string, id: string): void {
   const text = existsSync(path)
     ? setThemeInConfigText(readFileSync(path, "utf-8"), id)
     : `${JSON.stringify({ theme: id }, null, 2)}\n`;
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, text);
-  renameSync(tmp, path);
+  writeFileAtomic(path, text);
 }

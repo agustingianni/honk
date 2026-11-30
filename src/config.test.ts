@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
@@ -72,6 +72,19 @@ describe("saveThemeSetting", () => {
       writeFileSync(path, '{ "theme": "nord", "servers": [] }\n');
       saveThemeSetting(path, "dracula");
       expect(readFileSync(path, "utf-8")).toBe('{ "theme": "dracula", "servers": [] }\n');
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  test("keeps a private config private: a password in it stays unreadable to others", () => {
+    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
+    try {
+      const path = join(dir, "config.json");
+      writeFileSync(path, '{ "servers": [ { "host": "irc.libera.chat", "password": "hunter2" } ] }\n');
+      chmodSync(path, 0o600);
+      saveThemeSetting(path, "nord");
+      expect((statSync(path).mode & 0o777).toString(8)).toBe("600");
     } finally {
       rmSync(dir, { recursive: true });
     }

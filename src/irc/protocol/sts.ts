@@ -4,10 +4,11 @@
  * it survives a restart. An IP address gets no policy, since it has no TLS server name.
  */
 
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { dirname } from "node:path";
 import { domainToASCII } from "node:url";
+import { writeFileAtomic } from "../../writeFileAtomic.ts";
 
 export interface StsPolicy {
   readonly port: number;
@@ -102,10 +103,7 @@ export function fileStsStore(path: string): StsStore {
         const data = view();
         if (!writable) return;
         try {
-          // A temp file per process: two honks never rename each other's half-written file.
-          const tmp = `${path}.${process.pid}.tmp`;
-          writeFileSync(tmp, JSON.stringify(Object.fromEntries(data), null, 2));
-          renameSync(tmp, path);
+          writeFileAtomic(path, JSON.stringify(Object.fromEntries(data), null, 2));
           known = data;
           unsaved.clear();
         } catch {

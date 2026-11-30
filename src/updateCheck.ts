@@ -3,12 +3,13 @@
 // ~/.cache/honk/update-check.json. It never downloads anything: `honk upgrade`
 // does that when the user runs it.
 
-import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { UpdateNotice } from "./types.ts";
 import { compareVersions, defaultReceiptPath, latestRelease, readReceipt, REPO } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
+import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 5000;
@@ -68,10 +69,7 @@ export function readCache(path: string): UpdateCache | undefined {
 
 function writeCache(path: string, cache: UpdateCache): void {
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    const tmp = `${path}.${process.pid}.new`;
-    writeFileSync(tmp, `${JSON.stringify(cache)}\n`);
-    renameSync(tmp, path);
+    writeFileAtomic(path, `${JSON.stringify(cache)}\n`);
   } catch {
     // A cache we cannot write only means we check again at the next start.
   }

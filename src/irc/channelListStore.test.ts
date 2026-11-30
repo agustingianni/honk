@@ -1,11 +1,20 @@
-import { expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileChannelListStore } from "./channelListStore.ts";
 
+const made: string[] = [];
+afterEach(() => {
+  for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+});
+
 /** A folder that does not exist yet, inside a new temp folder. */
-const dir = () => join(mkdtempSync(join(tmpdir(), "honk-channels-")), "channels");
+function dir(): string {
+  const root = mkdtempSync(join(tmpdir(), "honk-channels-"));
+  made.push(root);
+  return join(root, "channels");
+}
 
 const LIST = {
   savedAt: 1_764_497_734_000,
