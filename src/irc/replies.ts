@@ -353,24 +353,25 @@ function anotherNickHint(host: string): string {
 }
 
 /**
- * The line for a login that is ready: which Network the host led to, how, and as whom.
- * When the server refused the nick you asked for, it says so, and how to change it:
+ * The line for a finished login (001): where, how, and as whom. When the server refused
+ * the nick you asked for, it says so, and how to change it:
  *
- *   -> "Connected to OverTheWire (ircs.overthewire.org:6697, TLS) as goose."
+ *   -> "Connected to ircs.overthewire.org:6697 (TLS) as goose."
  *   -> "Connected to irc.example.org:7000 (no TLS) as goose_, because goose was not available. Type /nick <nick> to choose another."
  */
-export function connectedText(c: {
-  network: string;
-  host: string;
-  port: number;
-  tls: boolean;
-  nick: string;
-  refused: string | undefined;
-}): string {
-  const how = c.tls ? "TLS" : "no TLS";
-  const where = c.network === c.host ? `${c.host}:${c.port} (${how})` : `${c.network} (${c.host}:${c.port}, ${how})`;
+export function connectedText(c: { host: string; port: number; how: string; nick: string; refused: string | undefined }): string {
   const as = c.refused === undefined ? `${c.nick}.` : `${c.nick}, because ${c.refused} was not available. Type /nick <nick> to choose another.`;
-  return `Connected to ${where} as ${as}`;
+  return `Connected to ${c.host}:${c.port} (${c.how}) as ${as}`;
+}
+
+/**
+ * Which Network a host led to, from this connection's 005 NETWORK. It shows a surprise
+ * such as overthewire's port 6667, which answers as another network:
+ *
+ *   -> "irc.overthewire.org:6667 is the SmashTheStack network."
+ */
+export function networkText(host: string, port: number, network: string): string {
+  return `${host}:${port} is the ${network} network.`;
 }
 
 /**
