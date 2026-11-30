@@ -92,7 +92,7 @@ function readUrl(word: string): ConnectTarget | string {
   const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/?#]*)\/?([^?]*)/i.exec(word);
   if (!m) return `No host in ${word}.`;
   // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
-  const split = splitHostPort(m[3]!.replace("%25", "%"));
+  const split = splitHostPort(m[3]!.replaceAll("%25", "%"));
   if (typeof split === "string") return split;
   const { host, portText } = split;
   if (!host) return `No host in ${word}.`;
