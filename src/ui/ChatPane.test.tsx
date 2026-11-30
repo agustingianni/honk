@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
+import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
+import { glyphs } from "./glyphs.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
 /** Noon today, so the buffer starts on today and gets no day divider. */
@@ -61,7 +63,7 @@ async function renderPane(
 ) {
   const full = fullBuffer(buffer);
   const server = testServer("test", [full], { nick: "me", ...serverFields });
-  const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, captureSpans, mockMouse, mockInput, renderer } = await testRender(
     <ChatPane {...paneProps({ server, buffer: full, paneWidth: width, ...props })} />,
     { width, height: 24 },
   );
@@ -76,6 +78,7 @@ async function renderPane(
     screen: captureCharFrame().split("\n"),
     captureCharFrame,
     mockMouse,
+    mockInput,
     renderer,
     renderOnce,
     captureSpans,
@@ -907,5 +910,92 @@ describe("a run of joins, parts and quits", () => {
       // 40 cells. One more name ("nina") would take 46, and the body has 44.
       "12:00 → │ lou, mallory +6 joined ← tess, uma quit",
     ]);
+  });
+});
+
+describe("the Tab completion list", () => {
+  /** A #honk with alice, alan and kalle in it, focused, with `typed` in the input. */
+  async function typedPane(typed: string, users = nicks("me", "alice", "alan", "kalle")) {
+    const pane = await renderPane({ users }, 60, { inputFocused: true });
+    await act(async () => pane.mockInput.typeText(typed));
+    await pane.renderOnce();
+    const press = async (key: KeyInput, modifiers?: { shift?: boolean }) => {
+      await act(async () => pane.mockInput.pressKey(key, modifiers));
+      // A lone Esc byte may start a longer key, so the parser waits a moment for more.
+      if (key === "ESCAPE") await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await pane.renderOnce();
+    };
+    const screen = () => pane.captureCharFrame();
+    /** The text of the input row, after the prompt. */
+    const input = () => screen().split("\n").find((row) => row.includes("test/#honk"))!.split(glyphs.prompt).at(-1)!.trim();
+    return { ...pane, press, screen, input };
+  }
+
+  test("Tab puts in the best match and shows all of them, selected first", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("alan:");
+      const screen = pane.screen();
+      expect(screen).toContain(`${glyphs.selectedRow} alan`);
+      expect(screen).toContain("  alice");
+      expect(screen).toContain("  kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Tab, Shift+Tab, Up and Down move the selection and the input with it", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("TAB");
+      expect(pane.input()).toBe("alice:");
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
+      await pane.press("ARROW_DOWN");
+      expect(pane.input()).toBe("kalle:");
+      await pane.press("ARROW_UP");
+      expect(pane.input()).toBe("alice:");
+      await pane.press("TAB", { shift: true });
+      expect(pane.input()).toBe("alan:");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc closes the list and puts back what you typed", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("ESCAPE");
+      expect(pane.input()).toBe("al");
+      expect(pane.screen()).not.toContain("kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("typing closes the list and keeps the match", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await act(async () => pane.mockInput.typeText("hi"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("alan: hi");
+      expect(pane.screen()).not.toContain("kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a single match goes in with no list", async () => {
+    const pane = await typedPane("ka");
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("kalle:");
+      expect(pane.screen()).not.toContain(glyphs.selectedRow);
+    } finally {
+      pane.destroy();
+    }
   });
 });

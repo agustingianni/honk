@@ -16,7 +16,8 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
-import { getCompletions } from "./completion.ts";
+import { type Completion, getCompletions } from "./completion.ts";
+import { CompletionList } from "./CompletionList.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
@@ -73,6 +74,17 @@ const WHEEL_LINES = 3;
 const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
+/** The rows of the input bar at the bottom of the pane. */
+const INPUT_BAR_HEIGHT = 3;
+
+/** A Tab completion in progress. */
+interface TabCompletion {
+  matches: Completion[];
+  /** The match in the input. */
+  index: number;
+  /** The input line before the first Tab. Esc puts it back. */
+  original: string;
+}
 
 /** True when the view shows the last row of `sb`. */
 function isAtBottom(sb: ScrollBoxRenderable): boolean {
@@ -430,8 +442,14 @@ export function ChatPane({
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
 
-  // Tab completion state
-  const completionRef = useRef<{ matches: string[]; index: number } | null>(null);
+  // Tab completion: the matches, the one in the input, and the line before Tab, which
+  // Esc puts back. The ref is for the key handler, the state draws the list.
+  const completionRef = useRef<TabCompletion | null>(null);
+  const [completion, setCompletionState] = useState<TabCompletion | null>(null);
+  const setCompletion = (next: TabCompletion | null) => {
+    completionRef.current = next;
+    setCompletionState(next);
+  };
   // Up/Down sent-message history
   const historyRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number>(-1);
@@ -450,24 +468,38 @@ export function ChatPane({
 
   useKeyboard((key) => {
     if (!inputFocused) return;
+    const current = inputRef.current?.value ?? inputValue;
+    const active = completionRef.current;
+    // The list is open while the input holds one of several matches.
+    const listOpen =
+      active !== null && active.matches.length > 1 && active.matches[active.index]?.line === current;
+
+    if (key.name === "escape" && listOpen) {
+      setCompletion(null);
+      setInputText(active.original);
+      return;
+    }
     if (key.name === "escape" && jump) {
       jump.onBack();
       return;
     }
 
+    // Tab and Shift+Tab move to the next and previous match. While the list is open,
+    // Up and Down do too, instead of walking the sent-line history.
+    let step = 0;
+    if (key.name === "tab") step = key.shift ? -1 : 1;
+    else if (listOpen && !key.meta && !key.option && !key.ctrl && !key.shift) {
+      if (key.name === "up") step = -1;
+      if (key.name === "down") step = 1;
+    }
+    if (step !== 0 && active && active.matches[active.index]?.line === current) {
+      const index = (active.index + step + active.matches.length) % active.matches.length;
+      setCompletion({ ...active, index });
+      setInputText(active.matches[index]!.line);
+      return;
+    }
+
     if (key.name === "tab") {
-      const current = inputRef.current?.value ?? inputValue;
-      const active = completionRef.current;
-
-      if (active && active.matches[active.index] === current) {
-        const delta = key.shift ? -1 : 1;
-        const nextIdx =
-          (active.index + delta + active.matches.length) % active.matches.length;
-        active.index = nextIdx;
-        setInputText(active.matches[nextIdx]!);
-        return;
-      }
-
       const channels = (server?.bufferOrder ?? []).filter(
         (b) => server?.buffers[b]?.kind === "channel",
       );
@@ -480,8 +512,8 @@ export function ChatPane({
       });
 
       if (matches.length > 0) {
-        completionRef.current = { matches, index: 0 };
-        setInputText(matches[0]!);
+        setCompletion({ matches, index: 0, original: current });
+        setInputText(matches[0]!.line);
       }
       return;
     }
@@ -508,7 +540,7 @@ export function ChatPane({
     if (historyUp) {
       const hist = historyRef.current;
       if (hist.length === 0) return;
-      completionRef.current = null;
+      setCompletion(null);
       if (historyIdxRef.current === -1) {
         draftRef.current = inputRef.current?.value ?? inputValue;
         historyIdxRef.current = hist.length - 1;
@@ -522,7 +554,7 @@ export function ChatPane({
     if (historyDown) {
       const hist = historyRef.current;
       if (historyIdxRef.current === -1) return;
-      completionRef.current = null;
+      setCompletion(null);
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;
         setInputText(hist[historyIdxRef.current]!);
@@ -550,6 +582,10 @@ export function ChatPane({
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
+  // The matches came from the Buffer shown before: close their list.
+  useEffect(() => {
+    setCompletion(null);
+  }, [bufferKey]);
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
   const messagesRef = useRef(messages);
@@ -692,7 +728,7 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      completionRef.current = null;
+      setCompletion(null);
       historyIdxRef.current = -1;
     }
   };
@@ -707,7 +743,7 @@ export function ChatPane({
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
-    completionRef.current = null;
+    setCompletion(null);
     onSubmit(text);
     setInputText("");
     // Sending a line means you want to see it, even if you had scrolled up.
@@ -867,9 +903,24 @@ export function ChatPane({
         </Clickable>
       )}
 
+      {inputFocused &&
+      completion &&
+      completion.matches.length > 1 &&
+      completion.matches[completion.index]?.line === inputValue ? (
+        <CompletionList
+          matches={completion.matches}
+          selected={completion.index}
+          // Under the start of the typed text, after the prompt.
+          left={2 + cellWidth(promptLabel) + cellWidth(` ${glyphs.prompt} `)}
+          // Over the input bar's empty top row, right above the input line.
+          bottom={INPUT_BAR_HEIGHT - 1}
+          maxWidth={paneWidth}
+        />
+      ) : null}
+
       {/* Shaded prompt input bar */}
       <box
-        height={3}
+        height={INPUT_BAR_HEIGHT}
         paddingLeft={2}
         paddingRight={2}
         paddingTop={1}

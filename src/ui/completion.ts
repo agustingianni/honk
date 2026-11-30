@@ -1,6 +1,7 @@
 import { SLASH_COMMANDS } from "../irc/commands.ts";
 import { type Casemapping, nameKey } from "../irc/names.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
+import { fuzzyMatch } from "./fuzzy.ts";
 
 interface CompletionContext {
   users: NickEntry[];
@@ -11,62 +12,66 @@ interface CompletionContext {
   casemapping: Casemapping;
 }
 
-function isFuzzyMatch(query: string, target: string): boolean {
-  let qi = 0;
-  for (let ti = 0; ti < target.length && qi < query.length; ti++) {
-    if (target[ti] === query[qi]) qi++;
-  }
-  return qi === query.length;
+/** One match for the word before the cursor, as Tab puts it in and the list shows it. */
+export interface Completion {
+  /** The whole input line with the match put in: "alice: ", "/join ". */
+  line: string;
+  /** The match as the list shows it: "alice", "/join", "#rust". */
+  label: string;
+  /** The UTF-16 indexes in `label` of the characters the typed word matched. */
+  highlights: number[];
+  kind: "command" | "channel" | "nick";
+}
+
+interface Ranked {
+  name: string;
+  positions: number[];
 }
 
 /**
- * Ranks candidates:
- *  1. Prefix matches (prioritizing recent speakers when provided)
- *  2. Substring matches
- *  3. Fuzzy subsequence matches
+ * The candidates that match `query`, best first:
+ *
+ *  1. Those that start with the query ("al" -> "alice"), recent speakers first, then
+ *     by name.
+ *  2. The rest of the fuzzy matches ("al" -> "kalle", "xanadu_l"), by fzf score
+ *     (see fuzzy.ts), then recent speakers first, then by name.
+ *
+ * Case and accents are ignored, as in the omnibox.
  */
 function rankCandidates(
   query: string,
   candidates: string[],
   /** Recent speakers first, by candidate. */
   recentOrder?: Map<string, number>,
-): string[] {
-  const sortBucket = (arr: string[]) =>
-    arr.sort((a, b) => {
-      const ra = recentOrder?.get(a) ?? Number.POSITIVE_INFINITY;
-      const rb = recentOrder?.get(b) ?? Number.POSITIVE_INFINITY;
-      if (ra !== rb) return ra - rb;
-      return a.localeCompare(b);
-    });
+): Ranked[] {
+  const recency = (name: string) => recentOrder?.get(name) ?? Number.POSITIVE_INFINITY;
+  const byRecencyThenName = (a: Ranked, b: Ranked) =>
+    recency(a.name) - recency(b.name) || a.name.localeCompare(b.name);
 
-  const q = query.toLowerCase();
-  if (!q) return sortBucket([...candidates]);
-
-  const prefix: string[] = [];
-  const substr: string[] = [];
-  const fuzzy: string[] = [];
-
-  for (const c of candidates) {
-    const lower = c.toLowerCase();
-    if (lower.startsWith(q)) {
-      prefix.push(c);
-    } else if (lower.includes(q)) {
-      substr.push(c);
-    } else if (isFuzzyMatch(q, lower)) {
-      fuzzy.push(c);
-    }
+  const prefix: Ranked[] = [];
+  const rest: { ranked: Ranked; score: number }[] = [];
+  for (const name of candidates) {
+    const match = fuzzyMatch(query, name);
+    if (!match) continue;
+    const ranked = { name, positions: match.positions };
+    // A prefix match covers the first characters of the name, one after the other.
+    if (match.positions.every((p, i) => p === i)) prefix.push(ranked);
+    else rest.push({ ranked, score: match.score });
   }
 
-  return [...sortBucket(prefix), ...sortBucket(substr), ...sortBucket(fuzzy)];
+  prefix.sort(byRecencyThenName);
+  rest.sort((a, b) => b.score - a.score || byRecencyThenName(a.ranked, b.ranked));
+  return [...prefix, ...rest.map((r) => r.ranked)];
 }
 
 /**
- * Computes full-line replacement candidates for the trailing token in `input`.
+ * The matches for the last word of `input`, best first. Each one carries the whole new
+ * input line, so Tab can put it in as it is.
  */
 export function getCompletions(
   input: string,
   ctx: CompletionContext,
-): string[] {
+): Completion[] {
   // Don't complete if input ends with whitespace
   if (!input || /\s$/.test(input)) return [];
 
@@ -77,15 +82,25 @@ export function getCompletions(
 
   // 1. Slash command at start of line
   if (before === "" && token.startsWith("/")) {
-    const q = token.slice(1);
-    const matches = rankCandidates(q, SLASH_COMMANDS.map((c) => c.name));
-    return matches.map((cmd) => `/${cmd} `);
+    const matches = rankCandidates(token.slice(1), SLASH_COMMANDS.map((c) => c.name));
+    return matches.map(({ name, positions }) => ({
+      line: `/${name} `,
+      label: `/${name}`,
+      // The label starts with "/", so the name's positions move by one.
+      highlights: positions.map((p) => p + 1),
+      kind: "command",
+    }));
   }
 
   // 2. Channel name (#...)
   if (token.startsWith("#")) {
     const matches = rankCandidates(token, ctx.channels);
-    return matches.map((ch) => `${before}${ch} `);
+    return matches.map(({ name, positions }) => ({
+      line: `${before}${name} `,
+      label: name,
+      highlights: positions,
+      kind: "channel",
+    }));
   }
 
   // 3. Nick completion (channel users + recent speakers, excluding self)
@@ -123,5 +138,10 @@ export function getCompletions(
   }
   const matches = rankCandidates(token, [...nickMap.values()], rankOf);
   const suffix = before === "" ? ": " : " ";
-  return matches.map((nick) => `${before}${nick}${suffix}`);
+  return matches.map(({ name, positions }) => ({
+    line: `${before}${name}${suffix}`,
+    label: name,
+    highlights: positions,
+    kind: "nick",
+  }));
 }
