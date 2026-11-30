@@ -73,25 +73,28 @@ function ageBy(path: string, ms: number): void {
   utimesSync(path, at, at);
 }
 
-test("a save deletes files older than 7 days: honk would not show them", () => {
+test("a new store, at each start, deletes files older than 7 days: honk would not show them", () => {
   const d = dir();
-  const store = fileChannelListStore(d);
-  store.save("removed", LIST);
+  fileChannelListStore(d).save("removed", LIST);
   ageBy(join(d, readdirSync(d)[0]!), SAVED_LIST_MAX_AGE_MS + 60_000);
   writeFileSync(join(d, "libera.json"), "{}"); // a name from before the hash
   ageBy(join(d, "libera.json"), SAVED_LIST_MAX_AGE_MS + 60_000);
-  store.save("kept", LIST);
-  expect(readdirSync(d)).toHaveLength(1);
+  writeFileSync(join(d, "future.json"), "{}"); // saved under a clock far ahead
+  ageBy(join(d, "future.json"), -2 * 60 * 60_000);
+  const store = fileChannelListStore(d);
+  expect(readdirSync(d)).toEqual([]);
   expect(store.load("removed")).toBeUndefined();
-  expect(store.load("kept")).toEqual(LIST);
 });
 
-test("a save keeps files younger than 7 days", () => {
+test("a new store keeps files younger than 7 days", () => {
   const d = dir();
-  const store = fileChannelListStore(d);
-  store.save("quiet", LIST);
+  fileChannelListStore(d).save("quiet", LIST);
   ageBy(join(d, readdirSync(d)[0]!), SAVED_LIST_MAX_AGE_MS - 60_000);
-  store.save("busy", LIST);
-  expect(store.load("quiet")).toEqual(LIST);
-  expect(store.load("busy")).toEqual(LIST);
+  expect(fileChannelListStore(d).load("quiet")).toEqual(LIST);
+});
+
+test("a new store with no folder yet makes none", () => {
+  const d = dir();
+  fileChannelListStore(d);
+  expect(() => readdirSync(d)).toThrow();
 });

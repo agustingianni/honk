@@ -12,6 +12,7 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { tooFarAhead } from "../clock.ts";
 import { isRecord } from "../state.ts";
 import { writeFileAtomic } from "../writeFileAtomic.ts";
 import type { ChannelEntry } from "./channelList.ts";
@@ -43,7 +44,7 @@ const VERSION = 1;
 
 /**
  * A saved list older than this is not shown: after a week, the old list may mislead.
- * A file this old is deleted at the next save (see removeOld).
+ * A file this old is deleted at the next start (see removeOld).
  */
 export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 
@@ -54,6 +55,7 @@ export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
  * over it. A write that fails is dropped: the list is still shown for this run.
  */
 export function fileChannelListStore(dir: string): ChannelListStore {
+  removeOld(dir, Date.now());
   const file = (serverId: string) => join(dir, fileName(serverId));
   return {
     load: (serverId) => {
@@ -69,7 +71,6 @@ export function fileChannelListStore(dir: string): ChannelListStore {
       } catch {
         // Not saved: the next start shows no list until LIST answers, as before #301.
       }
-      removeOld(dir, Date.now() - SAVED_LIST_MAX_AGE_MS);
     },
   };
 }
@@ -84,12 +85,13 @@ function fileName(serverId: string): string {
 }
 
 /**
- * Deletes the files in `dir` last written before `before` (ms since the epoch): honk would
- * not show them. They are the lists of servers no longer in the config, and temp files a
- * crash left. The file's time, not its savedAt, so no file is read: the two are the same,
- * since each file is written when its list is saved.
+ * Deletes the files in `dir` that honk would not show, by the rule of ChannelLists.restore:
+ * written more than SAVED_LIST_MAX_AGE_MS before `now`, or too far after it (a wrong clock).
+ * They are the lists of servers no longer in the config, and temp files a crash left. It
+ * goes by the file's time, not its savedAt, so no file is read: the two are the same, since
+ * each file is written when its list is saved. Once per start, so a few stat calls.
  */
-function removeOld(dir: string, before: number): void {
+function removeOld(dir: string, now: number): void {
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -99,7 +101,8 @@ function removeOld(dir: string, before: number): void {
   for (const name of names) {
     const path = join(dir, name);
     try {
-      if (statSync(path).mtimeMs < before) rmSync(path, { force: true });
+      const at = statSync(path).mtimeMs;
+      if (now - at > SAVED_LIST_MAX_AGE_MS || tooFarAhead(at, now)) rmSync(path, { force: true });
     } catch {
       // Gone already (another honk), or not a file: left as it is.
     }
