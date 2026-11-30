@@ -171,7 +171,7 @@ if (!g.__ircHot) {
     // remembered one, and before the login, so a config channel gets its key.
     const { link } = config;
     const linked = link && startedId(config.servers, start, link.serverId);
-    if (link && linked) manager.waitToJoin(linked, link.channels, link.keys);
+    if (linked) manager.waitToJoin(linked, link.channels, link.keys);
   }
   if (!demo) {
     // Each is saved when it changes, also for a server added with /connect later.

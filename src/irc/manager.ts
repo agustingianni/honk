@@ -96,7 +96,6 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
-  channelNames,
   dmNames,
   hasBadge,
   hasBuffer,
@@ -1387,7 +1386,12 @@ export class IrcManager {
     const configured = (server.config.channels ?? []).map((name) => renamedName(renames, name, fold));
     const left = this.getControl(serverId).left;
     const seen = new Set<string>();
-    const opened = open ? channelNames(server).filter((name) => !server.buffers[this.bufferKey(serverId, name)]?.joinOnEnter) : [];
+    const opened = open
+      ? server.bufferOrder.flatMap((key) => {
+          const buf = server.buffers[key];
+          return buf?.kind === "channel" && !buf.joinOnEnter ? [buf.name] : [];
+        })
+      : [];
     return [...configured, ...opened].filter((name) => {
       const key = this.key(serverId, name);
       if (seen.has(key) || left.has(key)) return false;
@@ -2385,7 +2389,7 @@ export class IrcManager {
   }
 
   /** Joins these channels with these keys, by name, until honk is in them (#319). */
-  useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
+  private useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
     const joinKeys = this.getControl(serverId).joinKeys;
     const session = this.liveSession(serverId);
     for (const [name, key] of Object.entries(keys)) {
@@ -2406,11 +2410,14 @@ export class IrcManager {
     if (!server) return;
     this.useKeys(serverId, keys);
     const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
-    // Once each: a link may name a channel twice.
-    const waiting = channels.filter((name) => {
+    const waiting: string[] = [];
+    for (const name of channels) {
       const key = this.key(serverId, name);
-      return !joinsAnyway.has(key) && Boolean(joinsAnyway.add(key));
-    });
+      // Once each: a link may name a channel twice.
+      if (joinsAnyway.has(key)) continue;
+      joinsAnyway.add(key);
+      waiting.push(name);
+    }
     for (const name of waiting) {
       const buf = this.ensureBuffer(serverId, name, "channel", true);
       if (!buf) continue;
@@ -2422,16 +2429,18 @@ export class IrcManager {
 
   /**
    * Enter on an empty line in a channel from a link (see waitToJoin): you want it now.
-   * Connected, honk joins it at once; else the login joins it, as an open channel buffer.
+   * Connected, honk sends /join, and the JOIN ends the wait, so a refused join still
+   * waits. Else the login joins it, as an open channel buffer.
    */
   private joinOnEnter(): void {
-    const active = this.active;
-    const server = active && this.servers.get(active.serverId);
-    const buf = server?.buffers[active!.buffer];
+    if (!this.active) return;
+    const { serverId, buffer } = this.active;
+    const server = this.servers.get(serverId);
+    const buf = server?.buffers[buffer];
     if (!server || !buf?.joinOnEnter) return;
-    putBuffer(server, active!.buffer, { ...buf, joinOnEnter: false });
+    if (this.liveSession(serverId)) return void this.commands.run("join");
+    putBuffer(server, buffer, { ...buf, joinOnEnter: false });
     this.emit();
-    if (this.liveSession(server.id)) this.commands.run("join");
   }
 
   /**
@@ -3358,9 +3367,10 @@ export class IrcManager {
     text: string,
     parts: readonly string[],
   ): boolean {
-    const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, target)];
-    if (buf?.kicked || buf?.joinOnEnter) {
-      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, this.servers.get(serverId)!.name);
+    const server = this.servers.get(serverId);
+    const buf = server?.buffers[this.bufferKey(serverId, target)];
+    if (server && (buf?.kicked || buf?.joinOnEnter)) {
+      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, server.name);
       this.pushMessage(serverId, target, makeMessage("error", why));
       return false;
     }
