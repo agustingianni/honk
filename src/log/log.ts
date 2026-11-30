@@ -76,11 +76,11 @@ export interface LogLine {
   /** Who wrote it or did it. For a nick change, the old nick. */
   nick: string;
   /**
-   * What it was done to: the new nick of a nick change, the nick a kick removed.
-   * Unset for other kinds.
+   * What it was done to: the new nick of a nick change, the nick a kick removed, the
+   * old and new names of a channel rename ("#old #new"). Unset for other kinds.
    */
   subject?: string;
-  /** As received, with formatting codes. The reason of a part, quit or kick. */
+  /** As received, with formatting codes. The reason of a part, quit, kick or rename. */
   text: string;
   /** Unix ms. */
   time: number;

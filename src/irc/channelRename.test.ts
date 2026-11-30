@@ -19,8 +19,8 @@ const server = () => m!.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const buf = (name: string) => server().buffers[name];
 const texts = (name: string) => buf(name)?.messages.map((x) => x.text) ?? [];
 
-async function start(opts: { withLog?: boolean; seed?: (log: Log) => void } = {}) {
-  irc = await FakeIrcd.start({ network: "alpha" });
+async function start(opts: { withLog?: boolean; seed?: (log: Log) => void; renames?: Record<string, string> } = {}) {
+  irc ??= await FakeIrcd.start({ network: "alpha" });
   if (opts.withLog) {
     dir = mkdtempSync(join(tmpdir(), "honk-rename-"));
     const opened = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS);
@@ -38,9 +38,9 @@ async function start(opts: { withLog?: boolean; seed?: (log: Log) => void } = {}
     nick: "goose",
     channels: ["#honk"],
     autoConnect: false,
-  });
+  }, [], opts.renames);
   await m.connectServer("alpha");
-  await until(() => Boolean(buf("#honk")) && (buf("#honk")?.users.length ?? 0) > 0);
+  if (!opts.renames) await until(() => Boolean(buf("#honk")) && (buf("#honk")?.users.length ?? 0) > 0);
 }
 
 afterEach(async () => {
@@ -73,7 +73,7 @@ test("honk requests draft/channel-rename and follows RENAME with Lines, badge, u
   expect(buf("#goose")!.unread).toBe(1);
   expect(buf("#goose")!.hasMention).toBe(true);
   expect(texts("#goose")).toContain("before rename, hey goose!");
-  expect(texts("#goose")).toContain("#honk is now #goose (rebrand)");
+  expect(texts("#goose")).toContain("alice renamed #honk to #goose (rebrand)");
   expect(m!.getSnapshot().pins).toEqual([{ serverId: "alpha", buffer: "#goose" }]);
 
   // User list followed the rename: a QUIT of alice removes her from #goose and shows there.
@@ -89,7 +89,7 @@ test("RENAME moves active focus and omits empty parentheses when reason is empty
   irc!.renameChannel("#honk", "#goose", "");
   await until(() => Boolean(buf("#goose")));
   expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#goose" });
-  expect(texts("#goose")).toContain("#honk is now #goose");
+  expect(texts("#goose")).toContain("fake.irc renamed #honk to #goose");
 });
 
 test("casing-only RENAME updates the Buffer name and keeps its Lines", async () => {
@@ -102,7 +102,7 @@ test("casing-only RENAME updates the Buffer name and keeps its Lines", async () 
   expect(buf("#honk")).toBeUndefined();
   expect(m!.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#Honk" });
   expect(texts("#Honk")).toContain("hello");
-  expect(texts("#Honk")).toContain("#honk is now #Honk (capitalized)");
+  expect(texts("#Honk")).toContain("fake.irc renamed #honk to #Honk (capitalized)");
 });
 
 test("the Log keeps old Lines findable under the new channel name", async () => {
@@ -132,7 +132,7 @@ test("the Log keeps old Lines findable under the new channel name", async () => 
 
   const scroll = storedMessages("#goose", log!.scrollback("alpha", "#goose"));
   expect(scroll.map((x) => x.text)).toContain("secret squirrel");
-  expect(scroll.map((x) => x.text)).toContain("#honk is now #goose (new home)");
+  expect(scroll.map((x) => x.text)).toContain("fake.irc renamed #honk to #goose (new home)");
   expect(scroll.map((x) => x.text)).toContain("fresh squirrel");
 });
 
@@ -183,4 +183,42 @@ test("a reconnect after RENAME rejoins the new channel, not the old one from con
   const rejoined = irc!.received.slice(recvBefore).filter((l) => l.command === "JOIN");
   expect(rejoined.some((l) => l.params[0] === "#goose")).toBe(true);
   expect(rejoined.some((l) => l.params[0] === "#honk")).toBe(false);
+});
+
+test("the Log keeps who renamed the channel, and both names", async () => {
+  await start({ withLog: true });
+  irc!.renameChannel("#honk", "#goose", "rebrand", "alice");
+  await until(() => Boolean(buf("#goose")));
+  log!.flush();
+  const row = log!.scrollback("alpha", "#goose").find((l) => l.kind === "rename");
+  expect(row).toMatchObject({ nick: "alice", subject: "#honk #goose", text: "rebrand" });
+  expect(storedMessages("#goose", [row!]).map((x) => x.text)).toEqual(["alice renamed #honk to #goose (rebrand)"]);
+});
+
+test("a restart joins the new name of a renamed channel the config still names", async () => {
+  await start();
+  irc!.renameChannel("#honk", "#goose", "moved");
+  await until(() => Boolean(buf("#goose")));
+  const saved = m!.renamedChannels();
+  expect(saved).toEqual({ alpha: { "#honk": "#goose" } });
+
+  // A new run of honk, with the same config and the saved state.
+  m!.disconnectAll();
+  await until(() => irc!.clientList().length === 0);
+  const recvBefore = irc!.received.length;
+  m = undefined;
+  await start({ renames: saved.alpha });
+  await until(() => irc!.clientList()[0]?.channels.includes("#goose") === true, 5000);
+  const joins = irc!.received.slice(recvBefore).filter((l) => l.command === "JOIN");
+  expect(joins.map((l) => l.params[0])).toEqual(["#goose"]);
+});
+
+test("a /join of the old name forgets the rename", async () => {
+  await start();
+  irc!.renameChannel("#honk", "#goose", "moved");
+  await until(() => Boolean(buf("#goose")));
+  m!.setActive("alpha", "#goose");
+  m!.handleInput("/join #honk");
+  await until(() => Boolean(buf("#honk")));
+  expect(m!.renamedChannels()).toEqual({});
 });

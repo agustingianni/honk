@@ -15,8 +15,8 @@ export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
-export const renameText = (oldName: string, newName: string, why?: string) =>
-  `${oldName} is now ${newName}${reason(why)}`;
+export const renameText = (by: string, oldName: string, newName: string, why?: string) =>
+  `${by} renamed ${oldName} to ${newName}${reason(why)}`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;
 /** The kick of you, in the channel you were kicked from. */

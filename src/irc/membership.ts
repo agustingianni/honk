@@ -153,7 +153,7 @@ export class Membership {
       this.host.renameBuffer(serverId, v.from, v.to);
     }
     this.host.renameChannel?.(serverId, v.from, v.to);
-    this.host.show(serverId, v.to, makeMessage("system", renameText(v.from, v.to, v.reason), { tags }));
+    this.host.show(serverId, v.to, makeMessage("system", renameText(v.by, v.from, v.to, v.reason), { tags }));
     this.host.log(serverId, v.to, tags, v);
   }
 

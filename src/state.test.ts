@@ -48,8 +48,14 @@ test("only the newest actions are kept, and the numbers stay small", () => {
 
 test("saved state loads back", () => {
   const path = join(dir, "nested", "honk", "state.json");
-  saveState(path, { recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {}, pins: [] });
-  expect(loadState(path)).toEqual({ recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 }, openDms: {}, pins: [] });
+  const state = {
+    recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 },
+    openDms: {},
+    pins: [],
+    channelRenames: { libera: { "#honk": "#goose" } },
+  };
+  saveState(path, state);
+  expect(loadState(path)).toEqual(state);
   expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);
 });
 
@@ -71,14 +77,14 @@ test("entries that are not numbers are dropped, the rest renumbered", () => {
 test("the open DMs of each server load back, in their order", () => {
   const path = join(dir, "state.json");
   const openDms = { libera: ["erin", "NickServ"], oftc: ["bob"] };
-  saveState(path, { recentActions: {}, openDms, pins: [] });
+  saveState(path, { recentActions: {}, openDms, pins: [], channelRenames: {} });
   expect(loadState(path).openDms).toEqual(openDms);
 });
 
 test("a broken openDms keeps the recent actions and drops what is not a nick", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ recentActions: { a: 1 }, openDms: ["erin"] }));
-  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {}, pins: [] });
+  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {}, pins: [], channelRenames: {} });
   writeFileSync(
     path,
     JSON.stringify({ recentActions: {}, openDms: { libera: ["erin", 3, "", null], oftc: "bob", x: [] } }),
@@ -104,7 +110,7 @@ test("the pins load back as one ordered list", () => {
     { serverId: "oftc", buffer: "#rust" },
     { serverId: "0x4f", buffer: "_Z4hlpvv" },
   ];
-  saveState(path, { recentActions: {}, openDms: {}, pins });
+  saveState(path, { recentActions: {}, openDms: {}, pins, channelRenames: {} });
   expect(loadState(path).pins).toEqual(pins);
   expect(JSON.parse(readFileSync(path, "utf8")).pins).toEqual([["libera", "#rust"], ["oftc", "#rust"], ["0x4f", "_Z4hlpvv"]]);
 });
@@ -130,4 +136,13 @@ test("at startup, the pins of a server no longer in the config are dropped", () 
     { serverId: "oftc", buffer: "bob" },
   ];
   expect(pinsOfServers([rust, gone, bob], ["oftc", "libera"])).toEqual([rust, bob]);
+});
+
+test("a channel rename that is not two names is dropped", () => {
+  const path = join(dir, "state.json");
+  writeFileSync(
+    path,
+    JSON.stringify({ channelRenames: { libera: { "#honk": "#goose", "#a": "", "#b": 3 }, oftc: ["#x"], x: {} } }),
+  );
+  expect(loadState(path).channelRenames).toEqual({ libera: { "#honk": "#goose" } });
 });

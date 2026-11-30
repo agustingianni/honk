@@ -88,6 +88,7 @@ export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "top
  *   :alice KICK #honk dave :x  -> kick by alice of dave, reason "x", in #honk
  *   :dave NICK dave_           -> nick change of dave to dave_, no channel
  *   :alice MODE #honk +o dave  -> mode "+o dave" by alice, in #honk
+ *   :alice RENAME #a #b :x     -> rename by alice, subject "#a #b", reason "x", in #b
  *
  * Live lines and History both go through here. The Replay check (ADR 0003) merges a
  * live Event with its History copy only when kind, nick, subject and text match, so
@@ -119,7 +120,8 @@ export function eventOf(v: Known | undefined): { channel?: string; event: EventI
       if (isChannelName(v.target)) found = { channel: v.target, event: { kind: "mode", nick: v.nick, text: v.modes.join(" ") } };
       break;
     case "rename":
-      found = { channel: v.to, event: { kind: "rename", nick: v.from, subject: v.to, text: v.reason } };
+      // The subject holds both names, "#old #new": a channel name has no space.
+      found = { channel: v.to, event: { kind: "rename", nick: v.by, subject: `${v.from} ${v.to}`, text: v.reason } };
       break;
   }
   return found?.event.nick ? found : undefined;

@@ -129,6 +129,7 @@ import {
   type StsStore,
 } from "./protocol/index.ts";
 import { UserLists } from "./userList.ts";
+import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
@@ -407,6 +408,11 @@ export class IrcManager {
   private pins: Pin[] = [];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, { config: ServerConfig; dms: string[] }>();
+  /**
+   * Server id -> the channels the server renamed, so the config's old names join the
+   * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
+   */
+  private channelRenames = new Map<string, ChannelRenames>();
   private lastWakeTick = Date.now();
   /** Writes Lines to the Log, if honk keeps one. See logRecorder.ts. */
   private readonly logRecorder: LogRecorder | undefined;
@@ -577,6 +583,9 @@ export class IrcManager {
     this.requestedJoins.set(joinKey(serverId, channelKey), Date.now() + REQUESTED_JOIN_TTL_MS);
     // You want it back: its JOIN opens the buffer, and a reconnect rejoins it.
     this.getControl(serverId).left.delete(channelKey);
+    // Even if the server renamed it once: the config's name means this channel again.
+    const renames = this.channelRenames.get(serverId);
+    if (renames) this.channelRenames.set(serverId, withoutRename(renames, channel, (n) => this.key(serverId, n)));
   }
 
   private takeRequestedJoin(serverId: string, channel: string): boolean {
@@ -752,9 +761,10 @@ export class IrcManager {
    * they open again with their Lines from the Log. On connect they ask for their read
    * marker and History (loadMissedDms, or loadOpenDms with no Sync marker). Its
    * Pinned buffers (see restorePins) open too, so its first connection joins the
-   * pinned channels, as it joins every open channel.
+   * pinned channels, as it joins every open channel. `renames` are its channels the
+   * server renamed in an earlier run: the config's old names join the new ones.
    */
-  addServer(config: ServerConfig, openDms: readonly string[] = []): void {
+  addServer(config: ServerConfig, openDms: readonly string[] = [], renames: ChannelRenames = {}): void {
     this.dropWelcome();
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
     if (this.closedServers.delete(config.id)) this.pins = this.pins.filter((p) => p.serverId !== config.id);
@@ -788,6 +798,7 @@ export class IrcManager {
       this.servers.set(config.id, server);
       this.controls.set(config.id, createControl());
       this.serverOrder.push(config.id);
+      if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
     }
 
     if (!this.active) {
@@ -1159,7 +1170,10 @@ export class IrcManager {
     const open = first ? server.bufferOrder.filter((b) => server.buffers[b]?.kind === "channel") : [];
     const left = this.getControl(serverId).left;
     const want: { name: string }[] = [];
-    for (const name of [...(server.config.channels ?? []), ...open]) {
+    const renames = this.channelRenames.get(serverId) ?? {};
+    const fold = (name: string) => this.key(serverId, name);
+    const configured = (server.config.channels ?? []).map((name) => renamedName(renames, name, fold));
+    for (const name of [...configured, ...open]) {
       const key = this.key(serverId, name);
       // A channel you were kicked from waits for your /join.
       if (pending.has(key) || left.has(key) || isKicked(server, name)) continue;
@@ -1946,15 +1960,15 @@ export class IrcManager {
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
   }
 
-  /** A channel was renamed: keep old Log rows under the new name, and don't auto-rejoin the old one. */
+  /**
+   * The server renamed channel `from` to `to`. Its Log rows move to the new name, and a
+   * config that names `from` joins `to` from now on, also after a restart.
+   */
   private onChannelRenamed(serverId: string, from: string, to: string): void {
-    const ctrl = this.getControl(serverId);
-    const fromKey = this.key(serverId, from);
-    const toKey = this.key(serverId, to);
-    if (fromKey !== toKey) {
-      ctrl.left.set(fromKey, from);
-      ctrl.left.delete(toKey);
-    }
+    // You are in `to` now, even if you closed a channel of that name before.
+    this.getControl(serverId).left.delete(this.key(serverId, to));
+    const renames = this.channelRenames.get(serverId) ?? {};
+    this.channelRenames.set(serverId, withRename(renames, from, to, (n) => this.key(serverId, n)));
     this.logRecorder?.rename(serverId, from, to);
   }
 
@@ -2486,6 +2500,13 @@ export class IrcManager {
   /** All Pinned buffers in their order, also those of a server closed in this run. honk saves them. */
   pinnedBuffers(): Pin[] {
     return this.pins.map((p) => ({ ...p }));
+  }
+
+  /** Server id -> its renamed channels, for the servers that have any. honk saves them. */
+  renamedChannels(): Record<string, Record<string, string>> {
+    const result: Record<string, Record<string, string>> = {};
+    for (const [id, renames] of this.channelRenames) if (Object.keys(renames).length > 0) result[id] = { ...renames };
+    return result;
   }
 
   /** True if Buffer `name` of this server is pinned. */

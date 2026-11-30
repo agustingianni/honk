@@ -54,8 +54,10 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
         return line("part", quitText(row.nick, row.text), undefined, { nick: row.nick, move: "quit" });
       case "nick":
         return line("system", nickText(row.nick, row.subject ?? ""));
-      case "rename":
-        return line("system", renameText(row.nick, row.subject ?? buffer, row.text));
+      case "rename": {
+        const [from = "", to = buffer] = (row.subject ?? "").split(" ");
+        return line("system", renameText(row.nick, from, to, row.text));
+      }
       case "mode":
         return Object.assign(line("system", modeText(row.nick, row.text)), {
           modeChange: { by: row.nick, args: row.text.split(" ") },
