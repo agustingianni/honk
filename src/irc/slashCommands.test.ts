@@ -80,6 +80,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
+    historyEdge: () => undefined,
     connect: (id) => void connected.push(id),
     addServer: (config) => void added.push(config),
     disconnect: () => {},
@@ -131,6 +132,35 @@ describe("Commands", () => {
     commands.run("topic");
     expect(sent).toEqual(["TOPIC #rust"]);
     expect(asked).toEqual(["#rust"]);
+  });
+
+  test("/topic -delete clears this channel's topic (#183)", () => {
+    const { sent, replies, asked, commands } = setup();
+    commands.run("topic -delete");
+    expect(sent).toEqual(["TOPIC #rust "]);
+    expect(replies).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("/topic -delete #channel clears that channel's topic, from any buffer", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    commands.run("topic -delete #go");
+    expect(sent).toEqual(["TOPIC #go "]);
+  });
+
+  test("a topic that only starts with -delete is set as the topic", () => {
+    const { sent, commands } = setup();
+    // fit cuts every text to 5 bytes in this setup.
+    commands.run("topic -delete me");
+    commands.run("topic -delete #go now");
+    expect(sent).toEqual(["TOPIC #rust -dele", "TOPIC #rust -dele"]);
+  });
+
+  test("/topic -delete alone outside a channel says to use it inside one", () => {
+    const { sent, replies, commands } = setup("alice");
+    commands.run("topic -delete");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: Use /topic inside a channel."]);
   });
 
   test("/raw MODE #channel asks for its modes; a mode change does not", () => {

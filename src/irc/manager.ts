@@ -37,6 +37,7 @@ import {
   askBackfillTargets,
   askFill,
   History,
+  type HistoryEdge,
   type HistoryRequest,
   historyFailTarget,
   labelOf,
@@ -226,6 +227,8 @@ interface ServerControl {
   createdNext?: string;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
+  /** Where the last History batch of each Buffer (by nameKey) reached back to. See askOlder. */
+  historyEdges: Map<string, HistoryEdge>;
   /**
    * The away text last shown, by nick (see nameKey) and then by buffer, so a DM says
    * "is away" once, not per message.
@@ -296,6 +299,7 @@ function createControl(): ServerControl {
     topicOnJoin: new Set(),
     modesAsked: new Set(),
     historyRequests: [],
+    historyEdges: new Map(),
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
@@ -467,6 +471,7 @@ export class IrcManager {
     log: (serverId, target, request) => this.logRecorder?.history(serverId, target, request),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     latestCame: (serverId, target, reply) => this.noteOfflineFill(serverId, target, reply),
+    edges: (serverId) => this.getControl(serverId).historyEdges,
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -2220,6 +2225,8 @@ export class IrcManager {
     this.moveActive(serverId, from, to ?? STATUS_BUFFER);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
+    // The next /history of a Buffer opened under that name asks from its own Lines.
+    this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
   }
 
   /**
@@ -3053,6 +3060,8 @@ export class IrcManager {
       // Not reloaded when the connection is ready. See reloadEarlyBuffers.
       const ctrl = this.getControl(serverId);
       ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
+      // A /history after /clear starts over from the latest Lines.
+      ctrl.historyEdges.delete(this.key(serverId, name));
     },
     server: (serverId) => this.servers.get(serverId),
     servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
@@ -3081,6 +3090,7 @@ export class IrcManager {
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
+    historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
     connect: (serverId) => void this.connectServer(serverId),
     addServer: (config) => this.addServer(config, [], {}, "new"),
     // Only /disconnect: quitting honk leaves each server as it was, for the next start.
@@ -3195,9 +3205,14 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
-    // Spaces at the end are dropped, as they always were; one at the start is kept (#183).
-    const text = raw.trimEnd();
-    const parts = splitForSend(session, buffer, "message", text);
+    // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
+    // end that would go out as a message of their own are dropped.
+    let text = raw;
+    let parts = splitForSend(session, buffer, "message", text);
+    if (typeof parts !== "string" && parts.length > 1 && !parts.at(-1)!.trim()) {
+      text = raw.trimEnd();
+      parts = splitForSend(session, buffer, "message", text);
+    }
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;

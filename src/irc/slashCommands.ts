@@ -16,8 +16,8 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
-import { askOlder, type HistoryRequest } from "./history.ts";
+import { insideOnly, SLASH_COMMANDS, syntax, topicToDelete, usage } from "./commands.ts";
+import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -109,6 +109,8 @@ export interface CommandHost {
   ): void;
   /** The History requests of this server that wait for their reply. See history.ts. */
   pending(serverId: string): HistoryRequest[];
+  /** Where the last History batch of a Buffer (by nameKey) reached back to. See askOlder. */
+  historyEdge(serverId: string, key: string): HistoryEdge | undefined;
   connect(serverId: string): void;
   addServer(config: ServerConfig): void;
   disconnect(serverId: string, reason: string): void;
@@ -440,8 +442,16 @@ export class Commands {
       }
 
       case "topic": {
-        if (!activeServerId || !session || !isChannelName(activeBuffer)) {
+        // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
+        // A topic that is the word "-delete" alone goes out with /raw.
+        const toDelete = topicToDelete(args);
+        const channel = toDelete || activeBuffer;
+        if (!activeServerId || !session || !isChannelName(channel)) {
           return reply("Use /topic inside a channel.", "error");
+        }
+        if (toDelete !== undefined) {
+          session.send("TOPIC", [channel, ""]);
+          return;
         }
         if (!rest) {
           this.host.askingTopic(activeServerId, activeBuffer);
@@ -513,7 +523,8 @@ export class Commands {
           );
         }
         const pending = this.host.pending(server.id);
-        askOlder(session, pending, activeBuffer, nameKey(activeBuffer, casemappingOf(server)), buf?.messages ?? [], limit);
+        const key = nameKey(activeBuffer, casemappingOf(server));
+        askOlder(session, pending, activeBuffer, key, buf?.messages ?? [], limit, this.host.historyEdge(server.id, key));
         return;
       }
 

@@ -154,6 +154,17 @@ test("/topic in a channel with no topic says so", async () => {
   await until(() => texts("#honk").includes("No topic is set."));
 });
 
+test("/topic -delete sends an empty topic, and the channel then has none (#183)", async () => {
+  await inHonk();
+  irc.setTopic("#honk", "Rust talk", "alice");
+  await until(() => texts("#honk").includes("alice changed the topic to: Rust talk"));
+  m.handleInput("/topic -delete");
+  await until(() => irc.received.some((l) => l.command === "TOPIC"));
+  expect(irc.received.find((l) => l.command === "TOPIC")!.raw).toBe("TOPIC #honk :");
+  m.handleInput("/topic");
+  await until(() => texts("#honk").includes("No topic is set."));
+});
+
 test("a /topic the server refuses does not make a later topic say who set it", async () => {
   await inHonk();
   // A channel Buffer for a channel the server does not have: TOPIC gets 403.
@@ -385,7 +396,8 @@ test("/history sends a label, and a FAIL for one channel leaves another /history
   m.handleInput("/history 5");
   await until(() => texts("#honk").some((t) => t.includes("no older messages")));
   expect(texts("#honk").at(-1)).toBe("The server has no older messages in #honk.");
-  const sent = irc.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "LATEST");
+  // The two /history requests are the last two: LATEST, or BEFORE the Events of the join (#150).
+  const sent = irc.received.filter((l) => l.command === "CHATHISTORY");
   expect(sent.slice(-2).every((l) => l.raw.startsWith("@label="))).toBe(true);
 });
 
