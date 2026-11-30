@@ -163,7 +163,9 @@ your config file, and start honk again. Or start honk with `--password`:
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
-`ircs://` or `irc://` URLs. honk uses TLS on any port, except 6667, which
+`ircs://` or `irc://` URLs. An IPv6 host goes in brackets when a port follows it,
+as in `/connect [2001:db8::1]:6697` or `ircs://[2001:db8::1]/`; alone it needs
+none: `/connect 2001:db8::1`. honk uses TLS on any port, except 6667, which
 means plain text. To connect without TLS on another port, add `-notls`. If the
 port has no TLS, honk stops and shows the command to type:
 

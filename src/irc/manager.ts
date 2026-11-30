@@ -1,5 +1,5 @@
 import { defaultNick, matchesTarget } from "../config.ts";
-import { mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -1132,7 +1132,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage(
             "system",
-            `Connecting to ${server.config.host}:${st.port} (${tlsLabel(st)}) as ${server.config.nick}...`,
+            `Connecting to ${hostPort(server.config.host, st.port)} (${tlsLabel(st)}) as ${server.config.nick}...`,
           ),
         );
         return;

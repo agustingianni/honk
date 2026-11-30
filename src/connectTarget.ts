@@ -12,6 +12,7 @@
  * channel starts with # or &, and the first other word after the host is the nick.
  */
 
+import { isIPv6 } from "node:net";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 
 export interface ConnectTarget {
@@ -44,6 +45,16 @@ function readPort(word: string): { port: number; tls?: boolean } | undefined {
   return m[1] ? { port, tls: true } : { port };
 }
 
+/**
+ * "host:port", with an IPv6 host in brackets, so that the two read apart and /connect
+ * reads the text back:
+ *
+ *   ("2001:db8::1", 7000) -> "[2001:db8::1]:7000"
+ */
+export function hostPort(host: string, port: number): string {
+  return isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
+}
+
 /** The port a server uses when none is given. */
 function defaultPort(tls: boolean): number {
   return tls ? 6697 : 6667;
@@ -67,23 +78,33 @@ export function isIrcUrl(word: string): boolean {
   return /^ircs?:\/\//i.test(word);
 }
 
+/** What is wrong with a word that starts with "[" but does not hold an IPv6 address. */
+function notBracketedIPv6(word: string): string {
+  return `${word} is not an IPv6 address in brackets, such as [2001:db8::1]:6697.`;
+}
+
 /**
  * "ircs://alice@irc.libera.chat:6697/#libera,honk?key" -> its parts. A channel without
  * a prefix gets "#", as the draft says. An ircs URL without a port means 6697, as other
  * clients read it, not the draft's 994.
  */
 function readUrl(word: string): ConnectTarget | string {
-  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/:?#]*)(?::([^/?#]*))?\/?([^?]*)/i.exec(word);
-  if (!m || !m[3]) return `No host in ${word}.`;
+  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/?#]*)\/?([^?]*)/i.exec(word);
+  if (!m) return `No host in ${word}.`;
+  // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
+  const split = splitHostPort(m[3]!.replaceAll("%25", "%"));
+  if (typeof split === "string") return split;
+  const { host, portText } = split;
+  if (!host) return `No host in ${word}.`;
   const tls = m[1]!.toLowerCase() === "ircs";
   let port: number | undefined;
-  if (m[4]) {
-    port = readPort(m[4])?.port;
-    if (port === undefined) return `Invalid port: ${m[4]}`;
+  if (portText) {
+    port = readPort(portText)?.port;
+    if (port === undefined) return `Invalid port: ${portText}`;
   }
   const nick = m[2]?.split(":")[0] || undefined;
   const channels: string[] = [];
-  const parts = (m[5] ?? "").split(",");
+  const parts = (m[4] ?? "").split(",");
   if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
   for (const raw of parts) {
     let name = raw;
@@ -95,7 +116,28 @@ function readUrl(word: string): ConnectTarget | string {
     if (!name || URL_FLAGS.has(name.toLowerCase())) continue;
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
-  return { host: m[3], ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels };
+  return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels };
+}
+
+/**
+ * "host:6697", "host/6697" or "host/+6697" -> the host and the port text after it.
+ * An IPv6 address has ":" in it, so a bare one is all host, and one with a port goes in
+ * brackets, as in a URL:
+ *
+ *   "2001:db8::1"        -> host "2001:db8::1", no port
+ *   "[2001:db8::1]:6697" -> host "2001:db8::1", port text "6697"
+ *
+ * A word in brackets that is not an IPv6 address returns what is wrong, as one sentence.
+ */
+function splitHostPort(word: string): { host: string; portText?: string } | string {
+  if (isIPv6(word)) return { host: word };
+  if (word.startsWith("[")) {
+    const m = /^\[([^\]]*)\](?:[:/](.*))?$/.exec(word);
+    if (!m || !isIPv6(m[1]!)) return notBracketedIPv6(word);
+    return m[2] === undefined ? { host: m[1]! } : { host: m[1]!, portText: m[2] };
+  }
+  const cut = word.search(/[:/]/);
+  return cut === -1 ? { host: word } : { host: word.slice(0, cut), portText: word.slice(cut + 1) };
 }
 
 /** Returns the target, or what is wrong as one sentence. */
@@ -125,10 +167,9 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
         target = url;
         continue;
       }
-      // "host:6697", "host/6697" or "host/+6697".
-      const cut = word.search(/[:/]/);
-      const host = cut === -1 ? word : word.slice(0, cut);
-      const portText = cut === -1 ? undefined : word.slice(cut + 1);
+      const split = splitHostPort(word);
+      if (typeof split === "string") return split;
+      const { host, portText } = split;
       if (!host || PORT_WORD.test(host)) return "Which server? Give its host first.";
       target = { host, channels: [] };
       if (portText !== undefined) {
