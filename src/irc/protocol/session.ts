@@ -613,8 +613,6 @@ export class Session implements Disposable {
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
     const target = this.target();
-    // Anyone on the path reads a password sent without TLS. To this machine, no one is
-    // on the path. The check is on the target, so an STS upgrade to TLS passes.
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
     let link: Link;
     try {
@@ -643,11 +641,10 @@ export class Session implements Disposable {
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
     // the socket reached, before the first line: a Bouncer at home or over a VPN, by any
-    // name, passes. A transport that knows no address leaves it to the host.
-    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer ?? target.host);
+    // name, passes. An STS upgrade made `target` TLS, so it passes too.
+    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
     if (plaintextPassword && !this.o.allowPlaintextPassword) {
-      link.close();
-      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password" } });
+      return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password", address: link.peer } });
     }
     try {
       if (signal.aborted) return;
@@ -1067,16 +1064,14 @@ PRIVATE.addSubnet("fc00::", 7, "ipv6");
 PRIVATE.addSubnet("fe80::", 10, "ipv6");
 
 /**
- * True if `host` is "localhost" or an address on this machine, a private network or a
- * VPN (see PRIVATE). A password sent there in plain text stays off the internet, such as
- * to a Bouncer at home. A name other than "localhost" is not an address: false.
+ * True if `address` is on this machine, a private network or a VPN (see PRIVATE). A
+ * password sent there in plain text stays off the internet, such as to a Bouncer at
+ * home. A name, or "", is not an address: false.
  *
  *   isPrivateAddress("192.168.86.253") -> true     isPrivateAddress("100.101.102.103") -> true
- *   isPrivateAddress("203.0.113.5") -> false       isPrivateAddress("127.0.0.1.nip.io") -> false
+ *   isPrivateAddress("203.0.113.5") -> false       isPrivateAddress("localhost") -> false
  */
-export function isPrivateAddress(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
-  if (h === "localhost") return true;
-  const family = isIP(h);
-  return family !== 0 && PRIVATE.check(h, family === 6 ? "ipv6" : "ipv4");
+export function isPrivateAddress(address: string): boolean {
+  const family = isIP(address);
+  return family !== 0 && PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
 }

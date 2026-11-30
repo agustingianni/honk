@@ -277,7 +277,8 @@ const remote = { host: "irc.example.org", password: "hunter2" } as const;
 
 test("#153: a password without TLS to a public address stops before it is sent, and says what to set", async () => {
   await start(remote, { protocol: at("203.0.113.5") });
-  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not logging in to irc.example.org")));
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not logging in to irc.example.org:")));
+  expect(texts(STATUS_BUFFER).at(-1)).toContain("(203.0.113.5)");
   expect(texts(STATUS_BUFFER).at(-1)).toContain('"allowPlaintextPassword": true');
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password"))).toBe(false);
   await Bun.sleep(100);

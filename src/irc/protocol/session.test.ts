@@ -170,44 +170,35 @@ describe("Session", () => {
       expect(s.state.kind).not.toBe("stopped");
     });
 
-    test.each([
-      ["this machine", "127.0.0.1"],
-      ["this machine", "::1"],
-      ["a home LAN", "192.168.86.253"],
-      ["a home LAN", "::ffff:192.168.86.253"],
-      ["a private network", "10.1.2.3"],
-      ["a private network", "172.20.0.5"],
-      ["Tailscale", "100.101.102.103"],
-      ["an IPv6 private network", "fd7a:115c:a1e0::1"],
-      ["a link-local address", "fe80::1"],
-    ])("to %s (%s), the password goes out with no flag and no warning", async (_, peer) => {
-      const { s, srv, start, events } = setup({ ...plain, host: "bouncer.lan", password: "hunter2" });
-      srv.peer = peer;
+    test.each(["192.168.86.253", "::ffff:192.168.86.253"])(
+      "to a home LAN (%s), by any name, the password goes out with no flag and no warning",
+      async (peer) => {
+        const { s, srv, start, events } = setup({ ...plain, host: "bouncer.lan", password: "hunter2" });
+        srv.peer = peer;
+        await start();
+        expect(srv.written[0]).toBe("CAP LS 302");
+        expect(registering(events)).toMatchObject({ state: { plaintextPassword: false } });
+        expect(s.state.kind).not.toBe("stopped");
+      },
+    );
+
+    test("a peer address the socket could not tell counts as public", async () => {
+      const { s, srv, start } = setup({ ...plain, host: "127.0.0.1", password: "hunter2" });
+      srv.peer = "";
       await start();
-      expect(srv.written[0]).toBe("CAP LS 302");
-      expect(registering(events)).toMatchObject({ state: { plaintextPassword: false } });
-      expect(s.state.kind).not.toBe("stopped");
-    });
-
-    test("a transport that knows no peer address: the host decides", async () => {
-      const lan = setup({ ...plain, host: "192.168.1.2", password: "hunter2" });
-      await lan.start();
-      expect(lan.s.state.kind).not.toBe("stopped");
-      const name = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
-      await name.start();
-      expect(name.s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
     });
 
     test.each([
-      "localhost", "LOCALHOST.", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1",
-      "10.0.0.1", "172.16.0.1", "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.255",
-      "fc00::1", "fd12:3456::1", "fe80::1", "::ffff:192.168.1.1",
-    ])("%s is this machine, a private network or a VPN", (host) => expect(isPrivateAddress(host)).toBe(true));
+      "127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "10.0.0.1", "172.16.0.1",
+      "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.255", "fc00::1", "fd12:3456::1",
+      "fe80::1", "::ffff:192.168.1.1",
+    ])("%s is this machine, a private network or a VPN", (address) => expect(isPrivateAddress(address)).toBe(true));
 
     test.each([
-      "irc.example.org", "localhost.example.org", "127.0.0.1.nip.io", "203.0.113.5", "8.8.8.8", "128.0.0.1",
-      "172.32.0.1", "100.128.0.1", "::2", "2001:db8::1", "::ffff:8.8.8.8",
-    ])("%s is not", (host) => expect(isPrivateAddress(host)).toBe(false));
+      "", "localhost", "irc.example.org", "203.0.113.5", "8.8.8.8", "128.0.0.1", "172.32.0.1", "100.128.0.1", "::2",
+      "2001:db8::1", "::ffff:8.8.8.8",
+    ])("%s is not", (address) => expect(isPrivateAddress(address)).toBe(false));
 
     test("SASL EXTERNAL, or no password: it connects to a public address", async () => {
       for (const o of [{ authMethod: "saslExternal" }, {}] as const) {

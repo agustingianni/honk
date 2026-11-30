@@ -28,8 +28,11 @@ export interface Link {
   chunks(): AsyncIterable<Uint8Array>;
   /** Sends what is still buffered (a QUIT), then closes. Aborting the signal does the same. */
   close(): void;
-  /** The address the socket reached, such as "192.168.86.253", when the transport knows it. */
-  readonly peer?: string;
+  /**
+   * The server's address, such as "192.168.86.253": the one the socket reached, never a
+   * proxy's. "" if the socket could not tell, which counts as a public address.
+   */
+  readonly peer: string;
 }
 
 export interface Transport {
@@ -92,7 +95,7 @@ export const tcpTransport: Transport = {
           write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
           chunks: () => sock,
           close,
-          ...(sock.remoteAddress ? { peer: sock.remoteAddress } : {}),
+          peer: sock.remoteAddress ?? "",
         });
       });
     });
