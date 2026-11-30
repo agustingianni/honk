@@ -13,12 +13,23 @@ function labelColor(match: Completion): string {
 }
 
 /**
+ * How many matches fit in `height` rows: the border takes 2, and the "3 of 20" counter
+ * one more when the matches do not all fit. Never more than COMPLETION_ROWS, never
+ * less than 1.
+ */
+export function rowsFor(count: number, height: number): number {
+  const room = height - 2;
+  const rows = Math.min(COMPLETION_ROWS, room);
+  return Math.max(1, count > rows ? Math.min(rows, room - 1) : rows);
+}
+
+/**
  * The first match the list shows, so the selected one stays in view: the selection sits
  * in the middle of the window once the list scrolls.
  */
-export function windowStart(selected: number, count: number): number {
-  if (count <= COMPLETION_ROWS) return 0;
-  return Math.min(Math.max(0, selected - Math.floor(COMPLETION_ROWS / 2)), count - COMPLETION_ROWS);
+export function windowStart(selected: number, count: number, rows: number): number {
+  if (count <= rows) return 0;
+  return Math.min(Math.max(0, selected - Math.floor(rows / 2)), count - rows);
 }
 
 /**
@@ -37,6 +48,7 @@ export function CompletionList({
   left,
   bottom,
   maxWidth,
+  maxHeight,
 }: {
   matches: readonly Completion[];
   selected: number;
@@ -46,13 +58,17 @@ export function CompletionList({
   bottom: number;
   /** The most columns the list may take, border included. */
   maxWidth: number;
+  /** The most rows the list may take, border included. */
+  maxHeight: number;
 }) {
-  const start = windowStart(selected, matches.length);
-  const visible = matches.slice(start, start + COMPLETION_ROWS);
-  const counter = matches.length > COMPLETION_ROWS ? `${selected + 1} of ${matches.length}` : "";
+  const rows = rowsFor(matches.length, maxHeight);
+  const start = windowStart(selected, matches.length, rows);
+  const visible = matches.slice(start, start + rows);
+  const counter = matches.length > rows ? `${selected + 1} of ${matches.length}` : "";
   // The border, the marker and a space on each side of the label.
   const chrome = 2 + 2 + 1;
-  const widest = Math.max(cellWidth(counter), ...visible.map((m) => cellWidth(m.label)));
+  // All the matches, not only the ones in view, so the box keeps its width as it scrolls.
+  const widest = Math.max(cellWidth(counter), ...matches.map((m) => cellWidth(m.label)));
   const width = Math.max(chrome + 1, Math.min(widest + chrome, maxWidth));
   const labelRoom = width - chrome;
 

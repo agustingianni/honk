@@ -17,7 +17,7 @@ import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, Ser
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions } from "./completion.ts";
-import { CompletionList } from "./CompletionList.tsx";
+import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
@@ -77,6 +77,16 @@ const SHIFT_SCROLL_LINES = 3;
 /** The rows of the input bar at the bottom of the pane. */
 const INPUT_BAR_HEIGHT = 3;
 
+/** True when the input holds the selected match, in the Buffer the matches came from. */
+function completionInInput(c: TabCompletion, input: string, bufferKey: string): boolean {
+  return c.bufferKey === bufferKey && c.matches[c.index]?.line === input;
+}
+
+/** True when the list of matches shows: the input holds one of several. */
+function completionListOpen(c: TabCompletion, input: string, bufferKey: string): boolean {
+  return c.matches.length > 1 && completionInInput(c, input, bufferKey);
+}
+
 /** A Tab completion in progress. */
 interface TabCompletion {
   matches: Completion[];
@@ -84,6 +94,8 @@ interface TabCompletion {
   index: number;
   /** The input line before the first Tab. Esc puts it back. */
   original: string;
+  /** The Buffer the matches came from. Another Buffer shown closes the list. */
+  bufferKey: string;
 }
 
 /** True when the view shows the last row of `sb`. */
@@ -471,8 +483,7 @@ export function ChatPane({
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     // The list is open while the input holds one of several matches.
-    const listOpen =
-      active !== null && active.matches.length > 1 && active.matches[active.index]?.line === current;
+    const listOpen = active !== null && completionListOpen(active, current, bufferKey);
 
     if (key.name === "escape" && listOpen) {
       setCompletion(null);
@@ -492,7 +503,7 @@ export function ChatPane({
       if (key.name === "up") step = -1;
       if (key.name === "down") step = 1;
     }
-    if (step !== 0 && active && active.matches[active.index]?.line === current) {
+    if (step !== 0 && active && completionInInput(active, current, bufferKey)) {
       const index = (active.index + step + active.matches.length) % active.matches.length;
       setCompletion({ ...active, index });
       setInputText(active.matches[index]!.line);
@@ -512,7 +523,7 @@ export function ChatPane({
       });
 
       if (matches.length > 0) {
-        setCompletion({ matches, index: 0, original: current });
+        setCompletion({ matches, index: 0, original: current, bufferKey });
         setInputText(matches[0]!.line);
       }
       return;
@@ -903,18 +914,22 @@ export function ChatPane({
         </Clickable>
       )}
 
-      {inputFocused &&
-      completion &&
-      completion.matches.length > 1 &&
-      completion.matches[completion.index]?.line === inputValue ? (
+      {inputFocused && completion && completionListOpen(completion, inputValue, bufferKey) ? (
         <CompletionList
           matches={completion.matches}
           selected={completion.index}
-          // Under the start of the typed text, after the prompt.
-          left={2 + cellWidth(promptLabel) + cellWidth(` ${glyphs.prompt} `)}
+          // Under the word being completed: after the prompt and the text before the word.
+          left={
+            2 +
+            cellWidth(promptLabel) +
+            cellWidth(` ${glyphs.prompt} `) +
+            cellWidth(completion.original.slice(0, completion.original.lastIndexOf(" ") + 1))
+          }
           // Over the input bar's empty top row, right above the input line.
           bottom={INPUT_BAR_HEIGHT - 1}
           maxWidth={paneWidth}
+          // The feed's rows and that empty row. Before the first layout, room for all.
+          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + 1}
         />
       ) : null}
 

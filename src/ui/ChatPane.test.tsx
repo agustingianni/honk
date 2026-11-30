@@ -988,6 +988,19 @@ describe("the Tab completion list", () => {
     }
   });
 
+  test("the list opens under the word it completes", async () => {
+    const pane = await typedPane("hello al");
+    try {
+      await pane.press("TAB");
+      const rows = pane.screen().split("\n");
+      const inputRow = rows.find((row) => row.includes("test/#honk"))!;
+      const top = rows.find((row) => row.includes(glyphs.border?.topLeft ?? "╭"))!;
+      expect(top.indexOf(glyphs.border?.topLeft ?? "╭")).toBe(inputRow.indexOf("alan"));
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("a single match goes in with no list", async () => {
     const pane = await typedPane("ka");
     try {
