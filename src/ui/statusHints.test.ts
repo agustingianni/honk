@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type StatusHintOptions, statusHints } from "./statusHints.ts";
 
-const all = { sidebarFits: true, nicklistFits: true, pinCount: 0 };
+const all = { sidebarFits: true, nicklistFits: true, canListChannels: false, pinCount: 0 };
 const upgradeable = { latest: "v0.3.0", upgradeable: true };
 
 /** The hints as the status bar prints them. */
@@ -55,6 +55,15 @@ describe("statusHints", () => {
     expect(line({ ...all, pinCount: 3, update: null }, 62)).toBe(
       "^K omnibox  ^B sidebar  Alt+U users  Alt+↑/↓ switch  ^C quit",
     );
+  });
+
+  test("on a server with a host, Alt+L names the channel list; it drops right after the pins", () => {
+    const o = { ...all, canListChannels: true, pinCount: 3, update: null };
+    expect(line(o, 200)).toBe(
+      "^K omnibox  ^B sidebar  Alt+U users  Alt+L channels  Alt+↑/↓ switch  Alt+1-3 pins  ^C quit",
+    );
+    expect(line(o, 78)).toBe("^K omnibox  ^B sidebar  Alt+U users  Alt+L channels  Alt+↑/↓ switch  ^C quit");
+    expect(line(o, 70)).toBe("^K omnibox  ^B sidebar  Alt+U users  Alt+↑/↓ switch  ^C quit");
   });
 
   test("in very little space, ^K omnibox and ^C quit stay longest", () => {

@@ -151,6 +151,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
+| Alt+L | List and search the channels on this server (see [Channel list](#channel-list)) |
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
@@ -164,7 +165,7 @@ In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
 On macOS, the Option key types characters by default (Option+2 types `™`)
-instead of acting as Alt, so Alt+U, Alt+W and Alt+1 to Alt+9 may not reach
+instead of acting as Alt, so Alt+L, Alt+U, Alt+W and Alt+1 to Alt+9 may not reach
 honk. On Linux and Windows, Alt works as it is.
 
 The fix is to make the left Option key act as Alt in your terminal. The right
@@ -180,8 +181,9 @@ for `@` or brackets:
 | WezTerm | Nothing to do: the left Option key is Alt by default |
 | Terminal.app | Settings > Profiles > Keyboard: "Use Option as Meta key" (both Option keys) |
 
-Without the setting, use the omnibox instead: pick "View: Toggle User List" or
-"Close", or type part of a pinned buffer's name to go to it.
+Without the setting, use the omnibox instead: pick "Server: List Channels",
+"View: Toggle User List" or "Close", type `/list`, or type part of a pinned
+buffer's name to go to it.
 
 In Ghostty, Alt+Up and Alt+Down work without this, because Option with an
 arrow key types no character.
@@ -218,6 +220,30 @@ it is not in `channels` (except behind a bouncer that restored your channels),
 and a pinned DM opens again. A pin of a server that is not connected stays in
 its place, muted. A pin of a server you closed comes back when you reopen it,
 and the pins of a server removed from the config are dropped.
+
+### Channel list
+
+Alt+L, or `/list words`, lists the channels on the server you are on and
+searches them as you type:
+
+```
+Channels on libera   6,556   updated 3 min ago
+##rust                         Rust language | https://rust-lang.org   1,051
+#debian-rust                                 Debian Rust packaging       182
+```
+
+Channel names match first, the way the omnibox matches, then channels whose
+topic holds the words. Channels with more users come first when the match is
+as good. Enter joins the channel, or goes to it if you are in it. Ctrl+R asks
+the server for a new list. On servers that allow it, Ctrl+S adds the channels
+with only 1 or 2 users, which Libera and other Solanum servers leave out.
+
+honk asks for the list when you open it, never when it connects, and keeps it
+while it runs. A list older than 5 minutes shows at once while a new one loads.
+Many servers allow one list for everybody every few seconds, or none in the
+first minute after you connect. honk then tries once more after 12 seconds, or
+shows what the server said. On Libera and EsperNet, the `alis` service
+also searches channels: `/msg alis LIST *rust*`.
 
 ### What honk does not do yet
 
@@ -489,7 +515,10 @@ honk uses the mouse: you can click a channel, a nick, a link or an omnibox
 row, and scroll the chat with the wheel. A sidebar row under the mouse shows a
 close mark at its end (`×`, or `x` with `--ascii`): click it, or middle-click
 the row, to close it as `/close` does. The `*status` of a connected server has no close mark, so a stray
-click never drops all of its channels. While honk has the mouse, a plain drag
+click never drops all of its channels. A click on a server's name opens its
+`*status`, and connects the server if it is disconnected or honk stopped
+retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
+`--ascii`) in place of its status under the mouse. While honk has the mouse, a plain drag
 does not select text in the terminal. Hold a key while you drag instead: Shift
 in most terminals, Option in iTerm2, or Fn in Terminal.app.
 

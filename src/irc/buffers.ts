@@ -197,6 +197,14 @@ export function isOnline(server: ServerState): boolean {
   return server.status === "connected" || server.status === "connecting" || server.status === "reconnecting";
 }
 
+/**
+ * True if a click on the server, like /connect with no argument, would connect it: it has
+ * a host and is not trying to connect (disconnected, or stopped: honk gave up retrying).
+ */
+export function canConnect(server: ServerState): boolean {
+  return !isOnline(server) && Boolean(server.config.host);
+}
+
 /** True if `name` is a channel you were kicked from, still open. See BufferState.kicked. */
 export function isKicked(server: ServerState, name: string): boolean {
   return server.buffers[bufferKey(server, name)]?.kicked === true;

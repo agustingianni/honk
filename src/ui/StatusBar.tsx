@@ -3,6 +3,7 @@ import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
 import { cellWidth, statusIndicator } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
+import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
 
 interface StatusBarProps {
@@ -57,7 +58,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
-  const hints = statusHints({ sidebarFits, nicklistFits, pinCount, update }, room);
+  const hints = statusHints({ sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update }, room);
 
   return (
     <box

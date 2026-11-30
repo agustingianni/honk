@@ -54,6 +54,8 @@ async function actions(
       onPreviewTheme={noop}
       onChooseTheme={noop}
       recentActions={{}}
+      onRequestChannels={noop}
+      onJoinChannel={noop}
       onActionUsed={noop}
       logSearch={{ off: "not in this test" }}
       onOpenHit={noop}

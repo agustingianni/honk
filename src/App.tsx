@@ -5,7 +5,7 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { searchCommand } from "./irc/commands.ts";
+import { listCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -16,7 +16,8 @@ import { ChatPane, type NickColumnMemory } from "./ui/ChatPane.tsx";
 import { ContextView } from "./ui/ContextView.tsx";
 import { setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
@@ -48,6 +49,8 @@ interface OmniboxOpen {
   key: number;
   search?: string;
   hitId?: number;
+  /** Open on a Server's Channel list (Alt+L, /list). */
+  channels?: ChannelsOpen;
 }
 
 /**
@@ -95,6 +98,32 @@ export function App({
       openOmnibox({ search: text });
     },
     [openOmnibox],
+  );
+  const requestChannels = useCallback(
+    (serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean }) => manager.requestChannelList(serverId, opts),
+    [manager],
+  );
+  /** Enter in the Channel list. */
+  const joinListedChannel = useCallback(
+    (serverId: string, channel: string) => {
+      setHit(null);
+      manager.openChannel(serverId, channel);
+    },
+    [manager],
+  );
+  /**
+   * Alt+L and /list: the Channel list of a Server, with `words` typed. False for a
+   * Server with no host to ask (the welcome screen, the demo).
+   */
+  const openChannels = useCallback(
+    (serverId: string, words: string): boolean => {
+      if (!canListChannels(manager.getSnapshot().servers.find((s) => s.id === serverId))) return false;
+      setHit(null);
+      manager.requestChannelList(serverId, { ifStale: true });
+      openOmnibox({ channels: { serverId, words } });
+      return true;
+    },
+    [manager, openOmnibox],
   );
   const [recentKeys, setRecentKeys] = useState<string[]>([]);
   const [themeId, setThemeId] = useState(initialThemeId);
@@ -163,11 +192,14 @@ export function App({
     (value: string) => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
+      const listWords = listCommand(value);
+      const serverId = manager.getSnapshot().active?.serverId;
+      if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
       if (manager.handleInput(value) === "quit") quit();
     },
-    [manager, quit, openSearch],
+    [manager, quit, openSearch, openChannels],
   );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
@@ -255,6 +287,11 @@ export function App({
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
     if ((key.meta || key.option) && key.name === "u") {
       setNicklistOpen((v) => !v);
+      return;
+    }
+    if ((key.meta || key.option) && key.name === "l") {
+      const serverId = snapshot.active?.serverId;
+      if (serverId) openChannels(serverId, "");
       return;
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
@@ -410,6 +447,9 @@ export function App({
             key={omnibox.key}
             initialSearch={omnibox.search}
             initialHitId={omnibox.hitId}
+            initialChannels={omnibox.channels}
+            onRequestChannels={requestChannels}
+            onJoinChannel={joinListedChannel}
             logSearch={logSearch}
             onOpenHit={openHit}
             servers={snapshot.servers}

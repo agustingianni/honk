@@ -1,4 +1,4 @@
-import { canCloseSoftly } from "../irc/buffers.ts";
+import { canCloseSoftly, canConnect } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -42,13 +42,14 @@ function badgeRoom(): number {
   return Math.max(cellWidth(WIDEST_BADGE), cellWidth(closeMarkText()));
 }
 
-/** The cells of the widest status glyph of a server row. */
+/** The cells of the widest status glyph of a server row, or of the reconnect mark. */
 function statusWidth(): number {
   return Math.max(
     cellWidth(glyphs.statusOn),
     cellWidth(glyphs.statusError),
     cellWidth(glyphs.statusConnecting),
     cellWidth(glyphs.statusOff),
+    cellWidth(glyphs.reconnect),
   );
 }
 
@@ -325,6 +326,7 @@ export function Sidebar({
         )}
         {servers.map((server, i) => {
           const st = statusIndicator(server.status);
+          const reconnects = canConnect(server);
           return (
             // The header's bottom padding already spaces the first group; later ones get a gap.
             <box key={server.id} flexDirection="column" marginTop={i === 0 && pinnedRows.length === 0 ? 0 : 1}>
@@ -341,15 +343,22 @@ export function Sidebar({
                   // A middle click closes rows, and a server header is not one.
                   if (event.button === MIDDLE_BUTTON) return;
                   onSelect(server.id, STATUS_BUFFER);
-                  if (server.status === "disconnected" && server.config.host) {
-                    onConnectServer(server.id);
-                  }
+                  if (reconnects) onConnectServer(server.id);
                 }}
               >
-                <text fg={theme.fgBright}>
-                  <strong>{truncate(server.name, serverNameRoom(width))}</strong>
-                </text>
-                <text fg={st.color}>{st.glyph}</text>
+                {/* Under the mouse, the reconnect mark says what a click does, as a
+                    buffer row's close mark does. */}
+                {(hovered) => {
+                  const mark = hovered && reconnects;
+                  return (
+                    <>
+                      <text fg={theme.fgBright}>
+                        <strong>{truncate(server.name, serverNameRoom(width))}</strong>
+                      </text>
+                      <text fg={mark ? theme.accent : st.color}>{mark ? glyphs.reconnect : st.glyph}</text>
+                    </>
+                  );
+                }}
               </Clickable>
 
               {/* Buffers under this server, but for the pinned ones */}
