@@ -1,10 +1,10 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
 import { buffer, server } from "../testFixtures.ts";
 import { truncate } from "./display.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 import { nicklistNickRoom, nicklistWidth } from "./Nicklist.tsx";
-import { nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
+import { measureNickColumn, nickColumnInPane, nickColumnWidth, panelLayout } from "./panelWidths.ts";
 import { bufferNameRoom, serverNameRoom, sidebarWidth } from "./Sidebar.tsx";
 
 let nextId = 1;
@@ -37,6 +37,41 @@ test("a notice label counts toward the nick column with its dashes", () => {
 
 test("events don't count toward the nick column", () => {
   expect(nickColumnWidth([said("x".repeat(12), "join"), said("x".repeat(12), "part")], 16)).toBe(8);
+});
+
+describe("measureNickColumn", () => {
+  /** A buffer of `n` lines from "al". */
+  const lines = (n: number) => Array.from({ length: n }, () => said("al"));
+
+  test("a new line in a buffer of 5000 lines measures only the new line", () => {
+    const old = lines(5000);
+    // A width that the old lines don't give: if they were measured again, it would be 8.
+    const before = { messages: old, width: 12 };
+    const after = measureNickColumn(before, [...old, said("bob")], 16);
+    expect(after.width).toBe(12);
+    expect(measureNickColumn(after, [...after.messages, said("fernando_cuts")], 16).width).toBe(13);
+  });
+
+  test("older lines loaded in front are measured", () => {
+    const old = lines(3);
+    const before = measureNickColumn(null, old, 16);
+    expect(measureNickColumn(before, [said("fernando_cuts"), ...old], 16).width).toBe(13);
+  });
+
+  test("a history line placed among the lines is measured, also when the oldest is trimmed", () => {
+    const old = lines(3);
+    const before = measureNickColumn(null, old, 16);
+    const history = said("fernando_cuts");
+    expect(measureNickColumn(before, [old[0]!, history, ...old.slice(1)], 16).width).toBe(13);
+    // The buffer is full: the oldest line goes as the history line comes in.
+    expect(measureNickColumn(before, [old[1]!, history, old[2]!], 16).width).toBe(13);
+  });
+
+  test("lines trimmed from the front keep the fast path", () => {
+    const old = lines(5);
+    const before = { messages: old, width: 12 };
+    expect(measureNickColumn(before, [...old.slice(2), said("bob")], 16).width).toBe(12);
+  });
 });
 
 test("the nick column takes at most half of a narrow chat pane, and never less than 8", () => {

@@ -286,6 +286,20 @@ test("the nick column grows when a longer nick speaks, and does not shrink when 
   }
 });
 
+test("the nick column grows for a long nick in older lines loaded in front", async () => {
+  const short = { ...message(1), from: "al", text: "hello 1" };
+  const older = { ...message(0), from: "fernando_cuts", text: "hello 0" };
+  const pane = await statefulPane({ messages: [short] });
+  try {
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00       al │"]);
+    // The Log loads an older Line in front of the newest one, which was measured last.
+    await pane.update({ buffer: { messages: [older, short] } });
+    expect(labelsOf(await pane.screen())).toEqual([" 12:00 fernando_cuts │", " 12:00            al │"]);
+  } finally {
+    await pane.destroy();
+  }
+});
+
 describe("the nick column after the pane unmounts", () => {
   const short = { ...message(0), from: "al", text: "hello 0" };
   const long = { ...message(1), from: "fernando_cuts", text: "hello 1" };
