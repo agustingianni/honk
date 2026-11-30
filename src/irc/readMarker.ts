@@ -288,10 +288,10 @@ export class ReadMarkerTracker {
     for (const byServer of [this.serverMarkers, this.sentMarkers]) {
       const markers = byServer.get(serverId);
       const time = markers?.get(fromKey);
-      if (time === undefined) continue;
-      markers!.delete(fromKey);
-      const existing = markers!.get(toKey);
-      if (existing === undefined || time > existing) markers!.set(toKey, time);
+      if (!markers || time === undefined) continue;
+      markers.delete(fromKey);
+      const existing = markers.get(toKey);
+      if (existing === undefined || time > existing) markers.set(toKey, time);
     }
   }
 

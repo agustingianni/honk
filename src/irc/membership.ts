@@ -131,14 +131,19 @@ export class Membership {
     // An open DM follows the person to the new nick. If a DM with the new nick is
     // already open, the old one is merged into it, so one person has one DM.
     if (hasBuffer(server, oldNick)) {
-      if (hasBuffer(server, newNick) && !same(server, oldNick, newNick)) {
-        this.host.mergeBuffer(serverId, oldNick, newNick);
-      } else {
-        this.host.renameBuffer(serverId, oldNick, newNick);
-      }
+      this.moveBuffer(serverId, server, oldNick, newNick);
       this.host.show(serverId, newNick, makeMessage("system", line));
       this.host.log(serverId, newNick, tags, v);
     }
+  }
+
+  /**
+   * Buffer `from` takes the name `to`: a DM after a nick change, a channel after a
+   * rename. If another Buffer already has that name, `from` is merged into it.
+   */
+  private moveBuffer(serverId: string, server: ServerState, from: string, to: string): void {
+    if (hasBuffer(server, to) && !same(server, from, to)) this.host.mergeBuffer(serverId, from, to);
+    else this.host.renameBuffer(serverId, from, to);
   }
 
   /** A channel was renamed (IRCv3 draft/channel-rename): "RENAME #old #new :reason". */
@@ -147,11 +152,7 @@ export class Membership {
     if (!server || !v.from || !v.to) return;
     users.renameChannel(v.from, v.to);
     if (!hasBuffer(server, v.from)) return;
-    if (hasBuffer(server, v.to) && !same(server, v.from, v.to)) {
-      this.host.mergeBuffer(serverId, v.from, v.to);
-    } else {
-      this.host.renameBuffer(serverId, v.from, v.to);
-    }
+    this.moveBuffer(serverId, server, v.from, v.to);
     this.host.renameChannel(serverId, v.from, v.to);
     this.host.show(serverId, v.to, makeMessage("system", renameText(v.by, v.from, v.to, v.reason), { tags }));
     this.host.log(serverId, v.to, tags, v);

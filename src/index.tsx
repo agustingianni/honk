@@ -22,7 +22,7 @@ import {
   loadState,
   pinsOfServers,
   saveState,
-  withOpenDms,
+  withServerEntries,
 } from "./state.ts";
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
@@ -135,11 +135,11 @@ if (!g.__ircHot) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id]);
     }
     manager.subscribe(() => {
-      const openDms = withOpenDms(state.openDms, serverIds, manager.openDms());
+      const openDms = withServerEntries(state.openDms, serverIds, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
       const pins = manager.pinnedBuffers();
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
-      const channelRenames = withOpenDms(state.channelRenames, serverIds, manager.renamedChannels());
+      const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
     });
   }

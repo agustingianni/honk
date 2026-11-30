@@ -974,32 +974,18 @@ export class Log {
       .query("SELECT id FROM buffer WHERE network_id = ? AND name = ?")
       .get(networkId, fromKey) as { id: number } | null;
     if (!oldRow) return;
-    const oldCache = `${networkId}\0${fromKey}`;
-    const newCache = `${networkId}\0${toKey}`;
-    if (fromKey === toKey) {
-      this.db.query("UPDATE buffer SET display = ? WHERE id = ?").run(toDisplay, oldRow.id);
-      this.bufferIds.set(newCache, { id: oldRow.id, display: toDisplay });
-      return;
+    if (fromKey !== toKey) {
+      this.bufferIds.delete(`${networkId}\0${fromKey}`);
+      // The row takes the new name if no other row has it: then no Line has to move.
+      this.db.query("UPDATE OR IGNORE buffer SET name = ? WHERE id = ?").run(toKey, oldRow.id);
     }
-    const existing = this.db
-      .query("SELECT id FROM buffer WHERE network_id = ? AND name = ?")
-      .get(networkId, toKey) as { id: number } | null;
-    if (!existing) {
-      this.db
-        .query("UPDATE buffer SET name = ?, display = ? WHERE id = ?")
-        .run(toKey, toDisplay, oldRow.id);
-      this.bufferIds.delete(oldCache);
-      this.bufferIds.set(newCache, { id: oldRow.id, display: toDisplay });
-      return;
-    }
-    this.db
-      .query("UPDATE OR IGNORE message SET buffer_id = ? WHERE buffer_id = ?")
-      .run(existing.id, oldRow.id);
+    // Writes the new display name, and caches the row.
+    const into = this.bufferId(networkId, { key: toKey, name: toDisplay, kind: "channel" });
+    if (into === oldRow.id) return;
+    // The new name had its own rows: the old Lines join them. A Line both have stays once.
+    this.db.query("UPDATE OR IGNORE message SET buffer_id = ? WHERE buffer_id = ?").run(into, oldRow.id);
     this.db.query("DELETE FROM message WHERE buffer_id = ?").run(oldRow.id);
-    this.db.query("UPDATE buffer SET display = ? WHERE id = ?").run(toDisplay, existing.id);
     this.db.query("DELETE FROM buffer WHERE id = ?").run(oldRow.id);
-    this.bufferIds.delete(oldCache);
-    this.bufferIds.set(newCache, { id: existing.id, display: toDisplay });
   }
 
   private schedulePrune(ms: number): void {

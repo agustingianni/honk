@@ -10,7 +10,7 @@ import {
   loadState,
   MAX_RECENT_ACTIONS,
   saveState,
-  withOpenDms,
+  withServerEntries,
   withActionUsed,
 } from "./state.ts";
 
@@ -94,12 +94,12 @@ test("a broken openDms keeps the recent actions and drops what is not a nick", (
 
 test("new open DMs replace only the servers of this run, so another config keeps its DMs", () => {
   const saved = { libera: ["erin"], oftc: ["bob"] };
-  expect(withOpenDms(saved, ["libera"], { libera: ["dave", "erin"] })).toEqual({
+  expect(withServerEntries(saved, ["libera"], { libera: ["dave", "erin"] })).toEqual({
     libera: ["dave", "erin"],
     oftc: ["bob"],
   });
   // A server of this run with no DM open now loses its entry.
-  expect(withOpenDms(saved, ["libera", "oftc"], { libera: ["erin"] })).toEqual({ libera: ["erin"] });
+  expect(withServerEntries(saved, ["libera", "oftc"], { libera: ["erin"] })).toEqual({ libera: ["erin"] });
 });
 
 

@@ -21,6 +21,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import type { ChannelRenames } from "./irc/channelRenames.ts";
 import type { Pin } from "./irc/pins.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -32,7 +33,7 @@ export interface HonkState {
   /** The Pinned buffers in their order. The file keeps each as [server id, buffer name]. */
   pins: Pin[];
   /** Server id -> old channel name -> the name the server renamed it to. */
-  channelRenames: Record<string, Record<string, string>>;
+  channelRenames: Record<string, ChannelRenames>;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -104,9 +105,9 @@ function openDmsOf(value: unknown): Record<string, string[]> {
 }
 
 /** The servers with old name -> new name pairs. A pair that is not two non-empty strings is dropped. */
-function channelRenamesOf(value: unknown): Record<string, Record<string, string>> {
+function channelRenamesOf(value: unknown): Record<string, ChannelRenames> {
   if (!isRecord(value)) return {};
-  const result: Record<string, Record<string, string>> = {};
+  const result: Record<string, ChannelRenames> = {};
   for (const [serverId, renames] of Object.entries(value)) {
     if (!isRecord(renames)) continue;
     const kept = Object.entries(renames).filter(
@@ -138,11 +139,11 @@ export function pinsOfServers(saved: readonly Pin[], serverIds: readonly string[
 }
 
 /**
- * The open DMs (or channel renames) to save: `now` for the servers of this run
- * (`serverIds`), and the saved ones of every other server, so a server left out of this
- * config, or used by another honk with another config, keeps its own.
+ * A value to save for each server, such as its open DMs: `now` for the servers of this
+ * run (`serverIds`), and the saved ones of every other server, so a server left out of
+ * this config, or used by another honk with another config, keeps its own.
  */
-export function withOpenDms<T>(
+export function withServerEntries<T>(
   saved: Readonly<Record<string, T>>,
   serverIds: readonly string[],
   now: Readonly<Record<string, T>>,

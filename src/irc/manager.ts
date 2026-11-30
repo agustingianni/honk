@@ -553,6 +553,11 @@ export class IrcManager {
     return nameKey(name, this.casemapping(serverId));
   }
 
+  /** `key` for one server, as the functions of channelRenames.ts take it. */
+  private foldFor(serverId: string): (name: string) => string {
+    return (name) => this.key(serverId, name);
+  }
+
   /** True when the server sees `a` and `b` as one name. See sameNick. */
   private same(serverId: string, a: string | undefined, b: string | undefined): boolean {
     return sameNick(a, b, this.casemapping(serverId));
@@ -585,7 +590,7 @@ export class IrcManager {
     this.getControl(serverId).left.delete(channelKey);
     // Even if the server renamed it once: the config's name means this channel again.
     const renames = this.channelRenames.get(serverId);
-    if (renames) this.channelRenames.set(serverId, withoutRename(renames, channel, (n) => this.key(serverId, n)));
+    if (renames) this.channelRenames.set(serverId, withoutRename(renames, channel, this.foldFor(serverId)));
   }
 
   private takeRequestedJoin(serverId: string, channel: string): boolean {
@@ -1174,7 +1179,7 @@ export class IrcManager {
     const left = this.getControl(serverId).left;
     const want: { name: string }[] = [];
     const renames = this.channelRenames.get(serverId) ?? {};
-    const fold = (name: string) => this.key(serverId, name);
+    const fold = this.foldFor(serverId);
     const configured = (server.config.channels ?? []).map((name) => renamedName(renames, name, fold));
     for (const name of [...configured, ...open]) {
       const key = this.key(serverId, name);
@@ -1971,7 +1976,7 @@ export class IrcManager {
   private onChannelRenamed(serverId: string, from: string, to: string): void {
     // You are in `to` now, even if you closed a channel of that name before.
     this.getControl(serverId).left.delete(this.key(serverId, to));
-    const fold = (name: string) => this.key(serverId, name);
+    const fold = this.foldFor(serverId);
     const configured = this.servers.get(serverId)?.config.channels ?? [];
     let renames = withRename(this.channelRenames.get(serverId) ?? {}, from, to, fold);
     if (!configured.some((name) => fold(name) === fold(from))) renames = withoutRename(renames, from, fold);
@@ -1991,7 +1996,7 @@ export class IrcManager {
     this.emit();
   }
 
-  /** Moves the lines of DM `from` into DM `into` (in time order) and removes `from`. */
+  /** Merges Buffer `from` into Buffer `into` and removes `from`. See mergeBuffers. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
@@ -2510,8 +2515,8 @@ export class IrcManager {
   }
 
   /** Server id -> its renamed channels, for the servers that have any. honk saves them. */
-  renamedChannels(): Record<string, Record<string, string>> {
-    const result: Record<string, Record<string, string>> = {};
+  renamedChannels(): Record<string, ChannelRenames> {
+    const result: Record<string, ChannelRenames> = {};
     for (const [id, renames] of this.channelRenames) if (Object.keys(renames).length > 0) result[id] = { ...renames };
     return result;
   }
