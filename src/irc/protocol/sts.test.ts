@@ -10,9 +10,14 @@ const dir = () => mkdtempSync(join(tmpdir(), "honk-sts-"));
 
 describe("fileStsStore", () => {
   test("the folder it makes for sts.json is private (0700)", () => {
-    const folder = join(dir(), "honk");
-    fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
-    expect((statSync(folder).mode & 0o777).toString(8)).toBe("700");
+    const root = dir();
+    try {
+      const folder = join(root, "honk");
+      fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
+      expect((statSync(folder).mode & 0o777).toString(8)).toBe("700");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   test("a policy is read back by a new store, as after a restart", () => {
@@ -73,6 +78,7 @@ describe("fileStsStore", () => {
     writeFileSync(path, '{"irc.libera.chat": {"port": 6697, "dur');
     fileStsStore(path).set("irc.oftc.net", policy(6698));
     expect(readFileSync(path + ".broken", "utf8")).toBe('{"irc.libera.chat": {"port": 6697, "dur');
+    expect((statSync(path + ".broken").mode & 0o777).toString(8)).toBe("600");
     expect(fileStsStore(path).get("irc.oftc.net", NOW)?.port).toBe(6698);
   });
 

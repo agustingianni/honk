@@ -12,16 +12,16 @@ import { dirname } from "node:path";
  * The new file keeps the old one's mode, so a config the user made private (chmod 600)
  * stays private, but never write access for group or others: 0666 becomes 0644. A file
  * that did not exist is made 0600: the config may hold a password, and no file honk
- * writes is for other users. A folder it makes is 0700, so others can't list the file
- * names either (a channel list file is named after its server). A folder that was
- * there keeps its mode.
+ * writes is for other users. The file's own folder, when it makes it, is 0700, so others
+ * can't list the file names either (a channel list file is named after its server). See
+ * makePrivateFolder.
  *
  * The temp file is per process, so two honks never rename each other's half-written
  * file. On an error it deletes the temp file and throws: each caller decides what a
  * failed write means.
  */
 export function writeFileAtomic(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  makePrivateFolder(dirname(path));
   const tmp = `${path}.${process.pid}.tmp`;
   const mode = (modeOf(path) ?? 0o600) & 0o755;
   try {
@@ -49,4 +49,14 @@ function modeOf(path: string): number | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Makes `dir` 0700 if it does not exist yet, and its missing parents with the usual mode:
+ * `--config /srv/team/irc/config.json` must not lock teammates out of /srv/team. A folder
+ * that was there keeps its mode.
+ */
+export function makePrivateFolder(dir: string): void {
+  mkdirSync(dirname(dir), { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
 }
