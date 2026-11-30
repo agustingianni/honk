@@ -14,7 +14,7 @@ export interface Glyphs {
   /**
    * A server honk stopped retrying (red). Not an X: buffer rows under the mouse
    * show the close mark in the same column. The ASCII "!" is also the badge of
-   * a mention, but a server header has no badge, so the two never meet.
+   * a mention, in the same column, but only on buffer rows: a server header has no badge.
    */
   statusError: string;
   statusConnecting: string;
