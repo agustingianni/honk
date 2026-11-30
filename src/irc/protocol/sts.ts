@@ -129,7 +129,8 @@ function locked(path: string, fn: () => void): void {
   const until = Date.now() + LOCK_WAIT_MS;
   let held = false;
   try {
-    mkdirSync(dirname(path), { recursive: true });
+    // Private, as writeFileAtomic would make it: the lock comes first, so this runs first.
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   } catch {
     // The write fails too, and says nothing: the policy stays in memory.
   }

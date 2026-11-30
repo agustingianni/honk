@@ -78,3 +78,13 @@ test("a temp file left by a crash is replaced, and the file still ends up 0600",
   expect(modeOf(path).toString(8)).toBe("600");
   expect(readdirSync(d)).toEqual(["config.json"]);
 });
+
+test("the folders it makes are private (0700), and a folder that was there keeps its mode", () => {
+  writeFileAtomic(join(d, "a", "b", "state.json"), "{}");
+  expect(modeOf(join(d, "a")).toString(8)).toBe("700");
+  expect(modeOf(join(d, "a", "b")).toString(8)).toBe("700");
+  mkdirSync(join(d, "open"), { mode: 0o755 });
+  chmodSync(join(d, "open"), 0o755);
+  writeFileAtomic(join(d, "open", "config.json"), "{}");
+  expect(modeOf(join(d, "open")).toString(8)).toBe("755");
+});

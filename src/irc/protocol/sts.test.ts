@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
@@ -9,6 +9,12 @@ const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000
 const dir = () => mkdtempSync(join(tmpdir(), "honk-sts-"));
 
 describe("fileStsStore", () => {
+  test("the folder it makes for sts.json is private (0700)", () => {
+    const folder = join(dir(), "honk");
+    fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
+    expect((statSync(folder).mode & 0o777).toString(8)).toBe("700");
+  });
+
   test("a policy is read back by a new store, as after a restart", () => {
     const path = join(dir(), "sts.json");
     fileStsStore(path).set("irc.libera.chat", policy());
