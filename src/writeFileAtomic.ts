@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 /**
@@ -9,6 +9,10 @@ import { dirname } from "node:path";
  *   writeFileAtomic("/home/goose/.local/state/honk/sts.json", text)
  *   // writes sts.json.4242.tmp, then renames it to sts.json
  *
+ * The new file keeps the old one's mode, so a config the user made private (chmod 600)
+ * stays private. A file that did not exist is made 0600: the config may hold a password,
+ * and nothing honk writes is for other users.
+ *
  * The temp file is per process, so two honks never rename each other's half-written
  * file. On an error it deletes the temp file and throws: each caller decides what a
  * failed write means.
@@ -16,8 +20,12 @@ import { dirname } from "node:path";
 export function writeFileAtomic(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
+  const mode = modeOf(path) ?? 0o600;
   try {
-    writeFileSync(tmp, text);
+    // Made with the mode, so the text is never readable by more users than it will be.
+    writeFileSync(tmp, text, { mode });
+    // The umask may have taken bits away, such as the g+w of a 0664 file.
+    chmodSync(tmp, mode);
     renameSync(tmp, path);
   } catch (err) {
     try {
@@ -26,5 +34,14 @@ export function writeFileAtomic(path: string, text: string): void {
       // The write's error says more than the cleanup's.
     }
     throw err;
+  }
+}
+
+/** The permission bits of the file at `path`, or undefined when there is none. */
+function modeOf(path: string): number | undefined {
+  try {
+    return statSync(path).mode & 0o777;
+  } catch {
+    return undefined;
   }
 }

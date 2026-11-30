@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -27,4 +27,23 @@ test("a failed rename throws, deletes the temp file, and keeps what was there", 
   expect(() => writeFileAtomic(path, "new")).toThrow();
   expect(readdirSync(d)).toEqual(["busy"]);
   expect(readdirSync(path)).toEqual(["keep"]);
+});
+
+const modeOf = (path: string) => statSync(path).mode & 0o777;
+
+test("a new file is private (0600): it may hold a password, as the config does", () => {
+  const path = join(d, "config.json");
+  writeFileAtomic(path, "{}");
+  expect(modeOf(path).toString(8)).toBe("600");
+});
+
+test("a file keeps its mode, so a config the user made private stays private", () => {
+  const path = join(d, "config.json");
+  writeFileSync(path, "{}");
+  chmodSync(path, 0o600);
+  writeFileAtomic(path, '{ "theme": "nord" }');
+  expect(modeOf(path).toString(8)).toBe("600");
+  chmodSync(path, 0o640);
+  writeFileAtomic(path, '{ "theme": "dracula" }');
+  expect(modeOf(path).toString(8)).toBe("640");
 });
