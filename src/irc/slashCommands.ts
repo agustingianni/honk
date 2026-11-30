@@ -12,7 +12,7 @@
 
 import { defaultNick, matchesTarget, newServerId } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
-import { bufferKey, hasBuffer, isWelcome, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
@@ -244,7 +244,7 @@ export class Commands {
       }
 
       case "save": {
-        if (!server || isWelcome(server)) return reply("There is no server to save here.", "error");
+        if (!server) return reply("There is no server to save here.", "error");
         for (const line of this.host.saveServer(server.id)) reply(line.text, line.kind);
         return;
       }

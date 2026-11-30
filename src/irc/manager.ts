@@ -114,7 +114,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { RememberedServer } from "../state.ts";
-import { type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { entryText, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -2757,7 +2757,7 @@ export class IrcManager {
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
-    if (!server) return [{ text: "There is no server to save here.", kind: "error" }];
+    if (!server || isWelcome(server)) return [{ text: "There is no server to save here.", kind: "error" }];
     if (this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
     const { config } = server;
     const path = this.configPath;
@@ -2771,8 +2771,8 @@ export class IrcManager {
     } catch (err) {
       return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
-    if (result.kind !== "saved") {
-      return result.kind === "same-host"
+    if (result !== "saved") {
+      return result === "same-host"
         ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
         : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
@@ -2780,7 +2780,7 @@ export class IrcManager {
     this.emit();
     return [
       { text: `Saved ${config.host} to ${path}:`, kind: "system" },
-      { text: result.text, kind: "system" },
+      { text: entryText(entry), kind: "system" },
       { text: 'To log in with a password, add "password" to it there.', kind: "system" },
     ];
   }

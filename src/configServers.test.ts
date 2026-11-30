@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addServerToConfigText, entryText, savedServer, saveServerToConfig } from "./configServers.ts";
+import { addServerToConfigText, entryText, existingServer, savedServer, saveServerToConfig } from "./configServers.ts";
 import { tempDir } from "./testTempDir.ts";
 
 const otw = { id: "ircs.overthewire.org", host: "ircs.overthewire.org", nick: "goose" };
@@ -59,7 +59,7 @@ test("a server written over several lines gets the entry after its closing brace
     }
   ]
 }`;
-  const after = addServerToConfigText(before, otw) as string;
+  const after = addServerToConfigText(before, otw);
   expect(after).toBe(`{
   "servers": [
     {
@@ -84,24 +84,24 @@ test("an empty servers list, one on a single line, and no servers key at all", (
 
 test("a servers key inside another object or a string does not count", () => {
   const before = `{ "logs": { "servers": [] }, "note": "\\"servers\\": [", "servers": [] }`;
-  const after = addServerToConfigText(before, otw) as string;
+  const after = addServerToConfigText(before, otw);
   expect(JSON.parse(after)).toEqual({ logs: { servers: [] }, note: '"servers": [', servers: [otw] });
 });
 
 test("a server with the same host and port, or the same id, is already there", () => {
-  const text = (servers: object[]) => JSON.stringify({ servers });
-  expect(addServerToConfigText(text([{ id: "otw", host: "IRCS.overthewire.org" }]), otw)).toBe("same-host");
-  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }]), otw)).toBe("same-host");
-  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }]), otw)).toStartWith("{");
-  expect(addServerToConfigText(text([{ id: "ircs.overthewire.org", host: "other.example" }]), otw)).toBe("same-id");
+  expect(existingServer([{ id: "otw", host: "IRCS.overthewire.org" }], otw)).toBe("same-host");
+  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }], otw)).toBe("same-host");
+  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }], otw)).toBeUndefined();
+  expect(existingServer([{ id: "ircs.overthewire.org", host: "other.example" }], otw)).toBe("same-id");
   // An entry without an id gets its name, or else its host, as the loader does.
-  expect(addServerToConfigText(text([{ host: "ircs.overthewire.org", port: 6667 }]), otw)).toBe("same-id");
-  expect(addServerToConfigText(text([{ name: "ircs.overthewire.org", host: "x.example" }]), otw)).toBe("same-id");
+  expect(existingServer([{ host: "ircs.overthewire.org", port: 6667 }], otw)).toBe("same-id");
+  expect(existingServer([{ name: "ircs.overthewire.org", host: "x.example" }], otw)).toBe("same-id");
+  expect(existingServer(["x", null], otw)).toBeUndefined();
 });
 
 test("a file with CRLF line ends gets CRLF in the lines honk adds", () => {
   const before = `{\r\n  "servers": [\r\n    { "id": "x", "host": "x.example" }\r\n  ]\r\n}\r\n`;
-  const after = addServerToConfigText(before, otw) as string;
+  const after = addServerToConfigText(before, otw);
   expect(after.replace(/\r\n/g, "")).not.toContain("\n");
   expect(JSON.parse(after).servers).toHaveLength(2);
 });
@@ -119,9 +119,9 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   writeFileSync(real, `{ "theme": "nord" }\n`);
   const link = join(dir, "config.json");
   symlinkSync(real, link);
-  expect(saveServerToConfig(link, otw)).toEqual({ kind: "saved", path: link, text: entryText(otw) });
+  expect(saveServerToConfig(link, otw)).toBe("saved");
   expect(JSON.parse(readFileSync(real, "utf-8"))).toEqual({ servers: [otw], theme: "nord" });
-  expect(saveServerToConfig(link, otw)).toEqual({ kind: "same-host", path: link });
+  expect(saveServerToConfig(link, otw)).toBe("same-host");
 
   // A link whose target is not there yet: the target is created, the link stays.
   const dangling = join(dir, "dangling.json");

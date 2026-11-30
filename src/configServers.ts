@@ -11,7 +11,7 @@
  *     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose" } ] }
  */
 import { existsSync, readFileSync } from "node:fs";
-import { configFileTarget, matchesHost } from "./config.ts";
+import { configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -59,39 +59,52 @@ export function entryText(entry: SavedServer): string {
   return `{ ${Object.entries(entry).map(([k, v]) => `${JSON.stringify(k)}: ${value(v)}`).join(", ")} }`;
 }
 
-export type SaveResult =
-  | { kind: "saved"; path: string; text: string }
-  | { kind: "same-host" | "same-id"; path: string };
+/** What /save did: wrote the server, or found one with the same host and port, or the same id. */
+export type SaveResult = "saved" | "same-host" | "same-id";
 
 /**
- * The config text with `entry` added at the end of its "servers" array, or a new
- * "servers" key. Returns "same-host" if a server there has the same host and port, and
- * "same-id" if one has the same id, by the loader's rule (id, else name, else host).
- * Throws if the text is not a JSON object, or its "servers" is not an array. The new
- * lines end like the file's: "\r\n" in a file that uses it.
+ * Whether the config's "servers" already has this server: "same-host" for the same host
+ * and port, "same-id" for the same id, by the loader's rule (see configEntryId).
  */
-export function addServerToConfigText(text: string, entry: SavedServer): string | "same-host" | "same-id" {
-  if (text.trim() === "") return `{\n  "servers": [\n    ${entryText(entry)}\n  ]\n}\n`;
+export function existingServer(servers: readonly unknown[], entry: SavedServer): "same-host" | "same-id" | undefined {
+  const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
+  const others = servers.filter(isRecord);
+  if (others.some((s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))) {
+    return "same-host";
+  }
+  if (others.some((s) => configEntryId(s) === entry.id)) return "same-id";
+  return undefined;
+}
+
+/**
+ * The parsed config text, and its "servers". Throws if the text is not a JSON object, or
+ * its "servers" is not a list.
+ */
+function parseConfigText(text: string): { servers: unknown[] | undefined } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    throw new Error(`it is not valid JSON: ${(err as Error).message.replace(/^JSON Parse error: /, "")}`);
+    throw new Error(`it is not valid JSON: ${jsonErrorReason(err)}`);
   }
   if (!isRecord(parsed)) throw new Error("the config file is not a JSON object");
   const servers = parsed.servers;
   if (servers !== undefined && !Array.isArray(servers)) throw new Error('"servers" in the config file is not a list');
-  const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
-  const others = (servers ?? []).filter(isRecord);
-  if (others.some((s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))) {
-    return "same-host";
-  }
-  if (others.some((s) => (s.id || s.name || s.host) === entry.id)) return "same-id";
+  return { servers };
+}
 
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const added = servers === undefined ? addServersKey(text, entry) : appendToServers(text, entry);
+/**
+ * The config text with `entry` added at the end of its "servers" array, or a new
+ * "servers" key; an empty text becomes a config with only this server. The new lines end
+ * like the file's: "\r\n" in a file that uses it. Throws if the text is not a JSON
+ * object, or its "servers" is not a list.
+ */
+export function addServerToConfigText(text: string, entry: SavedServer): string {
+  const source = text.trim() === "" ? "{}\n" : text;
+  const { servers } = parseConfigText(source);
+  const added = servers === undefined ? addServersKey(source, entry) : appendToServers(source, entry);
   // The parts honk added use "\n"; a CRLF file gets "\r\n" in them too.
-  const result = eol === "\n" ? added : added.replace(/\r?\n/g, "\r\n");
+  const result = source.includes("\r\n") ? added.replace(/\r?\n/g, "\r\n") : added;
   const check: unknown = JSON.parse(result);
   const last = isRecord(check) && Array.isArray(check.servers) ? check.servers.at(-1) : undefined;
   if (JSON.stringify(last) !== JSON.stringify(entry)) throw new Error("honk could not find where to add the server");
@@ -122,15 +135,13 @@ function appendToServers(text: string, entry: SavedServer): string {
   const inside = text.slice(open + 1, close);
   const lineStart = text.lastIndexOf("\n", open) + 1;
   const outer = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
-  if (inside.trim() === "") {
-    const item = `${outer}  `;
-    return `${text.slice(0, open + 1)}\n${item}${entryText(entry)}\n${outer}${text.slice(close)}`;
-  }
+  const nested = `${outer}  `;
+  if (inside.trim() === "") return `${text.slice(0, open + 1)}\n${nested}${entryText(entry)}\n${outer}${text.slice(close)}`;
   // After the last item, on its own line, indented like that item's line.
   const end = open + 1 + inside.trimEnd().length;
   const itemLine = text.lastIndexOf("\n", end - 1) + 1;
   const sameLine = itemLine <= open;
-  const item = sameLine ? `${outer}  ` : (/^[^\S\n]*/.exec(text.slice(itemLine))?.[0] ?? `${outer}  `);
+  const item = sameLine ? nested : (/^[^\S\n]*/.exec(text.slice(itemLine))?.[0] ?? nested);
   return `${text.slice(0, end)},\n${item}${entryText(entry)}${sameLine ? `\n${outer}` : ""}${text.slice(end)}`;
 }
 
@@ -173,8 +184,10 @@ function serversArray(text: string): { open: number; close: number } {
 export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
-  const text = addServerToConfigText(before, entry);
-  if (text === "same-host" || text === "same-id") return { kind: text, path: configPath };
-  writeFileAtomic(path, text);
-  return { kind: "saved", path: configPath, text: entryText(entry) };
+  if (before.trim() !== "") {
+    const found = existingServer(parseConfigText(before).servers ?? [], entry);
+    if (found) return found;
+  }
+  writeFileAtomic(path, addServerToConfigText(before, entry));
+  return "saved";
 }

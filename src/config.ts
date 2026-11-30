@@ -131,8 +131,7 @@ function readConfigFile(path: string): AppConfig | null {
   try {
     parsed = JSON.parse(raw) as Partial<AppConfig>;
   } catch (err) {
-    const reason = (err as Error).message.replace(/^JSON Parse error: /, "");
-    throw new ConfigError(`${path} is not valid JSON: ${reason}`);
+    throw new ConfigError(`${path} is not valid JSON: ${jsonErrorReason(err)}`);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError(`${path} must hold a JSON object, such as {"servers": [...]}`);
@@ -208,7 +207,7 @@ function readConfigFile(path: string): AppConfig | null {
     joinPart,
     logs,
     servers: servers.map((s, idx) => ({
-      id: s.id || s.name || s.host || `server-${idx + 1}`,
+      id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
@@ -394,16 +393,20 @@ export function setThemeInConfigText(text: string, id: string): string {
  * plain file. Also for a link whose target does not exist yet.
  */
 export function configFileTarget(configPath: string): string {
-  try {
-    return realpathSync(configPath);
-  } catch {
-    try {
-      if (lstatSync(configPath).isSymbolicLink()) return resolve(dirname(configPath), readlinkSync(configPath));
-    } catch {
-      // Not there at all: the file is created.
-    }
-    return configPath;
-  }
+  if (existsSync(configPath)) return realpathSync(configPath);
+  const stat = lstatSync(configPath, { throwIfNoEntry: false });
+  return stat?.isSymbolicLink() ? resolve(dirname(configPath), readlinkSync(configPath)) : configPath;
+}
+
+/** The id the loader gives a config entry: its "id", else its "name", else its "host". */
+export function configEntryId(s: { id?: unknown; name?: unknown; host?: unknown }): string {
+  for (const v of [s.id, s.name, s.host]) if (typeof v === "string" && v !== "") return v;
+  return "";
+}
+
+/** Why JSON.parse failed, without Bun's "JSON Parse error: " prefix. */
+export function jsonErrorReason(err: unknown): string {
+  return (err as Error).message.replace(/^JSON Parse error: /, "");
 }
 
 /**
