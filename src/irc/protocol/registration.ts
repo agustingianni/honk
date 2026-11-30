@@ -57,6 +57,10 @@ export type Fatal =
       readonly text: string;
       /** For a certificate with another host name: the names it is for. */
       readonly names?: readonly string[];
+      /** A certificate nobody vouches for, as a bouncer's own one: honk offers a pin (#180). */
+      readonly pinnable?: true;
+      /** The SHA-256 fingerprint of the certificate the server sent, if honk read it (#180). */
+      readonly fingerprint?: string;
       /** TLS only because of a stored STS policy, which lasts until then (ms). */
       readonly stsUntil?: number;
     }

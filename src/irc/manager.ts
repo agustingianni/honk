@@ -923,6 +923,7 @@ export class IrcManager {
       ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
       ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
       ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
+      ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
       ...(this.sts ? { sts: this.sts } : {}),
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),

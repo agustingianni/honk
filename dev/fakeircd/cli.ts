@@ -172,8 +172,8 @@ try {
 console.log(
   `fakeircd: ${irc.network} on ${irc.host}:${irc.port}${irc.certPath ? " (TLS)" : ""}, control on 127.0.0.1:${controlPort}`,
 );
-if (irc.certPath)
-  console.log(`fakeircd: trust the cert with NODE_EXTRA_CA_CERTS=${irc.certPath} bun run start`);
+if (irc.certFingerprint)
+  console.log(`fakeircd: trust the cert with "tlsFingerprint": "${irc.certFingerprint}" on the server in honk's config`);
 
 const shutdown = () => void irc.stop().then(() => process.exit(0));
 process.on("SIGINT", shutdown);

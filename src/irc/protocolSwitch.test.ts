@@ -85,6 +85,43 @@ test("#160: TLS to a server given by IP address connects", async () => {
   expect(texts(STATUS_BUFFER)).toContain("Connecting to 127.0.0.1:" + irc.port + " (TLS) as goose...");
 });
 
+const rejected = () => texts(STATUS_BUFFER).find((t) => t.includes("was rejected")) ?? "";
+
+test("#180: a self-signed server with its fingerprint in tlsFingerprint connects", async () => {
+  // The certificate is new at each start, so start() can't know the pin.
+  irc = await FakeIrcd.start({ network: "alpha", tls: true });
+  // In lowercase without colons, as a server added without the config file may have it.
+  const pin = irc.certFingerprint!.replaceAll(":", "").toLowerCase();
+  m = new IrcManager();
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false, tlsFingerprint: pin });
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+});
+
+test("#180: a certificate that does not match tlsFingerprint stops honk before it sends a byte", async () => {
+  const wrong = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+  await start({ tls: true, tlsFingerprint: wrong }, { tls: true });
+  await until(() => rejected() !== "");
+  expect(rejected()).toBe(
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match "tlsFingerprint" in your config (the server sent ${irc.certFingerprint}). ` +
+      "honk stopped reconnecting. Someone may be between you and the server. If the server got a new certificate, " +
+      "check its fingerprint on the server itself, put that in your config, then type /connect.",
+  );
+  expect(irc.received).toEqual([]);
+});
+
+test("#180: a self-signed certificate is rejected, with the tlsFingerprint line to add", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  const pin = irc.certFingerprint;
+  expect(rejected()).toBe(
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed. honk stopped reconnecting. ` +
+      `Its SHA-256 fingerprint is ${pin}. If this is your own server and that matches the fingerprint on the server, ` +
+      `add "tlsFingerprint": "${pin}" to this server in your config, then type /connect.`,
+  );
+  expect(irc.received).toEqual([]);
+});
+
 test("#149: the QUITs of a netsplit batch show, and leave the user list", async () => {
   await inHonk();
   await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));

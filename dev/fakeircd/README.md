@@ -21,12 +21,16 @@ such as `dev/fakeircd/servers.json`:
 bun run start --config dev/fakeircd/servers.json
 ```
 
-With `--tls`, the server makes a self-signed cert at startup and prints its path.
-honk checks certs, so it must trust that one:
+With `--tls`, the server makes a self-signed cert at startup and prints its
+fingerprint. honk checks certs, so it must trust that one. Add the printed
+`"tlsFingerprint": "..."` to the server in the config, or trust the cert file
+for the whole process:
 
 ```sh
-NODE_EXTRA_CA_CERTS=/path/it/printed/cert.pem bun run start --config dev/fakeircd/servers.json
+NODE_EXTRA_CA_CERTS=/path/to/cert.pem bun run start --config dev/fakeircd/servers.json
 ```
+
+The cert is new at each start, so the fingerprint is too.
 
 Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port + 1),
 `--log FILE`, `--quiet`.

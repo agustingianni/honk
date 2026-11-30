@@ -23,6 +23,11 @@ export interface ServerConfig {
   autoConnect?: boolean;
   /** Buffer names this Server never writes to the Log, such as "#secret". */
   logExclude?: string[];
+  /**
+   * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
+   * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
+   */
+  tlsFingerprint?: string;
 }
 
 export interface AppConfig {

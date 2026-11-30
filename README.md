@@ -308,8 +308,23 @@ curl -fL -o ~/.config/honk/config.json \
 
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
-(`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`
-and `logExclude`.
+(`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
+`logExclude` and `tlsFingerprint`.
+
+honk always checks a server's TLS certificate, and has no setting that turns
+the checks off. A bouncer with its own, self-signed certificate is rejected,
+and the error shows the certificate's SHA-256 fingerprint. If it matches the
+fingerprint on the bouncer (`openssl x509 -in znc.pem -noout -fingerprint -sha256`
+there), put it in `tlsFingerprint` for that server. honk then trusts that one
+certificate, and nothing else, for that server: a different certificate stops
+honk before it logs in or sends a message. (With `saslExternal`, the TLS
+handshake still shows your client certificate to that server first.) When the bouncer gets a new certificate, put
+the new fingerprint in the config.
+
+```json
+{ "id": "bnc", "host": "bnc.home.example", "port": 6697, "nick": "goose",
+  "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
+```
 
 honk sends `password` and `serverPassword` without TLS only to a server on
 your own machine, your private network or a VPN: an address such as
