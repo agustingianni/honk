@@ -56,7 +56,9 @@ test("a broken file, or one of another version, loads as no list", () => {
   const d = dir();
   const store = fileChannelListStore(d);
   store.save("a", LIST);
-  const file = join(d, readdirSync(d)[0] ?? "");
+  const names = readdirSync(d);
+  expect(names).toHaveLength(1);
+  const file = join(d, names[0]!);
   writeFileSync(file, "{ not json");
   expect(store.load("a")).toBeUndefined();
   writeFileSync(file, JSON.stringify({ ...LIST, version: 2 }));

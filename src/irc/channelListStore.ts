@@ -42,8 +42,7 @@ export function memoryChannelListStore(): ChannelListStore {
 const VERSION = 1;
 
 /**
- * A store with one JSON file per Server in `dir`, named by a hash of the Server `id`
- * (see fileName), so any id is one file.
+ * A store with one JSON file per Server in `dir` (see fileName).
  *
  * A missing, broken or unknown file loads as no list, and the next complete list writes
  * over it. A write that fails is dropped: the list is still shown for this run.
