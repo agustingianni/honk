@@ -623,8 +623,10 @@ export function ChatPane({
     const id = keepAtTopRef.current;
     if (id === null) return;
     keepAtTopRef.current = null;
-    // Older Events can join the run it was in, which then starts earlier.
-    const row = rowWith(feedRef.current, id);
+    // Older Events can join the run it was in, which then starts earlier. A Line that
+    // "joinPart" hides has no row: the next row shown stays at the top instead.
+    const at = messagesRef.current.findIndex((m) => m.id === id);
+    const row = rowWith(feedRef.current, id) ?? feedRef.current.find((r) => r.index > at);
     if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
   }, [buffer?.messages]);
   // A search hit opened here starts a third of the way down, as in the Context view.

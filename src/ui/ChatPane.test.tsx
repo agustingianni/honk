@@ -859,6 +859,38 @@ describe("a run of joins, parts and quits", () => {
     }
   });
 
+  test("loading older Lines keeps the top in place when the top Line is a hidden Event", async () => {
+    // With joinPart "none", the join of guest has no row. After the load, the row that
+    // was at the top, "newer 0", must still be there.
+    const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
+    const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
+    let loaded = false;
+    const pane = await statefulPane(
+      { messages: newer },
+      {
+        paneWidth: 80,
+        joinPart: "none",
+        onLoadOlder: () => {
+          if (loaded) return 0;
+          loaded = true;
+          pane.set({ buffer: { messages: [...older, ...newer] } });
+          return older.length;
+        },
+      },
+      24,
+    );
+    try {
+      await pane.renderOnce();
+      for (let i = 0; i < 15 && !loaded; i++) await act(() => pane.mockMouse.scroll(10, 10, "up"));
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      expect(loaded).toBe(true);
+      const rows = dividerRows(pane.captureCharFrame().split("\n"));
+      expect(rows[0]).toBe("12:40 fern │ newer 0");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
   test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
     const nicks = ["lou", "mallory", "nina", "oscar", "pat", "quinn", "rosa", "sam"];
     const screen = await renderLines(
