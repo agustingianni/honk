@@ -1,25 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
+import { tempDir } from "../../testTempDir.ts";
 
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
-const dir = () => mkdtempSync(join(tmpdir(), "honk-sts-"));
+const dir = () => tempDir("sts");
 /** The permission bits of a file or folder, in octal, such as "600". */
 const modeOf = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
 describe("fileStsStore", () => {
   test("the folder it makes for sts.json is private (0700)", () => {
-    const root = dir();
-    try {
-      const folder = join(root, "honk");
-      fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
-      expect(modeOf(folder)).toBe("700");
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
+    const folder = join(dir(), "honk");
+    fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
+    expect(modeOf(folder)).toBe("700");
   });
 
   test("a policy is read back by a new store, as after a restart", () => {

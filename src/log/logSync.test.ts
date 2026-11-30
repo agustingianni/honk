@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import {
@@ -15,6 +13,7 @@ import {
   SYNC_FUZZ_MS,
 } from "./logSync.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
+import { tempDir } from "../testTempDir.ts";
 
 const T = Date.parse("2026-11-27T21:00:00Z");
 let dir: string;
@@ -25,7 +24,7 @@ let serverTime: number | undefined;
 let sync: LogSync;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-sync-"));
+  dir = tempDir("sync");
   clock = fakeClock(T);
   log = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS, { clock }).log!;
   serverTime = T;
@@ -34,7 +33,6 @@ beforeEach(() => {
 
 afterEach(() => {
   log.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** A full batch: as many Lines as honk asked for, at these server times. */

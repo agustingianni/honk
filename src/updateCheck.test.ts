@@ -1,6 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CHECK_INTERVAL_MS,
@@ -13,6 +12,7 @@ import {
 } from "./updateCheck.ts";
 import type { UpdateNotice } from "./types.ts";
 import { REPO } from "./upgrade.ts";
+import { tempDir } from "./testTempDir.ts";
 
 // A fake github.com. `mode` picks how it answers the releases/latest page.
 let mode: "ok" | "error" | "hang" = "ok";
@@ -33,7 +33,6 @@ const server = Bun.serve({
 });
 
 const NOW = 1_800_000_000_000;
-const root = mkdtempSync(join(tmpdir(), "honk-update-check-test-"));
 let cachePath: string;
 let notices: string[];
 let updates: UpdateNotice[];
@@ -66,12 +65,11 @@ beforeEach(() => {
   requests = 0;
   notices = [];
   updates = [];
-  cachePath = join(mkdtempSync(join(root, "case-")), "honk", "update-check.json");
+  cachePath = join(tempDir("update-check"), "honk", "update-check.json");
 });
 
 afterAll(() => {
   server.stop(true);
-  rmSync(root, { recursive: true, force: true });
 });
 
 const NOTICE = "honk v0.3.0 is available (you have v0.2.0). Run: honk upgrade";
@@ -162,7 +160,7 @@ describe("checkForUpdate", () => {
   });
 
   test("a cache it cannot write does not stop the notice", async () => {
-    const blocked = join(root, "a-file");
+    const blocked = join(tempDir("update-check"), "a-file");
     writeFileSync(blocked, "");
     await checkForUpdate(options({ cachePath: join(blocked, "honk", "update-check.json") }));
     expect(notices).toEqual([NOTICE]);

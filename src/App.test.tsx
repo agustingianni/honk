@@ -1,25 +1,23 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { act } from "react";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { IrcManager } from "./irc/manager.ts";
 import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
 import { renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
+import { tempDir } from "./testTempDir.ts";
 
 let dir: string;
 let log: Log;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-app-"));
+  dir = tempDir("app");
   log = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS).log!;
 });
 
 afterEach(() => {
   log.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then out", async () => {

@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import {
   chmodSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -13,7 +12,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import { type AddressInfo, createServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type AttestationResult,
@@ -25,6 +23,7 @@ import {
   upgrade,
   type UpgradeOptions,
 } from "./upgrade.ts";
+import { tempDir } from "./testTempDir.ts";
 
 // A fake github.com with one release. Tests change `release` to shape it.
 const release = {
@@ -120,7 +119,6 @@ function setAsset(bytes: typeof release.asset) {
   release.asset = bytes;
   release.sums = `${sha256(bytes)}  honk-linux-x64.gz\n`;
 }
-const root = mkdtempSync(join(tmpdir(), "honk-upgrade-test-"));
 let dir: string;
 let binary: string;
 let receipt: string;
@@ -153,7 +151,7 @@ beforeEach(() => {
   requests.length = 0;
   logs = [];
   // realpath, because macOS puts tmpdir behind the /var -> /private/var symlink.
-  dir = realpathSync(mkdtempSync(join(root, "case-")));
+  dir = realpathSync(tempDir("upgrade"));
   mkdirSync(join(dir, "bin"));
   binary = join(dir, "bin", "honk");
   writeFileSync(binary, "old honk binary");
@@ -166,7 +164,6 @@ afterAll(() => {
   server.stop(true);
   for (const socket of rawSockets) socket.destroy();
   rawServer.close();
-  rmSync(root, { recursive: true, force: true });
 });
 
 const binaryText = () => readFileSync(binary, "utf-8");

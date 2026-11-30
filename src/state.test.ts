@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   defaultStatePath,
@@ -13,12 +12,12 @@ import {
   withOpenDms,
   withActionUsed,
 } from "./state.ts";
+import { tempDir } from "./testTempDir.ts";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-state-"));
+  dir = tempDir("state");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 test("the state file follows XDG_STATE_HOME, else ~/.local/state", () => {
   expect(defaultStatePath({ XDG_STATE_HOME: "/x/state" })).toBe("/x/state/honk/state.json");
