@@ -138,7 +138,7 @@ import {
 } from "./protocol/index.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
-import { type MotdStore, motdHash, shownMotdLines, unchangedMotdText } from "./motd.ts";
+import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
@@ -1597,9 +1597,12 @@ export class IrcManager {
       case "375":
         ctrl.motd = [];
         return;
-      case "372":
-        ctrl.motd.push(args[0] ?? "");
+      case "372": {
+        // An empty line is left out (a server's "- " is not empty).
+        const text = args[0] ?? "";
+        if (text.trim()) ctrl.motd.push(text);
         return;
+      }
       case "376":
         this.endOfMotd(serverId);
         this.settleCasemapping(serverId);
@@ -1639,17 +1642,18 @@ export class IrcManager {
    */
   private endOfMotd(serverId: string): void {
     const ctrl = this.getControl(serverId);
-    const lines = shownMotdLines(ctrl.motd);
+    const lines = ctrl.motd;
     const asked = ctrl.motdAsked;
     ctrl.motd = [];
     ctrl.motdAsked = false;
     if (lines.length === 0) return;
     const hash = motdHash(lines);
-    if (!asked && this.motds?.get(serverId) === hash) {
+    const unchanged = this.motds?.get(serverId) === hash;
+    if (unchanged && !asked) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", unchangedMotdText(lines.length)));
       return;
     }
-    this.motds?.set(serverId, hash);
+    if (!unchanged) this.motds?.set(serverId, hash);
     const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
     for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
   }

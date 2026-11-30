@@ -128,7 +128,8 @@ if (!g.__ircHot) {
       : {
           sts: fileStsStore(defaultStsPath()),
           channelListStore: fileChannelListStore(defaultChannelListDir()),
-          // The last MOTD of each server, so an unchanged one shows as one line.
+          // The last MOTD of each server, so an unchanged one shows as one line. Saved when
+          // a MOTD arrives, not from the snapshot like the open DMs below: no snapshot holds it.
           motds: {
             get: (serverId) => state.motds[serverId],
             set: (serverId, hash) => saveChange({ motds: { ...state.motds, [serverId]: hash } }),

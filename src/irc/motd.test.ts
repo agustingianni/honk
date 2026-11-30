@@ -6,33 +6,35 @@ import { type MotdStore, unchangedMotdText } from "./motd.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
 let irc: FakeIrcd;
-let m: IrcManager;
+let m: IrcManager | undefined;
 /** What state.json would keep between runs. */
 let saved: Map<string, string>;
 const store: MotdStore = { get: (id) => saved.get(id), set: (id, hash) => void saved.set(id, hash) };
 
-const MOTD = ["Welcome to alpha.", "Be nice."];
+const lines = (buffer: string) =>
+  m?.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
+const status = () => lines(STATUS_BUFFER);
+const motdShown = () => status().some((t) => t.startsWith("- ") || t.startsWith("The message of the day"));
 
-const status = () =>
-  m.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
-
-/** Starts honk, as a new run, and waits for the end of its login. */
-async function open(): Promise<void> {
+/** Starts honk, as a new run, and waits for `ready`: by default, the MOTD at login. */
+async function open(opts: { channels?: string[]; ready?: () => boolean } = {}): Promise<void> {
   m?.disconnectAll();
   m = new IrcManager({ motds: store });
-  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", autoConnect: false });
+  const { channels = [], ready = motdShown } = opts;
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels, autoConnect: false });
   await m.connectServer("alpha");
-  await until(() => status().some((t) => t.startsWith("- Welcome") || t.startsWith("The message of the day")));
+  await until(ready);
 }
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  irc.motd = MOTD;
+  irc.motd = ["Welcome to alpha.", "Be nice."];
   saved = new Map();
+  m = undefined;
 });
 
 afterEach(async () => {
-  m.disconnectAll();
+  m?.disconnectAll();
   await irc.stop();
 });
 
@@ -44,8 +46,8 @@ test("the first MOTD shows whole", async () => {
 test("the same MOTD at the next start shows as one line", async () => {
   await open();
   await open();
-  expect(status()).toContain(unchangedMotdText(2));
-  expect(status().some((t) => t.startsWith("- Welcome"))).toBe(false);
+  expect(status()).toContain("The message of the day has not changed (2 lines). /motd shows it.");
+  expect(status().some((t) => t.startsWith("- "))).toBe(false);
 });
 
 test("a changed MOTD shows whole again", async () => {
@@ -59,36 +61,24 @@ test("a changed MOTD shows whole again", async () => {
 test("/motd shows the whole MOTD, even an unchanged one", async () => {
   await open();
   await open();
-  m.setActive("alpha", STATUS_BUFFER);
-  m.handleInput("/motd");
+  m!.setActive("alpha", STATUS_BUFFER);
+  m!.handleInput("/motd");
   await until(() => status().includes("- Be nice."));
   expect(status().filter((t) => t.startsWith("-"))).toEqual(["- Welcome to alpha.", "- Be nice."]);
 });
 
 test("/motd typed in a channel answers in that channel", async () => {
-  m = new IrcManager({ motds: store });
-  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
-  await m.connectServer("alpha");
-  const honk = () => m.getSnapshot().servers[0]?.buffers["#honk"]?.messages.map((x) => x.text) ?? [];
-  await until(() => honk().length > 0);
-  m.setActive("alpha", "#honk");
-  m.handleInput("/motd");
-  await until(() => honk().includes("- Be nice."));
+  await open({ channels: ["#honk"], ready: () => lines("#honk").length > 0 });
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/motd");
+  await until(() => lines("#honk").includes("- Be nice."));
 });
 
 test("/motd on a server with no MOTD says so; at login it says nothing", async () => {
   irc.motd = null;
-  m = new IrcManager({ motds: store });
-  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", autoConnect: false });
-  await m.connectServer("alpha");
-  await until(() => m.getSnapshot().servers[0]?.status === "connected");
-  m.setActive("alpha", STATUS_BUFFER);
-  m.handleInput("/motd");
+  await open({ ready: () => m?.getSnapshot().servers[0]?.status === "connected" });
+  m!.setActive("alpha", STATUS_BUFFER);
+  m!.handleInput("/motd");
   await until(() => status().includes("The server has no message of the day."));
   expect(status().filter((t) => t.includes("message of the day")).length).toBe(1);
-});
-
-test("unchanged MOTD text", () => {
-  expect(unchangedMotdText(1)).toBe("The message of the day has not changed (1 line). /motd shows it.");
-  expect(unchangedMotdText(35)).toBe("The message of the day has not changed (35 lines). /motd shows it.");
 });

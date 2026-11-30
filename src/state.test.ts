@@ -77,14 +77,14 @@ test("entries that are not numbers are dropped, the rest renumbered", () => {
 test("the open DMs of each server load back, in their order", () => {
   const path = join(dir, "state.json");
   const openDms = { libera: ["erin", "NickServ"], oftc: ["bob"] };
-  saveState(path, { recentActions: {}, openDms, pins: [], channelRenames: {}, motds: {} });
+  saveState(path, { ...emptyState(), openDms });
   expect(loadState(path).openDms).toEqual(openDms);
 });
 
 test("a broken openDms keeps the recent actions and drops what is not a nick", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ recentActions: { a: 1 }, openDms: ["erin"] }));
-  expect(loadState(path)).toEqual({ recentActions: { a: 1 }, openDms: {}, pins: [], channelRenames: {}, motds: {} });
+  expect(loadState(path)).toEqual({ ...emptyState(), recentActions: { a: 1 } });
   writeFileSync(
     path,
     JSON.stringify({ recentActions: {}, openDms: { libera: ["erin", 3, "", null], oftc: "bob", x: [] } }),
@@ -110,7 +110,7 @@ test("the pins load back as one ordered list", () => {
     { serverId: "oftc", buffer: "#rust" },
     { serverId: "0x4f", buffer: "_Z4hlpvv" },
   ];
-  saveState(path, { recentActions: {}, openDms: {}, pins, channelRenames: {}, motds: {} });
+  saveState(path, { ...emptyState(), pins });
   expect(loadState(path).pins).toEqual(pins);
   expect(JSON.parse(readFileSync(path, "utf8")).pins).toEqual([["libera", "#rust"], ["oftc", "#rust"], ["0x4f", "_Z4hlpvv"]]);
 });
