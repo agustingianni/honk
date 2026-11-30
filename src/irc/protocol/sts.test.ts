@@ -7,6 +7,8 @@ import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
 const dir = () => mkdtempSync(join(tmpdir(), "honk-sts-"));
+/** The permission bits of a file or folder, in octal, such as "600". */
+const modeOf = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
 describe("fileStsStore", () => {
   test("the folder it makes for sts.json is private (0700)", () => {
@@ -14,7 +16,7 @@ describe("fileStsStore", () => {
     try {
       const folder = join(root, "honk");
       fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
-      expect((statSync(folder).mode & 0o777).toString(8)).toBe("700");
+      expect(modeOf(folder)).toBe("700");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -78,7 +80,7 @@ describe("fileStsStore", () => {
     writeFileSync(path, '{"irc.libera.chat": {"port": 6697, "dur');
     fileStsStore(path).set("irc.oftc.net", policy(6698));
     expect(readFileSync(path + ".broken", "utf8")).toBe('{"irc.libera.chat": {"port": 6697, "dur');
-    expect((statSync(path + ".broken").mode & 0o777).toString(8)).toBe("600");
+    expect(modeOf(path + ".broken")).toBe("600");
     expect(fileStsStore(path).get("irc.oftc.net", NOW)?.port).toBe(6698);
   });
 
