@@ -154,7 +154,7 @@ if (!g.__ircHot) {
     // servers still here. The config's renamed channels join their new names.
     manager.restorePins(pinsOfServers(state.pins, start.map((s) => s.config.id)));
     // The buffer on screen when honk quit opens again, if its server is still here.
-    manager.restoreActive(state.active);
+    if (state.active && start.some((s) => s.config.id === state.active?.serverId)) manager.restoreActive(state.active);
     for (const { config: server, added } of start) {
       manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
     }
@@ -173,7 +173,7 @@ if (!g.__ircHot) {
         ...state.pins.filter((p) => !ours.has(p.serverId)),
       ];
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
-      // Another config's server keeps the saved buffer until this run shows one of its own.
+      // Kept until the focus first moves, so a quick start with another config does not lose it.
       const active = manager.activeToSave() ?? state.active;
       if (JSON.stringify(active) !== JSON.stringify(state.active)) saveChange({ active });
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());

@@ -22,13 +22,20 @@ function config(id: string, irc: FakeIrcd, extra: Partial<ServerConfig> = {}): S
   return { id, name: id, host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#go", "#rust"], autoConnect: false, ...extra };
 }
 
-/** A new honk with alpha and beta that starts with `saved` on screen, as at startup. */
-async function start(saved: ActiveBuffer | null, pins: ActiveBuffer[] = []): Promise<void> {
+/**
+ * A new honk with alpha and beta that starts with `saved` on screen, as at startup
+ * (index.tsx restores only a buffer of a startup server). Not connected yet.
+ */
+async function start(saved: ActiveBuffer | null, opts: { pins?: ActiveBuffer[]; betaDms?: string[] } = {}): Promise<void> {
   m = new IrcManager();
-  m.restorePins(pins);
-  m.restoreActive(saved);
+  m.restorePins(opts.pins ?? []);
+  if (saved) m.restoreActive(saved);
   m.addServer(config("alpha", alpha));
-  m.addServer(config("beta", beta));
+  m.addServer(config("beta", beta), opts.betaDms);
+  await settle();
+}
+
+async function connect(): Promise<void> {
   await m.connectServer("alpha");
   await m.connectServer("beta");
   await until(() => joined("alpha", "#rust") && joined("beta", "#rust"));
@@ -46,58 +53,75 @@ afterEach(async () => {
 });
 
 test("a saved channel of the config opens when it joins, not the first channel", async () => {
-  m = new IrcManager();
-  m.restoreActive(at("beta", "#rust"));
-  m.addServer(config("alpha", alpha));
-  m.addServer(config("beta", beta));
+  await start(at("beta", "#rust"));
   // Before the join: beta's *status, and the channel is still the one to save.
-  await settle();
   expect(active()).toEqual(at("beta", STATUS_BUFFER));
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
-  await m.connectServer("alpha");
-  await m.connectServer("beta");
-  await until(() => joined("alpha", "#rust") && joined("beta", "#rust"));
+  await connect();
   await until(() => active()?.buffer === "#rust");
   expect(active()).toEqual(at("beta", "#rust"));
   expect(m.activeToSave()).toEqual(at("beta", "#rust"));
 });
 
-test("a saved *status, pin, or DM opens at once", async () => {
-  await start(at("beta", STATUS_BUFFER));
-  expect(active()).toEqual(at("beta", STATUS_BUFFER));
-  m.disconnectAll();
-
-  await start(at("alpha", "#honk"), [at("alpha", "#honk")]);
+test("a saved pin or DM opens at once", async () => {
+  await start(at("alpha", "#honk"), { pins: [at("alpha", "#honk")] });
   expect(active()).toEqual(at("alpha", "#honk"));
-  m.disconnectAll();
-
-  m = new IrcManager();
-  m.restoreActive(at("beta", "erin"));
-  m.addServer(config("alpha", alpha));
-  m.addServer(config("beta", beta), ["erin"]);
-  await settle();
+  await start(at("beta", "erin"), { betaDms: ["erin"] });
   expect(active()).toEqual(at("beta", "erin"));
 });
 
-test("a saved buffer that is gone is forgotten: the first channel opens, as before", async () => {
-  await start(at("beta", "#gone"));
-  await until(() => active()?.buffer !== STATUS_BUFFER);
-  expect(active()).toEqual(at("alpha", "#go"));
+test("a saved *status opens at once, and the first channel then takes the focus, as before", async () => {
+  await start(at("beta", STATUS_BUFFER));
+  expect(active()).toEqual(at("beta", STATUS_BUFFER));
+  await connect();
+  expect(active()).toEqual(at("beta", "#go"));
+});
 
-  m.disconnectAll();
-  await start(at("gamma", "#rust"));
-  await until(() => active()?.buffer !== STATUS_BUFFER);
+test("a saved channel that is no longer in the config is forgotten: the first channel opens", async () => {
+  await start(at("beta", "#gone"));
+  await connect();
   expect(active()).toEqual(at("alpha", "#go"));
 });
 
+test("before the focus first moves, nothing is saved: the *status honk starts on is no choice", async () => {
+  await start(null);
+  expect(active()).toEqual(at("alpha", STATUS_BUFFER));
+  expect(m.activeToSave()).toBeNull();
+  await connect();
+  expect(m.activeToSave()).toEqual(at("alpha", "#go"));
+});
+
+test("a saved channel that cannot be joined: honk stops waiting and shows the first channel", async () => {
+  beta.ban("#rust");
+  await start(at("beta", "#rust"));
+  await m.connectServer("beta");
+  await until(() => active()?.buffer === "#go");
+  expect(active()).toEqual(at("beta", "#go"));
+  expect(m.activeToSave()).toEqual(at("beta", "#go"));
+});
+
+test("a saved channel the server forwards opens as the channel it forwards to", async () => {
+  beta.forward("#rust", "##rust");
+  await start(at("beta", "#rust"));
+  await m.connectServer("beta");
+  await until(() => active()?.buffer === "##rust");
+  expect(active()).toEqual(at("beta", "##rust"));
+});
+
 test("a buffer you pick before the saved channel joins keeps the focus", async () => {
-  m = new IrcManager();
-  m.restoreActive(at("beta", "#rust"));
-  m.addServer(config("alpha", alpha));
-  m.addServer(config("beta", beta));
+  await start(at("beta", "#rust"));
   m.setActive("alpha", STATUS_BUFFER);
   expect(m.activeToSave()).toEqual(at("alpha", STATUS_BUFFER));
   await m.connectServer("beta");
   await until(() => joined("beta", "#rust"));
   expect(active()).toEqual(at("alpha", STATUS_BUFFER));
+});
+
+test("closing the server of the saved channel stops the wait", async () => {
+  await start(at("beta", "#rust"));
+  m.closeServer("beta");
+  m.addServer(config("beta", beta));
+  await m.connectServer("beta");
+  await until(() => joined("beta", "#rust"));
+  expect(active()?.buffer).not.toBe("#rust");
 });
