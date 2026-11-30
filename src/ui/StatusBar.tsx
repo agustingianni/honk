@@ -7,11 +7,11 @@ import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
 
-/** The status line after a copy. Functions, so the theme in use gives the color. */
-const COPY_NOTICES: Record<CopyResult, () => { text: string; color: string }> = {
-  copied: () => ({ text: "Copied", color: theme.accent }),
-  sent: () => ({ text: "Sent to the terminal clipboard", color: theme.yellow }),
-  failed: () => ({ text: "Could not copy", color: theme.red }),
+/** The status line after a copy, with the theme color it is drawn in. */
+const COPY_NOTICES: Record<CopyResult, { text: string; color: "accent" | "yellow" | "red" }> = {
+  copied: { text: "Copied", color: "accent" },
+  sent: { text: "Sent to the terminal clipboard", color: "yellow" },
+  failed: { text: "Could not copy", color: "red" },
 };
 
 interface StatusBarProps {
@@ -70,7 +70,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
   const room = width - 4 - leftWidth - 2;
   const hints = statusHints({ sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update }, room);
 
-  const notice = copied && COPY_NOTICES[copied]();
+  const notice = copied && COPY_NOTICES[copied];
 
   return (
     <box
@@ -106,7 +106,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
         )}
       </text>
 
-      <text fg={notice ? notice.color : theme.fgMuted} flexShrink={0} wrapMode="none">
+      <text fg={notice ? theme[notice.color] : theme.fgMuted} flexShrink={0} wrapMode="none">
         {notice
           ? truncate(notice.text, Math.max(1, room))
           : hints.map((h, i) => (

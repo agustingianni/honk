@@ -16,7 +16,8 @@ const C0_AND_DEL = /[\x00-\x08\x0b-\x1f\x7f]/g;
 
 /**
  * `text` as it may leave honk for the clipboard: without control characters (but tabs
- * and newlines) and without bidi controls. The text comes from other people.
+ * and newlines) and without bidi controls. The text comes from other people. Clean
+ * text with it before createCopyText.
  */
 export function clipboardText(text: string): string {
   return withoutBidiControls(text.replace(C0_AND_DEL, ""));
@@ -49,15 +50,14 @@ export type CopyText = (text: string) => Promise<CopyResult>;
 export function createCopyText(renderer: RendererClipboardBoundary): CopyText {
   let clipboard: ClipboardService | undefined;
   return async (text) => {
-    // OpenTUI rejects NUL and empty text; the system clipboard cannot hold NUL.
-    const clean = clipboardText(text);
-    if (!clean) return "failed";
+    // OpenTUI rejects empty text (and NUL, which clipboardText removes).
+    if (!text) return "failed";
     try {
       clipboard ??= createClipboard({
         host: createHostClipboard(),
         terminal: createRendererClipboardAdapter(renderer),
       });
-      const result = await clipboard.writeText(clean, {
+      const result = await clipboard.writeText(text, {
         destination: "all-available",
         selection: "clipboard",
       });

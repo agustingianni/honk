@@ -186,7 +186,7 @@ export function App({
     setRecentKeys((prev) => [key, ...prev.filter((k) => k !== key)].slice(0, 20));
   }, [snapshot.active?.serverId, snapshot.active?.buffer]);
 
-  // How a copy went, for the status line. Also handles Ctrl+C and Esc while text is selected.
+  // Copies selected text. See useSelectionCopy.
   const copied = useSelectionCopy(copyText);
 
   const quit = useCallback(() => {
