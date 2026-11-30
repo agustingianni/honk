@@ -123,6 +123,7 @@ import {
   type ProtocolEvent,
   type SessionOptions,
   type SessionState,
+  type StsStore,
 } from "./protocol/index.ts";
 import { UserLists } from "./userList.ts";
 
@@ -270,6 +271,12 @@ interface Connection {
  * A parsed line as text, for a bug report, close to how the server sent it: the last
  * param always with ":". "@time=... :srv NOTICE goose :hi"
  */
+/** "TLS", "no TLS", or why a config without TLS connects with it. */
+function connectingHow(st: { tls: boolean; stsPolicy: boolean }): string {
+  if (st.stsPolicy) return "TLS: the server asked for it on an earlier connection";
+  return st.tls ? "TLS" : "no TLS";
+}
+
 function lineText(msg: Message): string {
   const tags = msg.tags.size > 0 ? `${formatMessage("X", [], msg.tags).slice(0, -2)} ` : "";
   const source = msg.source === undefined ? "" : `:${msg.source} `;
@@ -403,16 +410,21 @@ export class IrcManager {
   /** Session options that tests set, such as an extra CA, or `rate: false`. */
   private readonly protocol: Partial<SessionOptions>;
 
+  /** The STS policies servers gave, kept across restarts (#158). None keeps them only per Session. */
+  private readonly sts: StsStore | undefined;
+
   /**
    * `markReadDelayMs`: see MARK_READ_DELAY_MS in readMarker.ts. Tests pass a shorter one.
    * `log`: the Log to write Lines to; none keeps no Log.
+   * `sts`: where STS policies are kept; see sts.ts.
    * `protocol`: options for each Session, for tests. Real use keeps the defaults,
    * pacing included.
    */
   constructor(
-    options: { markReadDelayMs?: number; log?: Log; protocol?: Partial<SessionOptions> } = {},
+    options: { markReadDelayMs?: number; log?: Log; sts?: StsStore; protocol?: Partial<SessionOptions> } = {},
   ) {
     this.log = options.log;
+    this.sts = options.sts;
     this.protocol = options.protocol ?? {};
     this.logRecorder = options.log && this.createLogRecorder(options.log);
     this.readMarkerTracker = new ReadMarkerTracker(
@@ -798,6 +810,7 @@ export class IrcManager {
       ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
       ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
       ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
+      ...(this.sts ? { sts: this.sts } : {}),
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -944,7 +957,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage(
             "system",
-            `Connecting to ${server.config.host}:${st.port} (${st.tls ? "TLS" : "no TLS"}) as ${server.config.nick}...`,
+            `Connecting to ${server.config.host}:${st.port} (${connectingHow(st)}) as ${server.config.nick}...`,
           ),
         );
         return;

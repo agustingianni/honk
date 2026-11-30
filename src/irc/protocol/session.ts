@@ -63,6 +63,8 @@ export type SessionState =
       readonly host: string;
       readonly port: number;
       readonly tls: boolean;
+      /** TLS only because a stored STS policy asks for it: the config says no TLS (#158). */
+      readonly stsPolicy: boolean;
     }
   | {
       readonly kind: "registering";
@@ -593,7 +595,8 @@ export class Session implements Disposable {
     return undefined;
   }
 
-  private target(): Target {
+  /** Where this attempt goes, and whether a stored STS policy made it TLS. */
+  private target(): { target: Target; stsPolicy: boolean } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
@@ -601,8 +604,8 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
-    if (up && !this.o.tls) return { ...base, tls: true, port: up.port };
-    return { ...base, tls: this.o.tls, port: this.o.port };
+    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsPolicy: policy !== undefined };
+    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsPolicy: false };
   }
 
   private startAttempt(): void {
@@ -613,8 +616,8 @@ export class Session implements Disposable {
 
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const target = this.target();
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
+    const { target, stsPolicy } = this.target();
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, stsPolicy });
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect

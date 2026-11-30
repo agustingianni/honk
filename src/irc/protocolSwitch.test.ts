@@ -4,13 +4,16 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { SessionOptions } from "./protocol/index.ts";
+import { fileStsStore } from "./protocol/index.ts";
 import { tcpTransport } from "./protocol/transport.ts";
 
 let irc: FakeIrcd;
@@ -467,4 +470,27 @@ test("an STS upgrade shows no reconnect attempt", async () => {
   // A failed try after the move names the port it tried.
   await until(() => texts(STATUS_BUFFER).some((t) => t.includes("refused the connection")));
   expect(texts(STATUS_BUFFER)).toContain("127.0.0.1:1 refused the connection. Check the host and port.");
+});
+
+test("#158: an STS policy from a TLS connection is kept, and the next honk uses TLS though the config says no TLS", async () => {
+  irc = await FakeIrcd.start({ network: "alpha", tls: true });
+  irc.extraCaps.push("sts=duration=600");
+  const ca = readFileSync(irc.certPath!, "utf-8");
+  const path = join(mkdtempSync(join(tmpdir(), "honk-sts-")), "sts.json");
+  const alpha = { id: "alpha", name: "alpha", host: "localhost", port: irc.port, nick: "goose", autoConnect: false };
+
+  m = new IrcManager({ protocol: { ca }, sts: fileStsStore(path) });
+  m.addServer({ ...alpha, tls: true });
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+  m.disconnectAll();
+
+  // A new honk, as after a restart: only the file remembers the policy.
+  m = new IrcManager({ protocol: { ca }, sts: fileStsStore(path) });
+  m.addServer({ ...alpha, tls: false });
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+  expect(texts(STATUS_BUFFER)).toContain(
+    `Connecting to localhost:${irc.port} (TLS: the server asked for it on an earlier connection) as goose...`,
+  );
 });

@@ -4,8 +4,9 @@
  * it survives a restart. An IP address gets no policy, since it has no TLS server name.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import net from "node:net";
+import { dirname } from "node:path";
 
 export interface StsPolicy {
   readonly port: number;
@@ -21,8 +22,15 @@ export interface StsStore {
 
 const key = (host: string): string => host.toLowerCase();
 
-/** A store backed by `data`, which `save` writes after each change. */
-function store(data: Map<string, StsPolicy>, save: () => void): StsStore {
+/**
+ * A store backed by `data`. `set` first takes what `reload` finds on disk now, if
+ * anything, then changes the one host and calls `save`.
+ */
+function store(
+  data: Map<string, StsPolicy>,
+  reload: () => Map<string, StsPolicy> | undefined,
+  save: (data: Map<string, StsPolicy>) => void,
+): StsStore {
   return {
     get: (host, now) => {
       const p = data.get(key(host));
@@ -30,31 +38,51 @@ function store(data: Map<string, StsPolicy>, save: () => void): StsStore {
     },
     set: (host, p) => {
       if (net.isIP(host) !== 0) return;
+      data = reload() ?? data;
       if (!p || p.duration === 0) data.delete(key(host));
       else data.set(key(host), p);
-      save();
+      save(data);
     },
   };
 }
 
 export function memoryStsStore(): StsStore {
-  return store(new Map(), () => {});
+  return store(new Map(), () => undefined, () => {});
 }
 
+/**
+ * A store in a JSON file. Each change reads the file again and changes only its own
+ * host, so two honks on one file keep each other's policies. A file honk can't write
+ * keeps the policy in memory for this run: TLS still wins until honk quits.
+ */
 export function fileStsStore(path: string): StsStore {
-  const data = new Map<string, StsPolicy>();
+  return store(
+    read(path) ?? new Map(),
+    () => read(path),
+    (data) => {
+      try {
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path + ".tmp", JSON.stringify(Object.fromEntries(data), null, 2));
+        renameSync(path + ".tmp", path);
+      } catch {
+        // Kept in memory only.
+      }
+    },
+  );
+}
+
+/** The policies in the file, or `undefined` when there is no file or honk can't read it. */
+function read(path: string): Map<string, StsPolicy> | undefined {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    const data = new Map<string, StsPolicy>();
     if (parsed && typeof parsed === "object") {
-      for (const [host, p] of Object.entries(parsed)) if (isPolicy(p)) data.set(host, p);
+      for (const [host, p] of Object.entries(parsed)) if (isPolicy(p)) data.set(key(host), p);
     }
+    return data;
   } catch {
-    // No file yet, or a broken one: start empty.
+    return undefined;
   }
-  return store(data, () => {
-    writeFileSync(path + ".tmp", JSON.stringify(Object.fromEntries(data), null, 2));
-    renameSync(path + ".tmp", path);
-  });
 }
 
 function isPolicy(p: unknown): p is StsPolicy {
