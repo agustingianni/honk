@@ -14,6 +14,7 @@ describe("cliAction", () => {
     [["upgrade"], { kind: "upgrade" }],
     [["upgarde"], { kind: "unknown", word: "upgarde" }],
     [["irc.libera.chat"], { kind: "unknown", word: "irc.libera.chat" }],
+    [["ircs://irc.libera.chat/#libera"], { kind: "run" }],
   ] as const)("%j", (args, expected) => {
     expect(cliAction([...args])).toEqual(expected);
   });

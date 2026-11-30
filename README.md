@@ -129,7 +129,21 @@ Connect to one server from the command line:
 
 ```sh
 honk --server irc.libera.chat --nick goose --channel '#libera'
+honk ircs://irc.libera.chat/#libera
 ```
+
+Or start honk and connect from inside it. honk uses TLS on port 6697 and your
+user name as the nick, unless you give a port or a nick:
+
+```
+/connect ircs.overthewire.org #wargames
+/connect irc.libera.chat #libera alex
+```
+
+`/connect` also takes the forms that web pages and other clients print, such as
+`/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
+`ircs://` or `irc://` URLs. A port is plain text unless it is 6697 or written
+as `+port`, such as `+7000`, or the command has `-ssl`.
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

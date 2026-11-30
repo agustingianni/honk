@@ -1,0 +1,153 @@
+/**
+ * Reads the words after /connect, or a server on the command line, in the forms that
+ * web pages and other clients print:
+ *
+ *   ircs.overthewire.org                       -> TLS on 6697 (see resolvePort)
+ *   -ssl ircs.overthewire.org 6697             -> the irssi style
+ *   irc.libera.chat/+6697 alex #libera         -> the WeeChat and HexChat style
+ *   ircs://alex@irc.libera.chat/#libera,#honk  -> a URL
+ *
+ * Words are read by their form, not their place: a port is digits ("+" means TLS), a
+ * channel starts with # or &, and the first other word after the host is the nick.
+ */
+
+export interface ConnectTarget {
+  host: string;
+  /** Only when given. */
+  port?: number;
+  /** Only when given: by -ssl or -notls, a "+port", or the URL's scheme. */
+  tls?: boolean;
+  nick?: string;
+  channels: string[];
+}
+
+const TLS_ON = new Set(["-ssl", "-tls"]);
+const TLS_OFF = new Set(["-nossl", "-notls"]);
+/** The draft's words for what a URL names: "irc://host/#honk,needkey". Not channels. */
+const URL_FLAGS = new Set(["ischannel", "needkey", "needpass"]);
+/** A URL that names a nick or a server, not channels: "irc://host/alice,isnick". */
+const NOT_CHANNELS = new Set(["isnick", "isserver"]);
+
+/** A word shaped like a port: "6697" or "+6697" (TLS, the HexChat style). */
+const PORT_WORD = /^(\+)?(\d+)$/;
+
+/** "6697" or "+6697". Undefined if `word` isn't a port from 1 to 65535. */
+function readPort(word: string): { port: number; tls?: boolean } | undefined {
+  const m = PORT_WORD.exec(word);
+  const port = m ? Number(m[2]) : 0;
+  if (!m || port < 1 || port > 65535) return undefined;
+  return m[1] ? { port, tls: true } : { port };
+}
+
+/** The port a server uses when none is given. */
+export function defaultPort(tls: boolean): number {
+  return tls ? 6697 : 6667;
+}
+
+/** `a` then the channels of `b` that `a` lacks, ignoring case: "#Rust" and "#rust" are one. */
+export function mergeChannels(a: readonly string[] = [], b: readonly string[] = []): string[] {
+  const seen = new Set(a.map((c) => c.toLowerCase()));
+  return [...a, ...b.filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()))];
+}
+
+/**
+ * A /connect channel starts with # or &. Unlike isChannelName (names.ts), not "+" or
+ * "!": "+6697" is a TLS port.
+ */
+function isConnectChannel(word: string): boolean {
+  return /^[#&]./.test(word);
+}
+
+export function isIrcUrl(word: string): boolean {
+  return /^ircs?:\/\//i.test(word);
+}
+
+/**
+ * "ircs://alice@irc.libera.chat:6697/#libera,honk?key" -> its parts. A channel without
+ * a prefix gets "#", as the draft says. An ircs URL without a port means 6697, as other
+ * clients read it, not the draft's 994.
+ */
+function readUrl(word: string): ConnectTarget | string {
+  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/:?#]*)(?::([^/?#]*))?\/?([^?]*)/i.exec(word);
+  if (!m || !m[3]) return `No host in ${word}.`;
+  const tls = m[1]!.toLowerCase() === "ircs";
+  let port: number | undefined;
+  if (m[4]) {
+    port = readPort(m[4])?.port;
+    if (port === undefined) return `Invalid port: ${m[4]}`;
+  }
+  const nick = m[2]?.split(":")[0] || undefined;
+  const channels: string[] = [];
+  const parts = (m[5] ?? "").split(",");
+  if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
+  for (const raw of parts) {
+    let name = raw;
+    try {
+      name = decodeURIComponent(raw);
+    } catch {
+      // A stray "%": keep the text as it is.
+    }
+    if (!name || URL_FLAGS.has(name.toLowerCase())) continue;
+    channels.push(isConnectChannel(name) ? name : `#${name}`);
+  }
+  return { host: m[3], ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels };
+}
+
+/** Returns the target, or what is wrong as one sentence. */
+export function parseConnectArgs(words: readonly string[]): ConnectTarget | string {
+  let target: ConnectTarget | undefined;
+  let flagTls: boolean | undefined;
+  const channels: string[] = [];
+  for (const word of words) {
+    const lower = word.toLowerCase();
+    if (TLS_ON.has(lower) || TLS_OFF.has(lower)) {
+      flagTls = TLS_ON.has(lower);
+    } else if (word.startsWith("-")) {
+      return `Unknown option ${word}.`;
+    } else if (isConnectChannel(word)) {
+      channels.push(word);
+    } else if (!target) {
+      if (isIrcUrl(word)) {
+        const url = readUrl(word);
+        if (typeof url === "string") return url;
+        target = url;
+        continue;
+      }
+      // "host:6697", "host/6697" or "host/+6697".
+      const cut = word.search(/[:/]/);
+      const host = cut === -1 ? word : word.slice(0, cut);
+      const portText = cut === -1 ? undefined : word.slice(cut + 1);
+      if (!host || PORT_WORD.test(host)) return "Which server? Give its host first.";
+      target = { host, channels: [] };
+      if (portText !== undefined) {
+        const port = readPort(portText);
+        if (!port) return `Invalid port: ${portText}`;
+        target = { ...target, ...port };
+      }
+    } else if (PORT_WORD.test(word)) {
+      if (target.port !== undefined) return `Did not expect ${word}: the port is ${target.port}.`;
+      const port = readPort(word);
+      if (!port) return `Invalid port: ${word}`;
+      target = { ...target, ...port };
+    } else if (target.nick === undefined) {
+      target = { ...target, nick: word };
+    } else {
+      return `Did not expect ${word}.`;
+    }
+  }
+  if (!target) return "Which server? Give its host first.";
+  return {
+    ...target,
+    ...(flagTls !== undefined ? { tls: flagTls } : {}),
+    channels: mergeChannels(target.channels, channels),
+  };
+}
+
+/**
+ * The port and TLS for a target, as /connect uses them: no port means TLS on 6697,
+ * and a port without "+" is TLS only when it is 6697. -notls alone means 6667.
+ */
+export function resolvePort(target: Pick<ConnectTarget, "port" | "tls">): { port: number; tls: boolean } {
+  const tls = target.tls ?? (target.port === undefined || target.port === 6697);
+  return { port: target.port ?? defaultPort(tls), tls };
+}
