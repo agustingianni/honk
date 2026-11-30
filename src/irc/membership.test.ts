@@ -127,28 +127,54 @@ describe("Membership", () => {
   });
 
   test("the topic goes on a new Buffer object, so React sees it", () => {
-    const { server, shown, m } = setup("#rust");
+    const { server, m } = setup("#rust");
     const before = server.buffers["#rust"];
     m.topicReply("lab", "#rust", "Rust talk");
     expect(server.buffers["#rust"]?.topic).toBe("Rust talk");
     expect(server.buffers["#rust"]).not.toBe(before);
-    expect(shown).toEqual(["#rust: Topic: Rust talk"]);
-    // The same topic again shows nothing new.
+  });
+
+  test("the first topic of a join you did not type goes in the header only", () => {
+    // Opening honk on a Bouncer joins every channel again.
+    const { server, shown, m } = setup("#rust");
     m.topicReply("lab", "#rust", "Rust talk");
-    expect(shown.length).toBe(1);
+    expect(server.buffers["#rust"]?.topic).toBe("Rust talk");
+    expect(shown).toEqual([]);
+  });
+
+  test("the topic of a channel you joined with /join shows", () => {
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "Rust talk", { joined: true });
+    expect(shown).toEqual(["#rust: Topic: Rust talk"]);
+  });
+
+  test("a topic that replaces another shows, the same one again does not", () => {
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "Rust talk");
+    m.topicReply("lab", "#rust", "Rust talk");
+    m.topicReply("lab", "#rust", "Rust 2027");
+    expect(shown).toEqual(["#rust: Topic: Rust 2027"]);
+  });
+
+  test("a topic set on a channel that had none shows", () => {
+    // Someone set it while you were offline, and a reconnect joined again.
+    const { shown, m } = setup("#rust");
+    m.topicReply("lab", "#rust", "");
+    m.topicReply("lab", "#rust", "Rust talk");
+    expect(shown).toEqual(["#rust: Topic: Rust talk"]);
   });
 
   test("a topic you asked for with /topic shows even when it did not change", () => {
     const { shown, m } = setup("#rust");
     m.topicReply("lab", "#rust", "Rust talk");
-    m.topicReply("lab", "#rust", "Rust talk", true);
-    expect(shown).toEqual(["#rust: Topic: Rust talk", "#rust: Topic: Rust talk"]);
+    m.topicReply("lab", "#rust", "Rust talk", { asked: true });
+    expect(shown).toEqual(["#rust: Topic: Rust talk"]);
   });
 
   test("no topic, when you asked with /topic, says so; on join it says nothing", () => {
     const { shown, m } = setup("#rust");
-    m.topicReply("lab", "#rust", "");
-    m.topicReply("lab", "#rust", "", true);
+    m.topicReply("lab", "#rust", "", { joined: true });
+    m.topicReply("lab", "#rust", "", { asked: true });
     expect(shown).toEqual(["#rust: No topic is set."]);
   });
 
