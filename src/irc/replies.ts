@@ -384,14 +384,8 @@ export interface SessionEnd {
 
 const STOPPED = "honk stopped reconnecting.";
 
-/** True if a /connect command can name `host`. It can't read an IPv6 host, so a hint for one names the config. */
-function connectCanName(host: string): boolean {
-  return !host.includes(":");
-}
-
 /** How to log in with another nick. */
 function anotherNickHint(host: string): string {
-  if (!connectCanName(host)) return "Set another nick in your config, then type /connect.";
   return `To try another nick, type /connect ${host} <nick>.`;
 }
 
@@ -423,7 +417,7 @@ export function rememberText(host: string): string {
  *   -> "honk forgot ircs.overthewire.org. To add it again, type /connect ircs.overthewire.org."
  */
 export function forgotText(host: string): string {
-  return `honk forgot ${host}.${connectCanName(host) ? ` To add it again, type /connect ${host}.` : ""}`;
+  return `honk forgot ${host}. To add it again, type /connect ${host}.`;
 }
 
 /**
@@ -466,7 +460,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
         return `Not logging in to ${at.host}:${at.port}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.`;
       case "no-tls":
-        return `${at.host}:${at.port} does not offer TLS. ${STOPPED} To connect without TLS, ${connectCanName(at.host) ? `type /connect -notls ${at.host} ${at.port}, or set` : "set"} "tls": false for this server in your config. Anyone on the network path can then read your messages.`;
+        return `${at.host}:${at.port} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.`;
       case "banned":
         return `You are banned from this server${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Type /connect to try again.`;
     }

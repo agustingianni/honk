@@ -96,6 +96,41 @@ describe("parseConnectArgs", () => {
   });
 });
 
+describe("parseConnectArgs: IPv6 hosts (#320)", () => {
+  test("a bare address with more than one colon is the host, with no port", () => {
+    expect(parse("2001:db8::1")).toEqual({ host: "2001:db8::1", channels: [] });
+    expect(parse("::1")).toEqual({ host: "::1", channels: [] });
+  });
+
+  test("a bracketed address can carry a port, in the forms a host name can", () => {
+    expect(parse("[::1]:6697")).toEqual({ host: "::1", port: 6697, channels: [] });
+    expect(parse("[2001:db8::1]/+7000 alex")).toEqual({ host: "2001:db8::1", port: 7000, tls: true, nick: "alex", channels: [] });
+    expect(parse("[2001:db8::1]")).toEqual({ host: "2001:db8::1", channels: [] });
+  });
+
+  test("a URL names an IPv6 host in brackets", () => {
+    expect(parse("ircs://[::1]:6697/")).toEqual({ host: "::1", port: 6697, tls: true, channels: [] });
+    expect(parse("irc://alex@[2001:db8::1]/#honk")).toEqual({
+      host: "2001:db8::1",
+      tls: false,
+      nick: "alex",
+      channels: ["#honk"],
+    });
+    expect(parse("ircs://[2001:db8::1]")).toEqual({ host: "2001:db8::1", tls: true, channels: [] });
+  });
+
+  test("says what is wrong with a bracketed host", () => {
+    const notIPv6 = (w: string) => `${w} is not an IPv6 address in brackets, such as [2001:db8::1]:6697.`;
+    expect(parse("[::1")).toBe(notIPv6("[::1"));
+    expect(parse("[irc.example.org]:6697")).toBe(notIPv6("[irc.example.org]:6697"));
+    expect(parse("[::1]x")).toBe(notIPv6("[::1]x"));
+    expect(parse("[::1]:99999")).toBe("Invalid port: 99999");
+    expect(parse("[::1]:")).toBe("Invalid port: ");
+    expect(parse("ircs://[::1/")).toBe(notIPv6("["));
+    expect(parse("ircs://[irc.example.org]:6697/")).toBe(notIPv6("[irc.example.org]"));
+  });
+});
+
 describe("parseConnectArgs: -fingerprint (#180)", () => {
   const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
 

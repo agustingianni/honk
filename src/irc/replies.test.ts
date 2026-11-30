@@ -4,6 +4,7 @@ import {
   describeEnd,
   describeErrorReply,
   describeStandardReply,
+  forgotText,
   formatDuration,
   ERROR_NUMERICS,
   whoisLines,
@@ -137,8 +138,9 @@ describe("describeEnd", () => {
     expect(describeEnd(end, { host: "irc.example.org", port: 6697 })).toBe(
       "The server refused the nick goose. honk stopped reconnecting. To try another nick, type /connect irc.example.org <nick>.",
     );
+    // /connect reads an IPv6 host too (#320).
     expect(describeEnd(end, { host: "2001:db8::1", port: 6697 })).toBe(
-      "The server refused the nick goose. honk stopped reconnecting. Set another nick in your config, then type /connect.",
+      "The server refused the nick goose. honk stopped reconnecting. To try another nick, type /connect 2001:db8::1 <nick>.",
     );
   });
 
@@ -146,9 +148,9 @@ describe("describeEnd", () => {
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "irc.example.org", port: 7000 })).toBe(
       'irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
     );
-    // /connect can't read an IPv6 host, so only the config.
+    // /connect reads an IPv6 host too (#320).
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "2001:db8::1", port: 7000 })).toBe(
-      '2001:db8::1:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
+      '2001:db8::1:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls 2001:db8::1 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
     );
   });
 
@@ -201,6 +203,13 @@ describe("describeEnd", () => {
       "The TLS certificate of irc.example.org:6697 was rejected: it has expired. honk stopped reconnecting. Check the host and port, then type /connect.",
     );
     expect(cert("ODD_CODE")).toContain("rejected: the check failed (ODD_CODE).");
+  });
+});
+
+describe("forgotText", () => {
+  test("says how to add the server again, an IPv6 host too (#320)", () => {
+    expect(forgotText("irc.example.org")).toBe("honk forgot irc.example.org. To add it again, type /connect irc.example.org.");
+    expect(forgotText("2001:db8::1")).toBe("honk forgot 2001:db8::1. To add it again, type /connect 2001:db8::1.");
   });
 });
 
