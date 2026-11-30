@@ -169,7 +169,7 @@ export class Commands {
     this.host.close(server.id, name, reason);
   }
 
-  /** Pins a server's certificate for this run (trust.ts); says why not, if not. */
+  /** Pins a server's certificate (trust.ts); says why not, if not. */
   private trust(serverId: string, fingerprint: string, reply: (text: string, kind?: MessageKind) => void): Pinning["kind"] {
     const pinning = this.host.trust(serverId, fingerprint);
     if (pinning.kind === "refused") reply(pinning.text, "error");
