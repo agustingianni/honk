@@ -47,3 +47,34 @@ test("a file keeps its mode, so a config the user made private stays private", (
   writeFileAtomic(path, '{ "theme": "dracula" }');
   expect(modeOf(path).toString(8)).toBe("640");
 });
+
+test("a file open to others for writing loses that: 0666 becomes 0644", () => {
+  const path = join(d, "config.json");
+  writeFileSync(path, "{}");
+  chmodSync(path, 0o666);
+  writeFileAtomic(path, "{}");
+  expect(modeOf(path).toString(8)).toBe("644");
+});
+
+test("a strict umask does not take away the mode the file had", () => {
+  const path = join(d, "state.json");
+  writeFileSync(path, "{}");
+  chmodSync(path, 0o644);
+  const old = process.umask(0o077);
+  try {
+    writeFileAtomic(path, "{}");
+  } finally {
+    process.umask(old);
+  }
+  expect(modeOf(path).toString(8)).toBe("644");
+});
+
+test("a temp file left by a crash is replaced, and the file still ends up 0600", () => {
+  const path = join(d, "config.json");
+  const tmp = `${path}.${process.pid}.tmp`;
+  writeFileSync(tmp, "old");
+  chmodSync(tmp, 0o644);
+  writeFileAtomic(path, "new");
+  expect(modeOf(path).toString(8)).toBe("600");
+  expect(readdirSync(d)).toEqual(["config.json"]);
+});

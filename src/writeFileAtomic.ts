@@ -10,8 +10,9 @@ import { dirname } from "node:path";
  *   // writes sts.json.4242.tmp, then renames it to sts.json
  *
  * The new file keeps the old one's mode, so a config the user made private (chmod 600)
- * stays private. A file that did not exist is made 0600: the config may hold a password,
- * and nothing honk writes is for other users.
+ * stays private, but never write access for group or others: 0666 becomes 0644. A file
+ * that did not exist is made 0600: the config may hold a password, and no file honk
+ * writes is for other users.
  *
  * The temp file is per process, so two honks never rename each other's half-written
  * file. On an error it deletes the temp file and throws: each caller decides what a
@@ -20,10 +21,12 @@ import { dirname } from "node:path";
 export function writeFileAtomic(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.tmp`;
-  const mode = modeOf(path) ?? 0o600;
+  const mode = (modeOf(path) ?? 0o600) & 0o755;
   try {
-    // Made with the mode, so the text is never readable by more users than it will be.
-    writeFileSync(tmp, text, { mode });
+    // A new file ("wx"), made with the mode, so the text is never readable by more users
+    // than it will be. A temp file a crash left behind may have a more open mode.
+    rmSync(tmp, { force: true });
+    writeFileSync(tmp, text, { mode, flag: "wx" });
     // The umask may have taken bits away, such as the g+w of a 0664 file.
     chmodSync(tmp, mode);
     renameSync(tmp, path);
