@@ -1172,6 +1172,18 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
   });
 
+  test("a certificate for another host name keeps the names it is for", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 6697 });
+    srv.failNext(
+      Object.assign(new Error("Hostname/IP does not match certificate's altnames"), {
+        code: "ERR_TLS_CERT_ALTNAME_INVALID",
+        cert: { subjectaltname: "DNS:ircs.overthewire.org" },
+      }),
+    );
+    await start();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["ircs.overthewire.org"] } });
+  });
+
   test("a line over 64 KiB is an event, not a bug", async () => {
     const { srv, start, events, bugs } = setup();
     await start();

@@ -295,8 +295,11 @@ export const CERT_REASONS: Readonly<Record<string, string>> = {
 };
 
 /** One line for a rejected TLS certificate. honk stops reconnecting after it. */
-function describeCertError(code: string, at: Endpoint, stsUntil: number | undefined): string {
-  const reason = CERT_REASONS[code] ?? `the check failed (${code})`;
+function describeCertError(code: string, at: Endpoint, stsUntil: number | undefined, names: readonly string[] = []): string {
+  // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
+  const reason = names.length
+    ? `it is for ${listNames(names)}, not ${at.host}`
+    : (CERT_REASONS[code] ?? `the check failed (${code})`);
   const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting.`;
   if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
@@ -305,6 +308,15 @@ function describeCertError(code: string, at: Endpoint, stsUntil: number | undefi
     `${rejected} honk uses TLS for ${at.host} because the server asked for it (STS) until ${until}, and won't fall back to plain text. ` +
     `To stop that, remove "${stsHost(at.host) ?? at.host}" from ${defaultStsPath()}, then type /connect.`
   );
+}
+
+/** "a", "a or b", "a, b or c", "a, b, c or 2 more": a certificate can hold hundreds. */
+function listNames(names: readonly string[]): string {
+  // A server picks these, so each one is cut: a name can be kilobytes long.
+  const shown = names.slice(0, 3).map((n) => (n.length > 100 ? `${n.slice(0, 100)}...` : n));
+  const more = names.length - shown.length;
+  if (more > 0) return `${shown.join(", ")} or ${more} more`;
+  return shown.length === 1 ? shown[0]! : `${shown.slice(0, -1).join(", ")} or ${shown.at(-1)}`;
 }
 
 /** One line for a socket error by its code, or null for a code honk has no words for. */
@@ -379,7 +391,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f.stsUntil);
+        return describeCertError(end.code ?? f.text, at, f.stsUntil, f.names);
       case "sasl-failed":
         return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
       case "sasl-unavailable":

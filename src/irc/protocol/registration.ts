@@ -55,6 +55,8 @@ export type Fatal =
   | {
       readonly code: "tls-failed";
       readonly text: string;
+      /** For a certificate with another host name: the names it is for. */
+      readonly names?: readonly string[];
       /** TLS only because of a stored STS policy, which lasts until then (ms). */
       readonly stsUntil?: number;
     }

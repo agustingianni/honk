@@ -63,6 +63,45 @@ export function mayBePlainText(e: unknown): boolean {
   return code === "ERR_SSL_WRONG_VERSION_NUMBER" || code === "ECONNRESET";
 }
 
+/**
+ * The host names a certificate is for, from the error of a rejected one. Bun quotes a
+ * name with odd characters as JSON; one with control characters is left out.
+ *
+ *   e.cert.subjectaltname "DNS:ircs.overthewire.org, IP Address:192.0.2.5"
+ *     -> ["ircs.overthewire.org", "192.0.2.5"]
+ *   no subjectaltname, e.cert.subject.CN "only.cn.test"  -> ["only.cn.test"]
+ */
+export function certNames(e: unknown): string[] {
+  const cert = field(e, "cert");
+  const san = field(cert, "subjectaltname");
+  const names =
+    typeof san === "string"
+      ? san.split(/, (?=[A-Za-z ]+:)/).flatMap((entry) => {
+          const m = /^(?:DNS|IP Address):(.+)$/.exec(entry);
+          return m ? [unquote(m[1]!)] : [];
+        })
+      : [];
+  // node:tls checks the subject CN when the certificate has no DNS names.
+  const cn = field(field(cert, "subject"), "CN");
+  if (names.length === 0 && typeof cn === "string") names.push(cn);
+  return names.filter((n): n is string => n !== undefined && !/[\x00-\x1f\x7f]/.test(n));
+}
+
+function field(o: unknown, key: string): unknown {
+  return o && typeof o === "object" && key in o ? (o as Record<string, unknown>)[key] : undefined;
+}
+
+/** A quoted name, as Bun writes one with odd characters: decoded, or undefined. */
+function unquote(name: string): string | undefined {
+  if (!name.startsWith('"')) return name;
+  try {
+    const v: unknown = JSON.parse(name);
+    return typeof v === "string" ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);
