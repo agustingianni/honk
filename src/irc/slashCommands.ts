@@ -12,6 +12,8 @@
 
 import { defaultNick, matchesTarget, newServerId } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
+import type { Pinning } from "./trust.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -67,8 +69,10 @@ export interface CommandHost {
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
   /** The key of a channel you were kicked from, for a /join back. */
   kickedKey(serverId: string, channel: string): string | undefined;
-  /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
-  reopenServer(target: ConnectTarget): boolean;
+  /** Brings back a server closed in this run, by host, without connecting. Its id, if there was one. See IrcManager.reopenServer. */
+  reopenServer(target: ConnectTarget): string | undefined;
+  /** Pins a server's certificate for this run, by the rule in trust.ts, without connecting. See IrcManager.trust. */
+  trust(serverId: string, fingerprint: string): Pinning;
   /** Puts a Buffer on screen. */
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
@@ -154,6 +158,13 @@ export class Commands {
     this.host.close(server.id, name, reason);
   }
 
+  /** Pins a server's certificate for this run (trust.ts); says why not, if not. */
+  private trust(serverId: string, fingerprint: string, reply: (text: string, kind?: MessageKind) => void): Pinning["kind"] {
+    const pinning = this.host.trust(serverId, fingerprint);
+    if (pinning.kind === "refused") reply(pinning.text, "error");
+    return pinning.kind;
+  }
+
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
     const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
@@ -201,13 +212,15 @@ export class Commands {
         }
         const target = parseConnectArgs(args);
         if (typeof target === "string") return reply(`${target} ${usage("connect")}`, "error");
-        const { host, nick: nickArg, channels } = target;
+        const { host, nick: nickArg, channels, fingerprint } = target;
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
         // The one you are on first: two ZNC networks can share a host and port.
         const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
+          const pinned = fingerprint ? this.trust(known.id, fingerprint, reply) : "same";
+          if (pinned === "refused") return;
           // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
           const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
@@ -215,7 +228,7 @@ export class Commands {
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
-          if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain) {
+          if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain && pinned === "same") {
             this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
             return;
           }
@@ -225,7 +238,11 @@ export class Commands {
           this.host.connect(known.id);
           return;
         }
-        if (this.host.reopenServer(target)) return;
+        const reopened = this.host.reopenServer(target);
+        if (reopened) {
+          if (!fingerprint || this.trust(reopened, fingerprint, reply) !== "refused") this.host.connect(reopened);
+          return;
+        }
 
         const { port, tls } = resolvePort(target);
         const id = newServerId(host, port, (taken) => this.host.server(taken) !== undefined);
@@ -237,8 +254,13 @@ export class Commands {
           tls,
           nick: nickArg || server?.nick || defaultNick(),
           channels,
-          autoConnect: true,
+          // With a pin: connect once it is set.
+          autoConnect: !fingerprint,
         });
+        if (fingerprint) {
+          this.trust(id, fingerprint, reply);
+          this.host.connect(id);
+        }
         this.host.focus(id, STATUS_BUFFER);
         return;
       }
@@ -246,6 +268,20 @@ export class Commands {
       case "save": {
         if (!server) return reply("There is no server to save here.", "error");
         for (const line of this.host.saveServer(server.id)) reply(line.text, line.kind);
+        return;
+      }
+
+      case "trust": {
+        if (!server?.config.host) {
+          return reply("Connect to a server first: /trust pins the certificate of the server you are on.", "error");
+        }
+        if (!rest) return reply(usage("trust"), "error");
+        // The whole rest: some dialogs show a fingerprint split by spaces.
+        const fingerprint = parseFingerprint(rest);
+        if (!fingerprint) return reply(`${rest} is not ${FINGERPRINT_EXAMPLE}. ${usage("trust")}`, "error");
+        const pinned = this.trust(server.id, fingerprint, reply);
+        // The same pin on a live connection: nothing changed, so no reconnect.
+        if (pinned === "set" || (pinned === "same" && !this.host.isTrying(server.id))) this.host.connect(server.id);
         return;
       }
 

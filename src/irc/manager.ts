@@ -27,6 +27,7 @@ import {
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
+import { pinByCommand, type Pinning } from "./trust.ts";
 import { kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
@@ -463,6 +464,11 @@ export class IrcManager {
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
   /**
+   * The servers whose `tlsFingerprint` came from /trust or /connect -fingerprint in this
+   * run, not from the config file, so another command may change it. See trust.ts.
+   */
+  private pinnedByCommand = new Set<string>();
+  /**
    * Server id -> the channels the server renamed, so the config's old names join the
    * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
    */
@@ -870,6 +876,7 @@ export class IrcManager {
     if (this.closedServers.delete(config.id)) {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
       this.channelRenames.delete(config.id);
+      this.pinnedByCommand.delete(config.id);
     }
 
     const existing = this.servers.get(config.id);
@@ -1177,7 +1184,8 @@ export class IrcManager {
     const wasUp = ctrl.linkUp;
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
-    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) });
+    const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
+    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, { pinFromCommand: this.pinnedByCommand.has(serverId) });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
 
@@ -2283,13 +2291,13 @@ export class IrcManager {
 
   /**
    * /connect to the host (and port, if given) of a server closed in this run: it comes
-   * back with its config (SASL, channels, id) and its DMs, and connects. A nick, if
-   * given, replaces the config's, and `channels` join the config's. Returns false if no
-   * closed server matches.
+   * back with its config (SASL, channels, id) and its DMs, on screen. The caller
+   * connects it. A nick, if given, replaces the config's, and `channels` join the
+   * config's. Returns its id, or undefined if no closed server matches.
    */
-  reopenServer(target: ConnectTarget): boolean {
+  reopenServer(target: ConnectTarget): string | undefined {
     const found = [...this.closedServers].find(([, closed]) => matchesTarget(closed.config, target));
-    if (!found) return false;
+    if (!found) return undefined;
     const [id, { config, dms, added, forgotten }] = found;
     this.closedServers.delete(id);
     const { nick, channels } = target;
@@ -2299,8 +2307,24 @@ export class IrcManager {
     this.addServer(back, dms, undefined, added === "remembered" && !forgotten ? "remembered" : added && "new");
     for (const c of channels) this.noteRequestedJoin(id, c);
     this.setActive(id, STATUS_BUFFER);
-    void this.connectServer(id);
-    return true;
+    return id;
+  }
+
+  /**
+   * Pins a server's certificate from a command, /trust or /connect -fingerprint, by the
+   * rule in trust.ts. A new pin is said in the server's *status; a refusal is the
+   * caller's to say. It does not connect.
+   */
+  trust(serverId: string, fingerprint: string): Pinning {
+    const server = this.servers.get(serverId);
+    if (!server) return { kind: "refused", text: "That server is gone." };
+    const pinning = pinByCommand(server.config, this.pinnedByCommand.has(serverId), fingerprint);
+    if (pinning.kind === "set") {
+      server.config = pinning.config;
+      this.pinnedByCommand.add(serverId);
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", pinning.text));
+    }
+    return pinning;
   }
 
   /**
@@ -2954,6 +2978,7 @@ export class IrcManager {
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
     reopenServer: (target) => this.reopenServer(target),
+    trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),

@@ -43,6 +43,9 @@ export function isPinnable(code: string): boolean {
   return PINNABLE_SET.has(code);
 }
 
+/** How a fingerprint looks, for error texts: "abc is not ${FINGERPRINT_EXAMPLE}". */
+export const FINGERPRINT_EXAMPLE = 'a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits)';
+
 /**
  * A SHA-256 certificate fingerprint in the form Bun's `fingerprint256` and openssl print,
  * or undefined if `value` is not one. Colons, spaces and case do not matter:

@@ -6,10 +6,13 @@
  *   -ssl ircs.overthewire.org 6697             -> the irssi style
  *   irc.libera.chat/+6697 alex #libera         -> the WeeChat and HexChat style
  *   ircs://alex@irc.libera.chat/#libera,#honk  -> a URL
+ *   bnc.home.example -fingerprint 6C:BA:...    -> trust that certificate (#180)
  *
  * Words are read by their form, not their place: a port is digits ("+" means TLS), a
  * channel starts with # or &, and the first other word after the host is the nick.
  */
+
+import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 
 export interface ConnectTarget {
   host: string;
@@ -19,6 +22,8 @@ export interface ConnectTarget {
   tls?: boolean;
   nick?: string;
   channels: string[];
+  /** Only when given, by -fingerprint: the SHA-256 of the server's certificate, "6C:BA:...". */
+  fingerprint?: string;
 }
 
 const TLS_ON = new Set(["-ssl", "-tls"]);
@@ -97,11 +102,18 @@ function readUrl(word: string): ConnectTarget | string {
 export function parseConnectArgs(words: readonly string[]): ConnectTarget | string {
   let target: ConnectTarget | undefined;
   let flagTls: boolean | undefined;
+  let fingerprint: string | undefined;
   const channels: string[] = [];
-  for (const word of words) {
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
     const lower = word.toLowerCase();
     if (TLS_ON.has(lower) || TLS_OFF.has(lower)) {
       flagTls = TLS_ON.has(lower);
+    } else if (lower === "-fingerprint") {
+      const value = words[++i];
+      if (value === undefined) return "-fingerprint needs the server's SHA-256 fingerprint after it.";
+      fingerprint = parseFingerprint(value);
+      if (fingerprint === undefined) return `${value} is not ${FINGERPRINT_EXAMPLE}.`;
     } else if (word.startsWith("-")) {
       return `Unknown option ${word}.`;
     } else if (isConnectChannel(word)) {
@@ -136,10 +148,15 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
     }
   }
   if (!target) return "Which server? Give its host first.";
+  const tls = flagTls ?? target.tls;
+  if (fingerprint && !resolvePort({ port: target.port, tls }).tls) {
+    return "-fingerprint needs TLS: leave out -notls, or give a TLS port such as +6697.";
+  }
   return {
     ...target,
     ...(flagTls !== undefined ? { tls: flagTls } : {}),
     channels: mergeChannels(target.channels, channels),
+    ...(fingerprint ? { fingerprint } : {}),
   };
 }
 
