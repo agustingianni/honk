@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { joinText, kickText, nickText, partText, quitText } from "../irc/eventText.ts";
-import type { ChatMessage } from "../types.ts";
+import type { ChatMessage, JoinPartMode } from "../types.ts";
 import { ACTIVE_WINDOW_MS, feedRows, quietEvents, runText } from "./eventRuns.ts";
 
 let n = 0;
@@ -71,7 +71,7 @@ describe("feedRows", () => {
     const lines = [joined("a"), voiced("a"), joined("b"), voiced("b"), joined("c"), chat("hi")];
     const [a, va, b, vb, c, hi] = lines.map((l) => l.id);
     expect(shape(lines)).toEqual([`${a}+${b}+${c}`, va, vb, hi]);
-    expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 3, 5]);
+    expect(feedRows(lines, () => false, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 3, 5]);
   });
 
   test("a mode change before a run, or in a run too short to fold, stays where it is", () => {
@@ -81,7 +81,7 @@ describe("feedRows", () => {
 
   test("each row knows the index of its first Line", () => {
     const lines = [chat("hi"), joined("a"), joined("b"), joined("c"), chat("yo")];
-    expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 4]);
+    expect(feedRows(lines, () => false, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 4]);
   });
 });
 
@@ -135,7 +135,7 @@ describe("quietEvents", () => {
     text: `${nick} ${move}`,
     event: { nick, move },
   });
-  const hidden = (lines: ChatMessage[], mode: "all" | "smart" | "none") =>
+  const hidden = (lines: ChatMessage[], mode: JoinPartMode) =>
     [...quietEvents(lines, mode, "rfc1459")].map((id) => lines.find((l) => l.id === id)!.text);
 
   test("smart shows the Events of people who talked within 10 minutes, before or after", () => {

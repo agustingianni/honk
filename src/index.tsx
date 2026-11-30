@@ -242,7 +242,7 @@ if (!g.__ircHot) {
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
-    joinPart: config.joinPart ?? "all",
+    joinPart: config.joinPart,
   };
   g.__ircHot = hot;
 }

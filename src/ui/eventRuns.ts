@@ -1,4 +1,5 @@
 import { type Casemapping, nameKey } from "../irc/names.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
 import type { ChatMessage, JoinPartMode, Move } from "../types.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
@@ -27,26 +28,27 @@ export function quietEvents(
   mode: JoinPartMode,
   casemapping: Casemapping,
 ): ReadonlySet<string> {
-  const quiet = new Set<string>();
-  if (mode === "all") return quiet;
-  // When each nick talked.
-  const talked = new Map<string, number[]>();
-  if (mode === "smart") {
-    for (const line of lines) {
-      if (!line.from || (line.kind !== "message" && line.kind !== "action" && line.kind !== "notice")) continue;
-      const key = nameKey(line.from, casemapping);
-      const times = talked.get(key);
-      if (times) times.push(line.timestamp.getTime());
-      else talked.set(key, [line.timestamp.getTime()]);
+  if (mode === "all") return new Set();
+  const events = lines.filter((line) => line.event);
+  if (mode === "none") return new Set(events.map((line) => line.id));
+  // Lines are in time order: a pass forward finds the last talk of each nick before an
+  // Event, and a pass back the first talk after it.
+  const near = new Set<string>();
+  const pass = (order: readonly ChatMessage[]) => {
+    const lastTalk = new Map<string, number>();
+    for (const line of order) {
+      const at = line.timestamp.getTime();
+      if (line.event) {
+        const talk = lastTalk.get(nameKey(line.event.nick, casemapping));
+        if (talk !== undefined && Math.abs(at - talk) <= ACTIVE_WINDOW_MS) near.add(line.id);
+      } else if (line.from && isTalkKind(line.kind)) {
+        lastTalk.set(nameKey(line.from, casemapping), at);
+      }
     }
-  }
-  for (const line of lines) {
-    if (!line.event) continue;
-    const at = line.timestamp.getTime();
-    const times = talked.get(nameKey(line.event.nick, casemapping));
-    if (!times?.some((t) => Math.abs(t - at) <= ACTIVE_WINDOW_MS)) quiet.add(line.id);
-  }
-  return quiet;
+  };
+  pass(lines);
+  pass([...lines].reverse());
+  return new Set(events.filter((line) => !near.has(line.id)).map((line) => line.id));
 }
 
 /** One row of the feed: a Line, or a run of Events folded into one line. */
@@ -77,7 +79,7 @@ export function feedRows(
   lines: readonly ChatMessage[],
   splitBefore: (index: number) => boolean,
   alone: (line: ChatMessage) => boolean,
-  hide: (index: number) => boolean = () => false,
+  hide: (index: number) => boolean,
 ): FeedRow[] {
   const rows: FeedRow[] = [];
   const hidden = (index: number) => hide(index) && !alone(lines[index]!);
@@ -117,9 +119,15 @@ export function feedRows(
   return rows;
 }
 
-/** The row that shows the Line `id`: its own, or the folded run it is in. */
-export function rowWith(rows: readonly FeedRow[], id: string): FeedRow | undefined {
-  return rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+/**
+ * The row that shows the Line `id` of `lines`: its own, or the folded run it is in. A
+ * Line that has no row, because "joinPart" hides it, gets the next row shown.
+ */
+export function rowWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): FeedRow | undefined {
+  const row = rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+  if (row) return row;
+  const at = lines.findIndex((line) => line.id === id);
+  return at === -1 ? undefined : rows.find((row) => row.index > at);
 }
 
 /** What a nick did over a whole run. */

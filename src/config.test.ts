@@ -249,11 +249,12 @@ describe("the nickColumnMax setting", () => {
 });
 
 describe("the joinPart setting", () => {
-  test("comes from the file, and is missing when not set", () => {
+  test("comes from the file, and is \"all\" when missing", () => {
     for (const mode of JOIN_PART_MODES) {
       expect(load(`{ "joinPart": "${mode}", "servers": [] }`).joinPart).toBe(mode);
     }
-    expect(load('{ "servers": [] }').joinPart).toBeUndefined();
+    expect(load('{ "servers": [] }').joinPart).toBe("all");
+    expect(load(null).joinPart).toBe("all");
   });
 
   test("any other value is a ConfigError", () => {

@@ -42,8 +42,8 @@ interface AppProps {
   logSearch: LogSearch;
   /** The most cells the nick column in the chat takes, from the config. */
   nickColumnMax: number;
-  /** Which join, part and quit lines a channel shows, from the config. "all" when left out. */
-  joinPart?: JoinPartMode;
+  /** Which join, part and quit lines a channel shows, from the config. */
+  joinPart: JoinPartMode;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
 }

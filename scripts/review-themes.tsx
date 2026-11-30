@@ -133,6 +133,7 @@ function show(): void {
           onRecentActionsChanged={() => {}}
           logSearch={{ off: "Search is off while you review themes." }}
           nickColumnMax={NICK_COL_MAX_DEFAULT}
+          joinPart="all"
           copyText={async () => "copied"}
         />
       </box>
