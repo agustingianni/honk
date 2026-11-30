@@ -10,7 +10,7 @@ let m: IrcManager;
 
 const ID = "127.0.0.1";
 const server = () => m.getSnapshot().servers.find((s) => s.id === ID);
-const joined = (channel: string) => server()?.buffers[channel]?.users.length !== undefined && Boolean(server()?.buffers[channel]?.users.length);
+const joined = (channel: string) => (server()?.buffers[channel]?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 
 beforeEach(async () => {

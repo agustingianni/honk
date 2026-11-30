@@ -9,7 +9,7 @@
 
 import type { Isupport } from "./isupport.ts";
 import { nickOf } from "./message.ts";
-import type { ChannelJoin } from "./splitter.ts";
+import { fitsJoin, type ChannelJoin } from "./splitter.ts";
 import { historyOf, type Incoming, type Line } from "./stream.ts";
 
 export interface ModeChange {
@@ -61,10 +61,8 @@ interface ChannelsContext {
   replaying(): boolean;
 }
 
-/** A channel join() did not send, and why. */
-/** What can't be in a JOIN's channel name or key: "JOIN #a,#b k1,k2" is split on these. */
-const BREAKS_JOIN = /[ ,\r\n\0]/;
 
+/** A channel join() did not send, and why. */
 export interface RefusedJoin {
   readonly name: string;
   /** For a channel past CHANLIMIT: the limit for channels that start with one of `prefixes`. */
@@ -122,7 +120,7 @@ export class Channels {
     const counts = new Map<string, number>();
     for (const c of channels) {
       // A space, comma or line break would split the JOIN line, or add a command to it.
-      if (BREAKS_JOIN.test(c.name) || (c.key !== undefined && BREAKS_JOIN.test(c.key))) {
+      if (!fitsJoin(c)) {
         refused.push({ name: c.name, reason: "A channel name or key can't hold a space, a comma or a line break." });
         continue;
       }
@@ -291,7 +289,8 @@ export class Channels {
     for (const c of parseModes(args, this.ctx.isupport.chanmodes, this.ctx.isupport.prefixModes)) {
       if (c.mode !== "k") continue;
       // Some servers show the key to non-ops as "*": keep the one we know then.
-      if (c.add && c.arg && c.arg !== "*") j.key = c.arg;
+      // Nor one a JOIN can't carry (MODE #c +k :a,b): the rejoin goes without it.
+      if (c.add && c.arg && c.arg !== "*" && fitsJoin({ name: j.name, key: c.arg })) j.key = c.arg;
       if (!c.add) j.key = undefined;
     }
   }

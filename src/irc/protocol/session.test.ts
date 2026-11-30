@@ -533,6 +533,21 @@ describe("Session", () => {
     expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
   });
 
+  test("a key from MODE +k that a JOIN can't carry is not used for the rejoin, so the other keys stay in place", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.join([{ name: "#locked", key: "sekrit" }, { name: "#open" }]);
+    srv.send(":goose!~g@h JOIN #locked");
+    srv.send(":goose!~g@h JOIN #open");
+    srv.send(":op!o@h MODE #open +k :a,b");
+    await flush();
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    expect(srv.written.filter((l) => l.startsWith("JOIN")).at(-1)).toBe("JOIN #locked,#open sekrit");
+  });
+
   test("a PART echo that comes between a /join and its JOIN keeps the key of that /join", async () => {
     const { s, srv, welcome, start } = setup({ rate: false });
     await start();
