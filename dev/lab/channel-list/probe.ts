@@ -52,7 +52,7 @@ let lines: string[] = [];
 let done = false;
 
 const sock: Socket = useTls
-  ? tlsConnect({ host, port: Number(portArg), servername: host, rejectUnauthorized: false })
+  ? tlsConnect({ host, port: Number(portArg), servername: host })
   : tcpConnect({ host, port: Number(portArg) });
 const send = (line: string) => sock.write(line + "\r\n");
 
