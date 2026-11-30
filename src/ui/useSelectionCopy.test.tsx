@@ -125,11 +125,11 @@ describe("copy on release", () => {
   });
 
   test("control characters hidden in a line are not copied", async () => {
-    // A quit reason is drawn as it came. An ESC in a paste could end a shell's bracketed paste.
+    // An ESC in a quit reason could end a shell's bracketed paste. The color code is not drawn.
     const quit: ChatMessage = { id: "q", timestamp: at(6), kind: "part", event: { nick: "mal", move: "quit" }, text: "mal quit (bye \x1b[201~echo hi \x03" + "4red)" };
     const h = await setup({ messages: [quit] });
     await h.drag(h.cell("bye"), h.cell("red)", 3));
-    expect(h.copies).toEqual(["bye [201~echo hi 4red)"]);
+    expect(h.copies).toEqual(["bye [201~echo hi red)"]);
   });
 
   test("copies run in order, and the last one decides the notice", async () => {
