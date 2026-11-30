@@ -247,3 +247,25 @@ test("a new server with the id of a closed one does not get its renames", async 
   m!.addServer({ id: "alpha", name: "other", host: "", port: 6667, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
   expect(m!.renamedChannels()).toEqual({});
 });
+
+test("*status says when a channel the config names was renamed", async () => {
+  await start();
+  const hints = () => texts(STATUS_BUFFER).filter((t) => t.includes("in your config"));
+  m!.setActive("alpha", "#honk");
+  m!.handleInput("/join #extra");
+  await until(() => Boolean(buf("#extra")));
+  irc!.renameChannel("#extra", "#more", "not in the config");
+  await until(() => Boolean(buf("#more")));
+  expect(hints()).toEqual([]);
+
+  irc!.renameChannel("#honk", "#goose", "moved");
+  await until(() => Boolean(buf("#goose")));
+  irc!.renameChannel("#goose", "#duck", "again");
+  await until(() => Boolean(buf("#duck")));
+  irc!.renameChannel("#duck", "#honk", "back");
+  await until(() => Boolean(buf("#honk")));
+  expect(hints()).toEqual([
+    '#honk in your config is now #goose. honk joins #goose from now on; you can change "#honk" to "#goose" in your config.',
+    '#honk in your config is now #duck. honk joins #duck from now on; you can change "#honk" to "#duck" in your config.',
+  ]);
+});

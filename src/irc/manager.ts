@@ -27,7 +27,7 @@ import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { kickedText } from "./commands.ts";
-import { selfJoinText } from "./eventText.ts";
+import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
   askFill,
@@ -1978,14 +1978,22 @@ export class IrcManager {
     this.getControl(serverId).left.delete(this.key(serverId, to));
     const fold = this.foldFor(serverId);
     const configured = this.servers.get(serverId)?.config.channels ?? [];
-    let renames = withRename(this.channelRenames.get(serverId) ?? {}, from, to, fold);
+    const before = this.channelRenames.get(serverId) ?? {};
+    let renames = withRename(before, from, to, fold);
     if (!configured.some((name) => fold(name) === fold(from))) renames = withoutRename(renames, from, fold);
     this.channelRenames.set(serverId, renames);
     this.logRecorder?.rename(serverId, from, to);
+    // honk never edits the config, so it says which names there now mean another channel.
+    for (const name of configured) {
+      const now = renamedName(renames, name, fold);
+      if (fold(now) === fold(name) || fold(now) === fold(renamedName(before, name, fold))) continue;
+      this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", configRenameHint(name, now)));
+    }
   }
 
   /**
-   * Renames a buffer (a DM after a nick change). Does nothing if `to` already exists.
+   * Renames a buffer (a DM after a nick change, a renamed channel). Does nothing if `to`
+   * already exists.
    * A pin follows it and keeps its place.
    */
   private renameBuffer(serverId: string, from: string, to: string): void {
