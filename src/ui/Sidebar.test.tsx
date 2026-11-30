@@ -173,11 +173,19 @@ test("a kicked channel's name is muted, a channel you are in is not", async () =
   const server = lab("connected");
   server.buffers["#rust"]!.unread = 0;
   const joined = await render(server);
-  expect((await joined.colorOf("#rust")).equals(muted)).toBe(false);
+  expect((await joined.colorOf("rust")).equals(muted)).toBe(false);
   destroy?.();
   server.buffers["#rust"]!.kicked = true;
   const kicked = await render(server);
-  expect((await kicked.colorOf("#rust")).equals(muted)).toBe(true);
+  expect((await kicked.colorOf("rust")).equals(muted)).toBe(true);
+});
+
+test("the sigil before a name is muted, the name is not", async () => {
+  const muted = parseColor(theme.fgMuted);
+  const s = await render(lab("connected"));
+  expect((await s.colorOf("#")).equals(muted)).toBe(true);
+  expect((await s.colorOf("rust")).equals(muted)).toBe(false);
+  expect((await s.colorOf("@")).equals(muted)).toBe(true);
 });
 
 test("a channel that mentions you shows its count filled; a DM's count is not filled", async () => {
@@ -198,8 +206,8 @@ test("a channel that mentions you shows its count filled; a DM's count is not fi
   expect(rows[await s.rowOf("@erin")]).toContain(" 2 ");
   expect((await s.bgOf("@erin", " 2 ")).equals(red)).toBe(false);
   // The filled badge says it, so the channel's name keeps its unread color; a DM's stays red.
-  expect((await s.colorOf("#rust")).equals(red)).toBe(false);
-  expect((await s.colorOf("@erin")).equals(red)).toBe(true);
+  expect((await s.colorOf("rust")).equals(red)).toBe(false);
+  expect((await s.colorOf("erin")).equals(red)).toBe(true);
 });
 
 test("a filled count and a plain one keep their digits in the same column", async () => {
@@ -226,9 +234,15 @@ test("pinned buffers show in a Pinned section above the servers, in pin order, a
     { serverId: "lab", buffer: "erin" },
   ]);
   const rows = (await s.screen()).map((r) => r.trim()).filter(Boolean);
-  expect(rows.slice(0, 5)).toEqual(["SERVERS", "Pinned", "#rust@oftc", "erin@lab", "● lab"]);
+  expect(rows.slice(0, 5)).toEqual([
+    "CHATS",
+    expect.stringMatching(/^Pinned +\u2605$/),
+    "#rust oftc",
+    "@erin lab",
+    expect.stringMatching(/^lab +\u25cf$/),
+  ]);
   // lab keeps *status and #rust; oftc keeps only its *status.
-  expect(rows.slice(5)).toEqual(["▎ *status", expect.stringMatching(/^#rust +3$/), "● oftc", "*status"]);
+  expect(rows.slice(5)).toEqual(["▎ *status", expect.stringMatching(/^#rust +3$/), expect.stringMatching(/^oftc +\u25cf$/), "*status"]);
 });
 
 test("with no pins there is no Pinned section", async () => {
@@ -240,27 +254,27 @@ test("with one server a pinned row shows only its name", async () => {
   const s = await render(lab("connected"), [{ serverId: "lab", buffer: "erin" }, { serverId: "lab", buffer: "#rust" }]);
   const rows = (await s.screen()).map((r) => r.trim());
   expect(rows).toContain("@erin");
-  expect(rows.some((r) => r.includes("@lab"))).toBe(false);
+  expect(rows.some((r) => r.startsWith("@erin "))).toBe(false);
 });
 
-test("@server is muted, the name is not", async () => {
+test("the server after a pinned name is muted, the name is not", async () => {
   const muted = parseColor(theme.fgMuted);
   const s = await render([lab("connected"), oftc()], [{ serverId: "oftc", buffer: "#rust" }]);
-  expect((await s.colorOf("@oftc")).equals(muted)).toBe(true);
-  expect((await s.colorOf("#rust")).equals(muted)).toBe(false);
+  expect((await s.colorOf("oftc")).equals(muted)).toBe(true);
+  expect((await s.colorOf("rust")).equals(muted)).toBe(false);
 });
 
 test("a pin of a server that is not connected is muted, in its place", async () => {
   const muted = parseColor(theme.fgMuted);
   const s = await render([lab("connected"), oftc("disconnected")], [{ serverId: "oftc", buffer: "#rust" }]);
   const rows = (await s.screen()).map((r) => r.trim());
-  expect(rows.filter(Boolean)[2]).toBe("#rust@oftc");
-  expect((await s.colorOf("#rust@")).equals(muted)).toBe(true);
+  expect(rows.filter(Boolean)[2]).toBe("#rust oftc");
+  expect((await s.colorOf("#rust oftc")).equals(muted)).toBe(true);
 });
 
 test("a pinned row has no close mark, and a middle click does not close it; a left click selects it", async () => {
   const s = await render([lab("connected"), oftc()], [{ serverId: "lab", buffer: "erin" }]);
-  const y = await s.rowOf("erin@lab");
+  const y = await s.rowOf("@erin lab");
   await act(() => s.mockMouse.moveTo(3, y));
   expect((await s.screen())[y]).not.toContain("×");
   await act(() => s.mockMouse.click(3, y, 1));
@@ -269,26 +283,26 @@ test("a pinned row has no close mark, and a middle click does not close it; a le
   expect(s.selected).toEqual(["erin"]);
 });
 
-test("a narrow row cuts the name and keeps @server whole", () => {
+test("a narrow row cuts the name and keeps its server whole", () => {
   const buf = buffer("#rust-offtopic");
-  expect(pinnedLabel(buf, "libera", true, 17)).toEqual({ name: "#rust-off…", at: "@libera" });
-  expect(pinnedLabel(buf, "libera", true, 30)).toEqual({ name: "#rust-offtopic", at: "@libera" });
-  expect(pinnedLabel(buf, "libera", false, 10)).toEqual({ name: "#rust-off…", at: "" });
+  expect(pinnedLabel(buf, "libera", true, 17)).toEqual({ name: "#rust-off…", suffix: " libera" });
+  expect(pinnedLabel(buf, "libera", true, 30)).toEqual({ name: "#rust-offtopic", suffix: " libera" });
+  expect(pinnedLabel(buf, "libera", false, 10)).toEqual({ name: "#rust-off…", suffix: "" });
   // No room for the name: the name alone, cut.
-  expect(pinnedLabel(buf, "libera", true, 8)).toEqual({ name: "#rust-o…", at: "" });
+  expect(pinnedLabel(buf, "libera", true, 8)).toEqual({ name: "#rust-o…", suffix: "" });
 });
 
-test("a narrow sidebar shows the cut name with @server whole", async () => {
+test("a narrow sidebar shows the cut name with its server whole", async () => {
   const server = lab("connected");
   addBuffer(server, buffer("#rust-offtopic-chat"));
   const s = await render([server, oftc()], [{ serverId: "lab", buffer: "#rust-offtopic-chat" }], 20);
-  const row = (await s.screen())[await s.rowOf("@lab")]!;
-  expect(row.trim()).toMatch(/^#rust-of.*…@lab$/);
+  const row = (await s.screen())[await s.rowOf("#rust-of")]!;
+  expect(row.trim()).toMatch(/^#rust-of.*… lab$/);
 });
 
-test("the sidebar is wide enough for a pinned name with its @server", () => {
+test("the sidebar is wide enough for a pinned name with its server", () => {
   const servers = [lab("connected"), oftc()];
   addBuffer(servers[0]!, buffer("#a-long-channel"));
   const without = sidebarWidth(servers);
-  expect(sidebarWidth(servers, [{ serverId: "lab", buffer: "#a-long-channel" }])).toBe(without + "@lab".length);
+  expect(sidebarWidth(servers, [{ serverId: "lab", buffer: "#a-long-channel" }])).toBe(without + " lab".length);
 });

@@ -184,16 +184,17 @@ channel or DM of any server (type part of its name, such as `>pin rust`), and
 "Sidebar: Move Pin Up" and "Sidebar: Move Pin Down" change the order.
 
 ```
- Pinned
-   #rust@libera     3
-   #rust@oftc
-   erin@libera
- ● libera
-   *status
-   #bun
+ Pinned           ★
+  #rust libera   3
+  #rust oftc
+  @erin libera
+
+ libera           ●
+  *status
+  #bun
 ```
 
-With more than one server, a pinned row shows its server's `id` after `@`.
+With more than one server, a pinned row shows its server's `id` after its name.
 A pinned row has no close mark, and Alt+W and a middle click don't close it.
 `/close` and `/part` do, and they also remove the pin. A kick keeps it.
 

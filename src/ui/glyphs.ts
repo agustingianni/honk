@@ -13,6 +13,8 @@ export interface Glyphs {
   statusOn: string;
   statusConnecting: string;
   statusOff: string;
+  /** At the end of the Pinned header in the sidebar. ASCII has "*" as statusOn, so not that. */
+  pinned: string;
   /** Marks the selected row in the sidebar and the omnibox. */
   selectedRow: string;
   /** Labels of join, part and system lines in the chat. */
@@ -44,6 +46,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   statusOn: "●",
   statusConnecting: "◐",
   statusOff: "○",
+  pinned: "★",
   selectedRow: "▎",
   join: "→",
   part: "←",
@@ -62,6 +65,7 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   statusOn: "*",
   statusConnecting: "~",
   statusOff: "o",
+  pinned: "+",
   selectedRow: ">",
   // The nick column is right-aligned, so 2 characters fit.
   join: "->",

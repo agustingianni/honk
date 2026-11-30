@@ -47,7 +47,7 @@ function statusWidth(): number {
   return Math.max(cellWidth(glyphs.statusOn), cellWidth(glyphs.statusConnecting), cellWidth(glyphs.statusOff));
 }
 
-/** A server row: its padding, the widest status glyph and a space, the name, its padding. */
+/** A server row: its padding, the name, a space and the widest status glyph, its padding. */
 function serverRowChrome(): number {
   return ROW_PAD + statusWidth() + GAP.length + ROW_PAD + SCROLLBAR;
 }
@@ -67,13 +67,12 @@ export function bufferNameRoom(width: number, end: string): number {
 }
 
 /**
- * A Pinned buffer's name in `room` cells, in two parts: the name, and "@server" (its
- * id) when honk has more than one server (`withServer`). The name is cut first, so
- * "@server" stays whole. A DM's name has no "@" in front then, so it reads as one nick
- * on one server:
+ * A Pinned buffer's name in `room` cells, in two parts: the name as its server's group
+ * shows it ("#rust", "@erin"), and " server" (its id) when honk has more than one server
+ * (`withServer`). The name is cut first, so " server" stays whole:
  *
- *   #rust-offtopic on libera, 17 cells  -> "#rust-off..." + "@libera"
- *   DM erin on 0x4f                     -> "erin" + "@0x4f"
+ *   #rust-offtopic on libera, 17 cells  -> "#rust-off..." + " libera"
+ *   DM erin on 0x4f                     -> "@erin" + " 0x4f"
  *   DM erin, one server                 -> "@erin" + ""
  */
 export function pinnedLabel(
@@ -81,13 +80,14 @@ export function pinnedLabel(
   serverId: string,
   withServer: boolean,
   room: number,
-): { name: string; at: string } {
-  if (!withServer) return { name: truncate(bufferDisplayName(buf), room), at: "" };
-  const at = `@${serverId}`;
-  const nameRoom = room - cellWidth(at);
+): { name: string; suffix: string } {
+  const name = bufferDisplayName(buf);
+  if (!withServer) return { name: truncate(name, room), suffix: "" };
+  const suffix = ` ${serverId}`;
+  const nameRoom = room - cellWidth(suffix);
   // Too narrow for a letter of the name and the ellipsis: the name alone.
-  if (nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(buf.name, room), at: "" };
-  return { name: truncate(buf.name, nameRoom), at };
+  if (nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(name, room), suffix: "" };
+  return { name: truncate(name, nameRoom), suffix };
 }
 
 /** The key of a buffer row: its server's id and the buffer's key. */
@@ -97,7 +97,7 @@ function rowKey(serverId: string, buffer: string): string {
 
 /**
  * The cells of the sidebar: the longest server or buffer name (a pinned one with its
- * "@server"), and room for a badge beside every buffer, so the width does not change
+ * server), and room for a badge beside every buffer, so the width does not change
  * when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
  */
 export function sidebarWidth(servers: readonly ServerState[], pins: readonly ActiveBuffer[] = []): number {
@@ -114,8 +114,8 @@ export function sidebarWidth(servers: readonly ServerState[], pins: readonly Act
   for (const pin of pins) {
     const buf = servers.find((s) => s.id === pin.serverId)?.buffers[pin.buffer];
     if (!buf) continue;
-    const { name, at } = pinnedLabel(buf, pin.serverId, withServer, Number.POSITIVE_INFINITY);
-    buffer = Math.max(buffer, cellWidth(name + at));
+    const { name, suffix } = pinnedLabel(buf, pin.serverId, withServer, Number.POSITIVE_INFINITY);
+    buffer = Math.max(buffer, cellWidth(name + suffix));
   }
   const need = Math.max(serverRowChrome() + server, bufferRowChrome() + badgeRoom() + buffer);
   return clamp(need, SIDEBAR_MIN, SIDEBAR_MAX);
@@ -133,6 +133,9 @@ interface SidebarProps {
   /** Closes a buffer, if one click may (see canCloseSoftly). */
   onClose: (serverId: string, buffer: string) => void;
 }
+
+/** The first character of a buffer name that says its kind: a channel, a DM, *status. */
+const SIGILS = "#&+!@*";
 
 /** MouseEvent.button of the left and the middle button (the wheel). */
 const LEFT_BUTTON = 0;
@@ -212,19 +215,22 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
         // under the mouse. With no badge, room for the close mark when it shows.
         const end = badge ? WIDEST_BADGE : mark ? closeMarkText() : "";
         const room = bufferNameRoom(width, end);
-        const { name, at } = pinned
+        const { name, suffix } = pinned
           ? pinnedLabel(buf, server.id, pinned.withServer, room)
-          : { name: truncate(bufferDisplayName(buf), room), at: "" };
+          : { name: truncate(bufferDisplayName(buf), room), suffix: "" };
         const offline = pinned !== undefined && server.status !== "connected";
+        // The sigil (#, @, *) is muted, so the names line up after a quiet column.
+        const first = name.slice(0, 1);
+        const sigil = first && SIGILS.includes(first) ? first : "";
+        const rest = name.slice(sigil.length);
         return (
           <>
             <text>
               <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " ".repeat(cellWidth(glyphs.selectedRow))}</span>
-              <span fg={nameColor(buf, isActive, offline)}>
-                {GAP}
-                {isActive ? <strong>{name}</strong> : name}
-              </span>
-              {at && <span fg={theme.fgMuted}>{at}</span>}
+              {GAP}
+              {sigil && <span fg={theme.fgMuted}>{sigil}</span>}
+              <span fg={nameColor(buf, isActive, offline)}>{isActive ? <strong>{rest}</strong> : rest}</span>
+              {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
             </text>
             {mark ? (
               <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />
@@ -278,7 +284,7 @@ export function Sidebar({
         backgroundColor={theme.bgSidebar}
       >
         <text fg={theme.fgMuted}>
-          <strong>SERVERS</strong>
+          <strong>CHATS</strong>
         </text>
       </box>
 
@@ -289,15 +295,12 @@ export function Sidebar({
       >
         {pinnedRows.length > 0 && (
           <box flexDirection="column">
-            {/* Lined up with the server names below. */}
-            <box height={1} paddingLeft={ROW_PAD}>
-              <text>
-                {" ".repeat(statusWidth())}
-                {GAP}
-                <span fg={theme.fgBright}>
-                  <strong>Pinned</strong>
-                </span>
+            {/* Laid out like a server header, with a star where a server has its status. */}
+            <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={ROW_PAD} paddingRight={ROW_PAD}>
+              <text fg={theme.fgBright}>
+                <strong>Pinned</strong>
               </text>
+              <text fg={theme.accent}>{glyphs.pinned}</text>
             </box>
             {pinnedRows.map(({ server, buf, bufName }) => (
               <BufferRow
@@ -323,6 +326,8 @@ export function Sidebar({
               {/* Server header */}
               <Clickable
                 height={1}
+                flexDirection="row"
+                justifyContent="space-between"
                 paddingLeft={ROW_PAD}
                 paddingRight={ROW_PAD}
                 backgroundColor={theme.bgSidebar}
@@ -336,12 +341,10 @@ export function Sidebar({
                   }
                 }}
               >
-                <text>
-                  <span fg={st.color}>{st.glyph}{GAP}</span>
-                  <span fg={theme.fgBright}>
-                    <strong>{truncate(server.name, serverNameRoom(width))}</strong>
-                  </span>
+                <text fg={theme.fgBright}>
+                  <strong>{truncate(server.name, serverNameRoom(width))}</strong>
                 </text>
+                <text fg={st.color}>{st.glyph}</text>
               </Clickable>
 
               {/* Buffers under this server, but for the pinned ones */}
