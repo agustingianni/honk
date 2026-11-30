@@ -200,7 +200,7 @@ export class Membership {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!server || !buf) return false;
-    const replaced = Boolean(buf.topicKnown) && buf.topic !== topic;
+    const replaced = buf.topic !== undefined && buf.topic !== topic;
     setTopic(server, channel, buf, topic);
     if (why.asked || (topic && (why.joined || replaced))) {
       this.host.show(serverId, channel, makeMessage("system", topic ? `Topic: ${topic}` : "No topic is set."));
@@ -282,7 +282,7 @@ function channelBuffers(server: ServerState, keys: readonly string[]): string[] 
 
 /** A new Buffer object with the topic, so React sees the change. */
 function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
-  putBuffer(server, bufferKey(server, channel), { ...buf, topic, topicKnown: true });
+  putBuffer(server, bufferKey(server, channel), { ...buf, topic });
 }
 
 /** A local date and time, such as "2026-11-28 14:03". */
