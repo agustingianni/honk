@@ -33,6 +33,7 @@ import { join } from "node:path";
 import { type AddedServer, newServerId, sameHost } from "./config.ts";
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
+import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import type { Pin } from "./irc/pins.ts";
 import type { ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -73,6 +74,8 @@ export interface RememberedServer {
   name?: string;
   /** Connect at the next start: false after a /disconnect. */
   connect: boolean;
+  /** The certificate pin set with /trust or /connect -fingerprint (#180). Not a secret. */
+  tlsFingerprint?: string;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -184,13 +187,26 @@ function serverListOf(value: unknown): RememberedServer[] {
   const result: RememberedServer[] = [];
   for (const s of value) {
     if (!isRecord(s)) continue;
-    const { id, host, port, tls, nick, channels, name, connect } = s;
+    const { id, host, port, tls, nick, channels, name, connect, tlsFingerprint } = s;
     if (typeof id !== "string" || id === "" || typeof host !== "string" || host === "") continue;
     if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) continue;
     if (typeof tls !== "boolean" || typeof nick !== "string" || nick === "" || typeof connect !== "boolean") continue;
     if (result.some((r) => r.id === id)) continue;
     const kept = Array.isArray(channels) ? channels.filter((c): c is string => typeof c === "string" && c !== "") : [];
-    result.push({ id, host, port, tls, nick, channels: kept, ...(typeof name === "string" && name !== "" ? { name } : {}), connect });
+    // A bad pin is dropped, not the server: it then asks for /trust again. So is one
+    // without TLS, which nothing would check.
+    const pin = tls ? parseFingerprint(tlsFingerprint) : undefined;
+    result.push({
+      id,
+      host,
+      port,
+      tls,
+      nick,
+      channels: kept,
+      ...(typeof name === "string" && name !== "" ? { name } : {}),
+      connect,
+      ...(pin ? { tlsFingerprint: pin } : {}),
+    });
   }
   return result;
 }
@@ -226,7 +242,8 @@ export function startServers(
       rest = rest.filter((r) => r !== same);
       const channels = mergeChannels(same.channels, config.channels ?? []);
       const nick = added?.nickGiven ? config.nick : same.nick;
-      return { config: { ...config, id: same.id, name: same.name ?? config.name, nick, channels }, added: "remembered" };
+      const pin = same.tlsFingerprint ? { tlsFingerprint: same.tlsFingerprint } : {};
+      return { config: { ...config, id: same.id, name: same.name ?? config.name, nick, channels, ...pin }, added: "remembered" };
     }
     const taken = (id: string) => rest.some((r) => r.id === id) || fromFile.some((c) => c.id === id);
     const id = taken(config.id) ? newServerId(config.host, resolvePort(config).port, taken) : config.id;
@@ -243,6 +260,7 @@ export function startServers(
       nick: r.nick,
       channels: [...r.channels],
       autoConnect: r.connect,
+      ...(r.tlsFingerprint ? { tlsFingerprint: r.tlsFingerprint } : {}),
     };
     start.push({ config, added: "remembered" });
   }
