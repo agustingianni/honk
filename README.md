@@ -140,6 +140,21 @@ user name as the nick, unless you give a port or a nick:
 /connect irc.libera.chat #libera alex
 ```
 
+honk reads each word by its form: a port is digits, a channel starts with `#`
+or `&`, and the first other word after the host is your nick. So the word after
+the port is the nick, not a password as in irssi (`/connect host port password
+nick`) and HexChat (`/server host port password`):
+
+```
+/connect irc.example.org 6697 secret
+```
+
+This logs in with the nick `secret` and no password. `/connect` has no way to
+give a password. To log in with one, connect, type `/save`, add `"password"`
+(SASL) or `"serverPassword"` (the server password) to that server in your
+config file, and start honk again. Or start honk with
+`honk --server irc.example.org --password secret`, which logs in with SASL.
+
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
 `ircs://` or `irc://` URLs. honk uses TLS on any port, except 6667, which
