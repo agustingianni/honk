@@ -15,6 +15,7 @@ import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
 import { isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
+import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
@@ -512,11 +513,12 @@ export function Omnibox({
     [mode, query, channelEntries],
   );
   const channelServerName = channelServer?.name;
-  const channelServerUp = channelServer ? isOnline(channelServer) : false;
+  // Only a registered connection can send LIST; while connecting, say so.
+  const channelServerDown = channelServer?.status === "connected" ? undefined : notConnectedText(channelServer);
   const channelView = useMemo<ListView | undefined>(() => {
     if (!channelServerId || channelServerName === undefined) return undefined;
     const header = [channelListHeader(channelServerName, channelList, Date.now())];
-    if (!channelServerUp) header.push(`${channelServerName} is not connected.`);
+    if (channelServerDown) header.push(channelServerDown);
     else if (channelList?.note) header.push(channelList.note);
     return {
       header,
@@ -538,7 +540,7 @@ export function Omnibox({
       ],
     };
     // minuteTick: the header's age is read again every 30 s.
-  }, [channelServerId, channelServerName, channelServerUp, channelList, channelHits, onJoinChannel, minuteTick]);
+  }, [channelServerId, channelServerName, channelServerDown, channelList, channelHits, onJoinChannel, minuteTick]);
 
   const mainList = useMemo<ListView | undefined>(() => {
     if (mode === "search" || mode === "channels") return undefined;

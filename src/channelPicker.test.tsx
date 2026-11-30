@@ -136,7 +136,7 @@ test("on a server that is not connected, the picker says so", async () => {
   manager.disconnectServer("alpha");
   await until(() => manager.getSnapshot().servers[0]?.status !== "connected");
   await act(async () => p.mockInput.pressKey("l", { meta: true }));
-  await p.screenUntil((x) => x.includes("alpha is not connected"));
+  await p.screenUntil((x) => x.includes("Not connected to alpha. Type /connect to reconnect."));
   expect(p.lists()).toHaveLength(0);
 });
 
