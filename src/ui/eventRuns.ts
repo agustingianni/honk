@@ -1,4 +1,5 @@
-import type { ChatMessage, Move } from "../types.ts";
+import { type Casemapping, nameKey } from "../irc/names.ts";
+import type { ChatMessage, JoinPartMode, Move } from "../types.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
@@ -10,6 +11,44 @@ import { glyphs } from "./glyphs.ts";
 /** The fewest Events in a row that fold into one line. */
 export const MIN_RUN = 3;
 
+/** How close to an Event someone must have talked for "smart" to show it. */
+export const ACTIVE_WINDOW_MS = 10 * 60_000;
+
+/**
+ * The ids of the Events that the "joinPart" config key hides (#33). "smart" works like
+ * WeeChat's smart filter: an Event shows only if that nick sent a message, an action or
+ * a notice within ACTIVE_WINDOW_MS before or after it, so someone who joins and then
+ * talks keeps their join line. Your own join and kicks are no Events: they always show.
+ *
+ *   join guest, join robin, robin: hi  ->  hides "guest joined"
+ */
+export function quietEvents(
+  lines: readonly ChatMessage[],
+  mode: JoinPartMode,
+  casemapping: Casemapping,
+): ReadonlySet<string> {
+  const quiet = new Set<string>();
+  if (mode === "all") return quiet;
+  // When each nick talked.
+  const talked = new Map<string, number[]>();
+  if (mode === "smart") {
+    for (const line of lines) {
+      if (!line.from || (line.kind !== "message" && line.kind !== "action" && line.kind !== "notice")) continue;
+      const key = nameKey(line.from, casemapping);
+      const times = talked.get(key);
+      if (times) times.push(line.timestamp.getTime());
+      else talked.set(key, [line.timestamp.getTime()]);
+    }
+  }
+  for (const line of lines) {
+    if (!line.event) continue;
+    const at = line.timestamp.getTime();
+    const times = talked.get(nameKey(line.event.nick, casemapping));
+    if (!times?.some((t) => Math.abs(t - at) <= ACTIVE_WINDOW_MS)) quiet.add(line.id);
+  }
+  return quiet;
+}
+
 /** One row of the feed: a Line, or a run of Events folded into one line. */
 export interface FeedRow {
   /** The Line shown, or the first Event of the run. */
@@ -18,12 +57,16 @@ export interface FeedRow {
   index: number;
   /** The Events of a folded run, in order. */
   run?: ChatMessage[];
+  /** A hidden Line with a divider above it: only the divider shows. */
+  hidden?: true;
 }
 
 /**
  * The rows that show `lines`. A run is MIN_RUN or more join, part and quit Events in a
  * row. A divider above a Line (`splitBefore` of its index) splits a run there, and a
- * Line that is `alone` (a search hit) is never folded.
+ * Line that is `alone` (a search hit) is never folded. A Line that `hide` names gets
+ * no row and does not end a run, unless it is `alone`. With a divider above it, its row
+ * is `hidden`, so the divider keeps its place.
  *
  * A mode change inside a run, such as the +v a channel gives each nick that joins,
  * does not end it: it shows on its own row, right after the folded line.
@@ -34,12 +77,19 @@ export function feedRows(
   lines: readonly ChatMessage[],
   splitBefore: (index: number) => boolean,
   alone: (line: ChatMessage) => boolean,
+  hide: (index: number) => boolean = () => false,
 ): FeedRow[] {
   const rows: FeedRow[] = [];
+  const hidden = (index: number) => hide(index) && !alone(lines[index]!);
   const folds = (line: ChatMessage) => line.event !== undefined && !alone(line);
   const passes = (line: ChatMessage) => line.modeChange !== undefined && !alone(line);
   let i = 0;
   while (i < lines.length) {
+    if (hidden(i)) {
+      if (splitBefore(i)) rows.push({ line: lines[i]!, index: i, hidden: true });
+      i++;
+      continue;
+    }
     // Most Lines start no run: they cost no arrays.
     if (!folds(lines[i]!)) {
       rows.push({ line: lines[i]!, index: i });
@@ -51,6 +101,7 @@ export function feedRows(
     let end = i;
     for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
       const line = lines[end]!;
+      if (hidden(end)) continue;
       if (folds(line)) run.push(line);
       else if (passes(line)) after.push({ line, index: end });
       else break;

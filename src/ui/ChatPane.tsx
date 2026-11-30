@@ -12,12 +12,12 @@ import {
 } from "../irc/names.ts";
 import { kickedText } from "../irc/commands.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
-import type { BufferState, ChatMessage, ModeSyntax, NickEntry, ServerState } from "../types.ts";
+import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { getCompletions } from "./completion.ts";
 import { dayLabel, sameDay } from "./dayDivider.ts";
-import { type FeedRow, feedRows, rowWith, runGlyph, runText } from "./eventRuns.ts";
+import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
@@ -50,6 +50,8 @@ interface ChatPaneProps {
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: NickColumnMemory;
+  /** Which join, part and quit lines show, from the "joinPart" config key. "all" when left out. */
+  joinPart?: JoinPartMode;
   /**
    * A search hit opened here (#119): its Line is highlighted and scrolled into view,
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
@@ -417,6 +419,7 @@ export function ChatPane({
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
+  joinPart = "all",
   jump,
 }: ChatPaneProps) {
   const inputRef = useRef<InputRenderable>(null);
@@ -721,12 +724,15 @@ export function ChatPane({
       })
     : [];
 
+  // The joins, parts and quits that "joinPart" hides (#33).
+  const quiet = useMemo(() => quietEvents(messages, joinPart, casemapping), [messages, joinPart, casemapping]);
   // A run of joins, parts and quits shows as one line (#251). A divider splits a run,
   // and a search hit opened here stays on its own line.
   const feed = feedRows(
     messages,
     (i) => (marks[i]?.length ?? 0) > 0,
     (line) => line.id === jump?.lineId,
+    (i) => quiet.has(messages[i]!.id),
   );
   feedRef.current = feed;
   const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
@@ -808,8 +814,17 @@ export function ChatPane({
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}
             </text>
           )}
-          {buffer && feed.map(({ line, index: idx, run }) => {
-            const prev = idx > 0 ? buffer.messages[idx - 1] : undefined;
+          {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {
+            if (hidden) {
+              return (
+                <box key={line.id} id={rowId(line.id)} flexDirection="column" width="100%">
+                  <Dividers marks={marks[idx] ?? []} paneWidth={paneWidth} />
+                </box>
+              );
+            }
+            // The Line on the row above, so two Lines of one nick still group when a
+            // hidden quit sits between them.
+            const prev = feed[row - 1]?.line;
             const above = marks[idx] ?? [];
             const folded = run && foldedLine(line, run);
             const msg = folded?.line ?? line;

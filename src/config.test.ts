@@ -3,6 +3,7 @@ import { chmodSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSyn
 import { join } from "node:path";
 import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { tempDir } from "./testTempDir.ts";
+import { JOIN_PART_MODES } from "./types.ts";
 
 describe("setThemeInConfigText", () => {
   test("replaces an existing theme and keeps the rest of the text", () => {
@@ -242,6 +243,25 @@ describe("the nickColumnMax setting", () => {
       expect(err).toBeInstanceOf(ConfigError);
       expect((err as Error).message).toEndWith(
         `honk.json: "nickColumnMax" must be a whole number from 8 to 32, not ${value}`,
+      );
+    }
+  });
+});
+
+describe("the joinPart setting", () => {
+  test("comes from the file, and is missing when not set", () => {
+    for (const mode of JOIN_PART_MODES) {
+      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).joinPart).toBe(mode);
+    }
+    expect(load('{ "servers": [] }').joinPart).toBeUndefined();
+  });
+
+  test("any other value is a ConfigError", () => {
+    for (const value of ['"some"', "true", '"SMART"']) {
+      const err = loadError(`{ "joinPart": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "joinPart" must be one of "all", "smart", "none", not ${value}`,
       );
     }
   });

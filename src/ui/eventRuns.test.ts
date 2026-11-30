@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { joinText, kickText, nickText, partText, quitText } from "../irc/eventText.ts";
 import type { ChatMessage } from "../types.ts";
-import { feedRows, runText } from "./eventRuns.ts";
+import { ACTIVE_WINDOW_MS, feedRows, quietEvents, runText } from "./eventRuns.ts";
 
 let n = 0;
 const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
@@ -22,8 +22,9 @@ function shape(
   lines: ChatMessage[],
   splitBefore = (_: number) => false,
   alone = (_: ChatMessage) => false,
+  hide = (_: number) => false,
 ): (string | undefined)[] {
-  return feedRows(lines, splitBefore, alone).map((row) => (row.run ? row.run.map((l) => l.id).join("+") : row.line.id));
+  return feedRows(lines, splitBefore, alone, hide).map((row) => (row.run ? row.run.map((l) => l.id).join("+") : row.line.id));
 }
 
 describe("feedRows", () => {
@@ -81,6 +82,99 @@ describe("feedRows", () => {
   test("each row knows the index of its first Line", () => {
     const lines = [chat("hi"), joined("a"), joined("b"), joined("c"), chat("yo")];
     expect(feedRows(lines, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 4]);
+  });
+});
+
+describe("feedRows with hidden Lines", () => {
+  test("a hidden Line gets no row", () => {
+    const lines = [chat("hi"), joined("a"), chat("yo")];
+    const [hi, , yo] = lines.map((l) => l.id);
+    expect(shape(lines, undefined, undefined, (i) => i === 1)).toEqual([hi, yo]);
+  });
+
+  test("a hidden Line leaves a run, and a run that drops under 3 does not fold", () => {
+    const lines = [joined("a"), joined("b"), joined("c"), joined("d"), joined("e")];
+    const [a, b, c, d, e] = lines.map((l) => l.id);
+    // b hidden: a, c, d, e still fold.
+    expect(shape(lines, undefined, undefined, (i) => i === 1)).toEqual([`${a}+${c}+${d}+${e}`]);
+    // Only a and e left: each on its own row.
+    expect(shape(lines, undefined, undefined, (i) => i >= 1 && i <= 3)).toEqual([a, e]);
+  });
+
+  test("a hidden Line with a divider above it keeps a row for the divider", () => {
+    const lines = [chat("hi"), joined("a"), chat("yo")];
+    const rows = feedRows(lines, (i) => i === 1, () => false, (i) => i === 1);
+    expect(rows.map((row) => [row.line.id, row.hidden])).toEqual([
+      [lines[0]!.id, undefined],
+      [lines[1]!.id, true],
+      [lines[2]!.id, undefined],
+    ]);
+  });
+
+  test("a search hit shows even if hidden", () => {
+    const lines = [chat("hi"), joined("a"), chat("yo")];
+    const [hi, a, yo] = lines.map((l) => l.id);
+    expect(shape(lines, undefined, (l) => l.id === a, () => true)).toEqual([a]);
+    expect(shape(lines, undefined, (l) => l.id === a, (i) => i === 1)).toEqual([hi, a, yo]);
+  });
+});
+
+describe("quietEvents", () => {
+  const at = (minute: number) => new Date(2026, 10, 29, 14, minute);
+  const said = (from: string, minute: number, kind: ChatMessage["kind"] = "message"): ChatMessage => ({
+    id: `s${n++}`,
+    timestamp: at(minute),
+    kind,
+    from,
+    text: "hi",
+  });
+  const moved = (nick: string, move: "join" | "part" | "quit", minute: number): ChatMessage => ({
+    id: `m${n++}`,
+    timestamp: at(minute),
+    kind: move === "join" ? "join" : "part",
+    text: `${nick} ${move}`,
+    event: { nick, move },
+  });
+  const hidden = (lines: ChatMessage[], mode: "all" | "smart" | "none") =>
+    [...quietEvents(lines, mode, "rfc1459")].map((id) => lines.find((l) => l.id === id)!.text);
+
+  test("smart shows the Events of people who talked within 10 minutes, before or after", () => {
+    const lines = [
+      said("alice", 0),
+      moved("alice", "quit", 5), // talked 5 minutes before: shown
+      moved("bob", "join", 10),
+      said("bob", 13, "action"), // bob talks 3 minutes after joining: shown
+      moved("guest", "join", 20), // never talks: hidden
+      said("carol", 21, "notice"),
+      moved("carol", "part", 40), // talked 19 minutes before: hidden
+    ];
+    expect(hidden(lines, "smart")).toEqual(["guest join", "carol part"]);
+  });
+
+  test("the window is 10 minutes, ends included", () => {
+    expect(ACTIVE_WINDOW_MS).toBe(10 * 60_000);
+    expect(hidden([said("dave", 0), moved("dave", "quit", 10)], "smart")).toEqual([]);
+    expect(hidden([said("dave", 0), moved("dave", "quit", 11)], "smart")).toEqual(["dave quit"]);
+  });
+
+  test("nicks match with the server's casemapping", () => {
+    expect(hidden([said("Dave[m]", 0), moved("dave{m}", "quit", 1)], "smart")).toEqual([]);
+  });
+
+  test("a system line from a nick is no talk", () => {
+    expect(hidden([{ ...said("dave", 0), kind: "system" }, moved("dave", "quit", 1)], "smart")).toEqual(["dave quit"]);
+  });
+
+  test("all hides nothing, and none hides every Event", () => {
+    const lines = [said("alice", 0), moved("alice", "quit", 1), moved("bob", "join", 2)];
+    expect(hidden(lines, "all")).toEqual([]);
+    expect(hidden(lines, "none")).toEqual(["alice quit", "bob join"]);
+  });
+
+  test("a Line with no Event, such as your own join or a kick, is never hidden", () => {
+    const own: ChatMessage = { id: "own", timestamp: at(0), kind: "join", text: "You joined #rust", isSelf: true };
+    const kick: ChatMessage = { id: "kick", timestamp: at(0), kind: "error", text: kickText("kim", "op") };
+    expect(hidden([own, kick], "none")).toEqual([]);
   });
 });
 

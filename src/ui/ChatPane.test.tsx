@@ -761,6 +761,41 @@ describe("a run of joins, parts and quits", () => {
     ]);
   });
 
+  test("with joinPart smart, the Events of people who did not talk are hidden", async () => {
+    const { screen, destroy } = await renderPane(
+      {
+        messages: [
+          event(1, "robin", "join"),
+          say(2, "hi"),
+          event(3, "guest", "join"),
+          say(4, "ok"),
+          { ...say(5, "hello"), from: "robin" },
+          event(6, "guest", "quit"),
+        ],
+      },
+      80,
+      { joinPart: "smart" },
+    );
+    destroy();
+    // fern's two Lines group across the hidden join, as if it were not there.
+    expect(dividerRows(screen)).toEqual([
+      "12:01 → │ robin joined #honk",
+      "12:02 fern │ hi",
+      "│ ok",
+      "12:05 robin │ hello",
+    ]);
+  });
+
+  test("a hidden Event with a divider above it leaves the divider in its place", async () => {
+    const { screen, destroy } = await renderPane(
+      { messages: [say(1, "hi"), event(2, "guest", "join"), say(3, "ok")], unread: 1, firstUnreadId: "e2" },
+      80,
+      { joinPart: "none" },
+    );
+    destroy();
+    expect(dividerRows(screen)).toEqual(["12:01 fern │ hi", "- new -", "12:03 fern │ ok"]);
+  });
+
   test("the new marker inside a run splits it in two", async () => {
     const screen = await renderLines(
       {

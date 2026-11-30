@@ -29,6 +29,7 @@ import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { versionLine } from "./version.ts";
+import type { JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -71,6 +72,8 @@ interface HotState {
   logSearch: LogSearch;
   /** The most cells the nick column takes, from the config. */
   nickColumnMax: number;
+  /** The "joinPart" config key. */
+  joinPart: JoinPartMode;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -239,6 +242,7 @@ if (!g.__ircHot) {
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
+    joinPart: config.joinPart ?? "all",
   };
   g.__ircHot = hot;
 }
@@ -259,6 +263,7 @@ hot.root.render(
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
+    joinPart={hot.joinPart}
     copyText={hot.copyText}
   />,
 );

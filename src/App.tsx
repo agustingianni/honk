@@ -24,6 +24,7 @@ import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
+import type { JoinPartMode } from "./types.ts";
 
 interface AppProps {
   manager: IrcManager;
@@ -41,6 +42,8 @@ interface AppProps {
   logSearch: LogSearch;
   /** The most cells the nick column in the chat takes, from the config. */
   nickColumnMax: number;
+  /** Which join, part and quit lines a channel shows, from the config. "all" when left out. */
+  joinPart?: JoinPartMode;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
 }
@@ -76,6 +79,7 @@ export function App({
   onRecentActionsChanged,
   logSearch,
   nickColumnMax,
+  joinPart,
   copyText,
 }: AppProps) {
   const renderer = useRenderer();
@@ -426,6 +430,7 @@ export function App({
             onLoadOlder={loadOlder}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}
+            joinPart={joinPart}
             jump={jumpShown}
           />
           )}
