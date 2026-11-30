@@ -146,6 +146,10 @@ describe("describeEnd", () => {
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "irc.example.org", port: 7000 })).toBe(
       'irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
     );
+    // /connect can't read an IPv6 host, so only the config.
+    expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "2001:db8::1", port: 7000 })).toBe(
+      '2001:db8::1:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
+    );
   });
 
   test("a password without TLS says what to set (#153)", () => {

@@ -150,7 +150,11 @@ port has no TLS, honk stops and shows the command to type:
 irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.
 ```
 
-The same rule holds for `--server` and for a server in the config file.
+The same rule holds for `--server` and for a server in the config file. So a
+config server with `"port": 6667` and no `"tls"` connects without TLS; add
+`"tls": true` if your server offers TLS on 6667. honk checks the port in plain
+text, with `CAP LS`, only after a TLS hello fails, and never for a server that
+asked for TLS with STS.
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

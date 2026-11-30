@@ -110,8 +110,12 @@ export interface Timeouts {
 
 /** How long the plain-text probe after a failed TLS hello waits for a line. */
 const PLAIN_PROBE_MS = 5_000;
-/** The first line of an IRC server: an optional ":prefix", then a command or a numeric. */
-const IRC_LINE = /^(:\S+ )?([A-Za-z]+|\d{3})( |\r?$)/;
+/**
+ * A first line that only a plain-text IRC listener sends: a NOTICE, a CAP reply, a PING,
+ * or a numeric from a ":server". Not ERROR (a TLS-only port may say "use TLS" with it),
+ * and not "220 mail.example.org ESMTP" (no prefix).
+ */
+const IRC_LINE = /^(:\S+ (NOTICE|CAP|PING|\d{3})|NOTICE|PING) /;
 
 /**
  * How often a TLS link writes its STS policy again while it is up, or each half of its
@@ -635,6 +639,11 @@ export class Session implements Disposable {
     return undefined;
   }
 
+  /** True if the server asked for TLS with STS: a stored policy, or an upgrade in this run. */
+  private stsPromised(): boolean {
+    return this.upgrade !== undefined || this.o.sts?.get(this.o.host, this.clock.now()) !== undefined;
+  }
+
   /** Where this attempt goes, and when the stored STS policy that made it TLS ends. */
   private target(): { target: Target; stsUntil: number | undefined } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
@@ -684,9 +693,10 @@ export class Session implements Disposable {
       if (target.tls && isCertError(e)) {
         return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
       }
-      // A plain-text port: say so at once, as a retry would get the same. With STS the
-      // server promised TLS there, so honk keeps trying TLS and never asks in plain text.
-      if (target.tls && !tlsFromSts && !signal.aborted && mayBePlainText(e) && (await this.speaksPlainIrc(target, signal))) {
+      // A plain-text port: say so at once, as a retry would get the same. Only when your
+      // settings asked for TLS: after STS (stored, or an upgrade in this run) the server
+      // promised TLS there, so honk keeps trying TLS and never asks in plain text.
+      if (this.o.tls && !this.stsPromised() && !signal.aborted && mayBePlainText(e) && (await this.speaksPlainIrc(target, signal))) {
         return this.end(ac, { why: text, fatal: { code: "no-tls" }, code });
       }
       return this.end(ac, { why: text, code });

@@ -1099,7 +1099,8 @@ describe("Session: what the switch-over needs", () => {
   });
 
   test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
-    for (const answer of ["HTTP/1.1 400 Bad Request", undefined]) {
+    // ERROR: a TLS-only port may say "use TLS" in plain text. "220": an SMTP server.
+    for (const answer of ["HTTP/1.1 400 Bad Request", "ERROR :Closing link (This port is for TLS only)", "220 mail.example.org ESMTP", undefined]) {
       const { s, srv, start, advance } = setup({ tls: true, port: 7000 });
       srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
       await start();
@@ -1110,11 +1111,22 @@ describe("Session: what the switch-over needs", () => {
     }
   });
 
-  test("no probe for a refused connection, a certificate error, or a server with an STS policy", async () => {
+  test("no probe for a refused connection, a timeout, or a server with an STS policy", async () => {
     const refused = setup({ tls: true, port: 6697 });
     refused.srv.failNext(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
     await refused.start();
     expect(refused.srv.targets).toHaveLength(1);
+    // A host that is down times out too: no extra connection on each retry.
+    const timedOut = setup({ tls: true, port: 6697 });
+    timedOut.srv.failNext(new Error("connect timed out after 30 s"));
+    await timedOut.start();
+    expect(timedOut.srv.targets).toHaveLength(1);
+    const stored = memoryStsStore();
+    stored.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const tlsWithPolicy = setup({ tls: true, port: 6697, sts: stored });
+    tlsWithPolicy.srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await tlsWithPolicy.start();
+    expect(tlsWithPolicy.srv.targets).toHaveLength(1);
     const sts = memoryStsStore();
     sts.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
     const pinned = setup({ sts });
@@ -1122,6 +1134,21 @@ describe("Session: what the switch-over needs", () => {
     await pinned.start();
     expect(pinned.srv.targets).toHaveLength(1);
     expect(pinned.s.state).toMatchObject({ kind: "waiting" });
+  });
+
+  test("no probe after an STS upgrade in this run, with no stored policy", async () => {
+    const { s, srv, start, clock } = setup();
+    await start();
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    srv.send(":s CAP * LS :sts=port=6697");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6667, false],
+      [6697, true],
+    ]);
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
   });
 
   test("a line over 64 KiB is an event, not a bug", async () => {

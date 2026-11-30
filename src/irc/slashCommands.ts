@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesTarget, newServerId } from "../config.ts";
+import { defaultNick, matchesHost, matchesTarget, newServerId } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
@@ -201,14 +201,20 @@ export class Commands {
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
         // The one you are on first: two ZNC networks can share a host and port.
-        const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
+        let matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
+        // "-notls host port", as the "does not offer TLS" stop says: that server, with its
+        // settings (SASL, channels...), in plain text. Never the other way: -ssl must not
+        // pick a plain-text server.
+        const toPlain = matching.length === 0 && target.tls === false && target.port !== undefined;
+        if (toPlain) matching = this.host.servers().filter((s) => matchesHost(s.config, host, target.port));
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
+          if (toPlain) known.config = { ...known.config, tls: false };
           this.host.focus(known.id, STATUS_BUFFER);
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
-          if (this.host.session(known.id) && channels.length > 0 && !nickArg) {
+          if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain) {
             this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
             return;
           }
