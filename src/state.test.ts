@@ -275,6 +275,16 @@ test("an irc:// link to a remembered TLS server keeps its TLS and port", () => {
   }
 });
 
+test("an irc:// link with no port prefers the remembered plain-text server on 6667", () => {
+  const saved = [remembered("tls", "x.example", 7000), { ...remembered("plain", "x.example", 6667), tls: false }];
+  const url = { id: "x.example", name: "x.example", host: "x.example", port: 6667, tls: false, nick: "goose", channels: [] };
+  const start = startServers([url], { id: "x.example", nickGiven: false, plainLink: {} }, saved);
+  expect(start.map((s) => [s.config.id, s.config.port, s.config.tls])).toEqual([
+    ["plain", 6667, false],
+    ["tls", 7000, true],
+  ]);
+});
+
 describe("a remembered server's certificate pin (#180)", () => {
   const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
 

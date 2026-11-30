@@ -417,6 +417,16 @@ describe("a server on the command line", () => {
       expect(load(["irc://irc.oftc.net/"], file).servers[0]).toMatchObject({ host: "irc.oftc.net", port: 6667, tls: false });
     });
 
+    test("with no port, a plain-text server on 6667 of that host is the one it names", () => {
+      const two = JSON.stringify({
+        servers: [
+          { id: "tls", host: "irc.libera.chat", port: 6697 },
+          { id: "plain", host: "irc.libera.chat", port: 6667 },
+        ],
+      });
+      expect(load(["irc://irc.libera.chat/#honk"], two).servers[0]).toMatchObject({ id: "plain", channels: ["#honk"] });
+    });
+
     test("a link to a host not in the config says so, so that a remembered server keeps its TLS too", () => {
       expect(load(["irc://irc.oftc.net/"]).addedServer).toEqual({ id: "irc.oftc.net", nickGiven: false, plainLink: {} });
       expect(load(["irc://irc.oftc.net:7000/"]).addedServer?.plainLink).toEqual({ port: 7000 });

@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesTarget, newServerId } from "../config.ts";
+import { defaultNick, newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
@@ -231,7 +231,7 @@ export class Commands {
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
         // The one you are on first: two ZNC networks can share a host and port.
-        const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
+        const matching = serversFor(this.host.servers(), target, (s) => s.config);
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
           const pinned = fingerprint ? this.trust(known.id, fingerprint, reply) : "same";

@@ -237,6 +237,6 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
  * and so is an "irc://" URL to a server honk does not know.
  */
 export function resolvePort(target: Pick<ConnectTarget, "port" | "tls" | "plainIfNew">): { port: number; tls: boolean } {
-  const tls = target.tls ?? (target.plainIfNew ? false : target.port !== 6667);
+  const tls = target.tls ?? (!target.plainIfNew && target.port !== 6667);
   return { port: target.port ?? defaultPort(tls), tls };
 }

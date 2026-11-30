@@ -32,7 +32,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type AddedServer, matchesTarget, newServerId, sameHost } from "./config.ts";
+import { type AddedServer, newServerId, sameHost, serversFor } from "./config.ts";
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -237,8 +237,8 @@ export interface StartServer {
  * (`added`) takes the place of a remembered one on its host and port, with both lists
  * of channels and the remembered nick unless the command line named one, so it keeps
  * what honk remembered. On another port it gets an id of its own. An "irc://" link
- * (`added.plainLink`) takes a remembered server on its host by the /connect rule
- * (matchesTarget), with the remembered server's TLS and port.
+ * (`added.plainLink`) takes a remembered server by the /connect rule (serversFor),
+ * and keeps its TLS and port.
  */
 export function startServers(
   configured: readonly ServerConfig[],
@@ -253,7 +253,7 @@ export function startServers(
   const fromFile = configured.filter((c) => c.id !== addedId);
   const start: StartServer[] = configured.map((config) => {
     if (config.id !== addedId) return { config };
-    const same = rest.find((r) => (link ? matchesTarget(r, { host: config.host, ...link }) : at(r, config)));
+    const same = link ? serversFor(rest, { host: config.host, plainIfNew: true, ...link }, (r) => r)[0] : rest.find((r) => at(r, config));
     if (same) {
       rest = rest.filter((r) => r !== same);
       const channels = mergeChannels(same.channels, config.channels ?? []);
