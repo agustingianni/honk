@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { storedMessages } from "./scrollback.ts";
 import type { StoredLine } from "./storedLine.ts";
 import { storedLine } from "../testFixtures.ts";
-import { kickText, partText, quitText, selfKickText } from "../irc/eventText.ts";
 
 test("storedMessages: Events read as they do on screen, and a Redacted line says who deleted it", () => {
   const lines: StoredLine[] = [
@@ -64,11 +63,10 @@ test("storedMessages: a part, quit or kick reason from the Log keeps its codes, 
     storedLine({ id: 5, kind: "quit", nick: "dave", text: "\x02\x02 " }),
   ];
   expect(storedMessages("#rust", lines).map((m) => m.text)).toEqual([
-    partText("bob", "#rust", text),
-    quitText("carol", text),
-    kickText("eve", "op", text),
-    selfKickText("op", "#rust", text),
+    `bob left #rust (${text})`,
+    `carol quit (${text})`,
+    `eve was kicked by op (${text})`,
+    `op kicked you from #rust (${text})`,
     "dave quit",
   ]);
-  expect(quitText("carol", text)).toBe(`carol quit (${text})`);
 });

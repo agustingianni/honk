@@ -478,7 +478,6 @@ test("server text in an error, join or part line shows no formatting codes, and 
     {
       messages: [
         { id: "e", timestamp: noonToday(), kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
-        { id: "s", timestamp: noonToday(), kind: "system", text: "between" },
         // A code right after the URL ends the link: it must not open .../faqnow.
         { id: "p", timestamp: noonToday(), kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
       ],
