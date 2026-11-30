@@ -39,10 +39,16 @@ export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: s
 
 /**
  * True if `config` is the server that /connect or a URL names: the same host, and the
- * same port and TLS when they are given. "-ssl" or "ircs://" never picks a plain-text one.
+ * same port when one is given. TLS only one way: "-ssl" or "ircs://" never picks a
+ * plain-text server, while "-notls host port" picks the TLS one on that port, which the
+ * caller then switches to plain text (the "does not offer TLS" stop says to type it).
  */
 export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: ConnectTarget): boolean {
-  return matchesHost(config, target.host, target.port) && (target.tls === undefined || (config.tls ?? true) === target.tls);
+  if (!matchesHost(config, target.host, target.port)) return false;
+  const tls = resolvePort(config).tls;
+  if (target.tls === true) return tls;
+  if (target.tls === false) return !tls || target.port !== undefined;
+  return true;
 }
 
 /** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
@@ -184,7 +190,6 @@ function readConfigFile(path: string): AppConfig | null {
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
-      // TLS unless "tls": false or port 6667, as /connect reads it.
       ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
       username: s.username,
@@ -248,7 +253,6 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const host = target.host;
     const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
     const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
-    // The same rule as /connect: TLS unless --no-tls or port 6667.
     const { port, tls } = resolvePort({ port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
     const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =

@@ -1111,6 +1111,27 @@ describe("Session: what the switch-over needs", () => {
     }
   });
 
+  test("one probe per connect: a port that keeps resetting TLS costs no plain link on each retry", async () => {
+    const { srv, start, advance } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await start();
+    srv.send("HTTP/1.1 400 Bad Request");
+    await flush();
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await advance(5_000);
+    expect(srv.targets.map((t) => t.tls)).toEqual([true, false, true]);
+  });
+
+  test("the probe reads lines as the read loop does: a blank line first, or tags", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await start();
+    srv.send("");
+    srv.send("@time=2026-11-30T00:00:00Z :srv NOTICE * :*** Looking up your hostname");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
+  });
+
   test("no probe for a refused connection, a timeout, or a server with an STS policy", async () => {
     const refused = setup({ tls: true, port: 6697 });
     refused.srv.failNext(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));

@@ -110,12 +110,19 @@ export interface Timeouts {
 
 /** How long the plain-text probe after a failed TLS hello waits for a line. */
 const PLAIN_PROBE_MS = 5_000;
+/** The longest first line the probe reads: an IRC line is at most 512 bytes. */
+const PLAIN_PROBE_BYTES = 512;
+
 /**
  * A first line that only a plain-text IRC listener sends: a NOTICE, a CAP reply, a PING,
- * or a numeric from a ":server". Not ERROR (a TLS-only port may say "use TLS" with it),
- * and not "220 mail.example.org ESMTP" (no prefix).
+ * or a numeric from a server. Not ERROR (a TLS-only port may say "use TLS" with it),
+ * and not "220 mail.example.org ESMTP" (a numeric with no source).
  */
-const IRC_LINE = /^(:\S+ (NOTICE|CAP|PING|\d{3})|NOTICE|PING) /;
+function isPlainIrcGreeting(msg: Message | undefined): boolean {
+  if (!msg) return false;
+  if (["NOTICE", "CAP", "PING"].includes(msg.command)) return true;
+  return /^\d{3}$/.test(msg.command) && msg.source !== undefined;
+}
 
 /**
  * How often a TLS link writes its STS policy again while it is up, or each half of its
@@ -312,6 +319,8 @@ export class Session implements Disposable {
   private nickBefore: string;
   /** Set by an STS upgrade on a host with no stored policy (an IP address). */
   private upgrade: { port: number } | undefined;
+  /** The plain-text probe ran since connect(): a port that keeps failing TLS costs one. */
+  private probed = false;
   private me: { nick: string; user: string | undefined; host: string | undefined };
   private snap: { key: string; value: Snapshot } | undefined;
 
@@ -451,6 +460,7 @@ export class Session implements Disposable {
     // A person asked: an sts port from a CAP LS in this Session (never stored, as it
     // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
     this.upgrade = undefined;
+    this.probed = false;
     this.current?.abort();
     this.cleanup(new DisconnectedError("reconnecting"));
     this.startAttempt();
@@ -639,13 +649,11 @@ export class Session implements Disposable {
     return undefined;
   }
 
-  /** True if the server asked for TLS with STS: a stored policy, or an upgrade in this run. */
-  private stsPromised(): boolean {
-    return this.upgrade !== undefined || this.o.sts?.get(this.o.host, this.clock.now()) !== undefined;
-  }
-
-  /** Where this attempt goes, and when the stored STS policy that made it TLS ends. */
-  private target(): { target: Target; stsUntil: number | undefined } {
+  /**
+   * Where this attempt goes, when the stored STS policy that made it TLS ends, and if
+   * the server asked for TLS with STS (a stored policy, or an upgrade in this run).
+   */
+  private target(): { target: Target; stsUntil: number | undefined; sts: boolean } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
@@ -653,8 +661,9 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
-    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt };
-    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsUntil: undefined };
+    const sts = up !== undefined;
+    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt, sts };
+    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsUntil: undefined, sts };
   }
 
   private startAttempt(): void {
@@ -665,7 +674,7 @@ export class Session implements Disposable {
 
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const { target, stsUntil } = this.target();
+    const { target, stsUntil, sts } = this.target();
     const tlsFromSts = stsUntil !== undefined;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
     let link: Link;
@@ -693,11 +702,11 @@ export class Session implements Disposable {
       if (target.tls && isCertError(e)) {
         return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
       }
-      // A plain-text port: say so at once, as a retry would get the same. Only when your
-      // settings asked for TLS: after STS (stored, or an upgrade in this run) the server
-      // promised TLS there, so honk keeps trying TLS and never asks in plain text.
-      if (this.o.tls && !this.stsPromised() && !signal.aborted && mayBePlainText(e) && (await this.speaksPlainIrc(target, signal))) {
-        return this.end(ac, { why: text, fatal: { code: "no-tls" }, code });
+      // A plain-text port: stop at once, as a retry would get the same. Never after STS:
+      // the server promised TLS there. One probe per connect(), not one per retry.
+      if (this.o.tls && !sts && !this.probed && !signal.aborted && mayBePlainText(e)) {
+        this.probed = true;
+        if (await this.speaksPlainIrc(target, signal)) return this.end(ac, { why: text, fatal: { code: "no-tls" }, code });
       }
       return this.end(ac, { why: text, code });
     }
@@ -730,12 +739,13 @@ export class Session implements Disposable {
     try {
       const link = await (this.o.transport ?? tcpTransport).open({ ...target, tls: false }, probe);
       link.write("CAP LS 302");
-      let text = "";
+      const framer = new LineFramer(PLAIN_PROBE_BYTES);
       for await (const chunk of link.chunks()) {
-        text += new TextDecoder("latin1").decode(chunk);
-        const end = text.indexOf("\n");
-        if (end !== -1) return IRC_LINE.test(text.slice(0, end));
-        if (text.length > 512) return false;
+        for (const ev of framer.push(chunk)) {
+          if (ev.kind === "too-long") return false;
+          const text = decodeLine(ev.bytes).text;
+          if (text.trim()) return isPlainIrcGreeting(parseMessage(text));
+        }
       }
       return false;
     } catch {

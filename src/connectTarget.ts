@@ -40,7 +40,7 @@ function readPort(word: string): { port: number; tls?: boolean } | undefined {
 }
 
 /** The port a server uses when none is given. */
-export function defaultPort(tls: boolean): number {
+function defaultPort(tls: boolean): number {
   return tls ? 6697 : 6667;
 }
 

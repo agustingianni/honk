@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesHost, matchesTarget, newServerId } from "../config.ts";
+import { defaultNick, matchesTarget, newServerId } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
@@ -201,14 +201,11 @@ export class Commands {
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
         // The one you are on first: two ZNC networks can share a host and port.
-        let matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
-        // "-notls host port", as the "does not offer TLS" stop says: that server, with its
-        // settings (SASL, channels...), in plain text. Never the other way: -ssl must not
-        // pick a plain-text server.
-        const toPlain = matching.length === 0 && target.tls === false && target.port !== undefined;
-        if (toPlain) matching = this.host.servers().filter((s) => matchesHost(s.config, host, target.port));
+        const matching = this.host.servers().filter((s) => matchesTarget(s.config, target));
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
+          // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
+          const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
           this.host.focus(known.id, STATUS_BUFFER);
           const joins = mergeChannels(known.config.channels, channels);
