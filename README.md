@@ -544,6 +544,26 @@ The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
 
+### Join and part lines
+
+Three or more joins, parts and quits in a row show as one line, such as
+`carol, dave joined ← frank quit`. To also hide the lines of people who are not
+talking:
+
+```json
+{ "joinPart": "smart", "servers": [] }
+```
+
+| Value | Shows |
+|---|---|
+| `"all"` | every join, part and quit line (the default) |
+| `"smart"` | a line only if that person sent a message, an action or a notice in the channel within 10 minutes before or after it |
+| `"none"` | no join, part or quit lines |
+
+So with `"smart"`, someone who joins and then talks keeps their join line.
+Your own joins, kicks and nick changes always show. The lines are only hidden:
+change the setting and restart honk to see them again.
+
 ### Mouse
 
 honk uses the mouse: you can click a channel, a nick, a link or an omnibox

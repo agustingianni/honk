@@ -1,4 +1,6 @@
-import type { ChatMessage, Move } from "../types.ts";
+import { type Casemapping, nameKey } from "../irc/names.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
+import type { ChatMessage, JoinPartMode, Move } from "../types.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
@@ -10,6 +12,45 @@ import { glyphs } from "./glyphs.ts";
 /** The fewest Events in a row that fold into one line. */
 export const MIN_RUN = 3;
 
+/** How close to an Event someone must have talked for "smart" to show it. */
+export const ACTIVE_WINDOW_MS = 10 * 60_000;
+
+/**
+ * The ids of the Events that the "joinPart" config key hides (#33). "smart" works like
+ * WeeChat's smart filter: an Event shows only if that nick sent a message, an action or
+ * a notice within ACTIVE_WINDOW_MS before or after it, so someone who joins and then
+ * talks keeps their join line. Your own join and kicks are no Events: they always show.
+ *
+ *   join guest, join robin, robin: hi  ->  hides "guest joined"
+ */
+export function quietEvents(
+  lines: readonly ChatMessage[],
+  mode: JoinPartMode,
+  casemapping: Casemapping,
+): ReadonlySet<string> {
+  if (mode === "all") return new Set();
+  const events = lines.filter((line) => line.event);
+  if (mode === "none") return new Set(events.map((line) => line.id));
+  // Lines are in time order: a pass forward finds the last talk of each nick before an
+  // Event, and a pass back the first talk after it.
+  const near = new Set<string>();
+  const pass = (order: readonly ChatMessage[]) => {
+    const lastTalk = new Map<string, number>();
+    for (const line of order) {
+      const at = line.timestamp.getTime();
+      if (line.event) {
+        const talk = lastTalk.get(nameKey(line.event.nick, casemapping));
+        if (talk !== undefined && Math.abs(at - talk) <= ACTIVE_WINDOW_MS) near.add(line.id);
+      } else if (line.from && isTalkKind(line.kind)) {
+        lastTalk.set(nameKey(line.from, casemapping), at);
+      }
+    }
+  };
+  pass(lines);
+  pass([...lines].reverse());
+  return new Set(events.filter((line) => !near.has(line.id)).map((line) => line.id));
+}
+
 /** One row of the feed: a Line, or a run of Events folded into one line. */
 export interface FeedRow {
   /** The Line shown, or the first Event of the run. */
@@ -18,12 +59,16 @@ export interface FeedRow {
   index: number;
   /** The Events of a folded run, in order. */
   run?: ChatMessage[];
+  /** A hidden Line with a divider above it: only the divider shows. */
+  hidden?: true;
 }
 
 /**
  * The rows that show `lines`. A run is MIN_RUN or more join, part and quit Events in a
  * row. A divider above a Line (`splitBefore` of its index) splits a run there, and a
- * Line that is `alone` (a search hit) is never folded.
+ * Line that is `alone` (a search hit) is never folded. A Line that `hide` names gets
+ * no row and does not end a run, unless it is `alone`. With a divider above it, its row
+ * is `hidden`, so the divider keeps its place.
  *
  * A mode change inside a run, such as the +v a channel gives each nick that joins,
  * does not end it: it shows on its own row, right after the folded line.
@@ -34,12 +79,19 @@ export function feedRows(
   lines: readonly ChatMessage[],
   splitBefore: (index: number) => boolean,
   alone: (line: ChatMessage) => boolean,
+  hide: (index: number) => boolean,
 ): FeedRow[] {
   const rows: FeedRow[] = [];
+  const hidden = (index: number) => hide(index) && !alone(lines[index]!);
   const folds = (line: ChatMessage) => line.event !== undefined && !alone(line);
   const passes = (line: ChatMessage) => line.modeChange !== undefined && !alone(line);
   let i = 0;
   while (i < lines.length) {
+    if (hidden(i)) {
+      if (splitBefore(i)) rows.push({ line: lines[i]!, index: i, hidden: true });
+      i++;
+      continue;
+    }
     // Most Lines start no run: they cost no arrays.
     if (!folds(lines[i]!)) {
       rows.push({ line: lines[i]!, index: i });
@@ -51,6 +103,7 @@ export function feedRows(
     let end = i;
     for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
       const line = lines[end]!;
+      if (hidden(end)) continue;
       if (folds(line)) run.push(line);
       else if (passes(line)) after.push({ line, index: end });
       else break;
@@ -66,9 +119,15 @@ export function feedRows(
   return rows;
 }
 
-/** The row that shows the Line `id`: its own, or the folded run it is in. */
-export function rowWith(rows: readonly FeedRow[], id: string): FeedRow | undefined {
-  return rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+/**
+ * The row that shows the Line `id` of `lines`: its own, or the folded run it is in. A
+ * Line that has no row, because "joinPart" hides it, gets the next row shown.
+ */
+export function rowWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): FeedRow | undefined {
+  const row = rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+  if (row) return row;
+  const at = lines.findIndex((line) => line.id === id);
+  return at === -1 ? undefined : rows.find((row) => row.index > at);
 }
 
 /** What a nick did over a whole run. */

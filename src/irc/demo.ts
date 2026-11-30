@@ -4,8 +4,8 @@
  *
  * This file is only data. demoMode.ts turns it into servers and plays the timeline.
  */
-import type { ChatMessage, MessageKind } from "../types.ts";
-import { modeText } from "./eventText.ts";
+import type { ChatMessage, MessageKind, Move } from "../types.ts";
+import { joinText, modeText, partText } from "./eventText.ts";
 import type { WhoisInfo } from "./replies.ts";
 
 export const DEMO_NICK = "goose";
@@ -20,6 +20,8 @@ export interface DemoLine {
   unread?: boolean;
   /** A mode change in a channel. Make one with modeLine. */
   modeChange?: ChatMessage["modeChange"];
+  /** Who joined or left. Make one with moveLine. */
+  event?: ChatMessage["event"];
 }
 
 /** "alice sets +v dave", `mins` minutes back. */
@@ -28,6 +30,14 @@ const modeLine = (mins: number, by: string, ...args: string[]): DemoLine => ({
   kind: "system",
   text: modeText(by, args.join(" ")),
   modeChange: { by, args },
+});
+
+/** "dave joined #honk" or "dave left #honk", `mins` minutes back. */
+const moveLine = (mins: number, nick: string, move: Exclude<Move, "quit">): DemoLine => ({
+  mins,
+  kind: move,
+  text: move === "join" ? joinText(nick, "#honk") : partText(nick, "#honk"),
+  event: { nick, move },
 });
 
 export interface DemoBuffer {
@@ -98,7 +108,7 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 26 * 60 + 12, kind: "message", from: "gander", text: "tagging v0.1.0 tomorrow morning" },
           { mins: 26 * 60 + 10, kind: "message", from: "alice", text: "I'll write the release notes tonight" },
           { mins: 26 * 60 + 2, kind: "message", from: "gander", text: "thanks! good night all" },
-          { mins: 48, kind: "join", text: "heron joined #honk" },
+          moveLine(48, "heron", "join"),
           { mins: 47, kind: "message", from: "alice", text: "morning all" },
           { mins: 46, kind: "message", from: "gander", text: "morning! v0.1.0 binaries are up" },
           { mins: 46, kind: "message", from: "gander", text: "curl -fsSL https://agustingianni.github.io/honk/install.sh | sh" },
@@ -108,11 +118,12 @@ export const DEMO_NETWORKS: DemoNetwork[] = [
           { mins: 33, kind: "message", from: "eve", text: `colors render fine: ${c("04", "red")} ${c("08", "yellow")} ${c("09", "green")} ${c("12", "blue")} and ${B}bold${B} ${I}italic${I}` },
           { mins: 32, kind: "message", from: "eve", text: "I \x1ehate\x1e love the new theme picker" },
           { mins: 32, kind: "message", from: "bob", text: "tip: run \x11bun run demo\x11 to try it with no server" },
-          { mins: 31, kind: "part", text: "dave left #honk" },
-          { mins: 30, kind: "join", text: "dave joined #honk" },
+          moveLine(31, "dave", "part"),
+          moveLine(30, "dave", "join"),
           modeLine(30, "gander", "+v", "dave"),
           modeLine(29, "ChanServ", "+o", "heron"),
           modeLine(29, "gander", "+b", "*!*@spam.example"),
+          moveLine(26, "robin", "join"),
           { mins: 24, kind: "message", from: "robin", text: "is there a way to load older messages?" },
           { mins: 23, kind: "message", from: "alice", text: "/history, if the network supports chathistory. libera does" },
           { mins: 22, kind: "message", from: "gander", text: "[@] heads up ops: I'm away this weekend, alice has the keys" },

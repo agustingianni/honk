@@ -52,6 +52,12 @@ export interface AppConfig {
    */
   nickColumnMax?: number;
   /**
+   * Which join, part and quit lines a channel shows: "all" (the default), "smart"
+   * (only those of people who talked within 10 minutes of the line), or "none".
+   * See quietEvents in src/ui/eventRuns.ts.
+   */
+  joinPart?: JoinPartMode;
+  /**
    * The time on each chat line, such as "HH:mm:ss", in the config file or with
    * --timestamps. An unknown format is kept so startup can warn about it. See
    * src/ui/timeFormat.ts.
@@ -87,6 +93,10 @@ export type MessageKind =
   | "join"
   | "part"
   | "error";
+
+/** The values of the "joinPart" config key. */
+export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
+export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
 
 /** How someone came or went, in a join, part, or quit Event. */
 export type Move = "join" | "part" | "quit";

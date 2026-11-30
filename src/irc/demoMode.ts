@@ -89,6 +89,7 @@ export function demoServers(now: number): ServerState[] {
           from: line.from,
           timestamp: new Date(now - line.mins * 60_000),
           modeChange: line.modeChange,
+          event: line.event,
           isMention:
             line.from !== undefined && (kind === "dm" || mentionsNick(line.text, DEMO_NICK, DEFAULT_CASEMAPPING)),
         });
