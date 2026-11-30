@@ -235,7 +235,7 @@ describe("Session", () => {
       expect(srv.targets.length).toBe(2);
       srv.send(NOTICE);
       await advance(61_000);
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC, noCap: true } });
       await advance(120_000);
       expect(srv.targets.length).toBe(2);
       expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302"]);
@@ -254,6 +254,26 @@ describe("Session", () => {
       srv.send(PING_TIMEOUT);
       await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+    });
+
+    test.each([
+      ["a bare ERROR after 30 s", async (srv: FakeServer, advance: Advance) => {
+        await advance(30_000);
+        srv.send("ERROR :Closing Link: (Too many connections from your IP)");
+      }],
+      ["a notice, then a close after 5 s", async (srv: FakeServer, advance: Advance) => {
+        srv.send(NOTICE);
+        await advance(5_000);
+        srv.close();
+      }],
+    ] as const)("%s, twice in a row, is not ignoring CAP: retried", async (_, end) => {
+      const { s, srv, advance } = await held();
+      await end(srv, advance);
+      await advance(10_000);
+      await end(srv, advance);
+      await flush();
+      expect(s.state.kind).toBe("waiting");
+      expect(srv.targets.length).toBe(2);
     });
 
     test("a CAP LS that started but did not end, or a bare ERROR, is not ignoring CAP: retried", async () => {

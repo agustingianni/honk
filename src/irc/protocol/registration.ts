@@ -56,7 +56,12 @@ export type Fatal =
       /** TLS only because of a stored STS policy, which lasts until then (ms). */
       readonly stsUntil?: number;
     }
-  | { readonly code: "plaintext-password"; readonly address: string };
+  | {
+      readonly code: "plaintext-password";
+      readonly address: string;
+      /** The server never answered CAP LS, so honk can't tell if it offers TLS. */
+      readonly noCap?: true;
+    };
 
 export type RegOut =
   | { readonly kind: "send"; readonly line: string }
@@ -274,12 +279,13 @@ export class Registration {
    * On a held link: the stop, if the server sent lines but no CAP reply. Such a server
    * ignores CAP, so it has no STS. ircd 2.11 does this, with no 421 or 451: it sends a
    * notice, then closes the link after its own timeout. An ERROR line does not count, so
-   * a bare "Too many connections" is not taken for it. A busy server can also be slow to
-   * answer CAP, so the Session stops only when two attempts in a row ignored CAP.
+   * a bare "Too many connections" is not taken for it. The Session counts it only for a
+   * link that stayed open long enough, and stops at the second attempt in a row: a link
+   * that drops early, or a busy server slow to answer once, is retried.
    */
   get ignoredCap(): Fatal | undefined {
     const hold = this.cfg.plaintextHold;
-    return hold && this.heard && !this.heardCap ? { code: "plaintext-password", address: hold.address } : undefined;
+    return hold && this.heard && !this.heardCap ? { code: "plaintext-password", address: hold.address, noCap: true } : undefined;
   }
 
   /**
