@@ -87,10 +87,10 @@ export function pong(m: Message): string {
  * a port: close and come back with TLS. On a TLS link with a duration: keep the policy.
  */
 export function stsOut(value: string, tls: boolean): RegOut | undefined {
-  const parts = value.split(",").filter(Boolean).map((p) => p.split("=")[0]);
+  const keys = value.split(",").map((p) => p.split("=")[0]);
   // "Keys specified in this document MUST only occur at most once": a value that
   // repeats one is broken, and a broken value is no policy. Unknown keys are skipped.
-  if (new Set(parts).size !== parts.length) return undefined;
+  for (const k of ["port", "duration", "preload"]) if (keys.filter((x) => x === k).length > 1) return undefined;
   const policy = parseKv(value);
   if (!tls) {
     const port = wholeNumber(policy.get("port"));

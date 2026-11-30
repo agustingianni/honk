@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileStsStore, memoryStsStore } from "./sts.ts";
+import { dirname, join } from "node:path";
+import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
 
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
@@ -70,6 +70,35 @@ describe("fileStsStore", () => {
     expect(fileStsStore(path).get("irc.oftc.net", NOW)?.port).toBe(6698);
   });
 
+  test("a host removed from the file by hand is gone at the next get, without a restart", () => {
+    const path = join(dir(), "sts.json");
+    const store = fileStsStore(path);
+    store.set("irc.libera.chat", policy());
+    writeFileSync(path, "{}");
+    expect(store.get("irc.libera.chat", NOW)).toBeUndefined();
+  });
+
+  test("deleting the whole file by hand ends every policy at the next get", () => {
+    const path = join(dir(), "sts.json");
+    const store = fileStsStore(path);
+    store.set("irc.libera.chat", policy());
+    rmSync(path);
+    expect(store.get("irc.libera.chat", NOW)).toBeUndefined();
+  });
+
+  test("a broken file is copied aside, never moved: another honk's good file can't be lost", () => {
+    const path = join(dir(), "sts.json");
+    writeFileSync(path, "not json 1");
+    fileStsStore(path).get("irc.libera.chat", NOW);
+    writeFileSync(path, "not json 2");
+    fileStsStore(path).get("irc.libera.chat", NOW);
+    const broken = readdirSync(dirname(path)).filter((f) => f.startsWith("sts.json.broken"));
+    expect(broken.map((f) => readFileSync(join(dirname(path), f), "utf8")).sort()).toEqual(["not json 1", "not json 2"]);
+    // The same broken file read again makes no second copy.
+    fileStsStore(path).get("irc.libera.chat", NOW);
+    expect(readdirSync(dirname(path)).filter((f) => f.startsWith("sts.json.broken")).length).toBe(2);
+  });
+
   test("no file yet leaves no .broken file", () => {
     const path = join(dir(), "sts.json");
     fileStsStore(path).set("irc.oftc.net", policy(6698));
@@ -91,7 +120,13 @@ describe("the host of a policy", () => {
 
   test("an IP address, in any form, gets no policy", () => {
     const store = memoryStsStore();
-    for (const ip of ["203.0.113.5", "2001:db8::1", "[2001:db8::1]", "203.0.113.5."]) store.set(ip, policy());
-    for (const ip of ["203.0.113.5", "2001:db8::1", "[2001:db8::1]", "203.0.113.5."]) expect(store.get(ip, NOW)).toBeUndefined();
+    const ips = ["203.0.113.5", "2001:db8::1", "[2001:db8::1]", "203.0.113.5.", "127.1", "0x7f000001", ""];
+    for (const ip of ips) store.set(ip, policy());
+    for (const ip of ips) expect([ip, store.get(ip, NOW)]).toEqual([ip, undefined]);
   });
+});
+
+test("stsHost is the name the file keeps a policy under", () => {
+  expect(stsHost("IRC.Example.Org.")).toBe("irc.example.org");
+  expect(stsHost("203.0.113.5")).toBeUndefined();
 });

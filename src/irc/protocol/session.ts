@@ -116,6 +116,9 @@ export interface Timeouts {
  */
 const STS_REFRESH_MS = 3_600_000;
 
+/** Half the duration, between a minute (a server can't make honk write every tick) and an hour. */
+const stsRefreshMs = (duration: number): number => Math.max(60_000, Math.min(STS_REFRESH_MS, duration * 500));
+
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
   register: 60_000,
@@ -766,7 +769,7 @@ export class Session implements Disposable {
     after(this.clock, 5_000, () => {
       const now = this.clock.now();
       this.stream.sweep();
-      if (a.stsDuration && now - a.stsSavedAt >= Math.min(STS_REFRESH_MS, a.stsDuration * 500)) this.storeSts(a, a.stsDuration);
+      if (a.stsDuration && now - a.stsSavedAt >= stsRefreshMs(a.stsDuration)) this.storeSts(a, a.stsDuration);
       if (a.reg.done) {
         if (a.pingSentAt === undefined && now - a.lastHeard >= this.t.pingAfter) {
           a.pingSentAt = now;

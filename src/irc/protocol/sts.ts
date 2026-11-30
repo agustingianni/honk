@@ -27,12 +27,15 @@ export interface StsStore {
  * "irc.xn--bcher-kva.de": Firefox (CVE-2015-0832) and curl (CVE-2022-30115) once
  * skipped HSTS for "host." because they did not do this.
  */
-function key(host: string): string | undefined {
+export function stsHost(host: string): string | undefined {
   let h = host.endsWith(".") ? host.slice(0, -1) : host;
   if (h.startsWith("[") && h.endsWith("]")) h = h.slice(1, -1);
-  if (net.isIP(h) !== 0) return undefined;
-  return domainToASCII(h) || h.toLowerCase();
+  // After domainToASCII too: it turns "127.1" and "0x7f000001" into "127.0.0.1".
+  const k = domainToASCII(h) || h.toLowerCase();
+  return k === "" || net.isIP(h) !== 0 || net.isIP(k) !== 0 ? undefined : k;
 }
+
+const key = stsHost;
 
 type Policies = Map<string, StsPolicy>;
 
@@ -45,7 +48,10 @@ function store(load: () => Policies, save: (data: Policies) => void): StsStore {
   return {
     get: (host, now) => {
       const k = key(host);
-      const p = k === undefined ? undefined : data.get(k);
+      if (k === undefined) return undefined;
+      // Read again: a host removed from the file by hand is gone at the next /connect.
+      data = load();
+      const p = data.get(k);
       return p && p.expiresAt > now ? p : undefined;
     },
     set: (host, p) => {
@@ -71,15 +77,23 @@ export function memoryStsStore(): StsStore {
  */
 export function fileStsStore(path: string): StsStore {
   let last: Policies = new Map();
+  // False after a write failed: then `last` holds policies the file never got.
+  let saved = true;
   return store(
-    () => (last = read(path) ?? last),
+    () => {
+      const now = read(path);
+      if (now === "missing") return saved ? (last = new Map()) : last;
+      return (last = now ?? last);
+    },
     (data) => {
+      saved = false;
       try {
         mkdirSync(dirname(path), { recursive: true });
         // A temp file per process: two honks never rename each other's half-written file.
         const tmp = `${path}.${process.pid}.tmp`;
         writeFileSync(tmp, JSON.stringify(Object.fromEntries(data), null, 2));
         renameSync(tmp, path);
+        saved = true;
       } catch {
         // Kept in memory only.
       }
@@ -88,16 +102,18 @@ export function fileStsStore(path: string): StsStore {
 }
 
 /**
- * The policies in the file, or `undefined` when there is none or honk can't read it.
- * A file that is not JSON moves to `sts.json.broken`, so the next write can't erase
- * the policies a person could still save from it.
+ * The policies in the file, "missing" when there is no file (a person may have deleted
+ * it to end them all), or `undefined` when honk can't read it.
+ * A file that is not JSON is copied to `sts.json.broken` first, so the next write can't
+ * erase the policies a person could still save from it. Copied, not moved: another
+ * honk may have written a good file since this read.
  */
-function read(path: string): Policies | undefined {
+function read(path: string): Policies | "missing" | undefined {
   let text: string;
   try {
     text = readFileSync(path, "utf8");
-  } catch {
-    return undefined;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : undefined;
   }
   let parsed: unknown;
   try {
@@ -106,11 +122,7 @@ function read(path: string): Policies | undefined {
     parsed = undefined;
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    try {
-      renameSync(path, path + ".broken");
-    } catch {
-      // Then the next write replaces it.
-    }
+    keepBroken(path, text);
     return undefined;
   }
   const data: Policies = new Map();
@@ -119,6 +131,25 @@ function read(path: string): Policies | undefined {
     if (k !== undefined && isPolicy(p)) data.set(k, p);
   }
   return data;
+}
+
+/** Copies a broken file's text to sts.json.broken, or to a new name if that holds other text. */
+function keepBroken(path: string, text: string): void {
+  try {
+    for (let n = 0; ; n++) {
+      const copy = n === 0 ? `${path}.broken` : `${path}.broken-${n}`;
+      let old: string;
+      try {
+        old = readFileSync(copy, "utf8");
+      } catch {
+        writeFileSync(copy, text);
+        return;
+      }
+      if (old === text) return;
+    }
+  } catch {
+    // Then the next write replaces it.
+  }
 }
 
 function isPolicy(p: unknown): p is StsPolicy {

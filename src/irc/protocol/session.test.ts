@@ -285,6 +285,22 @@ describe("Session", () => {
     expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
   });
 
+  test("STS: a tiny duration can't make honk write the file every few seconds", async () => {
+    const writes: number[] = [];
+    const mem = memoryStsStore();
+    const sts = { get: mem.get, set: (h: string, p: Parameters<typeof mem.set>[1]) => (writes.push(clock.now()), mem.set(h, p)) };
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=1 batch");
+    for (let t = 0; t < 10 * 60_000; t += 5_000) {
+      srv.send(":alice!a@h PRIVMSG goose :still here");
+      clock.advance(5_000);
+      await flush();
+    }
+    // Ten minutes: the first write, then at most one a minute.
+    expect(writes.length).toBeLessThanOrEqual(11);
+  });
+
   test("STS: CAP NEW on a TLS link updates the policy, and duration=0 removes it", async () => {
     const sts = memoryStsStore();
     const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });

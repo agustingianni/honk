@@ -8,6 +8,7 @@
  */
 
 import { defaultStsPath } from "../state.ts";
+import { stsHost } from "./protocol/sts.ts";
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
@@ -302,7 +303,7 @@ function describeCertError(code: string, at: Endpoint, stsUntil: number | undefi
   const until = new Date(stsUntil).toISOString().slice(0, 10);
   return (
     `${rejected} honk uses TLS for ${at.host} because the server asked for it (STS) until ${until}, and won't fall back to plain text. ` +
-    `To stop that, remove ${at.host} from ${defaultStsPath()}, then type /connect.`
+    `To stop that, remove "${stsHost(at.host) ?? at.host}" from ${defaultStsPath()}, then type /connect.`
   );
 }
 

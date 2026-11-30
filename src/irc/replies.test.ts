@@ -142,12 +142,17 @@ describe("describeEnd", () => {
     );
   });
 
+  test("the STS advice names the host as the file keeps it", () => {
+    const end = { why: "tls", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" as const, text: "x", stsUntil: Date.UTC(2026, 11, 7) } };
+    expect(describeEnd(end, { host: "IRC.Example.Org.", port: 6697 })).toContain(`remove "irc.example.org" from`);
+  });
+
   test("a rejected certificate on a host with an STS policy says why honk used TLS, and how to stop it", () => {
     const end = { why: "tls", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" as const, text: "x", stsUntil: Date.UTC(2026, 11, 7) } };
     expect(describeEnd(end, at)).toBe(
       "The TLS certificate of irc.example.org:6697 was rejected: it has expired. honk stopped reconnecting. " +
         "honk uses TLS for irc.example.org because the server asked for it (STS) until 2026-12-07, and won't fall back to plain text. " +
-        `To stop that, remove irc.example.org from ${defaultStsPath()}, then type /connect.`,
+        `To stop that, remove "irc.example.org" from ${defaultStsPath()}, then type /connect.`,
     );
   });
 

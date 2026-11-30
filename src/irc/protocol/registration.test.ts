@@ -234,6 +234,10 @@ describe("Registration", () => {
     expect(stsOut("duration=99999999999999999999", true)).toEqual({ kind: "sts-policy", duration: 31_536_000 });
     expect(stsOut("duration=0", true)).toEqual({ kind: "sts-policy", duration: 0 });
     expect(stsOut("port=6697,duration=300,preload,future=x", true)).toEqual({ kind: "sts-policy", duration: 300 });
+    // "at most once" is about the spec's own keys: a repeated unknown one is skipped like any other.
+    expect(stsOut("duration=300,foo=1,foo=2", true)).toEqual({ kind: "sts-policy", duration: 300 });
+    expect(stsOut("port=6697,x,x", false)).toEqual({ kind: "sts-upgrade", port: 6697 });
+    expect(stsOut("duration=300,preload,preload", true)).toBeUndefined();
   });
 
   test("no wanted cap offered: CAP END at once", () => expect(talk({}, [":s CAP * LS :foo"]).sent.at(-1)).toBe("CAP END"));
