@@ -4,11 +4,17 @@
  */
 import { createBuffer } from "./irc/buffers.ts";
 import { bufferKindFor } from "./irc/names.ts";
+import type { StoredLine } from "./log/storedLine.ts";
 import type { BufferState, NickEntry, ServerState } from "./types.ts";
 
 /** An empty buffer whose kind comes from its name (*status, a channel, or a DM), with `extra` on top. */
 export function buffer(name: string, extra: Partial<BufferState> = {}): BufferState {
   return { ...createBuffer(name, bufferKindFor(name)), ...extra };
+}
+
+/** A Line from the Log at time 0: someone else's, not a Mention, with the server's time. */
+export function storedLine(line: Pick<StoredLine, "id" | "kind" | "nick"> & Partial<StoredLine>): StoredLine {
+  return { time: 0, timeFromServer: true, text: "", self: false, mention: false, ...line };
 }
 
 /** Users with no prefix, such as `nicks("goose", "alice")`. */

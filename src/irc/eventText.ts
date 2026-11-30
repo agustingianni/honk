@@ -9,10 +9,8 @@ import type { ChatMessage } from "../types.ts";
 /** " (reason)", or nothing for no reason. */
 const rawReason = (text: string | undefined) => (text ? ` (${text})` : "");
 /**
- * A reason on a Line the pane draws as plain text (a part, a quit, a kick), without
- * its formatting codes: "\x0304bye\x03" reads " (bye)", not " (04bye)". A reason of
- * only codes reads as no reason. The Log keeps the reason as it came, and the
- * scrollback words it with this again.
+ * The same without formatting codes, for Lines the pane draws as plain text (a part, a
+ * quit, a kick). A reason of only codes reads as no reason.
  */
 const reason = (text: string | undefined) => rawReason(text && stripIrcFormatting(text).trim());
 
@@ -23,10 +21,7 @@ export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
-/**
- * A system Line, which the pane draws with LinkedText: that removes the codes itself, and
- * ends a link where a code was, so the reason keeps them here.
- */
+/** A system Line: LinkedText removes its codes, and ends a link where a code was. */
 export const renameText = (by: string, oldName: string, newName: string, why?: string) =>
   `${by} renamed ${oldName} to ${newName}${rawReason(why)}`;
 /** In *status, when a channel your config names was renamed. honk never edits the config. */
