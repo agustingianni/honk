@@ -286,6 +286,57 @@ test("a first batch honk cut short asks for a fill up to now, though it is short
   });
 });
 
+test("a fill that gave up goes on at the next connect from the newest Line it reached (#193)", () => {
+  const marker = T - 3_600_000;
+  const fill = startFill({ pages: MAX_FILL_PAGES });
+  expect(sync.batchEnded("libera", "#honk", fullPage(T - 3_000_000, T - 2_000_000), fill)).toEqual({ type: "gave-up" });
+  sync.stop("libera");
+  expect(log.syncMarker("libera")).toBe(marker);
+
+  // The next connect: the screen's batch shows a gap again, and the fill starts where the
+  // last one stopped, not at the marker.
+  sync.start("libera");
+  sync.askedLatest("libera", "#honk");
+  expect(sync.batchEnded("libera", "#honk", full(T - 300_000, T - 10))).toEqual({
+    type: "next",
+    request: { after: T - 2_000_000 - PAGE_OVERLAP_MS, until: T - 300_000, pages: 1 },
+  });
+});
+
+test("a gap longer than MAX_FILL_PAGES pages fills over several connects, and then the marker moves (#193)", () => {
+  // A weekend away: 5000 Lines in #honk after the marker, one a second.
+  const marker = T - 3_600_000;
+  const lines = Array.from({ length: 5000 }, (_, i) => marker + 1000 + i * 1000);
+  const latest = () => full(...lines.slice(-LATEST_LIMIT));
+  const after = (t: number) => fullPage(...lines.filter((l) => l > t).slice(0, FILL_LIMIT));
+  log.setSyncMarker("libera", marker);
+  const logged = new Set<number>(latest().times);
+
+  const connect = () => {
+    sync.start("libera");
+    sync.askedLatest("libera", "#honk");
+    let step = sync.batchEnded("libera", "#honk", latest());
+    while (step.type === "next") {
+      const page = after(step.request.after);
+      for (const t of page.times) logged.add(t);
+      step = sync.batchEnded("libera", "#honk", page, step.request);
+    }
+    return step.type;
+  };
+
+  // Each connect fills MAX_FILL_PAGES * FILL_LIMIT = 2000 more Lines of the gap.
+  expect(connect()).toBe("gave-up");
+  sync.stop("libera");
+  expect(connect()).toBe("gave-up");
+  sync.stop("libera");
+  expect(logged.size).toBeLessThan(lines.length);
+  expect(connect()).toBe("done");
+  expect(logged.size).toBe(lines.length);
+  wait(SETTLE_MS);
+  sync.moveMarker("libera");
+  expect(log.syncMarker("libera")).toBe(T + SETTLE_MS);
+});
+
 test("an empty fill page that honk cut short gives up, and the marker stays", () => {
   const fill = startFill();
   expect(sync.batchEnded("libera", "#honk", { ...short(), incomplete: true }, fill)).toEqual({ type: "gave-up" });

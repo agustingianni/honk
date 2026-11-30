@@ -23,7 +23,14 @@
  *
  * A crash in the middle of a fill leaves the marker where it was, and the next start
  * asks for the same History again; the Replay rule drops what the Log has. A fill that
- * stops at MAX_FILL_PAGES also leaves it there, so the gap is not forgotten.
+ * stops at MAX_FILL_PAGES also leaves it there, so the gap is not forgotten. The next
+ * connect's fill goes on from where that one stopped, so a long gap fills a little more
+ * on each connect:
+ *
+ *   marker Friday 18:00, 5000 Lines in #honk since
+ *   connect 1: Lines 1..2000, then the fill gives up; the marker stays at Friday 18:00
+ *   connect 2: AFTER the newest Line of connect 1 -> Lines 2001..4000, gives up again
+ *   connect 3: Lines 4001..5000, the gap is closed and the marker moves
  *
  * A run that quits before the marker first moves writes none. The next start then
  * takes the newest Line in the Log (see Log.syncMarker), not "no History yet".
@@ -89,7 +96,10 @@ export interface HistoryPage {
 type FillStep =
   | { type: "done" }
   | { type: "next"; request: Fill }
-  /** MAX_FILL_PAGES pages came and the gap is still open. */
+  /**
+   * The gap is still open: MAX_FILL_PAGES pages came, or a page told honk too little to
+   * go on. The next connect's fill goes on from where this one stopped.
+   */
   | { type: "gave-up" };
 
 interface ServerSync {
@@ -111,6 +121,13 @@ interface ServerSync {
 
 export class LogSync {
   private servers = new Map<string, ServerSync>();
+  /**
+   * Per Server, then per Buffer (nameKey): the `after` of the page a fill that gave up
+   * would have asked for next. The next connect's fill starts there, not at the marker,
+   * so each connect fills up to MAX_FILL_PAGES more pages of a long gap (#193). Kept
+   * across connects while honk runs.
+   */
+  private resume = new Map<string, Map<string, number>>();
 
   /**
    * `serverTime(serverId)`: the server time of the newest live Line on that connection,
@@ -219,10 +236,10 @@ export class LogSync {
   batchEnded(serverId: string, target: string, page: HistoryPage, fill?: Fill): FillStep {
     const s = this.servers.get(serverId);
     if (!s) return { type: "done" };
-    const step = fill ? this.nextPage(fill, page) : this.firstPage(serverId, s, target, page);
+    const step = fill ? this.nextPage(serverId, target, fill, page) : this.firstPage(serverId, s, target, page);
     // A gap left open keeps the Buffer pending, so the marker stays before it.
     if (step.type === "done") {
-      s.pending.delete(target);
+      if (s.pending.delete(target)) this.resume.get(serverId)?.delete(target);
       this.moveMarker(serverId);
     }
     return step;
@@ -240,20 +257,22 @@ export class LogSync {
     if (!page.incomplete && page.lines < (page.asked ?? LATEST_LIMIT)) return { type: "done" };
     const marker = this.marker(serverId, s);
     if (marker === undefined) return { type: "done" };
+    // The fill starts SYNC_FUZZ_MS before the marker, or where the fill of an earlier
+    // connect gave up: the Log has the Lines before it.
+    const resumed = this.resume.get(serverId)?.get(target);
+    const after = Math.max(marker - SYNC_FUZZ_MS, resumed ?? -Infinity);
     // A batch cut short lost its newest Lines, after the cut: the fill goes up to now.
     if (page.incomplete) {
       const now = Math.max(this.clock.now(), this.serverTime(serverId) ?? 0);
-      return { type: "next", request: { after: marker - SYNC_FUZZ_MS, until: now, pages: 1 } };
+      return { type: "next", request: { after, until: now, pages: 1 } };
     }
     const oldest = page.times.length > 0 ? Math.min(...page.times) : undefined;
-    // A full batch may have cut off older Lines. It reaches back far enough only past the
-    // SYNC_FUZZ_MS before the marker: Lines in the marker's own millisecond may have come
+    // A full batch may have cut off older Lines. It reaches back far enough only past
+    // where the fill would start: Lines in the marker's own millisecond may have come
     // after it, and a store of whole seconds gives a Line sent after the marker an older
     // time in the same second.
-    if (oldest === undefined || oldest < marker - SYNC_FUZZ_MS) {
-      return { type: "done" };
-    }
-    return { type: "next", request: { after: marker - SYNC_FUZZ_MS, until: oldest, pages: 1 } };
+    if (oldest === undefined || oldest < after) return { type: "done" };
+    return { type: "next", request: { after, until: oldest, pages: 1 } };
   }
 
   /**
@@ -261,17 +280,28 @@ export class LogSync {
    * screen's batch. Pages overlap by PAGE_OVERLAP_MS. A short page is not the end: a
    * server may cap its pages below FILL_LIMIT.
    */
-  private nextPage(fill: Fill, page: HistoryPage): FillStep {
-    // An empty page cut short says nothing about what comes after it.
-    if (page.lines === 0) return page.incomplete ? { type: "gave-up" } : { type: "done" };
+  private nextPage(serverId: string, target: string, fill: Fill, page: HistoryPage): FillStep {
+    // An empty page cut short says nothing about what comes after it: the next connect
+    // asks for it again.
+    if (page.lines === 0) {
+      return page.incomplete ? this.giveUp(serverId, target, fill.after) : { type: "done" };
+    }
     // Lines with no server time: honk can't tell where the next page starts.
-    if (page.times.length === 0) return { type: "gave-up" };
+    if (page.times.length === 0) return this.giveUp(serverId, target, fill.after);
     const newest = Math.max(...page.times);
     if (newest > fill.until) return { type: "done" };
-    if (fill.pages >= MAX_FILL_PAGES) return { type: "gave-up" };
     // A page all in the millisecond after `fill.after` would only come again.
     const after = Math.max(newest - PAGE_OVERLAP_MS, fill.after + 1);
+    if (fill.pages >= MAX_FILL_PAGES) return this.giveUp(serverId, target, after);
     return { type: "next", request: { after, until: fill.until, pages: fill.pages + 1 } };
+  }
+
+  /** The fill of `target` stops; the next connect's fill starts at `after`. */
+  private giveUp(serverId: string, target: string, after: number): FillStep {
+    let buffers = this.resume.get(serverId);
+    if (!buffers) this.resume.set(serverId, (buffers = new Map()));
+    buffers.set(target, after);
+    return { type: "gave-up" };
   }
 
   /**
