@@ -353,7 +353,7 @@ function listNames(names: readonly string[]): string {
 
 /** One line for a socket error by its code, or null for a code honk has no words for. */
 function describeSocketError(code: string, at: Endpoint): string | null {
-  const where = `${hostPort(at.host, at.port)}`;
+  const where = hostPort(at.host, at.port);
   switch (code) {
     case "ECONNREFUSED":
       return `${where} refused the connection. Check the host and port.`;

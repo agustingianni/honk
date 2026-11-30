@@ -89,26 +89,22 @@ function notBracketedIPv6(word: string): string {
  * clients read it, not the draft's 994.
  */
 function readUrl(word: string): ConnectTarget | string {
-  const m = /^(ircs?):\/\/(?:([^@/]*)@)?(\[[^\]/?#]*\](?=[:/?#]|$)|[^/:?#]*)(?::([^/?#]*))?\/?([^?]*)/i.exec(word);
-  if (!m || !m[3]) return `No host in ${word}.`;
-  let host = m[3];
-  if (host.startsWith("[")) {
-    // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
-    host = host.slice(1, -1).replace("%25", "%");
-    if (!m[3].endsWith("]") || !isIPv6(host)) {
-      const hostAt = m[1]!.length + "://".length + (m[2] === undefined ? 0 : m[2].length + 1);
-      return notBracketedIPv6(word.slice(hostAt).split("/")[0]!);
-    }
-  }
+  const m = /^(ircs?):\/\/(?:([^@/]*)@)?([^/?#]*)\/?([^?]*)/i.exec(word);
+  if (!m) return `No host in ${word}.`;
+  // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
+  const split = splitHostPort(m[3]!.replace("%25", "%"));
+  if (typeof split === "string") return split;
+  const { host, portText } = split;
+  if (!host) return `No host in ${word}.`;
   const tls = m[1]!.toLowerCase() === "ircs";
   let port: number | undefined;
-  if (m[4]) {
-    port = readPort(m[4])?.port;
-    if (port === undefined) return `Invalid port: ${m[4]}`;
+  if (portText) {
+    port = readPort(portText)?.port;
+    if (port === undefined) return `Invalid port: ${portText}`;
   }
   const nick = m[2]?.split(":")[0] || undefined;
   const channels: string[] = [];
-  const parts = (m[5] ?? "").split(",");
+  const parts = (m[4] ?? "").split(",");
   if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
   for (const raw of parts) {
     let name = raw;
