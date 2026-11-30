@@ -28,13 +28,13 @@ export interface NickMeasure {
 }
 
 /**
- * The nick column width of `messages`, measuring only the Lines added since
+ * The nick column width of `messages`, measuring only the Lines that are not in
  * `prev`. A width only grows while a buffer is on screen, so `prev.width` stays
- * even when its Lines leave. The fast path takes the Lines after `prev`'s last
- * Line as the new ones. It holds when the Lines before that one are `prev`'s,
- * less some trimmed from the front: the count before it and the first Line
- * match. Otherwise, such as when older Lines are loaded in front or a history
- * Line goes in the middle, all Lines are measured again.
+ * even when its Lines leave. A Line counts as measured when the same object
+ * sits in the same place of `prev.messages`. Lines are lined up on `prev`'s last
+ * Line, so lines trimmed from the front keep their places. A new Line, a Line
+ * changed in place (a new object, such as a redacted one), or a Line after one
+ * that went in the middle is measured.
  *
  *   prev: 5000 lines, width 12; messages: the same 5000 lines + "bob"
  *   -> width 12, after one cellWidth call
@@ -46,12 +46,11 @@ export function measureNickColumn(
 ): NickMeasure {
   const lastId = prev?.messages.at(-1)?.id;
   const at = lastId === undefined ? -1 : messages.findLastIndex((m) => m.id === lastId);
+  if (!prev || at < 0) return { messages, width: nickColumnWidth(messages, max) };
   // How many Lines went from the front, if only that happened before the last Line.
-  const trimmed = prev ? prev.messages.length - 1 - at : -1;
-  if (prev && at >= 0 && trimmed >= 0 && prev.messages[trimmed]?.id === messages[0]?.id) {
-    return { messages, width: Math.max(prev.width, nickColumnWidth(messages.slice(at + 1), max)) };
-  }
-  return { messages, width: nickColumnWidth(messages, max) };
+  const trimmed = prev.messages.length - 1 - at;
+  const changed = messages.filter((m, i) => prev.messages[i + trimmed] !== m);
+  return { messages, width: Math.max(prev.width, nickColumnWidth(changed, max)) };
 }
 
 /**

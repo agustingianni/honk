@@ -67,6 +67,24 @@ describe("measureNickColumn", () => {
     expect(measureNickColumn(before, [old[1]!, history, old[2]!], 16).width).toBe(13);
   });
 
+  test("a line changed in place is measured", () => {
+    // A redacted /me line becomes a "message", which counts toward the column.
+    const action = said("fernando_cuts", "action");
+    const old = [said("al"), action, said("al")];
+    const before = measureNickColumn(null, old, 16);
+    expect(before.width).toBe(8);
+    const redacted: ChatMessage = { ...action, kind: "message", text: "(message deleted)" };
+    expect(measureNickColumn(before, [old[0]!, redacted, old[2]!], 16).width).toBe(13);
+  });
+
+  test("Log lines read again in front of the live lines are measured", () => {
+    // Log lines a, b, c, then a live line; the Log is read again and gives b, d.
+    const [a, b, c, live] = lines(4);
+    const before = measureNickColumn(null, [a!, b!, c!, live!], 16);
+    const d = said("fernando_cuts");
+    expect(measureNickColumn(before, [b!, d, live!], 16).width).toBe(13);
+  });
+
   test("lines trimmed from the front keep the fast path", () => {
     const old = lines(5);
     const before = { messages: old, width: 12 };

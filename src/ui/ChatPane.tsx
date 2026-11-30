@@ -185,6 +185,8 @@ export function useNickColumn(
   // The theme version changes with the width method, and then nicks are measured again.
   const themeVersion = useThemeVersion();
   // A new buffer, max, or theme version measures all Lines again; otherwise only the new ones.
+  // The ref is written during render. A render React throws away is still safe: the next
+  // measure only skips Lines that the thrown-away one measured.
   const measure = useRef<{ key: string; last: NickMeasure } | null>(null);
   const measureKey = `${key}:${max}:${themeVersion}`;
   const fitted = useMemo(() => {
