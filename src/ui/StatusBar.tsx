@@ -38,14 +38,20 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
   const name = server?.name ?? "disconnected";
   const viaText = server?.via ? ` via ${server.via}` : "";
   const tlsText = server?.tls ? " TLS" : "";
-  const stateText =
+  // What the server is doing, in place of the nick when it is not connected.
+  const state =
     isReconnecting && server?.reconnectInfo
-      ? `  reconnecting in ${retrySeconds}s (attempt ${server.reconnectInfo.attempt})`
+      ? {
+          text: `  reconnecting in ${retrySeconds}s (attempt ${server.reconnectInfo.attempt})`,
+          color: theme.yellow,
+        }
       : status === "connecting"
-        ? `  connecting${glyphs.ellipsis}`
-        : server?.nick
-          ? `  nick: ${server.nick}`
-          : "";
+        ? { text: `  connecting${glyphs.ellipsis}`, color: theme.yellow }
+        : status === "error"
+          ? // honk stopped retrying. /connect with no argument reconnects the current server.
+            { text: "  stopped, /connect to try again", color: theme.red }
+          : undefined;
+  const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}` : "");
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
@@ -74,13 +80,8 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
           </span>
         )}
         {server?.tls && <span fg={theme.cyan}> TLS</span>}
-        {isReconnecting && server?.reconnectInfo ? (
-          <span fg={theme.yellow}>
-            {"  "}reconnecting in {retrySeconds}s (attempt{" "}
-            {server.reconnectInfo.attempt})
-          </span>
-        ) : status === "connecting" ? (
-          <span fg={theme.yellow}>{"  "}connecting{glyphs.ellipsis}</span>
+        {state ? (
+          <span fg={state.color}>{state.text}</span>
         ) : (
           server?.nick && (
             <span fg={theme.fgMuted}>

@@ -44,7 +44,12 @@ function badgeRoom(): number {
 
 /** The cells of the widest status glyph of a server row. */
 function statusWidth(): number {
-  return Math.max(cellWidth(glyphs.statusOn), cellWidth(glyphs.statusConnecting), cellWidth(glyphs.statusOff));
+  return Math.max(
+    cellWidth(glyphs.statusOn),
+    cellWidth(glyphs.statusError),
+    cellWidth(glyphs.statusConnecting),
+    cellWidth(glyphs.statusOff),
+  );
 }
 
 /** A server row: its padding, the name, a space and the widest status glyph, its padding. */

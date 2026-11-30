@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cellWidth, indexAtCell, marksMention, setWidthMethod, truncate, unreadBadge } from "./display.ts";
+import { cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge } from "./display.ts";
 import { applyGlyphs } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
@@ -106,4 +106,16 @@ test("a mention is marked in a channel; in a DM only when it has no unread line"
   expect(marksMention({ kind: "dm", hasMention: true, unread: 3 })).toBe(false);
   expect(marksMention({ kind: "dm", hasMention: true, unread: 0 })).toBe(true);
   expect(marksMention({ kind: "channel", hasMention: false, unread: 3 })).toBe(false);
+});
+
+test("a server honk stopped retrying has its own glyph, not only another color", () => {
+  // Color alone does not tell "error" from "connected" (WCAG 1.4.1).
+  for (const ascii of [false, true]) {
+    applyGlyphs(ascii);
+    expect(statusIndicator("error").glyph).not.toBe(statusIndicator("connected").glyph);
+  }
+  applyGlyphs(false);
+  expect(statusIndicator("error").glyph).toBe("\u2298");
+  applyGlyphs(true);
+  expect(statusIndicator("error").glyph).toBe("!");
 });
