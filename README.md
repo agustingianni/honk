@@ -667,8 +667,7 @@ row, and scroll the chat with the wheel. A sidebar row under the mouse shows a
 close mark at its end (`×`, or `x` with `--ascii`): click it, or middle-click
 the row, to close it as `/close` does. The `*status` of a connected server has no close mark, so a stray
 click never drops all of its channels. A channel or DM also shows a pin mark
-before it (`☆`, or `-` with `--ascii`): click it to pin the row. A pinned row
-shows `★` (`+` with `--ascii`), and a click on it unpins the row. A click on a server's name opens its
+(see Pinned buffers). A click on a server's name opens its
 `*status`, and connects the server if it is disconnected or honk stopped
 retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
 `--ascii`) in place of its status under the mouse.

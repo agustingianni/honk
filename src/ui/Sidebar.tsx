@@ -1,4 +1,4 @@
-import { canCloseSoftly, canConnect } from "../irc/buffers.ts";
+import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
@@ -39,23 +39,20 @@ function closeMarkText(): string {
 
 /**
  * The pin mark a channel or DM under the mouse shows: the unpinned glyph, which a click
- * pins, or on a pinned row the pinned one, which a click unpins. Before a close mark it
- * leaves out its last space, so the two fit in the room of the badge " 99+ ":
+ * pins, or on a pinned row the pinned one, which a click unpins. An unpinned row also
+ * shows the close mark (see canCloseSoftly), so its pin mark leaves out its last
+ * space, and the two fit in the room of the badge " 99+ ":
  *
  *   #bun under the mouse   -> " ☆ × "
  *   pinned #rust           -> " ★ "
  */
-function pinMarkText(pinned: boolean, beforeClose: boolean): string {
-  return ` ${pinned ? glyphs.pinned : glyphs.unpinned}${beforeClose ? "" : " "}`;
+function pinMarkText(pinned: boolean): string {
+  return pinned ? ` ${glyphs.pinned} ` : ` ${glyphs.unpinned}`;
 }
 
 /** The widest end a buffer row can have: the badge " 99+ ", or the pin and close marks. */
 function badgeRoom(): number {
-  return Math.max(
-    cellWidth(WIDEST_BADGE),
-    cellWidth(pinMarkText(false, true) + closeMarkText()),
-    cellWidth(pinMarkText(true, false)),
-  );
+  return Math.max(cellWidth(WIDEST_BADGE), cellWidth(pinMarkText(false) + closeMarkText()));
 }
 
 /** The cells of the widest status glyph of a server row, or of the reconnect mark. */
@@ -181,26 +178,14 @@ function nameColor(buf: BufferState, isActive: boolean, pinnedOffline: boolean):
 }
 
 /**
- * The close mark at the end of a row under the mouse (closeMarkText), red when the
- * mouse is on it. A click on it closes the row and does not select it.
+ * A mark at the end of a row under the mouse: the pin mark (pinMarkText) or the close
+ * mark (closeMarkText), in `hoverFg` when the mouse is on it. A click on it acts and
+ * does not select the row.
  */
-function CloseMark({ handlers }: { handlers: GuardedHandlers }) {
+function RowMark({ text, fg, hoverFg, handlers }: { text: string; fg: string; hoverFg: string; handlers: GuardedHandlers }) {
   return (
     <Clickable height={1} {...handlers}>
-      {(hovered) => <text fg={hovered ? theme.red : theme.fgMuted}>{closeMarkText()}</text>}
-    </Clickable>
-  );
-}
-
-/**
- * The pin mark at the end of a row under the mouse (pinMarkText), in the accent color
- * when it is pinned or the mouse is on it. A click on it pins or unpins the row and
- * does not select it.
- */
-function PinMark({ text, pinned, handlers }: { text: string; pinned: boolean; handlers: GuardedHandlers }) {
-  return (
-    <Clickable height={1} {...handlers}>
-      {(hovered) => <text fg={hovered || pinned ? theme.accent : theme.fgMuted}>{text}</text>}
+      {(hovered) => <text fg={hovered ? hoverFg : fg}>{text}</text>}
     </Clickable>
   );
 }
@@ -227,11 +212,11 @@ interface BufferRowProps {
  * never closes that way.
  */
 function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose, onSetPinned }: BufferRowProps) {
-  const closable = canCloseSoftly(server, buf, pinned !== undefined);
-  const pinnable = buf.kind !== "status";
+  const isPinned = pinned !== undefined;
+  const closable = canCloseSoftly(server, buf, isPinned);
   const key = rowKey(server.id, bufName);
   const close = () => onClose(server.id, bufName);
-  const togglePin = () => onSetPinned(server.id, bufName, pinned === undefined);
+  const togglePin = () => onSetPinned(server.id, bufName, !isPinned);
   const middle = guarded(MIDDLE_BUTTON, key, close);
   return (
     <Clickable
@@ -251,7 +236,7 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
       {(hovered) => {
         // Under the mouse, the pin and close marks take the unread count's place.
         const closeMark = hovered && closable;
-        const pinMark = hovered && pinnable ? pinMarkText(pinned !== undefined, closeMark) : "";
+        const pinMark = hovered && canPin(buf) ? pinMarkText(isPinned) : "";
         const marks = pinMark + (closeMark ? closeMarkText() : "");
         const badge = bufferBadge(buf);
         // Room for the widest badge, so the name keeps its length as the count grows and
@@ -261,7 +246,7 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
         const { name, suffix } = pinned
           ? pinnedLabel(buf, server.id, pinned.withServer, room)
           : { name: truncate(bufferDisplayName(buf), room), suffix: "" };
-        const offline = pinned !== undefined && server.status !== "connected";
+        const offline = isPinned && server.status !== "connected";
         // The sigil (#, @, *) is muted, so the names line up after a quiet column.
         const first = name.slice(0, 1);
         const sigil = first && SIGILS.includes(first) ? first : "";
@@ -278,9 +263,16 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
             {marks ? (
               <box flexDirection="row">
                 {pinMark && (
-                  <PinMark text={pinMark} pinned={pinned !== undefined} handlers={guarded(LEFT_BUTTON, `${key}\npin`, togglePin)} />
+                  <RowMark
+                    text={pinMark}
+                    fg={isPinned ? theme.accent : theme.fgMuted}
+                    hoverFg={theme.accent}
+                    handlers={guarded(LEFT_BUTTON, `${key}\npin`, togglePin)}
+                  />
                 )}
-                {closeMark && <CloseMark handlers={guarded(LEFT_BUTTON, key, close)} />}
+                {closeMark && (
+                  <RowMark text={closeMarkText()} fg={theme.fgMuted} hoverFg={theme.red} handlers={guarded(LEFT_BUTTON, key, close)} />
+                )}
               </box>
             ) : (
               badge && (
