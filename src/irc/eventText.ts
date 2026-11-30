@@ -1,3 +1,4 @@
+import { stripIrcFormatting } from "../notify.ts";
 import type { ChatMessage } from "../types.ts";
 
 /**
@@ -5,8 +6,12 @@ import type { ChatMessage } from "../types.ts";
  * Context view of a search both use these, so the two read the same.
  */
 
-/** " (reason)", or nothing for no reason. */
-const reason = (text: string | undefined) => (text ? ` (${text})` : "");
+/**
+ * " (reason)", or nothing for no reason. The pane draws these Lines as plain text, so
+ * the reason's formatting codes go: "\x0304bye\x03" reads " (bye)", not " (04bye)".
+ * The Log keeps the reason as it came, and the scrollback words it with this again.
+ */
+const reason = (text: string | undefined) => (text ? ` (${stripIrcFormatting(text)})` : "");
 
 export const joinText = (who: string, channel: string) => `${who} joined ${channel}`;
 /** Your own join. A Line from the Log reads the same, so the two match as Replays. */

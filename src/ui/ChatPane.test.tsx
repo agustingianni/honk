@@ -7,7 +7,9 @@ import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
-import { joinText, partText, quitText } from "../irc/eventText.ts";
+import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
+import { storedMessages } from "../log/scrollback.ts";
+import type { StoredLine } from "../log/storedLine.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
@@ -453,6 +455,34 @@ test("after the topic changes, a click opens the link it shows now", async () =>
   } finally {
     await pane.destroy();
   }
+});
+
+test("the formatting codes of a part, quit or kick reason never show as digits, live or from the Log", async () => {
+  const reason = "\x0304bye\x03 \x02bold\x02 \x1dit\x1d \x1funder\x0f \x0303,01green\x03";
+  const shown = "(bye bold it under green)";
+  const say = (i: number): ChatMessage => ({ ...message(i), id: `s${i}`, text: `say ${i}` });
+  const live: ChatMessage[] = [
+    { id: "q", timestamp: noonToday(), kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
+    say(1),
+    { id: "p", timestamp: noonToday(), kind: "part", text: partText("ann", "#honk", reason), event: { nick: "ann", move: "part" } },
+    say(2),
+    { id: "k", timestamp: noonToday(), kind: "error", text: kickText("eve", "op", reason) },
+    say(3),
+  ];
+  const stored = (
+    [
+      { id: 1, kind: "quit", nick: "mal" },
+      { id: 2, kind: "message", nick: "fern", text: "say 4" },
+      { id: 3, kind: "part", nick: "ann" },
+      { id: 4, kind: "message", nick: "fern", text: "say 5" },
+      { id: 5, kind: "kick", nick: "op", subject: "eve" },
+    ] as const
+  ).map((l) => ({ time: noonToday().getTime(), self: false, mention: false, timeFromServer: true, text: reason, ...l }) as StoredLine);
+  const screen = (await renderLines({ messages: [...live, ...storedMessages("#honk", stored)] }, 80)).join("\n");
+  for (const text of [`mal quit ${shown}`, `ann left #honk ${shown}`, `eve was kicked by op ${shown}`]) {
+    expect(screen.split(text).length - 1).toBe(2);
+  }
+  expect(screen).not.toMatch(/\(0|,01/);
 });
 
 test("bidi and control characters from the server never reach the screen", async () => {
