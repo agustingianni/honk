@@ -180,7 +180,9 @@ export function askOlder(
   let replays = 0;
   while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
   if (edge && (time === undefined || edge.time <= time)) {
-    replays = edge.time === time ? Math.max(replays, edge.count) : edge.count;
+    // The Lines at that time on screen may be some of the edge's, so this may ask for a
+    // few too many. Too few would make a full page look like the end.
+    replays = edge.time === time ? replays + edge.count : edge.count;
     time = edge.time;
   }
   // At most the server's page cap (#147), or a full page would look like the end.
@@ -300,10 +302,10 @@ export interface HistoryHost {
    */
   latestCame(serverId: string, target: string, reply: LatestReply): void;
   /**
-   * The latest History or a /history of `targetKey` (a nameKey) reached back to `edge`:
-   * the next /history asks from there (see askOlder).
+   * Where the History of each Buffer (by nameKey) reached back to, oldest so far: the
+   * next /history asks from there (see askOlder). History updates it.
    */
-  reached(serverId: string, targetKey: string, edge: HistoryEdge): void;
+  edges(serverId: string): Map<string, HistoryEdge>;
 }
 
 /**
@@ -428,19 +430,24 @@ export class History {
         incomplete: batch.incomplete,
       });
     }
-    // The latest History and a /history move the edge the next /history asks from,
+    // The latest History and a /history move the edge the next /history asks from back,
     // with their Events too: those count toward the limit but go to the Log only (#150).
+    // Never forward: the latest History after a reconnect must not undo /history pages.
     const edge = !request || request.history ? edgeOf(messages) : undefined;
-    if (edge && batchTarget) this.host.reached(serverId, nameKey(batchTarget, casemapping), edge);
+    if (edge && batchTarget) {
+      const edges = this.host.edges(serverId);
+      const key = nameKey(batchTarget, casemapping);
+      const known = edges.get(key);
+      if (!known || edge.time < known.time) edges.set(key, edge);
+    }
     // It also says nothing about what is older.
     if (batch.incomplete) return;
     // A /history that found nothing older says so, instead of nothing happening. An Event
     // older than where it asked from is older too, though it goes to the Log only (#150).
-    // A line without a server time may be older. A full batch of Replays may have more
-    // behind it, so it does not say so.
+    // A full batch of Replays may have more behind it, so it does not say so.
     const history = request?.history;
     const before = history?.before;
-    const olderCame = messages.some((m) => before === undefined || !m.timeFromServer || m.time < before);
+    const olderCame = messages.some((m) => before === undefined || (m.timeFromServer && m.time < before));
     if (history && batchTarget && !anyNew && !olderCame && wireLines < history.asked) {
       this.host.show(
         serverId,

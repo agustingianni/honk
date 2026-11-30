@@ -466,7 +466,7 @@ export class IrcManager {
     log: (serverId, target, request) => this.logRecorder?.history(serverId, target, request),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     latestCame: (serverId, target, reply) => this.noteOfflineFill(serverId, target, reply),
-    reached: (serverId, targetKey, edge) => void this.getControl(serverId).historyEdges.set(targetKey, edge),
+    edges: (serverId) => this.getControl(serverId).historyEdges,
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -2217,6 +2217,8 @@ export class IrcManager {
     this.moveActive(serverId, from, to ?? STATUS_BUFFER);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
+    // The next /history of a Buffer opened under that name asks from its own Lines.
+    this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
   }
 
   /**
