@@ -125,8 +125,8 @@ function readUrl(word: string): ConnectTarget | string {
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
   const key = decodeUrlPart(m[5] ?? "");
-  // A web page writes the link, so a channel such as "%1B]52;c;..." would reach the
-  // buffer list and notifications as a terminal escape.
+  // A web page writes the link, so refuse a name with a control character, such as the
+  // terminal escape "%1B]52;c;...", before it becomes a buffer or a JOIN.
   const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
   for (const [part, text] of Object.entries(checked)) {
     if (hasControlChars(text)) return `The link's ${part} has a control character.`;

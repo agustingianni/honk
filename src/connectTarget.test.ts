@@ -114,11 +114,10 @@ describe("parseConnectArgs", () => {
   });
 
   test("a link with a control character in its channel, key, nick or host is refused (an OSC 52 clipboard write, for one)", () => {
-    expect(parse("ircs://irc.libera.chat/%1B%5D52%3Bc%3BaGk%3D%07x")).toBe("The link's channel has a control character.");
-    expect(parse("ircs://irc.libera.chat/#ok,%23bad%0D%0AQUIT")).toBe("The link's channel has a control character.");
-    expect(parse("ircs://irc.libera.chat/#a%7F")).toBe("The link's channel has a control character.");
-    expect(parse("ircs://irc.libera.chat/#a%C2%9B")).toBe("The link's channel has a control character.");
-    expect(parse("ircs://irc.libera.chat/#gpj%E2%80%AEexe")).toBe("The link's channel has a control character.");
+    // ESC (an OSC 52 clipboard write), CR LF, DEL, a C1 control, U+202E RIGHT-TO-LEFT OVERRIDE.
+    for (const channels of ["%1B%5D52%3Bc%3BaGk%3D%07x", "#ok,%23bad%0D%0AQUIT", "#a%7F", "#a%C2%9B", "#gpj%E2%80%AEexe"]) {
+      expect(parse(`ircs://irc.libera.chat/${channels}`)).toBe("The link's channel has a control character.");
+    }
     expect(parse("ircs://irc.libera.chat/#honk?k%1Bey")).toBe("The link's key has a control character.");
     expect(parse("ircs://al\x1bex@irc.libera.chat/#honk")).toBe("The link's nick has a control character.");
     expect(parse("ircs://irc.libera\u202e.chat/#honk")).toBe("The link's host has a control character.");
