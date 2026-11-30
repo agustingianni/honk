@@ -294,3 +294,53 @@ describe("the logs settings", () => {
     );
   });
 });
+
+describe("a server on the command line", () => {
+  /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
+  function load(args: string[], file = "{}") {
+    const path = join(tempDir("config"), "config.json");
+    writeFileSync(path, file);
+    return loadConfig(["--config", path, ...args]);
+  }
+
+  test("an ircs URL gives the host, port, nick and channels", () => {
+    const config = load(["ircs://alex@irc.oftc.net:9999/#oftc,asahi-dev"]);
+    expect(config.servers).toMatchObject([
+      { host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: ["#oftc", "#asahi-dev"] },
+    ]);
+  });
+
+  test("a URL after a flag that takes no value is still the server", () => {
+    const config = load(["--ascii", "irc://irc.example.org/honk", "--channel", "#more"]);
+    expect(config.ascii).toBe(true);
+    expect(config.servers).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false, channels: ["#honk", "#more"] }]);
+  });
+
+  test("--server and the config file use the /connect rule: TLS on any port but 6667", () => {
+    expect(load(["--server", "irc.example.org:7000"]).servers).toMatchObject([{ port: 7000, tls: true }]);
+    expect(load(["--server", "irc.example.org:6667"]).servers).toMatchObject([{ port: 6667, tls: false }]);
+    expect(load(["--server", "irc.example.org:6667", "--tls"]).servers).toMatchObject([{ port: 6667, tls: true }]);
+    const file = JSON.stringify({ servers: [{ host: "a.example.org", port: 6667 }, { host: "b.example.org" }] });
+    expect(load([], file).servers).toMatchObject([
+      { port: 6667, tls: false },
+      { port: 6697, tls: true },
+    ]);
+    expect(load(["--server", "irc.example.org", "--no-tls"]).servers).toMatchObject([{ port: 6667, tls: false }]);
+  });
+
+  test("an ircs URL never takes over a plain-text server on the same host", () => {
+    const file = JSON.stringify({ servers: [{ id: "irc.libera.chat", host: "irc.libera.chat", port: 6667, tls: false }] });
+    expect(load(["ircs://irc.libera.chat/"], file).servers).toMatchObject([
+      { id: "irc.libera.chat:6697", port: 6697, tls: true },
+      { id: "irc.libera.chat", port: 6667, tls: false },
+    ]);
+  });
+
+  test("--server and a URL together is an error", () => {
+    expect(() => load(["--server", "irc.libera.chat", "ircs://irc.oftc.net/"])).toThrow("not both");
+  });
+
+  test("a bad URL says what is wrong", () => {
+    expect(() => load(["ircs://irc.example.org:abc"])).toThrow("Invalid port: abc");
+  });
+});

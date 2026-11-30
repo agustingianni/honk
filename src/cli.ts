@@ -1,6 +1,8 @@
 // What to do with the command line, decided before honk reads the config or
 // takes over the terminal.
 
+import { isIrcUrl } from "./connectTarget.ts";
+
 export type CliAction =
   | { kind: "help" }
   | { kind: "version" }
@@ -16,8 +18,8 @@ export function cliAction(args: string[]): CliAction {
   if (args.includes("--help") || args.includes("-h")) return { kind: "help" };
   if (args.includes("--version") || args.includes("-v")) return { kind: "version" };
   const first = args[0];
-  // Every option starts with "-". A first word that does not is a command.
-  if (first !== undefined && !first.startsWith("-")) {
+  // Every option starts with "-". A first word that does not is a command, or a server's URL.
+  if (first !== undefined && !first.startsWith("-") && !isIrcUrl(first)) {
     return first === "upgrade" ? { kind: "upgrade" } : { kind: "unknown", word: first };
   }
   return { kind: "run" };
@@ -27,11 +29,15 @@ export const HELP = `honk: an IRC client for your terminal
 
 Usage:
   honk [options]          start honk
+  honk [options] url      connect to the server in an irc:// or ircs:// URL,
+                          such as ircs://irc.libera.chat/#libera
   honk upgrade            install the latest release, if the install script
                           installed honk
 
 Options:
-  --server host[:port]    connect to this server (TLS on port 6697 by default)
+  --server host[:port]    connect to this server (TLS unless --no-tls or port
+                          6667; port 6697 by default),
+                          or give an irc:// or ircs:// URL
   --port port             the server's port
   --nick nick             your nick
   --channel name          join this channel (repeat for more channels)

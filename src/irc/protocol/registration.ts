@@ -50,6 +50,8 @@ export type Fatal =
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
+  /** The port answered TLS with plain text: it has no TLS. A retry would get the same. */
+  | { readonly code: "no-tls" }
   | {
       readonly code: "tls-failed";
       readonly text: string;

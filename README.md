@@ -129,7 +129,32 @@ Connect to one server from the command line:
 
 ```sh
 honk --server irc.libera.chat --nick goose --channel '#libera'
+honk ircs://irc.libera.chat/#libera
 ```
+
+Or start honk and connect from inside it. honk uses TLS on port 6697 and your
+user name as the nick, unless you give a port or a nick:
+
+```
+/connect ircs.overthewire.org #wargames
+/connect irc.libera.chat #libera alex
+```
+
+`/connect` also takes the forms that web pages and other clients print, such as
+`/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
+`ircs://` or `irc://` URLs. honk uses TLS on any port, except 6667, which
+means plain text. To connect without TLS on another port, add `-notls`. If the
+port has no TLS, honk stops and shows the command to type:
+
+```
+irc.example.org:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls irc.example.org 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.
+```
+
+The same rule holds for `--server` and for a server in the config file. So a
+config server with `"port": 6667` and no `"tls"` connects without TLS; add
+`"tls": true` if your server offers TLS on 6667. honk checks the port in plain
+text, with `CAP LS`, only after a TLS hello fails, and never for a server that
+asked for TLS with STS.
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

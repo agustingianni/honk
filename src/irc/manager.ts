@@ -1,4 +1,5 @@
-import { defaultNick, matchesHost } from "../config.ts";
+import { defaultNick, matchesTarget } from "../config.ts";
+import { mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -67,6 +68,7 @@ import {
   describeStandardReply,
   ERROR_NUMERICS,
   isErrorKind,
+  registeredText,
   replyKind,
   whoisLines,
   type Endpoint,
@@ -161,6 +163,8 @@ const REQUESTED_JOIN_TTL_MS = 30_000;
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 interface ServerControl {
   manualDisconnect: boolean;
+  /** The nick this login asked for, once the server refused it and honk tried another. */
+  nickRefused?: string;
   fatalError: boolean;
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
@@ -733,7 +737,11 @@ export class IrcManager {
       makeMessage("system", "Welcome to honk, a terminal IRC client."),
       makeMessage(
         "system",
-        "Connect to a server with: /connect irc.libera.chat 6697 yournick",
+        "Connect to a server with: /connect irc.libera.chat #libera",
+      ),
+      makeMessage(
+        "system",
+        `honk uses TLS on port 6697 and the nick ${defaultNick()}. To choose another nick: /connect irc.libera.chat #libera alex`,
       ),
       makeMessage(
         "system",
@@ -805,7 +813,7 @@ export class IrcManager {
       existing.name = existing.networkName || config.name || config.host;
       existing.via = via;
       existing.nick = config.nick;
-      existing.tls = config.tls ?? true;
+      existing.tls = resolvePort(config).tls;
     } else {
       const statusBuf = createBuffer(STATUS_BUFFER, "status");
       const server: ServerState = {
@@ -819,7 +827,7 @@ export class IrcManager {
         // What the Network's mode lines meant at its last 005, so the Lines from the Log
         // read right before the next one comes.
         modeSyntax: this.log?.modeSyntax(config.id),
-        tls: config.tls ?? true,
+        tls: resolvePort(config).tls,
         buffers: { [STATUS_BUFFER]: statusBuf },
         bufferOrder: [STATUS_BUFFER],
       };
@@ -1047,6 +1055,7 @@ export class IrcManager {
         return;
       case "registering":
         ctrl.linkUp = true;
+        ctrl.nickRefused = undefined;
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
@@ -1155,8 +1164,10 @@ export class IrcManager {
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
-      makeMessage("system", `Registered as ${server.nick}.`),
+      makeMessage("system", registeredText(server.nick, ctrl.nickRefused)),
     );
+    // Said once: a Bouncer's second 001 on this link is not about this nick.
+    ctrl.nickRefused = undefined;
   }
 
   /**
@@ -1219,6 +1230,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.nick = next;
+    this.getControl(serverId).nickRefused ??= tried;
     this.pushMessage(
       serverId,
       STATUS_BUFFER,
@@ -1740,11 +1752,10 @@ export class IrcManager {
     }
   }
 
-  /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */
+  /** The host, port and TLS setting a server connects with. */
   private endpoint(serverId: string): Endpoint & { tls: boolean } {
     const cfg = this.servers.get(serverId)?.config;
-    const tls = cfg?.tls ?? true;
-    return { host: cfg?.host || serverId, port: cfg?.port ?? (tls ? 6697 : 6667), tls };
+    return { host: cfg?.host || serverId, ...resolvePort(cfg ?? {}) };
   }
 
   /**
@@ -2126,14 +2137,18 @@ export class IrcManager {
   /**
    * /connect to the host (and port, if given) of a server closed in this run: it comes
    * back with its config (SASL, channels, id) and its DMs, and connects. A nick, if
-   * given, replaces the config's. Returns false if no closed server matches.
+   * given, replaces the config's, and `channels` join the config's. Returns false if no
+   * closed server matches.
    */
-  reopenServer(host: string, port: number | undefined, nick: string | undefined): boolean {
-    const found = [...this.closedServers].find(([, closed]) => matchesHost(closed.config, host, port));
+  reopenServer(target: ConnectTarget): boolean {
+    const found = [...this.closedServers].find(([, closed]) => matchesTarget(closed.config, target));
     if (!found) return false;
     const [id, { config, dms }] = found;
     this.closedServers.delete(id);
-    this.addServer({ ...config, ...(nick ? { nick } : {}), autoConnect: false }, dms);
+    const { nick, channels } = target;
+    const joins = mergeChannels(config.channels, channels);
+    this.addServer({ ...config, ...(nick ? { nick } : {}), channels: joins, autoConnect: false }, dms);
+    for (const c of channels) this.noteRequestedJoin(id, c);
     this.setActive(id, STATUS_BUFFER);
     void this.connectServer(id);
     return true;
@@ -2703,7 +2718,7 @@ export class IrcManager {
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
-    reopenServer: (host, port, nick) => this.reopenServer(host, port, nick),
+    reopenServer: (target) => this.reopenServer(target),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),

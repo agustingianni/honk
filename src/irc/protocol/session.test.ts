@@ -1083,6 +1083,95 @@ describe("Session: what the switch-over needs", () => {
     expect(b.s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
   });
 
+  test("TLS to a plain-text IRC port: one plain probe with CAP LS, then a stop that says so", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await start();
+    expect(srv.written).toEqual(["CAP LS 302"]);
+    srv.send(":tantalum.libera.chat NOTICE * :*** Checking Ident");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [7000, true],
+      [7000, false],
+    ]);
+    expect(srv.open).toBe(false);
+  });
+
+  test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
+    // ERROR: a TLS-only port may say "use TLS" in plain text. "220": an SMTP server.
+    for (const answer of ["HTTP/1.1 400 Bad Request", "ERROR :Closing link (This port is for TLS only)", "220 mail.example.org ESMTP", undefined]) {
+      const { s, srv, start, advance } = setup({ tls: true, port: 7000 });
+      srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+      await start();
+      if (answer) srv.send(answer);
+      else await advance(5_000);
+      await flush();
+      expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
+    }
+  });
+
+  test("one probe per connect: a port that keeps resetting TLS costs no plain link on each retry", async () => {
+    const { srv, start, advance } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await start();
+    srv.send("HTTP/1.1 400 Bad Request");
+    await flush();
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await advance(5_000);
+    expect(srv.targets.map((t) => t.tls)).toEqual([true, false, true]);
+  });
+
+  test("the probe reads lines as the read loop does: a blank line first, or tags", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await start();
+    srv.send("");
+    srv.send("@time=2026-11-30T00:00:00Z :srv NOTICE * :*** Looking up your hostname");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
+  });
+
+  test("no probe for a refused connection, a timeout, or a server with an STS policy", async () => {
+    const refused = setup({ tls: true, port: 6697 });
+    refused.srv.failNext(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+    await refused.start();
+    expect(refused.srv.targets).toHaveLength(1);
+    // A host that is down times out too: no extra connection on each retry.
+    const timedOut = setup({ tls: true, port: 6697 });
+    timedOut.srv.failNext(new Error("connect timed out after 30 s"));
+    await timedOut.start();
+    expect(timedOut.srv.targets).toHaveLength(1);
+    const stored = memoryStsStore();
+    stored.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const tlsWithPolicy = setup({ tls: true, port: 6697, sts: stored });
+    tlsWithPolicy.srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    await tlsWithPolicy.start();
+    expect(tlsWithPolicy.srv.targets).toHaveLength(1);
+    const sts = memoryStsStore();
+    sts.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const pinned = setup({ sts });
+    pinned.srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await pinned.start();
+    expect(pinned.srv.targets).toHaveLength(1);
+    expect(pinned.s.state).toMatchObject({ kind: "waiting" });
+  });
+
+  test("no probe after an STS upgrade in this run, with no stored policy", async () => {
+    const { s, srv, start, clock } = setup();
+    await start();
+    srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+    srv.send(":s CAP * LS :sts=port=6697");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6667, false],
+      [6697, true],
+    ]);
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
+  });
+
   test("a line over 64 KiB is an event, not a bug", async () => {
     const { srv, start, events, bugs } = setup();
     await start();
