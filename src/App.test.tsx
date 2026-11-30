@@ -6,7 +6,6 @@ import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
 import { renderApp } from "./testApp.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
-import { noonToday } from "./testFixtures.ts";
 import { tempDir } from "./testTempDir.ts";
 
 let log: Log;
@@ -20,8 +19,9 @@ afterEach(() => {
 });
 
 test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then out", async () => {
-  // A fixed time inside one day: no day divider takes rows from the Context view.
-  const T = noonToday().getTime();
+  // All 80 Lines are earlier today, even just after midnight: no day divider takes rows
+  // from the Context view. None is an hour ahead either, where the Log would move it to now.
+  const T = Math.max(new Date().setHours(0, 0, 0, 0), Date.now() - 80_000);
   const rust = { name: "#rust", kind: "channel" } as const;
   // 60 Lines before the hit: more than the screen holds, and more than the view shows.
   for (let i = 0; i < 80; i++) {

@@ -46,10 +46,3 @@ export function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
   }
   throw new Error(`"${text}" is not on screen:\n${screen.join("\n")}`);
 }
-
-/** Noon today: Lines a few minutes around it all fall on today, so no day divider shows between them. */
-export function noonToday(): Date {
-  const date = new Date();
-  date.setHours(12, 0, 0, 0);
-  return date;
-}
