@@ -1752,7 +1752,7 @@ export class IrcManager {
     }
   }
 
-  /** The host, port and TLS setting a server connects with. TLS is on unless the config turns it off. */
+  /** The host, port and TLS setting a server connects with. loadConfig and /connect set both. */
   private endpoint(serverId: string): Endpoint & { tls: boolean } {
     const cfg = this.servers.get(serverId)?.config;
     const tls = cfg?.tls ?? true;

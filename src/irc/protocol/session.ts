@@ -52,7 +52,7 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { errorCode, isCertError, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { errorCode, isCertError, mayBePlainText, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
 export type SessionState =
@@ -107,6 +107,11 @@ export interface Timeouts {
   /** The longest wait for the PONG that ends a Bouncer's replay. */
   readonly replay: number;
 }
+
+/** How long the plain-text probe after a failed TLS hello waits for a line. */
+const PLAIN_PROBE_MS = 5_000;
+/** The first line of an IRC server: an optional ":prefix", then a command or a numeric. */
+const IRC_LINE = /^(:\S+ )?([A-Za-z]+|\d{3})( |\r?$)/;
 
 /**
  * How often a TLS link writes its STS policy again while it is up, or each half of its
@@ -679,6 +684,11 @@ export class Session implements Disposable {
       if (target.tls && isCertError(e)) {
         return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
       }
+      // A plain-text port: say so at once, as a retry would get the same. With STS the
+      // server promised TLS there, so honk keeps trying TLS and never asks in plain text.
+      if (target.tls && !tlsFromSts && !signal.aborted && mayBePlainText(e) && (await this.speaksPlainIrc(target, signal))) {
+        return this.end(ac, { why: text, fatal: { code: "no-tls" }, code });
+      }
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
@@ -693,6 +703,35 @@ export class Session implements Disposable {
       await this.readLoop(n, ac, link, target, { warn: plaintextPassword && !hold, hold });
     } finally {
       link.close();
+    }
+  }
+
+  /**
+   * After a TLS hello failed: does the port speak IRC in plain text? One plain
+   * connection sends CAP LS, which holds no secret, and reads the first line:
+   *
+   *   ":tantalum.libera.chat NOTICE * :*** Checking Ident"  -> true
+   *   "HTTP/1.1 400 Bad Request", a TLS alert, silence       -> false
+   */
+  private async speaksPlainIrc(target: Target, signal: AbortSignal): Promise<boolean> {
+    const done = new AbortController();
+    const probe = AbortSignal.any([signal, done.signal]);
+    after(this.clock, PLAIN_PROBE_MS, () => done.abort(new Error("no answer in plain text")), probe);
+    try {
+      const link = await (this.o.transport ?? tcpTransport).open({ ...target, tls: false }, probe);
+      link.write("CAP LS 302");
+      let text = "";
+      for await (const chunk of link.chunks()) {
+        text += new TextDecoder("latin1").decode(chunk);
+        const end = text.indexOf("\n");
+        if (end !== -1) return IRC_LINE.test(text.slice(0, end));
+        if (text.length > 512) return false;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      done.abort(); // closes the link
     }
   }
 

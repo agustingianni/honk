@@ -1083,6 +1083,47 @@ describe("Session: what the switch-over needs", () => {
     expect(b.s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
   });
 
+  test("TLS to a plain-text IRC port: one plain probe with CAP LS, then a stop that says so", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await start();
+    expect(srv.written).toEqual(["CAP LS 302"]);
+    srv.send(":tantalum.libera.chat NOTICE * :*** Checking Ident");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [7000, true],
+      [7000, false],
+    ]);
+    expect(srv.open).toBe(false);
+  });
+
+  test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
+    for (const answer of ["HTTP/1.1 400 Bad Request", undefined]) {
+      const { s, srv, start, advance } = setup({ tls: true, port: 7000 });
+      srv.failNext(Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }));
+      await start();
+      if (answer) srv.send(answer);
+      else await advance(5_000);
+      await flush();
+      expect(s.state).toMatchObject({ kind: "waiting", code: "ECONNRESET" });
+    }
+  });
+
+  test("no probe for a refused connection, a certificate error, or a server with an STS policy", async () => {
+    const refused = setup({ tls: true, port: 6697 });
+    refused.srv.failNext(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
+    await refused.start();
+    expect(refused.srv.targets).toHaveLength(1);
+    const sts = memoryStsStore();
+    sts.set("irc.test", { port: 6697, duration: 300, expiresAt: 1_000_000 + 300_000 });
+    const pinned = setup({ sts });
+    pinned.srv.failNext(Object.assign(new Error("WRONG_VERSION_NUMBER"), { code: "ERR_SSL_WRONG_VERSION_NUMBER" }));
+    await pinned.start();
+    expect(pinned.srv.targets).toHaveLength(1);
+    expect(pinned.s.state).toMatchObject({ kind: "waiting" });
+  });
+
   test("a line over 64 KiB is an event, not a bug", async () => {
     const { srv, start, events, bugs } = setup();
     await start();

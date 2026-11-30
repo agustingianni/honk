@@ -50,6 +50,18 @@ export function errorCode(e: unknown): string | undefined {
   return typeof e.code === "string" ? e.code : undefined;
 }
 
+/**
+ * How a TLS hello to a plain-text IRC port fails, measured on libera, oftc and
+ * overthewire port 6667 and on fake servers: the server's first bytes are text, not a
+ * TLS record (WRONG_VERSION_NUMBER), or it hangs up (ECONNRESET). A server that stays
+ * silent ends in the connect timeout, which has no code. Each may also be something
+ * else, so Session asks the port in plain text before it says "no TLS".
+ */
+export function mayBePlainText(e: unknown): boolean {
+  const code = errorCode(e);
+  return code === undefined || code === "ERR_SSL_WRONG_VERSION_NUMBER" || code === "ECONNRESET";
+}
+
 /** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);

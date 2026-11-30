@@ -191,7 +191,7 @@ export class Commands {
           if (server && server.config.host) {
             this.host.connect(server.id);
           } else {
-            reply(`${usage("connect")} (port 6697, or +port, uses TLS)`, "error");
+            reply(`${usage("connect")} (TLS unless -notls or port 6667)`, "error");
           }
           return;
         }

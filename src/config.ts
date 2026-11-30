@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultPort, isIrcUrl, mergeChannels, parseConnectArgs, type ConnectTarget } from "./connectTarget.ts";
+import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -184,8 +184,8 @@ function readConfigFile(path: string): AppConfig | null {
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
-      port: s.port ?? defaultPort(s.tls !== false),
-      tls: s.tls ?? true,
+      // TLS unless "tls": false or port 6667, as /connect reads it.
+      ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
       username: s.username,
       realname: s.realname,
@@ -247,10 +247,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     if (typeof target === "string") throw new ConfigError(target);
     const host = target.host;
     const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
-    // Unlike /connect, a port without "+" keeps TLS here: --no-tls turns it off.
-    const tls = tlsFlag ?? target.tls ?? true;
     const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
-    const port = target.port ?? portFlag ?? defaultPort(tls);
+    // The same rule as /connect: TLS unless --no-tls or port 6667.
+    const { port, tls } = resolvePort({ port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
     const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =
       typeof flags.password === "string" ? flags.password : undefined;

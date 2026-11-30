@@ -144,10 +144,10 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
 }
 
 /**
- * The port and TLS for a target, as /connect uses them: no port means TLS on 6697,
- * and a port without "+" is TLS only when it is 6697. -notls alone means 6667.
+ * The port and TLS for a target: TLS unless told otherwise, as in HexChat, on 6697 when
+ * no port is given. Port 6667 is plain text, as everyone means it; -notls alone is 6667.
  */
 export function resolvePort(target: Pick<ConnectTarget, "port" | "tls">): { port: number; tls: boolean } {
-  const tls = target.tls ?? (target.port === undefined || target.port === 6697);
+  const tls = target.tls ?? target.port !== 6667;
   return { port: target.port ?? defaultPort(tls), tls };
 }

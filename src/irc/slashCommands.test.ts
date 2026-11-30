@@ -208,7 +208,7 @@ describe("Commands", () => {
       commands.run("connect -sssl ircs.overthewire.org");
       expect(added).toEqual([]);
       expect(replies).toEqual([
-        "error: Unknown option -sssl. Usage: /connect <host|ircs://url> [port|+tlsport] [nick] [#channel...]",
+        "error: Unknown option -sssl. Usage: /connect [-notls] <host|ircs://url> [port] [nick] [#channel...]",
       ]);
     });
 
