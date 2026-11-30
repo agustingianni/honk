@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { server as testServer } from "../testFixtures.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
+import { pinByCommand } from "./trust.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
@@ -23,6 +24,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const connected: string[] = [];
   const joining: string[] = [];
   const link = { up: true };
+  const trusted: string[] = [];
+  let pinnedByCommand = false;
   const session = {
     caps: new Set(caps),
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
@@ -53,7 +56,19 @@ function setup(buffer = "#rust", caps: string[] = []) {
     saveServer: () => [],
     pin: (_id, name) => !pins.includes(name) && pins.push(name) > 0,
     unpin: (_id, name) => pins.includes(name) && pins.splice(pins.indexOf(name), 1).length > 0,
-    reopenServer: () => false,
+    reopenServer: () => undefined,
+    // The manager's rule (trust.ts), on the one server this fake has; other ids are noted.
+    trust: (id, fingerprint) => {
+      trusted.push(`${id} ${fingerprint}`);
+      if (id !== "lab") return { kind: "same" };
+      const pinning = pinByCommand(server.config, pinnedByCommand, fingerprint);
+      if (pinning.kind === "set") {
+        server.config = pinning.config;
+        pinnedByCommand = true;
+        replies.push(`system: ${pinning.text}`);
+      }
+      return pinning;
+    },
     kickedKey: () => undefined,
     focus: () => {},
     joining: (_id, channel) => void joining.push(channel),
@@ -72,7 +87,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, commands: new Commands(host) };
+  return { server, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -210,7 +225,7 @@ describe("Commands", () => {
       commands.run("connect -sssl ircs.overthewire.org");
       expect(added).toEqual([]);
       expect(replies).toEqual([
-        "error: Unknown option -sssl. Usage: /connect [-notls] <host|ircs://url> [port] [nick] [#channel...]",
+        "error: Unknown option -sssl. Usage: /connect [-notls] [-fingerprint <sha256>] <host|ircs://url> [port] [nick] [#channel...]",
       ]);
     });
 
@@ -255,6 +270,112 @@ describe("Commands", () => {
       commands.run("connect 127.0.0.1 alex");
       expect(connected).toEqual(["lab"]);
       expect(server.config.nick).toBe("alex");
+    });
+  });
+
+  describe("/trust and /connect -fingerprint (#180)", () => {
+    const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    const OTHER = "68:CA:63:B8:56:22:FA:EA:27:9F:79:56:91:D3:84:81:31:EA:22:17:E1:72:C5:0C:4C:DA:87:9A:13:60:55:1E";
+    const trusting = (pin: string) =>
+      `system: Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${pin}" to this server in your config.`;
+
+    test("/trust pins this server's certificate and connects again", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      commands.run(`trust ${PIN.replaceAll(":", "").toLowerCase()}`);
+      expect(server.config.tlsFingerprint).toBe(PIN);
+      expect(connected).toEqual(["lab"]);
+      expect(replies).toEqual([trusting(PIN)]);
+    });
+
+    test("a pin a command set can be changed, for a value typed wrong", () => {
+      const { server, connected, commands } = setup(STATUS_BUFFER);
+      commands.run(`trust ${PIN}`);
+      commands.run(`trust ${OTHER}`);
+      expect(server.config.tlsFingerprint).toBe(OTHER);
+      expect(connected).toEqual(["lab", "lab"]);
+    });
+
+    test("a pin from the config is never changed by a command", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, tlsFingerprint: PIN };
+      for (const line of [`trust ${OTHER}`, `connect 127.0.0.1 -fingerprint ${OTHER}`]) commands.run(line);
+      expect(server.config.tlsFingerprint).toBe(PIN);
+      expect(connected).toEqual([]);
+      const refused =
+        `error: Your config trusts the certificate ${PIN} for 127.0.0.1, and honk won't change that from a command: ` +
+        "a new certificate can mean someone is between you and the server. Check the fingerprint on the server itself, then change \"tlsFingerprint\" in your config and start honk again.";
+      expect(replies).toEqual([refused, refused]);
+    });
+
+    test("/trust with the pin a live connection already has does not reconnect it", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, tlsFingerprint: PIN };
+      commands.run(`trust ${PIN}`);
+      expect(connected).toEqual([]);
+      expect(replies).toEqual([]);
+    });
+
+    test("/trust says what is wrong: no value, a bad value, a server without TLS", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      commands.run("trust");
+      commands.run("trust abc");
+      server.config = { ...server.config, tls: false };
+      commands.run(`trust ${PIN}`);
+      expect(connected).toEqual([]);
+      expect(server.config.tlsFingerprint).toBeUndefined();
+      expect(replies).toEqual([
+        "error: Usage: /trust <sha256-fingerprint>",
+        'error: abc is not a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits). Usage: /trust <sha256-fingerprint>',
+        "error: 127.0.0.1 is set to plain text, so it has no certificate to trust.",
+      ]);
+    });
+
+    test("a fingerprint written with spaces, as some dialogs show it, works", () => {
+      const { server, commands } = setup(STATUS_BUFFER);
+      commands.run(`trust ${PIN.replaceAll(":", " ")}`);
+      expect(server.config.tlsFingerprint).toBe(PIN);
+    });
+
+    test("/connect -fingerprint on a known plain-text server is refused: the pin would never be checked", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, port: 7000, tls: false };
+      commands.run(`connect 127.0.0.1 -fingerprint ${PIN}`);
+      expect(server.config.tlsFingerprint).toBeUndefined();
+      expect(connected).toEqual([]);
+      expect(replies).toEqual(["error: 127.0.0.1 is set to plain text, so it has no certificate to trust."]);
+    });
+
+    test("/trust on a server with no host, such as the welcome screen's, says so", () => {
+      const { server, connected, replies, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, host: "" };
+      commands.run(`trust ${PIN}`);
+      expect(server.config.tlsFingerprint).toBeUndefined();
+      expect(connected).toEqual([]);
+      expect(replies).toEqual(["error: Connect to a server first: /trust pins the certificate of the server you are on."]);
+    });
+
+    test("/connect -fingerprint adds a new server, pins it, then connects it", () => {
+      const { added, trusted, connected, commands } = setup(STATUS_BUFFER);
+      commands.run(`connect bnc.home.example +6697 -fingerprint ${PIN}`);
+      expect(added).toMatchObject([{ host: "bnc.home.example", port: 6697, tls: true, autoConnect: false }]);
+      const id = added[0]!.id;
+      expect(trusted).toEqual([`${id} ${PIN}`]);
+      expect(connected).toEqual([id]);
+    });
+
+    test("/connect -fingerprint with the pin a live server has joins a channel with no reconnect", () => {
+      const { server, sent, connected, commands } = setup(STATUS_BUFFER);
+      server.config = { ...server.config, tlsFingerprint: PIN };
+      commands.run(`connect 127.0.0.1 -fingerprint ${PIN} #new`);
+      expect(sent).toEqual(["JOIN #new"]);
+      expect(connected).toEqual([]);
+    });
+
+    test("/connect -fingerprint on a known server pins it and connects again", () => {
+      const { server, connected, commands } = setup(STATUS_BUFFER);
+      commands.run(`connect 127.0.0.1 -fingerprint ${PIN}`);
+      expect(server.config.tlsFingerprint).toBe(PIN);
+      expect(connected).toEqual(["lab"]);
     });
   });
 });

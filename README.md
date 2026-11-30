@@ -359,6 +359,20 @@ the new fingerprint in the config.
   "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
 ```
 
+To trust it without editing the config, type `/trust` with the fingerprint in
+that server's `*status`, or give it to `/connect` with `-fingerprint`. Either
+lasts until honk quits; `/save` writes the server to the config with its
+`tlsFingerprint`:
+
+```
+/trust 6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2
+/connect bnc.home.example +6697 -fingerprint 6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2
+```
+
+A command never changes a `tlsFingerprint` from the config: when that
+certificate changes, someone may be between you and the server, so you check
+the new value and change the config yourself.
+
 honk sends `password` and `serverPassword` without TLS only to a server on
 your own machine, your private network or a VPN: an address such as
 `127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, or one in

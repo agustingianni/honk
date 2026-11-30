@@ -4,7 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
-import { parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 /** The nick column in the chat is never narrower than this. */
@@ -185,7 +185,7 @@ function readConfigFile(path: string): AppConfig | null {
       const fingerprint = parseFingerprint(s.tlsFingerprint);
       if (fingerprint === undefined) {
         throw new ConfigError(
-          `${path}: "tlsFingerprint" must be a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits), not ${JSON.stringify(s.tlsFingerprint)}`,
+          `${path}: "tlsFingerprint" must be ${FINGERPRINT_EXAMPLE}, not ${JSON.stringify(s.tlsFingerprint)}`,
         );
       }
       // Without TLS there is no certificate, so the pin would be ignored without a word.

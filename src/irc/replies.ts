@@ -298,27 +298,39 @@ export const CERT_REASONS: Readonly<Record<CertError, string>> = {
 
 type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 
-/** One line for a rejected TLS certificate. honk stops reconnecting after it. */
-function describeCertError(code: string, at: Endpoint, f: TlsFailed): string {
+/**
+ * One line for a rejected TLS certificate. honk stops reconnecting after it.
+ * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
+ */
+function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromCommand: boolean): string {
   const { stsUntil, names = [], fingerprint } = f;
-  let reason = isCertErrorCode(code) ? CERT_REASONS[code] : `the check failed (${code})`;
-  // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
-  if (names.length) reason = `it is for ${listNames(names)}, not ${at.host}`;
-  if (code === PIN_MISMATCH && fingerprint) reason += ` (the server sent ${fingerprint})`;
-  const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. ${STOPPED}`;
+  const where = `The TLS certificate of ${at.host}:${at.port} was rejected`;
   if (code === PIN_MISMATCH) {
-    // The value shown came from whoever answered, maybe someone in between.
-    return `${rejected} Someone may be between you and the server. If the server got a new certificate, check its fingerprint on the server itself, put that in your config, then type /connect.`;
+    // The value shown came from whoever answered, maybe someone in between. A pin from
+    // the config changes only there (trust.ts), and honk reads the config when it starts.
+    const pin = pinFromCommand ? "the fingerprint you gave honk" : '"tlsFingerprint" in your config';
+    const sent = fingerprint ? ` (the server sent ${fingerprint})` : "";
+    const fix = pinFromCommand
+      ? "If you typed it wrong, or the server got a new certificate, check its fingerprint on the server itself, then type /trust with it."
+      : "If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and start honk again.";
+    return `${where}: it does not match ${pin}${sent}. ${STOPPED} Someone may be between you and the server. ${fix}`;
   }
+  // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
+  const reason = names.length
+    ? `it is for ${listNames(names)}, not ${at.host}`
+    : isCertErrorCode(code)
+      ? CERT_REASONS[code]
+      : `the check failed (${code})`;
+  const rejected = `${where}: ${reason}. ${STOPPED}`;
   // The user decides: honk never trusts a certificate on its own.
   if (f.pinnable && fingerprint) {
     return (
       `${rejected} Its SHA-256 fingerprint is ${fingerprint}. If this is your own server and that matches the fingerprint on the server, ` +
-      `add "tlsFingerprint": "${fingerprint}" to this server in your config, then type /connect.`
+      `type /trust ${fingerprint}. To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
     );
   }
   if (f.pinnable) {
-    return `${rejected} If this is your own server, set "tlsFingerprint" for it in your config to the SHA-256 fingerprint of its certificate, then type /connect.`;
+    return `${rejected} If this is your own server, type /trust with the SHA-256 fingerprint of its certificate. To trust it at every start, set "tlsFingerprint" for it in your config.`;
   }
   if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
@@ -434,12 +446,12 @@ export function networkText(host: string, port: number, network: string): string
  *   { why: "banned", fatal: { code: "banned", text: "K-lined" } }
  *     -> "You are banned from this server: K-lined. honk stopped reconnecting. Type /connect to try again."
  */
-export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
+export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = false } = {}): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f);
+        return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
       case "sasl-failed":
         return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
       case "sasl-unavailable":

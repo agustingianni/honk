@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
-import type { ServerConfig } from "../types.ts";
+import type { ServerConfig, ServerState } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { fileStsStore, type SessionOptions } from "./protocol/index.ts";
@@ -21,6 +21,9 @@ let m: IrcManager;
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const lines = (buffer: string) => server().buffers[buffer]?.messages ?? [];
 const texts = (buffer: string) => lines(buffer).map((x) => x.text);
+/** The texts of a buffer of the first server that `which` picks. */
+const textsOf = (which: (s: ServerState) => boolean, buffer: string) =>
+  m.getSnapshot().servers.find(which)?.buffers[buffer]?.messages.map((x) => x.text) ?? [];
 const received = (command: string) => irc.received.filter((l) => l.command === command);
 
 async function start(
@@ -86,6 +89,8 @@ test("#160: TLS to a server given by IP address connects", async () => {
 });
 
 const rejected = () => texts(STATUS_BUFFER).find((t) => t.includes("was rejected")) ?? "";
+/** A pin that matches no fakeircd certificate. */
+const wrong = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
 
 test("#180: a self-signed server with its fingerprint in tlsFingerprint connects", async () => {
   // The certificate is new at each start, so start() can't know the pin.
@@ -99,13 +104,12 @@ test("#180: a self-signed server with its fingerprint in tlsFingerprint connects
 });
 
 test("#180: a certificate that does not match tlsFingerprint stops honk before it sends a byte", async () => {
-  const wrong = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
   await start({ tls: true, tlsFingerprint: wrong }, { tls: true });
   await until(() => rejected() !== "");
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match "tlsFingerprint" in your config (the server sent ${irc.certFingerprint}). ` +
       "honk stopped reconnecting. Someone may be between you and the server. If the server got a new certificate, " +
-      "check its fingerprint on the server itself, put that in your config, then type /connect.",
+      "check its fingerprint on the server itself, put that in your config, and start honk again.",
   );
   expect(irc.received).toEqual([]);
 });
@@ -117,9 +121,44 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed. honk stopped reconnecting. ` +
       `Its SHA-256 fingerprint is ${pin}. If this is your own server and that matches the fingerprint on the server, ` +
-      `add "tlsFingerprint": "${pin}" to this server in your config, then type /connect.`,
+      `type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
   );
   expect(irc.received).toEqual([]);
+});
+
+test("#180: /trust with the fingerprint from the error connects", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  m.handleInput(`/trust ${irc.certFingerprint}`);
+  await until(() => server().status === "connected");
+  expect(texts(STATUS_BUFFER)).toContain(
+    `Trusting the certificate ${irc.certFingerprint} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${irc.certFingerprint}" to this server in your config.`,
+  );
+});
+
+test("#180: a pin given with -fingerprint that does not match says to fix it with /trust", async () => {
+  irc = await FakeIrcd.start({ network: "alpha", tls: true });
+  m = new IrcManager();
+  m.handleInput(`/connect 127.0.0.1 ${irc.port} -fingerprint ${wrong}`);
+  // Added by /connect, so its id is not "alpha".
+  const status = () => textsOf((s) => s.config.host === "127.0.0.1", STATUS_BUFFER);
+  await until(() => status().some((t) => t.includes("was rejected")));
+  expect(status()).toContain(
+    `Trusting the certificate ${wrong} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${wrong}" to this server in your config.`,
+  );
+  expect(status().find((t) => t.includes("was rejected"))).toBe(
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match the fingerprint you gave honk (the server sent ${irc.certFingerprint}). ` +
+      "honk stopped reconnecting. Someone may be between you and the server. If you typed it wrong, or the server got a new certificate, " +
+      "check its fingerprint on the server itself, then type /trust with it.",
+  );
+});
+
+test("#180: /connect -fingerprint brings back a server closed in this run, pinned", async () => {
+  await start({ tls: true }, { tls: true });
+  await until(() => rejected() !== "");
+  m.handleInput("/close");
+  m.handleInput(`/connect 127.0.0.1 ${irc.port} -fingerprint ${irc.certFingerprint}`);
+  await until(() => server()?.status === "connected");
 });
 
 test("#149: the QUITs of a netsplit batch show, and leave the user list", async () => {

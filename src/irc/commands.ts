@@ -22,11 +22,16 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", args: "[count]", summary: "Load older messages" },
   {
     name: "connect",
-    args: "[-notls] <host|ircs://url> [port] [nick] [#channel...]",
+    args: "[-notls] [-fingerprint <sha256>] <host|ircs://url> [port] [nick] [#channel...]",
     summary: "Connect to a server (no host: reconnect this one)",
   },
   { name: "disconnect", args: "[reason]", summary: "Disconnect from this server" },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
+  {
+    name: "trust",
+    args: "<sha256-fingerprint>",
+    summary: "Trust this server's own certificate by its fingerprint, until honk quits",
+  },
   { name: "raw", args: "<COMMAND ...>", summary: "Send a raw IRC line" },
   { name: "clear", summary: "Clear this buffer" },
   { name: "search", args: "[words]", summary: "Search your chat logs (also Ctrl+F)" },

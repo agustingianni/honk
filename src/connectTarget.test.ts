@@ -96,6 +96,31 @@ describe("parseConnectArgs", () => {
   });
 });
 
+describe("parseConnectArgs: -fingerprint (#180)", () => {
+  const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+
+  test("takes the next word, in the form openssl prints or as plain hex", () => {
+    expect(parse(`bnc.home.example +6697 -fingerprint ${pin}`)).toEqual({
+      host: "bnc.home.example",
+      port: 6697,
+      tls: true,
+      fingerprint: pin,
+      channels: [],
+    });
+    expect(parse(`-fingerprint ${pin.replaceAll(":", "").toLowerCase()} bnc.home.example`)).toMatchObject({ fingerprint: pin });
+  });
+
+  test("says what is wrong with a missing or bad value, or a pin without TLS", () => {
+    expect(parse("bnc.home.example -fingerprint")).toBe("-fingerprint needs the server's SHA-256 fingerprint after it.");
+    expect(parse("bnc.home.example -fingerprint abc")).toBe(
+      'abc is not a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits).',
+    );
+    const noTls = "-fingerprint needs TLS: leave out -notls, or give a TLS port such as +6697.";
+    expect(parse(`-notls bnc.home.example -fingerprint ${pin}`)).toBe(noTls);
+    expect(parse(`bnc.home.example 6667 -fingerprint ${pin}`)).toBe(noTls);
+  });
+});
+
 describe("resolvePort", () => {
   test("TLS on any port but 6667, unless told otherwise; 6697 when no port is given", () => {
     expect(resolvePort({})).toEqual({ port: 6697, tls: true });
