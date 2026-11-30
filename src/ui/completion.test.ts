@@ -76,6 +76,16 @@ describe("channel completion", () => {
     ]);
   });
 
+  test("a known channel that starts with the word beats a joined one that only matches", () => {
+    const offered = complete("#ru", { channels: ["#trust-me"], knownChannels: known(["#rust", 10]) });
+    expect(offered.map((c) => c.label)).toEqual(["#rust", "#trust-me"]);
+  });
+
+  test("offers a channel once when the list spells it two ways", () => {
+    const offered = complete("#ru", { knownChannels: known(["#Rust", 10], ["#rust", 9]) });
+    expect(offered.map((c) => c.label)).toEqual(["#Rust"]);
+  });
+
   test("offers at most MAX_KNOWN_CHANNELS from the channel list", () => {
     const many = Array.from({ length: MAX_KNOWN_CHANNELS + 50 }, (_, i): [string, number] => [`#c${i}`, i]);
     const offered = complete("#c", { knownChannels: known(...many) });

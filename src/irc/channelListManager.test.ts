@@ -112,15 +112,35 @@ test("the next run shows the list at once, before it connects, from the store", 
   }
 });
 
-test("knownChannels reads the saved list for Tab completion, and sends no LIST", async () => {
+test("loadChannelsToComplete reads the saved list, and sends no LIST", async () => {
   const store = memoryChannelListStore();
   const rust = { name: "#rust", users: 1051, topic: "Rust language" };
   store.save("alpha", { savedAt: Date.now(), includeSmall: false, channels: [rust] });
   const m = await connected(store);
-  expect(m.knownChannels("alpha")).toEqual([rust]);
+  expect(m.loadChannelsToComplete("alpha")).toEqual([rust]);
   // The saved list shows on the snapshot too, as when the picker opens. A LIST would
   // make it load: it stays as it was saved.
   await until(() => listOf(m) !== undefined);
   expect(listOf(m)?.state).toBe("idle");
-  expect(m.knownChannels("nowhere")).toEqual([]);
+  expect(m.loadChannelsToComplete("nowhere")).toEqual([]);
+});
+
+test("loadChannelsToComplete sends one LIST when there is no list at all", async () => {
+  const m = await connected();
+  irc.setTopic("#rust", "Rust talk");
+  expect(m.loadChannelsToComplete("alpha")).toEqual([]);
+  await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
+  expect(m.loadChannelsToComplete("alpha")).toContainEqual({ name: "#rust", users: 3, topic: "Rust talk" });
+  const lists = () => irc.received.filter((line) => line.command === "LIST").length;
+  expect(lists()).toBe(1);
+});
+
+test("loadChannelsToComplete sends no LIST while disconnected", () => {
+  const m = withAlpha(1);
+  try {
+    expect(m.loadChannelsToComplete("alpha")).toEqual([]);
+    expect(listOf(m)).toBeUndefined();
+  } finally {
+    m.disconnectAll();
+  }
 });

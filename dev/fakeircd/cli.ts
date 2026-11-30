@@ -138,6 +138,9 @@ const routes: Record<string, (b: Body) => unknown> = {
   emptylist: (b) => {
     irc.emptyList = b.empty === true;
   },
+  listrate: (b) => {
+    irc.listRate = num(b, "perSecond") ?? 0;
+  },
 };
 
 const controlPort = Number(str("control") ?? port + 1);

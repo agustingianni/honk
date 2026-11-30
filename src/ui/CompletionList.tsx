@@ -26,7 +26,7 @@ export function rowsFor(count: number, height: number): number {
 
 /**
  * The matches of a Tab completion, drawn just above the input line. The selected match
- * is the one in the input. The letters the typed word matched are highlighted:
+ * is the one Enter puts in. The letters the typed word matched are highlighted:
  *
  *   ╭──────────╮
  *   │ > alice  │
@@ -41,9 +41,12 @@ export function CompletionList({
   bottom,
   maxWidth,
   maxHeight,
+  note,
 }: {
   matches: readonly Completion[];
   selected: number;
+  /** A muted line under the matches, such as "loading channels... 1,834". */
+  note?: string;
   /** The column the list starts at, in the pane. Moved left when the list would not fit. */
   left: number;
   /** The rows between the list and the bottom of the pane. */
@@ -57,16 +60,16 @@ export function CompletionList({
   // scrolls. Measured once: the matches stay the same while you move in the list.
   // A detail (a user count) sits 2 cells right of the label.
   const widestLabel = useMemo(
-    () => Math.max(...matches.map((m) => cellWidth(m.label) + (m.detail ? 2 + cellWidth(m.detail) : 0))),
+    () => Math.max(0, ...matches.map((m) => cellWidth(m.label) + (m.detail ? 2 + cellWidth(m.detail) : 0))),
     [matches],
   );
-  const rows = rowsFor(matches.length, maxHeight);
+  const rows = rowsFor(matches.length, maxHeight - (note ? 1 : 0));
   const start = windowStart(selected, matches.length, rows);
   const visible = matches.slice(start, start + rows);
   const counter = matches.length > rows ? `${selected + 1} of ${matches.length}` : "";
   // The border, the marker and a space on each side of the label.
   const chrome = 2 + 2 + 1;
-  const widest = Math.max(cellWidth(counter), widestLabel);
+  const widest = Math.max(cellWidth(counter), note ? cellWidth(note) : 0, widestLabel);
   const width = Math.max(chrome + 1, Math.min(widest + chrome, maxWidth));
   const labelRoom = width - chrome;
 
@@ -115,6 +118,11 @@ export function CompletionList({
       {counter ? (
         <box height={1} paddingLeft={2}>
           <text fg={theme.fgMuted}>{counter}</text>
+        </box>
+      ) : null}
+      {note ? (
+        <box height={1} paddingLeft={2}>
+          <text fg={theme.fgMuted}>{truncate(note, labelRoom)}</text>
         </box>
       ) : null}
     </box>

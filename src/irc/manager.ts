@@ -682,12 +682,19 @@ export class IrcManager {
   }
 
   /**
-   * The channels in a Server's Channel list, for Tab completion. The first call reads the
-   * list an earlier run saved, if this run has none yet. It never sends a LIST.
+   * The channels in a Server's Channel list, for Tab completion. It may load the list,
+   * and the snapshot shows what it loads:
+   *
+   *  - The first call reads the list an earlier run saved, if this run has none yet.
+   *  - With no list at all, not even a saved one, it sends a LIST when connected. Its
+   *    channels come when the LIST ends. A list that exists is never asked for again
+   *    here, however old: refreshing it is the Channel list picker's job.
    */
-  knownChannels(serverId: string): readonly ChannelEntry[] {
+  loadChannelsToComplete(serverId: string): readonly ChannelEntry[] {
     this.channelLists.restore(serverId);
-    return this.channelLists.get(serverId)?.channels ?? [];
+    const list = this.channelLists.get(serverId);
+    if (!list && this.liveSession(serverId)) this.channelLists.request(serverId);
+    return list?.channels ?? [];
   }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */

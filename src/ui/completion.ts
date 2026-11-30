@@ -2,6 +2,7 @@ import { SLASH_COMMANDS } from "../irc/commands.ts";
 import { type Casemapping, nameKey } from "../irc/names.ts";
 import type { ChannelEntry } from "../irc/channelList.ts";
 import type { ChatMessage, NickEntry } from "../types.ts";
+import { MAX_CHANNEL_ROWS } from "./channelSearch.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 interface CompletionContext {
@@ -33,7 +34,7 @@ export interface Completion {
 }
 
 /** At most this many channels from the channel list are offered, as in the picker. */
-export const MAX_KNOWN_CHANNELS = 200;
+export const MAX_KNOWN_CHANNELS = MAX_CHANNEL_ROWS;
 
 interface Ranked {
   name: string;
@@ -46,19 +47,19 @@ type Tiebreak = (a: string, b: string) => number;
 const byName: Tiebreak = (a, b) => a.localeCompare(b);
 
 /**
- * The candidates that match `query`, best first:
+ * The candidates that match `query`, best first, in two tiers:
  *
- *  1. Those that start with the query ("al" -> "alice"), by `tiebreak`.
- *  2. The rest of the fuzzy matches ("al" -> "kalle", "xanadu_l"), by fzf score
- *     (see fuzzy.ts), then by `tiebreak`.
+ *  - `prefix`: those that start with the query ("al" -> "alice"), by `tiebreak`.
+ *  - `rest`: the other fuzzy matches ("al" -> "kalle", "xanadu_l"), by fzf score
+ *    (see fuzzy.ts), then by `tiebreak`.
  *
  * Case and accents are ignored, as in the omnibox.
  */
-function rankCandidates(
+function rankTiers(
   query: string,
   candidates: Iterable<string>,
   tiebreak: Tiebreak = byName,
-): Ranked[] {
+): { prefix: Ranked[]; rest: Ranked[] } {
   const byTiebreak = (a: Ranked, b: Ranked) => tiebreak(a.name, b.name);
   const prefix: Ranked[] = [];
   const rest: { ranked: Ranked; score: number }[] = [];
@@ -73,7 +74,13 @@ function rankCandidates(
 
   prefix.sort(byTiebreak);
   rest.sort((a, b) => b.score - a.score || byTiebreak(a.ranked, b.ranked));
-  return [...prefix, ...rest.map((r) => r.ranked)];
+  return { prefix, rest: rest.map((r) => r.ranked) };
+}
+
+/** The candidates that match `query`, best first: the prefix tier, then the rest. */
+function rankCandidates(query: string, candidates: Iterable<string>, tiebreak?: Tiebreak): Ranked[] {
+  const { prefix, rest } = rankTiers(query, candidates, tiebreak);
+  return [...prefix, ...rest];
 }
 
 /**
@@ -112,28 +119,37 @@ export function getCompletions(
     }));
   }
 
-  // 2. Channel name (#...): the ones you are in, then the rest of the channel list.
+  // 2. Channel name (#...): the ones you are in, and the rest of the channel list.
   if (token.startsWith("#")) {
-    const channel = (name: string, positions: number[], detail?: string): Completion => ({
-      line: `${before}${name} `,
-      label: name,
-      highlights: positions,
-      kind: "channel",
-      detail,
-    });
-    const joined = new Set(ctx.channels.map((name) => nameKey(name, ctx.casemapping)));
+    const channel = ({ name, positions }: Ranked): Completion => {
+      const count = users.get(name);
+      return {
+        line: `${before}${name} `,
+        label: name,
+        highlights: positions,
+        kind: "channel",
+        detail: count?.toLocaleString("en-US"),
+      };
+    };
+    // The channel list without the channels you are in, once per name as the server
+    // folds it: the user count of each.
+    const seen = new Set(ctx.channels.map((name) => nameKey(name, ctx.casemapping)));
     const users = new Map<string, number>();
     for (const entry of ctx.knownChannels?.() ?? []) {
-      if (!joined.has(nameKey(entry.name, ctx.casemapping))) users.set(entry.name, entry.users);
+      const k = nameKey(entry.name, ctx.casemapping);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      users.set(entry.name, entry.users);
     }
+    const joined = rankTiers(token, ctx.channels);
     // Bigger channels first, as in the channel picker.
     const byUsers: Tiebreak = (a, b) => users.get(b)! - users.get(a)! || byName(a, b);
-    return [
-      ...rankCandidates(token, ctx.channels).map(({ name, positions }) => channel(name, positions)),
-      ...rankCandidates(token, users.keys(), byUsers)
-        .slice(0, MAX_KNOWN_CHANNELS)
-        .map(({ name, positions }) => channel(name, positions, users.get(name)!.toLocaleString("en-US"))),
-    ];
+    const known = rankTiers(token, users.keys(), byUsers);
+    const knownPrefix = known.prefix.slice(0, MAX_KNOWN_CHANNELS);
+    const knownRest = known.rest.slice(0, MAX_KNOWN_CHANNELS - knownPrefix.length);
+    // A channel that starts with the word beats one that only matches it fuzzily, even
+    // one you are in: "#ru" -> "#rust" (known) before "#trust-me" (joined).
+    return [...joined.prefix, ...knownPrefix, ...joined.rest, ...knownRest].map(channel);
   }
 
   // 3. Nick completion (channel users + recent speakers, excluding self)

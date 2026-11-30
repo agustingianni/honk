@@ -180,7 +180,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
-| Tab, Shift+Tab | Complete a nick, channel or command. With several matches, a list shows them all: Tab, Shift+Tab, Up and Down move in it, Esc puts back what you typed |
+| Tab | Complete a nick, channel or command. With one match, it goes in at once. With several, a list shows them and filters as you type: Tab, Shift+Tab, Up and Down move in it, Enter puts the selected match in, Esc closes it. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines |

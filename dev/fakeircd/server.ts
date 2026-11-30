@@ -170,6 +170,8 @@ function makeCert(): { cert: string; key: string; certPath: string; dir: string 
  * that hangs in the middle of a long list.
  */
 export const LIST_FAILURES = ["refuse", "notice", "stall"] as const;
+/** How often a paced LIST (see listRate) sends its next chunk. */
+const LIST_TICK_MS = 100;
 export type ListFailure = (typeof LIST_FAILURES)[number];
 
 /** The text of each numeric that refuses a nick, as Solanum and ergo word it. */
@@ -256,6 +258,11 @@ export class FakeIrcd {
   readonly extraCaps: string[] = [];
   /** LIST answers with 321 and 323 and no channels while this is true, like an empty network. */
   emptyList = false;
+  /**
+   * Channels per second a LIST sends, like a real network that sends a big list slowly;
+   * 0 sends it all at once. At 10000, a list of 50,000 channels takes 5 seconds.
+   */
+  listRate = 0;
   /** How the next `left` LISTs fail. See failList. */
   private listFailure: { how: ListFailure; left: number } | null = null;
 
@@ -997,8 +1004,25 @@ export class FakeIrcd {
       : [...this.channels.values()].filter((ch) => ch.members.size >= min && ch.members.size <= max);
     this.reply(c, "321", "Channel :Users  Name");
     const shown = failure === "stall" ? rows.slice(0, Math.ceil(rows.length / 2)) : rows;
-    for (const ch of shown) this.reply(c, "322", `${ch.name} ${ch.members.size} :${ch.topic}`);
-    if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
+    const lines = shown.map((ch) => `${ch.name} ${ch.members.size} :${ch.topic}`);
+    const finish = () => {
+      if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
+    };
+    if (this.listRate <= 0) {
+      for (const line of lines) this.reply(c, "322", line);
+      return finish();
+    }
+    // A chunk every LIST_TICK_MS, until the client leaves.
+    const perTick = Math.max(1, Math.round((this.listRate * LIST_TICK_MS) / 1000));
+    let next = 0;
+    const tick = () => {
+      if (!this.clients.has(c)) return;
+      for (const line of lines.slice(next, next + perTick)) this.reply(c, "322", line);
+      next += perTick;
+      if (next < lines.length) setTimeout(tick, LIST_TICK_MS);
+      else finish();
+    };
+    tick();
   }
 
   private unknownCommand(c: Client, command: string): void {

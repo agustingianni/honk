@@ -390,6 +390,16 @@ describe("FakeIrcd LIST", () => {
     expect(names(await list(c))).toEqual(["#a", "#b", "#c"]);
   });
 
+  test("listRate sends a LIST slowly, like a real network, and all of it in the end", async () => {
+    const c = await goose();
+    irc.addChannels(300);
+    irc.listRate = 1000;
+    const started = performance.now();
+    expect(rows(await list(c))).toHaveLength(300);
+    // Chunks of 100 channels every 100 ms: the third one goes after about 200 ms.
+    expect(performance.now() - started).toBeGreaterThanOrEqual(180);
+  });
+
   test("addChannels makes many channels that LIST shows, without joining anyone", async () => {
     const c = await goose();
     irc.addChannels(5000);
