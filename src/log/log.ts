@@ -26,7 +26,7 @@
  */
 
 import { Database } from "bun:sqlite";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
@@ -35,6 +35,7 @@ import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts"
 import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";
+import { makePrivateFolder } from "../writeFileAtomic.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
 import { MAX_BACKFILL_LINES } from "./backfill.ts";
 
@@ -283,7 +284,7 @@ export function openLog(
   /** The file being opened, for a notice that it is damaged. */
   let file = path;
   try {
-    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    makePrivateFolder(dirname(path));
     // Also when the folder existed: mkdir sets the mode only on a new one.
     chmodSync(dirname(path), 0o700);
     // The file holds private messages. SQLite gives the -wal and -shm files the same mode.

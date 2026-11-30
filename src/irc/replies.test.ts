@@ -140,6 +140,10 @@ describe("describeEnd", () => {
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, { host: "203.0.113.5", port: 6667 })).toStartWith(
       "Not logging in to 203.0.113.5:6667: without TLS",
     );
+    // A server that never answered CAP (ircd 2.11): honk could not ask it about TLS.
+    expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5", noCap: true } }, at)).toBe(
+      'Not logging in to irc.example.org:6697 (203.0.113.5): the server did not answer CAP, so honk can\'t tell if it offers TLS, and without TLS your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',
+    );
   });
 
   test("the STS advice names the host as the file keeps it", () => {

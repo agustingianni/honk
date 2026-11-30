@@ -185,14 +185,22 @@ describe("Session", () => {
       expect(s.state.kind).not.toBe("stopped");
     });
 
+    // ircd 2.11 ignores CAP from an unregistered client: no 421, no 451, only its notice.
+    const NOTICE = ":irc2.lab 020 * :Please wait while we process your connection.";
+    type Advance = (ms: number) => Promise<void>;
+
     // Only a server's answer that it has no STS stops. A blip, a slow server or an ERROR
     // retries like any connection: each retry sends CAP LS alone, so nothing leaks.
     test.each([
-      ["the server closes the link", (srv: FakeServer) => srv.close()],
-      ["an ERROR", (srv: FakeServer) => srv.send("ERROR :Closing Link: (Too many connections from your IP)")],
+      ["the server closes the link", async (srv: FakeServer) => srv.close()],
+      ["an ERROR", async (srv: FakeServer) => srv.send("ERROR :Closing Link: (Too many connections from your IP)")],
+      ["a busy server's notice, then no welcome in 60 s", async (srv: FakeServer, advance: Advance) => {
+        srv.send(NOTICE);
+        await advance(61_000);
+      }],
     ] as const)("%s before CAP LS ends: retried, and the retry finds STS", async (_, end) => {
       const { s, srv, advance, clock } = await held();
-      end(srv);
+      await end(srv, advance);
       await flush();
       expect(s.state.kind).toBe("waiting");
       await advance(5_000);
@@ -210,11 +218,85 @@ describe("Session", () => {
       ]);
     });
 
-    test("a slow server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
+    test("a silent server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
       const { s, advance } = await held();
       await advance(30_000);
       expect(s.state.kind).toBe("registering");
       await advance(31_000);
+      expect(s.state.kind).toBe("waiting");
+    });
+
+    test("a server without CAP: two attempts with lines but no CAP reply stop honk", async () => {
+      const { s, srv, advance } = await held();
+      srv.send(NOTICE);
+      await advance(61_000);
+      expect(s.state.kind).toBe("waiting");
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      srv.send(NOTICE);
+      await advance(61_000);
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC, noCap: true } });
+      await advance(120_000);
+      expect(srv.targets.length).toBe(2);
+      expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302"]);
+    });
+
+    test("a server without CAP that closes the link before 60 s stops honk too", async () => {
+      const { s, srv, advance } = await held();
+      const PING_TIMEOUT = "ERROR :Closing Link: [unknown@192.0.2.1] (Ping timeout)";
+      srv.send(NOTICE);
+      await advance(30_000);
+      srv.send(PING_TIMEOUT);
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      srv.send(NOTICE);
+      await advance(30_000);
+      srv.send(PING_TIMEOUT);
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+    });
+
+    test.each([
+      ["a bare ERROR after 30 s", async (srv: FakeServer, advance: Advance) => {
+        await advance(30_000);
+        srv.send("ERROR :Closing Link: (Too many connections from your IP)");
+      }],
+      ["a notice, then a close after 5 s", async (srv: FakeServer, advance: Advance) => {
+        srv.send(NOTICE);
+        await advance(5_000);
+        srv.close();
+      }],
+    ] as const)("%s, twice in a row, is not ignoring CAP: retried", async (_, end) => {
+      const { s, srv, advance } = await held();
+      await end(srv, advance);
+      await advance(10_000);
+      await end(srv, advance);
+      await flush();
+      expect(s.state.kind).toBe("waiting");
+      expect(srv.targets.length).toBe(2);
+    });
+
+    test("a CAP LS that started but did not end, or a bare ERROR, is not ignoring CAP: retried", async () => {
+      const { s, srv, advance } = await held();
+      srv.send(":s CAP * LS * :batch");
+      await advance(66_000);
+      srv.send("ERROR :Closing Link: (Too many connections from your IP)");
+      await flush();
+      await advance(10_000);
+      srv.send(":s CAP * LS * :batch");
+      await advance(61_000);
+      expect(s.state.kind).toBe("waiting");
+      expect(srv.targets.length).toBe(3);
+    });
+
+    test("/connect starts the count over", async () => {
+      const { s, srv, advance } = await held();
+      srv.send(NOTICE);
+      await advance(61_000);
+      s.connect();
+      await flush();
+      srv.send(NOTICE);
+      await advance(61_000);
       expect(s.state.kind).toBe("waiting");
     });
 

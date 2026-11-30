@@ -119,6 +119,12 @@ const STS_REFRESH_MS = 3_600_000;
 /** The least time between two writes of an unchanged policy: a server can't make honk write all the time. */
 const STS_MIN_WRITE_MS = 60_000;
 
+/**
+ * How long a held link must stay open, with lines but no CAP reply, to count as a
+ * server that ignores CAP. ircd 2.11 keeps it 90 s; a quick drop is something else.
+ */
+const IGNORED_CAP_MS = 30_000;
+
 /** Half the duration, between STS_MIN_WRITE_MS and an hour. */
 const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
@@ -250,6 +256,7 @@ interface Attempt {
   /** When storeSts last wrote the policy. See STS_REFRESH_MS. */
   stsSavedAt: number;
   lastHeard: number;
+  readonly openedAt: number;
   pingSentAt: number | undefined;
   /** Cancels the SASL timer. */
   saslTimer: AbortController | undefined;
@@ -286,6 +293,8 @@ export class Session implements Disposable {
   private current: AbortController | undefined;
   private attempt: Attempt | undefined;
   private failures = 0;
+  /** The last attempt's held link ignored CAP (Registration.ignoredCap). */
+  private lastIgnoredCap = false;
   private attempts = 0;
   private fences = 0;
   private lives = 0;
@@ -428,6 +437,7 @@ export class Session implements Disposable {
   /** Starts connecting. A manual connect also starts the backoff over. */
   connect(): void {
     this.failures = 0;
+    this.lastIgnoredCap = false;
     // A person asked: an sts port from a CAP LS in this Session (never stored, as it
     // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
     this.upgrade = undefined;
@@ -728,6 +738,7 @@ export class Session implements Disposable {
       stsDuration: undefined,
       stsSavedAt: 0,
       lastHeard: this.clock.now(),
+      openedAt: this.clock.now(),
       pingSentAt: undefined,
       saslTimer: undefined,
       account: undefined,
@@ -1027,6 +1038,11 @@ export class Session implements Disposable {
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
   private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
+    const a = this.attempt;
+    const ignored = a && this.clock.now() - a.openedAt >= IGNORED_CAP_MS ? a.reg.ignoredCap : undefined;
+    // The second attempt in a row that ignored CAP stops honk.
+    if (ignored && this.lastIgnoredCap) fatal ??= ignored;
+    this.lastIgnoredCap = ignored !== undefined;
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
     if (fatal) return this.set({ kind: "stopped", why, fatal, ...(code ? { code } : {}) });

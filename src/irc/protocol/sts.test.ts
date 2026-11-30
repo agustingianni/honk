@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
@@ -7,8 +7,21 @@ import { fileStsStore, memoryStsStore, stsHost } from "./sts.ts";
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
 const dir = () => mkdtempSync(join(tmpdir(), "honk-sts-"));
+/** The permission bits of a file or folder, in octal, such as "600". */
+const modeOf = (path: string) => (statSync(path).mode & 0o777).toString(8);
 
 describe("fileStsStore", () => {
+  test("the folder it makes for sts.json is private (0700)", () => {
+    const root = dir();
+    try {
+      const folder = join(root, "honk");
+      fileStsStore(join(folder, "sts.json")).set("irc.libera.chat", policy());
+      expect(modeOf(folder)).toBe("700");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("a policy is read back by a new store, as after a restart", () => {
     const path = join(dir(), "sts.json");
     fileStsStore(path).set("irc.libera.chat", policy());
@@ -67,6 +80,7 @@ describe("fileStsStore", () => {
     writeFileSync(path, '{"irc.libera.chat": {"port": 6697, "dur');
     fileStsStore(path).set("irc.oftc.net", policy(6698));
     expect(readFileSync(path + ".broken", "utf8")).toBe('{"irc.libera.chat": {"port": 6697, "dur');
+    expect(modeOf(path + ".broken")).toBe("600");
     expect(fileStsStore(path).get("irc.oftc.net", NOW)?.port).toBe(6698);
   });
 

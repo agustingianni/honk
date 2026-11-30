@@ -67,6 +67,13 @@ services:
     volumes:
       - ./znc/znc.conf:/lab/znc.conf:ro
       - ./certs:/certs:ro
+  ircnet:
+    # IRCnet ircd 2.11.3: no CAP at all. Plain only.
+    build: ./ircnet
+    image: honklab/ircnet:2.11.3
+    ports: ["127.0.0.1:16674:6667"]
+    volumes:
+      - ./ircnet/ircd.conf:/opt/ircd/etc/ircd.conf:ro
 volumes:
   atheme-data:
   ergo-data:

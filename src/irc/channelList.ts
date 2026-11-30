@@ -9,9 +9,9 @@
  * the old list while a new one loads.
  */
 
-import { type Clock, systemClock, tooFarAhead } from "../clock.ts";
+import { type Clock, systemClock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
-import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
+import { type ChannelListStore, memoryChannelListStore, tooOldToShow } from "./channelListStore.ts";
 
 export interface ChannelEntry {
   readonly name: string;
@@ -56,8 +56,6 @@ export const LIST_EMIT_MS = 250;
 export const LIST_RETRY_MS = 12_000;
 /** A list older than this is shown, but a new one is asked for (as Halloy does). */
 export const LIST_STALE_MS = 5 * 60_000;
-/** A saved list older than this is not shown: after a week, the old list may mislead. */
-export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** With no 323 this long after the last entry (or the request), the LIST is over. */
 export const LIST_TIMEOUT_MS = 60_000;
 
@@ -115,9 +113,7 @@ export class ChannelLists {
     if (this.lists.has(serverId)) return;
     const saved = this.store.load(serverId);
     if (!saved) return;
-    const now = this.clock.now();
-    // A list from the future was saved under a wrong clock: it would not look stale for long.
-    if (tooFarAhead(saved.savedAt, now) || now - saved.savedAt > SAVED_LIST_MAX_AGE_MS) return;
+    if (tooOldToShow(saved.savedAt, this.clock.now())) return;
     this.set(serverId, {
       state: "idle",
       channels: saved.channels,

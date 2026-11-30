@@ -26,7 +26,7 @@ to run again.
 Run these in `dev/lab/`:
 
 ```
-docker compose ps                 # all eight services should be "running"
+docker compose ps                 # all nine services should be "running"
 docker compose logs -f ergo       # follow one server's log
 docker compose stop               # stop, keep data (ergo accounts, soju networks)
 docker compose down -v            # stop and delete all data (full reset)
@@ -57,6 +57,7 @@ docker compose rm -sf soju && docker volume rm honklab_soju-data && docker compo
 | atheme | Atheme 7.3.0-rc2 (git bf55352), services for solanum | built from git (`atheme/Dockerfile`) | none | none |
 | soju | soju, commit 8bff925 | built from git (`soju/Dockerfile`) | 16672 | 16702 |
 | znc | ZNC 1.9.1 with the playback module | `znc:1.9.1` plus a build step (`znc/Dockerfile`) | 16673 | 16703 |
+| ircnet | IRCnet ircd 2.11.3, with no CAP command | built from the v2.11.3 tag (`ircnet/Dockerfile`) | 16674 | none |
 
 soju is a bouncer in front of ergo. Log in with user `goose`, password
 `labpass`. Use `USER goose/ergo` (or SASL user `goose/ergo`) to bind to the
@@ -74,6 +75,10 @@ PASS goose:labpass               # no network: the user's first network
 ZNC 1.9.1 offers no `sasl` cap to clients, so there is no SASL login. On
 ergo, ZNC's nick is `zgoose` (soju already uses `goose`). It autojoins
 `#honk` and `#znc`.
+
+ircnet is the one server here without CAP. It ignores `CAP LS` from a
+client that has not registered: no 421, no 451. Use it to test what honk
+does with a server that predates IRCv3.
 
 The ports are fixed in `compose.yaml` and in `probe.ts`. So only one copy
 of the lab can run on a machine at a time.
@@ -134,6 +139,11 @@ docker gateway IP, so the per-IP limits are raised:
   `znc.conf` into the data dir on every start, because ZNC rewrites its
   config file and so it cannot be a read-only mount. So ZNC has no volume:
   every recreate starts clean, and its buffers live only in memory.
+- ircnet (`ircnet/ircd.conf`, written by hand from `doc/ircd.conf.example`):
+  one listener on 6667, one client class that pings every 90 s, and an
+  I-line that lets anyone in. `ircnet/Dockerfile` builds without iauth
+  (`#undef USE_IAUTH`), so there are no ident or DNS checks, and it replaces
+  the bundled `config.guess`, which predates aarch64.
 
 ## Atheme: services for Solanum
 
@@ -259,6 +269,7 @@ bun tests/c01-capnak.ts        # one test per claim, c01 ... c19
 ONLY=ergo,soju bun tests/c11-chathistory.ts   # limit to some servers
 bun tests/c16-numerics.ts      # reads all results, lists unknown numerics
 ./tests/s24-escape.sh          # starts a throwaway InspIRCd on 16679
+bun tests/s28-no-cap-hold.ts   # honk's password hold against ircnet and solanum
 ```
 
 Transcripts hide passwords: PASS, OPER, NickServ IDENTIFY and SASL payloads
@@ -274,6 +285,9 @@ Notes:
 - `tests/s27-soju-upstream-down.ts` stops ergo for about a minute.
 - `tests/s-idle.ts` runs for 6 minutes (`MINUTES=n` to change).
 - `tests/c04-no-cap-end.ts` runs for up to 200 s.
+- `tests/s28-no-cap-hold.ts` runs honk's own IrcManager from `src/`, with the
+  link reported as the public address 203.0.113.5, for 130 s on ircnet.
+  `ONLY=solanum` and `SECONDS=n` change what it runs.
 - Tests on soju leave channels joined in soju; reset soju (see above) when a
   test needs a clean state.
 - ZNC: `bun tests/znc.ts` (`CLAIMS=caps,login,...` to pick some) and
