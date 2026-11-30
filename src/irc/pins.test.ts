@@ -154,6 +154,36 @@ test("Alt+Up and Alt+Down walk the Pinned section first, then each server's grou
   expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: STATUS_BUFFER });
 });
 
+test("Alt+N selects the Nth pin, on any server; with fewer than N pins it does nothing", async () => {
+  m.pin("beta", "#honk");
+  m.pin("alpha", "#honk");
+  m.setActive("alpha", STATUS_BUFFER);
+  m.selectPin(2);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+  m.selectPin(1);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  m.selectPin(3);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+});
+
+test("Alt+N counts the pins the sidebar shows: a disconnected server's pin counts, a closed server's does not", async () => {
+  m.pin("beta", "#honk");
+  m.pin("alpha", "#honk");
+  m.disconnectServer("beta");
+  await until(() => server("beta")?.status === "disconnected");
+  m.selectPin(1);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+  m.runCommandOn("beta", "/close");
+  await settle();
+  m.selectPin(1);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+});
+
 test("Alt+W does nothing on a pinned buffer", async () => {
   m.pin("alpha", "#honk");
   m.setActive("alpha", "#honk");

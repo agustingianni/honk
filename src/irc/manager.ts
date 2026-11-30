@@ -2482,6 +2482,12 @@ export class IrcManager {
     return flat;
   }
 
+  /** Alt+1 to Alt+9: the `n`th Buffer of the Pinned section, from 1. Nothing if there are fewer. */
+  selectPin(n: number): void {
+    const pin = this.shownPins()[n - 1];
+    if (pin) this.setActive(pin.serverId, pin.buffer);
+  }
+
   /** Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. */
   cycleBuffer(delta: 1 | -1): void {
     const flat = this.screenOrder();

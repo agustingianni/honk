@@ -262,6 +262,11 @@ export function App({
       manager.closeActive();
       return;
     }
+    // Alt+1 to Alt+9: the pins, in the order the sidebar shows them.
+    if ((key.meta || key.option) && /^[1-9]$/.test(key.name)) {
+      manager.selectPin(Number(key.name));
+      return;
+    }
     if ((key.meta || key.option) && key.name === "up") {
       manager.cycleBuffer(-1);
       return;
@@ -396,6 +401,7 @@ export function App({
           width={width}
           sidebarFits={sidebarFits}
           nicklistFits={nicklistFits}
+          pinCount={snapshot.pins.length}
           update={snapshot.update}
         />
 
