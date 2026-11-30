@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { tempDir } from "./testTempDir.ts";
 
 describe("setThemeInConfigText", () => {
   test("replaces an existing theme and keeps the rest of the text", () => {
@@ -52,70 +52,50 @@ describe("setThemeInConfigText", () => {
 
 describe("saveThemeSetting", () => {
   test("creates a missing file and its folder, and loadConfig reads it back", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const path = join(dir, "honk", "config.json");
-      saveThemeSetting(path, "nord");
-      expect(readFileSync(path, "utf-8")).toBe('{\n  "theme": "nord"\n}\n');
-      const config = loadConfig(["--config", path]);
-      expect(config.theme).toBe("nord");
-      expect(config.path).toBe(path);
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const dir = tempDir("config");
+    const path = join(dir, "honk", "config.json");
+    saveThemeSetting(path, "nord");
+    expect(readFileSync(path, "utf-8")).toBe('{\n  "theme": "nord"\n}\n');
+    const config = loadConfig(["--config", path]);
+    expect(config.theme).toBe("nord");
+    expect(config.path).toBe(path);
   });
 
   test("updates an existing file", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const path = join(dir, "config.json");
-      writeFileSync(path, '{ "theme": "nord", "servers": [] }\n');
-      saveThemeSetting(path, "dracula");
-      expect(readFileSync(path, "utf-8")).toBe('{ "theme": "dracula", "servers": [] }\n');
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const dir = tempDir("config");
+    const path = join(dir, "config.json");
+    writeFileSync(path, '{ "theme": "nord", "servers": [] }\n');
+    saveThemeSetting(path, "dracula");
+    expect(readFileSync(path, "utf-8")).toBe('{ "theme": "dracula", "servers": [] }\n');
   });
 
   test("keeps a private config private: a password in it stays unreadable to others", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const path = join(dir, "config.json");
-      writeFileSync(path, '{ "servers": [ { "host": "irc.libera.chat", "password": "hunter2" } ] }\n');
-      chmodSync(path, 0o600);
-      saveThemeSetting(path, "nord");
-      expect((statSync(path).mode & 0o777).toString(8)).toBe("600");
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const dir = tempDir("config");
+    const path = join(dir, "config.json");
+    writeFileSync(path, '{ "servers": [ { "host": "irc.libera.chat", "password": "hunter2" } ] }\n');
+    chmodSync(path, 0o600);
+    saveThemeSetting(path, "nord");
+    expect((statSync(path).mode & 0o777).toString(8)).toBe("600");
   });
 
   test("writes through a symlink and keeps the link", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const real = join(dir, "dotfiles-config.json");
-      const link = join(dir, "config.json");
-      writeFileSync(real, '{ "servers": [] }\n');
-      symlinkSync(real, link);
-      saveThemeSetting(link, "nord");
-      expect(lstatSync(link).isSymbolicLink()).toBe(true);
-      expect(readFileSync(real, "utf-8")).toBe('{\n  "theme": "nord", "servers": [] }\n');
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const dir = tempDir("config");
+    const real = join(dir, "dotfiles-config.json");
+    const link = join(dir, "config.json");
+    writeFileSync(real, '{ "servers": [] }\n');
+    symlinkSync(real, link);
+    saveThemeSetting(link, "nord");
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf-8")).toBe('{\n  "theme": "nord", "servers": [] }\n');
   });
 
   test("a --config file that does not exist yet is where the theme goes", () => {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const path = join(dir, "mine.json");
-      const config = loadConfig(["--config", path]);
-      expect(config.path).toBe(path);
-      saveThemeSetting(config.path!, "nord");
-      expect(loadConfig(["--config", path]).theme).toBe("nord");
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const dir = tempDir("config");
+    const path = join(dir, "mine.json");
+    const config = loadConfig(["--config", path]);
+    expect(config.path).toBe(path);
+    saveThemeSetting(config.path!, "nord");
+    expect(loadConfig(["--config", path]).theme).toBe("nord");
   });
 });
 
@@ -124,14 +104,10 @@ describe("saveThemeSetting", () => {
  * holding `text`, or missing when `text` is null. More flags go after --config.
  */
 function load(text: string | null, ...flags: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-  try {
-    const path = join(dir, "honk.json");
-    if (text !== null) writeFileSync(path, text);
-    return loadConfig(["--config", path, ...flags]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const dir = tempDir("config");
+  const path = join(dir, "honk.json");
+  if (text !== null) writeFileSync(path, text);
+  return loadConfig(["--config", path, ...flags]);
 }
 
 /** Runs load on a config file holding `text`, and returns what it throws. */

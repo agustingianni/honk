@@ -1,14 +1,13 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
+import { tempDir } from "./testTempDir.ts";
 
 let d: string;
 beforeEach(() => {
-  d = mkdtempSync(join(tmpdir(), "honk-atomic-"));
+  d = tempDir("atomic");
 });
-afterEach(() => rmSync(d, { recursive: true, force: true }));
 
 test("it writes the text, making the folder, and leaves no temp file", () => {
   const path = join(d, "a", "b", "state.json");

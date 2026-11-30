@@ -4,14 +4,11 @@ import {
   chmodSync,
   closeSync,
   mkdirSync,
-  mkdtempSync,
   openSync,
   renameSync,
-  rmSync,
   statSync,
   writeSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeClock } from "../fakeClock.ts";
 import { HistoryBatch } from "../irc/replay.ts";
@@ -25,19 +22,19 @@ import {
   openLog,
 } from "./log.ts";
 import { SCHEMA_VERSION } from "./schema.ts";
+import { tempDir } from "../testTempDir.ts";
 
 let dir: string;
 let path: string;
 const opened: Log[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "honk-log-"));
+  dir = tempDir("log");
   path = join(dir, "honk", "logs.db");
 });
 
 afterEach(() => {
   for (const log of opened.splice(0)) log.close();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 const T = Date.parse("2026-11-27T21:35:07.412Z");
