@@ -32,6 +32,13 @@ export interface RegConfig {
   readonly wanted: readonly string[];
   /** Where the offered and enabled caps go. The session passes its own, so they outlive registration. */
   readonly caps?: Caps;
+  /**
+   * A plain link to `address`, a public address, where honk may not send the password
+   * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158).
+   * A server that answers it has no STS stops honk; anything else (a close, an ERROR,
+   * no welcome) is left to the Session, which retries as on any link.
+   */
+  readonly plaintextHold?: { readonly address: string };
 }
 
 /** Why honk stops for good. A retry would get the same answer. */
@@ -168,6 +175,7 @@ export class Registration {
   /** The first lines, all at once, as soon as the socket is open. */
   start(): RegOut[] {
     const out = [send("CAP LS 302")];
+    if (this.cfg.plaintextHold) return out;
     if (this.cfg.serverPassword !== undefined) out.push(send(formatMessage("PASS", [this.cfg.serverPassword])));
     out.push(send(formatMessage("NICK", [this.nick])));
     out.push(send(formatMessage("USER", [this.cfg.username, "0", "*", this.cfg.realname])));
@@ -177,6 +185,7 @@ export class Registration {
   handle(m: Message): RegOut[] {
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
+    if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
@@ -236,11 +245,7 @@ export class Registration {
     const list = parseCapList(last(m));
     switch (sub) {
       case "LS":
-        if (this.lsDone) return [];
-        for (const [k, v] of list) this.caps.offered.set(k, v);
-        if (more) return [];
-        this.lsDone = true;
-        return this.afterLs();
+        return this.collectLs(m) ? this.afterLs() : [];
       case "ACK":
         this.caps.acked(last(m));
         for (const [k] of list) this.waiting.delete(k.replace(/^-/, ""));
@@ -248,7 +253,7 @@ export class Registration {
       case "NAK":
         return this.onNak(list.map(([k]) => k));
       case "NEW": {
-        const sts = this.caps.added(last(m)).includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", this.cfg.tls);
+        const sts = this.caps.added(last(m)).includes("sts") && this.offeredSts();
         return sts ? [sts] : [];
       }
       case "DEL":
@@ -259,10 +264,36 @@ export class Registration {
     }
   }
 
+  /**
+   * Only the CAP LS reply counts. The server says it has no STS with a whole CAP LS
+   * without an sts port, or with 421 or 451 (no CAP at all): then honk stops, since a
+   * retry would get the same answer.
+   */
+  private onHold(m: Message, address: string): RegOut[] {
+    const stop = fatal({ code: "plaintext-password", address });
+    if (m.command === "421" || m.command === "451") return [stop];
+    if (m.command !== "CAP" || (m.params[1] ?? "").toUpperCase() !== "LS" || !this.collectLs(m)) return [];
+    return [this.offeredSts() ?? stop];
+  }
+
+  /** Keeps the caps of one CAP LS line. True once the last line came. */
+  private collectLs(m: Message): boolean {
+    if (this.lsDone) return false;
+    for (const [k, v] of parseCapList(last(m))) this.caps.offered.set(k, v);
+    if (m.params.length >= 4 && m.params[2] === "*") return false;
+    this.lsDone = true;
+    return true;
+  }
+
+  /** What the sts cap in CAP LS asks of this link, if the server offers one. */
+  private offeredSts(): RegOut | undefined {
+    const value = this.caps.offered.get("sts");
+    return value === undefined ? undefined : stsOut(value, this.cfg.tls);
+  }
+
   private afterLs(): RegOut[] {
     const out: RegOut[] = [];
-    const value = this.caps.offered.get("sts");
-    const sts = value === undefined ? undefined : stsOut(value, this.cfg.tls);
+    const sts = this.offeredSts();
     // An upgrade goes before anything else.
     if (sts?.kind === "sts-upgrade") return [sts];
     if (sts) out.push(sts);

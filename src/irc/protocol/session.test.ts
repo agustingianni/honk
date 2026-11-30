@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { fakeClock } from "../../fakeClock.ts";
 import type { ProtocolEvent } from "./events.ts";
-import { fakeServer, flush } from "./fakeServer.ts";
+import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
@@ -146,19 +146,96 @@ describe("Session", () => {
     const PUBLIC = "203.0.113.5";
     const registering = (events: ProtocolEvent[]) =>
       events.find((e) => e.kind === "state" && e.state.kind === "registering");
+    /** A password, no flag, a public address: honk holds the password back. */
+    const held = async () => {
+      const t = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      t.srv.peer = PUBLIC;
+      await t.start();
+      return t;
+    };
 
     test.each([
       ["SASL PLAIN", { password: "hunter2" }],
       ["a server password", { serverPassword: "hunter2" }],
       ["NickServ", { password: "hunter2", authMethod: "NickServ" }],
-    ] as const)("%s to a public address: stopped before anything is sent, with no retry", async (_, o) => {
+    ] as const)("%s to a public address with no STS: stopped after CAP LS alone, with no retry", async (_, o) => {
       const { s, srv, start, states } = setup({ ...plain, host: "irc.example.org", ...o });
       srv.peer = PUBLIC;
       await start();
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
-      expect(srv.written).toEqual([]);
+      expect(srv.written).toEqual(["CAP LS 302"]);
+      srv.send(":s CAP * LS :batch sasl");
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
+      expect(srv.written).toEqual(["CAP LS 302"]);
       expect(srv.open).toBe(false);
-      expect(states()).toEqual(["connecting", "stopped"]);
+      expect(states()).toEqual(["connecting", "registering", "stopped"]);
+    });
+
+    test("a public address that offers STS: honk moves to TLS, and the password goes out only there", async () => {
+      const { s, srv, clock } = await held();
+      srv.send(":s CAP * LS :sts=port=6697,duration=300 sasl");
+      await flush();
+      expect(srv.written).toEqual(["CAP LS 302"]);
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+        [6667, false],
+        [6697, true],
+      ]);
+      expect(s.state.kind).not.toBe("stopped");
+    });
+
+    // Only a server's answer that it has no STS stops. A blip, a slow server or an ERROR
+    // retries like any connection: each retry sends CAP LS alone, so nothing leaks.
+    test.each([
+      ["the server closes the link", (srv: FakeServer) => srv.close()],
+      ["an ERROR", (srv: FakeServer) => srv.send("ERROR :Closing Link: (Too many connections from your IP)")],
+    ] as const)("%s before CAP LS ends: retried, and the retry finds STS", async (_, end) => {
+      const { s, srv, advance, clock } = await held();
+      end(srv);
+      await flush();
+      expect(s.state.kind).toBe("waiting");
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      srv.send(":s CAP * LS :sts=port=6697");
+      await flush();
+      // Both plain links got CAP LS alone.
+      expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302"]);
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+        [6667, false],
+        [6667, false],
+        [6697, true],
+      ]);
+    });
+
+    test("a slow server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
+      const { s, advance } = await held();
+      await advance(30_000);
+      expect(s.state.kind).toBe("registering");
+      await advance(31_000);
+      expect(s.state.kind).toBe("waiting");
+    });
+
+    test("a ban during the hold stays a ban", async () => {
+      const { s, srv } = await held();
+      srv.send("ERROR :Closing Link: You are banned from this server (K-lined)");
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "banned" } });
+    });
+
+    test("/connect forgets an upgrade a CAP LS gave this Session, so a bad sts port can't stick", async () => {
+      const { s, srv, clock } = await held();
+      srv.send(":s CAP * LS :sts=port=1");
+      await flush();
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.at(-1)).toMatchObject({ port: 1, tls: true });
+      s.connect();
+      await flush();
+      expect(srv.targets.at(-1)).toMatchObject({ port: 6667, tls: false });
+      expect(srv.written.at(-1)).toBe("CAP LS 302");
     });
 
     test("with allowPlaintextPassword, it logs in and says so first", async () => {
@@ -186,6 +263,8 @@ describe("Session", () => {
       const { s, srv, start } = setup({ ...plain, host: "127.0.0.1", password: "hunter2" });
       srv.peer = "";
       await start();
+      srv.send(":s CAP * LS :batch");
+      await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
     });
 

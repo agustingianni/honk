@@ -240,6 +240,40 @@ describe("Registration", () => {
     expect(stsOut("duration=300,preload,preload", true)).toBeUndefined();
   });
 
+  describe("holding a password on a plain link: look for STS first", () => {
+    const hold = { tls: false, serverPassword: "hunter2", plaintextHold: { address: "203.0.113.5" } } as const;
+    const stop = { kind: "fatal", reason: { code: "plaintext-password", address: "203.0.113.5" } } as const;
+
+    test("only CAP LS goes out: no PASS, NICK or USER", () => {
+      expect(talk(hold, []).sent).toEqual(["CAP LS 302"]);
+    });
+
+    test("an sts port in CAP LS moves to TLS, and nothing else goes out", () => {
+      const { sent, events } = talk(hold, [":s CAP * LS * :batch", ":s CAP * LS :sts=port=6697,duration=300 sasl"]);
+      expect(events).toEqual([{ kind: "sts-upgrade", port: 6697 }]);
+      expect(sent).toEqual(["CAP LS 302"]);
+    });
+
+    test("CAP LS without sts stops, with the address, and nothing else goes out", () => {
+      const { sent, events } = talk(hold, [":s NOTICE * :*** Looking up your hostname...", ":s CAP * LS :batch sasl"]);
+      expect(events).toEqual([stop]);
+      expect(sent).toEqual(["CAP LS 302"]);
+    });
+
+    test.each([":s 421 * CAP :Unknown command", ":s 451 * :You have not registered"])(
+      "a server without CAP (%s) stops, and nothing else goes out",
+      (line) => {
+        const { sent, events } = talk(hold, [line]);
+        expect(events).toEqual([stop]);
+        expect(sent).toEqual(["CAP LS 302"]);
+      },
+    );
+
+    test("a PING is still answered", () => {
+      expect(talk(hold, [":s PING :abc"]).sent).toEqual(["CAP LS 302", "PONG abc"]);
+    });
+  });
+
   test("no wanted cap offered: CAP END at once", () => expect(talk({}, [":s CAP * LS :foo"]).sent.at(-1)).toBe("CAP END"));
 
   test("001 sets the nick from params[0] (soju uses the nick of its network)", () => {
