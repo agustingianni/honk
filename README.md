@@ -255,10 +255,11 @@ also searches channels: `/msg alis LIST *rust*`.
   `HTTPS_PROXY`.
 - DCC file transfers, scripts and plugins.
 
-honk also does not answer CTCP requests such as VERSION, TIME and PING, and
-this is on purpose. Many requests at once would make honk send many replies,
-and the server would disconnect it for flooding. TIME would also tell others
-your local time. `/me` and the connection keepalive still work.
+Of the CTCP requests, honk answers only VERSION and CLIENTINFO (see
+[CTCP replies](#ctcp-replies)). It does not answer TIME, PING and the others,
+and this is on purpose. TIME would tell others your local time, and each
+request honk answers is one more way to make it send many replies at once.
+`/me` and the connection keepalive still work.
 
 Missing something you need?
 [Open an issue](https://github.com/agustingianni/honk/issues).
@@ -570,6 +571,28 @@ copy mode works on honk's pane. These stop working:
   Shift+Down. Some terminals turn the wheel into Up and Down keys in
   full-screen programs, so the wheel walks through the lines you sent instead.
   Scroll back down to get your unsent text back.
+
+### CTCP replies
+
+When someone sends you a CTCP VERSION, honk answers with its version and its
+website, and nothing more. It does not tell your OS, your CPU or your time:
+
+```
+-> NOTICE alice :\x01VERSION honk v0.2.0 - https://agustingianni.github.io/honk/\x01
+```
+
+CLIENTINFO gets the list of requests honk understands:
+`CLIENTINFO ACTION CLIENTINFO VERSION`. Nothing shows on your screen when
+someone asks.
+
+honk answers only a request sent to you, not one sent to a channel. It answers
+at most one request every 2 seconds on each server, so a flood of requests
+can't make the server disconnect honk for flooding. To answer none at all, add
+this to the top level of the config file:
+
+```json
+{ "ctcpReplies": false, "servers": [] }
+```
 
 ### Symbols that show as boxes or break the layout
 

@@ -29,6 +29,7 @@ import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
+import { CtcpReplies } from "./ctcpReplies.ts";
 import {
   askBackfill,
   askBackfillTargets,
@@ -387,6 +388,9 @@ export class IrcManager {
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
   });
 
+  /** Answers CTCP VERSION and CLIENTINFO; none with "ctcpReplies": false. See ctcpReplies.ts. */
+  private readonly ctcpReplies: CtcpReplies | undefined;
+
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
   private history = new History({
     server: (serverId) => this.servers.get(serverId),
@@ -448,6 +452,7 @@ export class IrcManager {
       sts?: StsStore;
       channelListStore?: ChannelListStore;
       protocol?: Partial<SessionOptions>;
+      ctcpReplies?: boolean;
     } = {},
   ) {
     this.channelLists = new ChannelLists(
@@ -460,6 +465,14 @@ export class IrcManager {
       undefined,
       options.channelListStore,
     );
+    this.ctcpReplies =
+      options.ctcpReplies === false
+        ? undefined
+        : new CtcpReplies({
+            // The background lane, so a reply never delays a line you type.
+            notice: (serverId, nick, text) =>
+              this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
+          });
     this.log = options.log;
     this.sts = options.sts;
     this.protocol = options.protocol ?? {};
@@ -1262,6 +1275,7 @@ export class IrcManager {
     const tags = lineTags(line, msg.tags.get("msgid"));
     switch (v.type) {
       case "privmsg":
+        this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
