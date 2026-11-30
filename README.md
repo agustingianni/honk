@@ -163,15 +163,25 @@ TLS is on by default. Type `/help` inside the client for the commands.
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
-On macOS, the Option key types characters by default instead of acting as Alt,
-so Alt+U, Alt+W and Alt+1 to Alt+9 may not reach honk. Two ways around it:
+On macOS, the Option key types characters by default (Option+2 types `™`)
+instead of acting as Alt, so Alt+U, Alt+W and Alt+1 to Alt+9 may not reach
+honk. On Linux and Windows, Alt works as it is.
 
-- Open the omnibox and pick "View: Toggle User List" or "Close", or type part
-  of a pinned buffer's name to go to it.
-- Make Option act as Alt in your terminal: "Use Option as Meta key" in
-  Terminal.app (Settings > Profiles > Keyboard), "Esc+" for the Option key in
-  iTerm2 (Settings > Profiles > Keys), or `macos-option-as-alt = true` in
-  Ghostty.
+The fix is to make the left Option key act as Alt in your terminal. The right
+Option key keeps typing characters, which matters on layouts that need Option
+for `@` or brackets:
+
+| Terminal | Setting |
+|---|---|
+| Ghostty | `macos-option-as-alt = left` in its config |
+| iTerm2 | Settings > Profiles > Keys > General: "Left Option key" to "Esc+" |
+| kitty | `macos_option_as_alt left` in `kitty.conf` |
+| Alacritty | `option_as_alt = "OnlyLeft"` in the `[window]` table |
+| WezTerm | Nothing to do: the left Option key is Alt by default |
+| Terminal.app | Settings > Profiles > Keyboard: "Use Option as Meta key" (both Option keys) |
+
+Without the setting, use the omnibox instead: pick "View: Toggle User List" or
+"Close", or type part of a pinned buffer's name to go to it.
 
 In Ghostty, Alt+Up and Alt+Down work without this, because Option with an
 arrow key types no character.
