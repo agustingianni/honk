@@ -3,7 +3,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
-import { buffer, nicks, server as testServer } from "../testFixtures.ts";
+import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
@@ -123,16 +123,6 @@ async function statefulPane(buffer: Partial<BufferState>, props: Partial<PanePro
   };
 }
 
-/** The cell of the `nth` (from 0) `text` on `screen`, plus `dx` cells. */
-function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
-  let seen = 0;
-  for (let y = 0; y < screen.length; y++) {
-    for (let x = screen[y]!.indexOf(text); x !== -1; x = screen[y]!.indexOf(text, x + 1)) {
-      if (seen++ === nth) return { x: x + dx, y };
-    }
-  }
-  throw new Error(`"${text}" is not on screen`);
-}
 
 /** The chat rows and dividers of a screen: dividers as "- label -", rows with single spaces. */
 function dividerRows(screen: string[]): string[] {

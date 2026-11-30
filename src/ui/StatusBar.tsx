@@ -1,10 +1,23 @@
 import { useEffect, useState } from "react";
 import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
-import { cellWidth, statusIndicator } from "./display.ts";
+import type { Copied } from "./useSelectionCopy.ts";
+import { cellWidth, statusIndicator, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
+
+/** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
+function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
+  switch (result) {
+    case "copied":
+      return { text: `copied ${chars} chars to clipboard`, color: "accent" };
+    case "sent":
+      return { text: `sent ${chars} chars to the terminal clipboard`, color: "yellow" };
+    case "failed":
+      return { text: "could not copy", color: "red" };
+  }
+}
 
 interface StatusBarProps {
   server: ServerState | undefined;
@@ -16,9 +29,11 @@ interface StatusBarProps {
   pinCount: number;
   /** A newer honk release, or null. */
   update: UpdateNotice | null;
+  /** How a copy went, shown for a moment in place of the key hints. */
+  copied: Copied | null;
 }
 
-export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update }: StatusBarProps) {
+export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update, copied }: StatusBarProps) {
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -60,6 +75,8 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
   const room = width - 4 - leftWidth - 2;
   const hints = statusHints({ sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update }, room);
 
+  const notice = copied && copyNotice(copied);
+
   return (
     <box
       height={3}
@@ -94,13 +111,15 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
         )}
       </text>
 
-      <text fg={theme.fgMuted} flexShrink={0} wrapMode="none">
-        {hints.map((h, i) => (
-          <span key={h.key}>
-            {i > 0 ? "  " : ""}
-            <span fg={theme.accent}>{h.key}</span> {h.label}
-          </span>
-        ))}
+      <text fg={notice ? theme[notice.color] : theme.fgMuted} flexShrink={0} wrapMode="none">
+        {notice
+          ? truncate(notice.text, Math.max(1, room))
+          : hints.map((h, i) => (
+              <span key={h.key}>
+                {i > 0 ? "  " : ""}
+                <span fg={theme.accent}>{h.key}</span> {h.label}
+              </span>
+            ))}
       </text>
     </box>
   );
