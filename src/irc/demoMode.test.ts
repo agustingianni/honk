@@ -109,6 +109,22 @@ describe("Demo.command", () => {
     expect(replies).toEqual([`system: You are now known as ${next}`]);
   });
 
+  test("/topic -delete clears the topic, as on a real server", () => {
+    const { server, replies, run } = setup();
+    run("topic Rust talk");
+    run("topic -delete");
+    expect(server.buffers[DEMO_START.buffer]!.topic).toBe("");
+    expect(replies.at(-1)).toBe(`system: ${DEMO_NICK} cleared the topic`);
+  });
+
+  test("/topic -delete #channel clears that channel's topic, from *status too", () => {
+    const { server, replies, run } = setup();
+    run("topic Rust talk");
+    run(`topic -delete ${DEMO_START.buffer}`, STATUS_BUFFER);
+    expect(server.buffers[DEMO_START.buffer]!.topic).toBe("");
+    expect(replies.at(-1)).toBe(`system: ${DEMO_NICK} cleared the topic`);
+  });
+
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
     const { replies, run } = setup();
     expect(run("connect irc.libera.chat")).toBe(true);

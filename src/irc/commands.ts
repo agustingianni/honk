@@ -1,3 +1,5 @@
+import { isChannelName } from "./names.ts";
+
 /** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
   name: string;
@@ -90,4 +92,15 @@ export function kickedText(channel: string, end = "."): string {
 /** The error for a command that needs a channel or DM, used from *status. */
 export function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;
+}
+
+/**
+ * The channel that "/topic -delete [#channel]" clears: "" for the one you are in, or
+ * undefined when `args` is a topic to set. topicToDelete(["-delete", "#go"]) -> "#go",
+ * and topicToDelete(["-delete", "me"]) -> undefined, so "-delete me" is the new topic.
+ */
+export function topicToDelete(args: readonly string[]): string | undefined {
+  if (args[0]?.toLowerCase() !== "-delete" || args.length > 2) return undefined;
+  const channel = args[1] ?? "";
+  return channel === "" || isChannelName(channel) ? channel : undefined;
 }

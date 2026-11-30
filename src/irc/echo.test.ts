@@ -218,6 +218,15 @@ describe("your own lines with echo-message", () => {
     expect(irc.received.some((l) => l.command === "PRIVMSG" && l.params[1] === "(o.o)  ")).toBe(true);
   });
 
+  test("spaces at the end that don't fit in the last part are dropped, not sent alone", async () => {
+    const long = Array.from({ length: 90 }, (_, i) => `word${i}`).join(" ");
+    m.handleInput(long + " ".repeat(600));
+    await echoed(2);
+    const sent = irc.received.filter((l) => l.command === "PRIVMSG").map((l) => l.params[1]!);
+    expect(sent.length).toBe(2);
+    expect(sent.join("")).toBe(long);
+  });
+
   test("a line the server refused doesn't hide the same text later", async () => {
     m.handleInput("/msg nobody hi");
     await until(() => lines("nobody")[0]?.delivery === "failed");

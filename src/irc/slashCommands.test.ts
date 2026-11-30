@@ -147,11 +147,12 @@ describe("Commands", () => {
     expect(sent).toEqual(["TOPIC #go "]);
   });
 
-  test("/topic -delete with a name that is not a channel says so", () => {
-    const { sent, replies, commands } = setup();
-    commands.run("topic -delete alice");
-    expect(sent).toEqual([]);
-    expect(replies).toEqual([expect.stringMatching(/^error: Usage: \/topic /)]);
+  test("a topic that only starts with -delete is set as the topic", () => {
+    const { sent, commands } = setup();
+    // fit cuts every text to 5 bytes in this setup.
+    commands.run("topic -delete me");
+    commands.run("topic -delete #go now");
+    expect(sent).toEqual(["TOPIC #rust -dele", "TOPIC #rust -dele"]);
   });
 
   test("/topic -delete alone outside a channel says to use it inside one", () => {
