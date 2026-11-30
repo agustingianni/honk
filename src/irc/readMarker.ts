@@ -18,7 +18,7 @@
  * read: they get the "new messages" divider and the unread count.
  */
 
-import type { ActiveBuffer, ChatMessage } from "../types.ts";
+import type { ActiveBuffer, ChatMessage, MessageKind } from "../types.ts";
 import { systemClock, type Clock } from "../clock.ts";
 import { parseTimestampParam } from "./ircLine.ts";
 import { type Casemapping, nameKey } from "./names.ts";
@@ -55,6 +55,11 @@ export function isHistoryService(nick: string | undefined): boolean {
  * Ergo's HistServ replays are not. missed.ts uses the same rule, and the Log keeps no
  * HistServ line (logRecorder.ts).
  */
+/** A Line someone wrote: a message, an action or a notice. */
+export function isTalkKind(kind: MessageKind): boolean {
+  return kind === "message" || kind === "action" || kind === "notice";
+}
+
 export function isReadableLine(message: ChatMessage): boolean {
   return (
     !message.isSelf &&

@@ -11,13 +11,15 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { kickedText } from "../irc/commands.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
-import type { BufferState, ChatMessage, ModeSyntax, NickEntry, ServerState } from "../types.ts";
+import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
-import { getCompletions } from "./completion.ts";
+import { type Completion, getCompletions, splitLastWord } from "./completion.ts";
+import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
-import { type FeedRow, feedRows, rowWith, runGlyph, runText } from "./eventRuns.ts";
+import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
@@ -50,6 +52,8 @@ interface ChatPaneProps {
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
   nickColumnMemory?: NickColumnMemory;
+  /** Which join, part and quit lines show, from the "joinPart" config key. "all" when left out. */
+  joinPart?: JoinPartMode;
   /**
    * A search hit opened here (#119): its Line is highlighted and scrolled into view,
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
@@ -70,6 +74,33 @@ const WHEEL_LINES = 3;
 const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
+/** The rows of the input bar at the bottom of the pane. */
+const INPUT_BAR_HEIGHT = 3;
+/** The columns left of the prompt in the input bar. */
+const INPUT_BAR_PADDING = 2;
+/** Between the prompt label ("libera/#honk") and the text you type. */
+const PROMPT_ARROW = ` ${glyphs.prompt} `;
+
+/** True when the input holds the selected match, in the Buffer the matches came from. */
+function completionInInput(c: TabCompletion, input: string, bufferKey: string): boolean {
+  return c.bufferKey === bufferKey && c.matches[c.index]?.line === input;
+}
+
+/** True when the list of matches shows: the input holds one of several. */
+function completionListOpen(c: TabCompletion, input: string, bufferKey: string): boolean {
+  return c.matches.length > 1 && completionInInput(c, input, bufferKey);
+}
+
+/** A Tab completion in progress. */
+interface TabCompletion {
+  matches: Completion[];
+  /** The match in the input. */
+  index: number;
+  /** The input line before the first Tab. Esc puts it back. */
+  original: string;
+  /** The Buffer the matches came from. Another Buffer shown closes the list. */
+  bufferKey: string;
+}
 
 /** True when the view shows the last row of `sb`. */
 function isAtBottom(sb: ScrollBoxRenderable): boolean {
@@ -108,7 +139,7 @@ function dayOfTopLine(
 
 /** Lines that the "new messages below" bar counts. */
 function isChatLine(m: ChatMessage): boolean {
-  return (m.kind === "message" || m.kind === "action" || m.kind === "notice") && !m.isSelf;
+  return isTalkKind(m.kind) && !m.isSelf;
 }
 
 
@@ -417,6 +448,7 @@ export function ChatPane({
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
+  joinPart = "all",
   jump,
 }: ChatPaneProps) {
   const inputRef = useRef<InputRenderable>(null);
@@ -426,8 +458,14 @@ export function ChatPane({
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
 
-  // Tab completion state
-  const completionRef = useRef<{ matches: string[]; index: number } | null>(null);
+  // Tab completion: the matches, the one in the input, and the line before Tab, which
+  // Esc puts back. The ref is for the key handler, the state draws the list.
+  const completionRef = useRef<TabCompletion | null>(null);
+  const [completion, setCompletionState] = useState<TabCompletion | null>(null);
+  const setCompletion = (next: TabCompletion | null) => {
+    completionRef.current = next;
+    setCompletionState(next);
+  };
   // Up/Down sent-message history
   const historyRef = useRef<string[]>([]);
   const historyIdxRef = useRef<number>(-1);
@@ -446,24 +484,37 @@ export function ChatPane({
 
   useKeyboard((key) => {
     if (!inputFocused) return;
+    const current = inputRef.current?.value ?? inputValue;
+    const active = completionRef.current;
+    // The list is open while the input holds one of several matches.
+    const listOpen = active !== null && completionListOpen(active, current, bufferKey);
+
+    if (key.name === "escape" && listOpen) {
+      setCompletion(null);
+      setInputText(active.original);
+      return;
+    }
     if (key.name === "escape" && jump) {
       jump.onBack();
       return;
     }
 
+    // Tab and Shift+Tab move to the next and previous match. While the list is open,
+    // Up and Down do too, instead of walking the sent-line history.
+    let step = 0;
+    if (key.name === "tab") step = key.shift ? -1 : 1;
+    else if (listOpen && !key.meta && !key.option && !key.ctrl && !key.shift) {
+      if (key.name === "up") step = -1;
+      if (key.name === "down") step = 1;
+    }
+    if (step !== 0 && active && completionInInput(active, current, bufferKey)) {
+      const index = (active.index + step + active.matches.length) % active.matches.length;
+      setCompletion({ ...active, index });
+      setInputText(active.matches[index]!.line);
+      return;
+    }
+
     if (key.name === "tab") {
-      const current = inputRef.current?.value ?? inputValue;
-      const active = completionRef.current;
-
-      if (active && active.matches[active.index] === current) {
-        const delta = key.shift ? -1 : 1;
-        const nextIdx =
-          (active.index + delta + active.matches.length) % active.matches.length;
-        active.index = nextIdx;
-        setInputText(active.matches[nextIdx]!);
-        return;
-      }
-
       const channels = (server?.bufferOrder ?? []).filter(
         (b) => server?.buffers[b]?.kind === "channel",
       );
@@ -476,8 +527,8 @@ export function ChatPane({
       });
 
       if (matches.length > 0) {
-        completionRef.current = { matches, index: 0 };
-        setInputText(matches[0]!);
+        setCompletion({ matches, index: 0, original: current, bufferKey });
+        setInputText(matches[0]!.line);
       }
       return;
     }
@@ -504,7 +555,7 @@ export function ChatPane({
     if (historyUp) {
       const hist = historyRef.current;
       if (hist.length === 0) return;
-      completionRef.current = null;
+      setCompletion(null);
       if (historyIdxRef.current === -1) {
         draftRef.current = inputRef.current?.value ?? inputValue;
         historyIdxRef.current = hist.length - 1;
@@ -518,7 +569,7 @@ export function ChatPane({
     if (historyDown) {
       const hist = historyRef.current;
       if (historyIdxRef.current === -1) return;
-      completionRef.current = null;
+      setCompletion(null);
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;
         setInputText(hist[historyIdxRef.current]!);
@@ -621,7 +672,7 @@ export function ChatPane({
     if (id === null) return;
     keepAtTopRef.current = null;
     // Older Events can join the run it was in, which then starts earlier.
-    const row = rowWith(feedRef.current, id);
+    const row = rowWith(feedRef.current, messagesRef.current, id);
     if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
   }, [buffer?.messages]);
   // A search hit opened here starts a third of the way down, as in the Context view.
@@ -688,7 +739,7 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      completionRef.current = null;
+      setCompletion(null);
       historyIdxRef.current = -1;
     }
   };
@@ -703,7 +754,7 @@ export function ChatPane({
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
-    completionRef.current = null;
+    setCompletion(null);
     onSubmit(text);
     setInputText("");
     // Sending a line means you want to see it, even if you had scrolled up.
@@ -721,12 +772,15 @@ export function ChatPane({
       })
     : [];
 
+  // The joins, parts and quits that "joinPart" hides (#33).
+  const quiet = useMemo(() => quietEvents(messages, joinPart, casemapping), [messages, joinPart, casemapping]);
   // A run of joins, parts and quits shows as one line (#251). A divider splits a run,
   // and a search hit opened here stays on its own line.
   const feed = feedRows(
     messages,
     (i) => (marks[i]?.length ?? 0) > 0,
     (line) => line.id === jump?.lineId,
+    (i) => quiet.has(messages[i]!.id),
   );
   feedRef.current = feed;
   const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
@@ -808,8 +862,10 @@ export function ChatPane({
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}
             </text>
           )}
-          {buffer && feed.map(({ line, index: idx, run }) => {
-            const prev = idx > 0 ? buffer.messages[idx - 1] : undefined;
+          {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {
+            // The Line on the row above, so two Lines of one nick still group when a
+            // hidden quit sits between them.
+            const prev = feed[row - 1]?.line;
             const above = marks[idx] ?? [];
             const folded = run && foldedLine(line, run);
             const msg = folded?.line ?? line;
@@ -823,7 +879,8 @@ export function ChatPane({
             return (
               <box key={msg.id} id={rowId(msg.id)} flexDirection="column" width="100%">
                 <Dividers marks={above} paneWidth={paneWidth} />
-                <MessageRow
+                {/* A Line that "joinPart" hides, with a divider above it: only the divider shows. */}
+                {!hidden && <MessageRow
                   msg={msg}
                   grouped={grouped}
                   highlightMentions={buffer.kind === "channel"}
@@ -834,7 +891,7 @@ export function ChatPane({
                   modeSyntax={server?.modeSyntax}
                   myNick={myNick}
                   casemapping={casemapping}
-                />
+                />}
               </box>
             );
           })}
@@ -857,10 +914,29 @@ export function ChatPane({
         </Clickable>
       )}
 
+      {inputFocused && completion && completionListOpen(completion, inputValue, bufferKey) ? (
+        <CompletionList
+          matches={completion.matches}
+          selected={completion.index}
+          // Under the word being completed: after the prompt and the text before the word.
+          left={
+            INPUT_BAR_PADDING +
+            cellWidth(promptLabel) +
+            cellWidth(PROMPT_ARROW) +
+            cellWidth(splitLastWord(completion.original).before)
+          }
+          // Over the input bar's empty top row, right above the input line.
+          bottom={INPUT_BAR_HEIGHT - 1}
+          maxWidth={paneWidth}
+          // The feed's rows and that empty row. Before the first layout, room for all.
+          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + 1}
+        />
+      ) : null}
+
       {/* Shaded prompt input bar */}
       <box
-        height={3}
-        paddingLeft={2}
+        height={INPUT_BAR_HEIGHT}
+        paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
         paddingTop={1}
         backgroundColor={theme.bgInput}
@@ -871,7 +947,7 @@ export function ChatPane({
           <span fg={theme.accent}>
             <strong>{promptLabel}</strong>
           </span>
-          <span fg={theme.cyan}> {glyphs.prompt} </span>
+          <span fg={theme.cyan}>{PROMPT_ARROW}</span>
         </text>
         <input
           ref={inputRef}

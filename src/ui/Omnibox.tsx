@@ -2,6 +2,7 @@ import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
+import { MatchLabel, windowStart } from "./matchList.tsx";
 import {
   findSlashCommand,
   listCommand,
@@ -345,28 +346,6 @@ function fitRow(item: OmniboxItem, width: number): { label: string; detail?: str
   const detailFits = detailRoom >= 3 + cellWidth(glyphs.ellipsis);
   const detail = item.detail && detailFits ? truncate(item.detail, detailRoom) : undefined;
   return { label, detail };
-}
-
-/**
- * Splits a fitted label into runs of matched and unmatched characters, for the
- * highlight. A label cut short (`cut`, as in "Server: Reconn...") drops the
- * matches past the cut.
- */
-export function highlightRuns(
-  label: string,
-  cut: boolean,
-  highlights: readonly number[] = [],
-): { text: string; hit: boolean }[] {
-  const shown = cut ? label.length - glyphs.ellipsis.length : label.length;
-  const hits = new Set(highlights.filter((p) => p < shown));
-  const runs: { text: string; hit: boolean }[] = [];
-  for (let i = 0; i < label.length; i++) {
-    const hit = hits.has(i);
-    const last = runs.at(-1);
-    if (last && last.hit === hit) last.text += label[i];
-    else runs.push({ text: label[i]!, hit });
-  }
-  return runs;
 }
 
 export function Omnibox({
@@ -1055,13 +1034,8 @@ export function Omnibox({
   // The theme list and the search hits can be long: show a window of rows that keeps
   // the selection in view.
   const scrolls = mode !== "main";
-  const windowStart = scrolls
-    ? Math.min(
-        Math.max(0, selectedIndex - Math.floor(MAX_RESULTS / 2)),
-        Math.max(0, items.length - MAX_RESULTS),
-      )
-    : 0;
-  const visible = scrolls ? items.slice(windowStart, windowStart + MAX_RESULTS) : items;
+  const firstRow = scrolls ? windowStart(selectedIndex, items.length, MAX_RESULTS) : 0;
+  const visible = scrolls ? items.slice(firstRow, firstRow + MAX_RESULTS) : items;
 
   return (
     <box
@@ -1129,7 +1103,7 @@ export function Omnibox({
           ))
         ) : (
           visible.map((item, row) => {
-            const isSel = windowStart + row === selectedIndex;
+            const isSel = firstRow + row === selectedIndex;
             const { label, detail } = fitRow(item, rowWidth);
             return (
               <Clickable
@@ -1144,16 +1118,13 @@ export function Omnibox({
                 onMouseDown={() => select(item)}
               >
                 <text>
-                  <span fg={isSel ? theme.accent : theme.bgOverlay}>
-                    {isSel ? glyphs.selectedRow : " "}
-                  </span>
-                  <span fg={item.labelColor ?? theme.fgPrimary}> </span>
-                  {/* The characters the query matched stand out, as in VS Code and fzf. */}
-                  {highlightRuns(label, label !== item.label, item.highlights).map((run, i) => (
-                    <span key={i} fg={run.hit ? theme.orange : (item.labelColor ?? theme.fgPrimary)}>
-                      {isSel || run.hit ? <strong>{run.text}</strong> : run.text}
-                    </span>
-                  ))}
+                  <MatchLabel
+                    label={label}
+                    full={item.label}
+                    highlights={item.highlights}
+                    color={item.labelColor ?? theme.fgPrimary}
+                    selected={isSel}
+                  />
                 </text>
 
                 <text>

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { applyGlyphs } from "./glyphs.ts";
-import { highlightRuns, rankActions, type RecentActions } from "./Omnibox.tsx";
+import { highlightRuns } from "./matchList.tsx";
+import { rankActions, type RecentActions } from "./Omnibox.tsx";
 
 type Action = { id: string; label: string; detail?: string; historyKey?: string };
 

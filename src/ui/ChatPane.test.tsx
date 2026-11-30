@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
+import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
+import { glyphs } from "./glyphs.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
 /** Noon today, so the buffer starts on today and gets no day divider. */
@@ -61,7 +63,7 @@ async function renderPane(
 ) {
   const full = fullBuffer(buffer);
   const server = testServer("test", [full], { nick: "me", ...serverFields });
-  const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, captureSpans, mockMouse, mockInput, renderer } = await testRender(
     <ChatPane {...paneProps({ server, buffer: full, paneWidth: width, ...props })} />,
     { width, height: 24 },
   );
@@ -76,6 +78,7 @@ async function renderPane(
     screen: captureCharFrame().split("\n"),
     captureCharFrame,
     mockMouse,
+    mockInput,
     renderer,
     renderOnce,
     captureSpans,
@@ -761,6 +764,41 @@ describe("a run of joins, parts and quits", () => {
     ]);
   });
 
+  test("with joinPart smart, the Events of people who did not talk are hidden", async () => {
+    const { screen, destroy } = await renderPane(
+      {
+        messages: [
+          event(1, "robin", "join"),
+          say(2, "hi"),
+          event(3, "guest", "join"),
+          say(4, "ok"),
+          { ...say(5, "hello"), from: "robin" },
+          event(6, "guest", "quit"),
+        ],
+      },
+      80,
+      { joinPart: "smart" },
+    );
+    destroy();
+    // fern's two Lines group across the hidden join, as if it were not there.
+    expect(dividerRows(screen)).toEqual([
+      "12:01 → │ robin joined #honk",
+      "12:02 fern │ hi",
+      "│ ok",
+      "12:05 robin │ hello",
+    ]);
+  });
+
+  test("a hidden Event with a divider above it leaves the divider in its place", async () => {
+    const { screen, destroy } = await renderPane(
+      { messages: [say(1, "hi"), event(2, "guest", "join"), say(3, "ok")], unread: 1, firstUnreadId: "e2" },
+      80,
+      { joinPart: "none" },
+    );
+    destroy();
+    expect(dividerRows(screen)).toEqual(["12:01 fern │ hi", "- new -", "12:03 fern │ ok"]);
+  });
+
   test("the new marker inside a run splits it in two", async () => {
     const screen = await renderLines(
       {
@@ -824,6 +862,38 @@ describe("a run of joins, parts and quits", () => {
     }
   });
 
+  test("loading older Lines keeps the top in place when the top Line is a hidden Event", async () => {
+    // With joinPart "none", the join of guest has no row. After the load, the row that
+    // was at the top, "newer 0", must still be there.
+    const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
+    const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
+    let loaded = false;
+    const pane = await statefulPane(
+      { messages: newer },
+      {
+        paneWidth: 80,
+        joinPart: "none",
+        onLoadOlder: () => {
+          if (loaded) return 0;
+          loaded = true;
+          pane.set({ buffer: { messages: [...older, ...newer] } });
+          return older.length;
+        },
+      },
+      24,
+    );
+    try {
+      await pane.renderOnce();
+      for (let i = 0; i < 15 && !loaded; i++) await act(() => pane.mockMouse.scroll(10, 10, "up"));
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      expect(loaded).toBe(true);
+      const rows = dividerRows(pane.captureCharFrame().split("\n"));
+      expect(rows[0]).toBe("12:40 fern │ newer 0");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
   test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
     const nicks = ["lou", "mallory", "nina", "oscar", "pat", "quinn", "rosa", "sam"];
     const screen = await renderLines(
@@ -840,5 +910,105 @@ describe("a run of joins, parts and quits", () => {
       // 40 cells. One more name ("nina") would take 46, and the body has 44.
       "12:00 → │ lou, mallory +6 joined ← tess, uma quit",
     ]);
+  });
+});
+
+describe("the Tab completion list", () => {
+  /** A #honk with alice, alan and kalle in it, focused, with `typed` in the input. */
+  async function typedPane(typed: string, users = nicks("me", "alice", "alan", "kalle")) {
+    const pane = await renderPane({ users }, 60, { inputFocused: true });
+    await act(async () => pane.mockInput.typeText(typed));
+    await pane.renderOnce();
+    const press = async (key: KeyInput, modifiers?: { shift?: boolean }) => {
+      await act(async () => pane.mockInput.pressKey(key, modifiers));
+      // A lone Esc byte may start a longer key, so the parser waits a moment for more.
+      if (key === "ESCAPE") await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await pane.renderOnce();
+    };
+    const screen = () => pane.captureCharFrame();
+    /** The text of the input row, after the prompt. */
+    const input = () => screen().split("\n").find((row) => row.includes("test/#honk"))!.split(glyphs.prompt).at(-1)!.trim();
+    return { ...pane, press, screen, input };
+  }
+
+  test("Tab puts in the best match and shows all of them, selected first", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("alan:");
+      const screen = pane.screen();
+      expect(screen).toContain(`${glyphs.selectedRow} alan`);
+      expect(screen).toContain("  alice");
+      expect(screen).toContain("  kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Tab, Shift+Tab, Up and Down move the selection and the input with it", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("TAB");
+      expect(pane.input()).toBe("alice:");
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
+      await pane.press("ARROW_DOWN");
+      expect(pane.input()).toBe("kalle:");
+      await pane.press("ARROW_UP");
+      expect(pane.input()).toBe("alice:");
+      await pane.press("TAB", { shift: true });
+      expect(pane.input()).toBe("alan:");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc closes the list and puts back what you typed", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("ESCAPE");
+      expect(pane.input()).toBe("al");
+      expect(pane.screen()).not.toContain("kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("typing closes the list and keeps the match", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await act(async () => pane.mockInput.typeText("hi"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("alan: hi");
+      expect(pane.screen()).not.toContain("kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the list opens under the word it completes", async () => {
+    const pane = await typedPane("hello al");
+    try {
+      await pane.press("TAB");
+      const rows = pane.screen().split("\n");
+      const inputRow = rows.find((row) => row.includes("test/#honk"))!;
+      const top = rows.find((row) => row.includes(glyphs.border?.topLeft ?? "╭"))!;
+      expect(top.indexOf(glyphs.border?.topLeft ?? "╭")).toBe(inputRow.indexOf("alan"));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a single match goes in with no list", async () => {
+    const pane = await typedPane("ka");
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("kalle:");
+      expect(pane.screen()).not.toContain(glyphs.selectedRow);
+    } finally {
+      pane.destroy();
+    }
   });
 });

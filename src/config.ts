@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
-import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
+import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 /** The nick column in the chat is never narrower than this. */
@@ -169,6 +169,12 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
+  const joinPart = parsed.joinPart ?? undefined;
+  if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
+    throw new ConfigError(
+      `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
+    );
+  }
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   for (const s of servers) {
@@ -184,6 +190,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpReplies,
     timestamps,
     nickColumnMax,
+    joinPart,
     logs,
     servers: servers.map((s, idx) => ({
       id: s.id || s.name || s.host || `server-${idx + 1}`,
@@ -206,7 +213,7 @@ function readConfigFile(path: string): AppConfig | null {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & { nickColumnMax: number };
+export type LoadedConfig = AppConfig & { nickColumnMax: number; joinPart: JoinPartMode };
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
   const flags = parseArgs(argv);
@@ -302,7 +309,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     };
   }
 
-  return { ...config, nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT };
+  return { ...config, nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT, joinPart: config.joinPart ?? "all" };
 }
 
 export function defaultConfigPath(): string {

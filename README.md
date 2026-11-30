@@ -180,7 +180,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
-| Tab, Shift+Tab | Complete a nick or channel name, and cycle through the matches |
+| Tab, Shift+Tab | Complete a nick, channel or command. With several matches, a list shows them all: Tab, Shift+Tab, Up and Down move in it, Esc puts back what you typed |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines |
@@ -543,6 +543,26 @@ To let it grow wider, up to 32, or keep it narrower:
 The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
+
+### Join and part lines
+
+Three or more joins, parts and quits in a row show as one line, such as
+`carol, dave joined ← frank quit`. To also hide the lines of people who are not
+talking:
+
+```json
+{ "joinPart": "smart", "servers": [] }
+```
+
+| Value | Shows |
+|---|---|
+| `"all"` | every join, part and quit line (the default) |
+| `"smart"` | a line only if that person sent a message, an action or a notice in the channel within 10 minutes before or after it |
+| `"none"` | no join, part or quit lines |
+
+So with `"smart"`, someone who joins and then talks keeps their join line.
+Your own joins, kicks and nick changes always show. The lines are only hidden:
+change the setting and restart honk to see them again.
 
 ### Mouse
 

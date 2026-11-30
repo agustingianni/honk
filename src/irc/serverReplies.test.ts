@@ -149,6 +149,26 @@ test("the topic on join shows without who set it", async () => {
   expect(texts("#rust").some((t) => t.startsWith("Set by"))).toBe(false);
 });
 
+test("the topic of a channel the config joins goes in the header, not the chat", async () => {
+  // Like opening honk on a Bouncer: every channel is joined again, none by /join.
+  irc.setTopic("#honk", "Rust talk", "alice");
+  await inHonk();
+  await until(() => server().buffers["#honk"]?.topic === "Rust talk");
+  irc.sendRaw(":alice!a@host PRIVMSG #honk :marker");
+  await until(() => texts("#honk").includes("marker"));
+  expect(texts("#honk").some((t) => t.startsWith("Topic:"))).toBe(false);
+});
+
+test("a /join of a channel with no topic does not make a later topic look like a join's", async () => {
+  await inHonk();
+  m.handleInput("/join #empty");
+  await until(() => Boolean(server().buffers["#empty"]?.users.length));
+  // Unasked, as when another client of yours on a Bouncer asks. honk knows no topic yet.
+  irc.sendRaw(":fake.irc 332 $NICK #empty :x");
+  await until(() => server().buffers["#empty"]?.topic === "x");
+  expect(texts("#empty").some((t) => t.startsWith("Topic:"))).toBe(false);
+});
+
 test("/history with nothing older says so", async () => {
   await inHonk();
   m.handleInput("/history 5");

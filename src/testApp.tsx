@@ -35,6 +35,7 @@ export async function renderApp(logSearch: LogSearch, manager = welcome()) {
       logSearch={logSearch}
       copyText={async () => "copied"}
       nickColumnMax={16}
+      joinPart="all"
     />,
     { width: 100, height: 30 },
   );
