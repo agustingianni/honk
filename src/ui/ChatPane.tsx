@@ -43,10 +43,11 @@ interface ChatPaneProps {
   /** A click on a channel name in a message: join it, or switch to it. */
   onJoinChannel: (channel: string) => void;
   /**
-   * The server's Channel list, for Tab completion of "#" words. It may start loading the
-   * list, which then comes as `server.channelList`. See IrcManager.loadChannelsToComplete.
+   * The server's Channel list, for Tab completion of "#" words, and whether a LIST is
+   * loading. `load` (a Tab press) may start one, whose channels then come as
+   * `server.channelList`. See IrcManager.channelsToComplete.
    */
-  knownChannels?: () => readonly ChannelEntry[];
+  knownChannels?: (load: boolean) => { channels: readonly ChannelEntry[]; loading: boolean };
   /** A plain click on a link in a message or the topic. Opens it in the browser by default. */
   onOpenLink?: (href: string) => void;
   /**
@@ -492,7 +493,9 @@ export function ChatPane({
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
 
+  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
   const setInputText = (next: string) => {
+    setCompletion(null);
     programmaticRef.current = true;
     setInputValue(next);
     if (inputRef.current) {
@@ -512,8 +515,9 @@ export function ChatPane({
   const refreshCompletion = (line: string, keepSelection: boolean) => {
     const active = completionRef.current;
     if (!active) return;
-    const matches = completionsOf(line);
-    if (matches.length === 0 && !(channelListLoading && isChannelWord(line))) {
+    // Only a Tab press loads the channel list, so a failed LIST is not sent again here.
+    const { matches, listComing } = completionsOf(line, false);
+    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing)) {
       setCompletion(null);
       return;
     }
@@ -521,16 +525,29 @@ export function ChatPane({
     const index = Math.max(0, matches.findIndex((m) => m.label === selected));
     setCompletion({ ...active, matches, index });
   };
-  /** The Tab completions of `line` in this Buffer. */
-  const completionsOf = (line: string) =>
-    getCompletions(line, {
+  /**
+   * The Tab completions of `line` in this Buffer, and whether more are coming: the word
+   * is a channel name and its channel list is loading. `load`: may start a LIST.
+   */
+  const completionsOf = (line: string, load: boolean) => {
+    let listComing = false;
+    const matches = getCompletions(line, {
       users: buffer?.users ?? [],
       messages: buffer?.messages ?? [],
       channels: (server?.bufferOrder ?? []).filter((b) => server?.buffers[b]?.kind === "channel"),
-      knownChannels,
+      // Only called for a "#" word.
+      knownChannels: knownChannels
+        ? () => {
+            const { channels, loading } = knownChannels(load);
+            listComing = loading;
+            return channels;
+          }
+        : undefined,
       myNick: server?.nick ?? "",
       casemapping,
     });
+    return { matches, listComing };
+  };
 
   useKeyboard((key) => {
     if (!inputFocused) return;
@@ -574,8 +591,7 @@ export function ChatPane({
       if (key.shift) return;
       // A "#" word whose channel list is not here yet: Tab starts loading it (see
       // knownChannels), and the list waits for its matches.
-      const listComing = isChannelWord(current) && (channelList === undefined || channelListLoading);
-      const matches = completionsOf(current);
+      const { matches, listComing } = completionsOf(current, true);
       if (matches.length === 1 && !listComing) {
         // The only match: put it in at once, with no list.
         setInputText(matches[0]!.line);

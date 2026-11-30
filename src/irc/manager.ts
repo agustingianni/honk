@@ -46,7 +46,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { type ChannelEntry, ChannelLists } from "./channelList.ts";
+import { type ChannelEntry, ChannelLists, isLoading } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
@@ -682,19 +682,26 @@ export class IrcManager {
   }
 
   /**
-   * The channels in a Server's Channel list, for Tab completion. It may load the list,
-   * and the snapshot shows what it loads:
+   * The channels in a Server's Channel list, for Tab completion, and whether a LIST is
+   * loading, whose channels come when it ends (on the snapshot). The first call reads the
+   * list an earlier run saved, if this run has none yet.
    *
-   *  - The first call reads the list an earlier run saved, if this run has none yet.
-   *  - With no list at all, not even a saved one, it sends a LIST when connected. Its
-   *    channels come when the LIST ends. A list that exists is never asked for again
-   *    here, however old: refreshing it is the Channel list picker's job.
+   * `load` (a Tab press): with no complete list, not even a saved one, it also sends a
+   * LIST when connected, also after a LIST that failed, such as ergo's "wait a minute
+   * after connecting". A complete list is never asked for again here, however old:
+   * refreshing it is the Channel list picker's job.
    */
-  loadChannelsToComplete(serverId: string): readonly ChannelEntry[] {
+  channelsToComplete(
+    serverId: string,
+    { load }: { load: boolean },
+  ): { channels: readonly ChannelEntry[]; loading: boolean } {
     this.channelLists.restore(serverId);
+    const before = this.channelLists.get(serverId);
+    if (load && before?.updatedAt === undefined && !isLoading(before) && this.liveSession(serverId)) {
+      this.channelLists.request(serverId);
+    }
     const list = this.channelLists.get(serverId);
-    if (!list && this.liveSession(serverId)) this.channelLists.request(serverId);
-    return list?.channels ?? [];
+    return { channels: list?.channels ?? [], loading: isLoading(list) };
   }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */

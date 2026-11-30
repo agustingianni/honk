@@ -84,6 +84,53 @@ function rankCandidates(query: string, candidates: Iterable<string>, tiebreak?: 
 }
 
 /**
+ * A channel list made ready for completion, built once per list: each name once as the
+ * server folds it (the first spelling wins), with its user count and folded name. It
+ * also keeps the last search, because the list filters again on every typed letter.
+ */
+interface KnownIndex {
+  readonly list: readonly ChannelEntry[];
+  readonly casemapping: Casemapping;
+  readonly names: readonly string[];
+  readonly users: ReadonlyMap<string, number>;
+  readonly keys: ReadonlyMap<string, string>;
+  last?: { query: string; matched: readonly string[]; tiers: { prefix: Ranked[]; rest: Ranked[] } };
+}
+
+let knownIndex: KnownIndex | undefined;
+
+function knownIndexFor(list: readonly ChannelEntry[], casemapping: Casemapping): KnownIndex {
+  if (knownIndex?.list === list && knownIndex.casemapping === casemapping) return knownIndex;
+  const users = new Map<string, number>();
+  const keys = new Map<string, string>();
+  const seen = new Set<string>();
+  for (const entry of list) {
+    const k = nameKey(entry.name, casemapping);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    users.set(entry.name, entry.users);
+    keys.set(entry.name, k);
+  }
+  knownIndex = { list, casemapping, names: [...users.keys()], users, keys };
+  return knownIndex;
+}
+
+/**
+ * The channels of the list that match `query`, ranked, bigger channels first as in the
+ * channel picker. A query that only adds letters to the last one searches only the last
+ * matches: every name that matches "#rus" also matched "#ru".
+ */
+function searchKnown(index: KnownIndex, query: string): { prefix: Ranked[]; rest: Ranked[] } {
+  const last = index.last;
+  if (last?.query === query) return last.tiers;
+  const candidates = last && query.startsWith(last.query) ? last.matched : index.names;
+  const byUsers: Tiebreak = (a, b) => index.users.get(b)! - index.users.get(a)! || byName(a, b);
+  const tiers = rankTiers(query, candidates, byUsers);
+  index.last = { query, matched: [...tiers.prefix, ...tiers.rest].map((r) => r.name), tiers };
+  return tiers;
+}
+
+/**
  * Splits `input` before its last word, the one Tab completes:
  *
  *   "hello al" -> { before: "hello ", word: "al" }
@@ -121,32 +168,20 @@ export function getCompletions(
 
   // 2. Channel name (#...): the ones you are in, and the rest of the channel list.
   if (token.startsWith("#")) {
-    const channel = ({ name, positions }: Ranked): Completion => {
-      const count = users.get(name);
-      return {
-        line: `${before}${name} `,
-        label: name,
-        highlights: positions,
-        kind: "channel",
-        detail: count?.toLocaleString("en-US"),
-      };
-    };
-    // The channel list without the channels you are in, once per name as the server
-    // folds it: the user count of each.
-    const seen = new Set(ctx.channels.map((name) => nameKey(name, ctx.casemapping)));
-    const users = new Map<string, number>();
-    for (const entry of ctx.knownChannels?.() ?? []) {
-      const k = nameKey(entry.name, ctx.casemapping);
-      if (seen.has(k)) continue;
-      seen.add(k);
-      users.set(entry.name, entry.users);
-    }
+    const index = knownIndexFor(ctx.knownChannels?.() ?? [], ctx.casemapping);
+    const joinedKeys = new Set(ctx.channels.map((name) => nameKey(name, ctx.casemapping)));
+    const channel = ({ name, positions }: Ranked): Completion => ({
+      line: `${before}${name} `,
+      label: name,
+      highlights: positions,
+      kind: "channel",
+      detail: index.users.get(name)?.toLocaleString("en-US"),
+    });
     const joined = rankTiers(token, ctx.channels);
-    // Bigger channels first, as in the channel picker.
-    const byUsers: Tiebreak = (a, b) => users.get(b)! - users.get(a)! || byName(a, b);
-    const known = rankTiers(token, users.keys(), byUsers);
-    const knownPrefix = known.prefix.slice(0, MAX_KNOWN_CHANNELS);
-    const knownRest = known.rest.slice(0, MAX_KNOWN_CHANNELS - knownPrefix.length);
+    const known = searchKnown(index, token);
+    const notJoined = (r: Ranked) => !joinedKeys.has(index.keys.get(r.name)!);
+    const knownPrefix = known.prefix.filter(notJoined).slice(0, MAX_KNOWN_CHANNELS);
+    const knownRest = known.rest.filter(notJoined).slice(0, MAX_KNOWN_CHANNELS - knownPrefix.length);
     // A channel that starts with the word beats one that only matches it fuzzily, even
     // one you are in: "#ru" -> "#rust" (known) before "#trust-me" (joined).
     return [...joined.prefix, ...knownPrefix, ...joined.rest, ...knownRest].map(channel);

@@ -57,7 +57,7 @@ export function CompletionList({
   maxHeight: number;
 }) {
   // All the matches, not only the ones in view, so the box keeps its width as it
-  // scrolls. Measured once: the matches stay the same while you move in the list.
+  // scrolls. Measured again only when typing changes the matches, not on a move.
   // A detail (a user count) sits 2 cells right of the label.
   const widestLabel = useMemo(
     () => Math.max(0, ...matches.map((m) => cellWidth(m.label) + (m.detail ? 2 + cellWidth(m.detail) : 0))),

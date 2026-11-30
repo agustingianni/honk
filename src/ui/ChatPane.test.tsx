@@ -1045,10 +1045,13 @@ describe("the Tab completion list", () => {
   });
 
   test("channels from the channel list show their user count", async () => {
-    const knownChannels = () => [
-      { name: "#ruby", users: 412, topic: "" },
-      { name: "#rust", users: 1051, topic: "" },
-    ];
+    const knownChannels = () => ({
+      channels: [
+        { name: "#ruby", users: 412, topic: "" },
+        { name: "#rust", users: 1051, topic: "" },
+      ],
+      loading: false,
+    });
     const pane = await typedPane("/join #ru", undefined, { knownChannels });
     try {
       await pane.press("TAB");
@@ -1057,6 +1060,46 @@ describe("the Tab completion list", () => {
       expect(rows.find((row) => row.includes("#ruby"))).toMatch(/#ruby +412 /);
       await pane.press("RETURN");
       expect(pane.input()).toBe("/join #rust");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a paste of several lines closes the list", async () => {
+    const pasted: string[][] = [];
+    const pane = await typedPane("al", undefined, { onPasteLines: (lines) => pasted.push(lines) });
+    try {
+      await pane.press("TAB");
+      await act(async () => pane.mockInput.pasteBracketedText("x\ny"));
+      await pane.renderOnce();
+      expect(pasted).toEqual([["alx", "y"]]);
+      expect(pane.screen()).not.toContain("kalle");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a # word with one match and no list coming goes in at once", async () => {
+    const offline = () => ({ channels: [], loading: false });
+    const pane = await typedPane("#hon", undefined, { knownChannels: offline });
+    try {
+      await pane.press("TAB");
+      expect(pane.input()).toBe("#honk");
+      expect(pane.screen()).not.toContain(glyphs.selectedRow);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a Tab with no match leaves nothing behind that opens the list later", async () => {
+    const offline = () => ({ channels: [], loading: false });
+    const pane = await typedPane("#hz", undefined, { knownChannels: offline });
+    try {
+      await pane.press("TAB");
+      // "#h" matches #honk, but no Tab asked for a list since.
+      await pane.press("BACKSPACE");
+      expect(pane.input()).toBe("#h");
+      expect(pane.screen()).not.toContain(glyphs.selectedRow);
     } finally {
       pane.destroy();
     }
@@ -1081,7 +1124,7 @@ test("Tab on a # word waits for the channel list, then shows its matches", async
     {},
     {
       inputFocused: true,
-      knownChannels: () => channels,
+      knownChannels: () => ({ channels, loading: channels.length === 0 }),
       server: withList({ channels: [], state: "loading", received: 1834, includeSmall: false }),
     },
     16,
