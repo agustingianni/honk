@@ -268,8 +268,12 @@ a public address without TLS, anyone on the network path could read them, so
 honk does not log in and says why. To send them anyway, set
 `"allowPlaintextPassword": true` on that server in the config (a server given
 only with `--server` has no way to set it); honk then warns in `*status` before
-it logs in. A server whose STS policy honk already knows is reached over TLS,
-and needs no flag. honk can't see past a local forwarder: an `ssh -L` tunnel or
+it logs in. A server that gave honk an STS policy on an earlier TLS connection
+is reached over TLS, and needs no flag. honk keeps these policies in
+`~/.local/state/honk/sts.json` (or under `$XDG_STATE_HOME`), so they outlast
+a restart, for as long as the server asked and at most a year. If TLS then
+fails, honk stops and does not fall back to plain text; removing the host from
+that file ends the policy. honk can't see past a local forwarder: an `ssh -L` tunnel or
 a proxy on `127.0.0.1` gets the password, and sends it on as it is.
 
 ```json

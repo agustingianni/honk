@@ -42,7 +42,12 @@ export type Fatal =
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
-  | { readonly code: "tls-failed"; readonly text: string }
+  | {
+      readonly code: "tls-failed";
+      readonly text: string;
+      /** TLS only because of a stored STS policy, which lasts until then (ms). */
+      readonly stsUntil?: number;
+    }
   | { readonly code: "plaintext-password"; readonly address: string };
 
 export type RegOut =
@@ -75,6 +80,32 @@ const last = (m: Message): string => m.params.at(-1) ?? "";
 /** The PONG for a PING. */
 export function pong(m: Message): string {
   return formatMessage("PONG", [m.params[0] ?? ""]);
+}
+
+/**
+ * What an sts cap value asks of this link, from CAP LS or CAP NEW. On a plain link with
+ * a port: close and come back with TLS. On a TLS link with a duration: keep the policy.
+ */
+export function stsOut(value: string, tls: boolean): RegOut | undefined {
+  const keys = value.split(",").map((p) => p.split("=")[0]);
+  // "Keys specified in this document MUST only occur at most once": a value that
+  // repeats one is broken, and a broken value is no policy. Unknown keys are skipped.
+  for (const k of ["port", "duration", "preload"]) if (keys.filter((x) => x === k).length > 1) return undefined;
+  const policy = parseKv(value);
+  if (!tls) {
+    const port = wholeNumber(policy.get("port"));
+    return port !== undefined && port >= 1 && port <= 65_535 ? { kind: "sts-upgrade", port } : undefined;
+  }
+  const duration = wholeNumber(policy.get("duration"));
+  return duration === undefined ? undefined : { kind: "sts-policy", duration: Math.min(duration, MAX_STS_DURATION) };
+}
+
+/** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
+export const MAX_STS_DURATION = 31_536_000;
+
+/** "300" -> 300. Only digits: "", "1.5", "-5", "0x10", " 300" and "1e400" are not one. */
+function wholeNumber(text: string | undefined): number | undefined {
+  return text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined;
 }
 
 /** "port=6697,duration=300" -> a map. */
@@ -216,9 +247,10 @@ export class Registration {
         return this.afterReplies();
       case "NAK":
         return this.onNak(list.map(([k]) => k));
-      case "NEW":
-        this.caps.added(last(m));
-        return [];
+      case "NEW": {
+        const sts = this.caps.added(last(m)).includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", this.cfg.tls);
+        return sts ? [sts] : [];
+      }
       case "DEL":
         this.caps.removed(last(m));
         return [];
@@ -229,14 +261,11 @@ export class Registration {
 
   private afterLs(): RegOut[] {
     const out: RegOut[] = [];
-    const sts = this.caps.offered.get("sts");
-    if (sts !== undefined) {
-      const policy = parseKv(sts);
-      const port = Number(policy.get("port"));
-      // On a plain link with a port: close and come back with TLS before anything else.
-      if (!this.cfg.tls && policy.has("port") && port > 0) return [{ kind: "sts-upgrade", port }];
-      if (this.cfg.tls && policy.has("duration")) out.push({ kind: "sts-policy", duration: Number(policy.get("duration")) });
-    }
+    const value = this.caps.offered.get("sts");
+    const sts = value === undefined ? undefined : stsOut(value, this.cfg.tls);
+    // An upgrade goes before anything else.
+    if (sts?.kind === "sts-upgrade") return [sts];
+    if (sts) out.push(sts);
     const mech = this.cfg.sasl;
     if (mech) {
       const v = this.caps.offered.get("sasl");

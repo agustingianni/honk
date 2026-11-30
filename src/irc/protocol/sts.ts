@@ -4,8 +4,10 @@
  * it survives a restart. An IP address gets no policy, since it has no TLS server name.
  */
 
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
+import { dirname } from "node:path";
+import { domainToASCII } from "node:url";
 
 export interface StsPolicy {
   readonly port: number;
@@ -19,42 +21,187 @@ export interface StsStore {
   set(host: string, policy: StsPolicy | undefined): void;
 }
 
-const key = (host: string): string => host.toLowerCase();
+/**
+ * The name a policy is kept under, or undefined for an IP address. "IRC.Libera.Chat."
+ * and "irc.libera.chat" are one host, and so are "irc.bücher.de" and its punycode
+ * "irc.xn--bcher-kva.de": Firefox (CVE-2015-0832) and curl (CVE-2022-30115) once
+ * skipped HSTS for "host." because they did not do this.
+ */
+export function stsHost(host: string): string | undefined {
+  const h = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  // Trailing dots go after domainToASCII, which turns "。" into ".".
+  const k = (domainToASCII(h) || h.toLowerCase()).replace(/\.+$/, "");
+  // Both forms: domainToASCII turns "127.1" and "0x7f000001" into "127.0.0.1".
+  return k === "" || net.isIP(h.replace(/\.+$/, "")) !== 0 || net.isIP(k) !== 0 ? undefined : k;
+}
 
-/** A store backed by `data`, which `save` writes after each change. */
-function store(data: Map<string, StsPolicy>, save: () => void): StsStore {
+type Policies = Map<string, StsPolicy>;
+
+const live = (p: StsPolicy | undefined, now: number): StsPolicy | undefined => (p && p.expiresAt > now ? p : undefined);
+
+/** `undefined` or a duration of 0: no policy. */
+const kept = (p: StsPolicy | undefined): StsPolicy | undefined => (p && p.duration !== 0 ? p : undefined);
+
+export function memoryStsStore(): StsStore {
+  const data: Policies = new Map();
   return {
     get: (host, now) => {
-      const p = data.get(key(host));
-      return p && p.expiresAt > now ? p : undefined;
+      const k = stsHost(host);
+      return k === undefined ? undefined : live(data.get(k), now);
     },
     set: (host, p) => {
-      if (net.isIP(host) !== 0) return;
-      if (!p || p.duration === 0) data.delete(key(host));
-      else data.set(key(host), p);
-      save();
+      const k = stsHost(host);
+      if (k === undefined) return;
+      const keep = kept(p);
+      if (keep) data.set(k, keep);
+      else data.delete(k);
     },
   };
 }
 
-export function memoryStsStore(): StsStore {
-  return store(new Map(), () => {});
+/**
+ * A store in a JSON file, read again at each get and set, so a hand edit (or deleting
+ * the file) works at the next /connect, and two honks keep each other's policies.
+ *
+ * What honk sees is the file as last read, plus its own changes the file does not have
+ * yet. Those stay and win until a write succeeds, so a folder or file honk can't write
+ * still keeps TLS for this run. A file honk can't read is never written over: the
+ * policies in it are not honk's to erase. A file that is not JSON is copied aside to
+ * sts.json.broken first, and then written over.
+ */
+export function fileStsStore(path: string): StsStore {
+  let known: Policies = new Map();
+  /** Host -> its policy, or undefined for a removal, that the file does not have yet. */
+  const unsaved = new Map<string, StsPolicy | undefined>();
+  /** False when the last read failed: then nothing is written. */
+  let writable = true;
+
+  const view = (): Policies => {
+    const r = read(path);
+    writable = r !== undefined;
+    if (r !== undefined) known = r;
+    const out = new Map(known);
+    for (const [k, p] of unsaved) {
+      if (p) out.set(k, p);
+      else out.delete(k);
+    }
+    return out;
+  };
+
+  return {
+    get: (host, now) => {
+      const k = stsHost(host);
+      return k === undefined ? undefined : live(view().get(k), now);
+    },
+    set: (host, p) => {
+      const k = stsHost(host);
+      if (k === undefined) return;
+      unsaved.set(k, kept(p));
+      // Locked from the read to the rename, or two honks would each drop the other's change.
+      locked(path, () => {
+        const data = view();
+        if (!writable) return;
+        try {
+          // A temp file per process: two honks never rename each other's half-written file.
+          const tmp = `${path}.${process.pid}.tmp`;
+          writeFileSync(tmp, JSON.stringify(Object.fromEntries(data), null, 2));
+          renameSync(tmp, path);
+          known = data;
+          unsaved.clear();
+        } catch {
+          // Kept in `unsaved`: TLS still wins for this run.
+        }
+      });
+    },
+  };
 }
 
-export function fileStsStore(path: string): StsStore {
-  const data = new Map<string, StsPolicy>();
+/** A lock older than this is from a honk that died holding it. */
+const STALE_LOCK_MS = 2_000;
+/** The longest `locked` waits for another honk before it goes on anyway. */
+const LOCK_WAIT_MS = 500;
+
+/**
+ * Runs `fn` while holding sts.json.lock. A write takes well under a millisecond, so a
+ * short wait is enough; a lock honk can't make (a read-only folder) or can't get in
+ * time does not stop `fn`, which then only risks the race the lock is for.
+ */
+function locked(path: string, fn: () => void): void {
+  const lock = `${path}.lock`;
+  const until = Date.now() + LOCK_WAIT_MS;
+  let held = false;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (parsed && typeof parsed === "object") {
-      for (const [host, p] of Object.entries(parsed)) if (isPolicy(p)) data.set(host, p);
+    mkdirSync(dirname(path), { recursive: true });
+  } catch {
+    // The write fails too, and says nothing: the policy stays in memory.
+  }
+  while (!held && Date.now() < until) {
+    try {
+      closeSync(openSync(lock, "wx"));
+      held = true;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") break;
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) rmSync(lock, { force: true });
+      } catch {
+        // Gone already: try again.
+      }
+    }
+  }
+  try {
+    fn();
+  } finally {
+    if (held) rmSync(lock, { force: true });
+  }
+}
+
+/**
+ * The policies in the file: none when there is no file, or when it was not JSON and is
+ * now copied aside. `undefined` when honk can't read it, or can't copy a broken one.
+ */
+function read(path: string): Policies | undefined {
+  let text: string;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ENOENT" ? new Map() : undefined;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    parsed = undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return keepBroken(path, text) ? new Map() : undefined;
+  const data: Policies = new Map();
+  for (const [host, p] of Object.entries(parsed)) {
+    const k = stsHost(host);
+    if (k !== undefined && isPolicy(p)) data.set(k, p);
+  }
+  return data;
+}
+
+/**
+ * Copies a broken file's text to sts.json.broken, or to a new name if that holds other
+ * text. Copied, not moved: another honk may have written a good file since this read.
+ * False when the copy failed.
+ */
+function keepBroken(path: string, text: string): boolean {
+  try {
+    for (let n = 0; ; n++) {
+      const copy = n === 0 ? `${path}.broken` : `${path}.broken-${n}`;
+      let old: string;
+      try {
+        old = readFileSync(copy, "utf8");
+      } catch {
+        writeFileSync(copy, text);
+        return true;
+      }
+      if (old === text) return true;
     }
   } catch {
-    // No file yet, or a broken one: start empty.
+    return false;
   }
-  return store(data, () => {
-    writeFileSync(path + ".tmp", JSON.stringify(Object.fromEntries(data), null, 2));
-    renameSync(path + ".tmp", path);
-  });
 }
 
 function isPolicy(p: unknown): p is StsPolicy {

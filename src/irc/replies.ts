@@ -7,6 +7,8 @@
  * each line goes.
  */
 
+import { defaultStsPath } from "../state.ts";
+import { stsHost } from "./protocol/sts.ts";
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
@@ -293,9 +295,16 @@ export const CERT_REASONS: Readonly<Record<string, string>> = {
 };
 
 /** One line for a rejected TLS certificate. honk stops reconnecting after it. */
-function describeCertError(code: string, at: Endpoint): string {
+function describeCertError(code: string, at: Endpoint, stsUntil: number | undefined): string {
   const reason = CERT_REASONS[code] ?? `the check failed (${code})`;
-  return `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting. Check the host and port, then type /connect.`;
+  const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. honk stopped reconnecting.`;
+  if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
+  // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
+  const until = new Date(stsUntil).toISOString().slice(0, 10);
+  return (
+    `${rejected} honk uses TLS for ${at.host} because the server asked for it (STS) until ${until}, and won't fall back to plain text. ` +
+    `To stop that, remove "${stsHost(at.host) ?? at.host}" from ${defaultStsPath()}, then type /connect.`
+  );
 }
 
 /** One line for a socket error by its code, or null for a code honk has no words for. */
@@ -347,7 +356,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at);
+        return describeCertError(end.code ?? f.text, at, f.stsUntil);
       case "sasl-failed":
         return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
       case "sasl-unavailable":

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   defaultStatePath,
+  defaultStsPath,
   pinsOfServers,
   emptyState,
   loadState,
@@ -22,6 +23,11 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 test("the state file follows XDG_STATE_HOME, else ~/.local/state", () => {
   expect(defaultStatePath({ XDG_STATE_HOME: "/x/state" })).toBe("/x/state/honk/state.json");
   expect(defaultStatePath({})).toEndWith("/.local/state/honk/state.json");
+});
+
+test("the STS policies are kept next to the state file", () => {
+  expect(defaultStsPath({ XDG_STATE_HOME: "/x/state" })).toBe("/x/state/honk/sts.json");
+  expect(defaultStsPath({})).toEndWith("/.local/state/honk/sts.json");
 });
 
 test("a used action becomes the most recent", () => {

@@ -258,6 +258,92 @@ describe("Session", () => {
     expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
   });
 
+  test("STS: a link that outlives the policy's duration moves its expiry to duration after the close", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, advance } = setup({ sts, tls: true, port: 6697, timeouts: { register: 400_000 } });
+    await start();
+    srv.send(":s CAP * LS :sts=duration=300 batch");
+    await flush();
+    // No welcome: the link ends at 400 s, after the 300 s the server gave.
+    await advance(400_000, 5_000);
+    expect(srv.targets.length).toBeGreaterThan(0);
+    expect(sts.get("irc.test", 1_000_000 + 650_000)?.port).toBe(6697);
+    expect(sts.get("irc.test", 1_000_000 + 750_000)).toBeUndefined();
+  });
+
+  test("STS: a long TLS session keeps its policy fresh, so a crash can't leave it expired", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=600 batch");
+    // Two hours of chat, and no close: only the refresh while connected moves the expiry.
+    for (let t = 0; t < 2 * 3_600_000; t += 30_000) {
+      srv.send(":alice!a@h PRIVMSG goose :still here");
+      clock.advance(30_000);
+      await flush();
+    }
+    expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
+  });
+
+  test("STS: a tiny duration can't make honk write the file every few seconds", async () => {
+    const writes: number[] = [];
+    const mem = memoryStsStore();
+    const sts = { get: mem.get, set: (h: string, p: Parameters<typeof mem.set>[1]) => (writes.push(clock.now()), mem.set(h, p)) };
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=1 batch");
+    for (let t = 0; t < 10 * 60_000; t += 5_000) {
+      srv.send(":alice!a@h PRIVMSG goose :still here");
+      clock.advance(5_000);
+      await flush();
+    }
+    // Ten minutes: the first write, then at most one a minute.
+    expect(writes.length).toBeLessThanOrEqual(11);
+  });
+
+  test("STS: a server repeating CAP NEW sts can't make honk write the file for each line", async () => {
+    const writes: number[] = [];
+    const mem = memoryStsStore();
+    const sts = { get: mem.get, set: (h: string, p: Parameters<typeof mem.set>[1]) => (writes.push(1), mem.set(h, p)) };
+    const { srv, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=300 batch");
+    for (let i = 0; i < 200; i++) srv.send(":s CAP goose NEW :sts=duration=300");
+    await flush();
+    expect(writes.length).toBe(1);
+    // A changed value is written at once.
+    srv.send(":s CAP goose NEW :sts=duration=0");
+    await flush();
+    expect(writes.length).toBe(2);
+  });
+
+  test("STS: CAP NEW on a TLS link updates the policy, and duration=0 removes it", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome();
+    srv.send(":s CAP goose NEW :sts=duration=600");
+    await flush();
+    expect(sts.get("irc.test", clock.now())?.duration).toBe(600);
+    srv.send(":s CAP goose NEW :sts=duration=0");
+    await flush();
+    expect(sts.get("irc.test", clock.now())).toBeUndefined();
+  });
+
+  test("STS: CAP NEW on a plain link moves to TLS on its port", async () => {
+    const { srv, clock, start, welcome } = setup();
+    await start();
+    await welcome();
+    srv.send(":s CAP goose NEW :sts=port=6697,duration=300");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+      [6667, false],
+      [6697, true],
+    ]);
+  });
+
   test("ergo offers znc.in/playback but is not a Bouncer", async () => {
     const { s, srv, welcome, start } = setup();
     await start();
@@ -962,7 +1048,8 @@ describe("Session: review fixes", () => {
     expect(s.state).toMatchObject({ kind: "waiting", code: "ENOTFOUND" });
     srv.failNext(Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }));
     await advance(4_000);
-    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
+    // The stop says the TLS came from the policy, and until when.
+    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed", stsUntil: 1_000_000 + 300_000 } });
     expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
       [6697, true],
       [6697, true],

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseMessage } from "./message.ts";
-import { Registration, type Fatal, type RegConfig, type RegOut } from "./registration.ts";
+import { Registration, stsOut, type Fatal, type RegConfig, type RegOut } from "./registration.ts";
 import { external, plain } from "./sasl.ts";
 
 const WANT = ["server-time", "batch", "message-tags", "labeled-response", "draft/chathistory"];
@@ -217,6 +217,27 @@ describe("Registration", () => {
 
   test("STS on TLS: the policy is reported", () => {
     expect(talk({}, [":s CAP * LS :sts=duration=300 batch"]).events[0]).toEqual({ kind: "sts-policy", duration: 300 });
+  });
+
+  test("STS: a broken value counts as no policy, so it can't remove or bend one", () => {
+    // The sts spec: "If any required part is missing ... continue as if no STS policy was advertised."
+    for (const v of ["duration=", "duration=1.5", "duration=-5", "duration=0x10", "duration= 300", "duration=abc", "duration=300,duration=0"]) {
+      expect([v, stsOut(v, true)]).toEqual([v, undefined]);
+    }
+    for (const v of ["port=", "port=0", "port=70000", "port=6697.5", "port=0x1a0b", "port=6697,port=6698"]) {
+      expect([v, stsOut(v, false)]).toEqual([v, undefined]);
+    }
+  });
+
+  test("STS: the duration is at most one year, like Chrome's HSTS max-age", () => {
+    expect(stsOut("duration=1e400", true)).toBeUndefined();
+    expect(stsOut("duration=99999999999999999999", true)).toEqual({ kind: "sts-policy", duration: 31_536_000 });
+    expect(stsOut("duration=0", true)).toEqual({ kind: "sts-policy", duration: 0 });
+    expect(stsOut("port=6697,duration=300,preload,future=x", true)).toEqual({ kind: "sts-policy", duration: 300 });
+    // "at most once" is about the spec's own keys: a repeated unknown one is skipped like any other.
+    expect(stsOut("duration=300,foo=1,foo=2", true)).toEqual({ kind: "sts-policy", duration: 300 });
+    expect(stsOut("port=6697,x,x", false)).toEqual({ kind: "sts-upgrade", port: 6697 });
+    expect(stsOut("duration=300,preload,preload", true)).toBeUndefined();
   });
 
   test("no wanted cap offered: CAP END at once", () => expect(talk({}, [":s CAP * LS :foo"]).sent.at(-1)).toBe("CAP END"));

@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, type Fatal, type RegOut } from "./registration.ts";
+import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -63,6 +63,8 @@ export type SessionState =
       readonly host: string;
       readonly port: number;
       readonly tls: boolean;
+      /** TLS only because a stored STS policy asks for it: the config says no TLS (#158). */
+      readonly tlsFromSts: boolean;
     }
   | {
       readonly kind: "registering";
@@ -105,6 +107,20 @@ export interface Timeouts {
   /** The longest wait for the PONG that ends a Bouncer's replay. */
   readonly replay: number;
 }
+
+/**
+ * How often a TLS link writes its STS policy again while it is up, or each half of its
+ * duration if that is shorter. The close does it
+ * too, but a crash skips the close: without this, a policy shorter than the session
+ * would be expired at the next start, and honk would connect without TLS.
+ */
+const STS_REFRESH_MS = 3_600_000;
+
+/** The least time between two writes of an unchanged policy: a server can't make honk write all the time. */
+const STS_MIN_WRITE_MS = 60_000;
+
+/** Half the duration, between STS_MIN_WRITE_MS and an hour. */
+const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
@@ -225,7 +241,14 @@ interface Attempt {
   readonly reg: Registration;
   readonly queue: SendQueue;
   readonly link: Link;
-  readonly port: number;
+  readonly target: Target;
+  /**
+   * The duration of the STS policy this TLS link gave, in seconds. Its expiry is moved
+   * to this long after the link closes, as the sts spec asks.
+   */
+  stsDuration: number | undefined;
+  /** When storeSts last wrote the policy. See STS_REFRESH_MS. */
+  stsSavedAt: number;
   lastHeard: number;
   pingSentAt: number | undefined;
   /** Cancels the SASL timer. */
@@ -593,7 +616,8 @@ export class Session implements Disposable {
     return undefined;
   }
 
-  private target(): Target {
+  /** Where this attempt goes, and when the stored STS policy that made it TLS ends. */
+  private target(): { target: Target; stsUntil: number | undefined } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
@@ -601,8 +625,8 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
-    if (up && !this.o.tls) return { ...base, tls: true, port: up.port };
-    return { ...base, tls: this.o.tls, port: this.o.port };
+    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt };
+    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsUntil: undefined };
   }
 
   private startAttempt(): void {
@@ -613,8 +637,9 @@ export class Session implements Disposable {
 
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const target = this.target();
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls });
+    const { target, stsUntil } = this.target();
+    const tlsFromSts = stsUntil !== undefined;
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -637,7 +662,9 @@ export class Session implements Disposable {
       const code = errorCode(e);
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
-      if (target.tls && isCertError(e)) return this.end(ac, { why: text, fatal: { code: "tls-failed", text }, code });
+      if (target.tls && isCertError(e)) {
+        return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
+      }
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
@@ -688,7 +715,9 @@ export class Session implements Disposable {
       reg,
       queue,
       link,
-      port: target.port,
+      target,
+      stsDuration: undefined,
+      stsSavedAt: 0,
       lastHeard: this.clock.now(),
       pingSentAt: undefined,
       saslTimer: undefined,
@@ -743,6 +772,7 @@ export class Session implements Disposable {
     after(this.clock, 5_000, () => {
       const now = this.clock.now();
       this.stream.sweep();
+      if (a.stsDuration && now - a.stsSavedAt >= stsRefreshMs(a.stsDuration)) this.storeSts(a, a.stsDuration);
       if (a.reg.done) {
         if (a.pingSentAt === undefined && now - a.lastHeard >= this.t.pingAfter) {
           a.pingSentAt = now;
@@ -821,11 +851,7 @@ export class Session implements Disposable {
         this.end(a.ac, { why: `STS: moving to TLS on port ${out.port}`, delay: 0 });
         return undefined;
       case "sts-policy":
-        this.o.sts?.set(this.o.host, {
-          port: a.port,
-          duration: out.duration,
-          expiresAt: this.clock.now() + out.duration * 1000,
-        });
+        this.storeSts(a, out.duration);
         return undefined;
       case "registered":
         this.me.nick = out.nick;
@@ -898,8 +924,12 @@ export class Session implements Disposable {
         const sub = (m.params[1] ?? "").toUpperCase();
         const list = m.params.at(-1) ?? "";
         if (sub === "NEW") {
-          const want = this.caps.added(list).filter((c) => this.wanted.includes(c) && !this.caps.has(c));
+          const added = this.caps.added(list);
+          const want = added.filter((c) => this.wanted.includes(c) && !this.caps.has(c));
           if (want.length > 0) a.queue.push(`CAP REQ :${want.join(" ")}`, "immediate");
+          const sts = added.includes("sts") && stsOut(this.caps.offered.get("sts") ?? "", a.target.tls);
+          const same = sts && sts.kind === "sts-policy" && sts.duration === a.stsDuration;
+          if (sts && !(same && this.clock.now() - a.stsSavedAt < STS_MIN_WRITE_MS)) this.onReg(a, sts);
         } else if (sub === "DEL") this.caps.removed(list);
         else if (sub === "ACK") this.caps.acked(list);
         return undefined;
@@ -1006,7 +1036,16 @@ export class Session implements Disposable {
     after(this.clock, ms, () => this.startAttempt(), wait.signal);
   }
 
+  /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
+  private storeSts(a: Attempt, duration: number): void {
+    a.stsDuration = duration;
+    a.stsSavedAt = this.clock.now();
+    this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
+  }
+
   private cleanup(err: Error): void {
+    // The sts spec: "clients MUST reschedule the expiry time when closing connections".
+    if (this.attempt?.stsDuration) this.storeSts(this.attempt, this.attempt.stsDuration);
     const dropped = this.attempt?.queue.clear() ?? 0;
     if (dropped > 0) this.trace({ kind: "note", text: `${dropped} queued lines dropped` });
     this.attempt = undefined;

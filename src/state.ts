@@ -33,8 +33,16 @@ export interface HonkState {
 export const MAX_RECENT_ACTIONS = 50;
 
 export function defaultStatePath(env: Record<string, string | undefined> = process.env): string {
-  const base = env.XDG_STATE_HOME || join(homedir(), ".local", "state");
-  return join(base, "honk", "state.json");
+  return join(stateDir(env), "state.json");
+}
+
+/** The STS policies servers gave (#158), next to state.json. See src/irc/protocol/sts.ts. */
+export function defaultStsPath(env: Record<string, string | undefined> = process.env): string {
+  return join(stateDir(env), "sts.json");
+}
+
+function stateDir(env: Record<string, string | undefined>): string {
+  return join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "honk");
 }
 
 export function emptyState(): HonkState {
