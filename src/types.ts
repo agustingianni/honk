@@ -60,6 +60,11 @@ export interface AppConfig {
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
   /**
+   * Answer the CTCP queries VERSION and CLIENTINFO sent to you. On unless set to
+   * false. See src/irc/ctcpReplies.ts.
+   */
+  ctcpReplies?: boolean;
+  /**
    * The config file: the one honk read, or the --config path even if that file
    * does not exist yet. Settings saved from the UI go there. Set by loadConfig,
    * never read from the file.

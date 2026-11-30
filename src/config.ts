@@ -141,6 +141,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (ascii !== undefined && typeof ascii !== "boolean") {
     throw new ConfigError(`${path}: "ascii" must be true or false, not ${JSON.stringify(ascii)}`);
   }
+  const ctcpReplies = parsed.ctcpReplies ?? undefined;
+  if (ctcpReplies !== undefined && typeof ctcpReplies !== "boolean") {
+    throw new ConfigError(`${path}: "ctcpReplies" must be true or false, not ${JSON.stringify(ctcpReplies)}`);
+  }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -171,6 +175,7 @@ function readConfigFile(path: string): AppConfig | null {
     theme,
     mouse,
     ascii,
+    ctcpReplies,
     timestamps,
     nickColumnMax,
     logs,

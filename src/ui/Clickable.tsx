@@ -1,4 +1,4 @@
-import type { CliRenderer, MouseEvent, MousePointerStyle, TextRenderable } from "@opentui/core";
+import type { CliRenderer, MouseEvent, MousePointerStyle, Selection, TextRenderable } from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { indexAtCell } from "./display.ts";
@@ -78,10 +78,18 @@ function hoverFor(renderer: CliRenderer): RendererHover {
 }
 
 /**
+ * True for a selection that never moved from where the mouse went down. A press
+ * on text always starts a selection, so a plain click leaves one too: still at
+ * its start, in "cell" mode, with no text.
+ */
+export function isUnmovedSelection(selection: Selection): boolean {
+  return selection.isStart && selection.behavior === "cell";
+}
+
+/**
  * True for a mouse up that ends a plain left click on text: no drag, no
- * double-click, no modifier key. A press on text always starts a selection,
- * so a click arrives with `isDragging` too; a selection that is still at its
- * start in "cell" mode means the mouse never moved. A mouse up without
+ * double-click, no modifier key. A click arrives with `isDragging` too, with an
+ * unmoved selection (see isUnmovedSelection). A mouse up without
  * `isDragging` did not start on this text (a press elsewhere, released here),
  * so it is not a click. Use it in `onMouseUp` on text that people may also
  * want to select and copy. (The same rule as opencode's plainClick.)
@@ -90,7 +98,7 @@ export function isPlainClick(renderer: CliRenderer, event: MouseEvent): boolean 
   if (!event.isDragging) return false;
   if (event.modifiers.ctrl || event.modifiers.alt || event.modifiers.shift) return false;
   const selection = renderer.getSelection();
-  return selection?.isStart === true && selection.behavior === "cell";
+  return selection !== null && isUnmovedSelection(selection);
 }
 
 /**

@@ -201,6 +201,9 @@ describe("upgrade", () => {
   test("refuses when there is no receipt", async () => {
     rmSync(receipt);
     await expect(upgrade(options())).rejects.toThrow(/no install receipt/);
+    await expect(upgrade(options())).rejects.toThrow(
+      /run: curl -fsSL https:\/\/agustingianni\.github\.io\/honk\/install\.sh \| sh$/,
+    );
     expect(binaryText()).toBe("old honk binary");
     expect(requests).toEqual([]);
   });

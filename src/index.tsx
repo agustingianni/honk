@@ -1,6 +1,7 @@
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
+import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
@@ -61,6 +62,8 @@ interface HotState {
   /** The time format of chat lines. Kept here too, for src/ui/timeFormat.ts. */
   timeFormat: TimeFormat;
   saveTheme: (id: string) => void;
+  /** One clipboard for the life of the program. See src/clipboard.ts. */
+  copyText: CopyText;
   /** The omnibox actions used last (see state.ts), kept here across hot reloads too. */
   recentActions: Record<string, number>;
   saveRecentActions: (recent: Record<string, number>) => void;
@@ -99,6 +102,7 @@ if (!g.__ircHot) {
   // Its Channel list does too, so the first Alt+L shows it at once (#301).
   const manager = new IrcManager({
     log,
+    ctcpReplies: config.ctcpReplies,
     ...(demo
       ? {}
       : { sts: fileStsStore(defaultStsPath()), channelListStore: fileChannelListStore(defaultChannelListDir()) }),
@@ -230,6 +234,7 @@ if (!g.__ircHot) {
     ascii: wantsAscii(config.ascii, process.env),
     timeFormat: timeFormat.format,
     saveTheme,
+    copyText: createCopyText(renderer),
     recentActions: state.recentActions,
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
@@ -254,6 +259,7 @@ hot.root.render(
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
+    copyText={hot.copyText}
   />,
 );
 hot.renderer.requestRender();

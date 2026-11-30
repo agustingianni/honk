@@ -35,3 +35,14 @@ export function server(id: string, buffers: BufferState[] = [], extra: Partial<S
     ...extra,
   };
 }
+
+/** The cell of the `nth` (from 0) `text` on `screen`, plus `dx` cells. */
+export function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
+  let seen = 0;
+  for (let y = 0; y < screen.length; y++) {
+    for (let x = screen[y]!.indexOf(text); x !== -1; x = screen[y]!.indexOf(text, x + 1)) {
+      if (seen++ === nth) return { x: x + dx, y };
+    }
+  }
+  throw new Error(`"${text}" is not on screen:\n${screen.join("\n")}`);
+}

@@ -310,17 +310,23 @@ export const MessageRow = memo(function MessageRow({
       paddingRight={1}
       backgroundColor={bg}
     >
-      {/* The time with its space, then the nick column. The message body starts after this. */}
-      <box width={chatTimeWidth() + nickWidth} flexShrink={0} flexDirection="row">
+      {/*
+        The time with its space, then the nick column with its space. The message body
+        starts after this. The spaces are text, so a drag from the time copies
+        "14:02 kai hello" (OpenTUI joins the pieces of one row with nothing between).
+      */}
+      <box width={chatTimeWidth() + nickWidth + 1} flexShrink={0} flexDirection="row">
         {grouped ? null : (
           <>
             <text fg={theme.fgMuted}>{chatTime(msg.timestamp)}</text>
             {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
-            <box width={nickWidth} flexDirection="row" justifyContent="flex-end">
+            <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
               {clickableNick && names ? (
                 <NickLabel nick={clickableNick} width={nickWidth} color={labelFg} onSelect={names.openNick} />
               ) : (
-                <text fg={labelFg}>{label}</text>
+                <text fg={labelFg}>
+                  {label}{" "}
+                </text>
               )}
             </box>
           </>
@@ -329,7 +335,6 @@ export const MessageRow = memo(function MessageRow({
       <box
         flexGrow={1}
         flexShrink={1}
-        marginLeft={1}
         paddingLeft={1}
         border={["left"]}
         customBorderChars={glyphs.border}
@@ -392,7 +397,7 @@ function NickLabel({
         <text>
           <span fg={color}>
             <strong>{hovered ? <u>{shown}</u> : shown}</strong>
-          </span>
+          </span>{" "}
         </text>
       )}
     </Clickable>

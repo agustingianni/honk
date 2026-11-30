@@ -173,7 +173,7 @@ TLS is on by default. Type `/help` inside the client for the commands.
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines |
-| Ctrl+C | Quit |
+| Ctrl+C | Quit. With text selected, copy it and clear the selection instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
@@ -269,10 +269,11 @@ also searches channels: `/msg alis LIST *rust*`.
   `HTTPS_PROXY`.
 - DCC file transfers, scripts and plugins.
 
-honk also does not answer CTCP requests such as VERSION, TIME and PING, and
-this is on purpose. Many requests at once would make honk send many replies,
-and the server would disconnect it for flooding. TIME would also tell others
-your local time. `/me` and the connection keepalive still work.
+Of the CTCP requests, honk answers only VERSION and CLIENTINFO (see
+[CTCP replies](#ctcp-replies)). It does not answer TIME, PING and the others,
+and this is on purpose. TIME would tell others your local time, and each
+request honk answers is one more way to make it send many replies at once.
+`/me` and the connection keepalive still work.
 
 Missing something you need?
 [Open an issue](https://github.com/agustingianni/honk/issues).
@@ -541,8 +542,29 @@ the row, to close it as `/close` does. The `*status` of a connected server has n
 click never drops all of its channels. A click on a server's name opens its
 `*status`, and connects the server if it is disconnected or honk stopped
 retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
-`--ascii`) in place of its status under the mouse. While honk has the mouse, a plain drag
-does not select text in the terminal. Hold a key while you drag instead: Shift
+`--ascii`) in place of its status under the mouse.
+
+To copy text, select it with the mouse: a drag, a double-click for a word, or
+a triple-click for a whole message. honk copies it when you let go of the
+button, and the status line says how much, such as
+"copied 18 chars to clipboard". You get the text as the screen
+shows it, with wrapped lines joined. A drag that starts on the time also
+copies the time and the nick of each message:
+
+```
+14:02 kai 0.9.8 adds renderer-wide selection colors
+14:04 * fern waves
+```
+
+honk writes to the system clipboard and also sends the text to the terminal
+(OSC 52). Over SSH it only sends it to the terminal, and the status line says
+"sent 18 chars to the terminal clipboard"; iTerm2 ignores that by default, and tmux
+passes it on only with `set -g allow-passthrough on`. Esc clears the
+selection, and any other key clears it and then does its normal job. Ctrl+C
+with text selected clears it and does not quit. In the input, text you select
+with Shift and the arrow keys is copied by Ctrl+C.
+
+To use the terminal's own selection instead, hold a key while you drag: Shift
 in most terminals, Option in iTerm2, or Fn in Terminal.app.
 
 To leave the mouse to the terminal, add this to the top level of the config
@@ -563,6 +585,28 @@ copy mode works on honk's pane. These stop working:
   Shift+Down. Some terminals turn the wheel into Up and Down keys in
   full-screen programs, so the wheel walks through the lines you sent instead.
   Scroll back down to get your unsent text back.
+
+### CTCP replies
+
+When someone sends you a CTCP VERSION, honk answers with its version and its
+website, and nothing more. It does not tell your OS, your CPU or your time:
+
+```
+-> NOTICE alice :\x01VERSION honk v0.2.0 - https://agustingianni.github.io/honk/\x01
+```
+
+CLIENTINFO gets the list of requests honk understands:
+`CLIENTINFO ACTION CLIENTINFO VERSION`. Nothing shows on your screen when
+someone asks.
+
+honk answers only a request sent to you, not one sent to a channel. It answers
+at most one request every 2 seconds on each server, so a flood of requests
+can't make the server disconnect honk for flooding. To answer none at all, add
+this to the top level of the config file:
+
+```json
+{ "ctcpReplies": false, "servers": [] }
+```
 
 ### Symbols that show as boxes or break the layout
 
