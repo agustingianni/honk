@@ -5,6 +5,7 @@ import {
   defaultStatePath,
   defaultStsPath,
   pinsOfServers,
+  startServers,
   emptyState,
   loadState,
   MAX_RECENT_ACTIONS,
@@ -53,6 +54,11 @@ test("saved state loads back", () => {
     pins: [],
     channelRenames: { libera: { "#honk": "#goose" } },
     motds: { libera: "3f2a9c41d07be815" },
+    servers: {
+      "/home/goose/.config/honk/config.json": [
+        { id: "ircs.overthewire.org", host: "ircs.overthewire.org", port: 6697, tls: true, nick: "goose", channels: ["#wargames"], name: "OverTheWire", connect: true },
+      ],
+    },
   };
   saveState(path, state);
   expect(loadState(path)).toEqual(state);
@@ -151,4 +157,85 @@ test("a MOTD hash that is not a non-empty string is dropped", () => {
   const path = join(dir, "state.json");
   writeFileSync(path, JSON.stringify({ motds: { libera: "3f2a9c41d07be815", oftc: "", x: 3 } }));
   expect(loadState(path).motds).toEqual({ libera: "3f2a9c41d07be815" });
+});
+
+test("a remembered server with a wrong field is dropped, and so is a second one with the same id", () => {
+  const path = join(dir, "state.json");
+  const good = { id: "a.example", host: "a.example", port: 6697, tls: true, nick: "goose", channels: ["#x", 3, ""], connect: false };
+  writeFileSync(
+    path,
+    JSON.stringify({
+      servers: {
+        "/x.json": [
+        good,
+        { ...good, nick: "other" },
+        { ...good, id: "b", port: 0 },
+        { ...good, id: "c", tls: "yes" },
+        { ...good, id: "d", host: "" },
+        { ...good, id: "e", password: "secret", name: "" },
+        "x",
+        ],
+        "/y.json": "x",
+      },
+    }),
+  );
+  expect(loadState(path).servers).toEqual({
+    "/x.json": [
+      { ...good, channels: ["#x"] },
+      { id: "e", host: "a.example", port: 6697, tls: true, nick: "goose", channels: ["#x"], connect: false },
+    ],
+  });
+});
+
+const remembered = (id: string, host: string, port: number, channels = ["#a"]) => ({
+  id,
+  host,
+  port,
+  tls: true,
+  nick: "goose",
+  channels,
+  connect: false,
+});
+
+test("remembered servers start after the config's, unless the config has their host and port or their id", () => {
+  const configured = [{ id: "libera", host: "irc.libera.chat", port: 6697, nick: "goose" }];
+  const saved = [
+    remembered("irc.libera.chat", "IRC.libera.chat", 6697),
+    remembered("libera", "other.example", 6697),
+    remembered("x.example", "x.example", 7000),
+  ];
+  expect(startServers(configured, undefined, saved)).toEqual([
+    { config: configured[0]! },
+    {
+      config: { id: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: ["#a"], autoConnect: false },
+      added: "remembered",
+    },
+  ]);
+});
+
+test("a config server with no port still replaces the remembered one on 6697", () => {
+  const libera = { id: "libera", host: "irc.libera.chat", nick: "goose" };
+  expect(startServers([libera], undefined, [remembered("irc.libera.chat", "irc.libera.chat", 6697)])).toEqual([
+    { config: libera },
+  ]);
+});
+
+test("a URL to a remembered server keeps what honk remembered, and adds its channels", () => {
+  const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
+  const saved = [{ ...remembered("x.example", "x.example", 6697, ["#a", "#c"]), name: "Xnet", nick: "alex" }];
+  expect(startServers([url], { id: "x.example", nickGiven: false }, saved)).toEqual([
+    { config: { ...url, name: "Xnet", nick: "alex", channels: ["#a", "#c", "#b"] }, added: "remembered" },
+  ]);
+  // A nick on the command line wins.
+  expect(startServers([url], { id: "x.example", nickGiven: true }, saved)[0]?.config.nick).toBe("goose");
+});
+
+test("a URL to another port of a remembered host gets its own id, and both start", () => {
+  const url = { id: "x.example", name: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: [] };
+  const saved = [remembered("x.example", "x.example", 6697)];
+  const start = startServers([url], { id: "x.example", nickGiven: false }, saved);
+  expect(start.map((s) => [s.config.id, s.config.port, s.added])).toEqual([
+    ["x.example:7000", 7000, "new"],
+    ["x.example", 6697, "remembered"],
+  ]);
 });

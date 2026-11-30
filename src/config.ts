@@ -228,8 +228,22 @@ function readConfigFile(path: string): AppConfig | null {
   };
 }
 
+/** A server the command line added, not in the config file. */
+export interface AddedServer {
+  id: string;
+  nickGiven: boolean;
+}
+
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & { nickColumnMax: number; joinPart: JoinPartMode };
+export type LoadedConfig = AppConfig & {
+  nickColumnMax: number;
+  joinPart: JoinPartMode;
+  /**
+   * The server that --server or a URL added, when the config file does not have it, and
+   * whether the command line named its nick (see startServers).
+   */
+  addedServer?: AddedServer;
+};
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
   const flags = parseArgs(argv);
@@ -244,7 +258,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig = {
+  let config: AppConfig & { addedServer?: AddedServer } = {
     servers: [],
     path: typeof flags.config === "string" ? candidates[0] : undefined,
   };
@@ -322,6 +336,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     config = {
       ...config,
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
+      // Not in the config file: honk remembers it after its first login (docs/adr/0006).
+      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined } }),
     };
   }
 

@@ -342,6 +342,14 @@ describe("a server on the command line", () => {
     ]);
   });
 
+  test("a server the config file does not have is marked as added, so honk remembers it", () => {
+    expect(load(["ircs://irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false });
+    expect(load(["ircs://alex@irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true });
+    const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
+    expect(load(["ircs://irc.example.org/#more"], file).addedServer).toBeUndefined();
+    expect(load([], file).addedServer).toBeUndefined();
+  });
+
   test("a URL after a flag that takes no value is still the server", () => {
     const config = load(["--ascii", "irc://irc.example.org/honk", "--channel", "#more"]);
     expect(config.ascii).toBe(true);

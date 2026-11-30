@@ -2,11 +2,11 @@
  * What honk remembers between runs that is not a setting: which omnibox actions you used
  * last, so they rank first among equal matches (see Omnibox.rankActions), the DMs that
  * were open, so they open again at the next start, the Pinned buffers in their order
- * (see src/irc/pins.ts), and the channels a server renamed, so the config's old name
- * joins the new one (see src/irc/channelRenames.ts), and a hash of each server's last
- * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts).
- * It lives apart from the config,
- * which you edit by hand:
+ * (see src/irc/pins.ts), the channels a server renamed, so the config's old name
+ * joins the new one (see src/irc/channelRenames.ts), a hash of each server's last
+ * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts),
+ * and the servers you added with /connect or a URL, so they come back (docs/adr/0006).
+ * It lives apart from the config, which you edit by hand:
  *
  *   $XDG_STATE_HOME/honk/state.json, or ~/.local/state/honk/state.json
  *
@@ -16,7 +16,13 @@
  *     "openDms": { "libera": ["erin", "NickServ"] },
  *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]],
  *     "channelRenames": { "libera": { "#honk": "#goose" } },
- *     "motds": { "libera": "3f2a9c41d07be815" }
+ *     "motds": { "libera": "3f2a9c41d07be815" },
+ *     "servers": {
+ *       "/home/goose/.config/honk/config.json": [
+ *         { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "port": 6697, "tls": true,
+ *           "nick": "goose", "channels": ["#wargames"], "name": "OverTheWire", "connect": true }
+ *       ]
+ *     }
  *   }
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
@@ -24,8 +30,11 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { type AddedServer, newServerId, sameHost } from "./config.ts";
+import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import type { Pin } from "./irc/pins.ts";
+import type { ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export interface HonkState {
@@ -39,6 +48,31 @@ export interface HonkState {
   channelRenames: Record<string, ChannelRenames>;
   /** Server id -> the hash of the last message of the day it sent (see src/irc/motd.ts). */
   motds: Record<string, string>;
+  /**
+   * Config file path -> the servers added with /connect or a URL that logged in once,
+   * in sidebar order. Each config has its own, so `honk --config test.json` does not
+   * connect to the servers of your usual one.
+   */
+  servers: Record<string, RememberedServer[]>;
+}
+
+/**
+ * A server you added while honk ran (/connect, or a URL on the command line), saved
+ * after its first login so it comes back at the next start. Never a password: those
+ * belong in the config. See docs/adr/0006.
+ */
+export interface RememberedServer {
+  id: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  nick: string;
+  /** The channels you were in, or meant to join, in sidebar order. */
+  channels: string[];
+  /** The Network's name from 005 NETWORK, such as "OverTheWire". */
+  name?: string;
+  /** Connect at the next start: false after a /disconnect. */
+  connect: boolean;
 }
 
 /** The most actions remembered. VS Code keeps 50 too. */
@@ -63,7 +97,7 @@ function stateDir(env: Record<string, string | undefined>): string {
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {}, motds: {} };
+  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {}, motds: {}, servers: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -81,6 +115,7 @@ export function loadState(path: string): HonkState {
     pins: pinsOf(parsed.pins),
     channelRenames: channelRenamesOf(parsed.channelRenames),
     motds: motdsOf(parsed.motds),
+    servers: serversOf(parsed.servers),
   };
 }
 
@@ -132,6 +167,88 @@ function motdsOf(value: unknown): Record<string, string> {
   );
 }
 
+/** The config paths with a list of servers. */
+function serversOf(value: unknown): Record<string, RememberedServer[]> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, RememberedServer[]> = {};
+  for (const [path, list] of Object.entries(value)) {
+    const kept = serverListOf(list);
+    if (kept.length > 0) result[path] = kept;
+  }
+  return result;
+}
+
+/** The servers with every field of the right type. Anything else is dropped. */
+function serverListOf(value: unknown): RememberedServer[] {
+  if (!Array.isArray(value)) return [];
+  const result: RememberedServer[] = [];
+  for (const s of value) {
+    if (!isRecord(s)) continue;
+    const { id, host, port, tls, nick, channels, name, connect } = s;
+    if (typeof id !== "string" || id === "" || typeof host !== "string" || host === "") continue;
+    if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) continue;
+    if (typeof tls !== "boolean" || typeof nick !== "string" || nick === "" || typeof connect !== "boolean") continue;
+    if (result.some((r) => r.id === id)) continue;
+    const kept = Array.isArray(channels) ? channels.filter((c): c is string => typeof c === "string" && c !== "") : [];
+    result.push({ id, host, port, tls, nick, channels: kept, ...(typeof name === "string" && name !== "" ? { name } : {}), connect });
+  }
+  return result;
+}
+
+/** A server to add at startup, and whether it is one honk remembers (see IrcManager.addServer). */
+export interface StartServer {
+  config: ServerConfig;
+  added?: "new" | "remembered";
+}
+
+/**
+ * The servers to add at startup: the config's, then the remembered ones (`saved`). The
+ * config wins: a remembered server with the host and port of a config server, or its id,
+ * is left out, and the next save drops it. The server a URL or --server added
+ * (`added`) takes the place of a remembered one on its host and port, with both lists
+ * of channels and the remembered nick unless the command line named one, so it keeps
+ * what honk remembered. On another port it gets an id of its own.
+ */
+export function startServers(
+  configured: readonly ServerConfig[],
+  added: AddedServer | undefined,
+  saved: readonly RememberedServer[],
+): StartServer[] {
+  const addedId = added?.id;
+  let rest = [...saved];
+  // A config server without a port uses the default one.
+  const at = (r: RememberedServer, c: ServerConfig) => sameHost(c.host, r.host) && resolvePort(c).port === r.port;
+  const fromFile = configured.filter((c) => c.id !== addedId);
+  const start: StartServer[] = configured.map((config) => {
+    if (config.id !== addedId) return { config };
+    const same = rest.find((r) => at(r, config));
+    if (same) {
+      rest = rest.filter((r) => r !== same);
+      const channels = mergeChannels(same.channels, config.channels ?? []);
+      const nick = added?.nickGiven ? config.nick : same.nick;
+      return { config: { ...config, id: same.id, name: same.name ?? config.name, nick, channels }, added: "remembered" };
+    }
+    const taken = (id: string) => rest.some((r) => r.id === id) || fromFile.some((c) => c.id === id);
+    const id = taken(config.id) ? newServerId(config.host, resolvePort(config).port, taken) : config.id;
+    return { config: { ...config, id }, added: "new" };
+  });
+  for (const r of rest) {
+    if (start.some((s) => s.config.id === r.id || at(r, s.config))) continue;
+    const config: ServerConfig = {
+      id: r.id,
+      ...(r.name ? { name: r.name } : {}),
+      host: r.host,
+      port: r.port,
+      tls: r.tls,
+      nick: r.nick,
+      channels: [...r.channels],
+      autoConnect: r.connect,
+    };
+    start.push({ config, added: "remembered" });
+  }
+  return start;
+}
+
 /** The pins that are a pair of non-empty strings. Anything else is dropped. */
 function pinsOf(value: unknown): Pin[] {
   if (!Array.isArray(value)) return [];
@@ -164,7 +281,9 @@ export function withServerEntries<T>(
 ): Record<string, T> {
   const ours = new Set(serverIds);
   const kept = Object.entries(saved).filter(([id]) => !ours.has(id));
-  return { ...Object.fromEntries(kept), ...now };
+  // `now` may hold servers that are not saved, such as the demo's after /demo.
+  const current = Object.entries(now).filter(([id]) => ours.has(id));
+  return { ...Object.fromEntries(kept), ...Object.fromEntries(current) };
 }
 
 /**
