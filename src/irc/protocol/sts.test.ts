@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileStsStore } from "./sts.ts";
+import { fileStsStore, memoryStsStore } from "./sts.ts";
 
 const NOW = 1_000_000;
 const policy = (port = 6697) => ({ port, duration: 600, expiresAt: NOW + 600_000 });
@@ -60,5 +60,38 @@ describe("fileStsStore", () => {
     first.set("irc.libera.chat", undefined);
     second.set("irc.oftc.net", policy(6698));
     expect(Object.keys(JSON.parse(readFileSync(path, "utf8")))).toEqual(["irc.oftc.net"]);
+  });
+
+  test("a file honk can't read is kept as sts.json.broken, not written over", () => {
+    const path = join(dir(), "sts.json");
+    writeFileSync(path, '{"irc.libera.chat": {"port": 6697, "dur');
+    fileStsStore(path).set("irc.oftc.net", policy(6698));
+    expect(readFileSync(path + ".broken", "utf8")).toBe('{"irc.libera.chat": {"port": 6697, "dur');
+    expect(fileStsStore(path).get("irc.oftc.net", NOW)?.port).toBe(6698);
+  });
+
+  test("no file yet leaves no .broken file", () => {
+    const path = join(dir(), "sts.json");
+    fileStsStore(path).set("irc.oftc.net", policy(6698));
+    expect(existsSync(path + ".broken")).toBe(false);
+  });
+});
+
+describe("the host of a policy", () => {
+  // Firefox (CVE-2015-0832) and curl (CVE-2022-30115) skipped HSTS for "host." this way.
+  test("a trailing dot, case and an international name in either form find the same policy", () => {
+    const store = memoryStsStore();
+    store.set("irc.libera.chat", policy());
+    expect(store.get("irc.libera.chat.", NOW)).toEqual(policy());
+    expect(store.get("IRC.Libera.Chat.", NOW)).toEqual(policy());
+    store.set("irc.bücher.de", policy(6698));
+    expect(store.get("irc.xn--bcher-kva.de", NOW)?.port).toBe(6698);
+    expect(store.get("IRC.BÜCHER.DE.", NOW)?.port).toBe(6698);
+  });
+
+  test("an IP address, in any form, gets no policy", () => {
+    const store = memoryStsStore();
+    for (const ip of ["203.0.113.5", "2001:db8::1", "[2001:db8::1]", "203.0.113.5."]) store.set(ip, policy());
+    for (const ip of ["203.0.113.5", "2001:db8::1", "[2001:db8::1]", "203.0.113.5."]) expect(store.get(ip, NOW)).toBeUndefined();
   });
 });

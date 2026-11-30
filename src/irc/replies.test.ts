@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { defaultStsPath } from "../state.ts";
 import {
   describeEnd,
   describeErrorReply,
@@ -138,6 +139,15 @@ describe("describeEnd", () => {
     // A host that is the address already is not named twice.
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, { host: "203.0.113.5", port: 6667 })).toStartWith(
       "Not logging in to 203.0.113.5:6667: without TLS",
+    );
+  });
+
+  test("a rejected certificate on a host with an STS policy says why honk used TLS, and how to stop it", () => {
+    const end = { why: "tls", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" as const, text: "x", stsUntil: Date.UTC(2026, 11, 7) } };
+    expect(describeEnd(end, at)).toBe(
+      "The TLS certificate of irc.example.org:6697 was rejected: it has expired. honk stopped reconnecting. " +
+        "honk uses TLS for irc.example.org because the server asked for it (STS) until 2026-12-07, and won't fall back to plain text. " +
+        `To stop that, remove irc.example.org from ${defaultStsPath()}, then type /connect.`,
     );
   });
 

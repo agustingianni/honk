@@ -271,6 +271,20 @@ describe("Session", () => {
     expect(sts.get("irc.test", 1_000_000 + 750_000)).toBeUndefined();
   });
 
+  test("STS: a long TLS session keeps its policy fresh, so a crash can't leave it expired", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome([], "sts=duration=600 batch");
+    // Two hours of chat, and no close: only the refresh while connected moves the expiry.
+    for (let t = 0; t < 2 * 3_600_000; t += 30_000) {
+      srv.send(":alice!a@h PRIVMSG goose :still here");
+      clock.advance(30_000);
+      await flush();
+    }
+    expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
+  });
+
   test("STS: CAP NEW on a TLS link updates the policy, and duration=0 removes it", async () => {
     const sts = memoryStsStore();
     const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
@@ -1002,7 +1016,8 @@ describe("Session: review fixes", () => {
     expect(s.state).toMatchObject({ kind: "waiting", code: "ENOTFOUND" });
     srv.failNext(Object.assign(new Error("certificate has expired"), { code: "CERT_HAS_EXPIRED" }));
     await advance(4_000);
-    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" } });
+    // The stop says the TLS came from the policy, and until when.
+    expect(s.state).toMatchObject({ kind: "stopped", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed", stsUntil: 1_000_000 + 300_000 } });
     expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
       [6697, true],
       [6697, true],

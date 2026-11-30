@@ -42,7 +42,12 @@ export type Fatal =
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
-  | { readonly code: "tls-failed"; readonly text: string }
+  | {
+      readonly code: "tls-failed";
+      readonly text: string;
+      /** TLS only because of a stored STS policy, which lasts until then (ms). */
+      readonly stsUntil?: number;
+    }
   | { readonly code: "plaintext-password"; readonly address: string };
 
 export type RegOut =
@@ -82,11 +87,25 @@ export function pong(m: Message): string {
  * a port: close and come back with TLS. On a TLS link with a duration: keep the policy.
  */
 export function stsOut(value: string, tls: boolean): RegOut | undefined {
+  const parts = value.split(",").filter(Boolean).map((p) => p.split("=")[0]);
+  // "Keys specified in this document MUST only occur at most once": a value that
+  // repeats one is broken, and a broken value is no policy. Unknown keys are skipped.
+  if (new Set(parts).size !== parts.length) return undefined;
   const policy = parseKv(value);
-  const port = Number(policy.get("port"));
-  if (!tls && policy.has("port") && port > 0) return { kind: "sts-upgrade", port };
-  if (tls && policy.has("duration")) return { kind: "sts-policy", duration: Number(policy.get("duration")) };
-  return undefined;
+  if (!tls) {
+    const port = wholeNumber(policy.get("port"));
+    return port !== undefined && port >= 1 && port <= 65_535 ? { kind: "sts-upgrade", port } : undefined;
+  }
+  const duration = wholeNumber(policy.get("duration"));
+  return duration === undefined ? undefined : { kind: "sts-policy", duration: Math.min(duration, MAX_STS_DURATION) };
+}
+
+/** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
+export const MAX_STS_DURATION = 31_536_000;
+
+/** "300" -> 300. Only digits: "", "1.5", "-5", "0x10", " 300" and "1e400" are not one. */
+function wholeNumber(text: string | undefined): number | undefined {
+  return text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined;
 }
 
 /** "port=6697,duration=300" -> a map. */

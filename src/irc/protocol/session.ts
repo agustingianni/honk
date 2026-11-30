@@ -108,6 +108,14 @@ export interface Timeouts {
   readonly replay: number;
 }
 
+/**
+ * How often a TLS link writes its STS policy again while it is up, or each half of its
+ * duration if that is shorter. The close does it
+ * too, but a crash skips the close: without this, a policy shorter than the session
+ * would be expired at the next start, and honk would connect without TLS.
+ */
+const STS_REFRESH_MS = 3_600_000;
+
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
   register: 60_000,
@@ -233,6 +241,8 @@ interface Attempt {
    * to this long after the link closes, as the sts spec asks.
    */
   stsDuration: number | undefined;
+  /** When storeSts last wrote the policy. See STS_REFRESH_MS. */
+  stsSavedAt: number;
   lastHeard: number;
   pingSentAt: number | undefined;
   /** Cancels the SASL timer. */
@@ -600,8 +610,8 @@ export class Session implements Disposable {
     return undefined;
   }
 
-  /** Where this attempt goes, and whether a stored STS policy made it TLS. */
-  private target(): { target: Target; tlsFromSts: boolean } {
+  /** Where this attempt goes, and when the stored STS policy that made it TLS ends. */
+  private target(): { target: Target; stsUntil: number | undefined } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
@@ -609,8 +619,8 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
-    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, tlsFromSts: policy !== undefined };
-    return { target: { ...base, tls: this.o.tls, port: this.o.port }, tlsFromSts: false };
+    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt };
+    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsUntil: undefined };
   }
 
   private startAttempt(): void {
@@ -621,7 +631,8 @@ export class Session implements Disposable {
 
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const { target, tlsFromSts } = this.target();
+    const { target, stsUntil } = this.target();
+    const tlsFromSts = stsUntil !== undefined;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
     let link: Link;
     try {
@@ -645,7 +656,9 @@ export class Session implements Disposable {
       const code = errorCode(e);
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
-      if (target.tls && isCertError(e)) return this.end(ac, { why: text, fatal: { code: "tls-failed", text }, code });
+      if (target.tls && isCertError(e)) {
+        return this.end(ac, { why: text, fatal: { code: "tls-failed", text, ...(tlsFromSts ? { stsUntil } : {}) }, code });
+      }
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
@@ -698,6 +711,7 @@ export class Session implements Disposable {
       link,
       target,
       stsDuration: undefined,
+      stsSavedAt: 0,
       lastHeard: this.clock.now(),
       pingSentAt: undefined,
       saslTimer: undefined,
@@ -752,6 +766,7 @@ export class Session implements Disposable {
     after(this.clock, 5_000, () => {
       const now = this.clock.now();
       this.stream.sweep();
+      if (a.stsDuration && now - a.stsSavedAt >= Math.min(STS_REFRESH_MS, a.stsDuration * 500)) this.storeSts(a, a.stsDuration);
       if (a.reg.done) {
         if (a.pingSentAt === undefined && now - a.lastHeard >= this.t.pingAfter) {
           a.pingSentAt = now;
@@ -1017,6 +1032,7 @@ export class Session implements Disposable {
   /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
   private storeSts(a: Attempt, duration: number): void {
     a.stsDuration = duration;
+    a.stsSavedAt = this.clock.now();
     this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
   }
 
