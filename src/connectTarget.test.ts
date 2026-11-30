@@ -69,7 +69,7 @@ describe("parseConnectArgs", () => {
     });
     expect(parse("irc://irc.example.org/%23honk,needkey?secret")).toEqual({
       host: "irc.example.org",
-      tls: false,
+      plainIfNew: true,
       channels: ["#honk"],
       keys: { "#honk": "secret" },
     });
@@ -86,7 +86,7 @@ describe("parseConnectArgs", () => {
   test("the text after ? in a URL is the key of its first channel, as in JOIN #a,#b key", () => {
     expect(parse("irc://irc.example.org/#secret?key123")).toEqual({
       host: "irc.example.org",
-      tls: false,
+      plainIfNew: true,
       channels: ["#secret"],
       keys: { "#secret": "key123" },
     });
@@ -156,7 +156,7 @@ describe("parseConnectArgs: IPv6 hosts (#320)", () => {
     expect(parse("ircs://[::1]:6697/")).toEqual({ host: "::1", port: 6697, tls: true, channels: [] });
     expect(parse("irc://alex@[2001:db8::1]/#honk")).toEqual({
       host: "2001:db8::1",
-      tls: false,
+      plainIfNew: true,
       nick: "alex",
       channels: ["#honk"],
     });

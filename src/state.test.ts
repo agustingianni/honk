@@ -264,6 +264,17 @@ test("a URL to another port of a remembered host gets its own id, and both start
   ]);
 });
 
+test("an irc:// link to a remembered TLS server keeps its TLS and port", () => {
+  const saved = [remembered("x.example", "x.example", 7000)];
+  // honk irc://x.example/ and honk irc://x.example:7000/, as loadConfig gives them.
+  const noPort = { id: "x.example", name: "x.example", host: "x.example", port: 6667, tls: false, nick: "goose", channels: [] };
+  const withPort = { ...noPort, port: 7000 };
+  for (const [url, link] of [[noPort, {}], [withPort, { port: 7000 }]] as const) {
+    const start = startServers([url], { id: "x.example", nickGiven: false, plainLink: link }, saved);
+    expect(start.map((s) => [s.config.id, s.config.port, s.config.tls, s.added])).toEqual([["x.example", 7000, true, "remembered"]]);
+  }
+});
+
 describe("a remembered server's certificate pin (#180)", () => {
   const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
 

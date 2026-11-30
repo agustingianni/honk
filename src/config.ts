@@ -43,8 +43,9 @@ export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: s
  * same port when one is given. TLS only one way: "-ssl" or "ircs://" never picks a
  * plain-text server, while "-notls host port" picks the TLS one on that port, which the
  * caller then switches to plain text (the "does not offer TLS" stop says to type it).
+ * An "irc://" URL is not -notls: it picks a TLS server too, which keeps its TLS and port.
  */
-export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: ConnectTarget): boolean {
+export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: Pick<ConnectTarget, "host" | "port" | "tls">): boolean {
   if (!matchesHost(config, target.host, target.port)) return false;
   const tls = resolvePort(config).tls;
   if (target.tls === true) return tls;
@@ -231,6 +232,11 @@ function readConfigFile(path: string): AppConfig | null {
 export interface AddedServer {
   id: string;
   nickGiven: boolean;
+  /**
+   * An "irc://" URL with no --tls or --no-tls, and the port it named, if any: a
+   * remembered server on that host keeps its TLS and port (see startServers).
+   */
+  plainLink?: { port?: number };
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
@@ -291,7 +297,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const host = target.host;
     const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
     const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
-    const { port, tls } = resolvePort({ port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
+    const { port, tls } = resolvePort({ ...target, port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
     const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =
       typeof flags.password === "string" ? flags.password : undefined;
@@ -306,6 +312,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       ...((nickFlag ?? target.nick) !== undefined ? { nick: nickFlag ?? target.nick } : {}),
       channels: mergeChannels(target.channels, channelFlags),
     };
+
+    // An "irc://" link is not --no-tls: the server it matches keeps its TLS and port.
+    const plainLink = target.plainIfNew && tlsFlag === undefined ? { plainLink: { ...(wanted.port !== undefined ? { port } : {}) } } : {};
 
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
@@ -338,7 +347,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       ...config,
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
       // Not in the config file: honk remembers it after its first login (docs/adr/0006).
-      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined } }),
+      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined, ...plainLink } }),
       ...(target.keys ? { joinKeys: { serverId: merged.id, keys: target.keys } } : {}),
     };
   }

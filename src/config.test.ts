@@ -388,6 +388,43 @@ describe("a server on the command line", () => {
     ]);
   });
 
+  describe("an irc:// link to a config server keeps its TLS and port", () => {
+    const file = JSON.stringify({
+      servers: [{ id: "libera", host: "irc.libera.chat", port: 6697, tls: true, nick: "alex", password: "hunter2" }],
+    });
+
+    test("with the server's port: still TLS, and the password stays on that TLS server", () => {
+      expect(load(["irc://irc.libera.chat:6697/"], file).servers).toEqual([
+        expect.objectContaining({ id: "libera", port: 6697, tls: true, password: "hunter2" }),
+      ]);
+    });
+
+    test("with no port: the config server, not a new plain-text one", () => {
+      const config = load(["irc://irc.libera.chat/#honk"], file);
+      expect(config.servers).toEqual([
+        expect.objectContaining({ id: "libera", port: 6697, tls: true, nick: "alex", channels: ["#honk"] }),
+      ]);
+      expect(config.addedServer).toBeUndefined();
+    });
+
+    test("--no-tls, typed by the user, still switches it to plain text", () => {
+      expect(load(["irc://irc.libera.chat:6697/", "--no-tls"], file).servers).toEqual([
+        expect.objectContaining({ id: "libera", port: 6697, tls: false }),
+      ]);
+    });
+
+    test("a link to a host honk does not know is plain text on 6667, as before", () => {
+      expect(load(["irc://irc.oftc.net/"], file).servers[0]).toMatchObject({ host: "irc.oftc.net", port: 6667, tls: false });
+    });
+
+    test("a link to a host not in the config says so, so that a remembered server keeps its TLS too", () => {
+      expect(load(["irc://irc.oftc.net/"]).addedServer).toEqual({ id: "irc.oftc.net", nickGiven: false, plainLink: {} });
+      expect(load(["irc://irc.oftc.net:7000/"]).addedServer?.plainLink).toEqual({ port: 7000 });
+      expect(load(["irc://irc.oftc.net/", "--no-tls"]).addedServer?.plainLink).toBeUndefined();
+      expect(load(["ircs://irc.oftc.net/"]).addedServer?.plainLink).toBeUndefined();
+    });
+  });
+
   test("--server and a URL together is an error", () => {
     expect(() => load(["--server", "irc.libera.chat", "ircs://irc.oftc.net/"])).toThrow("not both");
   });
