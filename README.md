@@ -350,6 +350,13 @@ It asks only for the lines after the last ones in the log, and adds each line
 to the log and the screen once. That includes DMs sent to you while honk was
 closed: each one opens with its unread count and a red name.
 
+The first time honk connects to a network that keeps chat history, it also
+copies the older history into the log, once: every channel and DM the server
+has lines for, up to the newest 10,000 lines of each. This runs in the
+background and shows nothing on screen. Search finds those lines, and they
+show when you scroll back in a buffer. If you quit before it is done, the
+next start goes on where it stopped.
+
 The settings go at the top level of the config file. These are the defaults:
 
 ```json

@@ -37,6 +37,10 @@ import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.t
 import type { ModeSyntax } from "../types.ts";
 import { makePrivateFolder } from "../writeFileAtomic.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
+import { MAX_BACKFILL_LINES } from "./backfill.ts";
+
+/** The Chat kinds as an SQL list. */
+const CHAT_KIND_LIST = sqlList(CHAT_KINDS);
 import {
   CONTEXT_LINES,
   type LogContext,
@@ -196,6 +200,7 @@ type Op =
   | { type: "redact"; net: NetworkSnapshot; msgid: string; by: string; time: number }
   | { type: "rename"; net: NetworkSnapshot; fromKey: string; toKey: string; toDisplay: string }
   | { type: "sync"; net: NetworkSnapshot; time: number }
+  | { type: "backfilled"; net: NetworkSnapshot; time: number }
   | { type: "network"; net: NetworkSnapshot };
 
 interface KeptRow {
@@ -529,6 +534,65 @@ export class Log {
   }
 
   /**
+   * True once the backfill of the Server's Network is done (see backfill.ts), and while
+   * this honk can't write the Log: then there is nothing to backfill into.
+   */
+  backfilled(serverId: string): boolean {
+    if (!this.writable) return true;
+    const net = this.networkOf(serverId);
+    const result = this.read(
+      () =>
+        this.db
+          .query("SELECT backfilled_at AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
+          .get(serverId, net.bouncerNetId) as { t: number | null } | null,
+    );
+    // A failed read: try again at the next start.
+    return result === null ? false : "error" in result || result.t !== null;
+  }
+
+  /** The backfill of the Server's Network is done. Written with the Lines added before it. */
+  setBackfilled(serverId: string, time: number): void {
+    this.push({ type: "backfilled", net: this.networkOf(serverId), time });
+  }
+
+  /**
+   * How many Chat lines the Log has of Buffer `name` on the Server's Network, counted up
+   * to MAX_BACKFILL_LINES, and the time of its oldest Line of any kind. Events don't count: Retention removes them
+   * sooner. A Buffer the Server excludes counts as full, since nothing of it would be
+   * stored. Undefined when the Log can't tell: a failed read, or while writes fail, so
+   * Lines added now may never land.
+   */
+  extent(serverId: string, name: string): { lines: number; oldest?: number } | undefined {
+    const net = this.networkOf(serverId);
+    const key = nameKey(name, net.casemapping);
+    if (net.excludeKeys.has(key)) return { lines: Infinity };
+    if (this.failing || this.lostLines.has(serverId)) return undefined;
+    // One row, or none for a Buffer the Log has never seen. The count stops at
+    // MAX_BACKFILL_LINES: the backfill only needs to know if it is reached.
+    const result = this.read(
+      () =>
+        this.db
+          .query(
+            `SELECT (SELECT count(*) FROM (SELECT 1 FROM message
+                       WHERE buffer_id = b.id AND kind IN (${CHAT_KIND_LIST}) LIMIT ?)) AS lines,
+                    (SELECT min(ts) FROM message WHERE buffer_id = b.id) AS oldest
+             FROM buffer b JOIN network n ON n.id = b.network_id
+             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+          )
+          .get(MAX_BACKFILL_LINES, serverId, net.bouncerNetId, key) as { lines: number; oldest: number | null } | null,
+    );
+    if (this.failing || (result !== null && "error" in result)) return undefined;
+    if (result === null) return { lines: 0 };
+    return { lines: result.lines, ...(result.oldest !== null && { oldest: result.oldest }) };
+  }
+
+  /** The time before which the Log keeps no Chat lines (see Retention), or undefined if it keeps them all. */
+  keepsSince(): number | undefined {
+    const days = this.settings.retentionDays;
+    return days > 0 ? this.clock.now() - days * DAY_MS : undefined;
+  }
+
+  /**
    * The 005 PREFIX and CHANMODES the Server's Network last sent, or undefined if the Log
    * has none. Before a bouncer's 005 names its network (BOUNCER_NETID), the newest
    * Network of the Server that has them.
@@ -643,7 +707,7 @@ export class Log {
     // Whole tenths, oldest first.
     let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
     this.queue = this.queue.filter((op) => {
-      if (drop === 0 || op.type === "network" || op.type === "rename") return true;
+      if (drop === 0 || op.type === "network" || op.type === "rename" || op.type === "backfilled") return true;
       drop--;
       const time = op.type === "line" ? op.line.time : op.time;
       this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
@@ -804,6 +868,10 @@ export class Log {
           "UPDATE network SET synced_until = max(coalesce(synced_until, 0), ?) WHERE id = ?",
         )
         .run(op.time, networkId);
+    } else if (op.type === "backfilled") {
+      // Lines of this Server were lost: the next start pages for them again.
+      if (this.lostLines.has(op.net.serverId)) return;
+      this.db.query("UPDATE network SET backfilled_at = ? WHERE id = ?").run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
     } else if (op.type === "rename") {

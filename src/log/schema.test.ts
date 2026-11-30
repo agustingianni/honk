@@ -84,7 +84,7 @@ test("the upgrade to version 4 hides the passwords your Lines to NickServ left i
   add(2, "goose", 1, "REGISTER hunter3 is my plan");
   // From the nick you had before: not "self", and still yours.
   add(1, "goose_", 0, "GHOST goose hunter4");
-  prepare(db);
+  prepare(db, 4);
   expect(userVersion(db)).toBe(4);
   expect(db.query("SELECT text, plain FROM message ORDER BY id").all()).toEqual([
     { text: "IDENTIFY (hidden)", plain: "IDENTIFY (hidden)" },
@@ -99,6 +99,16 @@ test("the upgrade to version 4 hides the passwords your Lines to NickServ left i
   expect(found("hidden")).toBe(2);
   expect(found("hunter3")).toBe(1);
   db.run("INSERT INTO message_fts (message_fts) VALUES ('integrity-check')");
+});
+
+test("the upgrade to version 5 keeps a Network with its Sync marker, and leaves it to backfill once (#243)", () => {
+  const db = new Database(":memory:");
+  prepare(db, 4);
+  db.run("INSERT INTO network (config_id, display, synced_until) VALUES ('libera', 'Libera', 1234)");
+  prepare(db, 5);
+  expect(db.query("SELECT config_id, synced_until, backfilled_at FROM network").all()).toEqual([
+    { config_id: "libera", synced_until: 1234, backfilled_at: null },
+  ]);
 });
 
 test("prepare refuses a file from a newer honk", () => {

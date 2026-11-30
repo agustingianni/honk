@@ -30,13 +30,17 @@ import { kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import {
+  askBackfill,
+  askBackfillTargets,
   askFill,
   History,
   type HistoryRequest,
   historyFailTarget,
   labelOf,
   requestHistory,
+  requestTargets,
   takeFailedHistoryRequest,
+  takeHistoryRequest,
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
@@ -46,6 +50,7 @@ import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
+  targetsOf,
   isMissedLine,
   isMissedMention,
   MISSED_MARGIN_MS,
@@ -388,7 +393,7 @@ export class IrcManager {
     show: (serverId, buffer, message, replays, beforeLineId) =>
       this.pushMessage(serverId, buffer, message, replays, beforeLineId),
     redact: (serverId, line) => this.redactions.redact(serverId, line),
-    log: (serverId, target, fill) => this.logRecorder?.history(serverId, target, fill),
+    log: (serverId, target, request) => this.logRecorder?.history(serverId, target, request),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     latestCame: (serverId, target, reply) => this.noteOfflineFill(serverId, target, reply),
   });
@@ -428,6 +433,7 @@ export class IrcManager {
   /**
    * `markReadDelayMs`: see MARK_READ_DELAY_MS in readMarker.ts. Tests pass a shorter one.
    * `log`: the Log to write Lines to; none keeps no Log.
+   * `backfillAfterMs`: see START_AFTER_MS in backfill.ts. Tests pass 0.
    * `sts`: where STS policies are kept; see sts.ts.
    * `channelListStore`: where Channel lists are kept between runs; none keeps them in
    * memory only. See channelListStore.ts.
@@ -438,6 +444,7 @@ export class IrcManager {
     options: {
       markReadDelayMs?: number;
       log?: Log;
+      backfillAfterMs?: number;
       sts?: StsStore;
       channelListStore?: ChannelListStore;
       protocol?: Partial<SessionOptions>;
@@ -456,7 +463,7 @@ export class IrcManager {
     this.log = options.log;
     this.sts = options.sts;
     this.protocol = options.protocol ?? {};
-    this.logRecorder = options.log && this.createLogRecorder(options.log);
+    this.logRecorder = options.log && this.createLogRecorder(options.log, options.backfillAfterMs);
     this.readMarkerTracker = new ReadMarkerTracker(
       {
         onScreen: () => this.active,
@@ -1427,6 +1434,10 @@ export class IrcManager {
         target === undefined ? undefined : this.key(serverId, target),
       );
       const buffer = failed?.target ?? target;
+      if (failed?.backfill || failed?.backfillTargets) {
+        // The backfill shows nothing on screen, its FAILs neither.
+        return this.logRecorder?.backfillFailed(serverId, failed.backfill);
+      }
       if (params[2]?.toUpperCase() === "TARGETS") {
         // No list comes. The DMs open on screen still ask.
         const session = this.liveSession(serverId);
@@ -1653,7 +1664,12 @@ export class IrcManager {
   private onBatchEnd(serverId: string, conn: Connection, batch: Batch): void {
     if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
-      return this.loadMissedDms(serverId, conn.session, [...linesOf(batch)].map((l) => l.msg));
+      const lines = [...linesOf(batch)].map((l) => l.msg);
+      // Only the backfill's TARGETS has a label (see askBackfillTargets).
+      const label = labelOf(batch.tags, batch.parent);
+      const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
+      if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
+      return this.loadMissedDms(serverId, conn.session, lines);
     }
     this.history.batchEnd(serverId, conn.session, batch);
   }
@@ -2158,7 +2174,7 @@ export class IrcManager {
   }
 
   /** The LogRecorder for `log`, with what it needs to know about each server. */
-  private createLogRecorder(log: Log): LogRecorder {
+  private createLogRecorder(log: Log, backfillAfterMs: number | undefined): LogRecorder {
     return new LogRecorder(log, {
       bufferName: (serverId, name) => this.bufferKey(serverId, name),
       isStatus: (serverId, name) => this.same(serverId, name, STATUS_BUFFER),
@@ -2180,7 +2196,16 @@ export class IrcManager {
       },
       notice: (serverId, text) =>
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
-    });
+      requestBackfillTargets: (serverId, from, to) => {
+        const session = this.liveSession(serverId);
+        if (session) askBackfillTargets(session, this.getControl(serverId).historyRequests, from, to);
+      },
+      requestBackfill: (serverId, page) => {
+        const session = this.liveSession(serverId);
+        if (!session) return;
+        askBackfill(session, this.getControl(serverId).historyRequests, this.key(serverId, page.target), page);
+      },
+    }, { backfillAfterMs });
   }
 
   /**
@@ -2370,9 +2395,7 @@ export class IrcManager {
     if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(Date.now()), "50"], {
-      lane: "background",
-    });
+    requestTargets(session, from, Date.now(), 50);
     this.logRecorder?.askedTargets(serverId);
   }
 

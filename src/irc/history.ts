@@ -26,6 +26,7 @@ import { casemappingOf, nameKey, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SEN
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
+import { BACKFILL_TARGETS, type BackfillPage } from "../log/backfill.ts";
 import {
   clampLimit,
   HISTORY_TYPES,
@@ -39,7 +40,7 @@ import {
 } from "./protocol/index.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
-/** A History request waiting for its reply: a /history, or a fill for the Log. */
+/** A History request waiting for its reply: a /history, or a fill or a backfill page for the Log. */
 export interface HistoryRequest {
   /** The buffer it was typed in, or the one it fills, as nameKey. */
   target: string;
@@ -50,6 +51,10 @@ export interface HistoryRequest {
   label?: string;
   /** Set for the Log's own request, which fills a gap in the Log. See logSync.ts. */
   fill?: Fill;
+  /** Set for a page of the backfill, which goes to the Log only. See backfill.ts. */
+  backfill?: BackfillPage;
+  /** Set for the backfill's CHATHISTORY TARGETS. Its `target` is "". */
+  backfillTargets?: true;
   /** Set for a /history. */
   history?: {
     /** How many lines it asked for. */
@@ -100,6 +105,37 @@ export function askFill(
   const label = historyLabel(session);
   pending.push({ target: targetKey, label, fill });
   requestHistory(session, "AFTER", target, timestampParam(fill.after), limit, label);
+}
+
+/**
+ * Sends a page of the backfill, BEFORE its time or LATEST, clamped to the server's page
+ * cap (#147), and adds it to `pending`, so its batch goes to the Log only.
+ */
+export function askBackfill(session: Session, pending: HistoryRequest[], targetKey: string, page: BackfillPage): void {
+  const limit = clampLimit(page.limit, session.chathistoryLimit);
+  const label = historyLabel(session);
+  pending.push({ target: targetKey, label, backfill: page });
+  if (page.before === undefined) requestHistory(session, "LATEST", page.target, "*", limit, label);
+  else requestHistory(session, "BEFORE", page.target, timestampParam(page.before), limit, label);
+}
+
+/** CHATHISTORY TARGETS from `from` to `to`, on the background lane, with a label when there is one. */
+export function requestTargets(session: Session, from: number, to: number, limit: number, label?: string): void {
+  session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(to), String(limit)], {
+    ...(label === undefined ? {} : { tags: { label } }),
+    lane: "background",
+  });
+}
+
+/**
+ * Sends CHATHISTORY TARGETS for the backfill, BACKFILL_TARGETS or the server's page cap,
+ * and adds it to `pending`. Its label tells its reply apart from the one for the DMs
+ * you missed: the backfill runs only with labeled-response (see LogRecorder.ready).
+ */
+export function askBackfillTargets(session: Session, pending: HistoryRequest[], from: number, to: number): void {
+  const label = historyLabel(session);
+  pending.push({ target: "", label, backfillTargets: true });
+  requestTargets(session, from, to, clampLimit(BACKFILL_TARGETS, session.chathistoryLimit), label);
 }
 
 /**
@@ -234,7 +270,7 @@ export interface HistoryHost {
   /** REDACT <target> <msgid>: deletes that Line on screen and in the Log, now or when it comes. */
   redact(serverId: string, line: Line): void;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
-  log(serverId: string, target: string, fill: Fill | undefined): LogHistory | undefined;
+  log(serverId: string, target: string, request: HistoryRequest | undefined): LogHistory | undefined;
   /** The History requests of this server that wait for their batch or FAIL, oldest first. */
   pending(serverId: string): HistoryRequest[];
   /**
@@ -267,7 +303,9 @@ export class History {
       : undefined;
     // A request of the Log's own (a fill) goes to the screen too: the screen shows the
     // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
-    const logHistory = this.host.log(serverId, batchTarget ?? "", request?.fill);
+    // A backfill page goes to the Log only: nothing shows, no Buffer opens. See backfill.ts.
+    const logOnly = request?.backfill !== undefined;
+    const logHistory = this.host.log(serverId, batchTarget ?? "", request);
     // Whether the screen got a Line it did not have, and how many Lines came. A /history
     // asks from the time of the oldest Line on screen, so it may bring only Replays.
     let anyNew = false;
@@ -324,7 +362,7 @@ export class History {
         isSelf,
         isHistory: true,
       });
-      const isNew = this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
+      const isNew = !logOnly && this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
       if (!request) {
         const time = shown.timestamp.getTime();

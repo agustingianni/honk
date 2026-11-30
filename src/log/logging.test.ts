@@ -14,6 +14,8 @@ import { nickColor } from "../theme.ts";
 import { modeSegments } from "../ui/modeLine.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 import { storedMessages } from "./scrollback.ts";
+import { BACKFILL_SINCE } from "./backfill.ts";
+import { timestampParam } from "../irc/ircLine.ts";
 import { tempDir } from "../testTempDir.ts";
 
 /** How long a test waits for History after a reconnect. */
@@ -66,6 +68,10 @@ async function connect(
     chanmodes?: string;
     /** The Server's `logExclude`. */
     logExclude?: string[];
+    /** Start the backfill (backfill.ts) as soon as the connection is ready. Off: it waits 15 s. */
+    backfill?: boolean;
+    /** Runs on the server before honk first connects, such as to give it History. */
+    serverSetup?: (fake: FakeIrcd) => void;
   } = {},
 ) {
   irc = await FakeIrcd.start({ casemapping: opts.casemapping ?? "ascii" });
@@ -73,6 +79,7 @@ async function connect(
   irc.rejectCap = opts.noCaps ?? false;
   irc.bouncerNetId = opts.bouncerNetId ?? null;
   irc.chanmodes = opts.chanmodes ?? null;
+  opts.serverSetup?.(irc);
   const path = join(tempDir("logging"), "logs.db");
   const channel = opts.channel ?? "#honk";
   const port = irc.port;
@@ -82,7 +89,11 @@ async function connect(
    */
   const start = async (openDms: readonly string[] = [], { connect = true } = {}) => {
     log = openLog(path, DEFAULT_LOG_SETTINGS).log!;
-    const manager = new IrcManager({ log, protocol: opts.protocol });
+    const manager = new IrcManager({
+      log,
+      protocol: opts.protocol,
+      ...(opts.backfill && { backfillAfterMs: 0 }),
+    });
     m = manager;
     manager.addServer({
       id: "net",
@@ -1185,4 +1196,101 @@ test("a kick of you is logged as a Mention, and reads as it does live after a re
   const shown = server().buffers["#honk"]!.messages.map((x) => x.text);
   expect(shown).toContain("op kicked you from #honk (spam)");
   expect(shown).toContain("bob was kicked by op (spam)");
+});
+
+describe("the backfill of a new Network (#243)", () => {
+  /** The Lines of each Buffer in the Log, as "buffer: text", sorted. */
+  const perBuffer = (rows: Row[]) =>
+    rows.filter((r) => r.kind === "message").map((r) => `${r.buffer}: ${r.text}`).toSorted();
+  /** "#honk: older line 1 of 130" ... for `count` lines of fillHistory. */
+  const filled = (buffer: string, count: number) =>
+    Array.from({ length: count }, (_, i) => `${buffer}: older line ${i + 1} of ${count}`);
+  /** The CHATHISTORY requests of the backfill: TARGETS since 2000, and BEFORE. */
+  const backfillRequests = (fake: FakeIrcd) =>
+    fake.received.filter(
+      (l) =>
+        l.command === "CHATHISTORY" &&
+        (l.params[0] === "BEFORE" || (l.params[0] === "TARGETS" && l.params[1] === timestampParam(BACKFILL_SINCE))),
+    );
+  /** History in #honk (joined), #old (not joined), and DMs from dave (open) and erin (not open). */
+  const history = (fake: FakeIrcd) => {
+    fake.fillHistory("#honk", 130);
+    fake.fillHistory("#old", 30);
+    fake.say("dave", "goose", "from dave");
+    fake.say("erin", "goose", "from erin");
+  };
+  const everything = [
+    ...filled("#honk", 130),
+    ...filled("#old", 30),
+    "dave: from dave",
+    "erin: from erin",
+  ].toSorted();
+
+  test("the first start logs all the History of two channels and two DMs, each Line once, and shows none of it", async () => {
+    const { fake, server, rows, checkIndex } = await connect({ backfill: true, openDms: ["dave"], serverSetup: history });
+    await until(() => perBuffer(rows()).length >= everything.length, HISTORY_WAIT_MS);
+    expect(perBuffer(rows())).toEqual(everything);
+    // The screen has what the join and the open DM asked for, and no more: the latest 50
+    // Lines of #honk, which hold your own JOIN too.
+    const buffers = server().buffers;
+    expect(Object.keys(buffers).toSorted()).toEqual(["#honk", STATUS_BUFFER, "dave"].toSorted());
+    expect(shown(buffers["#honk"]!.messages)).toEqual(filled("#honk", 130).slice(81).map((t) => t.slice("#honk: ".length)));
+    expect(fake.received.some((l) => l.command === "MARKREAD" && (l.params[0] === "erin" || l.params[0] === "#old"))).toBe(false);
+    checkIndex();
+  });
+
+  test("a quit in the middle: the next start finishes it with no duplicates, and the one after asks nothing", async () => {
+    const { fake, rows, start } = await connect({
+      backfill: true,
+      serverSetup: (fake) => {
+        history(fake);
+        // Nothing of #old comes back, so the backfill can't finish.
+        fake.holdHistoryIn.add("#old");
+      },
+    });
+    await until(() => fake.received.some((l) => l.command === "CHATHISTORY" && l.params[1] === "#old"), HISTORY_WAIT_MS);
+    expect(log!.backfilled("net")).toBe(false);
+    m!.disconnectAll();
+    log!.close();
+    fake.holdHistoryIn.clear();
+
+    await start();
+    await until(() => perBuffer(rows()).length >= everything.length, HISTORY_WAIT_MS);
+    expect(perBuffer(rows())).toEqual(everything);
+    await until(() => log!.backfilled("net"), HISTORY_WAIT_MS);
+    m!.disconnectAll();
+    log!.close();
+
+    fake.received.length = 0;
+    await start();
+    fake.say("alice", "#honk", "a live line");
+    await until(() => perBuffer(rows()).includes("#honk: a live line"));
+    expect(backfillRequests(fake)).toEqual([]);
+  });
+
+  test("a server without labeled-response gets no backfill: its replies can't be told from the History of a join", async () => {
+    const { fake, rows } = await connect({
+      backfill: true,
+      serverSetup: (fake) => {
+        fake.labeledResponse = false;
+        fake.fillHistory("#old", 30);
+      },
+    });
+    fake.say("alice", "#honk", "a live line");
+    await until(() => perBuffer(rows()).includes("#honk: a live line"));
+    expect(backfillRequests(fake)).toEqual([]);
+    expect(perBuffer(rows()).filter((r) => r.startsWith("#old"))).toEqual([]);
+  });
+
+  test("a Network the Log knew before the backfill existed gets one backfill too", async () => {
+    const { rows } = await connect({
+      backfill: true,
+      seed: (seeding) => {
+        seeding.add("net", { name: "#honk", kind: "channel" }, { kind: "message", nick: "alice", text: "old run", time: Date.now() - 60_000, timeFromServer: true });
+        seeding.setSyncMarker("net", Date.now() - 60_000);
+      },
+      serverSetup: (fake) => fake.fillHistory("#old", 30),
+    });
+    await until(() => perBuffer(rows()).filter((r) => r.startsWith("#old")).length === 30, HISTORY_WAIT_MS);
+  });
 });
