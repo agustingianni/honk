@@ -20,14 +20,19 @@ saved.
   back disconnected. Open DMs already come back this way.
 - Its channels are the channel buffers you had open on it. `/join` adds one,
   and `/part` or `/close` removes it.
-- `/close` in its *status forgets it.
+- A typed `/close` in its *status forgets it. Alt+W and a middle click close
+  it for this run only, as they do for a config server.
 - No password is ever saved. Passwords and SASL belong in the config, so a
   server added with a password (`--password`) is not remembered: honk could
   not log in the same way at the next start.
 - Each config file has its own list, keyed by its path. A test run with
   `--config test.json` does not connect to the servers of the usual config.
 - Running `honk ircs://host` again for a remembered server keeps what honk
-  remembered and adds the channels of the URL.
+  remembered, its nick too unless the URL names one, and adds the channels of
+  the URL.
+- Two honk processes that share a state file each write the whole file, so
+  the one that saves last wins. This was already true for the open DMs and
+  the pins.
 - The config wins. A config server with the same host and port replaces the
   remembered one, and the remembered one is dropped.
 

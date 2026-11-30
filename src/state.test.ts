@@ -222,16 +222,18 @@ test("a config server with no port still replaces the remembered one on 6697", (
 
 test("a URL to a remembered server keeps what honk remembered, and adds its channels", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
-  const saved = [{ ...remembered("x.example", "x.example", 6697, ["#a", "#c"]), name: "Xnet" }];
-  expect(startServers([url], "x.example", saved)).toEqual([
-    { config: { ...url, name: "Xnet", channels: ["#a", "#c", "#b"] }, added: "remembered" },
+  const saved = [{ ...remembered("x.example", "x.example", 6697, ["#a", "#c"]), name: "Xnet", nick: "alex" }];
+  expect(startServers([url], { id: "x.example", nickGiven: false }, saved)).toEqual([
+    { config: { ...url, name: "Xnet", nick: "alex", channels: ["#a", "#c", "#b"] }, added: "remembered" },
   ]);
+  // A nick on the command line wins.
+  expect(startServers([url], { id: "x.example", nickGiven: true }, saved)[0]?.config.nick).toBe("goose");
 });
 
 test("a URL to another port of a remembered host gets its own id, and both start", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: [] };
   const saved = [remembered("x.example", "x.example", 6697)];
-  const start = startServers([url], "x.example", saved);
+  const start = startServers([url], { id: "x.example", nickGiven: false }, saved);
   expect(start.map((s) => [s.config.id, s.config.port, s.added])).toEqual([
     ["x.example:7000", 7000, "new"],
     ["x.example", 6697, "remembered"],

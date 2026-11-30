@@ -141,12 +141,10 @@ if (!g.__ircHot) {
   // The servers you added with /connect or a URL come back after the config's ones,
   // unless the config has them now (docs/adr/0006). Each config file has its own.
   const configKey = config.path ?? defaultConfigPath();
-  const start = demo ? [] : startServers(config.servers, config.addedServerId, state.servers[configKey] ?? []);
+  const start = demo ? [] : startServers(config.servers, config.addedServer, state.servers[configKey] ?? []);
   if (demo) {
     manager.startDemo();
   } else if (start.length === 0) {
-    // Kept, so the saved pins survive a start with no servers: none of them shows.
-    manager.restorePins(state.pins);
     manager.initWelcome();
   } else {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
@@ -162,7 +160,13 @@ if (!g.__ircHot) {
       const serverIds = manager.serverIds();
       const openDms = withServerEntries(state.openDms, serverIds, manager.openDms());
       if (JSON.stringify(openDms) !== JSON.stringify(state.openDms)) saveChange({ openDms });
-      const pins = manager.pinnedBuffers();
+      // The pins of the servers of this run, then the saved ones of other servers, which
+      // another config may have, as for the open DMs.
+      const ours = new Set(serverIds);
+      const pins = [
+        ...manager.pinnedBuffers().filter((p) => ours.has(p.serverId)),
+        ...state.pins.filter((p) => !ours.has(p.serverId)),
+      ];
       if (JSON.stringify(pins) !== JSON.stringify(state.pins)) saveChange({ pins });
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });

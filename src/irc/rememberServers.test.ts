@@ -134,3 +134,17 @@ test("/close forgets the server's DMs too, so state.json drops them", async () =
   expect(m.openDms()).toEqual({});
   expect(m.serverIds()).toContain(ID);
 });
+
+test("Alt+W on an offline remembered server closes it for this run only: it stays remembered", async () => {
+  await connect();
+  m.runCommandOn(ID, "/disconnect");
+  m.setActive(ID, STATUS_BUFFER);
+  m.closeActive();
+  await until(() => server(ID) === undefined);
+  expect(remembered()).toEqual([expect.objectContaining({ id: ID, channels: ["#honk"], connect: false })]);
+  expect(texts(m.getSnapshot().active!.serverId).some((t) => t.startsWith("honk forgot"))).toBe(false);
+  // /connect brings it back, still remembered.
+  m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+  await until(() => connected(ID));
+  expect(remembered()).toEqual([expect.objectContaining({ id: ID, connect: true })]);
+});

@@ -261,6 +261,16 @@ interface ServerControl {
   kickedKeys: Map<string, string>;
 }
 
+/** A server closed in this run (see closeServer): what reopenServer and the next start need. */
+interface ClosedServer {
+  config: ServerConfig;
+  dms: string[];
+  added?: ServerControl["added"];
+  /** /close forgot it (a remembered server): nothing of it is saved. */
+  forgotten: boolean;
+  stayOff: boolean;
+}
+
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
@@ -448,7 +458,7 @@ export class IrcManager {
    */
   private pins: Pin[] = [];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
-  private closedServers = new Map<string, { config: ServerConfig; dms: string[]; added?: ServerControl["added"] }>();
+  private closedServers = new Map<string, ClosedServer>();
   /**
    * Server id -> the channels the server renamed, so the config's old names join the
    * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
@@ -2229,15 +2239,20 @@ export class IrcManager {
    * Closes a server for this run (/close in its *status): honk sends QUIT if it is
    * connected, and the server leaves the sidebar with its buffers. The *status of the
    * server above it (or below) comes on screen; after the last one, the welcome screen.
-   * A server from the config comes back at the next start, with its DMs. Returns false
-   * for the welcome screen's placeholder server, which never closes.
+   * A server from the config comes back at the next start, with its DMs, and so does a
+   * remembered one, unless `forget` (a typed /close) forgets it. Alt+W and a middle click
+   * never forget. Returns false for the welcome screen's placeholder server, which never
+   * closes.
    */
-  closeServer(serverId: string): boolean {
+  closeServer(serverId: string, forget = false): boolean {
     const server = this.servers.get(serverId);
     if (!server || isWelcome(server)) return false;
-    // Kept, so a /connect to its host brings it back as it was. See reopenServer.
-    const added = this.getControl(serverId).added;
-    this.closedServers.set(serverId, { config: server.config, dms: dmNames(server), added });
+    // Kept, so a /connect to its host brings it back as it was (see reopenServer), and
+    // with the channels it should be in, which rememberedServers saves.
+    const { added, stayOff } = this.getControl(serverId);
+    const forgotten = forget && added === "remembered";
+    const config = { ...server.config, channels: this.wantedChannels(serverId, server, true) };
+    this.closedServers.set(serverId, { config, dms: dmNames(server), added, forgotten, stayOff });
     // What /disconnect does, but quietly: the buffers it would write to are going away.
     this.logRecorder?.connectionLost(serverId);
     this.forgetPendingRequests(serverId);
@@ -2253,7 +2268,7 @@ export class IrcManager {
       else this.initWelcome();
     }
     // Said where you are: the closed server's *status is gone.
-    if (added === "remembered" && this.active) {
+    if (forgotten && this.active) {
       this.pushMessage(this.active.serverId, this.active.buffer, makeMessage("system", forgotText(server.config.host)));
     }
     this.emit();
@@ -2269,13 +2284,13 @@ export class IrcManager {
   reopenServer(target: ConnectTarget): boolean {
     const found = [...this.closedServers].find(([, closed]) => matchesTarget(closed.config, target));
     if (!found) return false;
-    const [id, { config, dms, added }] = found;
+    const [id, { config, dms, added, forgotten }] = found;
     this.closedServers.delete(id);
     const { nick, channels } = target;
     const joins = mergeChannels(config.channels, channels);
     // A server you added, closed (which forgot it), and brought back is remembered again at its login.
     const back = { ...config, ...(nick ? { nick } : {}), channels: joins, autoConnect: false };
-    this.addServer(back, dms, undefined, added && "new");
+    this.addServer(back, dms, undefined, added === "remembered" && !forgotten ? "remembered" : added && "new");
     for (const c of channels) this.noteRequestedJoin(id, c);
     this.setActive(id, STATUS_BUFFER);
     void this.connectServer(id);
@@ -2685,7 +2700,7 @@ export class IrcManager {
       if (nicks.length > 0) result[id] = nicks;
     }
     // A server closed in this run comes back at the next start, with its DMs. One /close forgot does not.
-    for (const [id, { dms, added }] of this.closedServers) if (dms.length > 0 && added !== "remembered") result[id] = dms;
+    for (const [id, { dms, forgotten }] of this.closedServers) if (dms.length > 0 && !forgotten) result[id] = dms;
     return result;
   }
 
@@ -2703,25 +2718,30 @@ export class IrcManager {
    * see docs/adr/0006.
    */
   rememberedServers(): RememberedServer[] {
-    return this.serverOrder.flatMap((id) => {
+    const entry = (id: string, config: ServerConfig, name: string, channels: string[], stayOff: boolean) => {
+      const { port, tls } = resolvePort(config);
+      return {
+        id,
+        host: config.host,
+        port,
+        tls,
+        nick: config.nick,
+        channels,
+        ...(name !== config.host ? { name } : {}),
+        connect: !stayOff,
+      };
+    };
+    const open = this.serverOrder.flatMap((id) => {
       const server = this.servers.get(id);
       const ctrl = this.controls.get(id);
       if (!server || ctrl?.added !== "remembered") return [];
-      const { config } = server;
-      const { port, tls } = resolvePort(config);
-      return [
-        {
-          id,
-          host: config.host,
-          port,
-          tls,
-          nick: config.nick,
-          channels: this.wantedChannels(id, server, true),
-          ...(server.name !== config.host ? { name: server.name } : {}),
-          connect: !ctrl.stayOff,
-        },
-      ];
+      return [entry(id, server.config, server.name, this.wantedChannels(id, server, true), ctrl.stayOff)];
     });
+    // Closed for this run with Alt+W or a click: it comes back at the next start.
+    const closed = [...this.closedServers].flatMap(([id, c]) =>
+      c.added === "remembered" && !c.forgotten ? [entry(id, c.config, c.config.name ?? c.config.host, c.config.channels ?? [], c.stayOff)] : [],
+    );
+    return [...open, ...closed];
   }
 
   /**
@@ -2729,13 +2749,12 @@ export class IrcManager {
    * this run, but not the demo's. One /close forgot has none, so its saved ones go away.
    */
   serverIds(): string[] {
-    const real = this.serverOrder.filter((id) => id !== WELCOME_SERVER_ID && !this.demo.has(id));
-    return [...real, ...this.closedServers.keys()];
+    return [...this.serverOrder, ...this.closedServers.keys()].filter((id) => id !== WELCOME_SERVER_ID && !this.demo.has(id));
   }
 
   /** The ids of the servers /close forgot in this run (see closeServer). */
   private forgotten(): Set<string> {
-    return new Set([...this.closedServers].filter(([, c]) => c.added === "remembered").map(([id]) => id));
+    return new Set([...this.closedServers].filter(([, c]) => c.forgotten).map(([id]) => id));
   }
 
   /** All Pinned buffers in their order, also those of a server closed in this run. honk saves them. */
@@ -2887,7 +2906,8 @@ export class IrcManager {
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
-    closeServer: (serverId) => this.closeServer(serverId),
+    // A typed /close: it also forgets a remembered server.
+    closeServer: (serverId) => this.closeServer(serverId, true),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),

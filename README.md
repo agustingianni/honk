@@ -165,11 +165,11 @@ Connected to ircs.overthewire.org:6697 (TLS) as goose.
 honk will remember ircs.overthewire.org and connect to it at the next start. To forget it, type /close here.
 ```
 
-After `/disconnect`, it comes back disconnected. `/close` in its *status
-forgets it. honk keeps these servers in its state file,
+After `/disconnect`, it comes back disconnected. Typing `/close` in its
+*status forgets it; Alt+W or a middle click closes it for this run only. honk keeps these servers in its state file,
 `~/.local/state/honk/state.json`, not in your config, with one list for each
 config file: `honk --config test.json` does not connect to the servers you use
-every day. honk never saves a password there, so a server you started with
+every day. honk never saves a password there, so a server you first add with
 `--password` is not remembered. If you later add the same host and port to
 your config, the config's entry replaces the remembered one.
 
@@ -260,8 +260,9 @@ honk saves the pins in its state file, `~/.local/state/honk/state.json`, not
 in your config. At the next start, a pinned channel is joined even if
 it is not in `channels` (except behind a bouncer that restored your channels),
 and a pinned DM opens again. A pin of a server that is not connected stays in
-its place, muted. A pin of a server you closed comes back when you reopen it,
-and the pins of a server removed from the config are dropped.
+its place, muted. A pin of a server you closed comes back when you reopen it.
+The pins of a server that is not in this run, such as one removed from the
+config, stay in the state file without showing, and come back with it.
 
 ### Channel list
 
