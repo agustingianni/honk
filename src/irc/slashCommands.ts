@@ -438,16 +438,12 @@ export class Commands {
         // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
         // A topic that is the word "-delete" alone goes out with /raw.
         const toDelete = topicToDelete(args);
-        if (toDelete) {
-          if (!session) return reply(notConnectedText(server), "error");
-          session.send("TOPIC", [toDelete, ""]);
-          return;
-        }
-        if (!activeServerId || !session || !isChannelName(activeBuffer)) {
+        const channel = toDelete || activeBuffer;
+        if (!activeServerId || !session || !isChannelName(channel)) {
           return reply("Use /topic inside a channel.", "error");
         }
-        if (toDelete === "") {
-          session.send("TOPIC", [activeBuffer, ""]);
+        if (toDelete !== undefined) {
+          session.send("TOPIC", [channel, ""]);
           return;
         }
         if (!rest) {
