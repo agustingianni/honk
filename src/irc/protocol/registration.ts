@@ -33,11 +33,12 @@ export interface RegConfig {
   /** Where the offered and enabled caps go. The session passes its own, so they outlive registration. */
   readonly caps?: Caps;
   /**
-   * A plain link to a public address, where honk may not send the password (#153).
-   * Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158), and a
-   * reply without one ends the attempt, which the Session turns into its stop.
+   * A plain link to `address`, a public address, where honk may not send the password
+   * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158).
+   * A server that answers it has no STS stops honk; anything else (a close, an ERROR,
+   * no welcome) is left to the Session, which retries as on any link.
    */
-  readonly plaintextHold?: boolean;
+  readonly plaintextHold?: { readonly address: string };
 }
 
 /** Why honk stops for good. A retry would get the same answer. */
@@ -184,7 +185,7 @@ export class Registration {
   handle(m: Message): RegOut[] {
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
-    if (this.cfg.plaintextHold) return this.onHold(m);
+    if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
@@ -263,11 +264,16 @@ export class Registration {
     }
   }
 
-  /** Only the CAP LS reply counts. A server without CAP (421, 451) has no sts to offer. */
-  private onHold(m: Message): RegOut[] {
-    if (m.command === "421" || m.command === "451") return [{ kind: "retry", why: "the server has no CAP, so no STS" }];
+  /**
+   * Only the CAP LS reply counts. The server says it has no STS with a whole CAP LS
+   * without an sts port, or with 421 or 451 (no CAP at all): then honk stops, since a
+   * retry would get the same answer.
+   */
+  private onHold(m: Message, address: string): RegOut[] {
+    const stop = fatal({ code: "plaintext-password", address });
+    if (m.command === "421" || m.command === "451") return [stop];
     if (m.command !== "CAP" || (m.params[1] ?? "").toUpperCase() !== "LS" || !this.collectLs(m)) return [];
-    return [this.offeredSts() ?? { kind: "retry", why: "no STS in CAP LS" }];
+    return [this.offeredSts() ?? stop];
   }
 
   /** Keeps the caps of one CAP LS line. True once the last line came. */

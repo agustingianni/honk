@@ -241,8 +241,8 @@ describe("Registration", () => {
   });
 
   describe("holding a password on a plain link: look for STS first", () => {
-    // Registration only ends the attempt (`retry`): the Session turns that into its stop.
-    const hold = { tls: false, serverPassword: "hunter2", plaintextHold: true } as const;
+    const hold = { tls: false, serverPassword: "hunter2", plaintextHold: { address: "203.0.113.5" } } as const;
+    const stop = { kind: "fatal", reason: { code: "plaintext-password", address: "203.0.113.5" } } as const;
 
     test("only CAP LS goes out: no PASS, NICK or USER", () => {
       expect(talk(hold, []).sent).toEqual(["CAP LS 302"]);
@@ -254,17 +254,17 @@ describe("Registration", () => {
       expect(sent).toEqual(["CAP LS 302"]);
     });
 
-    test("CAP LS without sts ends the attempt, and nothing else goes out", () => {
+    test("CAP LS without sts stops, with the address, and nothing else goes out", () => {
       const { sent, events } = talk(hold, [":s NOTICE * :*** Looking up your hostname...", ":s CAP * LS :batch sasl"]);
-      expect(events).toEqual([{ kind: "retry", why: "no STS in CAP LS" }]);
+      expect(events).toEqual([stop]);
       expect(sent).toEqual(["CAP LS 302"]);
     });
 
     test.each([":s 421 * CAP :Unknown command", ":s 451 * :You have not registered"])(
-      "a server without CAP (%s) ends the attempt, and nothing else goes out",
+      "a server without CAP (%s) stops, and nothing else goes out",
       (line) => {
         const { sent, events } = talk(hold, [line]);
-        expect(events).toEqual([{ kind: "retry", why: "the server has no CAP, so no STS" }]);
+        expect(events).toEqual([stop]);
         expect(sent).toEqual(["CAP LS 302"]);
       },
     );

@@ -106,8 +106,6 @@ export interface Timeouts {
   readonly identify: number;
   /** The longest wait for the PONG that ends a Bouncer's replay. */
   readonly replay: number;
-  /** Holding a password back on a plain link (#153): the longest wait for CAP LS. */
-  readonly plaintextHold: number;
 }
 
 /**
@@ -133,7 +131,6 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
   sasl: 20_000,
   identify: 10_000,
   replay: 30_000,
-  plaintextHold: 10_000,
 };
 
 /**
@@ -245,8 +242,6 @@ interface Attempt {
   readonly queue: SendQueue;
   readonly link: Link;
   readonly target: Target;
-  /** The password is held back on this plain link, to `address` (#153). */
-  readonly hold: { readonly address: string } | undefined;
   /**
    * The duration of the STS policy this TLS link gave, in seconds. Its expiry is moved
    * to this long after the link closes, as the sts spec asks.
@@ -433,6 +428,9 @@ export class Session implements Disposable {
   /** Starts connecting. A manual connect also starts the backoff over. */
   connect(): void {
     this.failures = 0;
+    // A person asked: an sts port from a CAP LS in this Session (never stored, as it
+    // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
+    this.upgrade = undefined;
     this.current?.abort();
     this.cleanup(new DisconnectedError("reconnecting"));
     this.startAttempt();
@@ -705,7 +703,7 @@ export class Session implements Disposable {
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
-      ...(password.hold ? { plaintextHold: true } : {}),
+      ...(password.hold ? { plaintextHold: password.hold } : {}),
     });
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
@@ -727,7 +725,6 @@ export class Session implements Disposable {
       queue,
       link,
       target,
-      hold: password.hold,
       stsDuration: undefined,
       stsSavedAt: 0,
       lastHeard: this.clock.now(),
@@ -750,7 +747,6 @@ export class Session implements Disposable {
     after(this.clock, this.t.register, () => {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
-    if (password.hold) after(this.clock, this.t.plaintextHold, () => this.end(ac, { why: "no CAP LS reply" }), signal);
     this.tick(a);
     for (const out of reg.start()) this.onReg(a, out);
 
@@ -1029,15 +1025,8 @@ export class Session implements Disposable {
   }
 
   /** Ends attempt `ac` once. Later calls for the same attempt do nothing. */
-  private end(ac: AbortController, ending: Ending): void {
+  private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
-    // While honk holds the password back (#153), any end but the STS upgrade is this
-    // stop: a timeout, a close, an ERROR, a CAP LS without sts. A retry would only
-    // hold the password back again.
-    const hold = this.attempt?.ac === ac && !this.upgrade ? this.attempt.hold : undefined;
-    const { why, fatal, code, delay }: Ending = hold
-      ? { why: "a password without TLS", fatal: { code: "plaintext-password", address: hold.address } }
-      : ending;
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
     if (fatal) return this.set({ kind: "stopped", why, fatal, ...(code ? { code } : {}) });

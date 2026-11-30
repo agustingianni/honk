@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { fakeClock } from "../../fakeClock.ts";
 import type { ProtocolEvent } from "./events.ts";
-import { fakeServer, flush } from "./fakeServer.ts";
+import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
@@ -185,26 +185,57 @@ describe("Session", () => {
       expect(s.state.kind).not.toBe("stopped");
     });
 
-    test("no answer to CAP LS: stopped after 10 s, not retried", async () => {
-      const { s, srv, advance } = await held();
-      await advance(10_000);
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
-      expect(srv.written).toEqual(["CAP LS 302"]);
+    // Only a server's answer that it has no STS stops. A blip, a slow server or an ERROR
+    // retries like any connection: each retry sends CAP LS alone, so nothing leaks.
+    test.each([
+      ["the server closes the link", (srv: FakeServer) => srv.close()],
+      ["an ERROR", (srv: FakeServer) => srv.send("ERROR :Closing Link: (Too many connections from your IP)")],
+    ] as const)("%s before CAP LS ends: retried, and the retry finds STS", async (_, end) => {
+      const { s, srv, advance, clock } = await held();
+      end(srv);
+      await flush();
+      expect(s.state.kind).toBe("waiting");
+      await advance(5_000);
+      expect(srv.targets.length).toBe(2);
+      srv.send(":s CAP * LS :sts=port=6697");
+      await flush();
+      // Both plain links got CAP LS alone.
+      expect(srv.written).toEqual(["CAP LS 302", "CAP LS 302"]);
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+        [6667, false],
+        [6667, false],
+        [6697, true],
+      ]);
     });
 
-    test("an ERROR before CAP LS ends: stopped, not retried", async () => {
-      const { s, srv } = await held();
-      srv.send("ERROR :Closing Link: (Too many connections from your IP)");
-      await flush();
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
-      expect(srv.targets.length).toBe(1);
+    test("a slow server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
+      const { s, advance } = await held();
+      await advance(30_000);
+      expect(s.state.kind).toBe("registering");
+      await advance(31_000);
+      expect(s.state.kind).toBe("waiting");
     });
 
-    test("the server closes the link before CAP LS ends: stopped, not retried", async () => {
+    test("a ban during the hold stays a ban", async () => {
       const { s, srv } = await held();
-      srv.close();
+      srv.send("ERROR :Closing Link: You are banned from this server (K-lined)");
       await flush();
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "banned" } });
+    });
+
+    test("/connect forgets an upgrade a CAP LS gave this Session, so a bad sts port can't stick", async () => {
+      const { s, srv, clock } = await held();
+      srv.send(":s CAP * LS :sts=port=1");
+      await flush();
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.at(-1)).toMatchObject({ port: 1, tls: true });
+      s.connect();
+      await flush();
+      expect(srv.targets.at(-1)).toMatchObject({ port: 6667, tls: false });
+      expect(srv.written.at(-1)).toBe("CAP LS 302");
     });
 
     test("with allowPlaintextPassword, it logs in and says so first", async () => {
