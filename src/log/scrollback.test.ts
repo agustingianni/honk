@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { storedMessages } from "./scrollback.ts";
 import type { StoredLine } from "./storedLine.ts";
+import { storedLine } from "../testFixtures.ts";
 
 test("storedMessages: Events read as they do on screen, and a Redacted line says who deleted it", () => {
   const lines: StoredLine[] = [
@@ -50,4 +51,22 @@ test("storedMessages: a kick of you (logged as a Mention) reads as it does live"
   const kick = { id: 1, time: 0, kind: "kick", nick: "op", subject: "goose", text: "spam", self: false, mention: true, timeFromServer: true } as StoredLine;
   const message = storedMessages("#rust", [kick])[0]!;
   expect(message.text).toBe("op kicked you from #rust (spam)");
+});
+
+test("storedMessages: a part, quit or kick reason from the Log loses its formatting codes, as it does live", () => {
+  const text = "\x0304bye\x03 \x02bold\x02 \x1funder\x0f";
+  const lines = [
+    storedLine({ id: 1, kind: "part", nick: "bob", text }),
+    storedLine({ id: 2, kind: "quit", nick: "carol", text }),
+    storedLine({ id: 3, kind: "kick", nick: "op", subject: "eve", text }),
+    storedLine({ id: 4, kind: "kick", nick: "op", subject: "goose", text, mention: true }),
+    storedLine({ id: 5, kind: "quit", nick: "dave", text: "\x02\x02 " }),
+  ];
+  expect(storedMessages("#rust", lines).map((m) => m.text)).toEqual([
+    "bob left #rust (bye bold under)",
+    "carol quit (bye bold under)",
+    "eve was kicked by op (bye bold under)",
+    "op kicked you from #rust (bye bold under)",
+    "dave quit",
+  ]);
 });

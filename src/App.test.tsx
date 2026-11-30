@@ -19,7 +19,9 @@ afterEach(() => {
 });
 
 test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then out", async () => {
-  const T = Date.now() - 60_000;
+  // Start of today: all 80 Lines fall on today, so no day divider takes rows from the
+  // Context view. None is more than an hour ahead, where the Log would move it to now.
+  const T = new Date().setHours(0, 0, 0, 0);
   const rust = { name: "#rust", kind: "channel" } as const;
   // 60 Lines before the hit: more than the screen holds, and more than the view shows.
   for (let i = 0; i < 80; i++) {
