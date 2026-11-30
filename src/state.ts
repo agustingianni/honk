@@ -158,6 +158,8 @@ function motdsOf(value: unknown): Record<string, string> {
   return Object.fromEntries(
     Object.entries(value).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""),
   );
+}
+
 /** The servers with every field of the right type. Anything else is dropped. */
 function serversOf(value: unknown): RememberedServer[] {
   if (!Array.isArray(value)) return [];
