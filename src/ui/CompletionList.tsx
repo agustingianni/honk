@@ -26,7 +26,7 @@ export function rowsFor(count: number, height: number): number {
 
 /**
  * The matches of a Tab completion, drawn just above the input line. The selected match
- * is the one in the input. The letters the typed word matched are highlighted:
+ * is the one Enter puts in. The letters the typed word matched are highlighted:
  *
  *   ╭──────────╮
  *   │ > alice  │
@@ -41,9 +41,12 @@ export function CompletionList({
   bottom,
   maxWidth,
   maxHeight,
+  note,
 }: {
   matches: readonly Completion[];
   selected: number;
+  /** A muted line under the matches, such as "loading channels... 1,834". */
+  note?: string;
   /** The column the list starts at, in the pane. Moved left when the list would not fit. */
   left: number;
   /** The rows between the list and the bottom of the pane. */
@@ -54,15 +57,19 @@ export function CompletionList({
   maxHeight: number;
 }) {
   // All the matches, not only the ones in view, so the box keeps its width as it
-  // scrolls. Measured once: the matches stay the same while you move in the list.
-  const widestLabel = useMemo(() => Math.max(...matches.map((m) => cellWidth(m.label))), [matches]);
-  const rows = rowsFor(matches.length, maxHeight);
+  // scrolls. Measured again only when typing changes the matches, not on a move.
+  // A detail (a user count) sits 2 cells right of the label.
+  const widestLabel = useMemo(
+    () => Math.max(0, ...matches.map((m) => cellWidth(m.label) + (m.detail ? 2 + cellWidth(m.detail) : 0))),
+    [matches],
+  );
+  const rows = rowsFor(matches.length, maxHeight - (note ? 1 : 0));
   const start = windowStart(selected, matches.length, rows);
   const visible = matches.slice(start, start + rows);
   const counter = matches.length > rows ? `${selected + 1} of ${matches.length}` : "";
   // The border, the marker and a space on each side of the label.
   const chrome = 2 + 2 + 1;
-  const widest = Math.max(cellWidth(counter), widestLabel);
+  const widest = Math.max(cellWidth(counter), note ? cellWidth(note) : 0, widestLabel);
   const width = Math.max(chrome + 1, Math.min(widest + chrome, maxWidth));
   const labelRoom = width - chrome;
 
@@ -82,23 +89,40 @@ export function CompletionList({
     >
       {visible.map((match, row) => {
         const isSel = start + row === selected;
+        // The label keeps its room first: the detail shows only when it fits beside it.
+        const label = truncate(match.label, labelRoom);
+        const detailRoom = labelRoom - cellWidth(label) - 2;
+        const detail = match.detail && cellWidth(match.detail) <= detailRoom ? match.detail : undefined;
         return (
-          <box key={match.line} height={1} backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}>
+          <box
+            key={match.line}
+            height={1}
+            paddingRight={1}
+            flexDirection="row"
+            justifyContent="space-between"
+            backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
+          >
             <text>
               <MatchLabel
-                label={truncate(match.label, labelRoom)}
+                label={label}
                 full={match.label}
                 highlights={match.highlights}
                 color={labelColor(match)}
                 selected={isSel}
               />
             </text>
+            {detail ? <text fg={theme.fgMuted}>{detail}</text> : null}
           </box>
         );
       })}
       {counter ? (
         <box height={1} paddingLeft={2}>
           <text fg={theme.fgMuted}>{counter}</text>
+        </box>
+      ) : null}
+      {note ? (
+        <box height={1} paddingLeft={2}>
+          <text fg={theme.fgMuted}>{truncate(note, labelRoom)}</text>
         </box>
       ) : null}
     </box>

@@ -111,3 +111,48 @@ test("the next run shows the list at once, before it connects, from the store", 
     next.disconnectAll();
   }
 });
+
+test("ifMissing reads the saved list and returns it, and sends no LIST", async () => {
+  const store = memoryChannelListStore();
+  const rust = { name: "#rust", users: 1051, topic: "Rust language" };
+  store.save("alpha", { savedAt: Date.now(), includeSmall: false, channels: [rust] });
+  const m = await connected(store);
+  const list = m.requestChannelList("alpha", { ifMissing: true });
+  expect(list?.channels).toEqual([rust]);
+  expect(list?.state).toBe("idle");
+  await Bun.sleep(50);
+  expect(lists()).toBe(0);
+});
+
+const lists = () => irc.received.filter((line) => line.command === "LIST").length;
+
+test("ifMissing sends one LIST when there is no list at all", async () => {
+  const m = await connected();
+  irc.setTopic("#rust", "Rust talk");
+  expect(m.requestChannelList("alpha", { ifMissing: true })?.state).toBe("loading");
+  await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
+  const list = m.requestChannelList("alpha", { ifMissing: true });
+  expect(list?.channels).toContainEqual({ name: "#rust", users: 3, topic: "Rust talk" });
+  expect(lists()).toBe(1);
+});
+
+test("ifMissing asks again after a LIST that failed", async () => {
+  const m = await connected();
+  irc.setTopic("#rust", "Rust talk");
+  irc.failList("notice");
+  m.requestChannelList("alpha", { ifMissing: true });
+  await until(() => listOf(m)?.state === "failed");
+  expect(m.requestChannelList("alpha", { ifMissing: true })?.state).toBe("loading");
+  await until(() => listOf(m)?.state === "idle" && listOf(m)!.channels.length > 0);
+  expect(lists()).toBe(2);
+});
+
+test("ifMissing sends no LIST while disconnected", () => {
+  const m = withAlpha(1);
+  try {
+    expect(m.requestChannelList("alpha", { ifMissing: true })).toBeUndefined();
+    expect(listOf(m)).toBeUndefined();
+  } finally {
+    m.disconnectAll();
+  }
+});

@@ -107,6 +107,7 @@ curl $C/clients
 | `addchannels` | `count?` (default 1000), `prefix?` (default `#chan`) | Adds channels for LIST that nobody joined |
 | `faillist` | `how?`: `"refuse"`, `"notice"` or `"stall"`; `times?` (default 1) | The next `times` LISTs fail that way; no `how` forgets the failures still to come |
 | `emptylist` | `empty` | `{"empty":true}` makes LIST answer with no channels |
+| `listrate` | `perSecond` | LIST sends this many channels per second, like a real network; `0` (the default) sends them all at once |
 
 GET routes: `clients`, `channels`, and `received` (the last 200 lines clients sent).
 

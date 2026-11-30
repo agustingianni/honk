@@ -1,6 +1,6 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
-import { getCompletions } from "./completion.ts";
+import { getCompletions, MAX_KNOWN_CHANNELS, MAX_NICKS } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
@@ -55,8 +55,45 @@ test("marks the matched letters of each label", () => {
   ]);
 });
 
+test("offers at most MAX_NICKS nicks", () => {
+  const many = users(...Array.from({ length: MAX_NICKS + 50 }, (_, i) => `user${i}`));
+  expect(lines("u", { users: many })).toHaveLength(MAX_NICKS);
+});
+
 test("adds a colon after a nick only at the start of the line", () => {
   const ctx = { users: users("alice") };
   expect(lines("al", ctx)).toEqual(["alice: "]);
   expect(lines("hi al", ctx)).toEqual(["hi alice "]);
+});
+
+describe("channel completion", () => {
+  const known = (...entries: [string, number][]) => entries.map(([name, users]) => ({ name, users, topic: "" }));
+
+  test("puts the channels you are in first, then the channel list, bigger ones first", () => {
+    const knownChannels = known(["#rust-beginners", 98], ["#ruby", 412], ["#Rust", 1051], ["#trust", 5000]);
+    expect(complete("/join #ru", { channels: ["#rust"], knownChannels })).toEqual([
+      { line: "/join #rust ", label: "#rust", highlights: [0, 1, 2], kind: "channel", detail: undefined },
+      // #Rust is #rust, which you are in. #trust does not start with "#ru", so it comes last.
+      { line: "/join #ruby ", label: "#ruby", highlights: [0, 1, 2], kind: "channel", detail: "412" },
+      { line: "/join #rust-beginners ", label: "#rust-beginners", highlights: [0, 1, 2], kind: "channel", detail: "98" },
+      { line: "/join #trust ", label: "#trust", highlights: [0, 2, 3], kind: "channel", detail: "5,000" },
+    ]);
+  });
+
+  test("a known channel that starts with the word beats a joined one that only matches", () => {
+    const offered = complete("#ru", { channels: ["#trust-me"], knownChannels: known(["#rust", 10]) });
+    expect(offered.map((c) => c.label)).toEqual(["#rust", "#trust-me"]);
+  });
+
+  test("offers a channel once when the list spells it two ways", () => {
+    const offered = complete("#ru", { knownChannels: known(["#Rust", 10], ["#rust", 9]) });
+    expect(offered.map((c) => c.label)).toEqual(["#Rust"]);
+  });
+
+  test("offers at most MAX_KNOWN_CHANNELS from the channel list", () => {
+    const many = Array.from({ length: MAX_KNOWN_CHANNELS + 50 }, (_, i): [string, number] => [`#c${i}`, i]);
+    const offered = complete("#c", { knownChannels: known(...many) });
+    expect(offered).toHaveLength(MAX_KNOWN_CHANNELS);
+    expect(offered[0]!.label).toBe(`#c${MAX_KNOWN_CHANNELS + 49}`);
+  });
 });

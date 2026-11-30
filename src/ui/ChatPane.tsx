@@ -10,6 +10,7 @@ import {
   sameNick,
   STATUS_BUFFER,
 } from "../irc/names.ts";
+import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
@@ -41,6 +42,12 @@ interface ChatPaneProps {
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
   onJoinChannel: (channel: string) => void;
+  /**
+   * Tab on a "#" word: loads the server's Channel list when it has none (see
+   * IrcManager.requestChannelList, `ifMissing`) and returns it as it is now. Its
+   * channels, or a LIST that loads them, then come as `server.channelList`.
+   */
+  onCompleteChannel?: () => ChannelList | undefined;
   /** A plain click on a link in a message or the topic. Opens it in the browser by default. */
   onOpenLink?: (href: string) => void;
   /**
@@ -81,25 +88,43 @@ const INPUT_BAR_PADDING = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
 const PROMPT_ARROW = ` ${glyphs.prompt} `;
 
-/** True when the input holds the selected match, in the Buffer the matches came from. */
-function completionInInput(c: TabCompletion, input: string, bufferKey: string): boolean {
-  return c.bufferKey === bufferKey && c.matches[c.index]?.line === input;
+/** True when the word Tab completes in `input` is a channel name ("#ru"). */
+function isChannelWord(input: string): boolean {
+  return splitLastWord(input).word.startsWith("#");
 }
 
-/** True when the list of matches shows: the input holds one of several. */
-function completionListOpen(c: TabCompletion, input: string, bufferKey: string): boolean {
-  return c.matches.length > 1 && completionInInput(c, input, bufferKey);
-}
-
-/** A Tab completion in progress. */
+/**
+ * The open list of Tab completions. The input keeps what you typed: it is the search,
+ * and the list filters again as you type. Enter puts the selected match in.
+ */
 interface TabCompletion {
+  /** The matches for the word you are typing, best first. */
   matches: Completion[];
-  /** The match in the input. */
+  /** The selected match, which Enter puts in. */
   index: number;
-  /** The input line before the first Tab. Esc puts it back. */
-  original: string;
   /** The Buffer the matches came from. Another Buffer shown closes the list. */
   bufferKey: string;
+}
+
+/** True when more matches are on their way: the word is a channel name and `list` is loading. */
+function listComing(input: string, list: ChannelList | undefined): boolean {
+  return isChannelWord(input) && isLoading(list);
+}
+
+/** True when the list shows: it has matches, or more are coming (see listComing). */
+function completionShown(
+  c: TabCompletion | null,
+  input: string,
+  bufferKey: string,
+  list: ChannelList | undefined,
+): c is TabCompletion {
+  return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(input, list));
+}
+
+/** The line under the matches while the channel list loads: "loading channels... 1,834". */
+function loadingNote(list: ChannelList): string {
+  const count = list.received > 0 ? ` ${list.received.toLocaleString("en-US")}` : "";
+  return `loading channels${glyphs.ellipsis}${count}`;
 }
 
 /** True when the view shows the last row of `sb`. */
@@ -444,6 +469,7 @@ export function ChatPane({
   onPasteLines,
   onSelectUser,
   onJoinChannel,
+  onCompleteChannel,
   onOpenLink = openLink,
   onLoadOlder,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
@@ -458,8 +484,8 @@ export function ChatPane({
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
 
-  // Tab completion: the matches, the one in the input, and the line before Tab, which
-  // Esc puts back. The ref is for the key handler, the state draws the list.
+  // Tab completion: the open list of matches. The ref is for the key handler, the state
+  // draws the list.
   const completionRef = useRef<TabCompletion | null>(null);
   const [completion, setCompletionState] = useState<TabCompletion | null>(null);
   const setCompletion = (next: TabCompletion | null) => {
@@ -473,7 +499,9 @@ export function ChatPane({
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
 
+  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
   const setInputText = (next: string) => {
+    setCompletion(null);
     programmaticRef.current = true;
     setInputValue(next);
     if (inputRef.current) {
@@ -482,53 +510,88 @@ export function ChatPane({
     programmaticRef.current = false;
   };
 
+  // The server's Channel list, which "#" words complete from. Tab may start loading it.
+  const channelList = server?.channelList;
+  const channelListLoading = isLoading(channelList);
+  /**
+   * Filters the open list again for `line`, and closes it when nothing matches and no
+   * channel list is on its way. `keepSelection`: the selected match stays selected if it
+   * is still there; otherwise the best match is.
+   */
+  const refreshCompletion = (line: string, keepSelection: boolean) => {
+    const active = completionRef.current;
+    if (!active) return;
+    // Only a Tab press loads the channel list, so a failed LIST is not sent again here.
+    const matches = completionsOf(line, channelList);
+    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing(line, channelList))) {
+      setCompletion(null);
+      return;
+    }
+    const selected = keepSelection ? active.matches[active.index]?.label : undefined;
+    const index = Math.max(0, matches.findIndex((m) => m.label === selected));
+    setCompletion({ ...active, matches, index });
+  };
+  /** The Tab completions of `line` in this Buffer, with `list` for a "#" word. */
+  const completionsOf = (line: string, list: ChannelList | undefined) =>
+    getCompletions(line, {
+      users: buffer?.users ?? [],
+      messages: buffer?.messages ?? [],
+      channels: (server?.bufferOrder ?? []).filter((b) => server?.buffers[b]?.kind === "channel"),
+      knownChannels: list?.channels,
+      myNick: server?.nick ?? "",
+      casemapping,
+    });
+
   useKeyboard((key) => {
     if (!inputFocused) return;
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
-    // The list is open while the input holds one of several matches.
-    const listOpen = active !== null && completionListOpen(active, current, bufferKey);
+    const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
 
-    if (key.name === "escape" && listOpen) {
-      setCompletion(null);
-      setInputText(active.original);
-      return;
+    // The open list takes Esc, Enter, Tab, Shift+Tab, Up and Down. Other keys edit the
+    // input as usual, and the list filters again (see handleInput).
+    if (completionShown(active, current, bufferKey, channelList)) {
+      if (key.name === "escape") {
+        setCompletion(null);
+        return;
+      }
+      if (key.name === "return" || key.name === "enter") {
+        // Puts the match in instead of sending the line. With no match yet, Enter only
+        // closes the list.
+        key.preventDefault();
+        const match = active.matches[active.index];
+        if (match) setInputText(match.line);
+        else setCompletion(null);
+        return;
+      }
+      let step = 0;
+      if (key.name === "tab") step = key.shift ? -1 : 1;
+      else if (plain && key.name === "up") step = -1;
+      else if (plain && key.name === "down") step = 1;
+      if (step !== 0) {
+        const count = active.matches.length;
+        if (count > 0) setCompletion({ ...active, index: (active.index + step + count) % count });
+        return;
+      }
     }
+
     if (key.name === "escape" && jump) {
       jump.onBack();
       return;
     }
 
-    // Tab and Shift+Tab move to the next and previous match. While the list is open,
-    // Up and Down do too, instead of walking the sent-line history.
-    let step = 0;
-    if (key.name === "tab") step = key.shift ? -1 : 1;
-    else if (listOpen && !key.meta && !key.option && !key.ctrl && !key.shift) {
-      if (key.name === "up") step = -1;
-      if (key.name === "down") step = 1;
-    }
-    if (step !== 0 && active && completionInInput(active, current, bufferKey)) {
-      const index = (active.index + step + active.matches.length) % active.matches.length;
-      setCompletion({ ...active, index });
-      setInputText(active.matches[index]!.line);
-      return;
-    }
-
     if (key.name === "tab") {
-      const channels = (server?.bufferOrder ?? []).filter(
-        (b) => server?.buffers[b]?.kind === "channel",
-      );
-      const matches = getCompletions(current, {
-        users: buffer?.users ?? [],
-        messages: buffer?.messages ?? [],
-        channels,
-        myNick: server?.nick ?? "",
-        casemapping,
-      });
-
-      if (matches.length > 0) {
-        setCompletion({ matches, index: 0, original: current, bufferKey });
+      if (key.shift) return;
+      // A "#" word: Tab loads the channel list when there is none (onCompleteChannel),
+      // and the list waits for its matches.
+      const list = isChannelWord(current) ? (onCompleteChannel?.() ?? channelList) : channelList;
+      const matches = completionsOf(current, list);
+      const coming = listComing(current, list);
+      if (matches.length === 1 && !coming) {
+        // The only match: put it in at once, with no list.
         setInputText(matches[0]!.line);
+      } else if (matches.length > 0 || coming) {
+        setCompletion({ matches, index: 0, bufferKey });
       }
       return;
     }
@@ -548,14 +611,12 @@ export function ChatPane({
     }
 
     // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history.
-    const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
     const historyUp = (key.name === "up" && plain) || (key.ctrl && key.name === "p");
     const historyDown = (key.name === "down" && plain) || (key.ctrl && key.name === "n");
 
     if (historyUp) {
       const hist = historyRef.current;
       if (hist.length === 0) return;
-      setCompletion(null);
       if (historyIdxRef.current === -1) {
         draftRef.current = inputRef.current?.value ?? inputValue;
         historyIdxRef.current = hist.length - 1;
@@ -569,7 +630,6 @@ export function ChatPane({
     if (historyDown) {
       const hist = historyRef.current;
       if (historyIdxRef.current === -1) return;
-      setCompletion(null);
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;
         setInputText(hist[historyIdxRef.current]!);
@@ -597,6 +657,11 @@ export function ChatPane({
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
+  // The channel list came, or stopped loading, while the list is open: filter again with
+  // it. The selected match stays selected.
+  useEffect(() => {
+    refreshCompletion(inputRef.current?.value ?? "", true);
+  }, [channelList?.channels, channelListLoading]);
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
   const messagesRef = useRef(messages);
@@ -739,7 +804,7 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      setCompletion(null);
+      refreshCompletion(val, false);
       historyIdxRef.current = -1;
     }
   };
@@ -754,7 +819,6 @@ export function ChatPane({
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
-    setCompletion(null);
     onSubmit(text);
     setInputText("");
     // Sending a line means you want to see it, even if you had scrolled up.
@@ -914,16 +978,17 @@ export function ChatPane({
         </Clickable>
       )}
 
-      {inputFocused && completion && completionListOpen(completion, inputValue, bufferKey) ? (
+      {inputFocused && completionShown(completion, inputValue, bufferKey, channelList) ? (
         <CompletionList
           matches={completion.matches}
           selected={completion.index}
+          note={listComing(inputValue, channelList) ? loadingNote(channelList!) : undefined}
           // Under the word being completed: after the prompt and the text before the word.
           left={
             INPUT_BAR_PADDING +
             cellWidth(promptLabel) +
             cellWidth(PROMPT_ARROW) +
-            cellWidth(splitLastWord(completion.original).before)
+            cellWidth(splitLastWord(inputValue).before)
           }
           // Over the input bar's empty top row, right above the input line.
           bottom={INPUT_BAR_HEIGHT - 1}

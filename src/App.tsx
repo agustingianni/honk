@@ -361,6 +361,8 @@ export function App({
   );
   const loadOlder = () =>
     activeServerId && activeBuffer ? manager.loadOlder(activeServerId, activeBuffer.name) : 0;
+  const completeChannel = () =>
+    activeServerId ? manager.requestChannelList(activeServerId, { ifMissing: true }) : undefined;
 
   // The panels fit the names in them. The theme version changes when the width
   // method does, and then names are measured again.
@@ -427,6 +429,7 @@ export function App({
             onPasteLines={pasteLines}
             onSelectUser={selectUser}
             onJoinChannel={joinChannel}
+            onCompleteChannel={completeChannel}
             onLoadOlder={loadOlder}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}

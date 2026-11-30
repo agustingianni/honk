@@ -46,7 +46,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { ChannelLists } from "./channelList.ts";
+import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
@@ -684,14 +684,25 @@ export class IrcManager {
    * The first call for a Server also shows the list an earlier run saved, if any.
    * `includeSmall`: also channels with 1 or 2 users; by default, as the last list asked.
    * `ifStale`: only when there is no list, or it is old (see LIST_STALE_MS).
+   * `ifMissing`: only when no LIST was ever complete, not even a saved one (Tab completion
+   * of a channel name). Also after a LIST that failed, such as ergo's "wait a minute".
+   * Returns the list as it is now, so a list just read from disk can be used at once.
    */
-  requestChannelList(serverId: string, opts: { includeSmall?: boolean; ifStale?: boolean } = {}): void {
+  requestChannelList(
+    serverId: string,
+    opts: { includeSmall?: boolean; ifStale?: boolean; ifMissing?: boolean } = {},
+  ): ChannelList | undefined {
     // First, so a stopped Server shows its saved list too.
     this.channelLists.restore(serverId);
-    if (!this.liveSession(serverId)) return;
-    if (opts.ifStale && !this.channelLists.isStale(serverId)) return;
-    const includeSmall = opts.includeSmall ?? this.channelLists.get(serverId)?.includeSmall;
-    this.channelLists.request(serverId, { includeSmall });
+    const skip =
+      !this.liveSession(serverId) ||
+      (opts.ifStale && !this.channelLists.isStale(serverId)) ||
+      (opts.ifMissing && this.channelLists.hasList(serverId));
+    if (!skip) {
+      const includeSmall = opts.includeSmall ?? this.channelLists.get(serverId)?.includeSmall;
+      this.channelLists.request(serverId, { includeSmall });
+    }
+    return this.channelLists.get(serverId);
   }
 
   /** Calls `listener` for each live mention or DM, not for history playback or your own lines. */
