@@ -5,19 +5,12 @@ import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
-import { buffer, cellOf, nicks, server as testServer } from "../testFixtures.ts";
+import { buffer, cellOf, nicks, noonToday, server as testServer } from "../testFixtures.ts";
 import { ChatPane, type NickColumnMemory } from "./ChatPane.tsx";
 import { joinText, partText, quitText } from "../irc/eventText.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
-
-/** Noon today, so the buffer starts on today and gets no day divider. */
-function noonToday(): Date {
-  const date = new Date();
-  date.setHours(12, 0, 0, 0);
-  return date;
-}
 
 function message(i: number): ChatMessage {
   return {
