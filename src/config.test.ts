@@ -395,4 +395,15 @@ describe("a server on the command line", () => {
   test("a bad URL says what is wrong", () => {
     expect(() => load(["ircs://irc.example.org:abc"])).toThrow("Invalid port: abc");
   });
+
+  test("a link with a control character is a ConfigError, so honk does not start", () => {
+    let err: unknown;
+    try {
+      load(["ircs://irc.libera.chat/%1B%5D52%3Bc%3BaGk%3D%07x"]);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toContain("The link's channel has a control character.");
+  });
 });

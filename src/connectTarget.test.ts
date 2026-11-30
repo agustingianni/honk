@@ -112,6 +112,22 @@ describe("parseConnectArgs", () => {
     expect(parse("irc.example.org:6697:x")).toBe("Invalid port: 6697:x");
     expect(parse("irc.example.org alex bob")).toBe("Did not expect bob.");
   });
+
+  test("a link with a control character in its channel, key, nick or host is refused (an OSC 52 clipboard write, for one)", () => {
+    expect(parse("ircs://irc.libera.chat/%1B%5D52%3Bc%3BaGk%3D%07x")).toBe("The link's channel has a control character.");
+    expect(parse("ircs://irc.libera.chat/#ok,%23bad%0D%0AQUIT")).toBe("The link's channel has a control character.");
+    expect(parse("ircs://irc.libera.chat/#a%7F")).toBe("The link's channel has a control character.");
+    expect(parse("ircs://irc.libera.chat/#a%C2%9B")).toBe("The link's channel has a control character.");
+    expect(parse("ircs://irc.libera.chat/#gpj%E2%80%AEexe")).toBe("The link's channel has a control character.");
+    expect(parse("ircs://irc.libera.chat/#honk?k%1Bey")).toBe("The link's key has a control character.");
+    expect(parse("ircs://al\x1bex@irc.libera.chat/#honk")).toBe("The link's nick has a control character.");
+    expect(parse("ircs://irc.libera\u202e.chat/#honk")).toBe("The link's host has a control character.");
+    // Other Unicode is fine.
+    expect(parse("ircs://irc.libera.chat/#caf%C3%A9?cl%C3%A9")).toMatchObject({
+      channels: ["#caf\u00e9"],
+      keys: { "#caf\u00e9": "cl\u00e9" },
+    });
+  });
 });
 
 describe("parseConnectArgs: IPv6 hosts (#320)", () => {

@@ -13,6 +13,7 @@
  */
 
 import { isIPv6 } from "node:net";
+import { hasControlChars } from "./bidi.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 
 export interface ConnectTarget {
@@ -124,6 +125,12 @@ function readUrl(word: string): ConnectTarget | string {
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
   const key = decodeUrlPart(m[5] ?? "");
+  // A web page writes the link, so a channel such as "%1B]52;c;..." would reach the
+  // buffer list and notifications as a terminal escape.
+  const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
+  for (const [part, text] of Object.entries(checked)) {
+    if (hasControlChars(text)) return `The link's ${part} has a control character.`;
+  }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
   return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels, ...keys };
 }
