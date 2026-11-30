@@ -211,6 +211,11 @@ reads the file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.
 
+At the next start, honk opens on the buffer you had on screen when you quit,
+such as `#rust` on libera. A channel shows once honk has joined it; until then
+you see its server's *status. If that channel is no longer in your config,
+honk opens as before: on the first channel it joins.
+
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:
 

@@ -402,6 +402,12 @@ export class IrcManager {
   private controls = new Map<string, ServerControl>();
   private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
+  /**
+   * The buffer that was on screen when honk quit (see restoreActive), while honk waits
+   * for its channel to join, or *status, so no auto-join takes the focus from it. It
+   * ends when the focus moves.
+   */
+  private reopen: ActiveBuffer | null = null;
   private listeners = new Set<() => void>();
   private mentionListeners = new Set<(event: MentionEvent) => void>();
   private missedListeners = new Set<(events: MentionEvent[]) => void>();
@@ -953,6 +959,7 @@ export class IrcManager {
     for (const pin of this.pins) {
       if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
     }
+    if (this.reopen?.serverId === config.id) this.startReopen(config.id, this.reopen.buffer);
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
@@ -1509,7 +1516,12 @@ export class IrcManager {
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
     if (requested) ctrl.topicOnJoin.add(channelKey);
-    if (requested || (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER)) {
+    // The buffer on screen when honk quit takes the focus when it joins, and no other auto-join does.
+    const onStatus = this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER;
+    const reopening = this.reopen?.serverId === serverId ? this.reopen : null;
+    const isReopen = reopening !== null && this.key(serverId, reopening.buffer) === channelKey;
+    if (isReopen) this.reopen = null;
+    if (requested || (onStatus && (reopening === null || isReopen))) {
       this.setActive(serverId, channel);
     }
     // With the JOIN's msgid and time, the same Line from the Log is a Replay of
@@ -2773,6 +2785,7 @@ export class IrcManager {
         ? this.active
         : null;
     this.active = { serverId, buffer: bufferName };
+    if (leaving) this.reopen = null;
     // The tracker may count the buffer you leave as read first. See markedRead.
     this.readMarkerTracker.onActiveChanged(leaving);
     if (leaving) this.clearReadDivider(leaving.serverId, leaving.buffer);
@@ -2793,6 +2806,46 @@ export class IrcManager {
     // A server closed in this run comes back at the next start, with its DMs. One /close forgot does not.
     for (const [id, { dms, forgotten }] of this.closedServers) if (dms.length > 0 && !forgotten) result[id] = dms;
     return result;
+  }
+
+  /**
+   * The buffer on screen when the last run quit (see state.ts), before addServer. When
+   * its server is added, an open buffer (*status, a DM, a pin) shows at once. A channel
+   * of the config shows when it joins: until then its server's *status does. Either
+   * way the server's other auto-joins do not take the focus from *status. Anything
+   * else is forgotten.
+   *
+   *   saved libera #rust, config joins #go and #rust -> libera *status, then #rust
+   */
+  restoreActive(saved: ActiveBuffer | null): void {
+    this.reopen = saved ? { ...saved } : null;
+  }
+
+  /** addServer of the server of `reopen`: shows `name` now, or waits for its channel to join. */
+  private startReopen(serverId: string, name: string): void {
+    const server = this.servers.get(serverId)!;
+    const key = this.bufferKey(serverId, name);
+    this.reopen = null;
+    if (server.buffers[key]) {
+      this.active = { serverId, buffer: key };
+      if (key === STATUS_BUFFER) this.reopen = { serverId, buffer: key };
+    } else if (this.wantedChannels(serverId, server, false).some((c) => this.key(serverId, c) === this.key(serverId, name))) {
+      this.active = { serverId, buffer: STATUS_BUFFER };
+      this.reopen = { serverId, buffer: name };
+    }
+  }
+
+  /**
+   * The buffer to open at the next start, which honk saves: the one on screen, or the
+   * one still waiting to join while its server's *status shows. Null for a server
+   * honk does not save, such as the demo's.
+   */
+  activeToSave(): ActiveBuffer | null {
+    const shown = this.reopen && this.active?.serverId === this.reopen.serverId && this.active.buffer === STATUS_BUFFER
+      ? this.reopen
+      : this.active;
+    if (!shown || !this.serverIds().includes(shown.serverId)) return null;
+    return { ...shown };
   }
 
   /**
