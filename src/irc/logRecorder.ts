@@ -387,7 +387,7 @@ export class LogRecorder {
    */
   echoed(serverId: string, bufferName: string, messageId: string): void {
     const m = this.host.shownLine(serverId, bufferName, messageId);
-    if (!m || (m.kind !== "message" && m.kind !== "action")) return;
+    if (!m || (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice")) return;
     this.add(serverId, bufferName, {
       kind: m.kind,
       nick: m.from ?? this.host.nick(serverId) ?? "",

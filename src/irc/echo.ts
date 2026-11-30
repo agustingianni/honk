@@ -29,9 +29,12 @@ export const MAX_WAITING_ECHOES = 200;
  */
 export const ECHO_WAIT_MS = 5 * 60_000;
 
-/** One PRIVMSG as sent: a line, or one part of a split line. */
+/** The kinds of chat line you send: a message, an action (/me), or a notice (/notice). */
+export type ChatKind = "message" | "action" | "notice";
+
+/** One PRIVMSG or NOTICE as sent: a line, or one part of a split line. */
 export interface SentPart {
-  kind: "message" | "action";
+  kind: ChatKind;
   text: string;
 }
 

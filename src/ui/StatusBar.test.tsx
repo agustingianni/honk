@@ -62,3 +62,9 @@ test("a reconnecting server shows when it tries again, not its nick", async () =
   expect(bar).toMatch(/reconnecting in [45]s \(attempt 2\)/);
   expect(bar).not.toContain("nick:");
 });
+
+test("while you are away, the status bar says so after your nick", async () => {
+  expect(await render("connected", { away: "lunch" })).toContain("nick: goose  away");
+  expect(await render("connected", { away: "" })).toContain("nick: goose  away");
+  expect(await render("connected")).not.toContain("away");
+});

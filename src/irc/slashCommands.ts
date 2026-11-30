@@ -14,6 +14,7 @@ import { defaultNick, matchesTarget, newServerId } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
+import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -40,6 +41,14 @@ export function notConnectedText(server: ServerState | undefined): string {
     default:
       return `Not connected to ${server.name}. Type /connect to reconnect.`;
   }
+}
+
+/**
+ * Why a /msg or /notice to a name such as ":alice" is refused: a middle param can't start with ":",
+ * or the server would read the rest as the text.
+ */
+function colonTargetText(target: string): string {
+  return `Can't send to "${target}": a nick or channel name can't start with ":".`;
 }
 
 /** What Commands needs from the manager. */
@@ -81,16 +90,18 @@ export interface CommandHost {
   askingTopic(serverId: string, channel: string): void;
   /** You typed /motd, so the whole MOTD shows, even one honk has seen. */
   askingMotd(serverId: string): void;
+  /** You typed /away: its 306 reply shows `text`, "" to come back. */
+  askingAway(serverId: string, text: string): void;
   /** You asked for a channel's modes (/raw MODE #honk), so its 324 and 329 replies show. */
   askingModes(serverId: string, channel: string): void;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
-  split(session: Session, target: string, kind: "message" | "action", text: string): string[] | string;
+  split(session: Session, target: string, kind: ChatKind, text: string): string[] | string;
   /** Shows your chat line and sends its parts. */
   send(
     serverId: string,
     session: Session,
     target: string,
-    kind: "message" | "action",
+    kind: ChatKind,
     text: string,
     parts: readonly string[],
   ): void;
@@ -370,10 +381,7 @@ export class Commands {
         const text = args.slice(1).join(" ");
         if (!target)
           return reply(usage("msg"), "error");
-        // A middle param can't start with ":"; the server would read the rest as the text.
-        if (target.startsWith(":")) {
-          return reply(`Can't send to "${target}": a nick or channel name can't start with ":".`, "error");
-        }
+        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return reply(parts, "error");
         this.host.openBuffer(server.id, target);
@@ -390,6 +398,30 @@ export class Commands {
         const parts = this.host.split(session, activeBuffer, "action", rest);
         if (typeof parts === "string") return reply(parts, "error");
         this.host.send(server.id, session, activeBuffer, "action", rest, parts);
+        return;
+      }
+
+      case "notice": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const target = args[0];
+        // The text as typed, with its inner spaces: "/notice #a  two  spaces".
+        const text = target ? rest.slice(target.length).trimStart() : "";
+        if (!target || !text) return reply(usage("notice"), "error");
+        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
+        const parts = this.host.split(session, target, "notice", text);
+        if (typeof parts === "string") return reply(parts, "error");
+        // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
+        this.host.openBuffer(server.id, target);
+        this.host.focus(server.id, target);
+        this.host.send(server.id, session, target, "notice", text, parts);
+        return;
+      }
+
+      case "away": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "AWAY" alone: you are back.
+        this.host.askingAway(server.id, rest);
+        session.send("AWAY", rest ? [rest] : []);
         return;
       }
 

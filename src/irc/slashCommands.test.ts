@@ -75,6 +75,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     askingMotd: () => void asked.push("motd"),
+    askingAway: (_id, text) => void asked.push(text ? `away ${text}` : "away"),
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
     pending: () => [],
@@ -195,6 +196,47 @@ describe("Commands", () => {
     commands.run("pin alice");
     expect(replies).toEqual(["error: /pin takes no name: it acts on the buffer you are in."]);
     expect(pins).toEqual([]);
+  });
+
+  test("/away with a text sets you away, and /away alone brings you back", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("away out for lunch");
+    commands.run("away");
+    expect(sent).toEqual(["AWAY out for lunch", "AWAY"]);
+    expect(asked).toEqual(["away out for lunch", "away"]);
+  });
+
+  test("/away while not connected says so and sends nothing", () => {
+    const { sent, replies, link, commands } = setup();
+    link.up = false;
+    commands.run("away lunch");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual([expect.stringMatching(/^error: Not connected to /)]);
+  });
+
+  test("/notice sends a notice to a nick or a channel, as a chat line", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    commands.run("notice alice the build is green");
+    commands.run("notice #rust  two  spaces");
+    expect(sent).toEqual(["notice alice the build is green", "notice #rust two  spaces"]);
+  });
+
+  test("/notice without a target or a text shows how to use it", () => {
+    const { sent, replies, commands } = setup();
+    commands.run("notice");
+    commands.run("notice alice");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual([
+      "error: Usage: /notice <nick|#channel> <text>",
+      "error: Usage: /notice <nick|#channel> <text>",
+    ]);
+  });
+
+  test("/away and /notice are in the command table, for /help, completion and the omnibox", () => {
+    const { replies, commands } = setup();
+    commands.run("help");
+    expect(replies).toContain("system: /away [text] - Set yourself away with a text, or come back with none");
+    expect(replies).toContain("system: /notice <nick|#channel> <text> - Send a notice");
   });
 
   test("an unknown command points to /help, and /quit returns quit", () => {

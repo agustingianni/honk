@@ -50,6 +50,7 @@ import { Redactions } from "./redaction.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
+import type { ChatKind } from "./echo.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
@@ -253,6 +254,8 @@ interface ServerControl {
   motd: string[];
   /** True after /motd, until its 376 or 422: the whole MOTD shows, even an unchanged one. */
   motdAsked: boolean;
+  /** The text of your last /away, "" to come back, until its 305 or 306. */
+  awayAsked?: string;
   /**
    * Channels you closed in this run, by nameKey, with their names. A reconnect joins
    * the config's channels again, but not these, and a Bouncer's replay of one is
@@ -684,6 +687,7 @@ export class IrcManager {
     ctrl.pendingWhois.clear();
     ctrl.topicAsked.clear();
     ctrl.motdAsked = false;
+    ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
     ctrl.topicWhoNext = undefined;
     ctrl.modesAsked.clear();
@@ -1283,6 +1287,23 @@ export class IrcManager {
     }
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
+    this.restoreAway(serverId, conn.session);
+  }
+
+  /**
+   * You were away when the last connection ended: a new connection starts not away, so
+   * honk sends your /away text again. A Bouncer that kept you away answers 306 too.
+   * An away state with no text (an unasked 306) is not sent: it is dropped.
+   */
+  private restoreAway(serverId: string, session: Session): void {
+    const server = this.servers.get(serverId);
+    if (server?.away === undefined) return;
+    if (!server.away) {
+      server.away = undefined;
+      return;
+    }
+    this.getControl(serverId).awayAsked = server.away;
+    session.send("AWAY", [server.away]);
   }
 
   /**
@@ -1613,6 +1634,10 @@ export class IrcManager {
         break;
       case "301":
         return this.onAway(serverId, args[0], args[1]);
+      // The answers to your AWAY: 305 you are back, 306 you are away.
+      case "305":
+      case "306":
+        return this.onOwnAway(serverId, code === "306");
       // A WHOIS reply runs from 311 to 318. Tracked by the reply itself, so a /raw WHOIS works the same.
       case "311": {
         const [nick = "", username, host, , realname] = args;
@@ -1749,6 +1774,24 @@ export class IrcManager {
     if (!unchanged) this.motds?.set(serverId, hash);
     const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
     for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
+  }
+
+  /**
+   * 305 or 306: the server took your AWAY. One short line says so, with the text you
+   * gave, and the status bar shows it (server.away):
+   *
+   *   /away lunch -> "You are away: lunch."
+   *   /away       -> "You are back."
+   */
+  private onOwnAway(serverId: string, away: boolean): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const ctrl = this.getControl(serverId);
+    const asked = ctrl.awayAsked;
+    ctrl.awayAsked = undefined;
+    server.away = away ? asked || server.away || "" : undefined;
+    const text = !away ? "You are back." : server.away ? `You are away: ${server.away}.` : "You are away.";
+    this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
   }
 
   private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
@@ -2993,6 +3036,7 @@ export class IrcManager {
     askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).modesAsked.add(this.key(serverId, channel)),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
+    askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
@@ -3128,7 +3172,7 @@ export class IrcManager {
     serverId: string,
     session: Session,
     target: string,
-    kind: "message" | "action",
+    kind: ChatKind,
     text: string,
     parts: readonly string[],
   ): boolean {
