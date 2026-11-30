@@ -33,9 +33,9 @@ test("a connected server shows its nick", async () => {
   expect(await render("connected")).toContain("nick: goose");
 });
 
-test("a server honk stopped retrying says so and how to try again, not its nick", async () => {
+test("a server honk stopped retrying says so and how to reconnect, not its nick", async () => {
   const bar = await render("error");
-  expect(bar).toContain("stopped, /connect to try again");
+  expect(bar).toContain("stopped, /connect to reconnect");
   expect(bar).not.toContain("nick:");
 });
 
