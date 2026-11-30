@@ -19,9 +19,8 @@ const texts = (buffer: string) => server()?.buffers[buffer]?.messages.map((x) =>
 const joined = (channel: string) => (server()?.buffers[channel]?.users.length ?? 0) > 0;
 const joins = () => irc.received.filter((l) => l.command === "JOIN").map((l) => l.raw);
 
-beforeEach(async () => {
-  irc = await FakeIrcd.start({ network: "Libera" });
-  irc.setKey("#secret", "key123");
+/** A new honk with the config channel #honk, started with the link ircs://host/#secret?key123. */
+function start(): void {
   m = new IrcManager();
   m.addServer(
     { id: ID, name: "Libera", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"] },
@@ -31,6 +30,12 @@ beforeEach(async () => {
   );
   // #honk is a config channel too: it joins as before.
   m.waitToJoin(ID, ["#secret", "#honk"], { "#secret": "key123" });
+}
+
+beforeEach(async () => {
+  irc = await FakeIrcd.start({ network: "Libera" });
+  irc.setKey("#secret", "key123");
+  start();
   await until(() => joined("#honk"));
 });
 
@@ -49,6 +54,21 @@ test("a link's channel opens on screen and sends no JOIN until Enter, then joins
   await until(() => joined("#secret"));
   expect(joins()).toEqual(["JOIN #honk", "JOIN #secret key123"]);
   expect(server()?.buffers["#secret"]?.joinOnEnter).toBeFalsy();
+});
+
+test("Enter while honk connects joins the channel once it is logged in", async () => {
+  m.disconnectAll();
+  irc.received.length = 0;
+  start();
+  m.handleInput("");
+  await until(() => joined("#secret"));
+  expect(joins()).toEqual(["JOIN #secret,#honk key123"]);
+});
+
+test("a link that names a channel twice shows its line once", async () => {
+  m.waitToJoin(ID, ["#a", "#A"]);
+  await until(() => texts("#a").length > 0);
+  expect(texts("#a").filter((t) => t.startsWith("Press Enter"))).toHaveLength(1);
 });
 
 test("text typed before Enter is not sent", () => {

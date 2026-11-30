@@ -11,7 +11,7 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { kickedText } from "../irc/commands.ts";
+import { joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
@@ -804,7 +804,10 @@ export function ChatPane({
     const text = val || inputValue;
     if (!text.trim()) {
       // Enter alone joins a channel from a link (see BufferState.joinOnEnter).
-      if (buffer?.joinOnEnter) onSubmit("");
+      if (buffer?.joinOnEnter) {
+        onSubmit("");
+        setInputText("");
+      }
       return;
     }
     const hist = historyRef.current;
@@ -1021,7 +1024,7 @@ export function ChatPane({
             buffer?.kicked
               ? kickedText(buffer.name, "...")
               : buffer?.joinOnEnter
-                ? `Press Enter to join ${buffer.name}...`
+                ? joinOnEnterText(buffer.name, undefined, "...")
                 : "Message or /help..."
           }
           backgroundColor={theme.bgInput}

@@ -2406,7 +2406,11 @@ export class IrcManager {
     if (!server) return;
     this.useKeys(serverId, keys);
     const joinsAnyway = new Set(this.wantedChannels(serverId, server, true).map((name) => this.key(serverId, name)));
-    const waiting = channels.filter((name) => !joinsAnyway.has(this.key(serverId, name)));
+    // Once each: a link may name a channel twice.
+    const waiting = channels.filter((name) => {
+      const key = this.key(serverId, name);
+      return !joinsAnyway.has(key) && Boolean(joinsAnyway.add(key));
+    });
     for (const name of waiting) {
       const buf = this.ensureBuffer(serverId, name, "channel", true);
       if (!buf) continue;
@@ -2414,6 +2418,20 @@ export class IrcManager {
       this.pushMessage(serverId, name, makeMessage("system", joinOnEnterText(name, server.name)));
     }
     if (waiting[0]) this.setActive(serverId, waiting[0]);
+  }
+
+  /**
+   * Enter on an empty line in a channel from a link (see waitToJoin): you want it now.
+   * Connected, honk joins it at once; else the login joins it, as an open channel buffer.
+   */
+  private joinOnEnter(): void {
+    const active = this.active;
+    const server = active && this.servers.get(active.serverId);
+    const buf = server?.buffers[active!.buffer];
+    if (!server || !buf?.joinOnEnter) return;
+    putBuffer(server, active!.buffer, { ...buf, joinOnEnter: false });
+    this.emit();
+    if (this.liveSession(server.id)) this.commands.run("join");
   }
 
   /**
@@ -3248,12 +3266,7 @@ export class IrcManager {
 
   handleInput(raw: string): "quit" | void {
     const trimmed = raw.trim();
-    if (!trimmed) {
-      // Enter on an empty line joins a channel from a link (see waitToJoin).
-      const active = this.active;
-      if (active && this.servers.get(active.serverId)?.buffers[active.buffer]?.joinOnEnter) this.commands.run("join");
-      return;
-    }
+    if (!trimmed) return this.joinOnEnter();
 
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
