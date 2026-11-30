@@ -1277,17 +1277,23 @@ export class FakeIrcd {
     if (sub === "TARGETS") {
       const from = this.anchorTime(params[1]) ?? 0;
       const to = this.anchorTime(params[2]) ?? this.now();
-      const latest = new Map<string, number>();
+      const limit = Math.min(this.chathistoryLimit, Number(params[3]) || 50);
+      // Each channel and DM partner with a message in the range, like soju, by the time of
+      // its latest message, oldest first, up to `limit`.
+      const latest = new Map<string, { name: string; time: number }>();
       for (const m of this.history) {
-        if (m.time < Math.min(from, to) || m.time > Math.max(from, to) || isChannel(m.target))
-          continue;
-        const other =
-          this.lower(m.from) === me ? m.target : this.lower(m.target) === me ? m.from : null;
-        if (other && !this.hiddenTargets.has(this.lower(other))) latest.set(other, m.time);
+        if (m.time < Math.min(from, to) || m.time > Math.max(from, to)) continue;
+        const other = isChannel(m.target)
+          ? m.target
+          : this.lower(m.from) === me ? m.target : this.lower(m.target) === me ? m.from : null;
+        if (!other || this.hiddenTargets.has(this.lower(other))) continue;
+        const key = this.lower(other);
+        latest.set(key, { name: latest.get(key)?.name ?? other, time: Math.max(latest.get(key)?.time ?? 0, m.time) });
       }
+      const named = [...latest.values()].sort((x, y) => x.time - y.time).slice(0, limit);
       const ref = `t${this.nextBatch++}`;
       this.send(c, `:${SERVER_NAME} BATCH +${ref} draft/chathistory-targets`, labelTag);
-      for (const [nick, time] of latest) {
+      for (const { name: nick, time } of named) {
         this.send(c, `CHATHISTORY TARGETS ${nick} ${timestampParam(time)}`, {
           batch: ref,
         });

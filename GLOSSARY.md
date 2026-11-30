@@ -96,6 +96,11 @@ For each **Network**, the time up to which its **History** is already in the
 **Log**.
 _Avoid_: last seen, checkpoint
 
+**Backfill**:
+The one time copy of a **Network**'s older **History** into the **Log**, the
+first time honk sees that **Network**, up to 10,000 **Lines** per **Buffer**.
+_Avoid_: import, initial sync
+
 **Retention**:
 How long the **Log** keeps **Chat lines** and **Events** before removing them.
 _Avoid_: expiry, cleanup

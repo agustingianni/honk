@@ -194,6 +194,7 @@ type Op =
     }
   | { type: "redact"; net: NetworkSnapshot; msgid: string; by: string; time: number }
   | { type: "sync"; net: NetworkSnapshot; time: number }
+  | { type: "backfilled"; net: NetworkSnapshot; time: number }
   | { type: "network"; net: NetworkSnapshot };
 
 interface KeptRow {
@@ -511,6 +512,51 @@ export class Log {
   }
 
   /**
+   * True once the backfill of the Server's Network is done (see backfill.ts), and while
+   * this honk can't write the Log: then there is nothing to backfill into.
+   */
+  backfilled(serverId: string): boolean {
+    if (!this.writable) return true;
+    const net = this.networkOf(serverId);
+    const result = this.read(
+      () =>
+        this.db
+          .query("SELECT backfilled_at AS t FROM network WHERE config_id = ? AND bouncer_net = ?")
+          .get(serverId, net.bouncerNetId) as { t: number | null } | null,
+    );
+    // A failed read: try again at the next start.
+    return result === null ? false : "error" in result || result.t !== null;
+  }
+
+  /** The backfill of the Server's Network is done. Written with the Lines added before it. */
+  setBackfilled(serverId: string, time: number): void {
+    this.push({ type: "backfilled", net: this.networkOf(serverId), time });
+  }
+
+  /**
+   * How many Lines the Log has of Buffer `name` on the Server's Network, and the time of
+   * its oldest. None for a Buffer the Server excludes from the Log, as if it were full:
+   * nothing of it would be stored.
+   */
+  extent(serverId: string, name: string): { lines: number; oldest?: number } {
+    const net = this.networkOf(serverId);
+    const key = nameKey(name, net.casemapping);
+    if (net.excludeKeys.has(key)) return { lines: Infinity };
+    const result = this.read(
+      () =>
+        this.db
+          .query(
+            `SELECT count(*) AS n, min(m.ts) AS oldest
+             FROM message m JOIN buffer b ON b.id = m.buffer_id JOIN network n ON n.id = b.network_id
+             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+          )
+          .get(serverId, net.bouncerNetId, key) as { n: number; oldest: number | null },
+    );
+    if ("error" in result) return { lines: Infinity };
+    return { lines: result.n, ...(result.oldest !== null && { oldest: result.oldest }) };
+  }
+
+  /**
    * The 005 PREFIX and CHANMODES the Server's Network last sent, or undefined if the Log
    * has none. Before a bouncer's 005 names its network (BOUNCER_NETID), the newest
    * Network of the Server that has them.
@@ -623,7 +669,7 @@ export class Log {
     if (this.queue.length <= MAX_QUEUE) return;
     while (this.queue.length > MAX_QUEUE) {
       for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
-        if (op.type === "network") continue;
+        if (op.type === "network" || op.type === "backfilled") continue;
         const time = op.type === "line" ? op.line.time : op.time;
         this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
       }
@@ -783,6 +829,8 @@ export class Log {
           "UPDATE network SET synced_until = max(coalesce(synced_until, 0), ?) WHERE id = ?",
         )
         .run(op.time, networkId);
+    } else if (op.type === "backfilled") {
+      this.db.query("UPDATE network SET backfilled_at = ? WHERE id = ?").run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
     } else if (op.type === "line") {

@@ -15,7 +15,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -188,6 +188,14 @@ function hideOldPasswords(db: Database): void {
   db.run(`PRAGMA secure_delete = ${before}`);
 }
 
+/**
+ * Version 5: when the Network's backfill was done (see backfill.ts). NULL until then, so
+ * a Network from before it gets one backfill too (#243).
+ */
+const SCHEMA_V5 = `
+ALTER TABLE network ADD COLUMN backfilled_at INTEGER;
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -197,6 +205,7 @@ const MIGRATIONS: ((db: Database) => void)[] = [
     db.run(SCHEMA_V4);
     hideOldPasswords(db);
   },
+  (db) => db.run(SCHEMA_V5),
 ];
 
 /**

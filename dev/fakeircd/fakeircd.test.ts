@@ -181,7 +181,7 @@ describe("FakeIrcd", () => {
     expect(c.lines.filter((l) => l.includes("older line 1 of 3"))).toHaveLength(1);
   });
 
-  test("CHATHISTORY TARGETS names the nicks that sent you DMs", async () => {
+  test("CHATHISTORY TARGETS names the channels with History and the nicks that sent you DMs", async () => {
     irc = await FakeIrcd.start();
     irc.join("dave", "#x");
     const c = client();
@@ -190,7 +190,8 @@ describe("FakeIrcd", () => {
     c.send(
       `CHATHISTORY TARGETS timestamp=${new Date(Date.now() - 60_000).toISOString()} timestamp=${new Date(Date.now() + 1000).toISOString()} 50`,
     );
-    expect(await c.wait(/CHATHISTORY TARGETS/)).toMatch(/CHATHISTORY TARGETS dave timestamp=/);
+    expect(await c.wait(/CHATHISTORY TARGETS/)).toMatch(/CHATHISTORY TARGETS #x timestamp=/);
+    expect(await c.wait(/CHATHISTORY TARGETS dave/)).toMatch(/CHATHISTORY TARGETS dave timestamp=/);
   });
 
   test("sendRaw passes only the tags the client asked for", async () => {

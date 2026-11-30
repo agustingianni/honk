@@ -23,6 +23,7 @@ import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
+import { Backfill, type BackfillPage, type BackfillTarget } from "../log/backfill.ts";
 
 /** A shown Line's time as the Log keeps it, in ms. */
 function toLogTime(
@@ -71,6 +72,19 @@ export interface LogHost {
   requestFill(serverId: string, target: string, fill: Fill): void;
   /** Shows a line in the server's *status. */
   notice(serverId: string, text: string): void;
+  /**
+   * Sends CHATHISTORY TARGETS for the backfill, and returns the limit it sent. Its reply
+   * comes back to `backfillTargets`.
+   */
+  requestBackfillTargets(serverId: string, from: number, to: number): number;
+  /** Sends a page of the backfill. Its batch comes back to `history` with this page. */
+  requestBackfill(serverId: string, page: BackfillPage): void;
+}
+
+/** The Log's own History request a batch answers: a fill (logSync.ts) or a backfill page (backfill.ts). */
+export interface LogRequest {
+  fill?: Fill;
+  backfill?: BackfillPage;
 }
 
 /** What an Event is, without its time. */
@@ -140,12 +154,26 @@ export interface LogHistory {
 
 export class LogRecorder {
   private readonly sync: LogSync;
+  private readonly backfill: Backfill;
 
+  /** `backfillAfterMs`: see START_AFTER_MS in backfill.ts. Tests pass 0. */
   constructor(
     private readonly log: Log,
     private readonly host: LogHost,
+    options: { backfillAfterMs?: number } = {},
   ) {
     this.sync = new LogSync(log, (serverId) => host.newestServerTime(serverId));
+    this.backfill = new Backfill(
+      log,
+      {
+        askTargets: (serverId, from, to) => host.requestBackfillTargets(serverId, from, to),
+        askPage: (serverId, page) => host.requestBackfill(serverId, page),
+        skip: (serverId, name) =>
+          host.isStatus(serverId, name) || host.same(serverId, name, host.nick(serverId)),
+      },
+      undefined,
+      { startAfterMs: options.backfillAfterMs },
+    );
   }
 
   /** Updates what the Log knows about a Server's Network (see Log.setNetwork). */
@@ -167,11 +195,28 @@ export class LogRecorder {
   /** The 005 lines are over: the Log writes what they said of the Network. */
   ready(serverId: string): void {
     this.log.saveNetwork(serverId);
+    if (this.host.hasCap(serverId, "draft/chathistory")) this.backfill.ready(serverId);
   }
 
   /** The connection is gone. */
   connectionLost(serverId: string): void {
     this.sync.stop(serverId);
+    this.backfill.stop(serverId);
+  }
+
+  /** The reply to the backfill's TARGETS came. */
+  backfillTargets(serverId: string, targets: readonly BackfillTarget[]): void {
+    this.backfill.targetsCame(serverId, targets);
+  }
+
+  /** The server sent a FAIL for the backfill's TARGETS. */
+  backfillTargetsFailed(serverId: string): void {
+    this.backfill.targetsFailed(serverId);
+  }
+
+  /** The server sent a FAIL for a page of the backfill. */
+  backfillFailed(serverId: string, page: BackfillPage): void {
+    this.backfill.pageFailed(serverId, page);
   }
 
   /** Call every few seconds: moves the Sync markers that may move. */
@@ -261,10 +306,11 @@ export class LogRecorder {
   }
 
   /**
-   * A CHATHISTORY batch for `target` (empty for one without a target) begins. `fill`:
+   * A CHATHISTORY batch for `target` (empty for one without a target) begins. `request`:
    * the Log's own request it answers, if it is one.
    */
-  history(serverId: string, target: string, fill: Fill | undefined): LogHistory {
+  history(serverId: string, target: string, request: LogRequest = {}): LogHistory {
+    const { fill, backfill } = request;
     const targetKey = target ? this.host.key(serverId, target) : undefined;
     // The Replay counts of this batch, per Buffer. See replay.ts.
     const batches = new Map<string, HistoryBatch>();
@@ -294,7 +340,8 @@ export class LogRecorder {
         if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, tags));
       },
       end: (page) => {
-        if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
+        if (backfill) this.backfill.pageEnded(serverId, backfill, { ...page, times });
+        else if (targetKey !== undefined) this.afterHistory(serverId, target, targetKey, { ...page, times }, fill);
       },
     };
   }
