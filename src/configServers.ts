@@ -10,8 +10,8 @@
  *   { "theme": "nord", "servers": [ { "id": "libera", "host": "irc.libera.chat" },
  *     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose" } ] }
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { matchesHost } from "./config.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { configFileTarget, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -19,6 +19,8 @@ import { writeFileAtomic } from "./writeFileAtomic.ts";
 /** A server as /save writes it: only what differs from the defaults, and never a password. */
 export interface SavedServer {
   id: string;
+  /** The Network's name, such as "OverTheWire", shown before the server says it. */
+  name?: string;
   host: string;
   port?: number;
   tls?: boolean;
@@ -30,10 +32,19 @@ export interface SavedServer {
  * The entry for a server: no port when it is TLS on 6697, the default, and "tls" only
  * when the port's rule would say otherwise (TLS on every port but 6667).
  */
-export function savedServer(s: { id: string; host: string; port: number; tls: boolean; nick: string; channels: readonly string[] }): SavedServer {
+export function savedServer(s: {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  tls: boolean;
+  nick: string;
+  channels: readonly string[];
+}): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
     id: s.id,
+    ...(s.name !== s.host ? { name: s.name } : {}),
     host: s.host,
     ...(port !== undefined ? { port } : {}),
     ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
@@ -48,26 +59,39 @@ export function entryText(entry: SavedServer): string {
   return `{ ${Object.entries(entry).map(([k, v]) => `${JSON.stringify(k)}: ${value(v)}`).join(", ")} }`;
 }
 
-export type SaveResult = { kind: "saved"; path: string; text: string } | { kind: "already"; path: string };
+export type SaveResult =
+  | { kind: "saved"; path: string; text: string }
+  | { kind: "same-host" | "same-id"; path: string };
 
 /**
  * The config text with `entry` added at the end of its "servers" array, or a new
- * "servers" key. Returns "already" if a server there has the same host and port, or the
- * same id. Throws if the text is not a JSON object, or its "servers" is not an array.
+ * "servers" key. Returns "same-host" if a server there has the same host and port, and
+ * "same-id" if one has the same id, by the loader's rule (id, else name, else host).
+ * Throws if the text is not a JSON object, or its "servers" is not an array. The new
+ * lines end like the file's: "\r\n" in a file that uses it.
  */
-export function addServerToConfigText(text: string, entry: SavedServer): string | "already" {
+export function addServerToConfigText(text: string, entry: SavedServer): string | "same-host" | "same-id" {
   if (text.trim() === "") return `{\n  "servers": [\n    ${entryText(entry)}\n  ]\n}\n`;
-  const parsed: unknown = JSON.parse(text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`it is not valid JSON: ${(err as Error).message.replace(/^JSON Parse error: /, "")}`);
+  }
   if (!isRecord(parsed)) throw new Error("the config file is not a JSON object");
   const servers = parsed.servers;
   if (servers !== undefined && !Array.isArray(servers)) throw new Error('"servers" in the config file is not a list');
   const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
-  const taken = (servers ?? []).some(
-    (s) => isRecord(s) && (s.id === entry.id || (typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))),
-  );
-  if (taken) return "already";
+  const others = (servers ?? []).filter(isRecord);
+  if (others.some((s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))) {
+    return "same-host";
+  }
+  if (others.some((s) => (s.id || s.name || s.host) === entry.id)) return "same-id";
 
-  const result = servers === undefined ? addServersKey(text, entry) : appendToServers(text, entry);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const added = servers === undefined ? addServersKey(text, entry) : appendToServers(text, entry);
+  // The parts honk added use "\n"; a CRLF file gets "\r\n" in them too.
+  const result = eol === "\n" ? added : added.replace(/\r?\n/g, "\r\n");
   const check: unknown = JSON.parse(result);
   const last = isRecord(check) && Array.isArray(check.servers) ? check.servers.at(-1) : undefined;
   if (JSON.stringify(last) !== JSON.stringify(entry)) throw new Error("honk could not find where to add the server");
@@ -147,10 +171,10 @@ function serversArray(text: string): { open: number; close: number } {
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
  */
 export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
-  const path = existsSync(configPath) ? realpathSync(configPath) : configPath;
+  const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
   const text = addServerToConfigText(before, entry);
-  if (text === "already") return { kind: "already", path: configPath };
+  if (text === "same-host" || text === "same-id") return { kind: text, path: configPath };
   writeFileAtomic(path, text);
   return { kind: "saved", path: configPath, text: entryText(entry) };
 }

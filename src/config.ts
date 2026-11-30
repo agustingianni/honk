@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
@@ -389,13 +389,29 @@ export function setThemeInConfigText(text: string, id: string): string {
 }
 
 /**
+ * The file to write for the config at `configPath`: the file a symlink points to (a
+ * config kept in a dotfiles repository), so writing does not replace the link with a
+ * plain file. Also for a link whose target does not exist yet.
+ */
+export function configFileTarget(configPath: string): string {
+  try {
+    return realpathSync(configPath);
+  } catch {
+    try {
+      if (lstatSync(configPath).isSymbolicLink()) return resolve(dirname(configPath), readlinkSync(configPath));
+    } catch {
+      // Not there at all: the file is created.
+    }
+    return configPath;
+  }
+}
+
+/**
  * Saves the theme in the config file at `path`, or creates the file with only
  * the theme. Writes a temporary file first, so a crash never leaves half a file.
  */
 export function saveThemeSetting(configPath: string, id: string): void {
-  // Write through a symlink (a config kept in a dotfiles repo) instead of
-  // replacing the link with a plain file.
-  const path = existsSync(configPath) ? realpathSync(configPath) : configPath;
+  const path = configFileTarget(configPath);
   const text = existsSync(path)
     ? setThemeInConfigText(readFileSync(path, "utf-8"), id)
     : `${JSON.stringify({ theme: id }, null, 2)}\n`;

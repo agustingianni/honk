@@ -2757,20 +2757,25 @@ export class IrcManager {
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
-    if (!server || this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
+    if (!server) return [{ text: "There is no server to save here.", kind: "error" }];
+    if (this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
     const { config } = server;
     const path = this.configPath;
     if (!path) return [{ text: "honk has no config file to save to.", kind: "error" }];
     const { port, tls } = resolvePort(config);
     const channels = this.wantedChannels(serverId, server, true);
-    const entry = savedServer({ id: serverId, host: config.host, port, tls, nick: config.nick, channels });
+    const entry = savedServer({ id: serverId, name: server.name, host: config.host, port, tls, nick: config.nick, channels });
     let result: SaveResult;
     try {
       result = saveServerToConfig(path, entry);
     } catch (err) {
       return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
-    if (result.kind === "already") return [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }];
+    if (result.kind !== "saved") {
+      return result.kind === "same-host"
+        ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
+        : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
+    }
     this.getControl(serverId).added = undefined;
     this.emit();
     return [
@@ -2944,6 +2949,7 @@ export class IrcManager {
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
+    saveServer: (serverId) => this.saveServer(serverId),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),

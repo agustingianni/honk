@@ -179,7 +179,7 @@ password, type `/save`. honk adds it to `"servers"`, without a password:
 ```
 /save
 Saved ircs.overthewire.org to /Users/goose/.config/honk/config.json:
-{ "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
+{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
 To log in with a password, add "password" to it there.
 ```
 

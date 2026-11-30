@@ -40,11 +40,11 @@ test("/save writes the server with its channels, then honk no longer remembers i
   const nick = server(ID)!.nick;
   m.runCommandOn(ID, "/save");
   await settle();
-  const entry = { id: ID, host: ID, port: irc.port, tls: false, nick, channels: ["#honk"] };
+  const entry = { id: ID, name: "Wargames", host: ID, port: irc.port, tls: false, nick, channels: ["#honk"] };
   expect(saved()).toEqual({ servers: [entry], theme: "nord" });
   expect(texts(ID).slice(-3)).toEqual([
     `Saved 127.0.0.1 to ${path}:`,
-    `{ "id": "127.0.0.1", "host": "127.0.0.1", "port": ${irc.port}, "tls": false, "nick": "${nick}", "channels": ["#honk"] }`,
+    `{ "id": "127.0.0.1", "name": "Wargames", "host": "127.0.0.1", "port": ${irc.port}, "tls": false, "nick": "${nick}", "channels": ["#honk"] }`,
     'To log in with a password, add "password" to it there.',
   ]);
   expect(m.rememberedServers()).toEqual([]);

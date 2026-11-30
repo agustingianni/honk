@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addServerToConfigText, entryText, savedServer, saveServerToConfig } from "./configServers.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -7,7 +7,7 @@ import { tempDir } from "./testTempDir.ts";
 const otw = { id: "ircs.overthewire.org", host: "ircs.overthewire.org", nick: "goose" };
 
 test("the entry leaves out what the defaults already say", () => {
-  const s = { id: "a", host: "a.example", nick: "goose", channels: [] as string[] };
+  const s = { id: "a", name: "a.example", host: "a.example", nick: "goose", channels: [] as string[] };
   expect(savedServer({ ...s, port: 6697, tls: true })).toEqual({ id: "a", host: "a.example", nick: "goose" });
   expect(savedServer({ ...s, port: 6667, tls: false })).toEqual({ id: "a", host: "a.example", port: 6667, nick: "goose" });
   expect(savedServer({ ...s, port: 7000, tls: true })).toEqual({ id: "a", host: "a.example", port: 7000, nick: "goose" });
@@ -15,6 +15,8 @@ test("the entry leaves out what the defaults already say", () => {
   expect(savedServer({ ...s, port: 6667, tls: true })).toEqual({ id: "a", host: "a.example", port: 6667, tls: true, nick: "goose" });
   expect(savedServer({ ...s, port: 6697, tls: false })).toEqual({ id: "a", host: "a.example", port: 6697, tls: false, nick: "goose" });
   expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual(["#a"]);
+  // The Network's name, so the sidebar shows it before the server says it again.
+  expect(savedServer({ ...s, name: "Anet", port: 6697, tls: true })).toEqual({ id: "a", name: "Anet", host: "a.example", nick: "goose" });
 });
 
 test("the entry is one line of JSON with spaces", () => {
@@ -88,14 +90,24 @@ test("a servers key inside another object or a string does not count", () => {
 
 test("a server with the same host and port, or the same id, is already there", () => {
   const text = (servers: object[]) => JSON.stringify({ servers });
-  expect(addServerToConfigText(text([{ id: "otw", host: "IRCS.overthewire.org" }]), otw)).toBe("already");
-  expect(addServerToConfigText(text([{ id: "ircs.overthewire.org", host: "other.example" }]), otw)).toBe("already");
-  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }]), otw)).not.toBe("already");
-  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }]), otw)).toBe("already");
+  expect(addServerToConfigText(text([{ id: "otw", host: "IRCS.overthewire.org" }]), otw)).toBe("same-host");
+  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }]), otw)).toBe("same-host");
+  expect(addServerToConfigText(text([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }]), otw)).toStartWith("{");
+  expect(addServerToConfigText(text([{ id: "ircs.overthewire.org", host: "other.example" }]), otw)).toBe("same-id");
+  // An entry without an id gets its name, or else its host, as the loader does.
+  expect(addServerToConfigText(text([{ host: "ircs.overthewire.org", port: 6667 }]), otw)).toBe("same-id");
+  expect(addServerToConfigText(text([{ name: "ircs.overthewire.org", host: "x.example" }]), otw)).toBe("same-id");
+});
+
+test("a file with CRLF line ends gets CRLF in the lines honk adds", () => {
+  const before = `{\r\n  "servers": [\r\n    { "id": "x", "host": "x.example" }\r\n  ]\r\n}\r\n`;
+  const after = addServerToConfigText(before, otw) as string;
+  expect(after.replace(/\r\n/g, "")).not.toContain("\n");
+  expect(JSON.parse(after).servers).toHaveLength(2);
 });
 
 test("a file that is not a JSON object, or whose servers is not a list, is never written", () => {
-  expect(() => addServerToConfigText("{oops", otw)).toThrow();
+  expect(() => addServerToConfigText("{oops", otw)).toThrow(/^it is not valid JSON: /);
   expect(() => addServerToConfigText("[]", otw)).toThrow("not a JSON object");
   expect(() => addServerToConfigText(`{ "servers": {} }`, otw)).toThrow("not a list");
 });
@@ -109,7 +121,14 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   symlinkSync(real, link);
   expect(saveServerToConfig(link, otw)).toEqual({ kind: "saved", path: link, text: entryText(otw) });
   expect(JSON.parse(readFileSync(real, "utf-8"))).toEqual({ servers: [otw], theme: "nord" });
-  expect(saveServerToConfig(link, otw)).toEqual({ kind: "already", path: link });
+  expect(saveServerToConfig(link, otw)).toEqual({ kind: "same-host", path: link });
+
+  // A link whose target is not there yet: the target is created, the link stays.
+  const dangling = join(dir, "dangling.json");
+  symlinkSync(join(dir, "dotfiles", "later.json"), dangling);
+  saveServerToConfig(dangling, otw);
+  expect(lstatSync(dangling).isSymbolicLink()).toBe(true);
+  expect(JSON.parse(readFileSync(join(dir, "dotfiles", "later.json"), "utf-8"))).toEqual({ servers: [otw] });
 
   const fresh = join(dir, "new.json");
   saveServerToConfig(fresh, otw);
