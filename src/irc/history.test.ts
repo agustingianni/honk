@@ -1,6 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { IrcManager } from "./manager.ts";
 import { server as testServer } from "../testFixtures.ts";
-import { askOlder, History, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
+import { askOlder, History, type HistoryEdge, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
 import { makeMessage } from "./buffers.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
@@ -21,16 +24,20 @@ function fakeSession(caps: string[] = ["labeled-response"]): { session: Session;
   return { session, sent };
 }
 
-/** A closed chathistory batch for `target` that holds `lines` (raw IRC lines). */
+/** A closed chathistory batch for `target` that holds `lines` (raw IRC lines). A time tag gives a line its time. */
 function historyBatch(target: string, lines: string[], label?: string): Batch {
-  const items: Line[] = lines.map((raw) => ({
-    kind: "line",
-    msg: parseMessage(raw)!,
-    batch: undefined,
-    time: 0,
-    timeFromServer: false,
-    encoding: "utf-8",
-  }));
+  const items: Line[] = lines.map((raw) => {
+    const msg = parseMessage(raw)!;
+    const tagged = msg.tags.get("time");
+    return {
+      kind: "line",
+      msg,
+      batch: undefined,
+      time: tagged === undefined ? 0 : Date.parse(tagged),
+      timeFromServer: tagged !== undefined,
+      encoding: "utf-8",
+    };
+  });
   return {
     ref: "b",
     type: "chathistory",
@@ -50,6 +57,7 @@ function setup(pending: HistoryRequest[] = []) {
   const shown: string[] = [];
   const lines: ChatMessage[] = [];
   const replies: ({ target: string } & LatestReply)[] = [];
+  const edges: [string, HistoryEdge][] = [];
   const host: HistoryHost = {
     server: () => server,
     show: (_id, buffer, m) => {
@@ -61,8 +69,9 @@ function setup(pending: HistoryRequest[] = []) {
     log: () => undefined,
     latestCame: (_id, target, reply) => replies.push({ target, ...reply }),
     pending: () => pending,
+    reached: (_id, targetKey, edge) => void edges.push([targetKey, edge]),
   };
-  return { shown, lines, replies, history: new History(host) };
+  return { shown, lines, replies, edges, history: new History(host) };
 }
 
 describe("History requests", () => {
@@ -92,7 +101,7 @@ describe("History requests", () => {
     const pending: HistoryRequest[] = [];
     askOlder(session, pending, "#rust", "#rust", messages, 50);
     expect(sent).toEqual([`CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:07.001Z 52 ${pending[0]?.label}`]);
-    expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[1]!.id });
+    expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[1]!.id, before: at(7).getTime() });
   });
 
   test("/history in an empty Buffer asks for the latest Lines, without a label when there is no labeled-response", () => {
@@ -101,6 +110,25 @@ describe("History requests", () => {
     askOlder(session, pending, "#rust", "#rust", [], 50);
     expect(sent).toEqual(["CHATHISTORY LATEST #rust * 50"]);
     expect(pending).toEqual([{ target: "#rust", label: undefined, history: { asked: 50, beforeLineId: undefined } }]);
+  });
+
+  test("/history anchors on the oldest line of the last batch, an Event too, when it is older than the screen (#150)", () => {
+    const { session, sent } = fakeSession();
+    const at = (s: number) => Date.UTC(2026, 10, 28, 21, 35, s);
+    const messages = [makeMessage("message", "hi", { from: "alice", timestamp: new Date(at(9)) })];
+    const pending: HistoryRequest[] = [];
+    // The last batch was Events only, the oldest two of them at 21:35:02.
+    askOlder(session, pending, "#rust", "#rust", messages, 50, { time: at(2), count: 2 });
+    expect(sent).toEqual([`CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:02.001Z 52 ${pending[0]?.label}`]);
+    // Its Lines still go before the oldest Line on screen.
+    expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[0]!.id, before: at(2) });
+  });
+
+  test("/history in a Buffer with no chat Line anchors on the last batch, not LATEST again (#150)", () => {
+    const { session, sent } = fakeSession([]);
+    const pending: HistoryRequest[] = [];
+    askOlder(session, pending, "#rust", "#rust", [], 50, { time: Date.UTC(2026, 10, 28, 21, 35, 2), count: 1 });
+    expect(sent).toEqual(["CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:02.001Z 51"]);
   });
 });
 
@@ -168,11 +196,92 @@ describe("History.batchEnd", () => {
     expect(pending).toEqual([]);
   });
 
+  test("a batch of Events only tells the host where its oldest line is (#150)", () => {
+    const { shown, edges, history } = setup();
+    const batch = historyBatch("#Rust", [
+      "@time=2026-11-28T21:35:02.000Z :dave!d@h JOIN #Rust",
+      "@time=2026-11-28T21:35:02.000Z :dave!d@h PART #Rust",
+      "@time=2026-11-28T21:35:03.000Z :erin!e@h JOIN #Rust",
+    ]);
+    history.batchEnd("lab", fakeSession().session, batch);
+    expect(shown).toEqual([]);
+    expect(edges).toEqual([["#rust", { time: Date.UTC(2026, 10, 28, 21, 35, 2), count: 2 }]]);
+  });
+
+  test("a /history that brings only older Events does not say there are no older messages (#150)", () => {
+    const before = Date.UTC(2026, 10, 28, 21, 35, 2);
+    const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 51, before } }];
+    const { shown, edges, history } = setup(pending);
+    const batch = historyBatch("#rust", [
+      "@time=2026-11-28T21:35:01.000Z :dave!d@h JOIN #rust",
+      "@time=2026-11-28T21:35:02.000Z :dave!d@h PART #rust",
+    ], "h1");
+    history.batchEnd("lab", fakeSession().session, batch);
+    expect(shown).toEqual([]);
+    expect(edges).toEqual([["#rust", { time: Date.UTC(2026, 10, 28, 21, 35, 1), count: 1 }]]);
+  });
+
+  test("a /history that brings only the lines of the time it asked from says there are no older messages", () => {
+    const before = Date.UTC(2026, 10, 28, 21, 35, 2);
+    const pending: HistoryRequest[] = [{ target: "#rust", label: "h1", history: { asked: 51, before } }];
+    const { shown, history } = setup(pending);
+    const batch = historyBatch("#rust", ["@time=2026-11-28T21:35:02.000Z :dave!d@h PART #rust"], "h1");
+    history.batchEnd("lab", fakeSession().session, batch);
+    expect(shown).toEqual(["#rust: - The server has no older messages in #rust."]);
+  });
+
   test("an inner History batch waits for the outer one", () => {
     const { shown, history } = setup();
     const inner = historyBatch("#rust", [":alice!a@h PRIVMSG #rust :hi"]);
     const outer = { ...historyBatch("", []), type: "znc.in/playback" };
     history.batchEnd("lab", fakeSession().session, { ...inner, parent: outer });
     expect(shown).toEqual([]);
+  });
+});
+
+describe("/history in a busy channel (#150)", () => {
+  let irc: FakeIrcd | undefined;
+  let m: IrcManager | undefined;
+  afterEach(async () => {
+    m?.disconnectAll();
+    await irc?.stop();
+  });
+
+  test("Events that fill the latest History do not hide the older messages", async () => {
+    irc = await FakeIrcd.start({ network: "alpha" });
+    irc.fillHistory("#honk", 5);
+    for (let i = 0; i < 30; i++) {
+      irc.join("dave", "#honk");
+      irc.part("dave", "#honk");
+    }
+    m = new IrcManager({});
+    m.addServer({
+      id: "alpha",
+      name: "alpha",
+      host: "127.0.0.1",
+      port: irc.port,
+      tls: false,
+      nick: "goose",
+      channels: ["#honk"],
+      autoConnect: false,
+    });
+    await m.connectServer("alpha");
+    const texts = () =>
+      m!.getSnapshot().servers.find((s) => s.id === "alpha")?.buffers["#honk"]?.messages.map((x) => x.text) ?? [];
+    const latest = () => irc!.received.filter((l) => l.command === "CHATHISTORY").length;
+    await until(() => latest() >= 1 && texts().length > 0);
+    await Bun.sleep(50);
+    m.setActive("alpha", "#honk");
+    m.handleInput("/history");
+    await until(() => texts().includes("older line 5 of 5"));
+    expect(texts().filter((t) => t.startsWith("older line"))).toEqual([1, 2, 3, 4, 5].map((n) => `older line ${n} of 5`));
+    expect(texts().some((t) => t.includes("no older messages"))).toBe(false);
+    const asked = () => irc!.received.filter((l) => l.command === "CHATHISTORY").map((l) => l.params[0]);
+    expect(asked()).toEqual(["LATEST", "BEFORE"]);
+    // After /clear, /history starts over from the latest Lines.
+    m.handleInput("/clear");
+    m.handleInput("/history");
+    await until(() => asked().length === 3);
+    expect(asked()[2]).toBe("LATEST");
   });
 });

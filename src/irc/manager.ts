@@ -37,6 +37,7 @@ import {
   askBackfillTargets,
   askFill,
   History,
+  type HistoryEdge,
   type HistoryRequest,
   historyFailTarget,
   labelOf,
@@ -226,6 +227,8 @@ interface ServerControl {
   createdNext?: string;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
+  /** Where the last History batch of each Buffer (by nameKey) reached back to. See askOlder. */
+  historyEdges: Map<string, HistoryEdge>;
   /**
    * The away text last shown, by nick (see nameKey) and then by buffer, so a DM says
    * "is away" once, not per message.
@@ -291,6 +294,7 @@ function createControl(): ServerControl {
     topicOnJoin: new Set(),
     modesAsked: new Set(),
     historyRequests: [],
+    historyEdges: new Map(),
     awayShown: new Map(),
     markReadFailShown: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
@@ -462,6 +466,7 @@ export class IrcManager {
     log: (serverId, target, request) => this.logRecorder?.history(serverId, target, request),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     latestCame: (serverId, target, reply) => this.noteOfflineFill(serverId, target, reply),
+    reached: (serverId, targetKey, edge) => void this.getControl(serverId).historyEdges.set(targetKey, edge),
   });
   /** Notices Wi-Fi going off and on, or a move to another network. See netwatch.ts. */
   private netWatcher = new NetworkWatcher({
@@ -3035,6 +3040,8 @@ export class IrcManager {
       // Not reloaded when the connection is ready. See reloadEarlyBuffers.
       const ctrl = this.getControl(serverId);
       ctrl.earlyBuffers = ctrl.earlyBuffers.filter((early) => !this.same(serverId, early, name));
+      // A /history after /clear starts over from the latest Lines.
+      ctrl.historyEdges.delete(this.key(serverId, name));
     },
     server: (serverId) => this.servers.get(serverId),
     servers: () => this.serverOrder.flatMap((id) => this.servers.get(id) ?? []),
@@ -3062,6 +3069,7 @@ export class IrcManager {
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
+    historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
     connect: (serverId) => void this.connectServer(serverId),
     addServer: (config) => this.addServer(config, [], {}, "new"),
     // Only /disconnect: quitting honk leaves each server as it was, for the next start.
