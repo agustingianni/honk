@@ -27,18 +27,16 @@ export interface SavedServer {
 }
 
 /**
- * The entry for a server at `host`:`port`: the port only when it is not the default for
- * its TLS setting, and "tls" only when the port alone would say otherwise.
+ * The entry for a server: no port when it is TLS on 6697, the default, and "tls" only
+ * when the port's rule would say otherwise (TLS on every port but 6667).
  */
 export function savedServer(s: { id: string; host: string; port: number; tls: boolean; nick: string; channels: readonly string[] }): SavedServer {
-  const byPort = resolvePort({ port: s.port }).tls;
-  const port = s.port === resolvePort({ tls: s.tls }).port ? undefined : s.port;
+  const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
     id: s.id,
     host: s.host,
     ...(port !== undefined ? { port } : {}),
-    // Without a port, the default port says TLS; with one, the port's rule does.
-    ...(s.tls !== (port === undefined ? true : byPort) ? { tls: s.tls } : {}),
+    ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
     nick: s.nick,
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
   };
