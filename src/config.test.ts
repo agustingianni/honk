@@ -260,14 +260,9 @@ describe("the logs settings", () => {
 describe("a server on the command line", () => {
   /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
   function load(args: string[]) {
-    const dir = mkdtempSync(join(tmpdir(), "honk-config-"));
-    try {
-      const path = join(dir, "config.json");
-      writeFileSync(path, "{}");
-      return loadConfig(["--config", path, ...args]);
-    } finally {
-      rmSync(dir, { recursive: true });
-    }
+    const path = join(tempDir("config"), "config.json");
+    writeFileSync(path, "{}");
+    return loadConfig(["--config", path, ...args]);
   }
 
   test("an ircs URL gives the host, port, nick and channels", () => {
