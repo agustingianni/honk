@@ -13,5 +13,6 @@ test("tempDir makes a new empty folder, named after its prefix", () => {
 });
 
 test("the folder and what is in it are gone after the test", () => {
+  expect(made).not.toBe(""); // the test above ran first
   expect(existsSync(made)).toBe(false);
 });
