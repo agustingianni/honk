@@ -15,6 +15,11 @@ export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
+export const renameText = (by: string, oldName: string, newName: string, why?: string) =>
+  `${by} renamed ${oldName} to ${newName}${reason(why)}`;
+/** In *status, when a channel your config names was renamed. honk never edits the config. */
+export const configRenameHint = (configName: string, newName: string) =>
+  `${configName} in your config is now ${newName}. honk joins ${newName} from now on; you can change "${configName}" to "${newName}" in your config.`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;
 /** The kick of you, in the channel you were kicked from. */

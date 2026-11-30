@@ -77,7 +77,7 @@ export interface LogHost {
 export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
 
 /** The typed views of the IRC lines that are Events or topics. */
-export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic" | "mode">;
+export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "topic" | "mode" | "rename">;
 
 /**
  * The Event (or topic) an IRC line stands for, and the channel it names. A QUIT or
@@ -88,6 +88,7 @@ export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "top
  *   :alice KICK #honk dave :x  -> kick by alice of dave, reason "x", in #honk
  *   :dave NICK dave_           -> nick change of dave to dave_, no channel
  *   :alice MODE #honk +o dave  -> mode "+o dave" by alice, in #honk
+ *   :alice RENAME #a #b :x     -> rename by alice, subject "#a #b", reason "x", in #b
  *
  * Live lines and History both go through here. The Replay check (ADR 0003) merges a
  * live Event with its History copy only when kind, nick, subject and text match, so
@@ -117,6 +118,10 @@ export function eventOf(v: Known | undefined): { channel?: string; event: EventI
     case "mode":
       // Only a channel's modes. Your own user modes stay out of the Log.
       if (isChannelName(v.target)) found = { channel: v.target, event: { kind: "mode", nick: v.nick, text: v.modes.join(" ") } };
+      break;
+    case "rename":
+      // The subject holds both names, "#old #new": a channel name has no space.
+      found = { channel: v.to, event: { kind: "rename", nick: v.by, subject: `${v.from} ${v.to}`, text: v.reason } };
       break;
   }
   return found?.event.nick ? found : undefined;
@@ -246,6 +251,12 @@ export class LogRecorder {
   event(serverId: string, bufferName: string, tags: LineTags, v: EventView): void {
     const found = eventOf(v);
     if (found) this.add(serverId, bufferName, this.eventLine(serverId, found.event, tags));
+  }
+
+  /** A channel was renamed: its Log rows stay findable under the new name. */
+  rename(serverId: string, from: string, to: string): void {
+    if (this.host.isStatus(serverId, from) || this.host.isStatus(serverId, to)) return;
+    this.log.renameBuffer(serverId, from, to);
   }
 
   /** An Event as the Log stores it. */

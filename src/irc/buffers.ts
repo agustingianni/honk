@@ -149,8 +149,11 @@ export function renameBuffer(server: ServerState, from: string, to: string): str
 }
 
 /**
- * Moves the lines of DM `from` into DM `into` (in time order) and removes `from`.
- * Returns both keys if it merged.
+ * Moves Buffer `from` into Buffer `into`, which already exists, and removes `from`: a
+ * DM whose nick changed to that of another open DM, or a channel renamed to the name of
+ * another open channel. The Lines of both go in time order. The rest, such as a
+ * channel's topic and users, is the moved Buffer's, which is the live one. Returns both
+ * keys if it merged.
  */
 export function mergeBuffers(
   server: ServerState,
@@ -180,7 +183,8 @@ export function mergeBuffers(
   server.buffers = {
     ...rest,
     [intoKey]: {
-      ...dst,
+      ...src,
+      name: dst.name,
       messages,
       messageLimit: limit,
       unread: src.unread + dst.unread,

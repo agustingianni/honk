@@ -192,6 +192,22 @@ test("Lines dropped from a full queue stop the Sync marker, so the next start as
   expect(log.syncMarker("libera")).toBe(T - 60_000);
 });
 
+test("a full queue keeps a channel rename, so the old Lines still move to the new name", () => {
+  const { log } = open();
+  log.add("libera", honk, line("before the rename"));
+  log.flush();
+  const other = new Database(path);
+  other.run("BEGIN IMMEDIATE");
+  log.renameBuffer("libera", "#honk", "#goose");
+  for (let i = 0; i < 10_001; i++) log.add("libera", honk, line(`n${i}`, { time: T + i }));
+  other.run("COMMIT");
+  other.close();
+  log.flush();
+  expect(
+    rows("SELECT b.name FROM message m JOIN buffer b ON b.id = m.buffer_id WHERE m.text = 'before the rename'"),
+  ).toEqual([{ name: "#goose" }]);
+});
+
 test("Lines dropped from a full queue of a Network with no marker give it one from before them", () => {
   const { log } = open();
   log.add("libera", honk, line("written", { time: T - 60_000 }));

@@ -77,11 +77,11 @@ export interface LogLine {
   /** Who wrote it or did it. For a nick change, the old nick. */
   nick: string;
   /**
-   * What it was done to: the new nick of a nick change, the nick a kick removed.
-   * Unset for other kinds.
+   * What it was done to: the new nick of a nick change, the nick a kick removed, the
+   * old and new names of a channel rename ("#old #new"). Unset for other kinds.
    */
   subject?: string;
-  /** As received, with formatting codes. The reason of a part, quit or kick. */
+  /** As received, with formatting codes. The reason of a part, quit, kick or rename. */
   text: string;
   /** Unix ms. */
   time: number;
@@ -194,6 +194,7 @@ type Op =
       batch?: HistoryBatch;
     }
   | { type: "redact"; net: NetworkSnapshot; msgid: string; by: string; time: number }
+  | { type: "rename"; net: NetworkSnapshot; fromKey: string; toKey: string; toDisplay: string }
   | { type: "sync"; net: NetworkSnapshot; time: number }
   | { type: "network"; net: NetworkSnapshot };
 
@@ -465,6 +466,22 @@ export class Log {
   }
 
   /**
+   * Moves a Buffer's Log rows to its new name (after a channel rename). If the new name
+   * already has rows on this Network, merges the old ones into it.
+   */
+  renameBuffer(serverId: string, from: string, to: string): void {
+    if (!this.writable) return;
+    const net = this.networkOf(serverId);
+    this.push({
+      type: "rename",
+      net,
+      fromKey: nameKey(from, net.casemapping),
+      toKey: nameKey(to, net.casemapping),
+      toDisplay: to,
+    });
+  }
+
+  /**
    * Writes what the Log knows of the Server's Network now, such as its mode syntax, even
    * if no Line comes to write it with. Call once the 005 lines are over: before them, a
    * bouncer's Network is not known yet (BOUNCER_NETID).
@@ -616,19 +633,22 @@ export class Log {
   }
 
   /**
-   * While writes fail, a full queue drops its oldest tenth. The Sync markers of the
-   * Servers those Lines came from stop for this run (see apply), so the next start asks
-   * for that History again.
+   * While writes fail, a full queue drops the oldest tenth of its Lines. The Sync markers
+   * of the Servers those Lines came from stop for this run (see apply), so the next start
+   * asks for that History again. A "network" or "rename" op stays: History can't bring
+   * it back.
    */
   private trimQueue(): void {
     if (this.queue.length <= MAX_QUEUE) return;
-    while (this.queue.length > MAX_QUEUE) {
-      for (const op of this.queue.splice(0, MAX_QUEUE / 10)) {
-        if (op.type === "network") continue;
-        const time = op.type === "line" ? op.line.time : op.time;
-        this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
-      }
-    }
+    // Whole tenths, oldest first.
+    let drop = Math.ceil((this.queue.length - MAX_QUEUE) / (MAX_QUEUE / 10)) * (MAX_QUEUE / 10);
+    this.queue = this.queue.filter((op) => {
+      if (drop === 0 || op.type === "network" || op.type === "rename") return true;
+      drop--;
+      const time = op.type === "line" ? op.line.time : op.time;
+      this.lostLines.set(op.net.serverId, Math.min(this.lostLines.get(op.net.serverId) ?? Infinity, time));
+      return false;
+    });
     this.report(
       "lost",
       `the log lost lines: honk keeps at most ${MAX_QUEUE.toLocaleString("en-US")} in memory while it can't write. A server that keeps History sends them again at the next start.`,
@@ -786,6 +806,8 @@ export class Log {
         .run(op.time, networkId);
     } else if (op.type === "redact") {
       this.applyRedact(networkId, op.msgid, op.by, op.time);
+    } else if (op.type === "rename") {
+      this.applyRename(networkId, op.fromKey, op.toKey, op.toDisplay);
     } else if (op.type === "line") {
       // A "network" op needs no more: networkId above wrote the row.
       this.applyLine(networkId, this.bufferId(networkId, op.buffer), op.line, op.batch);
@@ -945,6 +967,26 @@ export class Log {
     if (this.earlyRedactions.size > MAX_EARLY_REDACTIONS) {
       this.earlyRedactions.delete(this.earlyRedactions.keys().next().value!);
     }
+  }
+
+  /** Moves a Buffer's rows to `toKey`/`toDisplay`, merging if `toKey` already exists. */
+  private applyRename(networkId: number, fromKey: string, toKey: string, toDisplay: string): void {
+    const oldRow = this.db
+      .query("SELECT id FROM buffer WHERE network_id = ? AND name = ?")
+      .get(networkId, fromKey) as { id: number } | null;
+    if (!oldRow) return;
+    if (fromKey !== toKey) {
+      this.bufferIds.delete(`${networkId}\0${fromKey}`);
+      // The row takes the new name if no other row has it: then no Line has to move.
+      this.db.query("UPDATE OR IGNORE buffer SET name = ? WHERE id = ?").run(toKey, oldRow.id);
+    }
+    // Writes the new display name, and caches the row.
+    const into = this.bufferId(networkId, { key: toKey, name: toDisplay, kind: "channel" });
+    if (into === oldRow.id) return;
+    // The new name had its own rows: the old Lines join them. A Line both have stays once.
+    this.db.query("UPDATE OR IGNORE message SET buffer_id = ? WHERE buffer_id = ?").run(into, oldRow.id);
+    this.db.query("DELETE FROM message WHERE buffer_id = ?").run(oldRow.id);
+    this.db.query("DELETE FROM buffer WHERE id = ?").run(oldRow.id);
   }
 
   private schedulePrune(ms: number): void {

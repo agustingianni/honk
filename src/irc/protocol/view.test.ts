@@ -17,6 +17,11 @@ describe("view", () => {
     expect(viewOf(":goose!g@h MARKREAD #honk *")).toEqual({ type: "markread", target: "#honk", time: undefined });
   });
 
+  test("RENAME gives who renamed, both names and the reason; no source is the server", () => {
+    expect(viewOf(":alice!a@h RENAME #a #b :moved")).toEqual({ type: "rename", by: "alice", from: "#a", to: "#b", reason: "moved" });
+    expect(viewOf("RENAME #a #b")).toEqual({ type: "rename", by: "the server", from: "#a", to: "#b", reason: "" });
+  });
+
   test("extended-join gives the account; * is no account", () => {
     expect(viewOf(":a!a@h JOIN #c acct :Real Name")).toEqual({ type: "join", nick: "a", channel: "#c", account: "acct" });
     expect(viewOf(":a!a@h JOIN #c * :Real Name")).toEqual({ type: "join", nick: "a", channel: "#c" });

@@ -163,6 +163,7 @@ export const DEFAULT_CAPS: readonly string[] = [
   "setname",
   "standard-replies",
   "userhost-in-names",
+  "draft/channel-rename",
   "draft/chathistory",
   "draft/event-playback",
   "draft/message-redaction",

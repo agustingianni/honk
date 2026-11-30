@@ -43,6 +43,7 @@ function setup(...buffers: string[]) {
     kicked: (_id, channel) => void kicked.push(channel),
     renameBuffer: (_id, from, to) => void renameBuffer(server, from, to),
     mergeBuffer: (_id, from, into) => void mergeBuffers(server, from, into),
+    renameChannel: () => {},
     ownJoin: (_id, channel) => void own.push(channel),
     emit: () => {},
   };

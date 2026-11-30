@@ -221,6 +221,18 @@ export class Channels {
         return;
       case "MODE":
         return this.onModes(ch, m.params.slice(1));
+      case "RENAME": {
+        const to = m.params[1] ?? "";
+        if (!ch || !to) return;
+        const fromKey = this.fold(ch);
+        const j = this.joined.get(fromKey);
+        if (!j) return;
+        const toKey = this.fold(to);
+        this.joined.delete(fromKey);
+        this.joined.set(toKey, { name: to, key: j.key });
+        this.rejoin.delete(toKey);
+        return;
+      }
       case "324": // RPL_CHANNELMODEIS
         return this.onModes(m.params[1] ?? "", m.params.slice(2));
     }
