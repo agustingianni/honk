@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
+import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
@@ -12,20 +13,26 @@ afterEach(async () => {
   await irc?.stop();
 });
 
-/** honk connected to a FakeIrcd as goose, on server "alpha". */
-async function connected(): Promise<IrcManager> {
-  irc = await FakeIrcd.start({ network: "alpha" });
-  manager = new IrcManager();
-  manager.addServer({
+/** honk with server "alpha", not connected yet. */
+function withAlpha(port: number, channelListStore?: ChannelListStore): IrcManager {
+  const m = new IrcManager({ channelListStore });
+  m.addServer({
     id: "alpha",
     name: "alpha",
     host: "127.0.0.1",
-    port: irc.port,
+    port,
     tls: false,
     nick: "goose",
     channels: [],
     autoConnect: false,
   });
+  return m;
+}
+
+/** honk connected to a FakeIrcd as goose, on server "alpha". */
+async function connected(channelListStore?: ChannelListStore): Promise<IrcManager> {
+  irc = await FakeIrcd.start({ network: "alpha" });
+  manager = withAlpha(irc.port, channelListStore);
   await manager.connectServer("alpha");
   await until(() => manager.getSnapshot().servers[0]?.status === "connected");
   return manager;
@@ -84,4 +91,23 @@ test("a dropped connection during LIST fails it", async () => {
   irc.drop();
   await until(() => listOf(m)?.state === "failed");
   expect(listOf(m)?.note).toBe("The connection dropped before the list was complete.");
+});
+
+test("the next run shows the list at once, before it connects, from the store", async () => {
+  const store = memoryChannelListStore();
+  const m = await connected(store);
+  irc.setTopic("#rust", "Rust talk");
+  m.requestChannelList("alpha");
+  await until(() => listOf(m)?.state === "idle");
+  m.disconnectAll();
+
+  const next = withAlpha(irc.port, store);
+  try {
+    expect(listOf(next)).toBeUndefined();
+    next.requestChannelList("alpha", { ifStale: true });
+    await until(() => listOf(next) !== undefined);
+    expect(listOf(next)?.channels).toContainEqual({ name: "#rust", users: 3, topic: "Rust talk" });
+  } finally {
+    next.disconnectAll();
+  }
 });

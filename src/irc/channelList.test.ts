@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
 import { fakeClock } from "../fakeClock.ts";
 import { ChannelLists, type ChannelListHost } from "./channelList.ts";
+import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
 
 /** A ChannelLists for server "s", with the lines it sends and the emits it made. */
-function setup(opts: { elist?: string; network?: string } = {}) {
+function setup(opts: { elist?: string; network?: string; store?: ChannelListStore } = {}) {
   const clock = fakeClock(1_000_000);
   const sent: string[] = [];
   let emits = 0;
@@ -13,8 +14,9 @@ function setup(opts: { elist?: string; network?: string } = {}) {
     network: () => opts.network,
     emit: () => void emits++,
   };
-  const lists = new ChannelLists(host, clock);
-  return { lists, clock, sent, emits: () => emits, list: () => lists.get("s") };
+  const store = opts.store ?? memoryChannelListStore();
+  const lists = new ChannelLists(host, clock, store);
+  return { lists, clock, sent, store, emits: () => emits, list: () => lists.get("s") };
 }
 
 test("request sends LIST, and the entries become the list at 323", () => {
@@ -273,4 +275,71 @@ test("a NOTICE counts when it mentions list anywhere, such as in listing", () =>
   lists.notice("s", "Channel LISTING is disabled for unregistered users.");
   lists.end("s");
   expect(list()).toMatchObject({ state: "failed", note: "Channel LISTING is disabled for unregistered users." });
+});
+
+const HOUR = 60 * 60_000;
+
+test("restore shows the saved list with its age, and a stale one is asked for again", () => {
+  const store = memoryChannelListStore();
+  const rust = { name: "#rust", users: 1051, topic: "Rust language" };
+  store.save("s", { savedAt: 1_000_000 - 3 * HOUR, includeSmall: false, channels: [rust] });
+  const { lists, list } = setup({ store });
+  expect(list()).toBeUndefined();
+  lists.restore("s");
+  expect(list()).toMatchObject({ state: "idle", channels: [rust], updatedAt: 1_000_000 - 3 * HOUR });
+  expect(lists.isStale("s")).toBe(true);
+});
+
+test("a saved list older than 7 days is not shown", () => {
+  const store = memoryChannelListStore();
+  const old = { includeSmall: false, channels: [{ name: "#old", users: 3, topic: "" }] };
+  store.save("s", { ...old, savedAt: 1_000_000 - 7 * 24 * HOUR - 1 });
+  const { lists, list } = setup({ store });
+  lists.restore("s");
+  expect(list()).toBeUndefined();
+});
+
+test("a complete list honk asked for is saved, and the next run shows it with its includeSmall", () => {
+  const first = setup({ elist: "U" });
+  first.lists.request("s", { includeSmall: true });
+  first.lists.entry("s", "#rust", 3, "Rust talk");
+  first.lists.end("s");
+  expect(first.store.load("s")).toEqual({
+    savedAt: 1_000_000,
+    includeSmall: true,
+    channels: [{ name: "#rust", users: 3, topic: "Rust talk" }],
+  });
+  const next = setup({ store: first.store });
+  next.lists.restore("s");
+  expect(next.list()).toMatchObject({ includeSmall: true, channels: [{ name: "#rust" }] });
+});
+
+test("a list cut short by the timeout, a /raw LIST, or an empty list is not saved", () => {
+  const { lists, clock, store } = setup();
+  lists.request("s");
+  lists.entry("s", "#partial", 3, "");
+  clock.advance(60_000);
+  expect(lists.get("s")?.note).toBe("The list may be incomplete.");
+
+  lists.start("s");
+  lists.entry("s", "#rust", 3, "");
+  lists.end("s");
+  expect(lists.get("s")?.channels.map((c) => c.name)).toEqual(["#rust"]);
+
+  lists.request("s");
+  lists.end("s");
+  expect(lists.get("s")?.channels).toEqual([]);
+
+  expect(store.load("s")).toBeUndefined();
+});
+
+test("a 263 and its retry save the list the retry brings", () => {
+  const { lists, clock, store } = setup();
+  lists.request("s");
+  lists.refused("s");
+  lists.end("s");
+  clock.advance(12_000);
+  lists.entry("s", "#rust", 3, "");
+  lists.end("s");
+  expect(store.load("s")?.channels.map((c) => c.name)).toEqual(["#rust"]);
 });

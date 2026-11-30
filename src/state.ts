@@ -41,6 +41,11 @@ export function defaultStsPath(env: Record<string, string | undefined> = process
   return join(stateDir(env), "sts.json");
 }
 
+/** The saved Channel lists (#301), one file per Server. See src/irc/channelListStore.ts. */
+export function defaultChannelListDir(env: Record<string, string | undefined> = process.env): string {
+  return join(stateDir(env), "channels");
+}
+
 function stateDir(env: Record<string, string | undefined>): string {
   return join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "honk");
 }

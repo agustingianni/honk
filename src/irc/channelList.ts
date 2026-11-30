@@ -11,6 +11,7 @@
 
 import { type Clock, systemClock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
+import { type ChannelListStore, memoryChannelListStore } from "./channelListStore.ts";
 
 export interface ChannelEntry {
   readonly name: string;
@@ -55,6 +56,8 @@ export const LIST_EMIT_MS = 250;
 export const LIST_RETRY_MS = 12_000;
 /** A list older than this is shown, but a new one is asked for (as Halloy does). */
 export const LIST_STALE_MS = 5 * 60_000;
+/** A saved list older than this is not shown: after a week, the old list may mislead. */
+export const SAVED_LIST_MAX_AGE_MS = 7 * 24 * 60 * 60_000;
 /** With no 323 this long after the last entry (or the request), the LIST is over. */
 export const LIST_TIMEOUT_MS = 60_000;
 
@@ -76,6 +79,11 @@ interface Loading {
   lastEntryAt: number;
   /** This LIST is the retry after a 263. */
   retry: boolean;
+  /**
+   * honk sent this LIST itself (request, or its retry), so it lists every channel and may
+   * be saved. A /raw LIST may carry a filter, such as `LIST #rust*`.
+   */
+  asked: boolean;
   /** It was sent as `LIST >0`. See ChannelList.includeSmall. */
   includeSmall: boolean;
   /** The server answered 263: the 323 that follows holds no list. */
@@ -89,11 +97,32 @@ export class ChannelLists {
   private readonly loading = new Map<string, Loading>();
   /** The timer that sends the retry after a 263, by server. */
   private readonly retryTimers = new Map<string, unknown>();
+  /** The servers whose saved list restore() has looked for. */
+  private readonly restored = new Set<string>();
 
   constructor(
     private readonly host: ChannelListHost,
     private readonly clock: Clock = systemClock,
+    private readonly store: ChannelListStore = memoryChannelListStore(),
   ) {}
+
+  /**
+   * Shows the list saved by an earlier run, if this run has none yet. It reads the file
+   * once per server, when the picker first opens, so a start with many servers reads none.
+   */
+  restore(serverId: string): void {
+    if (this.restored.has(serverId)) return;
+    this.restored.add(serverId);
+    if (this.lists.has(serverId)) return;
+    const saved = this.store.load(serverId);
+    if (!saved || this.clock.now() - saved.savedAt > SAVED_LIST_MAX_AGE_MS) return;
+    this.set(serverId, {
+      state: "idle",
+      channels: saved.channels,
+      updatedAt: saved.savedAt,
+      includeSmall: saved.includeSmall,
+    });
+  }
 
   get(serverId: string): ChannelList | undefined {
     return this.lists.get(serverId);
@@ -109,7 +138,7 @@ export class ChannelLists {
   request(serverId: string, opts: { includeSmall?: boolean } = {}): void {
     if (this.loading.has(serverId) || this.retryTimers.has(serverId)) return;
     const includeSmall = (opts.includeSmall ?? false) && this.canIncludeSmall(serverId);
-    this.send(serverId, this.newLoading(includeSmall, false));
+    this.send(serverId, this.newLoading(includeSmall, false, true));
   }
 
   /** True if the server can be asked for channels with 1 or 2 users too: its ELIST has U. */
@@ -117,8 +146,8 @@ export class ChannelLists {
     return this.host.elist(serverId)?.toUpperCase().includes("U") ?? false;
   }
 
-  private newLoading(includeSmall: boolean, retry: boolean): Loading {
-    return { entries: [], retry, includeSmall, lastEntryAt: this.clock.now() };
+  private newLoading(includeSmall: boolean, retry: boolean, asked: boolean): Loading {
+    return { entries: [], retry, asked, includeSmall, lastEntryAt: this.clock.now() };
   }
 
   private send(serverId: string, loading: Loading): void {
@@ -178,7 +207,7 @@ export class ChannelLists {
   start(serverId: string): void {
     if (this.loading.has(serverId)) return;
     this.cancelRetry(serverId);
-    this.begin(serverId, this.newLoading(false, false));
+    this.begin(serverId, this.newLoading(false, false, false));
   }
 
   /** A 322: one channel. InspIRCd shows a +p channel as "*": it is left out. */
@@ -230,7 +259,7 @@ export class ChannelLists {
         serverId,
         this.clock.setTimeout(() => {
           this.retryTimers.delete(serverId);
-          this.send(serverId, this.newLoading(loading.includeSmall, true));
+          this.send(serverId, this.newLoading(loading.includeSmall, true, true));
         }, LIST_RETRY_MS),
       );
       return this.set(serverId, {
@@ -244,7 +273,11 @@ export class ChannelLists {
       const note = this.alisHint(serverId);
       return this.set(serverId, { state: "idle", channels: [], updatedAt: this.clock.now(), note });
     }
-    this.set(serverId, { state: "idle", channels: loading.entries, updatedAt: this.clock.now(), note: undefined });
+    const updatedAt = this.clock.now();
+    this.set(serverId, { state: "idle", channels: loading.entries, updatedAt, note: undefined });
+    if (loading.asked) {
+      this.store.save(serverId, { savedAt: updatedAt, includeSmall: loading.includeSmall, channels: loading.entries });
+    }
   }
 
   /**

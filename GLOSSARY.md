@@ -106,6 +106,7 @@ A read-only view of the **Log** around one search result, apart from the live
 _Avoid_: preview, jump view
 
 **Channel list**:
-The channels a **Server** reports for LIST, kept while honk runs, and the
-picker (Alt+L, `/list`) that searches them and joins one.
+The channels a **Server** reports for LIST, and the picker (Alt+L, `/list`)
+that searches them and joins one. The last complete list is saved in the state
+folder, so the picker shows it at once after a start, for up to 7 days.
 _Avoid_: channel directory, channel browser
