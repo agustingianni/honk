@@ -306,3 +306,10 @@ test("the sidebar is wide enough for a pinned name with its server", () => {
   const without = sidebarWidth(servers);
   expect(sidebarWidth(servers, [{ serverId: "lab", buffer: "#a-long-channel" }])).toBe(without + " lab".length);
 });
+
+test("the header of a server honk stopped retrying ends with its own glyph", async () => {
+  const s = await render([lab("error"), oftc("connected")]);
+  const rows = (await s.screen()).map((r) => r.trim());
+  expect(rows).toContainEqual(expect.stringMatching(/^lab +⊘$/));
+  expect(rows).toContainEqual(expect.stringMatching(/^oftc +●$/));
+});

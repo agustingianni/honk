@@ -38,7 +38,7 @@ test("the ASCII set is ASCII, and draws no scrollbar", () => {
 test("the symbols the layout counts as 1 cell are 1 cell in both sets", () => {
   // The status dot, the selected row mark, the rule and the close mark are each 1 cell
   // wide. The close mark with its spaces fits in the room of an unread count.
-  for (const key of ["statusOn", "statusConnecting", "statusOff", "selectedRow", "rule", "close"] as const) {
+  for (const key of ["statusOn", "statusError", "statusConnecting", "statusOff", "selectedRow", "rule", "close"] as const) {
     expect(cellWidth(ASCII_GLYPHS[key])).toBe(1);
     expect(cellWidth(UNICODE_GLYPHS[key])).toBe(1);
   }

@@ -9,8 +9,13 @@
 import type { BorderCharacters } from "@opentui/core";
 
 export interface Glyphs {
-  /** Connection status in the status bar: connected (green) or error (red). */
+  /** Connection status in the status bar and the sidebar: connected (green). */
   statusOn: string;
+  /**
+   * A server honk stopped retrying (red). Not an X: buffer rows under the mouse
+   * show the close mark in the same column.
+   */
+  statusError: string;
   statusConnecting: string;
   statusOff: string;
   /** At the end of the Pinned header in the sidebar. ASCII has "*" as statusOn, so not that. */
@@ -44,6 +49,7 @@ export interface Glyphs {
 
 export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   statusOn: "●",
+  statusError: "⊘",
   statusConnecting: "◐",
   statusOff: "○",
   pinned: "★",
@@ -63,6 +69,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
 
 export const ASCII_GLYPHS: Readonly<Glyphs> = {
   statusOn: "*",
+  statusError: "!",
   statusConnecting: "~",
   statusOff: "o",
   pinned: "+",

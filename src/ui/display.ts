@@ -113,7 +113,7 @@ export function statusIndicator(status: ConnectionStatus): { glyph: string; colo
     case "reconnecting":
       return { glyph: glyphs.statusConnecting, color: theme.yellow };
     case "error":
-      return { glyph: glyphs.statusOn, color: theme.red };
+      return { glyph: glyphs.statusError, color: theme.red };
     default:
       return { glyph: glyphs.statusOff, color: theme.fgMuted };
   }

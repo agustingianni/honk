@@ -5,6 +5,9 @@ import { cellWidth, statusIndicator } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { statusHints } from "./statusHints.ts";
 
+/** A server honk stopped retrying. /connect with no argument reconnects the current server. */
+const STOPPED_TEXT = "  stopped, /connect to try again";
+
 interface StatusBarProps {
   server: ServerState | undefined;
   width: number;
@@ -43,9 +46,11 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
       ? `  reconnecting in ${retrySeconds}s (attempt ${server.reconnectInfo.attempt})`
       : status === "connecting"
         ? `  connecting${glyphs.ellipsis}`
-        : server?.nick
-          ? `  nick: ${server.nick}`
-          : "";
+        : status === "error"
+          ? STOPPED_TEXT
+          : server?.nick
+            ? `  nick: ${server.nick}`
+            : "";
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
@@ -81,6 +86,8 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, update }: 
           </span>
         ) : status === "connecting" ? (
           <span fg={theme.yellow}>{"  "}connecting{glyphs.ellipsis}</span>
+        ) : status === "error" ? (
+          <span fg={theme.red}>{STOPPED_TEXT}</span>
         ) : (
           server?.nick && (
             <span fg={theme.fgMuted}>
