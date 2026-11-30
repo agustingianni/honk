@@ -52,6 +52,7 @@ test("saved state loads back", () => {
     recentActions: { "cmd-clear": 1, "cmd-reconnect": 2 },
     openDms: {},
     pins: [],
+    active: { serverId: "libera", buffer: "#rust" },
     channelRenames: { libera: { "#honk": "#goose" } },
     motds: { libera: "3f2a9c41d07be815" },
     servers: {
@@ -63,6 +64,16 @@ test("saved state loads back", () => {
   saveState(path, state);
   expect(loadState(path)).toEqual(state);
   expect(JSON.parse(readFileSync(path, "utf8")).version).toBe(1);
+});
+
+test("the active buffer is saved as { server, buffer }; anything else loads as none", () => {
+  const path = join(dir, "state.json");
+  saveState(path, { ...emptyState(), active: { serverId: "libera", buffer: "#rust" } });
+  expect(JSON.parse(readFileSync(path, "utf8")).active).toEqual({ server: "libera", buffer: "#rust" });
+  for (const active of [["libera", "#rust"], { server: "libera" }, { server: "", buffer: "#rust" }, "libera"]) {
+    writeFileSync(path, JSON.stringify({ active }));
+    expect(loadState(path).active).toBeNull();
+  }
 });
 
 test("a missing or broken file is an empty state", () => {

@@ -406,6 +406,13 @@ export class IrcManager {
   private controls = new Map<string, ServerControl>();
   private serverOrder: string[] = [];
   private active: ActiveBuffer | null = null;
+  /**
+   * The channel that was on screen when honk quit (see restoreActive), while honk waits
+   * for it to join. It ends when the focus moves, the join fails, or its server closes.
+   */
+  private reopen: ActiveBuffer | null = null;
+  /** The focus moved in this run (setActive), so `active` is not just the first *status. */
+  private activeChosen = false;
   private listeners = new Set<() => void>();
   private mentionListeners = new Set<(event: MentionEvent) => void>();
   private missedListeners = new Set<(events: MentionEvent[]) => void>();
@@ -958,6 +965,7 @@ export class IrcManager {
     for (const pin of this.pins) {
       if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
     }
+    if (this.reopen?.serverId === config.id) this.startReopen(config.id);
     this.emit();
 
     if (config.autoConnect !== false && config.host) {
@@ -1355,6 +1363,7 @@ export class IrcManager {
     if (want.length === 0) return;
     for (const r of session.join(want).refused) {
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", `Can't join ${r.name}: ${r.reason}`));
+      if (this.isReopen(serverId, r.name)) this.reopenFailed(serverId);
     }
   }
 
@@ -1514,7 +1523,11 @@ export class IrcManager {
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
     if (requested) ctrl.topicOnJoin.add(channelKey);
-    if (requested || (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER)) {
+    // The buffer on screen when honk quit takes the focus when it joins, and no other auto-join does.
+    // While honk waits, the *status on screen is the waiting server's (see startReopen).
+    // setActive ends the wait.
+    const onStatus = this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER;
+    if (requested || (onStatus && (!this.reopen || this.isReopen(serverId, channel)))) {
       this.setActive(serverId, channel);
     }
     // With the JOIN's msgid and time, the same Line from the Log is a Replay of
@@ -1978,6 +1991,7 @@ export class IrcManager {
     // The bookkeeping runs even for an error that shows nothing.
     const requested =
       isErrorKind(name, "join") && subject[0] ? this.takeRequestedJoin(serverId, subject[0]) : false;
+    if (isErrorKind(name, "join") && subject[0] && this.isReopen(serverId, subject[0])) this.reopenFailed(serverId);
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
     if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);
@@ -2013,6 +2027,8 @@ export class IrcManager {
       if (to && this.takeRequestedJoin(serverId, from)) {
         this.noteRequestedJoin(serverId, to);
       }
+      // The channel to reopen moved too.
+      if (to && this.isReopen(serverId, from)) this.reopen = { serverId, buffer: to };
       this.pushMessage(
         serverId,
         this.replyTarget(serverId),
@@ -2780,6 +2796,8 @@ export class IrcManager {
         ? this.active
         : null;
     this.active = { serverId, buffer: bufferName };
+    this.activeChosen = true;
+    if (leaving) this.reopen = null;
     // The tracker may count the buffer you leave as read first. See markedRead.
     this.readMarkerTracker.onActiveChanged(leaving);
     if (leaving) this.clearReadDivider(leaving.serverId, leaving.buffer);
@@ -2800,6 +2818,69 @@ export class IrcManager {
     // A server closed in this run comes back at the next start, with its DMs. One /close forgot does not.
     for (const [id, { dms, forgotten }] of this.closedServers) if (dms.length > 0 && !forgotten) result[id] = dms;
     return result;
+  }
+
+  /**
+   * The buffer on screen when the last run quit (see state.ts), before the addServer of
+   * the startup servers, which must include its server. When that server is added, an
+   * open buffer (*status, a DM, a pin) shows at once. A channel of the config shows when
+   * it joins: until then its server's *status does, and the server's other auto-joins
+   * do not take the focus. Anything else is forgotten.
+   *
+   *   saved libera #rust, config joins #go and #rust -> libera *status, then #rust
+   */
+  restoreActive(saved: ActiveBuffer): void {
+    this.reopen = { ...saved };
+  }
+
+  /** `channel` is the channel honk waits for to reopen. */
+  private isReopen(serverId: string, channel: string): boolean {
+    return this.reopen?.serverId === serverId && this.same(serverId, this.reopen.buffer, channel);
+  }
+
+  /**
+   * The channel to reopen could not be joined: honk stops waiting and shows the first
+   * channel it is in, as it would have without a saved buffer, and saves that.
+   */
+  private reopenFailed(serverId: string): void {
+    this.reopen = null;
+    // The *status on screen is saved, unless a channel replaces it.
+    this.activeChosen = true;
+    const server = this.servers.get(serverId);
+    if (!server || this.active?.serverId !== serverId || this.active.buffer !== STATUS_BUFFER) return;
+    const session = this.conns.get(serverId)?.session;
+    const first = channelNames(server).find((name) => session?.isIn(name));
+    if (first) this.setActive(serverId, first);
+  }
+
+  /**
+   * addServer of the server of `reopen`: shows its buffer now, or its *status while it
+   * waits for the channel to join. Not setActive: at startup no buffer is left.
+   */
+  private startReopen(serverId: string): void {
+    const server = this.servers.get(serverId)!;
+    const name = this.reopen!.buffer;
+    if (this.hasBuffer(serverId, name)) {
+      this.reopen = null;
+      this.active = { serverId, buffer: this.bufferKey(serverId, name) };
+      this.activeChosen = true;
+    } else if (this.wantedChannels(serverId, server, false).some((c) => this.isReopen(serverId, c))) {
+      this.active = { serverId, buffer: STATUS_BUFFER };
+    } else {
+      this.reopen = null;
+    }
+  }
+
+  /**
+   * The buffer to open at the next start, which honk saves: the one on screen, or the
+   * channel still waiting to join while its server's *status shows. Null keeps the
+   * saved one: before the focus first moves (the *status honk starts on is no choice),
+   * and for a server honk does not save, such as the demo's.
+   */
+  activeToSave(): ActiveBuffer | null {
+    const shown = this.reopen ?? (this.activeChosen ? this.active : null);
+    if (!shown || !this.serverIds().includes(shown.serverId)) return null;
+    return { ...shown };
   }
 
   /**
@@ -3111,6 +3192,7 @@ export class IrcManager {
 
   /** Forgets a server and what honk keeps for it. Its connection must be closed first. */
   private removeServer(serverId: string): void {
+    if (this.reopen?.serverId === serverId) this.reopen = null;
     const ctrl = this.controls.get(serverId);
     if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
     this.servers.delete(serverId);

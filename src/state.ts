@@ -2,7 +2,8 @@
  * What honk remembers between runs that is not a setting: which omnibox actions you used
  * last, so they rank first among equal matches (see Omnibox.rankActions), the DMs that
  * were open, so they open again at the next start, the Pinned buffers in their order
- * (see src/irc/pins.ts), the channels a server renamed, so the config's old name
+ * (see src/irc/pins.ts), the buffer on screen at quit, so the next start opens on it,
+ * the channels a server renamed, so the config's old name
  * joins the new one (see src/irc/channelRenames.ts), a hash of each server's last
  * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts),
  * and the servers you added with /connect or a URL, so they come back (docs/adr/0006).
@@ -15,6 +16,7 @@
  *     "recentActions": { "cmd-clear": 3, "cmd-theme": 2, "cmd-reconnect": 1 },
  *     "openDms": { "libera": ["erin", "NickServ"] },
  *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]],
+ *     "active": { "server": "libera", "buffer": "#rust" },
  *     "channelRenames": { "libera": { "#honk": "#goose" } },
  *     "motds": { "libera": "3f2a9c41d07be815" },
  *     "servers": {
@@ -35,7 +37,7 @@ import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import type { Pin } from "./irc/pins.ts";
-import type { ServerConfig } from "./types.ts";
+import type { ActiveBuffer, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export interface HonkState {
@@ -45,6 +47,8 @@ export interface HonkState {
   openDms: Record<string, string[]>;
   /** The Pinned buffers in their order. The file keeps each as [server id, buffer name]. */
   pins: Pin[];
+  /** The buffer on screen when honk quit. The file keeps it as { server, buffer }. */
+  active: ActiveBuffer | null;
   /** Server id -> old channel name -> the name the server renamed it to. */
   channelRenames: Record<string, ChannelRenames>;
   /** Server id -> the hash of the last message of the day it sent (see src/irc/motd.ts). */
@@ -100,7 +104,7 @@ function stateDir(env: Record<string, string | undefined>): string {
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {}, openDms: {}, pins: [], channelRenames: {}, motds: {}, servers: {} };
+  return { recentActions: {}, openDms: {}, pins: [], active: null, channelRenames: {}, motds: {}, servers: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -116,6 +120,7 @@ export function loadState(path: string): HonkState {
     recentActions: recentActionsOf(parsed.recentActions),
     openDms: openDmsOf(parsed.openDms),
     pins: pinsOf(parsed.pins),
+    active: activeOf(parsed.active),
     channelRenames: channelRenamesOf(parsed.channelRenames),
     motds: motdsOf(parsed.motds),
     servers: serversOf(parsed.servers),
@@ -146,6 +151,14 @@ function openDmsOf(value: unknown): Record<string, string[]> {
     if (kept.length > 0) result[serverId] = kept;
   }
   return result;
+}
+
+/** { server, buffer } with two non-empty strings, or none. */
+function activeOf(value: unknown): ActiveBuffer | null {
+  if (!isRecord(value)) return null;
+  const { server, buffer } = value;
+  if (typeof server !== "string" || server === "" || typeof buffer !== "string" || buffer === "") return null;
+  return { serverId: server, buffer };
 }
 
 /** The servers with old name -> new name pairs. A pair that is not two non-empty strings is dropped. */
@@ -329,5 +342,6 @@ function renumber(entries: [string, number][]): Record<string, number> {
  */
 export function saveState(path: string, state: HonkState): void {
   const pins = state.pins.map((pin) => [pin.serverId, pin.buffer]);
-  writeFileAtomic(path, `${JSON.stringify({ version: 1, ...state, pins }, null, 2)}\n`);
+  const active = state.active ? { server: state.active.serverId, buffer: state.active.buffer } : null;
+  writeFileAtomic(path, `${JSON.stringify({ version: 1, ...state, pins, active }, null, 2)}\n`);
 }
