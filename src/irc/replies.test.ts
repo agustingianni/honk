@@ -157,12 +157,13 @@ describe("describeEnd", () => {
       ({ why: "x", code: "ERR_TLS_CERT_ALTNAME_INVALID", fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}) } }) as const;
     const where = { host: "irc.overthewire.org", port: 6697 };
     expect(describeEnd(end(["ircs.overthewire.org"]), where)).toBe(
-      "The TLS certificate of irc.overthewire.org:6697 was rejected: it is for a different host name (it is for ircs.overthewire.org). honk stopped reconnecting. Check the host and port, then type /connect.",
+      "The TLS certificate of irc.overthewire.org:6697 was rejected: it is for ircs.overthewire.org, not irc.overthewire.org. honk stopped reconnecting. Check the host and port, then type /connect.",
     );
-    expect(describeEnd(end(["a.test", "b.test"]), where)).toContain("(it is for a.test or b.test)");
+    expect(describeEnd(end(["a.test", "b.test"]), where)).toContain("it is for a.test or b.test, not");
     expect(describeEnd(end(["a.test", "b.test", "c.test", "d.test", "e.test"]), where)).toContain(
-      "(it is for a.test, b.test, c.test or 2 more)",
+      "it is for a.test, b.test, c.test or 2 more, not",
     );
+    expect(describeEnd(end(["x".repeat(5000)]), where)).toContain(`it is for ${"x".repeat(100)}..., not`);
     expect(describeEnd(end(), where)).toContain("it is for a different host name. honk stopped");
   });
 

@@ -37,5 +37,10 @@ test("certNames reads the names a rejected certificate is for", () => {
   });
   expect(certNames(e)).toEqual(["ircs.overthewire.org", "*.ircs.overthewire.org", "192.0.2.5"]);
   expect(certNames(new Error("no cert"))).toEqual([]);
+  // Bun quotes odd names as JSON: a comma is decoded, a control character is left out.
+  const odd = { cert: { subjectaltname: 'DNS:"a\\u002c DNS:evil.test", DNS:"b\\u001b[31mred", DNS:ok.test' } };
+  expect(certNames(odd)).toEqual(["a, DNS:evil.test", "ok.test"]);
+  // No subjectAltName: the subject CN, which node:tls checks then.
+  expect(certNames({ cert: { subject: { CN: "only.cn.test" } } })).toEqual(["only.cn.test"]);
   expect(certNames(undefined)).toEqual([]);
 });
