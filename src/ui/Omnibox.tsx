@@ -14,7 +14,7 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { isOnline } from "../irc/buffers.ts";
+import { canPin, isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
@@ -719,7 +719,7 @@ export function Omnibox({
         for (const name of s.bufferOrder) {
           const b = s.buffers[name];
           const here = s.id === active?.serverId && name === active.buffer;
-          if (!b || b.kind === "status" || (!here && !q)) continue;
+          if (!b || !canPin(b) || (!here && !q)) continue;
           const pinned = isPinned(pins, s.id, name);
           const verb = pinned ? "Unpin" : "Pin";
           add({

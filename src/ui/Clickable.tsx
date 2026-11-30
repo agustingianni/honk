@@ -221,7 +221,8 @@ export interface GuardedHandlers {
 
 /**
  * Guards clicks that close or remove something, such as the close mark of a sidebar
- * row. One guard serves a whole list, because the rows move when one goes away. It
+ * row, or move it, such as its pin mark. One guard serves a whole list, because the
+ * rows move when one goes away or changes section. It
  * returns `handlers(button, key, act)`, the mouse handlers of one target. They keep
  * the click from the boxes around it, and `act` runs only when:
  *

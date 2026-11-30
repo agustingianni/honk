@@ -240,6 +240,11 @@ export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: bo
   return !isOnline(server) && !isWelcome(server);
 }
 
+/** Whether `buf` can be pinned: a channel or DM, never *status. See src/irc/pins.ts. */
+export function canPin(buf: BufferState): boolean {
+  return buf.kind !== "status";
+}
+
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
 export function removeBuffer(server: ServerState, name: string): string | undefined {
   const key = bufferKey(server, name);
