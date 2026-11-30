@@ -45,6 +45,16 @@ function readPort(word: string): { port: number; tls?: boolean } | undefined {
   return m[1] ? { port, tls: true } : { port };
 }
 
+/**
+ * "host:port", with an IPv6 host in brackets, so that the two read apart and /connect
+ * reads the text back:
+ *
+ *   ("2001:db8::1", 7000) -> "[2001:db8::1]:7000"
+ */
+export function hostPort(host: string, port: number): string {
+  return isIPv6(host) ? `[${host}]:${port}` : `${host}:${port}`;
+}
+
 /** The port a server uses when none is given. */
 function defaultPort(tls: boolean): number {
   return tls ? 6697 : 6667;
@@ -79,12 +89,16 @@ function notBracketedIPv6(word: string): string {
  * clients read it, not the draft's 994.
  */
 function readUrl(word: string): ConnectTarget | string {
-  const m = /^(ircs?):\/\/(?:([^@/]*)@)?(\[[^\]/?#]*\]|[^/:?#]*)(?::([^/?#]*))?\/?([^?]*)/i.exec(word);
+  const m = /^(ircs?):\/\/(?:([^@/]*)@)?(\[[^\]/?#]*\](?=[:/?#]|$)|[^/:?#]*)(?::([^/?#]*))?\/?([^?]*)/i.exec(word);
   if (!m || !m[3]) return `No host in ${word}.`;
   let host = m[3];
   if (host.startsWith("[")) {
-    host = host.slice(1, -1);
-    if (!m[3].endsWith("]") || !isIPv6(host)) return notBracketedIPv6(m[3]);
+    // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
+    host = host.slice(1, -1).replace("%25", "%");
+    if (!m[3].endsWith("]") || !isIPv6(host)) {
+      const hostAt = m[1]!.length + "://".length + (m[2] === undefined ? 0 : m[2].length + 1);
+      return notBracketedIPv6(word.slice(hostAt).split("/")[0]!);
+    }
   }
   const tls = m[1]!.toLowerCase() === "ircs";
   let port: number | undefined;

@@ -3,6 +3,7 @@ import { defaultStsPath } from "../state.ts";
 import {
   describeEnd,
   describeErrorReply,
+  connectedText,
   describeStandardReply,
   forgotText,
   formatDuration,
@@ -150,7 +151,7 @@ describe("describeEnd", () => {
     );
     // /connect reads an IPv6 host too (#320).
     expect(describeEnd({ why: "x", fatal: { code: "no-tls" } }, { host: "2001:db8::1", port: 7000 })).toBe(
-      '2001:db8::1:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls 2001:db8::1 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
+      '[2001:db8::1]:7000 does not offer TLS. honk stopped reconnecting. To connect without TLS, type /connect -notls 2001:db8::1 7000, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.',
     );
   });
 
@@ -203,6 +204,17 @@ describe("describeEnd", () => {
       "The TLS certificate of irc.example.org:6697 was rejected: it has expired. honk stopped reconnecting. Check the host and port, then type /connect.",
     );
     expect(cert("ODD_CODE")).toContain("rejected: the check failed (ODD_CODE).");
+  });
+});
+
+describe("connectedText", () => {
+  test("puts an IPv6 host in brackets, so host and port read apart (#320)", () => {
+    expect(connectedText({ host: "2001:db8::1", port: 6697, how: "TLS", nick: "goose", refused: undefined })).toBe(
+      "Connected to [2001:db8::1]:6697 (TLS) as goose.",
+    );
+    expect(connectedText({ host: "irc.example.org", port: 6697, how: "TLS", nick: "goose", refused: undefined })).toBe(
+      "Connected to irc.example.org:6697 (TLS) as goose.",
+    );
   });
 });
 
