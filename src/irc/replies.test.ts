@@ -132,6 +132,16 @@ describe("describeEnd", () => {
     );
   });
 
+  test("a refused nick says how to try another, with a command the user can type", () => {
+    const end = { why: "nick", fatal: { code: "nick-refused", numeric: "432", nick: "goose", text: "" } } as const;
+    expect(describeEnd(end, { host: "irc.example.org", port: 6697 })).toBe(
+      "The server refused the nick goose. honk stopped reconnecting. To try another nick, type /connect irc.example.org <nick>.",
+    );
+    expect(describeEnd(end, { host: "2001:db8::1", port: 6697 })).toBe(
+      "The server refused the nick goose. honk stopped reconnecting. Set another nick in your config, then type /connect.",
+    );
+  });
+
   test("a password without TLS says what to set (#153)", () => {
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, at)).toBe(
       'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.',

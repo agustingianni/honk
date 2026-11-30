@@ -1166,6 +1166,8 @@ export class IrcManager {
       STATUS_BUFFER,
       makeMessage("system", registeredText(server.nick, ctrl.nickRefused)),
     );
+    // Said once: a Bouncer's second 001 on this link is not about this nick.
+    ctrl.nickRefused = undefined;
   }
 
   /**
