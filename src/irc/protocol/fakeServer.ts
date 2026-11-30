@@ -24,6 +24,8 @@ export interface FakeServer {
   readonly open: boolean;
   /** Makes the next open() fail with this error. */
   failNext(e: Error): void;
+  /** The peer address the next links report. Unset: they report none. */
+  peer: string | undefined;
 }
 
 export function fakeServer(): FakeServer {
@@ -71,11 +73,13 @@ export function fakeServer(): FakeServer {
           }
         },
         close,
+        ...(server.peer !== undefined ? { peer: server.peer } : {}),
       };
       return link;
     },
   };
-  return {
+  const server: FakeServer = {
+    peer: undefined,
     transport,
     written,
     targets,
@@ -86,6 +90,7 @@ export function fakeServer(): FakeServer {
     },
     failNext: (e) => void (nextError = e),
   };
+  return server;
 }
 
 /** Lets the read loop run: it awaits between chunks. */

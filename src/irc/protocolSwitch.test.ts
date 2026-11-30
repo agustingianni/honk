@@ -269,23 +269,23 @@ test("#152: NickServ identify goes out after 001, and autojoin waits for 900", a
   expect(texts(STATUS_BUFFER).some((t) => t.includes("not finished logging you in"))).toBe(false);
 });
 
-/** A server on the network, as honk sees it: "irc.example.org", reached at fakeircd. */
+/** A server at `peer`, as its socket says, reached at fakeircd. */
+const at = (peer: string): Partial<SessionOptions> => ({
+  transport: { open: async (t, signal) => ({ ...(await tcpTransport.open({ ...t, host: "127.0.0.1" }, signal)), peer }) },
+});
 const remote = { host: "irc.example.org", password: "hunter2" } as const;
-const toFakeircd: Partial<SessionOptions> = {
-  transport: { open: (t, signal) => tcpTransport.open({ ...t, host: "127.0.0.1" }, signal) },
-};
 
-test("#153: a password without TLS stops before honk connects, and says what to set", async () => {
-  await start(remote, { protocol: toFakeircd });
-  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not connecting to irc.example.org")));
+test("#153: a password without TLS to a public address stops before it is sent, and says what to set", async () => {
+  await start(remote, { protocol: at("203.0.113.5") });
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not logging in to irc.example.org")));
   expect(texts(STATUS_BUFFER).at(-1)).toContain('"allowPlaintextPassword": true');
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password"))).toBe(false);
-  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Connecting to"))).toBe(false);
+  await Bun.sleep(100);
   expect(irc.received).toEqual([]);
 });
 
 test("#153: with allowPlaintextPassword, honk warns and then logs in", async () => {
-  await start({ ...remote, allowPlaintextPassword: true }, { protocol: toFakeircd });
+  await start({ ...remote, allowPlaintextPassword: true }, { protocol: at("203.0.113.5") });
   await until(() => lines("#honk").some((x) => x.kind === "join"));
   const status = texts(STATUS_BUFFER);
   const warning = status.findIndex((t) => t.startsWith("Sending your password without TLS"));
@@ -293,7 +293,14 @@ test("#153: with allowPlaintextPassword, honk warns and then logs in", async () 
   expect(received("AUTHENTICATE").length).toBeGreaterThan(0);
 });
 
-test("#153: to a bouncer on this machine, the password goes out with no warning", async () => {
+test("#153: a Bouncer on the home LAN, by name, gets the password with no flag and no warning", async () => {
+  await start({ host: "bouncer.lan", password: "hunter2" }, { protocol: at("192.168.86.253") });
+  await until(() => lines("#honk").some((x) => x.kind === "join"));
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password without TLS"))).toBe(false);
+  expect(received("AUTHENTICATE").length).toBeGreaterThan(0);
+});
+
+test("#153: to a Bouncer on this machine, the password goes out with no warning", async () => {
   await inHonk({ password: "hunter2" });
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password without TLS"))).toBe(false);
 });

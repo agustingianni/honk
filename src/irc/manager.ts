@@ -934,13 +934,6 @@ export class IrcManager {
             `Connecting to ${server.config.host}:${st.port} (${st.tls ? "TLS" : "no TLS"}) as ${server.config.nick}...`,
           ),
         );
-        if (st.plaintextPassword) {
-          this.pushMessage(
-            serverId,
-            STATUS_BUFFER,
-            makeMessage("system", "Sending your password without TLS: anyone on the network path can read it."),
-          );
-        }
         return;
       case "registering":
         ctrl.linkUp = true;
@@ -950,6 +943,13 @@ export class IrcManager {
         ctrl.whois.clear();
         ctrl.motd = [];
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", "Connected. Registering..."));
+        if (st.plaintextPassword) {
+          this.pushMessage(
+            serverId,
+            STATUS_BUFFER,
+            makeMessage("system", "Sending your password without TLS: anyone on the network path can read it."),
+          );
+        }
         return;
       case "waiting":
         return this.onAttemptEnded(serverId, conn, st);

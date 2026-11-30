@@ -214,15 +214,16 @@ Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`
 and `logExclude`.
 
-honk sends `password` and `serverPassword` only over TLS: the SASL login, the
-server password, and the NickServ IDENTIFY. With `"tls": false` or `--no-tls`,
-anyone on the network path could read them, so honk does not connect and says
-why. To send them anyway, set `"allowPlaintextPassword": true` on that server in
-the config (a server given only with `--server` has no way to set it); honk then
-warns in `*status` before it logs in. A server on your own machine, such as a
-bouncer at `localhost` or `127.0.0.1`, needs no flag: the password never leaves
-the machine. A server whose STS policy honk already knows is reached over TLS,
-and needs no flag either.
+honk sends `password` and `serverPassword` without TLS only to a server on
+your own machine, your private network or a VPN: an address such as
+`127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, by any name.
+That covers the SASL login, the server password, and the NickServ IDENTIFY. To
+a public address without TLS, anyone on the network path could read them, so
+honk does not log in and says why. To send them anyway, set
+`"allowPlaintextPassword": true` on that server in the config (a server given
+only with `--server` has no way to set it); honk then warns in `*status` before
+it logs in. A server whose STS policy honk already knows is reached over TLS,
+and needs no flag.
 
 ```json
 { "id": "lab", "host": "irc.example.org", "tls": false, "nick": "goose",
