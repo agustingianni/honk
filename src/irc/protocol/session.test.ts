@@ -258,6 +258,32 @@ describe("Session", () => {
     expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
   });
 
+  test("STS: a link that outlives the policy's duration moves its expiry to duration after the close", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, advance } = setup({ sts, tls: true, port: 6697, timeouts: { register: 400_000 } });
+    await start();
+    srv.send(":s CAP * LS :sts=duration=300 batch");
+    await flush();
+    // No welcome: the link ends at 400 s, after the 300 s the server gave.
+    await advance(400_000, 5_000);
+    expect(srv.targets.length).toBeGreaterThan(0);
+    expect(sts.get("irc.test", 1_000_000 + 650_000)?.port).toBe(6697);
+    expect(sts.get("irc.test", 1_000_000 + 750_000)).toBeUndefined();
+  });
+
+  test("STS: CAP NEW on a TLS link updates the policy, and duration=0 removes it", async () => {
+    const sts = memoryStsStore();
+    const { srv, clock, start, welcome } = setup({ sts, tls: true, port: 6697 });
+    await start();
+    await welcome();
+    srv.send(":s CAP goose NEW :sts=duration=600");
+    await flush();
+    expect(sts.get("irc.test", clock.now())?.duration).toBe(600);
+    srv.send(":s CAP goose NEW :sts=duration=0");
+    await flush();
+    expect(sts.get("irc.test", clock.now())).toBeUndefined();
+  });
+
   test("ergo offers znc.in/playback but is not a Bouncer", async () => {
     const { s, srv, welcome, start } = setup();
     await start();

@@ -267,16 +267,16 @@ interface Connection {
   port?: number;
 }
 
+/** "TLS", "no TLS", or why a config without TLS connects with it. */
+function tlsLabel(st: { tls: boolean; tlsFromSts: boolean }): string {
+  if (st.tlsFromSts) return "TLS: the server asked for it on an earlier connection";
+  return st.tls ? "TLS" : "no TLS";
+}
+
 /**
  * A parsed line as text, for a bug report, close to how the server sent it: the last
  * param always with ":". "@time=... :srv NOTICE goose :hi"
  */
-/** "TLS", "no TLS", or why a config without TLS connects with it. */
-function connectingHow(st: { tls: boolean; stsPolicy: boolean }): string {
-  if (st.stsPolicy) return "TLS: the server asked for it on an earlier connection";
-  return st.tls ? "TLS" : "no TLS";
-}
-
 function lineText(msg: Message): string {
   const tags = msg.tags.size > 0 ? `${formatMessage("X", [], msg.tags).slice(0, -2)} ` : "";
   const source = msg.source === undefined ? "" : `:${msg.source} `;
@@ -957,7 +957,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage(
             "system",
-            `Connecting to ${server.config.host}:${st.port} (${connectingHow(st)}) as ${server.config.nick}...`,
+            `Connecting to ${server.config.host}:${st.port} (${tlsLabel(st)}) as ${server.config.nick}...`,
           ),
         );
         return;

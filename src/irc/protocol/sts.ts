@@ -62,8 +62,10 @@ export function fileStsStore(path: string): StsStore {
     (data) => {
       try {
         mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path + ".tmp", JSON.stringify(Object.fromEntries(data), null, 2));
-        renameSync(path + ".tmp", path);
+        // A temp file per process: two honks never rename each other's half-written file.
+        const tmp = `${path}.${process.pid}.tmp`;
+        writeFileSync(tmp, JSON.stringify(Object.fromEntries(data), null, 2));
+        renameSync(tmp, path);
       } catch {
         // Kept in memory only.
       }

@@ -32,10 +32,13 @@ describe("fileStsStore", () => {
   test("a file honk can't write keeps the policy for this run, and does not throw", () => {
     const folder = dir();
     chmodSync(folder, 0o500);
-    const store = fileStsStore(join(folder, "sts.json"));
-    expect(() => store.set("irc.libera.chat", policy())).not.toThrow();
-    expect(store.get("irc.libera.chat", NOW)).toEqual(policy());
-    chmodSync(folder, 0o700);
+    try {
+      const store = fileStsStore(join(folder, "sts.json"));
+      expect(() => store.set("irc.libera.chat", policy())).not.toThrow();
+      expect(store.get("irc.libera.chat", NOW)).toEqual(policy());
+    } finally {
+      chmodSync(folder, 0o700);
+    }
   });
 
   test("two honks on one file keep each other's policies", () => {

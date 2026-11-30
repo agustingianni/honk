@@ -12,8 +12,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
-import type { SessionOptions } from "./protocol/index.ts";
-import { fileStsStore } from "./protocol/index.ts";
+import { fileStsStore, type SessionOptions } from "./protocol/index.ts";
 import { tcpTransport } from "./protocol/transport.ts";
 
 let irc: FakeIrcd;

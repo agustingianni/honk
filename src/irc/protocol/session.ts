@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, type Fatal, type RegOut } from "./registration.ts";
+import { pong, Registration, stsDuration, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -64,7 +64,7 @@ export type SessionState =
       readonly port: number;
       readonly tls: boolean;
       /** TLS only because a stored STS policy asks for it: the config says no TLS (#158). */
-      readonly stsPolicy: boolean;
+      readonly tlsFromSts: boolean;
     }
   | {
       readonly kind: "registering";
@@ -228,6 +228,12 @@ interface Attempt {
   readonly queue: SendQueue;
   readonly link: Link;
   readonly port: number;
+  readonly tls: boolean;
+  /**
+   * The duration of the STS policy this TLS link gave, in seconds. Its expiry is moved
+   * to this long after the link closes, as the sts spec asks.
+   */
+  stsDuration: number | undefined;
   lastHeard: number;
   pingSentAt: number | undefined;
   /** Cancels the SASL timer. */
@@ -596,7 +602,7 @@ export class Session implements Disposable {
   }
 
   /** Where this attempt goes, and whether a stored STS policy made it TLS. */
-  private target(): { target: Target; stsPolicy: boolean } {
+  private target(): { target: Target; tlsFromSts: boolean } {
     const policy = this.o.sts?.get(this.o.host, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
@@ -604,8 +610,8 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
     };
-    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsPolicy: policy !== undefined };
-    return { target: { ...base, tls: this.o.tls, port: this.o.port }, stsPolicy: false };
+    if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, tlsFromSts: policy !== undefined };
+    return { target: { ...base, tls: this.o.tls, port: this.o.port }, tlsFromSts: false };
   }
 
   private startAttempt(): void {
@@ -616,8 +622,8 @@ export class Session implements Disposable {
 
   private async run(n: number, ac: AbortController): Promise<void> {
     const signal = ac.signal;
-    const { target, stsPolicy } = this.target();
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, stsPolicy });
+    const { target, tlsFromSts } = this.target();
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -692,6 +698,8 @@ export class Session implements Disposable {
       queue,
       link,
       port: target.port,
+      tls: target.tls,
+      stsDuration: undefined,
       lastHeard: this.clock.now(),
       pingSentAt: undefined,
       saslTimer: undefined,
@@ -824,11 +832,7 @@ export class Session implements Disposable {
         this.end(a.ac, { why: `STS: moving to TLS on port ${out.port}`, delay: 0 });
         return undefined;
       case "sts-policy":
-        this.o.sts?.set(this.o.host, {
-          port: a.port,
-          duration: out.duration,
-          expiresAt: this.clock.now() + out.duration * 1000,
-        });
+        this.storeSts(a, out.duration);
         return undefined;
       case "registered":
         this.me.nick = out.nick;
@@ -901,8 +905,12 @@ export class Session implements Disposable {
         const sub = (m.params[1] ?? "").toUpperCase();
         const list = m.params.at(-1) ?? "";
         if (sub === "NEW") {
-          const want = this.caps.added(list).filter((c) => this.wanted.includes(c) && !this.caps.has(c));
+          const added = this.caps.added(list);
+          const want = added.filter((c) => this.wanted.includes(c) && !this.caps.has(c));
           if (want.length > 0) a.queue.push(`CAP REQ :${want.join(" ")}`, "immediate");
+          // The sts spec: a new sts value on a TLS link updates the policy.
+          const sts = added.includes("sts") && a.tls ? stsDuration(this.caps.offered.get("sts") ?? "") : undefined;
+          if (sts !== undefined) this.storeSts(a, sts);
         } else if (sub === "DEL") this.caps.removed(list);
         else if (sub === "ACK") this.caps.acked(list);
         return undefined;
@@ -1009,7 +1017,15 @@ export class Session implements Disposable {
     after(this.clock, ms, () => this.startAttempt(), wait.signal);
   }
 
+  /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
+  private storeSts(a: Attempt, duration: number): void {
+    a.stsDuration = duration;
+    this.o.sts?.set(this.o.host, { port: a.port, duration, expiresAt: this.clock.now() + duration * 1000 });
+  }
+
   private cleanup(err: Error): void {
+    // The sts spec: "clients MUST reschedule the expiry time when closing connections".
+    if (this.attempt?.stsDuration) this.storeSts(this.attempt, this.attempt.stsDuration);
     const dropped = this.attempt?.queue.clear() ?? 0;
     if (dropped > 0) this.trace({ kind: "note", text: `${dropped} queued lines dropped` });
     this.attempt = undefined;

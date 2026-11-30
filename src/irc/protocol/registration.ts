@@ -77,6 +77,12 @@ export function pong(m: Message): string {
   return formatMessage("PONG", [m.params[0] ?? ""]);
 }
 
+/** The `duration` of an sts cap value, in seconds, or undefined when it has none. */
+export function stsDuration(value: string): number | undefined {
+  const policy = parseKv(value);
+  return policy.has("duration") ? Number(policy.get("duration")) : undefined;
+}
+
 /** "port=6697,duration=300" -> a map. */
 function parseKv(value: string): ReadonlyMap<string, string> {
   return new Map(
@@ -235,7 +241,8 @@ export class Registration {
       const port = Number(policy.get("port"));
       // On a plain link with a port: close and come back with TLS before anything else.
       if (!this.cfg.tls && policy.has("port") && port > 0) return [{ kind: "sts-upgrade", port }];
-      if (this.cfg.tls && policy.has("duration")) out.push({ kind: "sts-policy", duration: Number(policy.get("duration")) });
+      const duration = stsDuration(sts);
+      if (this.cfg.tls && duration !== undefined) out.push({ kind: "sts-policy", duration });
     }
     const mech = this.cfg.sasl;
     if (mech) {
