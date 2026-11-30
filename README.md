@@ -293,7 +293,8 @@ name does not matter, only the address honk connects to. That covers the SASL lo
 a public address without TLS, anyone on the network path could read them, so
 honk first sends only `CAP LS`, which holds no secret. If the server offers STS
 there, honk moves to TLS and logs in over it, with no flag. If not, honk does
-not log in and says why. To send them anyway, set
+not log in and says why. A server without CAP, such as IRCnet's ircd 2.11, does
+not answer `CAP LS`, so honk says why after 60 s. To send them anyway, set
 `"allowPlaintextPassword": true` on that server in the config (a server given
 only with `--server` has no way to set it); honk then warns in `*status` before
 it logs in. A server that gave honk an STS policy on an earlier TLS connection

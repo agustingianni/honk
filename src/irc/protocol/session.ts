@@ -745,7 +745,9 @@ export class Session implements Disposable {
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
     this.set({ kind: "registering", attempt: n, plaintextPassword: password.warn });
     after(this.clock, this.t.register, () => {
-      if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
+      if (reg.done) return;
+      const out = reg.timedOut();
+      this.end(ac, (out && this.onReg(a, out)) ?? { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
     this.tick(a);
     for (const out of reg.start()) this.onReg(a, out);

@@ -210,11 +210,31 @@ describe("Session", () => {
       ]);
     });
 
-    test("a slow server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
+    test("a silent server: no reply in 10 s is not a stop; the usual 60 s for the welcome applies", async () => {
       const { s, advance } = await held();
       await advance(30_000);
       expect(s.state.kind).toBe("registering");
       await advance(31_000);
+      expect(s.state.kind).toBe("waiting");
+    });
+
+    // ircd 2.11 ignores CAP from an unregistered client: no 421, no 451, only its notice.
+    test("a server without CAP: lines but no CAP reply in 60 s stop honk, with no retry", async () => {
+      const { s, srv, advance } = await held();
+      srv.send(":irc2.lab 020 * :Please wait while we process your connection.");
+      await advance(59_000);
+      expect(s.state.kind).toBe("registering");
+      await advance(2_000);
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
+      await advance(120_000);
+      expect(srv.targets.length).toBe(1);
+      expect(srv.written).toEqual(["CAP LS 302"]);
+    });
+
+    test("a CAP LS that started but did not end in 60 s: retried, since the server knows CAP", async () => {
+      const { s, srv, advance } = await held();
+      srv.send(":s CAP * LS * :batch");
+      await advance(61_000);
       expect(s.state.kind).toBe("waiting");
     });
 
