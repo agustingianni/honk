@@ -1,5 +1,5 @@
-import { defaultNick, matchesHost, matchesTarget } from "../config.ts";
-import type { ConnectTarget } from "../connectTarget.ts";
+import { defaultNick, matchesTarget } from "../config.ts";
+import { defaultPort, mergeChannels, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -1735,7 +1735,7 @@ export class IrcManager {
   private endpoint(serverId: string): Endpoint & { tls: boolean } {
     const cfg = this.servers.get(serverId)?.config;
     const tls = cfg?.tls ?? true;
-    return { host: cfg?.host || serverId, port: cfg?.port ?? (tls ? 6697 : 6667), tls };
+    return { host: cfg?.host || serverId, port: cfg?.port ?? defaultPort(tls), tls };
   }
 
   /**
@@ -2126,7 +2126,7 @@ export class IrcManager {
     const [id, { config, dms }] = found;
     this.closedServers.delete(id);
     const { nick, channels } = target;
-    const joins = [...new Set([...(config.channels ?? []), ...channels])];
+    const joins = mergeChannels(config.channels, channels);
     this.addServer({ ...config, ...(nick ? { nick } : {}), channels: joins, autoConnect: false }, dms);
     for (const c of channels) this.noteRequestedJoin(id, c);
     this.setActive(id, STATUS_BUFFER);

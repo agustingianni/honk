@@ -10,8 +10,8 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, matchesTarget, serverIdFromHost } from "../config.ts";
-import { parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { defaultNick, matchesTarget, newServerId } from "../config.ts";
+import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { insideOnly, SLASH_COMMANDS, syntax, usage } from "./commands.ts";
 import { askOlder, type HistoryRequest } from "./history.ts";
@@ -205,7 +205,7 @@ export class Commands {
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
           this.host.focus(known.id, STATUS_BUFFER);
-          const joins = [...new Set([...(known.config.channels ?? []), ...channels])];
+          const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
           if (this.host.session(known.id) && channels.length > 0 && !nickArg) {
@@ -221,8 +221,7 @@ export class Commands {
         if (this.host.reopenServer(target)) return;
 
         const { port, tls } = resolvePort(target);
-        let id = serverIdFromHost(host);
-        if (this.host.server(id)) id = `${id}:${port}`;
+        const id = newServerId(host, port, (taken) => this.host.server(taken) !== undefined);
         this.host.addServer({
           id,
           name: host,

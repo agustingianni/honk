@@ -28,15 +28,32 @@ const URL_FLAGS = new Set(["ischannel", "needkey", "needpass"]);
 /** A URL that names a nick or a server, not channels: "irc://host/alice,isnick". */
 const NOT_CHANNELS = new Set(["isnick", "isserver"]);
 
-/** "6697" or "+6697" (TLS, the HexChat style). Undefined if `word` isn't a port. */
+/** A word shaped like a port: "6697" or "+6697" (TLS, the HexChat style). */
+const PORT_WORD = /^(\+)?(\d+)$/;
+
+/** "6697" or "+6697". Undefined if `word` isn't a port from 1 to 65535. */
 function readPort(word: string): { port: number; tls?: boolean } | undefined {
-  const m = /^(\+)?(\d{1,5})$/.exec(word);
+  const m = PORT_WORD.exec(word);
   const port = m ? Number(m[2]) : 0;
   if (!m || port < 1 || port > 65535) return undefined;
   return m[1] ? { port, tls: true } : { port };
 }
 
-/** A /connect channel starts with # or &. "+6697" is a port, not a "+" channel. */
+/** The port a server uses when none is given. */
+export function defaultPort(tls: boolean): number {
+  return tls ? 6697 : 6667;
+}
+
+/** `a` then the channels of `b` that `a` lacks, ignoring case: "#Rust" and "#rust" are one. */
+export function mergeChannels(a: readonly string[] = [], b: readonly string[] = []): string[] {
+  const seen = new Set(a.map((c) => c.toLowerCase()));
+  return [...a, ...b.filter((c) => !seen.has(c.toLowerCase()) && seen.add(c.toLowerCase()))];
+}
+
+/**
+ * A /connect channel starts with # or &. Unlike isChannelName (names.ts), not "+" or
+ * "!": "+6697" is a TLS port.
+ */
 function isConnectChannel(word: string): boolean {
   return /^[#&]./.test(word);
 }
@@ -100,18 +117,18 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
       const cut = word.search(/[:/]/);
       const host = cut === -1 ? word : word.slice(0, cut);
       const portText = cut === -1 ? undefined : word.slice(cut + 1);
-      if (!host || /^\+?\d+$/.test(host)) return "Which server? Give its host first.";
+      if (!host || PORT_WORD.test(host)) return "Which server? Give its host first.";
       target = { host, channels: [] };
       if (portText !== undefined) {
         const port = readPort(portText);
         if (!port) return `Invalid port: ${portText}`;
         target = { ...target, ...port };
       }
-    } else if (/^\+?\d+$/.test(word)) {
+    } else if (PORT_WORD.test(word)) {
       if (target.port !== undefined) return `Did not expect ${word}: the port is ${target.port}.`;
       const port = readPort(word);
       if (!port) return `Invalid port: ${word}`;
-      target = { ...target, ...port, tls: port.tls ?? target.tls };
+      target = { ...target, ...port };
     } else if (target.nick === undefined) {
       target = { ...target, nick: word };
     } else {
@@ -122,7 +139,7 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
   return {
     ...target,
     ...(flagTls !== undefined ? { tls: flagTls } : {}),
-    channels: [...new Set([...target.channels, ...channels])],
+    channels: mergeChannels(target.channels, channels),
   };
 }
 
@@ -132,5 +149,5 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
  */
 export function resolvePort(target: Pick<ConnectTarget, "port" | "tls">): { port: number; tls: boolean } {
   const tls = target.tls ?? (target.port === undefined || target.port === 6697);
-  return { port: target.port ?? (tls ? 6697 : 6667), tls };
+  return { port: target.port ?? defaultPort(tls), tls };
 }

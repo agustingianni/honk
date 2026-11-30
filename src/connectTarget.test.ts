@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseConnectArgs, resolvePort } from "./connectTarget.ts";
+import { mergeChannels, parseConnectArgs, resolvePort } from "./connectTarget.ts";
 
 const parse = (line: string) => parseConnectArgs(line.split(" "));
 
@@ -104,5 +104,12 @@ describe("resolvePort", () => {
     expect(resolvePort({ port: 7000, tls: true })).toEqual({ port: 7000, tls: true });
     expect(resolvePort({ tls: false })).toEqual({ port: 6667, tls: false });
     expect(resolvePort({ tls: true })).toEqual({ port: 6697, tls: true });
+  });
+});
+
+describe("mergeChannels", () => {
+  test("keeps the first spelling of a channel, ignoring case", () => {
+    expect(mergeChannels(["#Rust", "#a"], ["#rust", "#b", "#B"])).toEqual(["#Rust", "#a", "#b"]);
+    expect(mergeChannels(undefined, ["#a"])).toEqual(["#a"]);
   });
 });

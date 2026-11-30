@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { isIrcUrl, parseConnectArgs, type ConnectTarget } from "./connectTarget.ts";
+import { defaultPort, isIrcUrl, mergeChannels, parseConnectArgs, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import type { AppConfig, AuthMethod, ServerConfig } from "./types.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -22,6 +22,12 @@ export function serverIdFromHost(host: string): string {
   return host.toLowerCase();
 }
 
+/** The id for a new server: its host, or "host:port" when another server has that id. */
+export function newServerId(host: string, port: number, taken: (id: string) => boolean): string {
+  const id = serverIdFromHost(host);
+  return taken(id) ? `${id}:${port}` : id;
+}
+
 export function sameHost(a: string | undefined, b: string | undefined): boolean {
   return a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 }
@@ -39,6 +45,9 @@ export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls"
   return matchesHost(config, target.host, target.port) && (target.tls === undefined || (config.tls ?? true) === target.tls);
 }
 
+/** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
+const SWITCHES = new Set(["ascii", "mouse", "sasl", "tls", "demo", "help", "version"]);
+
 function parseArgs(argv: string[]) {
   const flags: Record<string, string | boolean | string[]> = {};
   for (let i = 0; i < argv.length; i++) {
@@ -50,8 +59,7 @@ function parseArgs(argv: string[]) {
       continue;
     }
     const next = argv[i + 1];
-    // "--ascii ircs://host": the URL is the server, not the value of --ascii.
-    if (next === undefined || next.startsWith("--") || isIrcUrl(next)) {
+    if (SWITCHES.has(key) || next === undefined || next.startsWith("--")) {
       flags[key] = true;
     } else {
       i++;
@@ -171,7 +179,7 @@ function readConfigFile(path: string): AppConfig | null {
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
-      port: s.port ?? (s.tls === false ? 6667 : 6697),
+      port: s.port ?? defaultPort(s.tls !== false),
       tls: s.tls ?? true,
       nick: s.nick || defaultNick(),
       username: s.username,
@@ -233,53 +241,52 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const target = parseConnectArgs([serverArg]);
     if (typeof target === "string") throw new ConfigError(target);
     const host = target.host;
+    const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
     // Unlike /connect, a port without "+" keeps TLS here: --no-tls turns it off.
-    const tls = typeof flags.tls === "boolean" ? flags.tls : (target.tls ?? true);
-    const portGiven = target.port !== undefined || typeof flags.port === "string";
-    const port = target.port ?? (typeof flags.port === "string" ? Number(flags.port) : tls ? 6697 : 6667);
-    const nick = typeof flags.nick === "string" ? flags.nick : (target.nick ?? defaultNick());
+    const tls = tlsFlag ?? target.tls ?? true;
+    const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
+    const port = target.port ?? portFlag ?? defaultPort(tls);
+    const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =
       typeof flags.password === "string" ? flags.password : undefined;
-    const channels = [
-      ...new Set([
-        ...target.channels,
-        ...(Array.isArray(flags.channel) ? flags.channel : typeof flags.channel === "string" ? [flags.channel] : []),
-      ]),
-    ];
+    const channelFlags = Array.isArray(flags.channel) ? flags.channel : typeof flags.channel === "string" ? [flags.channel] : [];
     const authMethod: AuthMethod | undefined =
       flags.sasl === true || password ? "sasl" : undefined;
-
-    // Another server on this host, with another port or TLS, keeps its id.
-    const hostId = serverIdFromHost(host);
-    const cliServer: ServerConfig = {
-      id: config.servers.some((s) => s.id === hostId) ? `${hostId}:${port}` : hostId,
-      name: host,
+    // What the command line names; the rest comes from a configured server, if any.
+    const wanted: ConnectTarget = {
       host,
-      port,
-      tls,
-      nick,
-      password,
-      authMethod,
-      channels,
-      autoConnect: true,
+      ...((target.port ?? portFlag) !== undefined ? { port } : {}),
+      ...((tlsFlag ?? target.tls) !== undefined ? { tls } : {}),
+      ...((nickFlag ?? target.nick) !== undefined ? { nick: nickFlag ?? target.nick } : {}),
+      channels: mergeChannels(target.channels, channelFlags),
     };
 
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
-    const existing = config.servers.find((s) =>
-      matchesTarget(s, { ...target, ...(portGiven ? { port } : {}), ...(typeof flags.tls === "boolean" ? { tls } : {}) }),
-    );
+    const existing = config.servers.find((s) => matchesTarget(s, wanted));
     const merged: ServerConfig = existing
       ? {
           ...existing,
-          ...(portGiven ? { port } : {}),
-          ...(typeof flags.tls === "boolean" || target.tls !== undefined ? { tls } : {}),
-          ...(typeof flags.nick === "string" || target.nick ? { nick } : {}),
+          ...(wanted.port !== undefined ? { port } : {}),
+          ...(wanted.tls !== undefined ? { tls } : {}),
+          ...(wanted.nick ? { nick: wanted.nick } : {}),
           ...(password ? { password, authMethod } : {}),
-          channels: [...new Set([...(existing.channels ?? []), ...channels])],
+          channels: mergeChannels(existing.channels, wanted.channels),
           autoConnect: true,
         }
-      : cliServer;
+      : {
+          // Another server on this host, with another port or TLS, keeps its id.
+          id: newServerId(host, port, (id) => config.servers.some((s) => s.id === id)),
+          name: host,
+          host,
+          port,
+          tls,
+          nick: wanted.nick ?? defaultNick(),
+          password,
+          authMethod,
+          channels: wanted.channels,
+          autoConnect: true,
+        };
 
     config = {
       ...config,
