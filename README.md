@@ -149,11 +149,17 @@ nick`) and HexChat (`/server host port password`):
 /connect irc.example.org 6697 secret
 ```
 
-This logs in with the nick `secret` and no password. `/connect` has no way to
-give a password. To log in with one, connect, type `/save`, add `"password"`
-(SASL) or `"serverPassword"` (the server password) to that server in your
-config file, and start honk again. Or start honk with
-`honk --server irc.example.org --password secret`, which logs in with SASL.
+This logs in with the nick `secret` and no password. A password of only digits
+is read as a second port, so `/connect irc.example.org 6697 123456` stops with
+an error. A password in a URL, such as `ircs://alex:secret@irc.example.org`, is
+left out.
+
+`/connect` has no way to give a password. To log in with one, add the server
+with `/connect` and type `/save` (the login does not have to work first). Then
+add `"password"` (SASL) or `"serverPassword"` (the server password) to that
+server in your config file, and start honk again. Or start honk with
+`honk --server irc.example.org --nick alex --password secret`, which logs in
+with SASL as alex.
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and

@@ -23,7 +23,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   {
     name: "connect",
     args: "[-notls] [-fingerprint <sha256>] <host|ircs://url> [port] [nick] [#channel...]",
-    summary: "Connect to a server (no host: reconnect this one). The word after the port is your nick, not a password",
+    summary: "Connect to a server; the word after the port is the nick, not a password. No host: reconnect this one",
   },
   { name: "disconnect", args: "[reason]", summary: "Disconnect from this server" },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
