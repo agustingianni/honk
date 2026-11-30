@@ -32,12 +32,17 @@ export interface RegConfig {
   readonly wanted: readonly string[];
   /** Where the offered and enabled caps go. The session passes its own, so they outlive registration. */
   readonly caps?: Caps;
-  /**
-   * A plain link to `address`, a public address, where honk may not send the password
-   * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS, and
-   * anything else stops it before a secret is sent.
-   */
-  readonly plaintextHold?: { readonly address: string };
+  /** See PlaintextHold. */
+  readonly plaintextHold?: PlaintextHold;
+}
+
+/**
+ * A plain link to `address`, a public address, where honk may not send the password
+ * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158), and
+ * anything else stops it before a secret is sent.
+ */
+export interface PlaintextHold {
+  readonly address: string;
 }
 
 /** Why honk stops for good. A retry would get the same answer. */
@@ -184,7 +189,7 @@ export class Registration {
   handle(m: Message): RegOut[] {
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
-    if (this.cfg.plaintextHold) return this.onHold(m);
+    if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold);
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
@@ -267,22 +272,29 @@ export class Registration {
     }
   }
 
-  /** Only the CAP LS reply counts. A server without CAP has no sts to offer. */
-  private onHold(m: Message): RegOut[] {
-    const stop = (): RegOut[] => [fatal({ code: "plaintext-password", address: this.cfg.plaintextHold!.address })];
-    if (m.command === "421" || m.command === "451") return stop();
+  /**
+   * Only the CAP LS reply counts. A server without CAP has no sts to offer, and an
+   * ERROR ends the link: both stop, since a retry would only hold the password again.
+   */
+  private onHold(m: Message, hold: PlaintextHold): RegOut[] {
+    const stop = (): RegOut[] => [fatal({ code: "plaintext-password", address: hold.address })];
+    if (m.command === "421" || m.command === "451" || m.command === "ERROR") return stop();
     if (m.command !== "CAP" || (m.params[1] ?? "").toUpperCase() !== "LS") return [];
-    const out = this.onCap(m);
-    if (!this.lsDone) return out;
-    const value = this.caps.offered.get("sts");
-    const sts = value === undefined ? undefined : stsOut(value, false);
+    this.onCap(m);
+    if (!this.lsDone) return [];
+    const sts = this.offeredSts();
     return sts ? [sts] : stop();
+  }
+
+  /** What the sts cap in CAP LS asks of this link, if the server offers one. */
+  private offeredSts(): RegOut | undefined {
+    const value = this.caps.offered.get("sts");
+    return value === undefined ? undefined : stsOut(value, this.cfg.tls);
   }
 
   private afterLs(): RegOut[] {
     const out: RegOut[] = [];
-    const value = this.caps.offered.get("sts");
-    const sts = value === undefined ? undefined : stsOut(value, this.cfg.tls);
+    const sts = this.offeredSts();
     // An upgrade goes before anything else.
     if (sts?.kind === "sts-upgrade") return [sts];
     if (sts) out.push(sts);

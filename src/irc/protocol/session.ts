@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
+import { pong, Registration, stsOut, type Fatal, type PlaintextHold, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -679,7 +679,7 @@ export class Session implements Disposable {
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });
-      await this.readLoop(n, ac, link, target, plaintextPassword && !hold, hold);
+      await this.readLoop(n, ac, link, target, plaintextPassword, hold);
     } finally {
       link.close();
     }
@@ -691,7 +691,7 @@ export class Session implements Disposable {
     link: Link,
     target: Target,
     plaintextPassword: boolean,
-    hold: { address: string } | undefined,
+    hold: PlaintextHold | undefined,
   ): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
@@ -708,7 +708,7 @@ export class Session implements Disposable {
     });
     // While honk holds the password back, any end but an STS upgrade is this stop: a
     // retry would only hold it back again.
-    const held: Ending | undefined = hold && {
+    const holdEnding: Ending | undefined = hold && {
       why: "a password without TLS",
       fatal: { code: "plaintext-password", address: hold.address },
     };
@@ -750,11 +750,12 @@ export class Session implements Disposable {
     this.isupport.clear();
     this.channelState.newConnection();
     this.me = { nick: this.o.nick, user: undefined, host: undefined };
-    this.set({ kind: "registering", attempt: n, plaintextPassword });
+    // Held back, the password does not go out: no warning.
+    this.set({ kind: "registering", attempt: n, plaintextPassword: plaintextPassword && !hold });
     after(this.clock, this.t.register, () => {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
-    if (held) after(this.clock, PLAINTEXT_HOLD_MS, () => this.end(ac, held), signal);
+    if (holdEnding) after(this.clock, PLAINTEXT_HOLD_MS, () => this.end(ac, holdEnding), signal);
     this.tick(a);
     for (const out of reg.start()) this.onReg(a, out);
 
@@ -778,9 +779,9 @@ export class Session implements Disposable {
           if (signal.aborted) break;
         }
       }
-      this.end(ac, held ?? { why: "connection closed by the server" });
+      this.end(ac, holdEnding ?? { why: "connection closed by the server" });
     } catch (e) {
-      this.end(ac, held ?? { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
+      this.end(ac, holdEnding ?? { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
     }
   }
 

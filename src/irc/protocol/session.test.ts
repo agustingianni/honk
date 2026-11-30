@@ -189,6 +189,16 @@ describe("Session", () => {
       expect(srv.written).toEqual(["CAP LS 302"]);
     });
 
+    test("an ERROR before CAP LS ends: stopped, not retried", async () => {
+      const { s, srv, start } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      srv.peer = PUBLIC;
+      await start();
+      srv.send("ERROR :Closing Link: (Too many connections from your IP)");
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
+      expect(srv.targets.length).toBe(1);
+    });
+
     test("the server closes the link before CAP LS ends: stopped, not retried", async () => {
       const { s, srv, start } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
       srv.peer = PUBLIC;

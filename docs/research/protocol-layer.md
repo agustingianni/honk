@@ -240,7 +240,12 @@ type SessionState =
 - **Liveness:** send a PING after 60 s of silence, and treat no answer as a
   dead link. soju never pinged a quiet client in 6 minutes.
 - **STS (#158):** upgrade a plain link to TLS, and keep each policy in a JSON
-  file that is written at once. ergo, InspIRCd and Unreal advertise it.
+  file that is written at once. ergo, InspIRCd and Unreal advertise it. On a
+  plain link to a public address that would carry a password (#153), only
+  `CAP LS 302` goes out first, since it holds no secret, and honk stops unless
+  the reply offers an sts port. CAP LS before NICK and USER is valid: the server
+  holds registration until CAP END. Not yet tested against a real server: the
+  stop on 421, 451 or ERROR before CAP LS ends, and the 10 s wait for the reply.
 - **ISUPPORT:** apply the tokens in order. `-TOKEN` deletes a token, which
   matters because soju sends 005 again when the network behind it connects.
   Unescape `\xHH` as bytes and then decode UTF-8. InspIRCd sends

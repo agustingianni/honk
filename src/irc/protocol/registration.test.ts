@@ -259,8 +259,13 @@ describe("Registration", () => {
       expect(sent).toEqual(["CAP LS 302"]);
     });
 
-    test.each([":s 421 * CAP :Unknown command", ":s 451 * :You have not registered"])(
-      "a server without CAP (%s) stops, and nothing else goes out",
+    test.each([
+      ":s 421 * CAP :Unknown command",
+      ":s 451 * :You have not registered",
+      "ERROR :Closing Link: (Too many connections from your IP)",
+      "ERROR :Closing Link: K-Lined",
+    ])(
+      "a server without CAP, or an ERROR (%s), stops, and nothing else goes out",
       (line) => {
         const { sent, fatalCode } = talk(hold, [line]);
         expect(fatalCode).toBe("plaintext-password");
