@@ -479,7 +479,8 @@ test("server text in an error, join or part line shows no formatting codes, and 
       messages: [
         { id: "e", timestamp: noonToday(), kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
         { id: "s", timestamp: noonToday(), kind: "system", text: "between" },
-        { id: "p", timestamp: noonToday(), kind: "part", text: "mal left #x (\x0303see https://honk.example/faq\x03)" },
+        // A code right after the URL ends the link: it must not open .../faqnow.
+        { id: "p", timestamp: noonToday(), kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
       ],
     },
     80,
@@ -488,7 +489,7 @@ test("server text in an error, join or part line shows no formatting codes, and 
   try {
     const text = screen.join("\n");
     expect(text).toContain("Can't join #x: you are banned");
-    expect(text).toContain("mal left #x (see https://honk.example/faq)");
+    expect(text).toContain("mal left #x (see https://honk.example/faqnow)");
     const link = cellOf(screen, "https://honk.example/faq", 0, 2);
     await act(() => mockMouse.click(link.x, link.y));
     // A click waits for a possible second click before it opens the link.
