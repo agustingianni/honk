@@ -278,23 +278,25 @@ test("a NOTICE counts when it mentions list anywhere, such as in listing", () =>
 });
 
 const HOUR = 60 * 60_000;
+const RUST = { name: "#rust", users: 1051, topic: "Rust language" };
+
+/** A store that holds a list of #rust for server "s", saved at `savedAt` (clock ms). */
+function savedAt(savedAt: number): ChannelListStore {
+  const store = memoryChannelListStore();
+  store.save("s", { savedAt, includeSmall: false, channels: [RUST] });
+  return store;
+}
 
 test("restore shows the saved list with its age, and a stale one is asked for again", () => {
-  const store = memoryChannelListStore();
-  const rust = { name: "#rust", users: 1051, topic: "Rust language" };
-  store.save("s", { savedAt: 1_000_000 - 3 * HOUR, includeSmall: false, channels: [rust] });
-  const { lists, list } = setup({ store });
+  const { lists, list } = setup({ store: savedAt(1_000_000 - 3 * HOUR) });
   expect(list()).toBeUndefined();
   lists.restore("s");
-  expect(list()).toMatchObject({ state: "idle", channels: [rust], updatedAt: 1_000_000 - 3 * HOUR });
+  expect(list()).toMatchObject({ state: "idle", channels: [RUST], updatedAt: 1_000_000 - 3 * HOUR });
   expect(lists.isStale("s")).toBe(true);
 });
 
 test("a saved list older than 7 days is not shown", () => {
-  const store = memoryChannelListStore();
-  const old = { includeSmall: false, channels: [{ name: "#old", users: 3, topic: "" }] };
-  store.save("s", { ...old, savedAt: 1_000_000 - 7 * 24 * HOUR - 1 });
-  const { lists, list } = setup({ store });
+  const { lists, list } = setup({ store: savedAt(1_000_000 - 7 * 24 * HOUR - 1) });
   lists.restore("s");
   expect(list()).toBeUndefined();
 });
@@ -345,9 +347,7 @@ test("a 263 and its retry save the list the retry brings", () => {
 });
 
 test("a saved list from the future (a wrong clock when it was saved) is not shown", () => {
-  const store = memoryChannelListStore();
-  store.save("s", { savedAt: 1_000_000 + HOUR, includeSmall: false, channels: [{ name: "#x", users: 3, topic: "" }] });
-  const { lists, list } = setup({ store });
+  const { lists, list } = setup({ store: savedAt(1_000_000 + 2 * HOUR) });
   lists.restore("s");
   expect(list()).toBeUndefined();
 });

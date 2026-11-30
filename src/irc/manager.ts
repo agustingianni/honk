@@ -40,8 +40,7 @@ import {
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
-import { systemClock } from "../clock.ts";
-import { type ChannelListHost, ChannelLists } from "./channelList.ts";
+import { ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
@@ -357,16 +356,6 @@ export class IrcManager {
   });
   /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
   private readonly channelLists: ChannelLists;
-  /** Made in the constructor, which knows the store. */
-  private newChannelLists(store: ChannelListStore | undefined): ChannelLists {
-    const host: ChannelListHost = {
-      sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
-      elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
-      network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
-      emit: () => this.emit(),
-    };
-    return new ChannelLists(host, systemClock, store);
-  }
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
   private membership = new Membership({
     server: (serverId) => this.servers.get(serverId),
@@ -447,7 +436,16 @@ export class IrcManager {
       protocol?: Partial<SessionOptions>;
     } = {},
   ) {
-    this.channelLists = this.newChannelLists(options.channelListStore);
+    this.channelLists = new ChannelLists(
+      {
+        sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
+        elist: (serverId) => this.conns.get(serverId)?.session.isupport.get("ELIST"),
+        network: (serverId) => this.conns.get(serverId)?.session.isupport.get("NETWORK"),
+        emit: () => this.emit(),
+      },
+      undefined,
+      options.channelListStore,
+    );
     this.log = options.log;
     this.sts = options.sts;
     this.protocol = options.protocol ?? {};

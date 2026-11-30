@@ -11,6 +11,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isRecord } from "../state.ts";
 import type { ChannelEntry } from "./channelList.ts";
 
 export interface SavedChannelList {
@@ -73,15 +74,15 @@ export function fileChannelListStore(dir: string): ChannelListStore {
 
 /** The list in a file's JSON, or undefined when it is not one honk wrote. */
 function parse(data: unknown): SavedChannelList | undefined {
-  if (typeof data !== "object" || data === null) return undefined;
-  const { version, savedAt, includeSmall, channels } = data as Record<string, unknown>;
+  if (!isRecord(data)) return undefined;
+  const { version, savedAt, includeSmall, channels } = data;
   if (version !== VERSION || typeof savedAt !== "number" || !Array.isArray(channels)) return undefined;
   if (!channels.every(isEntry)) return undefined;
   return { savedAt, includeSmall: includeSmall === true, channels };
 }
 
 function isEntry(e: unknown): e is ChannelEntry {
-  if (typeof e !== "object" || e === null) return false;
-  const { name, users, topic } = e as Record<string, unknown>;
+  if (!isRecord(e)) return false;
+  const { name, users, topic } = e;
   return typeof name === "string" && typeof users === "number" && typeof topic === "string";
 }
