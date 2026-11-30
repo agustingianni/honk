@@ -51,7 +51,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
         ? { text: `  connecting${glyphs.ellipsis}`, color: theme.yellow }
         : status === "error"
           ? // honk stopped retrying. /connect with no argument reconnects the current server.
-            { text: "  stopped, /connect to try again", color: theme.red }
+            { text: "  stopped, /connect to reconnect", color: theme.red }
           : undefined;
   const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}` : "");
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
