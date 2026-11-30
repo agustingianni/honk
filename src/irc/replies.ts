@@ -313,7 +313,7 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
     const sent = fingerprint ? ` (the server sent ${fingerprint})` : "";
     const fix = pinFromCommand
       ? "If you typed it wrong, or the server got a new certificate, check its fingerprint on the server itself, then type /trust with it."
-      : "If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and start honk again.";
+      : `If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and ${RESTART}.`;
     return `${where}: it does not match ${pin}${sent}. ${STOPPED} Someone may be between you and the server. ${fix}`;
   }
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
@@ -384,6 +384,8 @@ export interface SessionEnd {
 }
 
 const STOPPED = "honk stopped reconnecting.";
+/** After advice to change the config: honk reads the file only when it starts, so /connect would not see it. */
+const RESTART = "start honk again";
 
 /** How to log in with another nick. */
 function anotherNickHint(host: string): string {
@@ -448,20 +450,20 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
       case "sasl-failed":
-        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then ${RESTART}.`;
       case "sasl-unavailable":
-        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then type /connect.`;
+        return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then ${RESTART}.`;
       case "sasl-mech-unavailable":
-        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then type /connect.`;
+        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then ${RESTART}.`;
       case "nick-refused":
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
-        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then type /connect.`;
+        return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then ${RESTART}.`;
       case "plaintext-password":
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
-        return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.`;
+        return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then ${RESTART}.`;
       case "no-tls":
-        return `${hostPort(at.host, at.port)} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config. Anyone on the network path can then read your messages.`;
+        return `${hostPort(at.host, at.port)} does not offer TLS. ${STOPPED} To connect without TLS, type /connect -notls ${at.host} ${at.port}, or set "tls": false for this server in your config and ${RESTART}. Anyone on the network path can then read your messages.`;
       case "banned":
         return `You are banned from this server${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Type /connect to try again.`;
     }
