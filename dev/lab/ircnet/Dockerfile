@@ -16,4 +16,7 @@ COPY --from=build /opt/ircd /opt/ircd
 RUN chown -R irc2 /opt/ircd
 USER irc2
 # -t: stay in the foreground and log to stderr.
-CMD ["/opt/ircd/sbin/ircd", "-t"]
+# -p standalone: no split mode. Without it, a server with no links stays in split mode
+# (ircd raises the M-line's 0 servers and 0 users to at least 10 and 5000), and joining
+# a new channel fails with "437 #chan :Nick/channel is temporarily unavailable".
+CMD ["/opt/ircd/sbin/ircd", "-t", "-p", "standalone"]
