@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
@@ -131,8 +131,7 @@ function readConfigFile(path: string): AppConfig | null {
   try {
     parsed = JSON.parse(raw) as Partial<AppConfig>;
   } catch (err) {
-    const reason = (err as Error).message.replace(/^JSON Parse error: /, "");
-    throw new ConfigError(`${path} is not valid JSON: ${reason}`);
+    throw new ConfigError(`${path} is not valid JSON: ${jsonErrorReason(err)}`);
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError(`${path} must hold a JSON object, such as {"servers": [...]}`);
@@ -208,7 +207,7 @@ function readConfigFile(path: string): AppConfig | null {
     joinPart,
     logs,
     servers: servers.map((s, idx) => ({
-      id: s.id || s.name || s.host || `server-${idx + 1}`,
+      id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
       via: s.via,
       host: s.host,
@@ -389,13 +388,33 @@ export function setThemeInConfigText(text: string, id: string): string {
 }
 
 /**
+ * The file to write for the config at `configPath`: the file a symlink points to (a
+ * config kept in a dotfiles repository), so writing does not replace the link with a
+ * plain file. Also for a link whose target does not exist yet.
+ */
+export function configFileTarget(configPath: string): string {
+  if (existsSync(configPath)) return realpathSync(configPath);
+  const stat = lstatSync(configPath, { throwIfNoEntry: false });
+  return stat?.isSymbolicLink() ? resolve(dirname(configPath), readlinkSync(configPath)) : configPath;
+}
+
+/** The id the loader gives a config entry: its "id", else its "name", else its "host". */
+export function configEntryId(s: { id?: unknown; name?: unknown; host?: unknown }): string {
+  for (const v of [s.id, s.name, s.host]) if (typeof v === "string" && v !== "") return v;
+  return "";
+}
+
+/** Why JSON.parse failed, without Bun's "JSON Parse error: " prefix. */
+export function jsonErrorReason(err: unknown): string {
+  return (err as Error).message.replace(/^JSON Parse error: /, "");
+}
+
+/**
  * Saves the theme in the config file at `path`, or creates the file with only
  * the theme. Writes a temporary file first, so a crash never leaves half a file.
  */
 export function saveThemeSetting(configPath: string, id: string): void {
-  // Write through a symlink (a config kept in a dotfiles repo) instead of
-  // replacing the link with a plain file.
-  const path = existsSync(configPath) ? realpathSync(configPath) : configPath;
+  const path = configFileTarget(configPath);
   const text = existsSync(path)
     ? setThemeInConfigText(readFileSync(path, "utf-8"), id)
     : `${JSON.stringify({ theme: id }, null, 2)}\n`;

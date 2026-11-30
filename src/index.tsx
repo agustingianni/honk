@@ -121,9 +121,13 @@ if (!g.__ircHot) {
 
   // A server's STS policy outlives honk, so the next start goes straight to TLS (#158).
   // Its Channel list does too, so the first Alt+L shows it at once (#301).
+  // The config file honk read, or the one it creates: /save and the theme picker write
+  // it, and the servers honk remembers are kept per config file (docs/adr/0006).
+  const configPath = config.path ?? defaultConfigPath();
   const manager = new IrcManager({
     log,
     ctcpReplies: config.ctcpReplies,
+    configPath,
     ...(demo
       ? {}
       : {
@@ -140,8 +144,7 @@ if (!g.__ircHot) {
 
   // The servers you added with /connect or a URL come back after the config's ones,
   // unless the config has them now (docs/adr/0006). Each config file has its own.
-  const configKey = config.path ?? defaultConfigPath();
-  const start = demo ? [] : startServers(config.servers, config.addedServer, state.servers[configKey] ?? []);
+  const start = demo ? [] : startServers(config.servers, config.addedServer, state.servers[configPath] ?? []);
   if (demo) {
     manager.startDemo();
   } else if (start.length === 0) {
@@ -171,9 +174,9 @@ if (!g.__ircHot) {
       const channelRenames = withServerEntries(state.channelRenames, serverIds, manager.renamedChannels());
       if (JSON.stringify(channelRenames) !== JSON.stringify(state.channelRenames)) saveChange({ channelRenames });
       const remembered = manager.rememberedServers();
-      if (JSON.stringify(remembered) !== JSON.stringify(state.servers[configKey] ?? [])) {
-        const { [configKey]: _, ...others } = state.servers;
-        saveChange({ servers: remembered.length > 0 ? { ...others, [configKey]: remembered } : others });
+      if (JSON.stringify(remembered) !== JSON.stringify(state.servers[configPath] ?? [])) {
+        const { [configPath]: _, ...others } = state.servers;
+        saveChange({ servers: remembered.length > 0 ? { ...others, [configPath]: remembered } : others });
       }
     });
   }
@@ -242,11 +245,10 @@ if (!g.__ircHot) {
   // default one. With --theme, the flag still wins at the next start.
   const saveTheme = (id: string) => {
     hot.themeId = id;
-    const path = config.path ?? defaultConfigPath();
     try {
-      saveThemeSetting(path, id);
+      saveThemeSetting(configPath, id);
     } catch (err) {
-      manager.addAppNotice(`could not save the theme in ${path}: ${(err as Error).message}`);
+      manager.addAppNotice(`could not save the theme in ${configPath}: ${(err as Error).message}`);
     }
   };
   // The actions used last, saved after each use.

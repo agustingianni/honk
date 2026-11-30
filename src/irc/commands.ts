@@ -26,6 +26,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     summary: "Connect to a server (no host: reconnect this one)",
   },
   { name: "disconnect", args: "[reason]", summary: "Disconnect from this server" },
+  { name: "save", summary: "Save this server to your config file, to connect at every start" },
   { name: "raw", args: "<COMMAND ...>", summary: "Send a raw IRC line" },
   { name: "clear", summary: "Clear this buffer" },
   { name: "search", args: "[words]", summary: "Search your chat logs (also Ctrl+F)" },

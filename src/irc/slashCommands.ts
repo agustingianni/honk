@@ -63,6 +63,8 @@ export interface CommandHost {
   unpin(serverId: string, name: string): boolean;
   /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
+  /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
+  saveServer(serverId: string): { text: string; kind: MessageKind }[];
   /** The key of a channel you were kicked from, for a /join back. */
   kickedKey(serverId: string, channel: string): string | undefined;
   /** Brings back a server closed in this run, by host. See IrcManager.reopenServer. */
@@ -238,6 +240,12 @@ export class Commands {
           autoConnect: true,
         });
         this.host.focus(id, STATUS_BUFFER);
+        return;
+      }
+
+      case "save": {
+        if (!server) return reply("There is no server to save here.", "error");
+        for (const line of this.host.saveServer(server.id)) reply(line.text, line.kind);
         return;
       }
 

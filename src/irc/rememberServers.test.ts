@@ -40,7 +40,7 @@ test("a server added with /connect is remembered after its first login, without 
     { id: ID, host: ID, port: irc.port, tls: false, nick: server(ID)!.nick, channels: ["#honk"], name: "Wargames", connect: true },
   ]);
   expect(texts(ID)).toContain(
-    "honk will remember 127.0.0.1 and connect to it at the next start. To forget it, type /close here.",
+    "honk will remember 127.0.0.1 and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here.",
   );
 });
 

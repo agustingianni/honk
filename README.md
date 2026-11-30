@@ -162,7 +162,7 @@ connects if it was connected when you quit honk:
 
 ```
 Connected to ircs.overthewire.org:6697 (TLS) as goose.
-honk will remember ircs.overthewire.org and connect to it at the next start. To forget it, type /close here.
+honk will remember ircs.overthewire.org and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here.
 ```
 
 After `/disconnect`, it comes back disconnected. Typing `/close` in its
@@ -172,6 +172,21 @@ config file: `honk --config test.json` does not connect to the servers you use
 every day. honk never saves a password there, so a server you first add with
 `--password` is not remembered. If you later add the same host and port to
 your config, the config's entry replaces the remembered one.
+
+To keep the server in your config file instead, for example to add a
+password, type `/save`. honk adds it to `"servers"`, without a password:
+
+```
+/save
+Saved ircs.overthewire.org to /Users/goose/.config/honk/config.json:
+{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
+To log in with a password, add "password" to it there.
+```
+
+honk changes your config file only when you type `/save` or pick a theme. It
+reads the file again at that moment, so your own edits are kept. It keeps your
+spacing and the order of your keys, and writes nothing if the file is not
+valid JSON.
 
 To look around first, without connecting anywhere, run the offline demo. It has
 made-up networks, channels and people, and sends nothing over the network:

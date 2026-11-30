@@ -114,6 +114,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { RememberedServer } from "../state.ts";
+import { entryText, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -457,6 +458,8 @@ export class IrcManager {
    * this run, which the sidebar hides until it reopens, and which honk still saves.
    */
   private pins: Pin[] = [];
+  /** The config file /save writes (see saveServer). */
+  private readonly configPath: string | undefined;
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
   /**
@@ -497,8 +500,11 @@ export class IrcManager {
       motds?: MotdStore;
       protocol?: Partial<SessionOptions>;
       ctcpReplies?: boolean;
+      /** The config file /save writes: the one honk read, or the default path. */
+      configPath?: string;
     } = {},
   ) {
+    this.configPath = options.configPath;
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -2745,6 +2751,41 @@ export class IrcManager {
   }
 
   /**
+   * /save: copies the server into the config file's "servers" (see configServers.ts),
+   * with the channels it should be in and no password. From then on the config owns it,
+   * so honk no longer remembers it in state.json. Returns the lines to show.
+   */
+  saveServer(serverId: string): { text: string; kind: MessageKind }[] {
+    const server = this.servers.get(serverId);
+    if (!server || isWelcome(server)) return [{ text: "There is no server to save here.", kind: "error" }];
+    if (this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
+    const { config } = server;
+    const path = this.configPath;
+    if (!path) return [{ text: "honk has no config file to save to.", kind: "error" }];
+    const { port, tls } = resolvePort(config);
+    const channels = this.wantedChannels(serverId, server, true);
+    const entry = savedServer({ id: serverId, name: server.name, host: config.host, port, tls, nick: config.nick, channels });
+    let result: SaveResult;
+    try {
+      result = saveServerToConfig(path, entry);
+    } catch (err) {
+      return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
+    }
+    if (result !== "saved") {
+      return result === "same-host"
+        ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
+        : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
+    }
+    this.getControl(serverId).added = undefined;
+    this.emit();
+    return [
+      { text: `Saved ${config.host} to ${path}:`, kind: "system" },
+      { text: entryText(entry), kind: "system" },
+      { text: 'To log in with a password, add "password" to it there.', kind: "system" },
+    ];
+  }
+
+  /**
    * The ids of every server whose DMs, pins and renames honk saves: also those closed in
    * this run, but not the demo's. One /close forgot has none, so its saved ones go away.
    */
@@ -2908,6 +2949,7 @@ export class IrcManager {
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
+    saveServer: (serverId) => this.saveServer(serverId),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
     kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
