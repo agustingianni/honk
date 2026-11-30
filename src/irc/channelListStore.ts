@@ -9,9 +9,10 @@
  * See ChannelLists (channelList.ts) for when a list is saved and loaded.
  */
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isRecord } from "../state.ts";
+import { writeFileAtomic } from "../writeFileAtomic.ts";
 import type { ChannelEntry } from "./channelList.ts";
 
 export interface SavedChannelList {
@@ -57,16 +58,10 @@ export function fileChannelListStore(dir: string): ChannelListStore {
       }
     },
     save: (serverId, list) => {
-      const path = file(serverId);
-      // A temp file per process: two honks never rename each other's half-written file.
-      const tmp = `${path}.${process.pid}.tmp`;
       try {
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(tmp, JSON.stringify({ version: VERSION, ...list }));
-        renameSync(tmp, path);
+        writeFileAtomic(file(serverId), JSON.stringify({ version: VERSION, ...list }));
       } catch {
         // Not saved: the next start shows no list until LIST answers, as before #301.
-        rmSync(tmp, { force: true });
       }
     },
   };

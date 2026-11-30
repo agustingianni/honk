@@ -15,10 +15,11 @@
  *
  * A missing or broken file means no history. Nothing here ever stops honk.
  */
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { Pin } from "./irc/pins.ts";
+import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 export interface HonkState {
   /** Action key -> when it was last used: 1 is the oldest, higher is more recent. */
@@ -155,9 +156,6 @@ function renumber(entries: [string, number][]): Record<string, number> {
  * small, and a /quit right after a change must not lose it.
  */
 export function saveState(path: string, state: HonkState): void {
-  mkdirSync(dirname(path), { recursive: true });
-  const tmp = `${path}.${process.pid}.tmp`;
   const pins = state.pins.map((pin) => [pin.serverId, pin.buffer]);
-  writeFileSync(tmp, `${JSON.stringify({ version: 1, ...state, pins }, null, 2)}\n`);
-  renameSync(tmp, path);
+  writeFileAtomic(path, `${JSON.stringify({ version: 1, ...state, pins }, null, 2)}\n`);
 }
