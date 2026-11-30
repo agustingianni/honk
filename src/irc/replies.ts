@@ -341,6 +341,24 @@ export interface SessionEnd {
 
 const STOPPED = "honk stopped reconnecting.";
 
+/** How to log in with another nick. /connect can't read an IPv6 host, so that one goes through the config. */
+function anotherNickHint(host: string): string {
+  if (host.includes(":")) return "Set another nick in your config, then type /connect.";
+  return `To try another nick, type /connect ${host} <nick>.`;
+}
+
+/**
+ * The line for a finished login. When the server refused the nick you asked for and
+ * honk logged in with another one, it says so, and how to change it:
+ *
+ *   ("goose")           -> "Registered as goose."
+ *   ("goose_", "goose") -> "Registered as goose_, because goose was not available. Type /nick <nick> to choose another."
+ */
+export function registeredText(nick: string, refused: string | undefined): string {
+  if (refused === undefined) return `Registered as ${nick}.`;
+  return `Registered as ${nick}, because ${refused} was not available. Type /nick <nick> to choose another.`;
+}
+
 /**
  * One line for an attempt that ended, or null when there is nothing to say (the server
  * closed the link with no reason: "Connection lost." says it). A fatal end says why
@@ -364,7 +382,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
       case "sasl-mech-unavailable":
         return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then type /connect.`;
       case "nick-refused":
-        return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} Set another nick in your config, then type /connect.`;
+        return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
         return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then type /connect.`;
       case "plaintext-password":
