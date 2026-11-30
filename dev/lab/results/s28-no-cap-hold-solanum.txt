@@ -1,0 +1,17 @@
+# session claim 28: the plaintext hold against solanum, 5 s
+# started 2026-11-30T11:22:59.494Z
+#    0.0 -- open irc.example.org:16671 tls=false
+#    0.0 *status: Connecting to irc.example.org:16671 (no TLS) as holdprobe...
+#    0.0 >> CAP LS 302
+#    0.0 *status: Connected. Registering...
+#    0.0 << :irc.solanum.lab NOTICE * :*** Ident disabled, not checking ident
+#    0.0 << :irc.solanum.lab NOTICE * :*** Looking up your hostname...
+#    0.0 *status: *** Ident disabled, not checking ident
+#    0.0 *status: *** Looking up your hostname...
+#    0.0 << :irc.solanum.lab NOTICE * :*** Couldn't look up your hostname
+#    0.0 << :irc.solanum.lab CAP * LS :account-notify away-notify batch chghost extended-join multi-prefix sasl=PLAIN,EXTERNAL,ECDSA-NIST256P-CHALLENGE,SCRAM-SHA-512 tls userhost-in-names account-tag cap-notify echo-message invite-notify labeled-response message-tags no-implicit-names server-time
+#    0.0 *status: *** Couldn't look up your hostname
+#    0.0 *status: Not logging in to irc.example.org:16671 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.
+#    0.0 -- server closed
+#    5.0 -- end, state: error
+# OK: only CAP LS 302 went out

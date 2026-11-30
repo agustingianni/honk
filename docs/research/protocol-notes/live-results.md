@@ -882,3 +882,26 @@ protocol-layer.md layer 4):
   SCRAM-SHA-256 gets 908 here.
 
 Files: `dev/lab/results/atheme-*.txt`.
+
+## 28. A server without CAP and the plaintext hold (ircnet)
+
+Run on 2026-11-30 against IRCnet ircd 2.11.3 (the `ircnet` service), which has
+no CAP command. Claim: on a plain link to a public address with a password,
+honk sends only `CAP LS 302`, and stops with a message when the server
+offers no STS (#153, #158, #299, #307).
+
+- A lone `CAP LS 302` gets no 421 and no 451. The server sends only
+  `020 * :Please wait while we process your connection.`, then
+  `ERROR :Closing Link: [unknown@172.17.0.1] (Ping timeout)` after 91 s.
+  ircd 2.11 answers an unknown command only from a registered client
+  (`common/parse.c:669-676`).
+- With NICK and USER after the CAP LS, it logs the client in normally.
+- honk before #307 retried every 60 s forever, and never said why.
+- honk since #307: one retry, then the stop at 122 s, with "the server did
+  not answer CAP, so honk can't tell if it offers TLS". Each link carried
+  only `CAP LS 302`.
+- Solanum (CAP, no sts), as a control: the stop at once, after one
+  `CAP LS 302`.
+
+Files: `dev/lab/results/s28-no-cap-hold-ircnet.txt`,
+`dev/lab/results/s28-no-cap-hold-solanum.txt`.

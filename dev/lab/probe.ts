@@ -53,6 +53,7 @@ export const SERVERS: Record<string, Target> = {
   "soju-tls": { host: "127.0.0.1", port: 16702, tls: true },
   znc: { host: "127.0.0.1", port: 16673, tls: false },
   "znc-tls": { host: "127.0.0.1", port: 16703, tls: true },
+  ircnet: { host: "127.0.0.1", port: 16674, tls: false },
 };
 
 const CERT = new URL("./certs/cert.pem", import.meta.url).pathname;

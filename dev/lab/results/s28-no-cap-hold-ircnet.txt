@@ -1,0 +1,20 @@
+# session claim 28: the plaintext hold against ircnet, 130 s
+# started 2026-11-30T11:20:49.482Z
+#    0.0 -- open irc.example.org:16674 tls=false
+#    0.0 *status: Connecting to irc.example.org:16674 (no TLS) as holdprobe...
+#    0.0 >> CAP LS 302
+#    0.0 *status: Connected. Registering...
+#    0.0 << :irc2.lab 020 * :Please wait while we process your connection.
+#   60.0 *status: The server did not finish logging you in after 60s.
+#   60.0 *status: Connection lost.
+#   60.0 *status: Reconnecting in 2s (attempt 1)...
+#   60.0 << ERROR :Closing Link: [unknown@172.18.0.1] (EOF From client)
+#   61.7 -- open irc.example.org:16674 tls=false
+#   61.7 *status: Connecting to irc.example.org:16674 (no TLS) as holdprobe...
+#   61.7 >> CAP LS 302
+#   61.7 *status: Connected. Registering...
+#   61.7 << :irc2.lab 020 * :Please wait while we process your connection.
+#  121.7 *status: Not logging in to irc.example.org:16674 (203.0.113.5): the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then type /connect.
+#  121.7 << ERROR :Closing Link: [unknown@172.18.0.1] (EOF From client)
+#  130.0 -- end, state: error
+# OK: only CAP LS 302 went out
