@@ -1287,6 +1287,23 @@ export class IrcManager {
     }
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
+    this.restoreAway(serverId, conn.session);
+  }
+
+  /**
+   * You were away when the last connection ended: a new connection starts not away, so
+   * honk sends your /away text again. A Bouncer that kept you away answers 306 too.
+   * An away state with no text (an unasked 306) is not sent: it is dropped.
+   */
+  private restoreAway(serverId: string, session: Session): void {
+    const server = this.servers.get(serverId);
+    if (server?.away === undefined) return;
+    if (!server.away) {
+      server.away = undefined;
+      return;
+    }
+    this.getControl(serverId).awayAsked = server.away;
+    session.send("AWAY", [server.away]);
   }
 
   /**
@@ -2675,8 +2692,6 @@ export class IrcManager {
   private noteConnectionLost(serverId: string, ctrl: ServerControl): void {
     this.logRecorder?.connectionLost(serverId);
     const server = this.servers.get(serverId);
-    // A new connection starts not away.
-    if (server) server.away = undefined;
     if (!server || !ctrl.registered) return;
     startOffline(server);
     if (ctrl.lastHeardAt === undefined) return;

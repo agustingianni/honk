@@ -407,6 +407,9 @@ export class Commands {
         }
         const parts = this.host.split(session, target, "notice", text);
         if (typeof parts === "string") return reply(parts, "error");
+        // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
+        this.host.openBuffer(server.id, target);
+        this.host.focus(server.id, target);
         this.host.send(server.id, session, target, "notice", text, parts);
         return;
       }

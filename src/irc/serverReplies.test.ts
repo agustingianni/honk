@@ -85,13 +85,17 @@ test("/away sets you away with one short line and the server's state, and /away 
   expect(texts("#honk").at(-1)).toBe("You are back.");
 });
 
-test("a reconnect starts you not away, as the new connection is", async () => {
+test("after a reconnect honk sends your away text again, so you stay away", async () => {
   await inHonk();
   m.handleInput("/away lunch");
   await until(() => server().away !== undefined);
   m.disconnectServer("alpha", "bye");
   await until(() => server().status === "disconnected");
-  expect(server().away).toBeUndefined();
+  await m.connectServer("alpha");
+  const aways = () => irc.received.filter((l) => l.command === "AWAY" && l.params[0] === "lunch");
+  await until(() => aways().length === 2);
+  await until(() => allTexts().filter((t) => t === "You are away: lunch.").length === 2);
+  expect(server().away).toBe("lunch");
 });
 
 test("/notice to a channel shows once in it as your notice, also with echo-message", async () => {
@@ -106,7 +110,7 @@ test("/notice to a channel shows once in it as your notice, also with echo-messa
   expect(texts(STATUS_BUFFER)).not.toContain("the build is green");
 });
 
-test("/notice to a nick shows in the DM with that nick, not twice in *status", async () => {
+test("/notice to a nick shows in the DM with that nick and puts it on screen, as /msg does, not twice in *status", async () => {
   await inHonk();
   irc.join("alice", "#honk");
   m.handleInput("/notice alice ping");
@@ -115,7 +119,7 @@ test("/notice to a nick shows in the DM with that nick, not twice in *status", a
   await Bun.sleep(50);
   expect(texts("alice")).toEqual(["ping"]);
   expect(texts(STATUS_BUFFER)).not.toContain("ping");
-  expect(m.getSnapshot().active?.buffer).toBe("#honk");
+  expect(m.getSnapshot().active?.buffer).toBe("alice");
 });
 
 test("WHOIS shows one fact per line, with the away text once", async () => {
