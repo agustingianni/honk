@@ -190,17 +190,19 @@ export class Membership {
   }
 
   /**
-   * The topic the server says a channel has (332), or that it has none (331). As you
-   * join it shows only a changed topic; `asked` (you typed /topic) always shows it,
-   * or "No topic is set.". False when the channel has no buffer (you are not in it).
+   * The topic the server says a channel has (332), or that it has none (331). It always
+   * goes in the header. In the chat it shows when `asked` (you typed /topic, which also
+   * says "No topic is set."), when `joined` (you typed /join), or when it replaces another
+   * topic, even no topic. So opening honk on a Bouncer, which joins every channel again, prints none.
+   * False when the channel has no buffer (you are not in it).
    */
-  topicReply(serverId: string, channel: string, topic: string, asked = false): boolean {
+  topicReply(serverId: string, channel: string, topic: string, why: { asked?: boolean; joined?: boolean } = {}): boolean {
     const server = this.host.server(serverId);
     const buf = this.host.openBuffer(serverId, channel, "channel");
     if (!server || !buf) return false;
-    const changed = buf.topic !== topic;
+    const replaced = buf.topic !== undefined && buf.topic !== topic;
     setTopic(server, channel, buf, topic);
-    if (asked || (topic && changed)) {
+    if (why.asked || (topic && (why.joined || replaced))) {
       this.host.show(serverId, channel, makeMessage("system", topic ? `Topic: ${topic}` : "No topic is set."));
     } else {
       this.host.emit();

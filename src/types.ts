@@ -150,7 +150,8 @@ export type BufferKind = "status" | "channel" | "dm";
 export interface BufferState {
   name: string;
   kind: BufferKind;
-  topic: string;
+  /** Undefined until the server tells honk the topic (332, 331, or TOPIC); "" for none. */
+  topic?: string;
   messages: ChatMessage[];
   users: NickEntry[];
   unread: number;

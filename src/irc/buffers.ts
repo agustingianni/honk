@@ -20,7 +20,6 @@ export function createBuffer(name: string, kind: BufferKind): BufferState {
   return {
     name,
     kind,
-    topic: "",
     messages: [],
     users: [],
     unread: 0,
