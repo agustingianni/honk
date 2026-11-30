@@ -280,6 +280,7 @@ test("#153: a password without TLS stops before honk connects, and says what to 
   await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not connecting to irc.example.org")));
   expect(texts(STATUS_BUFFER).at(-1)).toContain('"allowPlaintextPassword": true');
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password"))).toBe(false);
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Connecting to"))).toBe(false);
   expect(irc.received).toEqual([]);
 });
 

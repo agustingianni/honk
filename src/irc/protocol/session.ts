@@ -13,6 +13,7 @@
  *   session.stop("bye");
  */
 
+import { BlockList, isIP } from "node:net";
 import { systemClock, type Clock } from "../../clock.ts";
 import type { AuthMethod } from "../../types.ts";
 import { nameKey } from "../names.ts";
@@ -61,7 +62,7 @@ export type SessionState =
       readonly host: string;
       readonly port: number;
       readonly tls: boolean;
-      /** A password goes out in plain text on this attempt: allowPlaintextPassword let it (#153). */
+      /** A password goes out in plain text on this attempt: allowPlaintextPassword lets it (#153). */
       readonly plaintextPassword: boolean;
     }
   | { readonly kind: "registering"; readonly attempt: number }
@@ -573,11 +574,12 @@ export class Session implements Disposable {
     return this.o.username ?? this.o.nick;
   }
 
-  /** True if an attempt sends a password: PASS, SASL PLAIN, or the NickServ IDENTIFY. */
+  /**
+   * True if an attempt sends a password: PASS, SASL PLAIN, or the NickServ IDENTIFY.
+   * Only SASL EXTERNAL logs in without one, so a new method counts until it says so.
+   */
   private get sendsPassword(): boolean {
-    if (this.o.serverPassword !== undefined) return true;
-    if (this.o.password === undefined) return false;
-    return this.authMethod === "sasl" || this.authMethod === "NickServ";
+    return this.o.serverPassword !== undefined || (this.o.password !== undefined && this.authMethod !== "saslExternal");
   }
 
   private mechanism(): Mechanism | undefined {
@@ -610,12 +612,12 @@ export class Session implements Disposable {
     const target = this.target();
     // Anyone on the path reads a password sent without TLS. To this machine, no one is
     // on the path. The check is on the target, so an STS upgrade to TLS passes.
-    const exposed = !target.tls && this.sendsPassword && !isLoopback(target.host);
-    const plaintextPassword = exposed && this.o.allowPlaintextPassword === true;
-    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, plaintextPassword });
-    if (exposed && !plaintextPassword) {
+    // It stops before "connecting", so *status never says honk connects when it doesn't.
+    const plaintextPassword = !target.tls && this.sendsPassword && !isLoopback(target.host);
+    if (plaintextPassword && !this.o.allowPlaintextPassword) {
       return this.end(ac, { why: "a password without TLS", fatal: { code: "plaintext-password" } });
     }
+    this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, plaintextPassword });
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -1045,6 +1047,11 @@ export function describeState(s: SessionState): string {
   }
 }
 
+/** 127.0.0.0/8 and ::1. BlockList also matches ::ffff:127.0.0.1 and 0:0:0:0:0:0:0:1. */
+const LOOPBACK = new BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK.addAddress("::1", "ipv6");
+
 /**
  * True if `host` is this machine: "localhost", 127.0.0.0/8 or ::1, in any way to write
  * them. What goes there never crosses a network, such as to a Bouncer next to honk.
@@ -1054,15 +1061,7 @@ export function describeState(s: SessionState): string {
  */
 export function isLoopback(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1").replace(/\.$/, "");
-  if (h === "localhost" || /^127\.\d+\.\d+\.\d+$/.test(h)) return true;
-  if (!h.includes(":")) return false;
-  // URL writes an IPv6 address the short way: "0:0:0:0:0:0:0:1" -> "::1", and
-  // "::ffff:127.0.0.1" -> "::ffff:7f00:1".
-  let short: string;
-  try {
-    short = new URL(`http://[${h}]/`).hostname.slice(1, -1);
-  } catch {
-    return false;
-  }
-  return short === "::1" || /^::ffff:7f[0-9a-f]{2}:/.test(short);
+  if (h === "localhost") return true;
+  const family = isIP(h);
+  return family !== 0 && LOOPBACK.check(h, family === 6 ? "ipv6" : "ipv4");
 }

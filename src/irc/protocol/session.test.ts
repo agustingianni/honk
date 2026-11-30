@@ -143,25 +143,26 @@ describe("Session", () => {
 
   describe("a password without TLS (#153)", () => {
     const plain = { allowPlaintextPassword: false } as const;
+    const connecting = (events: ProtocolEvent[]) =>
+      events.find((e) => e.kind === "state" && e.state.kind === "connecting");
 
     test.each([
       ["SASL PLAIN", { password: "hunter2" }],
       ["a server password", { serverPassword: "hunter2" }],
       ["NickServ", { password: "hunter2", authMethod: "NickServ" }],
-    ] as const)("%s: stopped before anything is sent, with no retry", async (_, o) => {
+    ] as const)("%s: stopped before it connects, with no retry", async (_, o) => {
       const { s, srv, start, states } = setup({ ...plain, ...o });
       await start();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
       expect(srv.written).toEqual([]);
-      expect(states()).toEqual(["connecting", "stopped"]);
+      expect(states()).toEqual(["stopped"]);
     });
 
     test("with allowPlaintextPassword, it connects and says so first", async () => {
       const { s, srv, start, events } = setup({ password: "hunter2" });
       await start();
       expect(srv.written[0]).toBe("CAP LS 302");
-      const connecting = events.find((e) => e.kind === "state" && e.state.kind === "connecting");
-      expect(connecting).toMatchObject({ state: { plaintextPassword: true } });
+      expect(connecting(events)).toMatchObject({ state: { plaintextPassword: true } });
       expect(s.state.kind).not.toBe("stopped");
     });
 
@@ -169,28 +170,19 @@ describe("Session", () => {
       const { s, srv, start, events } = setup({ ...plain, host, password: "hunter2" });
       await start();
       expect(srv.written[0]).toBe("CAP LS 302");
-      expect(events.find((e) => e.kind === "state" && e.state.kind === "connecting")).toMatchObject({
-        state: { plaintextPassword: false },
-      });
+      expect(connecting(events)).toMatchObject({ state: { plaintextPassword: false } });
       expect(s.state.kind).not.toBe("stopped");
     });
 
-    test("every way to write this machine is loopback; other hosts are not", () => {
-      for (const host of ["localhost", "LOCALHOST.", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"]) {
-        expect([host, isLoopback(host)]).toEqual([host, true]);
-      }
-      for (const host of ["irc.example.org", "localhost.example.org", "128.0.0.1", "::2", "::ffff:10.0.0.1", "127.0.0.1.nip.io"]) {
-        expect([host, isLoopback(host)]).toEqual([host, false]);
-      }
-    });
+    test.each(["localhost", "LOCALHOST.", "127.0.0.1", "127.1.2.3", "::1", "[::1]", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1"])(
+      "%s is this machine",
+      (host) => expect(isLoopback(host)).toBe(true),
+    );
 
-    test("without the flag, the connecting state does not say a password goes out", async () => {
-      const { start, events } = setup({ ...plain, password: "hunter2" });
-      await start();
-      expect(events.find((e) => e.kind === "state" && e.state.kind === "connecting")).toMatchObject({
-        state: { plaintextPassword: false },
-      });
-    });
+    test.each(["irc.example.org", "localhost.example.org", "128.0.0.1", "::2", "::ffff:10.0.0.1", "127.0.0.1.nip.io"])(
+      "%s is not this machine",
+      (host) => expect(isLoopback(host)).toBe(false),
+    );
 
     test("SASL EXTERNAL, or no password: it connects", async () => {
       for (const o of [{ authMethod: "saslExternal" }, {}] as const) {
