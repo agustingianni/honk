@@ -19,12 +19,10 @@
  */
 
 import { systemClock, type Clock } from "../clock.ts";
-import { VERSION } from "../version.ts";
+import { VERSION, WEBSITE } from "../version.ts";
 import type { ChatView } from "./chat.ts";
 import { isUserSender } from "./names.ts";
 import type { Ctcp, Snapshot } from "./protocol/index.ts";
-
-const WEBSITE = "https://agustingianni.github.io/honk/";
 
 /** At most one reply per server in this time. */
 export const REPLY_INTERVAL_MS = 2000;

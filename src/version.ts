@@ -15,6 +15,9 @@ export const VERSION: string =
 export const TARGET: string | undefined =
   typeof __HONK_TARGET__ === "string" ? __HONK_TARGET__ : undefined;
 
+/** The honk website. The install script is at WEBSITE + "install.sh". */
+export const WEBSITE = "https://agustingianni.github.io/honk/";
+
 /** The line `honk --version` prints, such as "honk v0.2.0 (darwin-arm64)". */
 export function versionLine(): string {
   return TARGET ? `honk ${VERSION} (${TARGET})` : `honk ${VERSION}`;
