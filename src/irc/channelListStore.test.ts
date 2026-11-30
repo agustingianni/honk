@@ -48,6 +48,8 @@ test("ids that differ only in case keep separate lists, also on a disk that igno
   store.save("work", other);
   expect(store.load("Work")).toEqual(LIST);
   expect(store.load("work")).toEqual(other);
+  // Two names on any disk, so a case-sensitive one (Linux CI) catches it too.
+  expect(new Set(readdirSync(d).map((n) => n.toLowerCase())).size).toBe(2);
 });
 
 test("a broken file, or one of another version, loads as no list", () => {
