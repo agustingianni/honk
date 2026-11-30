@@ -9,6 +9,7 @@
 
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
+import { isCertErrorCode, PIN_MISMATCH, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
@@ -281,11 +282,8 @@ export interface Endpoint {
 
 const UNTRUSTED_ISSUER = "it is signed by an authority this computer does not trust";
 
-/** honk's own code: the certificate does not match the server's "tlsFingerprint" (#180). */
-export const PIN_MISMATCH = "ERR_TLS_CERT_PIN_MISMATCH";
-
-/** The TLS certificate errors honk knows, and how it words each one. */
-export const CERT_REASONS: Readonly<Record<string, string>> = {
+/** The TLS certificate errors honk knows (certErrors.ts), and how it words each one. */
+export const CERT_REASONS: Readonly<Record<CertError, string>> = {
   DEPTH_ZERO_SELF_SIGNED_CERT: "it is self-signed",
   SELF_SIGNED_CERT_IN_CHAIN: "it is signed by a self-signed certificate",
   CERT_HAS_EXPIRED: "it has expired",
@@ -298,49 +296,28 @@ export const CERT_REASONS: Readonly<Record<string, string>> = {
   [PIN_MISMATCH]: 'it does not match "tlsFingerprint" in your config',
 };
 
-/**
- * The errors of a certificate nobody vouches for, as a bouncer's own one. For these
- * honk offers a pin. Not for an expired, revoked or wrong-name certificate from a
- * trusted authority: something is wrong there, and a pin would hide it.
- */
-export const PINNABLE_CERT_ERRORS: ReadonlySet<string> = new Set([
-  "DEPTH_ZERO_SELF_SIGNED_CERT",
-  "SELF_SIGNED_CERT_IN_CHAIN",
-  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
-  "UNABLE_TO_GET_ISSUER_CERT",
-  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
-]);
+type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 
-/**
- * One line for a rejected TLS certificate. honk stops reconnecting after it.
- * `fingerprint` is the SHA-256 of the certificate the server sent, if honk read it.
- */
-function describeCertError(
-  code: string,
-  at: Endpoint,
-  stsUntil: number | undefined,
-  names: readonly string[] = [],
-  fingerprint?: string,
-): string {
+/** One line for a rejected TLS certificate. honk stops reconnecting after it. */
+function describeCertError(code: string, at: Endpoint, f: TlsFailed): string {
+  const { stsUntil, names = [], fingerprint } = f;
+  let reason = isCertErrorCode(code) ? CERT_REASONS[code] : `the check failed (${code})`;
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
-  const where = `The TLS certificate of ${at.host}:${at.port} was rejected`;
+  if (names.length) reason = `it is for ${listNames(names)}, not ${at.host}`;
+  if (code === PIN_MISMATCH && fingerprint) reason += ` (the server sent ${fingerprint})`;
+  const rejected = `The TLS certificate of ${at.host}:${at.port} was rejected: ${reason}. ${STOPPED}`;
   if (code === PIN_MISMATCH) {
-    const sent = fingerprint ? ` (the server sent ${fingerprint})` : "";
-    return `${where}: ${CERT_REASONS[code]}${sent}. ${STOPPED} If the server got a new certificate, put its fingerprint in your config, then type /connect.`;
+    return `${rejected} If the server got a new certificate, put its fingerprint in your config, then type /connect.`;
   }
-  const reason = names.length
-    ? `it is for ${listNames(names)}, not ${at.host}`
-    : (CERT_REASONS[code] ?? `the check failed (${code})`);
-  const rejected = `${where}: ${reason}. ${STOPPED}`;
-  if (stsUntil === undefined && PINNABLE_CERT_ERRORS.has(code)) {
-    // The user decides: honk never trusts a certificate on its own.
-    if (!fingerprint) {
-      return `${rejected} If this is your own server, set "tlsFingerprint" for it in your config to the SHA-256 fingerprint of its certificate, then type /connect.`;
-    }
+  // The user decides: honk never trusts a certificate on its own.
+  if (f.pinnable && fingerprint) {
     return (
       `${rejected} Its SHA-256 fingerprint is ${fingerprint}. If this is your own server and that matches the fingerprint on the server, ` +
       `add "tlsFingerprint": "${fingerprint}" to this server in your config, then type /connect.`
     );
+  }
+  if (f.pinnable) {
+    return `${rejected} If this is your own server, set "tlsFingerprint" for it in your config to the SHA-256 fingerprint of its certificate, then type /connect.`;
   }
   if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
@@ -442,7 +419,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint): string | null {
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f.stsUntil, f.names, f.fingerprint);
+        return describeCertError(end.code ?? f.text, at, f);
       case "sasl-failed":
         return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then type /connect.`;
       case "sasl-unavailable":

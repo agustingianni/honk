@@ -52,7 +52,7 @@ import {
 import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
-import { PINNABLE_CERT_ERRORS } from "../replies.ts";
+import { isPinnable } from "./certErrors.ts";
 import { certNames, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 
@@ -109,10 +109,11 @@ export interface Timeouts {
   readonly replay: number;
 }
 
-/** How long the plain-text probe after a failed TLS hello waits for a line. */
-const PLAIN_PROBE_MS = 5_000;
-/** How long the extra connection that reads a rejected certificate's fingerprint may take. */
-const FINGERPRINT_PROBE_MS = 5_000;
+/**
+ * How long a probe may take: the plain-text probe after a failed TLS hello, or the
+ * connection that reads a rejected certificate's fingerprint.
+ */
+const PROBE_MS = 5_000;
 /** The longest first line the probe reads: an IRC line is at most 512 bytes. */
 const PLAIN_PROBE_BYTES = 512;
 
@@ -707,14 +708,15 @@ export class Session implements Disposable {
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
         const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
-        const fingerprint =
-          sentFingerprint(e) ??
-          (!tlsFromSts && code !== undefined && PINNABLE_CERT_ERRORS.has(code) ? await this.readFingerprint(target, signal) : undefined);
+        // A stored STS policy came from a trusted certificate: a pin is no answer there.
+        const pinnable = !tlsFromSts && code !== undefined && isPinnable(code);
+        const fingerprint = sentFingerprint(e) ?? (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
           text,
           ...(names.length ? { names } : {}),
           ...(tlsFromSts ? { stsUntil } : {}),
+          ...(pinnable ? { pinnable: true as const } : {}),
           ...(fingerprint ? { fingerprint } : {}),
         } as const;
         return this.end(ac, { why: text, fatal, code });
@@ -747,18 +749,26 @@ export class Session implements Disposable {
    * the certificate with the error, so one more connection reads it. It checks nothing
    * and writes nothing. undefined if that fails or takes too long.
    */
-  private async readFingerprint(target: Target, signal: AbortSignal): Promise<string | undefined> {
+  private readFingerprint(target: Target, signal: AbortSignal): Promise<string | undefined> {
     const transport = this.o.transport ?? tcpTransport;
-    if (!transport.fingerprint) return undefined;
+    if (!transport.fingerprint) return Promise.resolve(undefined);
+    return this.probe(signal, undefined, (probe) => transport.fingerprint!(target, probe));
+  }
+
+  /**
+   * Runs one short extra connection: `run` gets a signal that aborts after PROBE_MS, or
+   * with `signal`. `fallback` if it throws. Its link is closed when it ends.
+   */
+  private async probe<T>(signal: AbortSignal, fallback: T, run: (probe: AbortSignal) => Promise<T>): Promise<T> {
     const done = new AbortController();
     const probe = AbortSignal.any([signal, done.signal]);
-    after(this.clock, FINGERPRINT_PROBE_MS, () => done.abort(new Error("no certificate in time")), probe);
+    after(this.clock, PROBE_MS, () => done.abort(new Error(`the probe took over ${PROBE_MS / 1000} s`)), probe);
     try {
-      return await transport.fingerprint(target, probe);
+      return await run(probe);
     } catch {
-      return undefined;
+      return fallback;
     } finally {
-      done.abort();
+      done.abort(); // closes the link
     }
   }
 
@@ -769,11 +779,8 @@ export class Session implements Disposable {
    *   ":tantalum.libera.chat NOTICE * :*** Checking Ident"  -> true
    *   "HTTP/1.1 400 Bad Request", a TLS alert, silence       -> false
    */
-  private async speaksPlainIrc(target: Target, signal: AbortSignal): Promise<boolean> {
-    const done = new AbortController();
-    const probe = AbortSignal.any([signal, done.signal]);
-    after(this.clock, PLAIN_PROBE_MS, () => done.abort(new Error("no answer in plain text")), probe);
-    try {
+  private speaksPlainIrc(target: Target, signal: AbortSignal): Promise<boolean> {
+    return this.probe(signal, false, async (probe) => {
       const link = await (this.o.transport ?? tcpTransport).open({ ...target, tls: false }, probe);
       link.write("CAP LS 302");
       const framer = new LineFramer(PLAIN_PROBE_BYTES);
@@ -785,11 +792,7 @@ export class Session implements Disposable {
         }
       }
       return false;
-    } catch {
-      return false;
-    } finally {
-      done.abort(); // closes the link
-    }
+    });
   }
 
   private async readLoop(

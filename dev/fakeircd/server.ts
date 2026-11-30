@@ -11,6 +11,7 @@
  * dev/fakeircd/cli.ts runs it from the command line, with an HTTP control port.
  */
 import { execFileSync } from "node:child_process";
+import { X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -189,6 +190,8 @@ export class FakeIrcd {
   port = 0;
   /** With `tls`: the cert to trust, for example NODE_EXTRA_CA_CERTS=<certPath> honk. */
   certPath: string | null = null;
+  /** With `tls`: the SHA-256 fingerprint of the cert, for "tlsFingerprint" in honk's config. */
+  certFingerprint: string | null = null;
   /** Every line clients sent, oldest first. */
   readonly received: ReceivedLine[] = [];
   /** Milliseconds to wait before answering a new connection. */
@@ -317,6 +320,7 @@ export class FakeIrcd {
       const made = makeCert();
       irc.tlsCert = made;
       irc.certPath = made.certPath;
+      irc.certFingerprint = new X509Certificate(made.cert).fingerprint256;
       const inner = createTlsServer({ cert: made.cert, key: made.key }, (sock) => irc.attach(sock));
       inner.on("tlsClientError", () => {});
       irc.tlsServer = inner;

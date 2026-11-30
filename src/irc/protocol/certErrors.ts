@@ -1,0 +1,57 @@
+/**
+ * The TLS certificate errors the protocol layer knows, and the certificate pin (#180).
+ * No imports, so the config parser and the wording in replies.ts can use it without
+ * loading the transport.
+ */
+
+/** honk's own code: the certificate does not match the server's "tlsFingerprint". */
+export const PIN_MISMATCH = "ERR_TLS_CERT_PIN_MISMATCH";
+
+/**
+ * The errors of a certificate nobody vouches for, as a bouncer's own one. For these
+ * honk offers a pin. Not for an expired, revoked or wrong-name certificate from a
+ * trusted authority: something is wrong there, and a pin would hide it.
+ */
+const PINNABLE = [
+  "DEPTH_ZERO_SELF_SIGNED_CERT",
+  "SELF_SIGNED_CERT_IN_CHAIN",
+  "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+  "UNABLE_TO_GET_ISSUER_CERT",
+  "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+] as const;
+
+/** Certificate problems, which a retry won't fix: honk stops reconnecting after one. */
+export const CERT_ERRORS = [
+  ...PINNABLE,
+  "CERT_HAS_EXPIRED",
+  "CERT_NOT_YET_VALID",
+  "ERR_TLS_CERT_ALTNAME_INVALID",
+  "CERT_REVOKED",
+  PIN_MISMATCH,
+] as const;
+
+export type CertError = (typeof CERT_ERRORS)[number];
+
+const CERT_ERROR_SET: ReadonlySet<string> = new Set(CERT_ERRORS);
+const PINNABLE_SET: ReadonlySet<string> = new Set(PINNABLE);
+
+export function isCertErrorCode(code: string): code is CertError {
+  return CERT_ERROR_SET.has(code);
+}
+
+export function isPinnable(code: string): boolean {
+  return PINNABLE_SET.has(code);
+}
+
+/**
+ * A SHA-256 certificate fingerprint in the form Bun's `fingerprint256` and openssl print,
+ * or undefined if `value` is not one. Colons, spaces and case do not matter:
+ *
+ *   "6cba6d...f2a2" (64 hex digits) -> "6C:BA:6D:...:F2:A2"
+ */
+export function parseFingerprint(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const hex = value.replace(/[:\s]/g, "").toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(hex)) return undefined;
+  return hex.match(/../g)!.join(":");
+}

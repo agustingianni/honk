@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
-import { parseFingerprint } from "./irc/protocol/transport.ts";
+import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
 /** The nick column in the chat is never narrower than this. */
@@ -183,7 +183,8 @@ function readConfigFile(path: string): AppConfig | null {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
     }
     if (s.tlsFingerprint !== undefined) {
-      if (parseFingerprint(s.tlsFingerprint) === undefined) {
+      const fingerprint = parseFingerprint(s.tlsFingerprint);
+      if (fingerprint === undefined) {
         throw new ConfigError(
           `${path}: "tlsFingerprint" must be a SHA-256 fingerprint, such as "6C:BA:6D:...:F2:A2" (64 hex digits), not ${JSON.stringify(s.tlsFingerprint)}`,
         );
@@ -192,6 +193,8 @@ function readConfigFile(path: string): AppConfig | null {
       if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
         throw new ConfigError(`${path}: "tlsFingerprint" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
       }
+      // Kept in the form Bun prints, so a message can show it as it is.
+      s.tlsFingerprint = fingerprint;
     }
   }
   return {
@@ -220,8 +223,7 @@ function readConfigFile(path: string): AppConfig | null {
       channels: s.channels ?? [],
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,
-      // Checked above. Stored in the form Bun prints, so a message can show it as it is.
-      ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: parseFingerprint(s.tlsFingerprint)! } : {}),
+      ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
     })),
   };
 }

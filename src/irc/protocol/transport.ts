@@ -6,7 +6,7 @@
 
 import net from "node:net";
 import tls from "node:tls";
-import { CERT_REASONS, PIN_MISMATCH } from "../replies.ts";
+import { isCertErrorCode, parseFingerprint, PIN_MISMATCH } from "./certErrors.ts";
 
 export interface Target {
   readonly host: string;
@@ -114,19 +114,6 @@ function unquote(name: string): string | undefined {
 }
 
 /**
- * A SHA-256 certificate fingerprint in the form Bun's `fingerprint256` and openssl print,
- * or undefined if `value` is not one. Colons, spaces and case do not matter:
- *
- *   "6cba6d...f2a2" (64 hex digits) -> "6C:BA:6D:...:F2:A2"
- */
-export function parseFingerprint(value: unknown): string | undefined {
-  if (typeof value !== "string") return undefined;
-  const hex = value.replace(/[:\s]/g, "").toUpperCase();
-  if (!/^[0-9A-F]{64}$/.test(hex)) return undefined;
-  return hex.match(/../g)!.join(":");
-}
-
-/**
  * The fingerprint a server sent that did not match the pin, from the error of a
  * rejected certificate, or undefined.
  */
@@ -136,19 +123,26 @@ export function sentFingerprint(e: unknown): string | undefined {
   return typeof fp === "string" ? fp : undefined;
 }
 
-/** A certificate problem, which a retry won't fix. The same list honk words in replies.ts. */
+/** A certificate problem, which a retry won't fix. See certErrors.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);
-  return code !== undefined && Object.hasOwn(CERT_REASONS, code);
+  return code !== undefined && isCertErrorCode(code);
 }
 
 /**
- * The SNI name. RFC 6066: none for an IP address. Bun throws on one, and without it
- * still checks the IP in the certificate (#160).
+ * Where a TLS connection goes. RFC 6066: no SNI for an IP address. Bun throws on one,
+ * and without it still checks the IP in the certificate (#160).
  */
-function sni(t: Target): { servername?: string } {
-  if (t.servername) return { servername: t.servername };
-  return net.isIP(t.host) === 0 ? { servername: t.host } : {};
+function tlsAddress(t: Target): { host: string; port: number; servername?: string } {
+  const servername = t.servername ?? (net.isIP(t.host) === 0 ? t.host : undefined);
+  return { host: t.host, port: t.port, ...(servername ? { servername } : {}) };
+}
+
+/** Destroys `sock` when `signal` aborts. Returns the function that stops that. */
+function destroyOnAbort(sock: net.Socket, signal: AbortSignal): () => void {
+  const onAbort = () => sock.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
+  signal.addEventListener("abort", onAbort, { once: true });
+  return () => signal.removeEventListener("abort", onAbort);
 }
 
 export const tcpTransport: Transport = {
@@ -157,9 +151,7 @@ export const tcpTransport: Transport = {
       if (signal.aborted) return reject(signal.reason);
       const sock: net.Socket = t.tls
         ? tls.connect({
-            host: t.host,
-            port: t.port,
-            ...sni(t),
+            ...tlsAddress(t),
             // A pin replaces the checks, so they must not stop the handshake. The pin is
             // compared in secureConnect, before anything is written. Bun never calls
             // checkServerIdentity for a self-signed certificate, so it can't go there.
@@ -168,10 +160,9 @@ export const tcpTransport: Transport = {
           })
         : net.connect({ host: t.host, port: t.port });
       sock.setNoDelay(true);
-      const onAbort = () => sock.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
-      signal.addEventListener("abort", onAbort, { once: true });
+      const unhook = destroyOnAbort(sock, signal);
       const fail = (e: Error) => {
-        signal.removeEventListener("abort", onAbort);
+        unhook();
         reject(e);
       };
       sock.once("error", fail);
@@ -200,7 +191,7 @@ export const tcpTransport: Transport = {
           sock.end();
           setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
         };
-        signal.removeEventListener("abort", onAbort);
+        unhook();
         signal.addEventListener("abort", close, { once: true });
         resolve({
           write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
@@ -216,20 +207,14 @@ export const tcpTransport: Transport = {
     return new Promise<string>((resolve, reject) => {
       if (signal.aborted) return reject(signal.reason);
       // No client certificate: it would name the user to a server nobody checked.
-      const sock = tls.connect({
-        host: t.host,
-        port: t.port,
-        ...sni(t),
-        rejectUnauthorized: false,
-      });
-      const onAbort = () => sock.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
-      signal.addEventListener("abort", onAbort, { once: true });
+      const sock = tls.connect({ ...tlsAddress(t), rejectUnauthorized: false });
+      const unhook = destroyOnAbort(sock, signal);
       sock.once("error", (e) => {
-        signal.removeEventListener("abort", onAbort);
+        unhook();
         reject(e);
       });
       sock.once("secureConnect", () => {
-        signal.removeEventListener("abort", onAbort);
+        unhook();
         const fp = sock.getPeerCertificate().fingerprint256;
         sock.destroy();
         if (fp) resolve(fp);
