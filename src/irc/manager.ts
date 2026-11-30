@@ -196,6 +196,12 @@ interface ServerControl {
    */
   topicWhoNext?: string;
   /**
+   * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
+   * topic that comes with the JOIN shows. A Bouncer's or a reconnect's join keeps it
+   * in the header only.
+   */
+  topicOnJoin: Set<string>;
+  /**
    * Channels (by nameKey) whose modes you asked for (/raw MODE #honk), so their 324
    * shows. The 324 or an error that names the channel ends the ask.
    */
@@ -251,6 +257,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     topicAsked: new Set(),
+    topicOnJoin: new Set(),
     modesAsked: new Set(),
     historyRequests: [],
     awayShown: new Map(),
@@ -630,6 +637,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.topicAsked.clear();
+    ctrl.topicOnJoin.clear();
     ctrl.topicWhoNext = undefined;
     ctrl.modesAsked.clear();
     ctrl.createdNext = undefined;
@@ -1361,6 +1369,7 @@ export class IrcManager {
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
+    if (requested) ctrl.topicOnJoin.add(channelKey);
     if (requested || (this.active?.serverId === serverId && this.active.buffer === STATUS_BUFFER)) {
       this.setActive(serverId, channel);
     }
@@ -1539,8 +1548,9 @@ export class IrcManager {
         const key = this.key(serverId, channel);
         const asked = ctrl.topicAsked.delete(key);
         if (asked && code === "332") ctrl.topicWhoNext = key;
+        const joined = ctrl.topicOnJoin.delete(key);
         const topic = code === "332" ? (args[1] ?? "") : "";
-        if (this.membership.topicReply(serverId, channel, topic, asked)) return;
+        if (this.membership.topicReply(serverId, channel, topic, { asked, joined })) return;
         // No buffer. A channel you closed: the topic that follows a JOIN sent just before.
         if (ctrl.left.has(key)) return;
         // A channel you are not in (/raw TOPIC #other): say it where you are.
@@ -1573,6 +1583,8 @@ export class IrcManager {
         conn.users.namesReply(args[1] ?? "", args[2] ?? "");
         return;
       case "366":
+        // A server sends no 331 for a channel with no topic, so the JOIN's ask ends here.
+        ctrl.topicOnJoin.delete(this.key(serverId, args[0] ?? ""));
         return this.membership.endOfNames(conn.users, args[0] ?? "");
       case "375":
         ctrl.motd = [];
