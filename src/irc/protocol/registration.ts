@@ -35,8 +35,9 @@ export interface RegConfig {
   /**
    * A plain link to `address`, a public address, where honk may not send the password
    * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS (#158).
-   * A server that answers it has no STS stops honk; anything else (a close, an ERROR,
-   * no welcome) is left to the Session, which retries as on any link.
+   * A server that answers it has no STS stops honk, and so may one that sends lines but
+   * never answers it (see ignoredCap). Anything else (a close, an ERROR, silence) is left
+   * to the Session, which retries as on any link.
    */
   readonly plaintextHold?: { readonly address: string };
 }
@@ -55,7 +56,12 @@ export type Fatal =
       /** TLS only because of a stored STS policy, which lasts until then (ms). */
       readonly stsUntil?: number;
     }
-  | { readonly code: "plaintext-password"; readonly address: string };
+  | {
+      readonly code: "plaintext-password";
+      readonly address: string;
+      /** The server never answered CAP LS, so honk can't tell if it offers TLS. */
+      readonly noCap?: true;
+    };
 
 export type RegOut =
   | { readonly kind: "send"; readonly line: string }
@@ -155,6 +161,9 @@ export class Registration {
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
+  /** For ignoredCap: a line other than CAP or ERROR came, and a CAP line came. */
+  private heard = false;
+  private heardCap = false;
   nick: string;
   account: string | undefined;
 
@@ -183,6 +192,8 @@ export class Registration {
   }
 
   handle(m: Message): RegOut[] {
+    if (m.command === "CAP") this.heardCap = true;
+    else if (m.command !== "ERROR") this.heard = true;
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
     if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
@@ -262,6 +273,19 @@ export class Registration {
       default:
         return [];
     }
+  }
+
+  /**
+   * On a held link: the stop, if the server sent lines but no CAP reply. Such a server
+   * ignores CAP, so it has no STS. ircd 2.11 does this, with no 421 or 451: it sends a
+   * notice, then closes the link after its own timeout. An ERROR line does not count, so
+   * a bare "Too many connections" is not taken for it. The Session counts it only for a
+   * link that stayed open long enough, and stops at the second attempt in a row: a link
+   * that drops early, or a busy server slow to answer once, is retried.
+   */
+  get ignoredCap(): Fatal | undefined {
+    const hold = this.cfg.plaintextHold;
+    return hold && this.heard && !this.heardCap ? { code: "plaintext-password", address: hold.address, noCap: true } : undefined;
   }
 
   /**
