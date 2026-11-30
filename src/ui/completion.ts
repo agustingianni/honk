@@ -65,6 +65,16 @@ function rankCandidates(
 }
 
 /**
+ * Splits `input` before its last word, the one Tab completes:
+ *
+ *   "hello al" -> { before: "hello ", word: "al" }
+ */
+export function splitLastWord(input: string): { before: string; word: string } {
+  const lastSpace = input.lastIndexOf(" ");
+  return { before: input.slice(0, lastSpace + 1), word: input.slice(lastSpace + 1) };
+}
+
+/**
  * The matches for the last word of `input`, best first. Each one carries the whole new
  * input line, so Tab can put it in as it is.
  */
@@ -75,9 +85,7 @@ export function getCompletions(
   // Don't complete if input ends with whitespace
   if (!input || /\s$/.test(input)) return [];
 
-  const lastSpace = input.lastIndexOf(" ");
-  const before = lastSpace === -1 ? "" : input.slice(0, lastSpace + 1);
-  const token = lastSpace === -1 ? input : input.slice(lastSpace + 1);
+  const { before, word: token } = splitLastWord(input);
   if (!token) return [];
 
   // 1. Slash command at start of line

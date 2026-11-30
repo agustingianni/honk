@@ -4,7 +4,8 @@ import { getCompletions } from "./completion.ts";
 
 const from = (nick: string) => ({ from: nick }) as ChatMessage;
 const users = (...nicks: string[]) => nicks.map((nick) => ({ prefix: "", nick }));
-const lines = (input: string, ctx: Partial<Parameters<typeof getCompletions>[1]>) =>
+/** The completions of `input` in an empty buffer where your nick is goose, with `ctx` on top. */
+const complete = (input: string, ctx: Partial<Parameters<typeof getCompletions>[1]>) =>
   getCompletions(input, {
     users: [],
     messages: [],
@@ -12,7 +13,9 @@ const lines = (input: string, ctx: Partial<Parameters<typeof getCompletions>[1]>
     myNick: "goose",
     casemapping: "rfc1459",
     ...ctx,
-  }).map((c) => c.line);
+  });
+const lines = (input: string, ctx: Partial<Parameters<typeof getCompletions>[1]>) =>
+  complete(input, ctx).map((c) => c.line);
 
 test("offers a nick once when the server's casemapping folds two spellings together", () => {
   const ctx = { users: users("Alice^"), messages: [from("alice~")] };
@@ -38,16 +41,16 @@ test("ranks the other matches by how well they match, as the omnibox does", () =
 
 test("marks the matched letters of each label", () => {
   const ctx = { users: users("kalle"), channels: ["#rust"] };
-  expect(getCompletions("al", { ...ctx, messages: [], myNick: "me", casemapping: "rfc1459" })).toEqual([
+  expect(complete("al", ctx)).toEqual([
     { line: "kalle: ", label: "kalle", highlights: [1, 2], kind: "nick" },
   ]);
-  expect(getCompletions("/jo", { ...ctx, messages: [], myNick: "me", casemapping: "rfc1459" })[0]).toEqual({
+  expect(complete("/jo", ctx)[0]).toEqual({
     line: "/join ",
     label: "/join",
     highlights: [1, 2],
     kind: "command",
   });
-  expect(getCompletions("say #ru", { ...ctx, messages: [], myNick: "me", casemapping: "rfc1459" })).toEqual([
+  expect(complete("say #ru", ctx)).toEqual([
     { line: "say #rust ", label: "#rust", highlights: [0, 1, 2], kind: "channel" },
   ]);
 });

@@ -16,7 +16,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
-import { type Completion, getCompletions } from "./completion.ts";
+import { type Completion, getCompletions, splitLastWord } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
@@ -76,6 +76,10 @@ const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 const SHIFT_SCROLL_LINES = 3;
 /** The rows of the input bar at the bottom of the pane. */
 const INPUT_BAR_HEIGHT = 3;
+/** The columns left of the prompt in the input bar. */
+const INPUT_BAR_PADDING = 2;
+/** Between the prompt label ("libera/#honk") and the text you type. */
+const PROMPT_ARROW = ` ${glyphs.prompt} `;
 
 /** True when the input holds the selected match, in the Buffer the matches came from. */
 function completionInInput(c: TabCompletion, input: string, bufferKey: string): boolean {
@@ -593,10 +597,6 @@ export function ChatPane({
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
-  // The matches came from the Buffer shown before: close their list.
-  useEffect(() => {
-    setCompletion(null);
-  }, [bufferKey]);
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
   const messagesRef = useRef(messages);
@@ -920,10 +920,10 @@ export function ChatPane({
           selected={completion.index}
           // Under the word being completed: after the prompt and the text before the word.
           left={
-            2 +
+            INPUT_BAR_PADDING +
             cellWidth(promptLabel) +
-            cellWidth(` ${glyphs.prompt} `) +
-            cellWidth(completion.original.slice(0, completion.original.lastIndexOf(" ") + 1))
+            cellWidth(PROMPT_ARROW) +
+            cellWidth(splitLastWord(completion.original).before)
           }
           // Over the input bar's empty top row, right above the input line.
           bottom={INPUT_BAR_HEIGHT - 1}
@@ -936,7 +936,7 @@ export function ChatPane({
       {/* Shaded prompt input bar */}
       <box
         height={INPUT_BAR_HEIGHT}
-        paddingLeft={2}
+        paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
         paddingTop={1}
         backgroundColor={theme.bgInput}
@@ -947,7 +947,7 @@ export function ChatPane({
           <span fg={theme.accent}>
             <strong>{promptLabel}</strong>
           </span>
-          <span fg={theme.cyan}> {glyphs.prompt} </span>
+          <span fg={theme.cyan}>{PROMPT_ARROW}</span>
         </text>
         <input
           ref={inputRef}
