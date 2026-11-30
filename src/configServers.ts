@@ -26,6 +26,7 @@ export interface SavedServer {
   tls?: boolean;
   nick: string;
   channels?: string[];
+  tlsFingerprint?: string;
 }
 
 /**
@@ -40,6 +41,8 @@ export function savedServer(s: {
   tls: boolean;
   nick: string;
   channels: readonly string[];
+  /** A pin set with /trust or /connect -fingerprint (#180). */
+  tlsFingerprint?: string;
 }): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
@@ -50,6 +53,7 @@ export function savedServer(s: {
     ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
     nick: s.nick,
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
+    ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
   };
 }
 

@@ -277,7 +277,7 @@ describe("Commands", () => {
     const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
     const OTHER = "68:CA:63:B8:56:22:FA:EA:27:9F:79:56:91:D3:84:81:31:EA:22:17:E1:72:C5:0C:4C:DA:87:9A:13:60:55:1E";
     const trusting = (pin: string) =>
-      `system: Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, add "tlsFingerprint": "${pin}" to this server in your config.`;
+      `system: Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, type /save, or add "tlsFingerprint": "${pin}" to this server in your config.`;
 
     test("/trust pins this server's certificate and connects again", () => {
       const { server, connected, replies, commands } = setup(STATUS_BUFFER);

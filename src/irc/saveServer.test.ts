@@ -55,6 +55,22 @@ test("/save writes the server with its channels, then honk no longer remembers i
   expect(saved().servers).toHaveLength(1);
 });
 
+test("/save keeps a pin from /connect -fingerprint, so the next start trusts it too (#180)", async () => {
+  const secure = await FakeIrcd.start({ network: "Wargames", tls: true });
+  try {
+    const pin = secure.certFingerprint!;
+    m.handleInput(`/connect 127.0.0.1 ${secure.port} -fingerprint ${pin}`);
+    const id = () => m.getSnapshot().servers.find((s) => s.config.host === ID && s.config.port === secure.port)?.id;
+    await until(() => id() !== undefined && server(id()!)?.status === "connected");
+    m.runCommandOn(id()!, "/save");
+    await settle();
+    expect(saved().servers).toEqual([expect.objectContaining({ host: ID, port: secure.port, tlsFingerprint: pin })]);
+  } finally {
+    m.disconnectAll();
+    await secure.stop();
+  }
+});
+
 test("/save on a file that is not JSON writes nothing and says why", async () => {
   writeFileSync(path, "{ oops");
   m.addServer({ id: "x", host: ID, port: irc.port, tls: false, nick: "goose", autoConnect: false });

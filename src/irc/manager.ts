@@ -2788,7 +2788,16 @@ export class IrcManager {
     if (!path) return [{ text: "honk has no config file to save to.", kind: "error" }];
     const { port, tls } = resolvePort(config);
     const channels = this.wantedChannels(serverId, server, true);
-    const entry = savedServer({ id: serverId, name: server.name, host: config.host, port, tls, nick: config.nick, channels });
+    const entry = savedServer({
+      id: serverId,
+      name: server.name,
+      host: config.host,
+      port,
+      tls,
+      nick: config.nick,
+      channels,
+      ...(config.tlsFingerprint ? { tlsFingerprint: config.tlsFingerprint } : {}),
+    });
     let result: SaveResult;
     try {
       result = saveServerToConfig(path, entry);

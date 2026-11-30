@@ -38,6 +38,6 @@ export function pinByCommand(config: ServerConfig, fromCommand: boolean, fingerp
   return {
     kind: "set",
     config: { ...config, tlsFingerprint: fingerprint },
-    text: `Trusting the certificate ${fingerprint} for ${host} until honk quits. To keep it, add "tlsFingerprint": "${fingerprint}" to this server in your config.`,
+    text: `Trusting the certificate ${fingerprint} for ${host} until honk quits. To keep it, type /save, or add "tlsFingerprint": "${fingerprint}" to this server in your config.`,
   };
 }
