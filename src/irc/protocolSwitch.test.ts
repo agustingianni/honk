@@ -277,14 +277,35 @@ const at = (peer: string): Partial<SessionOptions> => ({
 });
 const remote = { host: "irc.example.org", password: "hunter2" } as const;
 
-test("#153: a password without TLS to a public address stops before it is sent, and says what to set", async () => {
+test("#153: a password without TLS to a public address with no STS stops before it is sent, and says what to set", async () => {
   await start(remote, { protocol: at("203.0.113.5") });
   await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Not logging in to irc.example.org:")));
   expect(texts(STATUS_BUFFER).at(-1)).toContain("(203.0.113.5)");
   expect(texts(STATUS_BUFFER).at(-1)).toContain('"allowPlaintextPassword": true');
   expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Sending your password"))).toBe(false);
   await Bun.sleep(100);
-  expect(irc.received).toEqual([]);
+  // Only CAP LS, to look for STS: no password, no NICK.
+  expect(irc.received.map((l) => l.command)).toEqual(["CAP"]);
+});
+
+test("#158: a first plain connection to a public address that offers STS moves to TLS, and logs in there", async () => {
+  const secure = await FakeIrcd.start({ network: "alpha", tls: true });
+  try {
+    const ca = readFileSync(secure.certPath!, "utf-8");
+    await start(remote, { protocol: { ...at("203.0.113.5"), ca }, irc: (i) => i.extraCaps.push(`sts=port=${secure.port}`) });
+    await until(() => secure.received.some((l) => l.command === "AUTHENTICATE"));
+    expect(texts(STATUS_BUFFER)).toEqual(
+      expect.arrayContaining([
+        `Connecting to irc.example.org:${irc.port} (no TLS) as goose...`,
+        `The server asks for TLS, so honk connects again on port ${secure.port}.`,
+        `Connecting to irc.example.org:${secure.port} (TLS) as goose...`,
+      ]),
+    );
+    expect(texts(STATUS_BUFFER).some((t) => t.startsWith("Not logging in"))).toBe(false);
+    expect(irc.received.map((l) => l.command)).toEqual(["CAP"]);
+  } finally {
+    await secure.stop();
+  }
 });
 
 test("#153: with allowPlaintextPassword, honk warns and then logs in", async () => {

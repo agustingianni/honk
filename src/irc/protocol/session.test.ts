@@ -151,14 +151,51 @@ describe("Session", () => {
       ["SASL PLAIN", { password: "hunter2" }],
       ["a server password", { serverPassword: "hunter2" }],
       ["NickServ", { password: "hunter2", authMethod: "NickServ" }],
-    ] as const)("%s to a public address: stopped before anything is sent, with no retry", async (_, o) => {
+    ] as const)("%s to a public address with no STS: stopped after CAP LS alone, with no retry", async (_, o) => {
       const { s, srv, start, states } = setup({ ...plain, host: "irc.example.org", ...o });
       srv.peer = PUBLIC;
       await start();
-      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
-      expect(srv.written).toEqual([]);
+      expect(srv.written).toEqual(["CAP LS 302"]);
+      srv.send(":s CAP * LS :batch sasl");
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: PUBLIC } });
+      expect(srv.written).toEqual(["CAP LS 302"]);
       expect(srv.open).toBe(false);
-      expect(states()).toEqual(["connecting", "stopped"]);
+      expect(states()).toEqual(["connecting", "registering", "stopped"]);
+    });
+
+    test("a public address that offers STS: honk moves to TLS, and the password goes out only there", async () => {
+      const { s, srv, start, clock } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      srv.peer = PUBLIC;
+      await start();
+      srv.send(":s CAP * LS :sts=port=6697,duration=300 sasl");
+      await flush();
+      expect(srv.written).toEqual(["CAP LS 302"]);
+      clock.advance(0);
+      await flush();
+      expect(srv.targets.map((t) => [t.port, t.tls])).toEqual([
+        [6667, false],
+        [6697, true],
+      ]);
+      expect(s.state.kind).not.toBe("stopped");
+    });
+
+    test("no answer to CAP LS: stopped after 10 s, not retried", async () => {
+      const { s, srv, start, advance } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      srv.peer = PUBLIC;
+      await start();
+      await advance(10_000);
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
+      expect(srv.written).toEqual(["CAP LS 302"]);
+    });
+
+    test("the server closes the link before CAP LS ends: stopped, not retried", async () => {
+      const { s, srv, start } = setup({ ...plain, host: "irc.example.org", password: "hunter2" });
+      srv.peer = PUBLIC;
+      await start();
+      srv.close();
+      await flush();
+      expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
     });
 
     test("with allowPlaintextPassword, it logs in and says so first", async () => {
@@ -186,6 +223,8 @@ describe("Session", () => {
       const { s, srv, start } = setup({ ...plain, host: "127.0.0.1", password: "hunter2" });
       srv.peer = "";
       await start();
+      srv.send(":s CAP * LS :batch");
+      await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
     });
 

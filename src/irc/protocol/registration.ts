@@ -32,6 +32,12 @@ export interface RegConfig {
   readonly wanted: readonly string[];
   /** Where the offered and enabled caps go. The session passes its own, so they outlive registration. */
   readonly caps?: Caps;
+  /**
+   * A plain link to `address`, a public address, where honk may not send the password
+   * (#153). Only CAP LS goes out: an sts port in the reply moves honk to TLS, and
+   * anything else stops it before a secret is sent.
+   */
+  readonly plaintextHold?: { readonly address: string };
 }
 
 /** Why honk stops for good. A retry would get the same answer. */
@@ -168,6 +174,7 @@ export class Registration {
   /** The first lines, all at once, as soon as the socket is open. */
   start(): RegOut[] {
     const out = [send("CAP LS 302")];
+    if (this.cfg.plaintextHold) return out;
     if (this.cfg.serverPassword !== undefined) out.push(send(formatMessage("PASS", [this.cfg.serverPassword])));
     out.push(send(formatMessage("NICK", [this.nick])));
     out.push(send(formatMessage("USER", [this.cfg.username, "0", "*", this.cfg.realname])));
@@ -177,6 +184,7 @@ export class Registration {
   handle(m: Message): RegOut[] {
     if (m.command === "PING") return [send(pong(m))];
     if (this.phase === "done") return [];
+    if (this.cfg.plaintextHold) return this.onHold(m);
     switch (m.command) {
       case "CAP":
         return this.onCap(m);
@@ -257,6 +265,18 @@ export class Registration {
       default:
         return [];
     }
+  }
+
+  /** Only the CAP LS reply counts. A server without CAP has no sts to offer. */
+  private onHold(m: Message): RegOut[] {
+    const stop = (): RegOut[] => [fatal({ code: "plaintext-password", address: this.cfg.plaintextHold!.address })];
+    if (m.command === "421" || m.command === "451") return stop();
+    if (m.command !== "CAP" || (m.params[1] ?? "").toUpperCase() !== "LS") return [];
+    const out = this.onCap(m);
+    if (!this.lsDone) return out;
+    const value = this.caps.offered.get("sts");
+    const sts = value === undefined ? undefined : stsOut(value, false);
+    return sts ? [sts] : stop();
   }
 
   private afterLs(): RegOut[] {
