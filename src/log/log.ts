@@ -36,6 +36,10 @@ import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, NewerSchemaError, prepare, sqlList } from "./schema.ts";
+import { MAX_BACKFILL_LINES } from "./backfill.ts";
+
+/** The Chat kinds as an SQL list. */
+const CHAT_KIND_LIST = sqlList(CHAT_KINDS);
 import {
   CONTEXT_LINES,
   type LogContext,
@@ -534,8 +538,8 @@ export class Log {
   }
 
   /**
-   * How many Chat lines the Log has of Buffer `name` on the Server's Network, and the
-   * time of its oldest Line of any kind. Events don't count: Retention removes them
+   * How many Chat lines the Log has of Buffer `name` on the Server's Network, counted up
+   * to MAX_BACKFILL_LINES, and the time of its oldest Line of any kind. Events don't count: Retention removes them
    * sooner. A Buffer the Server excludes counts as full, since nothing of it would be
    * stored. Undefined when the Log can't tell: a failed read, or while writes fail, so
    * Lines added now may never land.
@@ -545,23 +549,22 @@ export class Log {
     const key = nameKey(name, net.casemapping);
     if (net.excludeKeys.has(key)) return { lines: Infinity };
     if (this.failing || this.lostLines.has(serverId)) return undefined;
-    const result = this.read(() => {
-      const row = this.db
-        .query(
-          `SELECT b.id FROM buffer b JOIN network n ON n.id = b.network_id
-           WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
-        )
-        .get(serverId, net.bouncerNetId, key) as { id: number } | null;
-      if (!row) return { lines: 0, oldest: null };
-      const { lines } = this.db
-        .query(`SELECT count(*) AS lines FROM message WHERE buffer_id = ? AND kind IN (${sqlList(CHAT_KINDS)})`)
-        .get(row.id) as { lines: number };
-      const { oldest } = this.db.query("SELECT min(ts) AS oldest FROM message WHERE buffer_id = ?").get(row.id) as {
-        oldest: number | null;
-      };
-      return { lines, oldest };
-    });
-    if ("error" in result || this.failing) return undefined;
+    // One row, or none for a Buffer the Log has never seen. The count stops at
+    // MAX_BACKFILL_LINES: the backfill only needs to know if it is reached.
+    const result = this.read(
+      () =>
+        this.db
+          .query(
+            `SELECT (SELECT count(*) FROM (SELECT 1 FROM message
+                       WHERE buffer_id = b.id AND kind IN (${CHAT_KIND_LIST}) LIMIT ?)) AS lines,
+                    (SELECT min(ts) FROM message WHERE buffer_id = b.id) AS oldest
+             FROM buffer b JOIN network n ON n.id = b.network_id
+             WHERE n.config_id = ? AND n.bouncer_net = ? AND b.name = ?`,
+          )
+          .get(MAX_BACKFILL_LINES, serverId, net.bouncerNetId, key) as { lines: number; oldest: number | null } | null,
+    );
+    if (this.failing || (result !== null && "error" in result)) return undefined;
+    if (result === null) return { lines: 0 };
     return { lines: result.lines, ...(result.oldest !== null && { oldest: result.oldest }) };
   }
 

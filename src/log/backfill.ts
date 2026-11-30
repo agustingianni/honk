@@ -4,7 +4,7 @@
  * the latest 50 Lines of each channel it joins, and no DM that is not open.
  *
  *   CHATHISTORY TARGETS timestamp=2000-01-01T00:00:00.000Z timestamp=<now + 1 h> 100
- *     -> #honk, dave, ...   (more pages while a page is full)
+ *     -> #honk, dave, ...   (more pages, from the latest time named, while a page names new ones)
  *   then one target at a time, from the oldest Line the Log has of it:
  *   CHATHISTORY BEFORE #honk timestamp=<oldest + PAGE_OVERLAP_MS> 100
  *   CHATHISTORY BEFORE #honk timestamp=<oldest of that page + PAGE_OVERLAP_MS> 100
@@ -31,12 +31,14 @@
  */
 
 import { MAX_AHEAD_MS, systemClock, type Clock } from "../clock.ts";
-import { PAGE_OVERLAP_MS, SETTLE_MS } from "./logSync.ts";
+import { type HistoryPage, PAGE_OVERLAP_MS, SETTLE_MS } from "./logSync.ts";
 
 /** The most Lines the backfill brings a Buffer to. */
 export const MAX_BACKFILL_LINES = 10_000;
 /** Lines asked for in each page. The server's page cap may lower it. */
 export const BACKFILL_PAGE = 100;
+/** Targets asked for in each CHATHISTORY TARGETS. The server's page cap may lower it. */
+export const BACKFILL_TARGETS = 100;
 /** TARGETS asks for History since then: before any server kept it. */
 export const BACKFILL_SINCE = Date.parse("2000-01-01T00:00:00.000Z");
 /** How long after the connection is ready the backfill starts: the joins come first. */
@@ -47,14 +49,6 @@ export interface BackfillPage {
   target: string;
   before?: number;
   limit: number;
-}
-
-/** What a page held: the server times of its Lines, and how many lines in all. */
-export interface BackfillResult {
-  times: number[];
-  lines: number;
-  /** honk cut the batch short: a short page does not mean the end. */
-  incomplete?: boolean;
 }
 
 /** What the backfill reads from and writes to the Log. */
@@ -74,8 +68,8 @@ export interface BackfillLog {
 
 /** What the backfill sends, through IrcManager. */
 export interface BackfillHost {
-  /** Sends CHATHISTORY TARGETS for `from` to `to`. Returns the limit it sent. */
-  askTargets(serverId: string, from: number, to: number): number;
+  /** Sends CHATHISTORY TARGETS for `from` to `to`. Its reply comes back to `targetsCame`; a FAIL to `stop`. */
+  askTargets(serverId: string, from: number, to: number): void;
   /** Sends the CHATHISTORY of `page`. Its batch comes back to `pageEnded`. */
   askPage(serverId: string, page: BackfillPage): void;
   /** True for a target the backfill leaves alone: your own nick, or *status. */
@@ -84,10 +78,10 @@ export interface BackfillHost {
   key(serverId: string, name: string): string;
 }
 
-/** A target the reply to TARGETS named, with the time of its latest message. */
+/** A target the reply to TARGETS named, with the time of its latest message if the reply gave one. */
 export interface BackfillTarget {
   name: string;
-  time: number;
+  time?: number;
 }
 
 interface Run {
@@ -98,22 +92,23 @@ interface Run {
   named: Set<string>;
   /** A target ended before its History did: the Network is not done, and the next start tries again. */
   unfinished: boolean;
-  /** The time range and limit of the TARGETS request in flight, while one is. */
-  asking?: { from: number; to: number; limit: number };
+  /** The time range of the TARGETS request in flight, while one is. */
+  asking?: { from: number; to: number };
 }
 
 export class Backfill {
   private runs = new Map<string, Run>();
 
+  private readonly clock: Clock;
   private readonly startAfterMs: number;
 
   /** `startAfterMs`: START_AFTER_MS, unless a test passes a shorter one. */
   constructor(
     private readonly log: BackfillLog,
     private readonly host: BackfillHost,
-    private readonly clock: Clock = systemClock,
-    options: { startAfterMs?: number } = {},
+    options: { clock?: Clock; startAfterMs?: number } = {},
   ) {
+    this.clock = options.clock ?? systemClock;
     this.startAfterMs = options.startAfterMs ?? START_AFTER_MS;
   }
 
@@ -130,7 +125,7 @@ export class Backfill {
     }, this.startAfterMs);
   }
 
-  /** The connection is gone: the backfill goes on at the next start. */
+  /** The connection is gone, or TARGETS failed: the backfill goes on at the next start. */
   stop(serverId: string): void {
     const run = this.runs.get(serverId);
     if (run?.timer !== undefined) this.clock.clearTimeout(run.timer);
@@ -138,35 +133,32 @@ export class Backfill {
   }
 
   private askTargets(serverId: string, run: Run, from: number, to: number): void {
-    run.asking = { from, to, limit: this.host.askTargets(serverId, from, to) };
+    run.asking = { from, to };
+    this.host.askTargets(serverId, from, to);
   }
 
   /**
-   * The reply to TARGETS came. A full one may have left targets out: the next request
-   * starts at the latest time it named (the reply is in time order), so a target with
-   * that same time is not lost.
+   * The reply to TARGETS came. While a reply names new targets, the next request starts
+   * at the latest time it named (the reply is in time order), so a target with that same
+   * time is not lost. A short reply is not the end: a server may cap its replies.
    */
   targetsCame(serverId: string, targets: readonly BackfillTarget[]): void {
     const run = this.runs.get(serverId);
     const asking = run?.asking;
     if (!run || !asking) return;
     run.asking = undefined;
-    for (const { name } of targets) {
+    let named = false;
+    let latest = -Infinity;
+    for (const { name, time } of targets) {
+      if (time !== undefined) latest = Math.max(latest, time);
       const key = this.host.key(serverId, name);
       if (run.named.has(key)) continue;
       run.named.add(key);
+      named = true;
       if (!this.host.skip(serverId, name)) run.targets.push(name);
     }
-    const latest = Math.max(...targets.map((t) => t.time));
-    if (targets.length >= asking.limit && latest > asking.from) {
-      return this.askTargets(serverId, run, latest, asking.to);
-    }
+    if (named && latest > asking.from) return this.askTargets(serverId, run, latest, asking.to);
     this.nextTarget(serverId, run);
-  }
-
-  /** The server sent a FAIL for TARGETS: no backfill on this connection. */
-  targetsFailed(serverId: string): void {
-    this.stop(serverId);
   }
 
   /**
@@ -185,7 +177,7 @@ export class Backfill {
    * limit) lost the newest Lines of its range, and one with no server times can't say
    * where the next page starts: the target waits for the next start.
    */
-  pageEnded(serverId: string, page: BackfillPage, result: BackfillResult): void {
+  pageEnded(serverId: string, page: BackfillPage, result: HistoryPage): void {
     const run = this.runs.get(serverId);
     if (!run || run.targets[0] !== page.target) return;
     if (result.lines === 0) return this.targetDone(serverId, run, true);
@@ -211,7 +203,9 @@ export class Backfill {
    */
   private nextTarget(serverId: string, run: Run): void {
     for (let target = run.targets[0]; target !== undefined; target = run.targets[0]) {
-      const asked = this.ask(serverId, target, "oldest");
+      const extent = this.log.extent(serverId, target);
+      const oldest = extent?.oldest;
+      const asked = this.ask(serverId, target, oldest === undefined ? undefined : oldest + PAGE_OVERLAP_MS, extent);
       if (asked === "unknown") return this.stop(serverId);
       if (asked === "asked") return;
       run.targets.shift();
@@ -221,17 +215,20 @@ export class Backfill {
   }
 
   /**
-   * Asks a page of `target` before `before`, or before the oldest Line the Log has of it
-   * ("oldest"; LATEST when it has none), at most what is left below MAX_BACKFILL_LINES.
-   * "full" if the Buffer has that many already, "unknown" if the Log can't tell.
+   * Asks a page of `target` before `before` (LATEST when unset), at most what is left
+   * below MAX_BACKFILL_LINES. "full" if the Buffer has that many already, "unknown" if
+   * the Log can't tell. `extent`: the Log's extent of `target`, if the caller read it.
    */
-  private ask(serverId: string, target: string, before: number | "oldest"): "asked" | "full" | "unknown" {
-    const extent = this.log.extent(serverId, target);
+  private ask(
+    serverId: string,
+    target: string,
+    before: number | undefined,
+    extent = this.log.extent(serverId, target),
+  ): "asked" | "full" | "unknown" {
     if (!extent) return "unknown";
     const left = MAX_BACKFILL_LINES - extent.lines;
     if (left <= 0) return "full";
-    const from = before !== "oldest" ? before : extent.oldest === undefined ? undefined : extent.oldest + PAGE_OVERLAP_MS;
-    this.host.askPage(serverId, { target, before: from, limit: Math.min(BACKFILL_PAGE, left) });
+    this.host.askPage(serverId, { target, before, limit: Math.min(BACKFILL_PAGE, left) });
     return "asked";
   }
 }

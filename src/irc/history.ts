@@ -21,12 +21,12 @@ import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
 import type { LatestReply } from "./offlineTimes.ts";
-import type { LogHistory, LogRequest } from "./logRecorder.ts";
+import type { LogHistory } from "./logRecorder.ts";
 import { casemappingOf, nameKey, routeLine, sameNick, STATUS_BUFFER, UNKNOWN_SENDER } from "./names.ts";
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import { FILL_LIMIT, LATEST_LIMIT, PAGE_OVERLAP_MS, type Fill } from "../log/logSync.ts";
-import type { BackfillPage } from "../log/backfill.ts";
+import { BACKFILL_TARGETS, type BackfillPage } from "../log/backfill.ts";
 import {
   clampLimit,
   HISTORY_TYPES,
@@ -53,6 +53,8 @@ export interface HistoryRequest {
   fill?: Fill;
   /** Set for a page of the backfill, which goes to the Log only. See backfill.ts. */
   backfill?: BackfillPage;
+  /** Set for the backfill's CHATHISTORY TARGETS. Its `target` is "". */
+  backfillTargets?: true;
   /** Set for a /history. */
   history?: {
     /** How many lines it asked for. */
@@ -117,19 +119,23 @@ export function askBackfill(session: Session, pending: HistoryRequest[], targetK
   else requestHistory(session, "BEFORE", page.target, timestampParam(page.before), limit, label);
 }
 
-/**
- * Sends CHATHISTORY TARGETS for the backfill, with a label, so its reply is told apart
- * from the one for the DMs you missed. Returns the label, or undefined without
- * labeled-response: the backfill needs it (see LogRecorder.ready).
- */
-export function askBackfillTargets(session: Session, from: number, to: number, limit: number): string | undefined {
-  const label = historyLabel(session);
-  if (label === undefined) return undefined;
+/** CHATHISTORY TARGETS from `from` to `to`, on the background lane, with a label when there is one. */
+export function requestTargets(session: Session, from: number, to: number, limit: number, label?: string): void {
   session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(to), String(limit)], {
-    tags: { label },
+    ...(label === undefined ? {} : { tags: { label } }),
     lane: "background",
   });
-  return label;
+}
+
+/**
+ * Sends CHATHISTORY TARGETS for the backfill, BACKFILL_TARGETS or the server's page cap,
+ * and adds it to `pending`. Its label tells its reply apart from the one for the DMs
+ * you missed: the backfill runs only with labeled-response (see LogRecorder.ready).
+ */
+export function askBackfillTargets(session: Session, pending: HistoryRequest[], from: number, to: number): void {
+  const label = historyLabel(session);
+  pending.push({ target: "", label, backfillTargets: true });
+  requestTargets(session, from, to, clampLimit(BACKFILL_TARGETS, session.chathistoryLimit), label);
 }
 
 /**
@@ -264,7 +270,7 @@ export interface HistoryHost {
   /** REDACT <target> <msgid>: deletes that Line on screen and in the Log, now or when it comes. */
   redact(serverId: string, line: Line): void;
   /** The Log's side of a batch for `target`, when honk keeps a Log. See LogRecorder.history. */
-  log(serverId: string, target: string, request: LogRequest | undefined): LogHistory | undefined;
+  log(serverId: string, target: string, request: HistoryRequest | undefined): LogHistory | undefined;
   /** The History requests of this server that wait for their batch or FAIL, oldest first. */
   pending(serverId: string): HistoryRequest[];
   /**

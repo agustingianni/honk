@@ -21,6 +21,7 @@ import { type Known, type Line, nickOf, type ViewOf } from "./protocol/index.ts"
 import { isHistoryService } from "./readMarker.ts";
 import { HistoryBatch } from "./replay.ts";
 import type { SentLine } from "./delivery.ts";
+import type { HistoryRequest } from "./history.ts";
 import type { Log, LogLine, LogNetwork } from "../log/log.ts";
 import { type Fill, type HistoryPage, LogSync } from "../log/logSync.ts";
 import { Backfill, type BackfillPage, type BackfillTarget } from "../log/backfill.ts";
@@ -72,20 +73,14 @@ export interface LogHost {
   requestFill(serverId: string, target: string, fill: Fill): void;
   /** Shows a line in the server's *status. */
   notice(serverId: string, text: string): void;
-  /**
-   * Sends CHATHISTORY TARGETS for the backfill, and returns the limit it sent. Its reply
-   * comes back to `backfillTargets`.
-   */
-  requestBackfillTargets(serverId: string, from: number, to: number): number;
+  /** Sends CHATHISTORY TARGETS for the backfill. Its reply comes back to `backfillTargets`. */
+  requestBackfillTargets(serverId: string, from: number, to: number): void;
   /** Sends a page of the backfill. Its batch comes back to `history` with this page. */
   requestBackfill(serverId: string, page: BackfillPage): void;
 }
 
 /** The Log's own History request a batch answers: a fill (logSync.ts) or a backfill page (backfill.ts). */
-export interface LogRequest {
-  fill?: Fill;
-  backfill?: BackfillPage;
-}
+type LogRequest = Pick<HistoryRequest, "fill" | "backfill">;
 
 /** What an Event is, without its time. */
 export type EventInput = Pick<LogLine, "kind" | "nick" | "subject" | "text">;
@@ -172,7 +167,6 @@ export class LogRecorder {
           host.isStatus(serverId, name) || host.same(serverId, name, host.nick(serverId)),
         key: (serverId, name) => host.key(serverId, name),
       },
-      undefined,
       { startAfterMs: options.backfillAfterMs },
     );
   }
@@ -214,14 +208,10 @@ export class LogRecorder {
     this.backfill.targetsCame(serverId, targets);
   }
 
-  /** The server sent a FAIL for the backfill's TARGETS. */
-  backfillTargetsFailed(serverId: string): void {
-    this.backfill.targetsFailed(serverId);
-  }
-
-  /** The server sent a FAIL for a page of the backfill. */
-  backfillFailed(serverId: string, page: BackfillPage): void {
-    this.backfill.pageFailed(serverId, page);
+  /** The server sent a FAIL for a page of the backfill, or for its TARGETS (no `page`). */
+  backfillFailed(serverId: string, page: BackfillPage | undefined): void {
+    if (page) this.backfill.pageFailed(serverId, page);
+    else this.backfill.stop(serverId);
   }
 
   /** Call every few seconds: moves the Sync markers that may move. */

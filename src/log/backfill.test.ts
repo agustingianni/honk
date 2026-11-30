@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { fakeClock } from "../fakeClock.ts";
-import { Backfill, BACKFILL_SINCE, type BackfillPage, MAX_BACKFILL_LINES, START_AFTER_MS } from "./backfill.ts";
+import { Backfill, type BackfillPage, type BackfillTarget, MAX_BACKFILL_LINES, START_AFTER_MS } from "./backfill.ts";
 
 /**
  * A Backfill on a fake Log that holds `lines` per Buffer (each with the time of its
@@ -33,7 +33,6 @@ function setup(
     {
       askTargets: (_serverId, from, to) => {
         sent.push(`TARGETS ${new Date(from).toISOString()} ${to - clock.now()}`);
-        return 3;
       },
       askPage: (_serverId, page) => {
         pages.push(page);
@@ -42,7 +41,7 @@ function setup(
       skip: (_serverId, name) => name === "goose",
       key: (_serverId, name) => name.toLowerCase(),
     },
-    clock,
+    { clock },
   );
   /** A page came back with these server times (oldest first). */
   const answer = (times: number[], lines = times.length) =>
@@ -51,10 +50,15 @@ function setup(
     const e = extents.get(name) ?? { lines: 0 };
     extents.set(name, { lines: e.lines + n, oldest: Math.min(e.oldest ?? Infinity, oldest) });
   };
+  /** The replies to TARGETS: `list`, then a page that names nothing new, which ends the list. */
+  const targets = (list: BackfillTarget[]) => {
+    backfill.targetsCame("net", list);
+    backfill.targetsCame("net", []);
+  };
   const unreadable = () => {
     readable = false;
   };
-  return { backfill, clock, sent, pages, answer, add, unreadable, done: () => done };
+  return { backfill, clock, sent, pages, answer, add, targets, unreadable, done: () => done };
 }
 
 test("once the connection settles, a Network with no backfill yet asks who has History", () => {
@@ -63,7 +67,6 @@ test("once the connection settles, a Network with no backfill yet asks who has H
   clock.advance(START_AFTER_MS - 1);
   expect(sent).toEqual([]);
   clock.advance(1);
-  expect(BACKFILL_SINCE).toBe(Date.parse("2000-01-01T00:00:00.000Z"));
   expect(sent).toEqual([`TARGETS 2000-01-01T00:00:00.000Z ${60 * 60 * 1000}`]);
 });
 
@@ -119,8 +122,7 @@ test("a Buffer stops at MAX_BACKFILL_LINES: the last page asks only for what is 
   expect(done()).toBe(true);
 });
 
-test("a full reply to TARGETS asks for the next page of targets from its latest time; your own nick is left out", () => {
-  // The fake host sends TARGETS with a limit of 3.
+test("while a reply to TARGETS names new targets, honk asks for more from its latest time; your own nick is left out", () => {
   const { backfill, clock, sent, answer } = setup();
   const t = (s: number) => Date.parse("2026-11-01T00:00:00Z") + s * 1000;
   backfill.ready("net");
@@ -136,6 +138,8 @@ test("a full reply to TARGETS asks for the next page of targets from its latest 
     { name: "#b", time: t(3) },
     { name: "dave", time: t(4) },
   ]);
+  expect(sent.at(-1)).toBe(`TARGETS ${new Date(t(4)).toISOString()} ${60 * 60 * 1000}`);
+  backfill.targetsCame("net", [{ name: "dave", time: t(4) }]);
   expect(sent.at(-1)).toBe("#a LATEST 100");
   answer([]);
   expect(sent.at(-1)).toBe("#b LATEST 100");
@@ -144,17 +148,15 @@ test("a full reply to TARGETS asks for the next page of targets from its latest 
 });
 
 test("a FAIL, a page honk cut short, or a page with no times ends that target for now: the others go on, and the next start tries again", () => {
-  const { backfill, clock, sent, pages, done } = setup();
+  const { backfill, clock, sent, pages, targets, done } = setup();
   backfill.ready("net");
   clock.advance(START_AFTER_MS);
-  backfill.targetsCame("net", [
-    { name: "NickServ", time: Date.now() },
-    { name: "#cut", time: Date.now() },
-    { name: "#untimed", time: Date.now() },
-    { name: "#fine", time: Date.now() },
+  targets([
+    { name: "NickServ", time: clock.now() },
+    { name: "#cut", time: clock.now() },
+    { name: "#untimed", time: clock.now() },
+    { name: "#fine", time: clock.now() },
   ]);
-  // Four is a full reply (the fake asks for 3): the next page of targets is empty.
-  backfill.targetsCame("net", []);
   backfill.pageFailed("net", pages.at(-1)!);
   expect(sent.at(-1)).toBe("#cut LATEST 100");
   backfill.pageEnded("net", pages.at(-1)!, { times: [1000], lines: 1, incomplete: true });
@@ -167,29 +169,29 @@ test("a FAIL, a page honk cut short, or a page with no times ends that target fo
 });
 
 test("when the Log can't tell how much it holds, the backfill stops and is not done", () => {
-  const { backfill, clock, sent, answer, unreadable, done } = setup();
+  const { backfill, clock, sent, answer, targets, unreadable, done } = setup();
   backfill.ready("net");
   clock.advance(START_AFTER_MS);
-  backfill.targetsCame("net", [
-    { name: "#a", time: Date.now() },
-    { name: "#b", time: Date.now() },
+  targets([
+    { name: "#a", time: clock.now() },
+    { name: "#b", time: clock.now() },
   ]);
   unreadable();
   answer([1000]);
-  expect(sent).toHaveLength(2);
+  expect(sent).toHaveLength(3);
   expect(done()).toBe(false);
 });
 
 test("paging stops at the Log's retention: older Lines would only be removed again", () => {
   const keepsSince = Date.parse("2026-11-01T00:00:00Z");
-  const { backfill, clock, sent, answer, done } = setup({ keepsSince });
+  const { backfill, clock, sent, answer, targets, done } = setup({ keepsSince });
   backfill.ready("net");
   clock.advance(START_AFTER_MS);
-  backfill.targetsCame("net", [{ name: "#a", time: Date.now() }]);
+  targets([{ name: "#a", time: clock.now() }]);
   answer([keepsSince + 1000]);
   expect(sent.at(-1)).toBe(`#a BEFORE ${keepsSince + 1001} 100`);
   answer([keepsSince - 1000, keepsSince + 500]);
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(4);
   expect(done()).toBe(true);
 });
 
@@ -209,18 +211,20 @@ test("a target two TARGETS pages name in different case is paged once", () => {
 });
 
 test("a FAIL for TARGETS, or a lost connection, leaves the Network to the next start", () => {
-  const { backfill, clock, sent, pages, answer, done } = setup();
+  const { backfill, clock, sent, pages, answer, targets, done } = setup();
   backfill.ready("net");
   clock.advance(START_AFTER_MS);
-  backfill.targetsFailed("net");
+  // A FAIL for TARGETS stops the run, as a lost connection does.
+  backfill.stop("net");
+  backfill.targetsCame("net", [{ name: "#honk", time: clock.now() }]);
   expect(sent).toHaveLength(1);
 
   backfill.ready("net");
   clock.advance(START_AFTER_MS);
-  backfill.targetsCame("net", [{ name: "#honk", time: Date.now() }]);
+  targets([{ name: "#honk", time: clock.now() }]);
   backfill.stop("net");
   answer([]);
   backfill.pageFailed("net", pages.at(-1)!);
-  expect(sent).toHaveLength(3);
+  expect(sent).toHaveLength(4);
   expect(done()).toBe(false);
 });

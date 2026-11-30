@@ -11,6 +11,7 @@
  * dead connection still holds "goose". A line sent while you were away says "goose:".
  */
 
+import { parseTimestampParam } from "./ircLine.ts";
 import type { BufferKind, ChatMessage } from "../types.ts";
 import { type Casemapping, isChannelName, sameNick } from "./names.ts";
 import { isReadableLine } from "./readMarker.ts";
@@ -66,6 +67,25 @@ export const TARGETS_BATCH_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The targets a CHATHISTORY TARGETS reply names, channels and DMs, each with the time of
+ * its latest message if the line has one:
+ *
+ *   CHATHISTORY TARGETS #honk timestamp=2026-11-30T10:00:00.000Z -> { name: "#honk", time }
+ */
+export function targetsOf(
+  lines: readonly { command: string; params: readonly string[] }[],
+): { name: string; time?: number }[] {
+  const targets: { name: string; time?: number }[] = [];
+  for (const line of lines) {
+    const [sub, name, stamp] = line.params;
+    if (line.command !== "CHATHISTORY" || sub?.toUpperCase() !== "TARGETS" || !name) continue;
+    const time = parseTimestampParam(stamp);
+    targets.push(time === undefined ? { name } : { name, time });
+  }
+  return targets;
+}
+
+/**
  * The nicks that wrote to you, from the lines of a CHATHISTORY TARGETS reply:
  *
  *   CHATHISTORY TARGETS bob timestamp=2026-11-26T22:02:00.000Z
@@ -80,10 +100,8 @@ export function dmTargets(
   mapping: Casemapping,
 ): string[] {
   const nicks: string[] = [];
-  for (const line of lines) {
-    if (line.command !== "CHATHISTORY") continue;
-    const [sub, target] = line.params;
-    if (sub?.toUpperCase() !== "TARGETS" || !target || isChannelName(target)) continue;
+  for (const { name: target } of targetsOf(lines)) {
+    if (isChannelName(target)) continue;
     if (ownNicks.some((n) => sameNick(n, target, mapping))) continue;
     if (!nicks.some((n) => sameNick(n, target, mapping))) nicks.push(target);
   }

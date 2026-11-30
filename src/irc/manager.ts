@@ -38,7 +38,9 @@ import {
   historyFailTarget,
   labelOf,
   requestHistory,
+  requestTargets,
   takeFailedHistoryRequest,
+  takeHistoryRequest,
 } from "./history.ts";
 import { Membership } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
@@ -48,6 +50,7 @@ import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import { Outbox, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
+  targetsOf,
   isMissedLine,
   isMissedMention,
   MISSED_MARGIN_MS,
@@ -68,7 +71,7 @@ import {
   type Endpoint,
   type WhoisInfo,
 } from "./replies.ts";
-import { type LineTags, lineTags, MAX_LINE_BYTES, parseTimestampParam, timestampParam } from "./ircLine.ts";
+import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
 import {
   isAfterMarker,
   isMarkedRead,
@@ -108,7 +111,6 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
-import type { BackfillTarget } from "../log/backfill.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
@@ -172,8 +174,6 @@ interface ServerControl {
   missed?: MissedWindow;
   /** True once this connection asked who wrote to you while it was down (TARGETS). */
   targetsAsked: boolean;
-  /** The label of the backfill's CHATHISTORY TARGETS in flight, if one is. See backfill.ts. */
-  backfillTargetsLabel?: string;
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
@@ -320,29 +320,6 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
     session.markRead(nick);
     requestHistory(session, "LATEST", nick, anchor, limit);
   }
-}
-
-/** How many targets the backfill asks for in one CHATHISTORY TARGETS. See backfill.ts. */
-const BACKFILL_TARGETS_LIMIT = 100;
-
-/**
- * The targets a reply to CHATHISTORY TARGETS names, channels and DMs, with the time of
- * each one's latest message:
- *
- *   CHATHISTORY TARGETS #honk timestamp=2026-11-30T10:00:00.000Z -> { name: "#honk", time }
- *
- * A line with no time is left out: it can't be paged by time.
- */
-function backfillTargets(lines: readonly Message[]): BackfillTarget[] {
-  const targets: BackfillTarget[] = [];
-  for (const line of lines) {
-    const [sub, name, stamp] = line.params;
-    const time = parseTimestampParam(stamp);
-    if (line.command === "CHATHISTORY" && sub?.toUpperCase() === "TARGETS" && name && time !== undefined) {
-      targets.push({ name, time });
-    }
-  }
-  return targets;
 }
 
 /**
@@ -1126,7 +1103,6 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
     ctrl.targetsAsked = false;
-    ctrl.backfillTargetsLabel = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     // The mode syntax stays: the Lines on screen were read with it, and the Network
@@ -1433,19 +1409,14 @@ export class IrcManager {
         target === undefined ? undefined : this.key(serverId, target),
       );
       const buffer = failed?.target ?? target;
-      const label = labelOf(line.msg.tags, line.batch);
-      if (label !== undefined && label === ctrl.backfillTargetsLabel) {
+      if (failed?.backfill || failed?.backfillTargets) {
         // The backfill shows nothing on screen, its FAILs neither.
-        ctrl.backfillTargetsLabel = undefined;
-        return this.logRecorder?.backfillTargetsFailed(serverId);
+        return this.logRecorder?.backfillFailed(serverId, failed.backfill);
       }
       if (params[2]?.toUpperCase() === "TARGETS") {
         // No list comes. The DMs open on screen still ask.
         const session = this.liveSession(serverId);
         if (session) this.loadMissedDms(serverId, session, []);
-      } else if (failed?.backfill) {
-        // The backfill shows nothing on screen, its FAILs neither.
-        return this.logRecorder?.backfillFailed(serverId, failed.backfill);
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
@@ -1669,12 +1640,10 @@ export class IrcManager {
     if (batch.type === MULTILINE_BATCH) return this.onMultiline(serverId, batch);
     if (TARGETS_BATCH_TYPES.has(batch.type)) {
       const lines = [...linesOf(batch)].map((l) => l.msg);
-      const ctrl = this.getControl(serverId);
+      // Only the backfill's TARGETS has a label (see askBackfillTargets).
       const label = labelOf(batch.tags, batch.parent);
-      if (label !== undefined && label === ctrl.backfillTargetsLabel) {
-        ctrl.backfillTargetsLabel = undefined;
-        return this.logRecorder?.backfillTargets(serverId, backfillTargets(lines));
-      }
+      const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
+      if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
       return this.loadMissedDms(serverId, conn.session, lines);
     }
     this.history.batchEnd(serverId, conn.session, batch);
@@ -2179,10 +2148,7 @@ export class IrcManager {
         this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", text)),
       requestBackfillTargets: (serverId, from, to) => {
         const session = this.liveSession(serverId);
-        if (!session) return 0;
-        const limit = clampLimit(BACKFILL_TARGETS_LIMIT, session.chathistoryLimit);
-        this.getControl(serverId).backfillTargetsLabel = askBackfillTargets(session, from, to, limit);
-        return limit;
+        if (session) askBackfillTargets(session, this.getControl(serverId).historyRequests, from, to);
       },
       requestBackfill: (serverId, page) => {
         const session = this.liveSession(serverId);
@@ -2379,9 +2345,7 @@ export class IrcManager {
     if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    session.send("CHATHISTORY", ["TARGETS", timestampParam(from), timestampParam(Date.now()), "50"], {
-      lane: "background",
-    });
+    requestTargets(session, from, Date.now(), 50);
     this.logRecorder?.askedTargets(serverId);
   }
 

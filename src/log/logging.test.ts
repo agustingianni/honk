@@ -16,6 +16,8 @@ import { nickColor } from "../theme.ts";
 import { modeSegments } from "../ui/modeLine.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log.ts";
 import { storedMessages } from "./scrollback.ts";
+import { BACKFILL_SINCE } from "./backfill.ts";
+import { timestampParam } from "../irc/ircLine.ts";
 
 /** How long a test waits for History after a reconnect. */
 const HISTORY_WAIT_MS = 5000;
@@ -1212,7 +1214,7 @@ describe("the backfill of a new Network (#243)", () => {
     fake.received.filter(
       (l) =>
         l.command === "CHATHISTORY" &&
-        (l.params[0] === "BEFORE" || (l.params[0] === "TARGETS" && l.params[1]?.startsWith("timestamp=2000-"))),
+        (l.params[0] === "BEFORE" || (l.params[0] === "TARGETS" && l.params[1] === timestampParam(BACKFILL_SINCE))),
     );
   /** History in #honk (joined), #old (not joined), and DMs from dave (open) and erin (not open). */
   const history = (fake: FakeIrcd) => {

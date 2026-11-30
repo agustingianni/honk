@@ -1274,10 +1274,10 @@ export class FakeIrcd {
       return;
     }
     const me = this.lower(c.nick!);
+    const limit = Math.min(this.chathistoryLimit, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
     if (sub === "TARGETS") {
       const from = this.anchorTime(params[1]) ?? 0;
       const to = this.anchorTime(params[2]) ?? this.now();
-      const limit = Math.min(this.chathistoryLimit, Number(params[3]) || 50);
       // Each channel and DM partner with a message in the range, like soju, by the time of
       // its latest message, oldest first, up to `limit`.
       const latest = new Map<string, { name: string; time: number }>();
@@ -1303,7 +1303,6 @@ export class FakeIrcd {
     }
 
     const target = params[1] ?? "";
-    const limit = Math.min(this.chathistoryLimit, Number(sub === "BETWEEN" ? params[4] : params[3]) || 50);
     const inTarget = (m: StoredMessage) =>
       isChannel(target)
         ? this.lower(m.target) === this.lower(target)
