@@ -245,11 +245,12 @@ type SessionState =
   `CAP LS 302` goes out first, since it holds no secret, and honk stops unless
   the reply offers an sts port. CAP LS before NICK and USER is valid: the server
   holds registration until CAP END. Only a server's own answer stops honk: a
-  whole CAP LS without an sts port, 421 or 451 (no CAP), or lines but no CAP
-  reply for the 60 s register timeout. IRCnet's ircd 2.11.3 (no CAP) does the
-  last: in the lab it sent only `020 * :Please wait...` to a lone CAP LS, then
-  `ERROR :Closing Link: ... (Ping timeout)` after 91 s. It never sends 421 to a
-  client that has not registered (`common/parse.c`). A close, an ERROR or a
+  whole CAP LS without an sts port, 421 or 451 (no CAP), or two attempts in a
+  row that got lines but no CAP reply (one may be a busy server, slow to answer
+  CAP). An ERROR line alone does not count. IRCnet's ircd 2.11.3 (no CAP) is the
+  last case: in the lab it sent only `020 * :Please wait...` to a lone CAP LS,
+  then `ERROR :Closing Link: ... (Ping timeout)` after 91 s. It never sends 421
+  to a client that has not registered (`common/parse.c`). A close, an ERROR or a
   silent link retries as on any link, with CAP LS alone each time. Not yet seen
   on a real server: 421 or 451 to a lone CAP LS.
 - **ISUPPORT:** apply the tokens in order. `-TOKEN` deletes a token, which
