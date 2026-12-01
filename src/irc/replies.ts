@@ -8,6 +8,7 @@
  */
 
 import { hostPort } from "../connectTarget.ts";
+import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
 import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
@@ -714,7 +715,9 @@ export function whowasLines(nick: string, entries: readonly WhowasEntry[]): stri
   if (entries.length === 0) return [`The server has no record of ${nick}.`];
   const lines: string[] = [];
   for (const e of entries) {
-    lines.push(`${e.nick} was ${userText(e)}${e.server ? ` on ${serverText(e)}` : ""}`);
+    // The server's own time format, as honk shows times: see serverTime.
+    const when = e.serverInfo && (serverTime(e.serverInfo) ?? e.serverInfo);
+    lines.push(`${e.nick} was ${userText(e)}${e.server ? ` on ${serverText({ ...e, serverInfo: when })}` : ""}`);
     if (e.account) lines.push(`${e.nick} was logged in as ${e.account}`);
   }
   return lines;

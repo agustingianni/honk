@@ -83,7 +83,7 @@ test("/whowas says who the nick was and when they left", async () => {
   await until(() => !users("#honk").includes("carol"));
   m.handleInput("/whowas carol");
   await until(() => texts("#honk").some((t) => t.startsWith("carol was ")));
-  expect(texts("#honk").at(-1)).toMatch(/^carol was ~carol@fake\.host \(carol the fake user\) on fake\.irc \(.+ GMT\)$/);
+  expect(texts("#honk").at(-1)).toMatch(/^carol was ~carol@fake\.host \(carol the fake user\) on fake\.irc \(\d{4}-\d{2}-\d{2} \d{2}:\d{2}\)$/);
 });
 
 test("/whowas of a nick the server has no record of shows the server error once", async () => {

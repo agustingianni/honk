@@ -325,12 +325,13 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
     expect(
       whowasLines("bob", [
         { ...bob, server: "irc.libera.chat", serverInfo: "Mon Dec 1 10:00:00 2025", account: "bobby" },
-        { ...bob, realname: "bob" },
+        { ...bob, realname: "bob", server: "irc.example.org", serverInfo: "Example network" },
       ]),
     ).toEqual([
-      "bob was ~bob@example.org (Bob Smith) on irc.libera.chat (Mon Dec 1 10:00:00 2025)",
+      "bob was ~bob@example.org (Bob Smith) on irc.libera.chat (2025-12-01 10:00, server time)",
       "bob was logged in as bobby",
-      "bob was ~bob@example.org",
+      // Not a time honk knows: the server's text as it is.
+      "bob was ~bob@example.org on irc.example.org (Example network)",
     ]);
     expect(whowasLines("bob", [])).toEqual(["The server has no record of bob."]);
   });
