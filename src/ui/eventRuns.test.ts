@@ -248,6 +248,19 @@ describe("runText", () => {
     expect(runText(quits, 20).text).toBe("4 quit (netsplit ir…");
   });
 
+  test("a narrow netsplit line never starts with a space and keeps its count (#391)", () => {
+    const quits = ["lou", "nina", "pat", "quinn"].map((n) => inSplit(quit(n), SPLIT));
+    const full = runText(quits, 200).text.length;
+    for (let room = 1; room <= full; room++) {
+      const { text } = runText(quits, room);
+      expect(text.length).toBeGreaterThan(0);
+      expect(text.length).toBeLessThanOrEqual(room);
+      expect(text).not.toStartWith(" ");
+      // "4 quit…" is the first width with the whole count on the line.
+      if (room >= "4 quit…".length) expect(text).toMatch(/^(4|lou(, \w+)*( \+\d)?) quit/);
+    }
+  });
+
   test("with no room at all, the line is empty", () => {
     expect(runText([joined("a"), joined("b"), quit("c")], 0).text).toBe("");
   });
