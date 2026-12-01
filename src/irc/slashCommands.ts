@@ -15,7 +15,7 @@ import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
-import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, canPin, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import {
   banMask,
   channelOnly,
@@ -31,7 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { bufferKindFor, casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
+import { bufferKindFor, casemappingOf, isChannelName, viaServer, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -427,8 +427,9 @@ export class Commands {
         if (!server) return reply(notConnectedText(server), "error");
         if (args.length > 0) return reply(`/${cmd} takes no name: it acts on the buffer you are in.`, "error");
         if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
-        if (bufferKindFor(activeBuffer) === "dcc") return reply("A DCC chat cannot be pinned: it ends when its connection does.", "error");
         const name = bufferKey(server, activeBuffer);
+        const here = server.buffers[name];
+        if (here && !canPin(here)) return reply("A DCC chat cannot be pinned: it ends when its connection does.", "error");
         const done = cmd === "pin" ? this.host.pin(server.id, name) : this.host.unpin(server.id, name);
         if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
         return;
@@ -669,7 +670,7 @@ export class Commands {
         if (activeBuffer === STATUS_BUFFER) {
           return reply(insideOnly("history"), "error");
         }
-        if (bufferKindFor(activeBuffer) === "dcc") {
+        if (!viaServer(bufferKindFor(activeBuffer))) {
           return reply("A DCC chat goes straight between two people: no server keeps its history.", "error");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));

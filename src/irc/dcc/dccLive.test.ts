@@ -7,7 +7,7 @@ import { until } from "../../../dev/fakeircd/testing.ts";
 import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { IrcManager } from "../manager.ts";
-import { DEFAULT_DCC } from "./dcc.ts";
+import { DEFAULT_DCC } from "./settings.ts";
 
 /**
  * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
@@ -50,7 +50,7 @@ describe("DCC between two clients through fakeircd", () => {
     const data = new Uint8Array(300_000).map((_, i) => (i * 7) % 256);
     const sender = await DccFileSender.start(data);
     bob.handleInput(`/ctcp goose ${sender.offer("notes.bin")}`);
-    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers notes.bin")));
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers the file notes.bin")));
     expect(sender.connections).toBe(0);
     goose.handleInput("/dcc accept 1");
     await until(() => texts(goose, "*status").some((t) => t.startsWith("Saved notes.bin from bob")));

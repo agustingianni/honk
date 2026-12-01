@@ -1,6 +1,7 @@
 import { measureEditText, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
 import { theme } from "../theme.ts";
 import type { BufferState, ConnectionStatus, ServerState } from "../types.ts";
+import { isPersonal } from "../irc/names.ts";
 import { glyphs } from "./glyphs.ts";
 
 /**
@@ -134,7 +135,7 @@ export function noticeLabel(from: string | undefined): string {
  * so a DM's count is not marked, nor a DCC chat's ("=bob"). A DM's mention with no unread line is, as "!".
  */
 export function marksMention(buf: Pick<BufferState, "kind" | "hasMention" | "unread">): boolean {
-  return buf.hasMention && ((buf.kind !== "dm" && buf.kind !== "dcc") || buf.unread === 0);
+  return buf.hasMention && (!isPersonal(buf.kind) || buf.unread === 0);
 }
 
 /**

@@ -939,7 +939,7 @@ is needed; the other keys show their defaults:
 Even then, honk asks for each offer, and nothing connects until you accept it:
 
 ```
-bob offers notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1 to save it in ~/Downloads/honk, or /dcc decline 1.
+bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1 to save it in ~/Downloads/honk, or /dcc decline 1.
 /dcc accept 1              -> saves ~/Downloads/honk/notes.txt
 /dcc accept 1 todo.txt     -> saves it as todo.txt
 /dcc                       -> lists the offers, and how far each file is

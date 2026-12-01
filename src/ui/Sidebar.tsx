@@ -1,5 +1,5 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
-import { STATUS_BUFFER } from "../irc/names.ts";
+import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
@@ -194,7 +194,7 @@ const MIDDLE_BUTTON = 1;
 function nameColor(buf: BufferState, isActive: boolean, pinnedOffline: boolean): string {
   if (isActive) return theme.fgBright;
   if (pinnedOffline) return theme.fgMuted;
-  if (buf.hasMention && (buf.kind === "dm" || buf.kind === "dcc")) return theme.red;
+  if (buf.hasMention && isPersonal(buf.kind)) return theme.red;
   if (buf.kicked || buf.joinOnEnter) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;

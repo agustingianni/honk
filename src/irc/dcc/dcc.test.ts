@@ -7,7 +7,8 @@ import { fakeClock } from "../../fakeClock.ts";
 import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { MAX_CHAT_LINES_PER_SECOND } from "./chat.ts";
-import { Dcc, DEFAULT_DCC, OFFER_BURST, OFFER_TTL_MS, OFFER_WINDOW_MS } from "./dcc.ts";
+import { DEFAULT_DCC } from "./settings.ts";
+import { Dcc, OFFER_BURST, OFFER_TTL_MS, OFFER_WINDOW_MS } from "./dcc.ts";
 
 /** A Dcc on a fake clock; `shown` holds each line as it would show. */
 function setup(settings: Partial<DccSettings> = {}) {
@@ -22,8 +23,8 @@ function setup(settings: Partial<DccSettings> = {}) {
       chatNote: (_id, buffer, text) => void shown.push(`${buffer}: ${text}`),
     },
     { ...DEFAULT_DCC, downloads, ...settings },
-    clock,
     { connectMs: 2000, idleMs: 2000 },
+    clock,
   );
   const run = (...words: string[]) => dcc.command("lab", words).map((l) => l.text);
   return { dcc, shown, clock, downloads, run };
@@ -54,8 +55,8 @@ describe("DCC on: the offer", () => {
   test("waits for /dcc accept, and says what accepting shows", () => {
     const { dcc, shown, run } = setup(ON);
     dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200");
-    expect(shown[0]).toContain("bob offers notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1");
-    expect(run()).toEqual(["1: bob offers notes.txt (1.2 KB). /dcc accept 1 or /dcc decline 1"]);
+    expect(shown[0]).toContain("bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1");
+    expect(run()).toEqual(["1: bob offers the file notes.txt (1.2 KB). /dcc accept 1 or /dcc decline 1"]);
   });
 
   test("an offer to a private address is refused, and allowLan allows it", () => {
@@ -114,7 +115,7 @@ describe("DCC on: the offer", () => {
   test("the nick and the file name show without control characters", () => {
     const { dcc, shown } = setup(ON);
     dcc.offer("lab", "b\x1b[31mob", "SEND \"a\x1b]52;c;eA==\x07\u202Etxt.exe\" 1572395042 5000 1");
-    expect(shown[0]).toStartWith("b[31mob offers a]52;c;eA==txt.exe (1 byte)");
+    expect(shown[0]).toStartWith("b[31mob offers the file a]52;c;eA==txt.exe (1 byte)");
     expect(shown[0]).not.toMatch(/[\x00-\x1f\u202E]/);
   });
 
@@ -137,7 +138,7 @@ describe("DCC on: accepting", () => {
     writeFileSync(downloads, "a file where the folder should be");
     dcc.offer("lab", "bob", "SEND notes.txt 2130706433 5000 5");
     expect(run("accept", "1")[0]).toStartWith("Can't save the file from bob:");
-    expect(run()).toEqual(["1: bob offers notes.txt (5 bytes). /dcc accept 1 or /dcc decline 1"]);
+    expect(run()).toEqual(["1: bob offers the file notes.txt (5 bytes). /dcc accept 1 or /dcc decline 1"]);
   });
 
   test("/dcc on another server sees none of this server's offers", () => {
@@ -166,7 +167,7 @@ describe("DCC on: accepting", () => {
     const sender = await DccFileSender.start(Buffer.from("hello"));
     const { dcc, shown, run, downloads } = setup(LAN);
     dcc.offer("lab", "bob", sender.offer("../../.profile").slice(4));
-    expect(shown[0]).toContain("bob offers profile (5 bytes) from 127.0.0.1.");
+    expect(shown[0]).toContain("bob offers the file profile (5 bytes) from 127.0.0.1.");
     expect(run("accept", "1", "my", "notes.txt")[0]).toStartWith("Receiving my notes.txt (5 bytes) from bob at 127.0.0.1 port");
     await until(() => shown.some((l) => l.startsWith("Saved")));
     expect(readFileSync(join(downloads, "my notes.txt"), "utf8")).toBe("hello");

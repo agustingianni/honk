@@ -17,6 +17,8 @@ import {
   type Casemapping,
   bufferKindFor,
   casemappingOf,
+  isPersonal,
+  viaServer,
   DEFAULT_CASEMAPPING,
   mentionsHighlight,
   mentionsNick,
@@ -619,7 +621,6 @@ export class IrcManager {
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
       },
       options.dcc,
-      undefined,
       options.dccTimeouts,
     );
     this.log = options.log;
@@ -2308,7 +2309,7 @@ export class IrcManager {
 
     const buf = createBuffer(name, kind);
     // A new Buffer starts with its last Lines from the Log, from before this run.
-    if (this.log && kind !== "status" && kind !== "dcc") {
+    if (this.log && viaServer(kind)) {
       buf.messages = this.logScrollback(serverId, name);
       const ctrl = this.getControl(serverId);
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
@@ -2388,7 +2389,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);
     const buf = server?.buffers[name];
-    if (!this.log || !server || !buf || buf.kind === "status" || buf.kind === "dcc") return undefined;
+    if (!this.log || !server || !buf || !viaServer(buf.kind)) return undefined;
     return { log: this.log, server, name, buf };
   }
 
@@ -2948,7 +2949,7 @@ export class IrcManager {
    * History line that is for you is a Mention; see missed.ts.
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
-    if (message.isMention || kind === "dm" || kind === "dcc") return true;
+    if (message.isMention || isPersonal(kind)) return true;
     const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick];
     const mapping = this.casemapping(serverId);
     return (
@@ -2975,7 +2976,7 @@ export class IrcManager {
     const session = this.liveSession(serverId);
     const ctrl = this.getControl(serverId);
     const buf = this.servers.get(serverId)?.buffers[bufferName];
-    if (!session || !ctrl.registered || !buf || buf.kind === "status" || buf.kind === "dcc") return undefined;
+    if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
     return newestServerTime(buf.messages);
   }
@@ -3542,10 +3543,10 @@ export class IrcManager {
    * start with "="), and puts it on screen. Its key.
    */
   private openDccChat(serverId: string, nick: string): string {
-    const name = `=${nick}`;
-    this.ensureBuffer(serverId, name, "dcc", true);
-    this.setActive(serverId, this.bufferKey(serverId, name));
-    return this.bufferKey(serverId, name);
+    const key = this.bufferKey(serverId, `=${nick}`);
+    this.ensureBuffer(serverId, key, "dcc", true);
+    this.setActive(serverId, key);
+    return key;
   }
 
   /**

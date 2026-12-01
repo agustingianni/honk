@@ -15,6 +15,7 @@
 
 import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync } from "node:fs";
 import { basename, dirname, extname, join, sep } from "node:path";
+import { byteLength, cutText } from "../protocol/splitter.ts";
 
 /** The longest file name honk writes, in UTF-8 bytes. Most file systems allow 255. */
 export const MAX_NAME_BYTES = 200;
@@ -42,17 +43,12 @@ export function safeFileName(offered: string): string {
   return name === "" ? FALLBACK : name;
 }
 
-/** `name` cut to at most `max` UTF-8 bytes, keeping its extension when it is short. */
+/** `name` cut to at most `max` UTF-8 bytes on a character boundary, keeping its extension when it is short. */
 function cutToBytes(name: string, max: number): string {
-  const bytes = (s: string) => Buffer.byteLength(s, "utf8");
-  if (bytes(name) <= max) return name;
+  if (byteLength(name) <= max) return name;
   const ext = extname(name);
-  const keep = bytes(ext) <= 20 ? ext : "";
-  let stem = name.slice(0, name.length - keep.length);
-  // By code point, so a character is never cut in two.
-  const chars = [...stem];
-  while (chars.length > 0 && bytes(chars.join("")) + bytes(keep) > max) chars.pop();
-  stem = chars.join("").replace(/[.\s]+$/, "");
+  const keep = byteLength(ext) <= 20 ? ext : "";
+  const stem = cutText(name.slice(0, name.length - keep.length), max - byteLength(keep)).replace(/[.\s]+$/, "");
   return stem === "" ? cutToBytes(FALLBACK + keep, max) : stem + keep;
 }
 

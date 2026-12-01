@@ -16,6 +16,7 @@
  */
 
 import { BlockList, isIPv4 } from "node:net";
+import { isPrivateAddress } from "../protocol/session.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "blocked";
 
@@ -29,18 +30,8 @@ function blockList(subnets: readonly string[]): BlockList {
   return list;
 }
 
+/** Loopback, told apart from the rest of isPrivateAddress for the line's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);
-
-/** Private networks (RFC 1918, RFC 6598 shared space, IPv6 unique local) and link-local. */
-const LAN = blockList([
-  "10.0.0.0/8",
-  "172.16.0.0/12",
-  "192.168.0.0/16",
-  "100.64.0.0/10",
-  "169.254.0.0/16",
-  "fc00::/7",
-  "fe80::/10",
-]);
 
 /** IANA special-purpose ranges that are not LAN or loopback, and every multicast range. */
 const BLOCKED = blockList([
@@ -78,7 +69,8 @@ export function addressScope(address: string): AddressScope {
   const ip = mapped ?? address;
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
   if (LOOPBACK.check(ip, family)) return "loopback";
-  if (LAN.check(ip, family)) return "lan";
+  // The same list that decides where a password may go in plain text (session.ts).
+  if (isPrivateAddress(ip)) return "lan";
   if (BLOCKED.check(ip, family)) return "blocked";
   if (family === "ipv6" && !GLOBAL_V6.check(ip, family)) return "blocked";
   return "public";
@@ -91,14 +83,15 @@ export function addressScope(address: string): AddressScope {
  * do that yet (#385).
  *
  *   refusal("8.8.8.8", 5000, false)     -> undefined
- *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network"
+ *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network. To allow ..."
  *   refusal("8.8.8.8", 22, false)       -> "port 22 is below 1024"
  */
 export function refusal(address: string, port: number, allowLan: boolean): string | undefined {
   const scope = addressScope(address);
   if (scope === "blocked") return `${address} is a reserved, multicast or tunnel address`;
-  if (scope === "lan" && !allowLan) return `${address} is an address on a private network`;
-  if (scope === "loopback" && !allowLan) return `${address} is this computer`;
+  const lanHint = 'To allow those, set "allowLan": true in "dcc" in your config';
+  if (scope === "lan" && !allowLan) return `${address} is an address on a private network. ${lanHint}`;
+  if (scope === "loopback" && !allowLan) return `${address} is this computer. ${lanHint}`;
   if (port === 0) return "it asks for passive DCC, which honk does not support yet";
   if (port < 1024) return `port ${port} is below 1024`;
   return undefined;

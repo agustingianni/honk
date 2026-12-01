@@ -13,6 +13,7 @@
  */
 
 import type { Socket } from "node:net";
+import type { Clock } from "../../clock.ts";
 import { decodeLine, LineFramer } from "../protocol/framer.ts";
 import { parseCtcp } from "../protocol/view.ts";
 import { dccConnect, type DccTimeouts } from "./transfer.ts";
@@ -33,6 +34,8 @@ export interface DccChatOptions {
   address: string;
   port: number;
   timeouts: DccTimeouts;
+  /** For the flood limit. */
+  clock: Clock;
   /** The connection is open. */
   open: () => void;
   line: (text: string, action: boolean) => void;
@@ -55,8 +58,11 @@ export class DccChat {
       for (const ev of this.framer.push(chunk)) {
         if (this.ended) return;
         if (ev.kind !== "line") continue;
-        const second = Math.floor(Date.now() / 1000);
-        if (second !== this.second) [this.second, this.linesThisSecond] = [second, 0];
+        const second = Math.floor(this.o.clock.now() / 1000);
+        if (second !== this.second) {
+          this.second = second;
+          this.linesThisSecond = 0;
+        }
         if (++this.linesThisSecond > MAX_CHAT_LINES_PER_SECOND) {
           return this.end(`the other side sent more than ${MAX_CHAT_LINES_PER_SECOND} lines in one second`);
         }

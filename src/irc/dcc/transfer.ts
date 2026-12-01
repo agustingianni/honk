@@ -125,6 +125,11 @@ export class FileReceive {
     return this.received;
   }
 
+  /** The size the offer gave: the transfer ends there. */
+  get size(): number {
+    return this.o.size;
+  }
+
   /** Stops the transfer and deletes the incomplete file. */
   cancel(reason = "cancelled"): void {
     this.finish(reason);

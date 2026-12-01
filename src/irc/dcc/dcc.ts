@@ -11,7 +11,7 @@
  * With "dcc": { "enabled": true }, the offer waits for you, and nothing connects and
  * nothing is written until you accept that one offer:
  *
- *   -> "bob offers notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob,
+ *   -> "bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob,
  *       who then sees your IP address. Type /dcc accept 1 to save it in
  *       ~/Downloads/honk, or /dcc decline 1."
  *   /dcc accept 1           -> connects, writes ~/Downloads/honk/notes.txt
@@ -38,29 +38,31 @@ import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
 import { downloadFolder, openNewFile, safeFileName } from "./fileName.ts";
 import { formatSize, parseDccOffer, type DccOffer } from "./offer.ts";
+import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts } from "./transfer.ts";
 
 /** How many offers show per server in OFFER_WINDOW_MS. More are dropped without a line. */
 export const OFFER_BURST = 3;
 export const OFFER_WINDOW_MS = 30_000;
 /** How many offers wait for an answer at once. A new one drops the oldest. */
-export const MAX_PENDING = 10;
+const MAX_PENDING = 10;
 /** How long an offer waits for /dcc accept. */
 export const OFFER_TTL_MS = 10 * 60_000;
-/** How many files honk receives at once. */
-export const MAX_FILES = 3;
-/** How many DCC chats honk keeps open at once. */
-export const MAX_CHATS = 5;
+/** How many files (SEND) and DCC chats (CHAT) honk runs at once. */
+const MAX_RUNNING = { SEND: 3, CHAT: 5 } as const;
 /** The longest file name a line shows, in characters. */
 const SHOWN_NAME = 80;
 
-/** The settings when the config has no "dcc". */
-export const DEFAULT_DCC: DccSettings = {
-  enabled: false,
-  downloads: `${homedir()}/Downloads/honk`,
-  maxSizeMB: 100,
-  allowLan: false,
-};
+/** Says that DCC is off, and which key turns it on. */
+const DCC_OFF = 'DCC is off. To allow it, set "dcc": { "enabled": true } in your config.';
+
+/** A line that /dcc shows. */
+export interface Reply {
+  text: string;
+  kind: "system" | "error";
+}
+
+const say = (text: string, kind: Reply["kind"] = "system"): Reply[] => [{ text, kind }];
 
 /** What Dcc needs from the manager. */
 export interface DccHost {
@@ -82,18 +84,10 @@ interface Waiting {
   at: number;
 }
 
+/** An accepted offer: a file on its way, or an open chat. The Map key is its offer's id. */
 type Running =
-  | {
-      id: number;
-      kind: "file";
-      serverId: string;
-      from: string;
-      name: string;
-      path: string;
-      size: number;
-      receive: FileReceive;
-    }
-  | { id: number; kind: "chat"; serverId: string; from: string; buffer: string; chat: DccChat };
+  | { kind: "SEND"; serverId: string; from: string; name: string; receive: FileReceive }
+  | { kind: "CHAT"; serverId: string; from: string; buffer: string; chat: DccChat };
 
 /** A path with the home folder as "~", as lines show it. */
 function shownPath(path: string): string {
@@ -117,8 +111,8 @@ export class Dcc {
   constructor(
     private readonly host: DccHost,
     private readonly settings: DccSettings = DEFAULT_DCC,
-    private readonly clock: Clock = systemClock,
     private readonly timeouts: DccTimeouts = DEFAULT_TIMEOUTS,
+    private readonly clock: Clock = systemClock,
   ) {}
 
   /**
@@ -134,12 +128,7 @@ export class Dcc {
     const nick = shown(from);
     if (!this.settings.enabled) {
       const type = parsed.ok ? parsed.offer.type : parsed.type;
-      const what =
-        parsed.ok && parsed.offer.type === "SEND"
-          ? `the file ${this.describe(parsed.offer)} over DCC`
-          : type === "CHAT"
-            ? "a DCC chat"
-            : "a file over DCC";
+      const what = parsed.ok && type === "SEND" ? `${describe(parsed.offer)} over DCC` : type === "CHAT" ? "a DCC chat" : "a file over DCC";
       return this.host.show(
         serverId,
         `${nick} offered ${what}. DCC is off: accepting would show ${nick} your IP address. To allow it, set "dcc": { "enabled": true } in your config.`,
@@ -151,10 +140,7 @@ export class Dcc {
     }
     const offer = parsed.offer;
     const why = this.refusal(offer);
-    if (why) {
-      const what = offer.type === "SEND" ? `the file ${shown(safeFileName(offer.file))}` : "a DCC chat";
-      return this.host.show(serverId, `honk refused ${what} from ${nick}: ${why}.`, "system");
-    }
+    if (why) return this.host.show(serverId, `honk refused ${describe(offer, false)} from ${nick}: ${why}.`, "system");
     this.prune();
     if (this.waiting.length >= MAX_PENDING) this.waiting.shift();
     const id = this.nextId++;
@@ -163,10 +149,9 @@ export class Dcc {
       offer.type === "SEND"
         ? `Type /dcc accept ${id} to save it in ${shownPath(this.settings.downloads)}, or /dcc decline ${id}.`
         : `Type /dcc accept ${id} to chat, or /dcc decline ${id}.`;
-    const what = offer.type === "SEND" ? this.describe(offer) : "a DCC chat";
     this.host.show(
       serverId,
-      `${nick} offers ${what} from ${offer.address}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
+      `${nick} offers ${describe(offer)} from ${offer.address}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
       "system",
     );
   }
@@ -181,29 +166,26 @@ export class Dcc {
    *   /dcc decline 1          -> forget offer 1: nothing is sent
    *   /dcc close 2            -> stop transfer or chat 2, or decline offer 2
    */
-  command(serverId: string, words: readonly string[]): { text: string; kind: "system" | "error" }[] {
+  command(serverId: string, words: readonly string[]): Reply[] {
     const [sub = "", idText = "", ...nameWords] = words;
-    const say = (text: string, kind: "system" | "error" = "system") => [{ text, kind }];
     if (sub === "") return this.list(serverId).map((text) => ({ text, kind: "system" as const }));
     const action = sub.toLowerCase();
     if (!["accept", "decline", "close"].includes(action)) {
       return say(`/dcc ${shown(sub)} is not a DCC command. Usage: /dcc [accept|decline|close] [number] [name]`, "error");
     }
-    if (!this.settings.enabled) {
-      return say('DCC is off. To allow it, set "dcc": { "enabled": true } in your config.', "error");
-    }
+    if (!this.settings.enabled) return say(DCC_OFF, "error");
     const id = /^\d+$/.test(idText) ? Number(idText) : NaN;
     if (Number.isNaN(id)) return say(`Usage: /dcc ${action} <number>. Type /dcc to see the numbers.`, "error");
     this.prune();
     if (action === "accept") return this.accept(serverId, id, nameWords.join(" "));
-    const i = this.waiting.findIndex((w) => w.id === id && w.serverId === serverId);
+    const i = this.waitingIndex(serverId, id);
     if (i !== -1) {
       this.waiting.splice(i, 1);
       return say(`Declined DCC offer ${id}. honk sent nothing to the sender.`);
     }
     const run = this.running.get(id);
     if (action === "close" && run?.serverId === serverId) {
-      if (run.kind === "file") run.receive.cancel("you closed it");
+      if (run.kind === "SEND") run.receive.cancel("you closed it");
       else run.chat.close();
       return [];
     }
@@ -213,7 +195,7 @@ export class Dcc {
   /** The DCC chat in Buffer `buffer` (its key) of `serverId`, if one is or was open there. */
   chatIn(serverId: string, buffer: string): DccChat | undefined {
     for (const r of this.running.values()) {
-      if (r.kind === "chat" && r.serverId === serverId && r.buffer === buffer) return r.chat;
+      if (r.kind === "CHAT" && r.serverId === serverId && r.buffer === buffer) return r.chat;
     }
     return undefined;
   }
@@ -225,7 +207,7 @@ export class Dcc {
     }
     for (const r of [...this.running.values()]) {
       if (serverId !== undefined && r.serverId !== serverId) continue;
-      if (r.kind === "file") r.receive.cancel("honk closed the server");
+      if (r.kind === "SEND") r.receive.cancel("honk closed the server");
       else r.chat.close("honk closed the server");
     }
   }
@@ -233,37 +215,27 @@ export class Dcc {
   /** The lines /dcc shows on a server. */
   list(serverId: string): string[] {
     this.prune();
-    if (!this.settings.enabled) return ['DCC is off. To allow it, set "dcc": { "enabled": true } in your config.'];
+    if (!this.settings.enabled) return [DCC_OFF];
     const lines: string[] = [];
     for (const w of this.waiting) {
       if (w.serverId !== serverId) continue;
-      const what = w.offer.type === "SEND" ? this.describe(w.offer) : "a chat";
-      lines.push(`${w.id}: ${shown(w.from)} offers ${what}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
+      lines.push(`${w.id}: ${shown(w.from)} offers ${describe(w.offer)}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
     }
-    for (const r of this.running.values()) {
+    for (const [id, r] of this.running) {
       if (r.serverId !== serverId) continue;
       lines.push(
-        r.kind === "file"
-          ? `${r.id}: receiving ${shown(r.name)} from ${shown(r.from)}, ${percent(r.receive.bytes, r.size)} of ${formatSize(r.size)}. /dcc close ${r.id} stops it`
-          : `${r.id}: chat with ${shown(r.from)} in ${r.buffer}. /dcc close ${r.id} ends it`,
+        r.kind === "SEND"
+          ? `${id}: receiving ${r.name} from ${shown(r.from)}, ${percent(r.receive.bytes, r.receive.size)} of ${formatSize(r.receive.size)}. /dcc close ${id} stops it`
+          : `${id}: chat with ${shown(r.from)} in ${r.buffer}. /dcc close ${id} ends it`,
       );
     }
     return lines.length > 0 ? lines : ["No DCC offers or transfers on this server."];
   }
 
-  /** "notes.txt, 1.2 KB" for an offer of a file. */
-  private describe(offer: Extract<DccOffer, { type: "SEND" }>): string {
-    const name = shown(safeFileName(offer.file));
-    return offer.size === undefined ? name : `${name} (${formatSize(offer.size)})`;
-  }
-
   /** Why honk refuses an offer with DCC on, or undefined. */
   private refusal(offer: DccOffer): string | undefined {
     const why = refusal(offer.address, offer.port, this.settings.allowLan);
-    if (why) {
-      const lan = why.includes("private network") || why.includes("this computer");
-      return lan ? `${why}. To allow those, set "allowLan": true in "dcc" in your config` : why;
-    }
+    if (why) return why;
     if (offer.type === "CHAT") return undefined;
     if (offer.size === undefined) return "the offer gives no size, so honk can't limit it";
     const max = this.settings.maxSizeMB * 1024 * 1024;
@@ -274,29 +246,35 @@ export class Dcc {
   }
 
   /** Accepts offer `id`. It waits on, so you can try again, if the file or chat can't start. */
-  private accept(serverId: string, id: number, rename: string): { text: string; kind: "system" | "error" }[] {
-    const i = this.waiting.findIndex((w) => w.id === id && w.serverId === serverId);
-    if (i === -1) return [{ text: `There is no DCC offer ${id} on this server. Type /dcc to see the offers.`, kind: "error" }];
+  private accept(serverId: string, id: number, rename: string): Reply[] {
+    const i = this.waitingIndex(serverId, id);
+    if (i === -1) return say(`There is no DCC offer ${id} on this server. Type /dcc to see the offers.`, "error");
     const w = this.waiting[i]!;
-    const kind = w.offer.type === "SEND" ? "file" : "chat";
-    const count = [...this.running.values()].filter((r) => r.kind === kind).length;
-    if (count >= (kind === "file" ? MAX_FILES : MAX_CHATS)) {
-      const what = kind === "file" ? `${MAX_FILES} files` : `${MAX_CHATS} DCC chats`;
-      return [{ text: `honk takes at most ${what} at once. Wait for one to end, or stop one with /dcc close.`, kind: "error" }];
+    const type = w.offer.type;
+    const max = MAX_RUNNING[type];
+    if ([...this.running.values()].filter((r) => r.kind === type).length >= max) {
+      const what = type === "SEND" ? `${max} files` : `${max} DCC chats`;
+      return say(`honk takes at most ${what} at once. Wait for one to end, or stop one with /dcc close.`, "error");
     }
-    const lines = w.offer.type === "SEND" ? this.receive(w, w.offer, rename) : this.chat(w, w.offer);
-    if (this.running.has(id)) this.waiting.splice(this.waiting.indexOf(w), 1);
-    return lines;
+    const started = w.offer.type === "SEND" ? this.receive(w, w.offer, rename) : this.chat(w, w.offer);
+    if (started.ok) this.waiting.splice(i, 1);
+    return started.lines;
   }
 
-  private receive(w: Waiting, offer: Extract<DccOffer, { type: "SEND" }>, rename: string): { text: string; kind: "system" | "error" }[] {
+  /** Where offer `id` of `serverId` is in `waiting`, or -1. */
+  private waitingIndex(serverId: string, id: number): number {
+    return this.waiting.findIndex((w) => w.id === id && w.serverId === serverId);
+  }
+
+  /** Starts receiving the file of an offer. Not ok when the file can't be created. */
+  private receive(w: Waiting, offer: Extract<DccOffer, { type: "SEND" }>, rename: string): Started {
     const nick = shown(w.from);
     const size = offer.size!;
     let file: { fd: number; path: string };
     try {
       file = openNewFile(downloadFolder(this.settings.downloads), safeFileName(rename || offer.file));
     } catch (err) {
-      return [{ text: `Can't save the file from ${nick}: ${shown((err as Error).message)}.`, kind: "error" as const }];
+      return { ok: false, lines: say(`Can't save the file from ${nick}: ${shown((err as Error).message)}.`, "error") };
     }
     const name = shown(file.path.split("/").at(-1)!);
     let shownQuarter = 0;
@@ -326,26 +304,28 @@ export class Dcc {
         }
       },
     });
-    this.running.set(w.id, { id: w.id, kind: "file", serverId: w.serverId, from: w.from, name, path: file.path, size, receive });
-    return [
-      {
-        text: `Receiving ${name} (${formatSize(size)}) from ${nick} at ${offer.address} port ${offer.port}, into ${shownPath(file.path)}. /dcc close ${w.id} stops it.`,
-        kind: "system" as const,
-      },
-    ];
+    this.running.set(w.id, { kind: "SEND", serverId: w.serverId, from: w.from, name, receive });
+    return {
+      ok: true,
+      lines: say(
+        `Receiving ${name} (${formatSize(size)}) from ${nick} at ${offer.address} port ${offer.port}, into ${shownPath(file.path)}. /dcc close ${w.id} stops it.`,
+      ),
+    };
   }
 
-  private chat(w: Waiting, offer: Extract<DccOffer, { type: "CHAT" }>): { text: string; kind: "system" | "error" }[] {
+  /** Opens the chat of an offer. Not ok when a chat with that nick is open already. */
+  private chat(w: Waiting, offer: Extract<DccOffer, { type: "CHAT" }>): Started {
     const nick = shown(w.from);
     const buffer = this.host.openChat(w.serverId, w.from);
     if (this.chatIn(w.serverId, buffer)) {
-      return [{ text: `A DCC chat with ${nick} is open already, in ${buffer}.`, kind: "error" as const }];
+      return { ok: false, lines: say(`A DCC chat with ${nick} is open already, in ${buffer}.`, "error") };
     }
     this.host.chatNote(w.serverId, buffer, `Connecting to ${nick} at ${offer.address} port ${offer.port}...`);
     const chat = new DccChat({
       address: offer.address,
       port: offer.port,
       timeouts: this.timeouts,
+      clock: this.clock,
       open: () => this.host.chatNote(w.serverId, buffer, `Connected. What you type here goes straight to ${nick}, not through the server.`),
       line: (text, action) => this.host.chatLine(w.serverId, buffer, w.from, text, action),
       closed: (reason) => {
@@ -353,20 +333,17 @@ export class Dcc {
         this.host.chatNote(w.serverId, buffer, `The DCC chat with ${nick} ended: ${shown(reason)}.`);
       },
     });
-    this.running.set(w.id, { id: w.id, kind: "chat", serverId: w.serverId, from: w.from, buffer, chat });
-    return [];
+    this.running.set(w.id, { kind: "CHAT", serverId: w.serverId, from: w.from, buffer, chat });
+    return { ok: true, lines: [] };
   }
 
   /** True if another offer may show on this server now, and counts it. */
   private mayShow(serverId: string): boolean {
     const now = this.clock.now();
     const recent = (this.recentOffers.get(serverId) ?? []).filter((t) => now - t < OFFER_WINDOW_MS);
-    if (recent.length >= OFFER_BURST) {
-      this.recentOffers.set(serverId, recent);
-      return false;
-    }
-    recent.push(now);
     this.recentOffers.set(serverId, recent);
+    if (recent.length >= OFFER_BURST) return false;
+    recent.push(now);
     return true;
   }
 
@@ -375,6 +352,25 @@ export class Dcc {
     const now = this.clock.now();
     while (this.waiting[0] && now - this.waiting[0].at >= OFFER_TTL_MS) this.waiting.shift();
   }
+}
+
+/** What accepting an offer gave: whether it started, and the lines to show. */
+interface Started {
+  ok: boolean;
+  lines: Reply[];
+}
+
+/**
+ * What an offer is, as a line says it. `size` adds the size of a file:
+ *
+ *   describe(SEND notes.txt 1200)        -> "the file notes.txt (1.2 KB)"
+ *   describe(SEND notes.txt 1200, false) -> "the file notes.txt"
+ *   describe(CHAT)                       -> "a DCC chat"
+ */
+function describe(offer: DccOffer, size = true): string {
+  if (offer.type === "CHAT") return "a DCC chat";
+  const name = `the file ${shown(safeFileName(offer.file))}`;
+  return size && offer.size !== undefined ? `${name} (${formatSize(offer.size)})` : name;
 }
 
 /** "45%": how much of `size` bytes `bytes` is, rounded down. */

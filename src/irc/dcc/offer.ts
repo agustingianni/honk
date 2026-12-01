@@ -53,8 +53,8 @@ export type ParsedOffer =
 /** The longest file name honk reads from an offer, in characters. A longer one is refused. */
 export const MAX_OFFER_NAME = 1024;
 
-/** The largest size honk reads: 2^53 - 1 bytes, the largest whole number a JS number holds. */
-const MAX_SIZE_DIGITS = 15;
+/** A size: at most 15 digits, so it stays below 2^53, the largest whole number a JS number holds. */
+const SIZE = /^\d{1,15}$/;
 
 /**
  * The offer in the text of a CTCP DCC, which is everything after "DCC ". The file name
@@ -104,7 +104,7 @@ export function parseDccOffer(text: string): ParsedOffer {
   if (fields.length > 4) return fail("it has more fields than a DCC SEND has");
   let size: number | undefined;
   if (third !== undefined) {
-    if (!new RegExp(`^\\d{1,${MAX_SIZE_DIGITS}}$`).test(third)) return fail("its size is not a whole number of bytes");
+    if (!SIZE.test(third)) return fail("its size is not a whole number of bytes");
     size = Number(third);
   }
   if (fourth !== undefined && !/^\d{1,20}$/.test(fourth)) return fail("its token is not a number");

@@ -42,8 +42,7 @@ export function sortBufferOrder(server: ServerState, order: string[]): string[] 
     if (b === STATUS_BUFFER) return 1;
     // Channels first; DMs and DCC chats after them, together.
     const rank = (name: string) => (server.buffers[name]?.kind === "channel" ? 0 : 1);
-    if (rank(a) !== rank(b)) return rank(a) - rank(b);
-    return a.localeCompare(b);
+    return rank(a) - rank(b) || a.localeCompare(b);
   });
 }
 

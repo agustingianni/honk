@@ -7,7 +7,7 @@ import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, AUTH_METHODS, type AuthMethod, CTCP_TIMES, type DccSettings, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
-import { DEFAULT_DCC } from "./irc/dcc/dcc.ts";
+import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;

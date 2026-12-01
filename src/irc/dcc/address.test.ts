@@ -42,9 +42,10 @@ describe("addressScope", () => {
 
 describe("refusal", () => {
   test("a private, loopback or link-local address is refused unless the LAN is allowed", () => {
-    expect(refusal("192.168.1.1", 5000, false)).toBe("192.168.1.1 is an address on a private network");
-    expect(refusal("127.0.0.1", 5000, false)).toBe("127.0.0.1 is this computer");
-    expect(refusal("169.254.169.254", 5000, false)).toBe("169.254.169.254 is an address on a private network");
+    const hint = 'To allow those, set "allowLan": true in "dcc" in your config';
+    expect(refusal("192.168.1.1", 5000, false)).toBe(`192.168.1.1 is an address on a private network. ${hint}`);
+    expect(refusal("127.0.0.1", 5000, false)).toBe(`127.0.0.1 is this computer. ${hint}`);
+    expect(refusal("169.254.169.254", 5000, false)).toBe(`169.254.169.254 is an address on a private network. ${hint}`);
     expect(refusal("192.168.1.1", 5000, true)).toBeUndefined();
     expect(refusal("127.0.0.1", 5000, true)).toBeUndefined();
   });

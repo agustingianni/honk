@@ -21,6 +21,19 @@ export function isChannelName(name: string): boolean {
   return /^[#&+!]/.test(name);
 }
 
+/**
+ * True for a Buffer whose lines go through the server: a channel or DM. The server can
+ * send its history and read marker, and the Log keeps it. Not *status or a DCC chat.
+ */
+export function viaServer(kind: BufferKind): boolean {
+  return kind === "channel" || kind === "dm";
+}
+
+/** True for a Buffer with one other person, where every line is for you: a DM or a DCC chat. */
+export function isPersonal(kind: BufferKind): boolean {
+  return kind === "dm" || kind === "dcc";
+}
+
 export function bufferKindFor(name: string): BufferKind {
   if (name === STATUS_BUFFER) return "status";
   // A nick can't start with "=", so "=bob" is only ever a DCC chat (see IrcManager.openDccChat).
