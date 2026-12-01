@@ -31,7 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
+import { bufferKindFor, casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -62,6 +62,14 @@ export function notConnectedText(server: ServerState | undefined): string {
  */
 function colonTargetText(target: string): string {
   return `Can't send to "${target}": a nick or channel name can't start with ":".`;
+}
+
+/**
+ * Why /msg or /notice to "=bob" is refused: a name with "=" is a DCC chat, which no
+ * server can deliver to, and a nick can't start with "=".
+ */
+function dccTargetText(target: string): string {
+  return `${target} is a DCC chat: type in its buffer to talk there.`;
 }
 
 /** The mode each of /op, /deop, /voice, /devoice and /ban, /unban gives or takes. */
@@ -124,6 +132,13 @@ export interface CommandHost {
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
+  /** /dcc with its words: the lines to show. See Dcc.command. */
+  dcc(words: readonly string[]): { text: string; kind: MessageKind }[];
+  /**
+   * Sends `text` in a DCC chat Buffer and shows it. Undefined when `buffer` is not a
+   * DCC chat; false when the chat ended (an error is shown). See IrcManager.dccSay.
+   */
+  dccSay(serverId: string, buffer: string, text: string, action: boolean): boolean | undefined;
   /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
   hostOf(serverId: string, nick: string): string | undefined;
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
@@ -432,6 +447,7 @@ export class Commands {
         if (!target)
           return reply(usage("msg"), "error");
         if (target.startsWith(":")) return reply(colonTargetText(target), "error");
+        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return reply(parts, "error");
         this.host.openBuffer(server.id, target);
@@ -441,9 +457,11 @@ export class Commands {
       }
 
       case "me": {
+        if (!rest) return reply(usage("me"), "error");
+        // In a DCC chat, the action goes straight to the peer.
+        if (activeServerId && this.host.dccSay(activeServerId, activeBuffer, rest, true) !== undefined) return;
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
-        if (!rest) return reply(usage("me"), "error");
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);
         if (typeof parts === "string") return reply(parts, "error");
@@ -458,6 +476,7 @@ export class Commands {
         const text = target ? rest.slice(target.length).trimStart() : "";
         if (!target || !text) return reply(usage("notice"), "error");
         if (target.startsWith(":")) return reply(colonTargetText(target), "error");
+        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
         const parts = this.host.split(session, target, "notice", text);
         if (typeof parts === "string") return reply(parts, "error");
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
@@ -618,6 +637,12 @@ export class Commands {
         return;
       }
 
+      case "dcc": {
+        if (!activeServerId) return;
+        for (const line of this.host.dcc(args)) reply(line.text, line.kind);
+        return;
+      }
+
       case "raw": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!rest) return reply(usage("raw"), "error");
@@ -642,6 +667,9 @@ export class Commands {
         }
         if (activeBuffer === STATUS_BUFFER) {
           return reply(insideOnly("history"), "error");
+        }
+        if (bufferKindFor(activeBuffer) === "dcc") {
+          return reply("A DCC chat goes straight between two people: no server keeps its history.", "error");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));
         const buf = server.buffers[activeBuffer];

@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+import { addressScope, refusal, type AddressScope } from "./address.ts";
+
+describe("addressScope", () => {
+  test("sorts addresses", () => {
+    const cases: Record<string, AddressScope> = {
+      "8.8.8.8": "public",
+      "93.184.216.34": "public",
+      "2606:4700::1111": "public",
+      "127.0.0.1": "loopback",
+      "127.1.2.3": "loopback",
+      "::1": "loopback",
+      "::ffff:127.0.0.1": "loopback",
+      "10.1.2.3": "lan",
+      "172.16.0.1": "lan",
+      "172.31.255.255": "lan",
+      "192.168.1.1": "lan",
+      "100.64.0.1": "lan",
+      "169.254.169.254": "lan",
+      "fd00::1": "lan",
+      "fe80::1": "lan",
+      "::ffff:192.168.1.1": "lan",
+      "0.0.0.0": "blocked",
+      "224.0.0.1": "blocked",
+      "239.255.255.250": "blocked",
+      "255.255.255.255": "blocked",
+      "240.0.0.1": "blocked",
+      "192.0.2.1": "blocked",
+      "203.0.113.9": "blocked",
+      "::": "blocked",
+      "ff02::1": "blocked",
+      "2001:db8::1": "blocked",
+      "2002:c0a8:101::1": "blocked",
+      "2001:0:4136:e378::1": "blocked",
+      "64:ff9b::c0a8:101": "blocked",
+      "::c0a8:101": "blocked",
+    };
+    const got = Object.fromEntries(Object.keys(cases).map((a) => [a, addressScope(a)]));
+    expect(got).toEqual(cases);
+  });
+});
+
+describe("refusal", () => {
+  test("a private, loopback or link-local address is refused unless the LAN is allowed", () => {
+    expect(refusal("192.168.1.1", 5000, false)).toBe("192.168.1.1 is an address on a private network");
+    expect(refusal("127.0.0.1", 5000, false)).toBe("127.0.0.1 is this computer");
+    expect(refusal("169.254.169.254", 5000, false)).toBe("169.254.169.254 is an address on a private network");
+    expect(refusal("192.168.1.1", 5000, true)).toBeUndefined();
+    expect(refusal("127.0.0.1", 5000, true)).toBeUndefined();
+  });
+
+  test("multicast and reserved addresses are refused even with the LAN allowed", () => {
+    expect(refusal("224.0.0.1", 5000, true)).toBe("224.0.0.1 is a reserved, multicast or tunnel address");
+    expect(refusal("2002:c0a8:101::1", 5000, true)).toContain("tunnel");
+  });
+
+  test("port 0 (passive DCC) and ports below 1024 are refused", () => {
+    expect(refusal("8.8.8.8", 0, false)).toBe("it asks for passive DCC, which honk does not support yet");
+    expect(refusal("8.8.8.8", 22, false)).toBe("port 22 is below 1024");
+    expect(refusal("8.8.8.8", 1023, true)).toBe("port 1023 is below 1024");
+    expect(refusal("8.8.8.8", 1024, false)).toBeUndefined();
+  });
+});

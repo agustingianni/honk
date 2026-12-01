@@ -98,6 +98,12 @@ export interface AppConfig {
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
+   * DCC: files and chats that other people offer you, straight from their computer.
+   * Off unless "dcc": { "enabled": true }, since accepting shows the sender your IP
+   * address (docs/adr/0007). See src/irc/dcc/dcc.ts.
+   */
+  dcc?: DccSettings;
+  /**
    * The config file: the one honk read, or the --config path even if that file
    * does not exist yet. Settings saved from the UI go there. Set by loadConfig,
    * never read from the file.
@@ -128,6 +134,22 @@ export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
 /** The values of the "ctcpTime" setting. */
 export const CTCP_TIMES = ["utc", "local"] as const;
 export type CtcpTime = (typeof CTCP_TIMES)[number];
+
+/** The "dcc" object of the config, with its defaults filled in (see DEFAULT_DCC). */
+export interface DccSettings {
+  /** Show DCC offers you can accept. Off: an offer only shows a line that says DCC is off. */
+  enabled: boolean;
+  /** The one folder received files go to, as an absolute path. "~/Downloads/honk" when unset. */
+  downloads: string;
+  /** The largest file honk accepts, in MB (1024 x 1024 bytes). 100 when unset. */
+  maxSizeMB: number;
+  /**
+   * Accept offers from addresses on your own network (192.168.x.x, 10.x.x.x, fd00::/8
+   * and so on) and from this computer (127.0.0.1). Off: such an offer is refused, so a
+   * stranger can't make honk connect to a machine only you can reach.
+   */
+  allowLan: boolean;
+}
 
 /** How someone came or went, in a join, part, or quit Event. */
 export type Move = "join" | "part" | "quit";
@@ -172,6 +194,11 @@ export interface ChatMessage {
    * connection died first. Unset once confirmed. See src/irc/delivery.ts.
    */
   delivery?: "pending" | "failed";
+  /**
+   * A Chat line of a DCC chat, yours or the peer's. Only these show as Chat lines in a
+   * DCC chat Buffer, so a server can't fake one. See IrcManager.pushMessage.
+   */
+  dcc?: boolean;
 }
 
 export interface NickEntry {
@@ -179,7 +206,8 @@ export interface NickEntry {
   nick: string;
 }
 
-export type BufferKind = "status" | "channel" | "dm";
+/** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */
+export type BufferKind = "status" | "channel" | "dm" | "dcc";
 
 export interface BufferState {
   name: string;

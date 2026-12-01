@@ -1,0 +1,83 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync, writeSync, closeSync } from "node:fs";
+import { join } from "node:path";
+import { tempDir } from "../../testTempDir.ts";
+import { downloadFolder, insideFolder, MAX_NAME_BYTES, openNewFile, safeFileName } from "./fileName.ts";
+
+describe("safeFileName", () => {
+  test("a path traversal name keeps only its last part, with no leading dot", () => {
+    expect(safeFileName("../../.bashrc")).toBe("bashrc");
+    expect(safeFileName("/etc/passwd")).toBe("passwd");
+    expect(safeFileName("..\\..\\Windows\\a.exe")).toBe("a.exe");
+    expect(safeFileName("C:\\a.exe")).toBe("a.exe");
+    expect(safeFileName("notes/")).toBe("download");
+    expect(safeFileName("..")).toBe("download");
+    expect(safeFileName(".")).toBe("download");
+    expect(safeFileName("...")).toBe("download");
+    expect(safeFileName("")).toBe("download");
+  });
+
+  test("control, bidi and zero-width characters, and colons, are removed", () => {
+    expect(safeFileName("a\x1b]52;c;x\x07.txt")).toBe("a]52;c;x.txt");
+    expect(safeFileName("photo\u202Egpj.exe")).toBe("photogpj.exe");
+    expect(safeFileName("in\u200Bvisible.txt")).toBe("invisible.txt");
+    expect(safeFileName("line\nbreak\r.txt")).toBe("linebreak.txt");
+    expect(safeFileName("nul\x00.txt")).toBe("nul.txt");
+    expect(safeFileName("a:b.txt")).toBe("ab.txt");
+    expect(safeFileName("\u0085c1.txt")).toBe("c1.txt");
+  });
+
+  test("dots and spaces at the ends go, other characters stay", () => {
+    expect(safeFileName("  notes.txt. ")).toBe("notes.txt");
+    expect(safeFileName("my notes (v2).tar.gz")).toBe("my notes (v2).tar.gz");
+    expect(safeFileName("café.txt")).toBe("café.txt");
+  });
+
+  test("a long name is cut to the byte limit, keeping its extension and whole characters", () => {
+    const name = safeFileName(`${"é".repeat(300)}.txt`);
+    expect(Buffer.byteLength(name)).toBeLessThanOrEqual(MAX_NAME_BYTES);
+    expect(name.endsWith("é.txt")).toBe(true);
+    expect(safeFileName("a".repeat(1000))).toHaveLength(MAX_NAME_BYTES);
+  });
+});
+
+describe("the download folder", () => {
+  test("is created with mode 0700", () => {
+    const folder = join(tempDir("dcc"), "Downloads", "honk");
+    expect(downloadFolder(folder)).toBe(downloadFolder(folder));
+    expect(statSync(folder).mode & 0o777).toBe(0o700);
+  });
+
+  test("a file is created with mode 0600, and never over an existing file", () => {
+    const folder = downloadFolder(tempDir("dcc"));
+    writeFileSync(join(folder, "notes.txt"), "keep me");
+    writeFileSync(join(folder, "notes (1).txt"), "keep me too");
+    const { fd, path } = openNewFile(folder, "notes.txt");
+    writeSync(fd, "new");
+    closeSync(fd);
+    expect(path).toBe(join(folder, "notes (2).txt"));
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(readFileSync(join(folder, "notes.txt"), "utf8")).toBe("keep me");
+    expect(readFileSync(join(folder, "notes (1).txt"), "utf8")).toBe("keep me too");
+  });
+
+  test("a symlink in the folder is never followed: the file gets another name", () => {
+    const outside = tempDir("dcc-outside");
+    const folder = downloadFolder(tempDir("dcc"));
+    const target = join(outside, "victim.txt");
+    symlinkSync(target, join(folder, "notes.txt"));
+    const { fd, path } = openNewFile(folder, "notes.txt");
+    closeSync(fd);
+    expect(path).toBe(join(folder, "notes (1).txt"));
+    expect(existsSync(target)).toBe(false);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
+  test("a name that would leave the folder is refused", () => {
+    const folder = downloadFolder(tempDir("dcc"));
+    expect(() => insideFolder(folder, "../x")).toThrow("would leave the download folder");
+    expect(() => insideFolder(folder, "a/b")).toThrow();
+    expect(() => insideFolder(folder, "..")).toThrow();
+    expect(insideFolder(folder, "ok.txt")).toBe(join(folder, "ok.txt"));
+  });
+});

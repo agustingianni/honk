@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -195,6 +196,36 @@ describe("the ctcpTime setting", () => {
       const err = loadError(`{ "ctcpTime": ${value}, "servers": [] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect((err as Error).message).toEndWith(`honk.json: "ctcpTime" must be one of "utc", "local", not ${value}`);
+    }
+  });
+});
+
+describe("the dcc setting", () => {
+  test("is unset when missing, and fills in the defaults for keys it leaves out", () => {
+    expect(load('{ "servers": [] }').dcc).toBeUndefined();
+    const dcc = load('{ "dcc": { "enabled": true } }').dcc!;
+    expect(dcc).toMatchObject({ enabled: true, maxSizeMB: 100, allowLan: false });
+    expect(dcc.downloads).toBe(join(homedir(), "Downloads", "honk"));
+  });
+
+  test("a relative downloads folder starts at the config file's folder, and ~/ at home", () => {
+    const relative = load('{ "dcc": { "downloads": "files" } }');
+    expect(relative.dcc!.downloads).toBe(join(dirname(relative.path!), "files"));
+    expect(load('{ "dcc": { "downloads": "~/x" } }').dcc!.downloads).toBe(join(homedir(), "x"));
+  });
+
+  test("a wrong value is a ConfigError", () => {
+    for (const [text, message] of [
+      ['"yes"', '"dcc" must be an object'],
+      ['{ "enabled": "yes" }', '"dcc.enabled" must be true or false'],
+      ['{ "allowLan": 1 }', '"dcc.allowLan" must be true or false'],
+      ['{ "downloads": "" }', '"dcc.downloads" must be a folder'],
+      ['{ "maxSizeMB": 0 }', '"dcc.maxSizeMB" must be a whole number of MB'],
+      ['{ "maxSizeMB": 1.5 }', '"dcc.maxSizeMB" must be a whole number of MB'],
+    ]) {
+      const err = loadError(`{ "dcc": ${text} }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toContain(message!);
     }
   });
 });

@@ -136,6 +136,7 @@ if (!g.__ircHot) {
     ctcpReplies: config.ctcpReplies,
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
+    dcc: config.dcc,
     configPath,
     ...(demo
       ? {}

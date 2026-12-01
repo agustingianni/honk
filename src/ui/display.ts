@@ -131,10 +131,10 @@ export function noticeLabel(from: string | undefined): string {
 /**
  * Whether a buffer's badge marks a mention: it is drawn filled, so it does not rely on
  * color alone. Every line of a DM counts as one, and its "@" already says it is a DM,
- * so a DM's count is not marked. A DM's mention with no unread line is, as "!".
+ * so a DM's count is not marked, nor a DCC chat's ("=bob"). A DM's mention with no unread line is, as "!".
  */
 export function marksMention(buf: Pick<BufferState, "kind" | "hasMention" | "unread">): boolean {
-  return buf.hasMention && (buf.kind !== "dm" || buf.unread === 0);
+  return buf.hasMention && ((buf.kind !== "dm" && buf.kind !== "dcc") || buf.unread === 0);
 }
 
 /**

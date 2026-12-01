@@ -194,7 +194,7 @@ const MIDDLE_BUTTON = 1;
 function nameColor(buf: BufferState, isActive: boolean, pinnedOffline: boolean): string {
   if (isActive) return theme.fgBright;
   if (pinnedOffline) return theme.fgMuted;
-  if (buf.hasMention && buf.kind === "dm") return theme.red;
+  if (buf.hasMention && (buf.kind === "dm" || buf.kind === "dcc")) return theme.red;
   if (buf.kicked || buf.joinOnEnter) return theme.fgMuted;
   if (buf.unread > 0) return theme.fgPrimary;
   return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;

@@ -23,6 +23,8 @@ export function isChannelName(name: string): boolean {
 
 export function bufferKindFor(name: string): BufferKind {
   if (name === STATUS_BUFFER) return "status";
+  // A nick can't start with "=", so "=bob" is only ever a DCC chat (see IrcManager.openDccChat).
+  if (name.startsWith("=")) return "dcc";
   return isChannelName(name) ? "channel" : "dm";
 }
 

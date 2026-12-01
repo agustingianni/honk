@@ -101,6 +101,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
   { name: "ctcp", args: [arg("<nick>"), arg("<COMMAND>"), rest("[args]")], summary: "Send a CTCP query", more: "Such as VERSION; the reply shows here", example: "/ctcp alice VERSION" },
   { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
+  {
+    name: "dcc",
+    args: [arg("[accept|decline|close]"), arg("[number]"), rest("[name]")],
+    summary: "List DCC offers and transfers, or accept, decline or close one",
+    more: 'A file you accept goes to the "downloads" folder of "dcc" in the config, and a name after the number renames it. DCC is off unless "dcc": { "enabled": true } is in the config',
+    example: "/dcc accept 1",
+  },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {

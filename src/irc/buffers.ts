@@ -40,9 +40,9 @@ export function sortBufferOrder(server: ServerState, order: string[]): string[] 
   return order.sort((a, b) => {
     if (a === STATUS_BUFFER) return -1;
     if (b === STATUS_BUFFER) return 1;
-    const ka = server.buffers[a]?.kind ?? "dm";
-    const kb = server.buffers[b]?.kind ?? "dm";
-    if (ka !== kb) return ka === "channel" ? -1 : 1;
+    // Channels first; DMs and DCC chats after them, together.
+    const rank = (name: string) => (server.buffers[name]?.kind === "channel" ? 0 : 1);
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
     return a.localeCompare(b);
   });
 }
@@ -240,9 +240,10 @@ export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: bo
   return !isOnline(server) && !isWelcome(server);
 }
 
-/** Whether `buf` can be pinned: a channel or DM, never *status. See src/irc/pins.ts. */
+/** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */
 export function canPin(buf: BufferState): boolean {
-  return buf.kind !== "status";
+  // A DCC chat lasts one connection: there would be nothing to pin at the next start.
+  return buf.kind !== "status" && buf.kind !== "dcc";
 }
 
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
