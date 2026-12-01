@@ -1,5 +1,46 @@
 import { expect, test } from "bun:test";
-import { certNames, tcpTransport } from "./transport.ts";
+import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
+import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
+
+/**
+ * Opens TLS to a port that takes the connection and never sends a byte, as a plain-text
+ * ircd that waits for NICK, then aborts with `reason`: once the server got the TLS
+ * hello (so TCP is up), or at once. Gives the error open() rejected with.
+ */
+async function abortedTls(reason: Error, when: "after hello" | "at once"): Promise<unknown> {
+  let gotHello!: () => void;
+  const hello = new Promise<void>((r) => (gotHello = r));
+  const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => gotHello() } });
+  try {
+    const ac = new AbortController();
+    const opening = tcpTransport.open({ host: "127.0.0.1", port: server.port, tls: true }, ac.signal).catch((e: unknown) => e);
+    if (when === "after hello") await hello;
+    ac.abort(reason);
+    return await opening;
+  } finally {
+    server.stop(true);
+  }
+}
+
+const timeout = () => new ConnectTimeoutError("connect timed out after 30 s");
+
+test("a timeout after the server took the connection, before the TLS handshake ended, has its own code (#321)", async () => {
+  const e = await abortedTls(timeout(), "after hello");
+  expect(errorCode(e)).toBe(TLS_HANDSHAKE_TIMEOUT);
+  expect(mayBePlainText(e)).toBe(true);
+});
+
+test("a stop during the TLS handshake is no timeout: no code (#321)", async () => {
+  const e = await abortedTls(new Error("stopped by user"), "after hello");
+  expect(errorCode(e)).toBeUndefined();
+  expect(mayBePlainText(e)).toBe(false);
+});
+
+test("a timeout before the TCP connection is up keeps its own error, with no code (#321)", async () => {
+  const e = await abortedTls(timeout(), "at once");
+  expect(errorCode(e)).toBeUndefined();
+  expect(mayBePlainText(e)).toBe(false);
+});
 
 test("an abort after a write still delivers the line: the QUIT behind a backlog reaches the server", async () => {
   let got = "";
