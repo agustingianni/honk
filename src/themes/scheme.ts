@@ -258,7 +258,7 @@ export function schemeToTheme(scheme: Scheme): Theme {
 /**
  * `color` moved toward `bright` until it is readable on every one of
  * `surfaces`. The theme's accents and nick colors get this, and so does an
- * IRC color sent without a background, checked on the chat and mention backgrounds only.
+ * IRC color sent without a background.
  */
 export function readableOn(color: string, bright: string, surfaces: readonly string[]): string {
   return stepUntil(color, bright, surfaces, MIN_ACCENT_CONTRAST);
