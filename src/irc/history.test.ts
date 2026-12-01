@@ -92,21 +92,20 @@ describe("History requests", () => {
     expect(pending).toEqual([]);
   });
 
-  test("an unlabeled batch skips a /history it is too new for, and drops a request that got no reply in time (#194)", () => {
-    const old = Date.now() - HISTORY_REPLY_MS - 1;
+  test("an unlabeled batch with a Line newer than where a /history asked from skips that /history (#194)", () => {
     const pending: HistoryRequest[] = [
-      { target: "#a", askedAt: old },
-      { target: "#a", label: "h1", askedAt: old },
       { target: "#b", history: { asked: 50, before: 1_000 } },
       { target: "#b", fill: { after: 500, until: 5_000, pages: 1 } },
     ];
-    // A batch with a Line newer than where the /history asked from answers the fill.
     expect(takeHistoryRequest(pending, undefined, "#b", 2_000)?.fill).toBeDefined();
-    // The #a request without a label waited too long; the labeled one still waits.
-    expect(takeHistoryRequest(pending, undefined, "#a")).toBeUndefined();
-    expect(pending.map((r) => r.label ?? r.target)).toEqual(["h1", "#b"]);
-    // A batch of older Lines answers the /history.
     expect(takeHistoryRequest(pending, undefined, "#b", 900)?.history).toBeDefined();
+  });
+
+  test("an unlabeled request that got no reply in time is dropped; a labeled one still waits (#194)", () => {
+    const old = Date.now() - HISTORY_REPLY_MS - 1;
+    const pending: HistoryRequest[] = [{ target: "#a", askedAt: old }, { target: "#a", label: "h1", askedAt: old }];
+    expect(takeHistoryRequest(pending, undefined, "#a")).toBeUndefined();
+    expect(pending).toEqual([{ target: "#a", label: "h1", askedAt: old }]);
   });
 
   test("an unlabeled FAIL that names no target ends every unlabeled request", () => {

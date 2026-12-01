@@ -221,7 +221,7 @@ export function labelOf(tags: ReadonlyMap<string, string>, batch: Batch | undefi
  * an unlabeled request for the same target that it can answer (#194):
  *
  * - A /history asked for Lines older than its `before`. A batch with a newer Line, at
- *   `newest`, answers another request, such as the history honk fetches on join.
+ *   `newest`, answers another request.
  * - A request older than HISTORY_REPLY_MS is dropped: its reply most likely never comes.
  *
  * Returns undefined when the batch answers no request, such as the history honk
@@ -239,22 +239,22 @@ export function takeHistoryRequest(
   targetKey: string,
   newest?: number,
 ): HistoryRequest | undefined {
-  if (label !== undefined) {
-    const i = pending.findIndex((r) => r.label === label);
-    return i === -1 ? undefined : pending.splice(i, 1)[0];
+  if (label === undefined) {
+    const expired = Date.now() - HISTORY_REPLY_MS;
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const r = pending[i]!;
+      if (r.label === undefined && (r.askedAt ?? Infinity) < expired) pending.splice(i, 1);
+    }
   }
-  const expired = Date.now() - HISTORY_REPLY_MS;
-  for (let i = pending.length - 1; i >= 0; i--) {
-    const r = pending[i]!;
-    if (r.label === undefined && r.askedAt !== undefined && r.askedAt < expired) pending.splice(i, 1);
-  }
-  const before = (r: HistoryRequest) => r.history?.before;
-  const i = pending.findIndex(
-    (r) =>
-      r.label === undefined &&
-      r.target === targetKey &&
-      (newest === undefined || before(r) === undefined || newest <= before(r)!),
-  );
+  const i =
+    label !== undefined
+      ? pending.findIndex((r) => r.label === label)
+      : pending.findIndex(
+          (r) =>
+            r.label === undefined &&
+            r.target === targetKey &&
+            (newest ?? -Infinity) <= (r.history?.before ?? Infinity),
+        );
   return i === -1 ? undefined : pending.splice(i, 1)[0];
 }
 
