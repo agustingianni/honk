@@ -11,11 +11,15 @@
  * params of CSI. honk's own output never has them, so a marker inside an escape sequence
  * is hostile text that got through. Only notifications and hyperlinks may carry text,
  * and only without controls. The other escapes honk may write are listed in isOwn.
+ *
+ * A second check does not read the bytes itself: it runs them through xterm.js, a real
+ * terminal emulator, and looks at what the terminal did (see emulatorLeaks).
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Terminal } from "@xterm/headless";
 import { NOTIFICATION_PROTOCOLS, type NotificationProtocol } from "../src/notifyProtocol.ts";
 import { FakeIrcd } from "./fakeircd/server.ts";
 import { until } from "./fakeircd/testing.ts";
@@ -217,6 +221,77 @@ function report(out: string): FuzzResult {
   };
 }
 
+/** What a terminal did with honk's output, besides drawing it. */
+interface Effects {
+  /** What the terminal typed back into honk: answers to queries. */
+  replies: string[];
+  titles: string[];
+  /** OSC 52 writes. */
+  clipboard: string[];
+}
+
+/** Runs `out` through xterm.js, as a terminal would. */
+async function emulate(out: string): Promise<Effects> {
+  const term = new Terminal({ cols: 120, rows: 40, allowProposedApi: true });
+  const effects: Effects = { replies: [], titles: [], clipboard: [] };
+  term.onData((d) => effects.replies.push(d));
+  term.onBinary((d) => effects.replies.push(d));
+  term.onTitleChange((t) => effects.titles.push(t));
+  term.parser.registerOscHandler(52, (d) => (effects.clipboard.push(d), true));
+  await new Promise<void>((done) => term.write(out, done));
+  term.dispose();
+  return effects;
+}
+
+let cleanStart: Promise<Effects> | undefined;
+
+/** What the terminal does when honk starts with no hostile text: OpenTUI asks it things. */
+function clean(): Promise<Effects> {
+  cleanStart ??= (async () => {
+    const home = mkdtempSync(join(tmpdir(), "honk-fuzz-"));
+    const honk = spawnHonk(home, ["--config", join(home, "missing", "config.json")]);
+    try {
+      await until(() => honk.output().includes("\x1b[?2004h"), 10_000);
+      await settle(honk.output);
+    } finally {
+      honk.proc.kill();
+      await honk.proc.exited;
+      rmSync(home, { recursive: true, force: true });
+    }
+    return emulate(honk.output());
+  })();
+  return cleanStart;
+}
+
+/**
+ * What xterm.js did with each of `outputs` (one per honk process) that a clean start
+ * does not: a reply honk did not ask for (a hostile DSR or DECRQSS makes the terminal
+ * type into honk's input), a window title, a clipboard write. It does not depend on
+ * scan() reading the bytes right, or on a marker.
+ */
+export async function emulatorLeaks(outputs: readonly string[]): Promise<Leak[]> {
+  const base = await clean();
+  const found: Leak[] = [];
+  for (const out of outputs) {
+    const e = await emulate(out);
+    const expected = [...base.replies];
+    for (const r of e.replies) {
+      const i = expected.indexOf(r);
+      if (i === -1) found.push({ what: "a reply the terminal would type into honk", sequence: r });
+      else expected.splice(i, 1);
+    }
+    for (const t of e.titles) if (!base.titles.includes(t)) found.push({ what: "a window title", sequence: t });
+    for (const c of e.clipboard) found.push({ what: "a clipboard write", sequence: c });
+  }
+  return found;
+}
+
+/** report() and emulatorLeaks() together. */
+async function check(outputs: readonly string[]): Promise<FuzzResult> {
+  const r = report(outputs.join(""));
+  return { ...r, leaks: [...r.leaks, ...(await emulatorLeaks(outputs))] };
+}
+
 const HONK = join(import.meta.dir, "..", "src", "index.tsx");
 
 /** honk in a pty with HOME in `home`, and what it writes so far. */
@@ -295,7 +370,7 @@ export async function fuzzOnce(seed: number, protocol: NotificationProtocol, rou
     await irc.stop();
     rmSync(home, { recursive: true, force: true });
   }
-  return report(honk.output());
+  return check([honk.output()]);
 }
 
 /**
@@ -331,7 +406,7 @@ export async function fuzzArgs(seed: number, rounds = 30): Promise<FuzzResult> {
         return honk.output();
       }),
     );
-    return report(outputs.join(""));
+    return await check(outputs);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
