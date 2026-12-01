@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defaultStsPath } from "../state.ts";
+import { parseLine } from "./ircLine.ts";
 import { TLS_HANDSHAKE_TIMEOUT } from "./protocol/certErrors.ts";
 import {
   describeEnd,
@@ -9,6 +10,7 @@ import {
   forgotText,
   formatDuration,
   ERROR_NUMERICS,
+  whoisDetail,
   whoisLines,
 } from "./replies.ts";
 
@@ -272,6 +274,67 @@ describe("whoisLines", () => {
     expect(whoisLines({ nick: "bob", username: "bob", host: "h", realname: "bob" })).toEqual([
       "bob is bob@h",
     ]);
+  });
+});
+
+describe("whoisDetail", () => {
+  // The params after your nick, from a real line. Captured from the dev/lab servers
+  // (Solanum, InspIRCd 4, UnrealIRCd 6, Ergo 2.19), or written from their sources.
+  const detail = (line: string) => {
+    const { command, params } = parseLine(line);
+    return whoisDetail(command, params);
+  };
+
+  test("Solanum", () => {
+    expect(detail("330 bob bobacct :is logged in as")).toBe("bob is logged in as bobacct");
+    expect(detail("671 bob :is using a secure connection [TLSv1.3, TLS_AES_256_GCM_SHA384]")).toBe(
+      "bob uses a secure connection",
+    );
+    expect(detail("276 bob :has client certificate fingerprint SPKI:SHA2-256:370ed63c")).toBe(
+      "bob's certificate fingerprint: SPKI:SHA2-256:370ed63c",
+    );
+    expect(detail("338 bob 172.18.0.1 :actually using host")).toBe("bob connects from 172.18.0.1");
+    // Only the text: it shows as it came, not as an address.
+    expect(detail("338 bob :is actually using host 192.0.2.1")).toBe("bob is actually using host 192.0.2.1");
+  });
+
+  test("InspIRCd", () => {
+    expect(detail("338 bob bob@172.18.0.1 172.18.0.1 :is connecting from")).toBe(
+      "bob connects from bob@172.18.0.1",
+    );
+    expect(detail("671 bob :is using a secure connection")).toBe("bob uses a secure connection");
+    expect(detail("276 bob :has client certificate fingerprint 340b8a73")).toBe(
+      "bob's certificate fingerprint: 340b8a73",
+    );
+    expect(detail("335 bob :is a bot")).toBe("bob is a bot");
+    expect(detail("320 bob :is a Network Service")).toBe("bob is a Network Service");
+  });
+
+  test("UnrealIRCd", () => {
+    expect(detail("378 bob :is connecting from *@172.18.0.1 172.18.0.1")).toBe("bob connects from 172.18.0.1");
+    expect(detail("671 bob :is using a Secure Connection [TLSv1.3/X25519/TLS_CHACHA20_POLY1305_SHA256]")).toBe(
+      "bob uses a secure connection",
+    );
+    expect(detail("276 bob :has client certificate fingerprint 340b8a73")).toBe(
+      "bob's certificate fingerprint: 340b8a73",
+    );
+    expect(detail("335 bob :is a \x02Bot\x02 on Unreal Lab")).toBe("bob is a bot");
+    expect(detail("307 bob :is identified for this nick")).toBe("bob has identified for this nick");
+    expect(detail("379 bob :is using modes +iwxzB")).toBe("bob is using modes +iwxzB");
+  });
+
+  test("Ergo", () => {
+    expect(detail("330 bob bobacct :is logged in as")).toBe("bob is logged in as bobacct");
+    expect(detail("338 bob ~u@172.18.0.1 172.18.0.1 :Actual user@host, Actual IP")).toBe(
+      "bob connects from ~u@172.18.0.1",
+    );
+    expect(detail("338 bob ~u@host.example 172.18.0.1 :Actual user@host, Actual IP")).toBe(
+      "bob connects from ~u@host.example 172.18.0.1",
+    );
+    expect(detail("335 bob :is a Bot on HonkLab")).toBe("bob is a bot");
+    expect(detail("276 bob :has client certificate fingerprint 340b8a73")).toBe(
+      "bob's certificate fingerprint: 340b8a73",
+    );
   });
 });
 

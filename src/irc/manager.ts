@@ -80,6 +80,7 @@ import {
   rememberText,
   linkText,
   replyKind,
+  whoisDetail,
   whoisLines,
   type Endpoint,
   type WhoisInfo,
@@ -913,6 +914,17 @@ export class IrcManager {
   }
 
   /**
+   * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
+   * False when no buffer is on screen.
+   */
+  addNoticeHere(text: string): boolean {
+    const active = this.active;
+    if (!active) return false;
+    this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+    return true;
+  }
+
+  /**
    * Shows that a newer release exists: a short label in the status bar, which
    * stays visible in every buffer, and the full lines in *status.
    */
@@ -1064,6 +1076,7 @@ export class IrcManager {
       ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
       ...cfg.clientCert,
       ...(this.sts ? { sts: this.sts } : {}),
+      away: () => this.servers.get(serverId)?.away || undefined,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -1400,7 +1413,8 @@ export class IrcManager {
   /**
    * You were away when the last connection ended: a new connection starts not away, so
    * honk sends your /away text again. A Bouncer that kept you away answers 306 too.
-   * An away state with no text (an unasked 306) is not sent: it is dropped.
+   * An away state with no text (an unasked 306) is not sent: it is dropped. With
+   * draft/pre-away the text already went before CAP END (#381), so nothing is sent.
    */
   private restoreAway(serverId: string, session: Session): void {
     const server = this.servers.get(serverId);
@@ -1409,6 +1423,7 @@ export class IrcManager {
       server.away = undefined;
       return;
     }
+    if (session.awaySentEarly) return;
     this.getControl(serverId).awayAsked = server.away;
     session.send("AWAY", [server.away]);
   }
@@ -1903,8 +1918,15 @@ export class IrcManager {
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
-    // A WHOIS detail honk has no words for, such as 671 (uses TLS), between 311 and 318.
-    if (ctrl.pendingWhois.has(this.key(serverId, args[0] ?? ""))) return;
+    // Any other reply between 311 and 318, such as 330 (logged in as) or 671 (uses TLS),
+    // is one more WHOIS line.
+    const whoisKey = this.key(serverId, args[0] ?? "");
+    if (ctrl.pendingWhois.has(whoisKey)) {
+      const details = ctrl.whois.get(whoisKey)?.details ?? [];
+      const line = whoisDetail(code, args);
+      if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
+      return;
+    }
     // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
@@ -2501,9 +2523,7 @@ export class IrcManager {
       else this.initWelcome();
     }
     // Said where you are: the closed server's *status is gone.
-    if (forgotten && this.active) {
-      this.pushMessage(this.active.serverId, this.active.buffer, makeMessage("system", forgotText(server.config.host)));
-    }
+    if (forgotten) this.addNoticeHere(forgotText(server.config.host));
     this.emit();
     return true;
   }

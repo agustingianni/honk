@@ -272,6 +272,14 @@ export function App({
     },
     [manager],
   );
+  // A Mac terminal that types "\u00ac" for Option+L: say why once per run, not at each press.
+  const optionHintShown = useRef(false);
+  const optionHint = useCallback(
+    (hint: string) => {
+      if (!optionHintShown.current && manager.addNoticeHere(hint)) optionHintShown.current = true;
+    },
+    [manager],
+  );
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
@@ -440,6 +448,7 @@ export function App({
             onJoinChannel={joinChannel}
             onCompleteChannel={completeChannel}
             onLoadOlder={loadOlder}
+            onOptionHint={optionHint}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}
             joinPart={joinPart}
