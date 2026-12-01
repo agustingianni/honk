@@ -6,6 +6,9 @@ import type { LogSettings } from "./log/log.ts";
 export const AUTH_METHODS = ["sasl", "saslExternal", "NickServ"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
+/** A Bouncer honk can tell from its caps and 005 lines (see Session.bouncer). */
+export type Bouncer = "soju" | "ZNC";
+
 export interface ServerConfig {
   id: string;
   name?: string;
@@ -25,6 +28,11 @@ export interface ServerConfig {
   autoConnect?: boolean;
   /** Buffer names this Server never writes to the Log, such as "#secret". */
   logExclude?: string[];
+  /**
+   * Words that make a channel line a Mention on this Server, like your nick does. They
+   * add to the top-level `highlights` (#362).
+   */
+  highlights?: string[];
   /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
@@ -77,6 +85,11 @@ export interface AppConfig {
   timestamps?: string;
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
+  /**
+   * Words that make a channel line a Mention on every Server, like your nick does, such
+   * as ["honk", "deploy failed"]. Matched as whole words, ignoring case (#362).
+   */
+  highlights?: string[];
   /**
    * Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME sent to you. On
    * unless set to false. See src/irc/ctcpReplies.ts.
@@ -231,7 +244,11 @@ export interface ServerState {
   id: string;
   name: string;
   networkName?: string;
-  via?: string;
+  /**
+   * The Bouncer the last connection went through, from its caps and 005. The sidebar
+   * and the status bar show it after the name (see serverVia).
+   */
+  bouncer?: Bouncer;
   config: ServerConfig;
   status: ConnectionStatus;
   reconnectInfo?: ReconnectInfo;

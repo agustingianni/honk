@@ -16,7 +16,7 @@
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
-import type { AuthMethod } from "../../types.ts";
+import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
 import { READ_MARKER_CAP } from "../readMarker.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
+import { PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -192,6 +192,7 @@ export const DEFAULT_CAPS: readonly string[] = [
   "draft/event-playback",
   "draft/message-redaction",
   "draft/multiline",
+  PRE_AWAY_CAP,
   READ_MARKER_CAP,
 ];
 
@@ -229,6 +230,11 @@ export interface SessionOptions {
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
+  /**
+   * Your away text, read at each connect. With draft/pre-away it goes out before
+   * CAP END (see awaySentEarly); without the cap, the app sends AWAY after registration.
+   */
+  readonly away?: () => string | undefined;
   /** Token bucket for the user and background lanes. `false` turns it off. SAFERATE turns it off too. */
   readonly rate?: Rate | false;
   /** The most bytes and lines the server has not confirmed yet. `false` turns it off. SAFERATE does not. */
@@ -399,19 +405,26 @@ export class Session implements Disposable {
     };
   }
 
-  /**
-   * soju and ZNC keep us in our channels and replay them. ZNC sends no BOUNCER_NETID.
-   * ergo offers znc.in/playback and znc.in/self-message too, so only the old caps that
-   * only ZNC offers count.
-   */
+  /** soju and ZNC keep us in our channels and replay them. */
   get isBouncer(): boolean {
+    return this.bouncer !== undefined;
+  }
+
+  /**
+   * Which Bouncer this connection goes through: "soju", "ZNC", or undefined for none.
+   * ZNC sends no BOUNCER_NETID. ergo offers znc.in/playback and znc.in/self-message too,
+   * so only the old caps that only ZNC offers count.
+   */
+  get bouncer(): Bouncer | undefined {
     const offered = this.caps.offered;
-    return (
-      offered.has("soju.im/bouncer-networks") ||
-      this.isupport.has("BOUNCER_NETID") ||
-      offered.has("znc.in/batch") ||
-      offered.has("znc.in/server-time-iso")
-    );
+    if (offered.has("soju.im/bouncer-networks") || this.isupport.has("BOUNCER_NETID")) return "soju";
+    if (offered.has("znc.in/batch") || offered.has("znc.in/server-time-iso")) return "ZNC";
+    return undefined;
+  }
+
+  /** This connection sent your away text before CAP END, with draft/pre-away (#381). */
+  get awaySentEarly(): boolean {
+    return this.attempt?.reg.awaySent ?? false;
   }
 
   /** The channels we are in on this connection. */
@@ -827,6 +840,7 @@ export class Session implements Disposable {
   ): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
+    const away = this.o.away?.();
     const reg = new Registration({
       nick: this.o.nick,
       username: this.account,
@@ -836,6 +850,7 @@ export class Session implements Disposable {
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
+      ...(away ? { away } : {}),
       ...(password.hold ? { plaintextHold: password.hold } : {}),
     });
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);

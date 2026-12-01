@@ -38,12 +38,15 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 ## What it does
 
 - Registration, CAP (`batch`, `draft/chathistory`, `draft/event-playback`,
-  `draft/message-redaction`, `draft/read-marker`, `echo-message`, `labeled-response`,
+  `draft/message-redaction`, `draft/pre-away`, `draft/read-marker`, `echo-message`, `labeled-response`,
   `message-tags`, `sasl`, `server-time`), and SASL PLAIN. Any account and password works.
   With `labeled-response`, a CHATHISTORY reply (the FAIL or the opening BATCH line) carries
   the label of the request. Set `irc.labeledResponse = false` before connecting to test a
   server without labels, or add a cap to `irc.withheldCaps` to leave it out of CAP LS.
   REDACT is offered but not handled; send one with `sendRaw`.
+  With `draft/pre-away`, an AWAY before CAP END gets its 306 at once, as Ergo does, and
+  the away text is set at registration. A client that leaves is no longer away;
+  `irc.awayOf("goose")` reads a nick's away text.
 - Channels with real members. Messages, JOIN, PART, NICK, QUIT, KICK and TOPIC go to the
   other members, and DMs between two clients work.
 - Each new channel starts with the fake users `@alice +bob carol`.
@@ -84,6 +87,7 @@ curl -d '{"from":"alice","target":"#honk","text":"hi goose"}' $C/say
 curl -d '{"from":"alice","target":"goose","text":"psst"}' $C/say        # a DM
 curl -d '{"nick":"alice"}' $C/quit                                      # alice goes offline
 curl -d '{"nick":"alice"}' $C/back                                      # and comes back
+curl -d '{"nick":"alice","lines":["671 :is using a secure connection"]}' $C/whois  # more WHOIS lines
 curl -d '{"from":"alice","target":"goose","ctcp":"VERSION"}' $C/say    # a CTCP request
 curl -d '{"from":"alice","target":"goose","notice":true,"ctcp":"VERSION","text":"mIRC 7.77"}' $C/say  # a CTCP reply
 curl -d '{"ms":184}' $C/ctcpdelay                                     # fake users answer /ping after 184 ms
@@ -114,6 +118,7 @@ curl $C/clients
 | `raw` | `line`, `client?` | Sends a raw line; `$NICK` becomes the client's nick |
 | `drop` | `client?` | Closes links without a QUIT, like a network failure |
 | `away` | `nick`, `text` (leave it out to come back) | Messages to `nick` get 301, and WHOIS shows it |
+| `whois` | `nick`, `lines` (a list like `["671 :is using a secure connection"]`; leave it out to remove them) | WHOIS `nick` also sends these numerics before its 318; each line is a numeric and its params after the nick |
 | `sasl` | `reject` | `{"reject":true}` makes SASL logins fail with 904 |
 | `failhistory` | `fail` | `{"fail":true}` makes CHATHISTORY answer with FAIL and no batch |
 | `failmarkread` | `fail` | `{"fail":true}` makes MARKREAD answer with `FAIL MARKREAD INTERNAL_ERROR` |

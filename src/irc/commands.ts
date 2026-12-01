@@ -1,3 +1,4 @@
+import { altKey } from "../altKey.ts";
 import { isChannelName } from "./names.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
@@ -11,7 +12,14 @@ export interface SlashCommand {
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "join", args: "<#channel>[,#more] [key]", summary: "Join channels" },
-  { name: "close", args: "[#channel|nick]", summary: "Close a channel or DM (also Alt+W); in *status, close the server, and forget one you added" },
+  {
+    name: "close",
+    args: "[#channel|nick]",
+    // A getter: the key's name is "Option+W" on macOS, known only after applyPlatform.
+    get summary() {
+      return `Close a channel or DM (also ${altKey("W")}); in *status, close the server, and forget one you added`;
+    },
+  },
   { name: "part", args: "[#channel] [reason]", summary: "Leave a channel with a reason, or close this DM" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
@@ -53,7 +61,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "raw", args: "<COMMAND ...>", summary: "Send a raw IRC line" },
   { name: "clear", summary: "Clear this buffer" },
   { name: "search", args: "[words]", summary: "Search your chat logs (also Ctrl+F)" },
-  { name: "list", args: "[words]", summary: "List and search this server's channels (also Alt+L)" },
+  {
+    name: "list",
+    args: "[words]",
+    get summary() {
+      return `List and search this server's channels (also ${altKey("L")})`;
+    },
+  },
   { name: "demo", summary: "Open the offline demo" },
   { name: "help", summary: "List the commands" },
   { name: "quit", summary: "Quit the app" },

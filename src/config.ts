@@ -111,6 +111,19 @@ function isNameList(value: unknown): value is string[] {
 }
 
 /**
+ * A "highlights" list, top level or of a server: words such as ["honk", "deploy failed"].
+ * A blank word would match every space, so it is an error.
+ */
+function readHighlights(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value) || value.some((v) => v.trim() === "")) {
+    throw new ConfigError(`${path}: "highlights" must be a list of words, such as ["honk", "deploy failed"], with no empty word`);
+  }
+  // " honk" would need a space before it, even at the start of a line.
+  return value.map((v) => v.trim());
+}
+
+/**
  * The "logs" object, with defaults for the keys it leaves out:
  *
  *   "logs": { "enabled": true, "retentionDays": 0, "eventRetentionDays": 30, "exclude": ["nickserv"] }
@@ -241,6 +254,7 @@ function readConfigFile(path: string): AppConfig | null {
   }
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
+  const highlights = readHighlights(path, parsed.highlights);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
@@ -282,6 +296,7 @@ function readConfigFile(path: string): AppConfig | null {
     nickColumnMax,
     joinPart,
     logs,
+    highlights,
     servers: servers.map((s, idx) => ({
       id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
@@ -298,6 +313,7 @@ function readConfigFile(path: string): AppConfig | null {
       channels: s.channels ?? [],
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,
+      highlights: readHighlights(path, s.highlights),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),

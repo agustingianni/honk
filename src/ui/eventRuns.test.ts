@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { joinText, kickText, nickText, partText, quitText } from "../irc/eventText.ts";
 import type { ChatMessage, JoinPartMode } from "../types.ts";
+import { cellWidth } from "./display.ts";
 import { ACTIVE_WINDOW_MS, feedRows, quietEvents, runText } from "./eventRuns.ts";
+import { glyphs } from "./glyphs.ts";
 
 let n = 0;
 const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
@@ -208,6 +210,8 @@ describe("quietEvents", () => {
 });
 
 describe("runText", () => {
+  const splitQuits = () => ["lou", "nina", "pat", "quinn"].map((nick) => inSplit(quit(nick), SPLIT));
+
   test("names each kind of move once, in the order it first happens", () => {
     const run = [joined("carol"), joined("dave"), quit("frank"), joined("erin"), left("ivan")];
     expect(runText(run, 200)).toEqual({ first: "join", text: "carol, dave, erin joined  ← frank quit  ← ivan left" });
@@ -236,16 +240,33 @@ describe("runText", () => {
   });
 
   test("a netsplit or netjoin names its two servers (#177)", () => {
-    const quits = ["lou", "nina", "pat", "quinn"].map((n) => inSplit(quit(n), SPLIT));
+    const quits = splitQuits();
     expect(runText(quits, 200)).toEqual({ first: "quit", text: "lou, nina, pat, quinn quit (netsplit irc.a <-> irc.b)" });
     const joins = ["lou", "nina", "pat"].map((n) => inSplit(joined(n), JOIN));
     expect(runText(joins, 200)).toEqual({ first: "join", text: "lou, nina, pat joined (netjoin irc.a <-> irc.b)" });
   });
 
   test("a narrow netsplit line counts names before it cuts the servers (#177)", () => {
-    const quits = ["lou", "nina", "pat", "quinn"].map((n) => inSplit(quit(n), SPLIT));
+    const quits = splitQuits();
     expect(runText(quits, 40).text).toBe("lou +3 quit (netsplit irc.a <-> irc.b)");
     expect(runText(quits, 20).text).toBe("4 quit (netsplit ir…");
+  });
+
+  test("a narrow netsplit line never starts with a space and keeps its count (#391)", () => {
+    const quits = splitQuits();
+    const full = cellWidth(runText(quits, 200).text);
+    // The first width with the whole count on the line: "4", "lou +3", or every name.
+    const countFits = cellWidth(`4 quit${glyphs.ellipsis}`);
+    for (let room = 1; room <= full; room++) {
+      const { text } = runText(quits, room);
+      const width = cellWidth(text);
+      expect(width).toBeGreaterThan(0);
+      expect(width).toBeLessThanOrEqual(room);
+      expect(text).not.toStartWith(" ");
+      if (room >= countFits) {
+        expect(text).toMatch(/^(4|lou(, \w+)* \+\d|lou, nina, pat, quinn) quit/);
+      }
+    }
   });
 
   test("with no room at all, the line is empty", () => {

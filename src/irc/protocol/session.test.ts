@@ -512,6 +512,29 @@ describe("Session", () => {
     srv.send(":ergo CAP * LS :batch znc.in/playback znc.in/self-message");
     await welcome();
     expect(s.isBouncer).toBe(false);
+    expect(s.bouncer).toBeUndefined();
+  });
+
+  test("names the Bouncer: soju by its cap or BOUNCER_NETID, ZNC by its old caps", async () => {
+    const soju = setup();
+    await soju.start();
+    soju.srv.send(":soju.lab CAP * LS :batch soju.im/bouncer-networks");
+    await soju.welcome();
+    expect(soju.s.bouncer).toBe("soju");
+
+    const netid = setup();
+    await netid.start();
+    await netid.welcome();
+    expect(netid.s.bouncer).toBeUndefined();
+    netid.srv.send(":soju.lab 005 goose BOUNCER_NETID=1 :are supported");
+    await flush();
+    expect(netid.s.bouncer).toBe("soju");
+
+    const znc = setup();
+    await znc.start();
+    znc.srv.send(":irc.znc.in CAP * LS :batch znc.in/batch znc.in/playback");
+    await znc.welcome();
+    expect(znc.s.bouncer).toBe("ZNC");
   });
 
   test("a reconnect rejoins with the key (#165); that JOIN is not a replay", async () => {

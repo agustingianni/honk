@@ -72,6 +72,58 @@ release workflow from a tagged commit:
 gh attestation verify ~/.local/bin/honk -R agustingianni/honk
 ```
 
+### Run with Docker
+
+From 0.3.0 on, each release is also a Docker image for amd64 and arm64, at
+`ghcr.io/agustingianni/honk`. Nothing is installed, so it is a quick way to try
+honk, and the way to run it on Windows (with Docker Desktop).
+
+Try the demo, with made-up networks and people:
+
+```sh
+docker run -it --rm ghcr.io/agustingianni/honk --demo
+```
+
+Connect to a real server. Without `--nick`, your nick is `guest`. The `honk`
+volume keeps your config, Log and state between runs:
+
+```sh
+docker run -it --rm -v honk:/home/nonroot \
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+```
+
+The image runs as a user without root (65532), and has no shell and no package
+manager: only honk, its renderer library and the C library, on Google's
+[distroless](https://github.com/GoogleContainerTools/distroless) base. honk's
+update check is off; to upgrade, pull the image again. In Windows Terminal, add
+`-e COLORTERM=truecolor` for full color.
+
+To limit the container further, add these flags. honk works with all of them,
+and the release tests the image with them:
+
+```sh
+docker run -it --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --pids-limit=64 --memory=512m -v honk:/home/nonroot \
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+```
+
+- `--read-only`: honk cannot change any file in the image. It writes only to
+  the `honk` volume.
+- `--cap-drop=ALL` and `--security-opt=no-new-privileges`: honk gets no Linux
+  capabilities and cannot gain any.
+- `--pids-limit` and `--memory`: a ceiling on threads and memory. honk uses
+  about 55 MB and 16 threads.
+- For the demo, add `--network=none` too, since it never connects anywhere.
+
+To check that the image was built by this repo's release workflow:
+
+```sh
+gh attestation verify oci://ghcr.io/agustingianni/honk:0.3.0 -R agustingianni/honk
+```
+
+The tags are the version (`0.3.0`), the newest patch of a minor version
+(`0.3`), and `latest`.
+
 ### Upgrade
 
 If you installed honk with the install script, upgrade it with:
@@ -99,6 +151,16 @@ tag. When there is a newer one, the status bar at the bottom shows it, such as
 reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
 check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set and in
 `--demo`.
+
+`HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
+must not replace. Then `honk upgrade` refuses and names that command, and so
+does the notice. The Docker image sets it, and has the update check off, so
+there only `honk upgrade` shows it:
+
+```
+$ docker run --rm ghcr.io/agustingianni/honk upgrade
+honk: error: honk upgrade cannot replace this copy. To upgrade, run: docker pull ghcr.io/agustingianni/honk:latest
+```
 
 Behind a proxy, `honk upgrade` and the update check use `HTTPS_PROXY` (or
 `ALL_PROXY`) and skip the hosts in `NO_PROXY`, like curl does.
@@ -262,9 +324,24 @@ TLS is on by default. Type `/help` inside the client for the commands.
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
-On macOS, the Option key types characters by default (Option+2 types `™`)
-instead of acting as Alt, so Alt+L, Alt+U, Alt+W and Alt+1 to Alt+9 may not reach
-honk. On Linux and Windows, Alt works as it is.
+#### Option on macOS
+
+Mac keyboards have Option where other keyboards have Alt, so on macOS honk
+names these keys Option+L, Option+U, and so on. On Linux and Windows, Alt
+works as it is.
+
+By default, a Mac terminal makes Option type characters instead of acting as
+Alt, so these keys never reach honk. Instead, you see a character in the input
+line. When honk sees one of these in an empty input line, it says once what
+happened. It stays quiet for `£` and `§`, which other layouts type without
+Option:
+
+| Key | Types instead (U.S. layout) |
+|---|---|
+| Option+L | `¬` |
+| Option+W | `∑` |
+| Option+1 to Option+9 | `¡ ™ £ ¢ ∞ § ¶ • ª` |
+| Option+U | nothing yet: it waits for a letter to put an umlaut on |
 
 The fix is to make the left Option key act as Alt in your terminal. The right
 Option key keeps typing characters, which matters on layouts that need Option
@@ -278,13 +355,26 @@ for `@` or brackets:
 | Alacritty | `option_as_alt = "OnlyLeft"` in the `[window]` table |
 | WezTerm | Nothing to do: the left Option key is Alt by default |
 | Terminal.app | Settings > Profiles > Keyboard: "Use Option as Meta key" (both Option keys) |
+| Rex | Bind the keys in `init.lua`, as shown below. This covers both Option keys |
+
+Rex has no Option-as-Alt setting, so bind each key honk uses to send it as
+Alt. Add this to `~/.config/rex/init.lua`, then run `rex config reload`:
+
+```lua
+for _, k in ipairs({ "L", "U", "W" }) do
+  rex.bind("alt+[Key" .. k .. "]", "pane.send_key", { key = "alt+" .. k:lower() })
+end
+for d = 1, 9 do
+  rex.bind("alt+[Digit" .. d .. "]", "pane.send_key", { key = "alt+" .. d })
+end
+```
 
 Without the setting, use the omnibox instead: pick "Server: List Channels",
 "View: Toggle User List" or "Close", type `/list`, or type part of a pinned
 buffer's name to go to it.
 
-In Ghostty, Alt+Up and Alt+Down work without this, because Option with an
-arrow key types no character.
+In Ghostty, Option+Up and Option+Down work without this, because Option with
+an arrow key types no character.
 
 ### Pinned buffers
 
@@ -351,7 +441,8 @@ also searches channels: `/msg alis LIST *rust*`.
 
 ### What honk does not do yet
 
-- Run on Windows.
+- Run on Windows without Docker: there is no Windows binary yet. See
+  [Run with Docker](#run-with-docker).
 - Ignore a user.
 - Moderation commands such as `/kick`, `/ban` and `/mode`. Send them with
   `/raw` for now, such as `/raw KICK #channel nick`.
@@ -387,7 +478,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -559,9 +650,30 @@ To back the log up, copy `logs.db` together with `logs.db-wal` and
 `logs.db-shm` when they exist, or run
 `sqlite3 ~/.local/share/honk/logs.db "VACUUM INTO 'backup.db'"`.
 
+### Highlight words
+
+A channel line that names your nick is a mention: honk colors the line, marks
+the channel in the sidebar, and sends a notification. To get the same for
+other words, list them in `highlights` at the top level of the config file. A
+server's own `highlights` add words for that server only:
+
+```json
+{ "highlights": ["honk", "c++"],
+  "servers": [{ "id": "work", "host": "irc.example.org", "nick": "goose",
+                "highlights": ["deploy failed"] }] }
+```
+
+With this config, `<alice> anyone tried Honk?` is a mention on every server,
+and `<bob> Deploy failed on web1` is one on `work`. A word matches only as a
+whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
+`honking`. A word can
+hold spaces, and characters such as `+` and `.` match as they are. Your own
+lines are never mentions. An empty word is a config error.
+
 ### Notifications
 
-When someone mentions your nick or sends you a DM, honk shows a desktop
+When someone mentions your nick or one of your [highlight
+words](#highlight-words), or sends you a DM, honk shows a desktop
 notification. It does not notify for the buffer on screen while you are at the
 terminal: its window has focus, and in the last 2 minutes you pressed a key,
 clicked, scrolled, or came back to the window. In a terminal that does not report focus, such as tmux
@@ -864,6 +976,24 @@ sh scripts/test-linux.sh               # every distro
 sh scripts/test-linux.sh alpine:3.20   # one image
 ```
 
+`scripts/test-docker-image.sh` runs `honk --demo` in the Docker image with the
+hardening flags from [Run with Docker](#run-with-docker), and checks that it
+draws the demo, writes no file, and stops cleanly. To build the image for this
+machine's CPU and test it:
+
+```sh
+bun run build
+arch=$(docker version -f '{{.Server.Arch}}')   # amd64 or arm64
+cpu=$([ "$arch" = amd64 ] && echo x64 || echo arm64)
+mkdir -p "dist/docker/$arch"
+cp dist/honk "node_modules/@opentui/core-linux-$cpu/libopentui.so" "dist/docker/$arch/"
+docker build -t honk-test .
+sh scripts/test-docker-image.sh honk-test
+```
+
+This needs a Linux `dist/honk`. On a Mac, `bun run release` builds the Linux
+binaries: copy `dist/honk-linux-arm64` to `dist/docker/arm64/honk` instead.
+
 ## Releasing
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull
@@ -878,6 +1008,16 @@ runs `scripts/test-linux.sh` on an x64 and an arm64 runner, and only if every
 distro passes, signs the binaries, attaches them to the GitHub release, and
 publishes it. Until then the release is a draft, so `install.sh` and the update
 check don't see it.
+
+Next to that, the workflow puts the same binaries into the Docker image, runs
+`scripts/test-docker-image.sh` on both runners, and pushes the image to
+`ghcr.io` under its version tag. Once the release is public, it moves the
+`0.3` and `latest` tags too, if this is the newest release. A problem with the
+image never holds back the binaries.
+
+The first push creates the package as private. Make it public once: on GitHub,
+open the package from the repository's Packages, then Package settings, then
+Change visibility.
 
 ## License
 

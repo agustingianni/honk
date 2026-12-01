@@ -81,6 +81,8 @@ interface Client {
   account: string | null;
   /** The nicks this client MONITORs: folded nick -> nick as sent. */
   monitors: Map<string, string>;
+  /** The AWAY text sent before registration (draft/pre-away). */
+  preAway: string | null;
 }
 
 interface Member {
@@ -117,6 +119,7 @@ const CAPS = [
   "draft/event-playback",
   "draft/message-redaction",
   "draft/multiline",
+  "draft/pre-away",
   "draft/read-marker",
   "echo-message",
   "labeled-response",
@@ -285,6 +288,8 @@ export class FakeIrcd {
   private held = new Set<string>();
   /** Away messages by folded nick (see lower). */
   private away = new Map<string, string>();
+  /** More WHOIS lines per nick, such as "671 :is using a secure connection" (see setWhoisLines). */
+  private whoisLines = new Map<string, string[]>();
   /**
    * The fake users online, by folded nick. A fake user is online from the time it first
    * shows up (in a channel, or as the sender of a line) until it quits. A client is
@@ -595,6 +600,21 @@ export class FakeIrcd {
     else this.away.delete(this.lower(nick));
   }
 
+  /**
+   * WHOIS `nick` also sends these lines before its 318, in this order. Each is a numeric
+   * and its params after the nick, as "330 aliceacct :is logged in as". An empty list
+   * takes them away.
+   */
+  setWhoisLines(nick: string, lines: string[]): void {
+    if (lines.length) this.whoisLines.set(this.lower(nick), lines);
+    else this.whoisLines.delete(this.lower(nick));
+  }
+
+  /** A nick's away text, or undefined when it is not away. */
+  awayOf(nick: string): string | undefined {
+    return this.away.get(this.lower(nick));
+  }
+
   /** NICK `nick` gets 437 (temporarily unavailable). */
   holdNick(nick: string): void {
     this.held.add(this.lower(nick));
@@ -777,6 +797,7 @@ export class FakeIrcd {
       saslPending: null,
       account: null,
       monitors: new Map(),
+      preAway: null,
     };
     this.clients.add(c);
     this.log(`[${c.id}] -- connected`);
@@ -792,6 +813,8 @@ export class FakeIrcd {
     if (!this.clients.delete(c)) return;
     this.log(`[${c.id}] -- gone (${c.nick ?? "no nick"}): ${reason}`);
     if (c.nick && c.registered) {
+      // A new connection starts not away.
+      this.setAway(c.nick, null);
       this.leaveAll(c.nick, `:${hostmask(c.nick)} QUIT :${reason}`, c);
       this.tellMonitors(c.nick);
     }
@@ -952,7 +975,9 @@ export class FakeIrcd {
     }
 
     const before = ["CAP", "NICK", "USER", "PASS", "AUTHENTICATE", "PING", "PONG", "QUIT"];
-    if (!c.registered && !before.includes(command)) {
+    // draft/pre-away: AWAY before registration is kept, and applied by tryRegister.
+    const earlyAway = command === "AWAY" && c.caps.has("draft/pre-away");
+    if (!c.registered && !before.includes(command) && !earlyAway) {
       return this.reply(c, "451", ":You have not registered");
     }
     switch (command) {
@@ -984,8 +1009,10 @@ export class FakeIrcd {
       case "TAGMSG":
         return;
       case "AWAY":
-        // "AWAY :text" sets you away, "AWAY" alone brings you back.
-        this.setAway(c.nick!, params[0] || null);
+        // "AWAY :text" sets you away, "AWAY" alone brings you back. Like Ergo, the
+        // reply comes before registration too.
+        if (!c.registered) c.preAway = params[0] || null;
+        else this.setAway(c.nick!, params[0] || null);
         return params[0]
           ? this.reply(c, "306", ":You have been marked as being away")
           : this.reply(c, "305", ":You are no longer marked as being away");
@@ -1247,6 +1274,7 @@ export class FakeIrcd {
   private tryRegister(c: Client): void {
     if (c.registered || !c.nick || !c.user || c.capNegotiating) return;
     c.registered = true;
+    if (c.preAway) this.setAway(c.nick, c.preAway);
     this.tellMonitors(c.nick);
     this.reply(c, "001", `:Welcome to ${this.network}, ${c.nick}`);
     this.reply(c, "002", `:Your host is ${SERVER_NAME}, running fakeircd`);
@@ -1506,6 +1534,10 @@ export class FakeIrcd {
     const away = this.away.get(this.lower(nick));
     if (away) this.reply(c, "301", `${shown} :${away}`);
     if (client?.account) this.reply(c, "330", `${shown} ${client.account} :is logged in as`);
+    for (const line of this.whoisLines.get(this.lower(nick)) ?? []) {
+      const [code = "", ...rest] = line.split(" ");
+      this.reply(c, code, [shown, ...rest].join(" "));
+    }
     this.reply(c, "318", `${shown} :End of /WHOIS list.`);
   }
 
