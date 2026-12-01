@@ -11,6 +11,11 @@ export interface CommandArg {
    * "<nick>...". Always the last argument.
    */
   rest?: boolean;
+  /**
+   * For an optional argument the command tells apart by its look: whether `word` is it.
+   * A word that is not goes to the next argument: "/part bye" has no channel.
+   */
+  fits?: (word: string) => boolean;
 }
 
 /** An option of a slash command, such as /connect's "-notls". It may come anywhere. */
@@ -37,6 +42,8 @@ export interface SlashCommand {
 
 const arg = (syntax: string): CommandArg => ({ syntax });
 const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
+/** An optional channel, told apart by its prefix. */
+const channelFirst = (syntax: string): CommandArg => ({ syntax, fits: isChannelName });
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
@@ -50,7 +57,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     },
     example: "/close #rust",
   },
-  { name: "part", aliases: ["p", "leave"], args: [arg("[#channel]"), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
+  { name: "part", aliases: ["p", "leave"], args: [channelFirst("[#channel]"), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
@@ -68,7 +75,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   {
     name: "mode",
-    args: [arg("[#channel|nick]"), rest("[modes]")],
+    // Modes start with + or -, a channel or nick does not.
+    args: [{ syntax: "[#channel|nick]", fits: (w) => !/^[+-]/.test(w) }, rest("[modes]")],
     summary: "Show or change modes",
     more: "This channel's, or your own with your nick",
     example: "/mode +m",
@@ -177,12 +185,17 @@ export function commandHint(line: string): CommandHint | undefined {
   const typing = words.pop()!;
   const isFlag = (w: string) => flags.length > 0 && w.startsWith("-");
 
+  // The index of the argument `word` is, at or after `i`: past the optional ones it does not fit.
+  const argFor = (word: string, i: number) => {
+    while (args[i]?.fits && !args[i]!.fits!(word)) i++;
+    return i;
+  };
   let positional = 0;
   let pendingValue: CommandFlag | undefined;
   for (const w of words) {
     if (pendingValue) pendingValue = undefined;
     else if (isFlag(w)) pendingValue = flags.find((f) => f.name === w && f.value);
-    else positional++;
+    else positional = argFor(w, positional) + 1;
   }
 
   let shown: string[];
@@ -193,8 +206,8 @@ export function commandHint(line: string): CommandHint | undefined {
   } else if (isFlag(typing)) {
     shown = flags.filter((f) => f.name.startsWith(typing) && !words.includes(f.name)).map(flagSyntax);
   } else {
-    // A word being typed is the argument at `positional`: show the ones after it.
-    const from = positional + (typing === "" ? 0 : 1);
+    // A word being typed is an argument: show the ones after it.
+    const from = typing === "" ? positional : argFor(typing, positional) + 1;
     const started = args.slice(0, from).some((a) => a.rest);
     shown = started ? [] : args.slice(from).map((a) => a.syntax);
   }

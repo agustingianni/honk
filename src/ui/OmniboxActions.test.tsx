@@ -124,3 +124,9 @@ test("a pinned buffer offers Move Pin Up and Down", async () => {
   // Not pinned: nothing to move.
   expect(await actions([lab(false), beta()], ">move pin", [pins[0]!])).not.toContain("Move Pin");
 });
+
+test("an alias such as /exit offers its command, not an unknown one", async () => {
+  const s = await actions(lab(false), "/exit");
+  expect(s).toContain("/quit");
+  expect(s).not.toContain("unknown command");
+});

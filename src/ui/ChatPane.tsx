@@ -492,8 +492,6 @@ export function ChatPane({
   };
   // Up/Down sent-message history
   const historyRef = useRef<string[]>([]);
-  // The cursor's column in the input: the command hint shows only while it is at the end.
-  const [cursorCol, setCursorCol] = useState(0);
   const historyIdxRef = useRef<number>(-1);
   const draftRef = useRef<string>("");
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
@@ -1033,7 +1031,6 @@ export function ChatPane({
           <InputHint
             input={inputRef.current}
             line={inputValue}
-            cursorCol={cursorCol}
             // The input row is under the bar's empty top row, after the prompt.
             top={1}
             left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
@@ -1058,7 +1055,6 @@ export function ChatPane({
           focusedTextColor={theme.fgBright}
           placeholderColor={theme.fgMuted}
           onInput={handleInput}
-          onCursorChange={(e) => setCursorCol(e.visualColumn)}
           onSubmit={handleSubmit}
         />
       </box>

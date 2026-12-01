@@ -634,20 +634,23 @@ export function Omnibox({
           },
         ]);
       }
+      const commandRow = (cmd: SlashCommand, highlights: number[]): OmniboxItem => ({
+        id: `slash-${cmd.name}`,
+        label: syntax(cmd),
+        highlights,
+        labelColor: theme.cyan,
+        detail: description(cmd),
+        ...slashAction(cmd),
+      });
       const matches = rankMatches(
         word,
         SLASH_COMMANDS,
         (cmd) => [cmd.name],
         shorterFirst((cmd) => cmd.name),
-      ).map(({ item: cmd, match }): OmniboxItem => ({
-          id: `slash-${cmd.name}`,
-          label: syntax(cmd),
-          // The label starts with "/", so the name's positions move by one.
-          highlights: labelHighlights(match, cmd.name.length + 1, 1),
-          labelColor: theme.cyan,
-          detail: description(cmd),
-          ...slashAction(cmd),
-        }));
+        // The label starts with "/", so the name's positions move by one.
+      ).map(({ item: cmd, match }) => commandRow(cmd, labelHighlights(match, cmd.name.length + 1, 1)));
+      // An alias such as /exit: its command first, though its name does not match.
+      if (known && !matches.some((m) => m.id === `slash-${known.name}`)) matches.unshift(commandRow(known, []));
       if (matches.length === 0 && word) {
         matches.push({
           id: "slash-run",

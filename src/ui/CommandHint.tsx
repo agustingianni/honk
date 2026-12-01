@@ -1,4 +1,5 @@
 import type { InputRenderable } from "@opentui/core";
+import { useEffect, useReducer } from "react";
 import { type CommandHint, commandHint } from "../irc/commands.ts";
 import { theme } from "../theme.ts";
 import { cellWidth, truncate } from "./display.ts";
@@ -55,23 +56,23 @@ export function CommandHintText({ hint, left, top, room }: { hint: CommandHint; 
  * further when a word is being typed. Nothing when the cursor is not at the end, or the
  * text has filled the input: it scrolls early to keep a margin, so the end of the text
  * is wherever the cursor is on screen, not its length.
+ *
+ * It follows the cursor itself, so moving it re-renders only the hint, not the pane.
  */
-export function InputHint({
-  input,
-  line,
-  cursorCol,
-  left,
-  top,
-}: {
-  input: InputRenderable | null;
-  line: string;
-  /** The cursor's column in `line`, from the input's onCursorChange. */
-  cursorCol: number;
-  left: number;
-  top: number;
-}) {
+export function InputHint({ input, line, left, top }: { input: InputRenderable | null; line: string; left: number; top: number }) {
+  const [, cursorMoved] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => {
+    if (!input) return;
+    input.onCursorChange = cursorMoved;
+    return () => {
+      if (input.onCursorChange === cursorMoved) input.onCursorChange = undefined;
+    };
+  }, [input]);
+
   const hint = commandHint(line);
-  if (!hint || !input || cursorCol !== cellWidth(line)) return null;
+  if (!hint || !input) return null;
+  // At the end by the input's own count, so a wide character can't make the two disagree.
+  if (input.editBuffer.cellOffsetToStringIndex(input.cursorOffset) < input.plainText.length) return null;
   const start = input.visualCursor.visualCol + (/\s$/.test(line) ? 0 : 1);
   const room = input.width - start;
   if (room < MIN_ROOM) return null;

@@ -1292,6 +1292,20 @@ describe("the command hint", () => {
     expect(pane.row()).toBe(" /join");
   });
 
+  test("a wide character in the line does not hide it", async () => {
+    const pane = await hinted("/msg 日本 ");
+    expect(pane.row()).toBe(" /msg 日本 [text]  - Open a DM");
+  });
+
+  test("a line from the history gets its hint, at its own end", async () => {
+    const pane = await hinted("/kick bob ");
+    await act(async () => pane.mockInput.pressEnter());
+    await act(async () => pane.mockInput.typeText("/invite annabel "));
+    await act(async () => pane.mockInput.pressArrow("up"));
+    await pane.renderOnce();
+    expect(pane.row()).toBe(" /kick bob [reason]  - Remove someone from this channel");
+  });
+
   test("on a narrow input only what fits shows: the arguments, cut if they must be", async () => {
     const pane = await hinted("/join ", 40);
     expect(pane.row()).toMatch(/^ \/join <#channel>/);

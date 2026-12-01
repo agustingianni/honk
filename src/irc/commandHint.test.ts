@@ -53,6 +53,14 @@ describe("commandHint", () => {
     expect(commandHint("/topic -delete ")).toBeUndefined();
   });
 
+  test("an optional first argument a word does not fit is skipped, as the command does", () => {
+    expect(args("/part #rust ")).toBe("[reason]");
+    expect(commandHint("/part bye ")).toBeUndefined(); // "bye" is the reason
+    expect(commandHint("/part b")).toBeUndefined();
+    expect(args("/mode #rust ")).toBe("[modes]");
+    expect(commandHint("/mode +m ")).toBeUndefined(); // "+m" is the modes
+  });
+
   test("an alias hints as its command", () => {
     expect(commandHint("/j ")?.does).toBe("Join channels");
     expect(commandHint("/leave ")?.args).toBe("[#channel] [reason]");
