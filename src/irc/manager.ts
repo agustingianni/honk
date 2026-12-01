@@ -405,6 +405,15 @@ function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined 
  * A server you added is remembered at its first login unless it has a password: honk
  * never saves one (docs/adr/0006), so it could not log in the same way next time.
  */
+/**
+ * What shows after a server's name: the config's "via", else the host when the
+ * username names a soju network ("goose/libera"), else the Bouncer the last
+ * connection found ("soju", "ZNC"). Undefined: a direct connection.
+ */
+export function viaOf(config: ServerConfig, bouncer: string | undefined): string | undefined {
+  return config.via || (config.username?.includes("/") ? config.host : undefined) || bouncer;
+}
+
 function rememberable(config: ServerConfig): boolean {
   return !config.password && !config.serverPassword;
 }
@@ -935,12 +944,10 @@ export class IrcManager {
     }
 
     const existing = this.servers.get(config.id);
-    const via =
-      config.via || (config.username?.includes("/") ? config.host : undefined);
     if (existing) {
       existing.config = config;
       existing.name = existing.networkName || config.name || config.host;
-      existing.via = via;
+      existing.via = viaOf(config, existing.bouncer);
       existing.nick = config.nick;
       existing.tls = resolvePort(config).tls;
     } else {
@@ -948,7 +955,7 @@ export class IrcManager {
       const server: ServerState = {
         id: config.id,
         name: config.name || config.host,
-        via,
+        via: viaOf(config, undefined),
         config,
         status: "disconnected",
         nick: config.nick,
@@ -1310,10 +1317,11 @@ export class IrcManager {
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
-    // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
-    // Lines back by itself, and that playback fills the offline time.
     const conn = this.conns.get(serverId);
     const session = conn?.session;
+    this.noteBouncer(server, session);
+    // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
+    // Lines back by itself, and that playback fills the offline time.
     endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
     const at = this.endpoint(serverId);
     const text = connectedText({
@@ -1339,6 +1347,9 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
+    // soju's BOUNCER_NETID comes in a 005 after 001: now all of them are in.
+    const server = this.servers.get(serverId);
+    if (server) this.noteBouncer(server, conn.session);
     this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
@@ -1352,6 +1363,20 @@ export class IrcManager {
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+  }
+
+  /**
+   * Which Bouncer, if any, this connection goes through, for the sidebar and the
+   * status bar. It stays after a disconnect, so the row does not change while honk
+   * reconnects.
+   */
+  private noteBouncer(server: ServerState, session: Session | undefined): void {
+    if (!session) return;
+    const bouncer = session.bouncer;
+    if (server.bouncer === bouncer) return;
+    server.bouncer = bouncer;
+    server.via = viaOf(server.config, bouncer);
+    this.emit();
   }
 
   /**

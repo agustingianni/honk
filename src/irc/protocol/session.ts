@@ -399,19 +399,21 @@ export class Session implements Disposable {
     };
   }
 
-  /**
-   * soju and ZNC keep us in our channels and replay them. ZNC sends no BOUNCER_NETID.
-   * ergo offers znc.in/playback and znc.in/self-message too, so only the old caps that
-   * only ZNC offers count.
-   */
+  /** soju and ZNC keep us in our channels and replay them. */
   get isBouncer(): boolean {
+    return this.bouncer !== undefined;
+  }
+
+  /**
+   * Which Bouncer this connection goes through: "soju", "ZNC", or undefined for none.
+   * ZNC sends no BOUNCER_NETID. ergo offers znc.in/playback and znc.in/self-message too,
+   * so only the old caps that only ZNC offers count.
+   */
+  get bouncer(): "soju" | "ZNC" | undefined {
     const offered = this.caps.offered;
-    return (
-      offered.has("soju.im/bouncer-networks") ||
-      this.isupport.has("BOUNCER_NETID") ||
-      offered.has("znc.in/batch") ||
-      offered.has("znc.in/server-time-iso")
-    );
+    if (offered.has("soju.im/bouncer-networks") || this.isupport.has("BOUNCER_NETID")) return "soju";
+    if (offered.has("znc.in/batch") || offered.has("znc.in/server-time-iso")) return "ZNC";
+    return undefined;
   }
 
   /** The channels we are in on this connection. */

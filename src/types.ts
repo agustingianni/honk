@@ -225,7 +225,13 @@ export interface ServerState {
   id: string;
   name: string;
   networkName?: string;
+  /**
+   * What the sidebar and the status bar show after the name: the config's "via", else
+   * the Bouncer the last connection went through ("soju", "ZNC"). Undefined: direct.
+   */
   via?: string;
+  /** The Bouncer the last connection went through, from its caps and 005. */
+  bouncer?: string;
   config: ServerConfig;
   status: ConnectionStatus;
   reconnectInfo?: ReconnectInfo;

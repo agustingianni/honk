@@ -109,21 +109,42 @@ export function pinnedLabel(
   return { name: truncate(name, nameRoom), suffix };
 }
 
+/** The most cells the "via" tag of a server row takes: "soju" and "ZNC" fit, a long host is cut. */
+const VIA_MAX = 10;
+
+/**
+ * A server row's text in `room` cells, in two parts: the server's name, and " via"
+ * when it goes through a Bouncer (see viaOf), muted after it. The name is cut first,
+ * so the tag stays whole, as a pinned row keeps its server:
+ *
+ *   OverTheWire through soju, 20 cells  -> "OverTheWire" + " soju"
+ *   OverTheWire through soju, 12 cells  -> "OverTh..." + " soju"
+ *   OverTheWire, direct                 -> "OverTheWire" + ""
+ */
+export function serverLabel(server: ServerState, room: number): { name: string; tag: string } {
+  const tag = server.via ? ` ${truncate(server.via, VIA_MAX)}` : "";
+  const nameRoom = room - cellWidth(tag);
+  // Too narrow for a letter of the name and the ellipsis: the name alone.
+  if (nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(server.name, room), tag: "" };
+  return { name: truncate(server.name, nameRoom), tag };
+}
+
 /** The key of a buffer row: its server's id and the buffer's key. */
 function rowKey(serverId: string, buffer: string): string {
   return `${serverId}\n${buffer}`;
 }
 
 /**
- * The cells of the sidebar: the longest server or buffer name (a pinned one with its
- * server), and room for a badge beside every buffer, so the width does not change
- * when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
+ * The cells of the sidebar: the longest server name with its "via" tag, or buffer name
+ * (a pinned one with its server), and room for a badge beside every buffer, so the
+ * width does not change when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
  */
 export function sidebarWidth(servers: readonly ServerState[], pins: readonly ActiveBuffer[] = []): number {
   let server = 0;
   let buffer = 0;
   for (const s of servers) {
-    server = Math.max(server, cellWidth(s.name));
+    const { name, tag } = serverLabel(s, Number.POSITIVE_INFINITY);
+    server = Math.max(server, cellWidth(name + tag));
     for (const name of s.bufferOrder) {
       const buf = s.buffers[name];
       if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
@@ -386,10 +407,14 @@ export function Sidebar({
                     buffer row's close mark does. */}
                 {(hovered) => {
                   const mark = hovered && reconnects;
+                  const { name, tag } = serverLabel(server, serverNameRoom(width));
                   return (
                     <>
-                      <text fg={theme.fgBright}>
-                        <strong>{truncate(server.name, serverNameRoom(width))}</strong>
+                      <text>
+                        <span fg={theme.fgBright}>
+                          <strong>{name}</strong>
+                        </span>
+                        {tag && <span fg={theme.fgMuted}>{tag}</span>}
                       </text>
                       <text fg={mark ? theme.accent : st.color}>{mark ? glyphs.reconnect : st.glyph}</text>
                     </>
