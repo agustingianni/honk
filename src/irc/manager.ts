@@ -72,6 +72,7 @@ import {
   describeErrorReply,
   describeStandardReply,
   ERROR_NUMERICS,
+  isErrorNumeric,
   isErrorKind,
   forgotText,
   networkText,
@@ -173,6 +174,17 @@ const REQUESTED_JOIN_TTL_MS = 30_000;
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
+/**
+ * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
+ * your ID, your user and server notice modes, the user counts, your shown host, a SASL
+ * login that worked), or a JOIN does (the channel's web page).
+ */
+const QUIET_NUMERICS: ReadonlySet<string> = new Set([
+  "001", "002", "003", "004", "008", "042", "221",
+  "250", "251", "252", "253", "254", "255", "265", "266",
+  "328", "396", "903",
+]);
+
 interface ServerControl {
   manualDisconnect: boolean;
   /**
@@ -1786,11 +1798,23 @@ export class IrcManager {
     // The layer handles these at login, and a ban at any time: its event, or the end of
     // the attempt, says it instead.
     if (code === "465" || (!ctrl.registered && LOGIN_NUMERICS.has(code))) return;
-    const name = ERROR_NUMERICS[code];
-    // "403 #gone :No such channel" answers a /topic too.
-    if (name && args[0]) ctrl.asked.failed(this.key(serverId, args[0]));
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
-    if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
+    const subject = args.slice(0, -1);
+    const text = args.at(-1) ?? "";
+    // An error honk has no words for, such as "417 :Input line was too long", shows the
+    // server's text, keyed by its number.
+    const name = ERROR_NUMERICS[code] ?? (isErrorNumeric(code) ? code : undefined);
+    if (name) {
+      // "403 #gone :No such channel" answers a /topic too.
+      if (args[0]) ctrl.asked.failed(this.key(serverId, args[0]));
+      return this.onNumeric(serverId, name, subject, text);
+    }
+    if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
+    // A WHOIS detail honk has no words for, such as 671 (uses TLS), between 311 and 318.
+    if (ctrl.pendingWhois.has(this.key(serverId, args[0] ?? ""))) return;
+    // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
+    const described = describeErrorReply(code, subject, text);
+    if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
   }
 
   /**
@@ -1994,9 +2018,9 @@ export class IrcManager {
    */
   private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
     // The bookkeeping runs even for an error that shows nothing.
-    const requested =
-      isErrorKind(name, "join") && subject[0] ? this.takeRequestedJoin(serverId, subject[0]) : false;
-    if (isErrorKind(name, "join") && subject[0] && this.isReopen(serverId, subject[0])) this.reopenFailed(serverId);
+    const joining = isErrorKind(name, "join") ? subject[0] : undefined;
+    const requested = joining ? this.takeRequestedJoin(serverId, joining) : false;
+    if (joining && this.isReopen(serverId, joining)) this.reopenFailed(serverId);
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
     if (isErrorKind(name, "message") && subject[0]) this.outbox.refused(serverId, subject[0]);
@@ -2021,8 +2045,8 @@ export class IrcManager {
   }
 
   /**
-   * A numeric reply by name (see ERROR_NUMERICS). `subject` is the words between your
-   * nick and the text.
+   * A numeric reply by name (see ERROR_NUMERICS), or by number for an error with no
+   * name. `subject` is the words between your nick and the text.
    */
   private onNumeric(serverId: string, name: string, subject: string[], text: string): void {
     if (name === "err_linkchannel") {
