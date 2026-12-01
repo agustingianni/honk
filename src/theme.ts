@@ -9,8 +9,12 @@ export const theme: Theme = {
   ...builtinThemes().find((t) => t.id === DEFAULT_THEME_ID)!.theme,
 };
 
+/** Goes up by one each time applyTheme runs, for caches of theme colors outside React. */
+export let themeGeneration = 0;
+
 export function applyTheme(next: Theme): void {
   Object.assign(theme, next);
+  themeGeneration++;
 }
 
 /**
