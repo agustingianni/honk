@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DccChatPeer, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { fakeClock } from "../../fakeClock.ts";
 import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
+import { MAX_CHAT_LINES_PER_SECOND } from "./chat.ts";
 import { Dcc, DEFAULT_DCC, OFFER_BURST, OFFER_TTL_MS, OFFER_WINDOW_MS } from "./dcc.ts";
 
 /** A Dcc on a fake clock; `shown` holds each line as it would show. */
@@ -24,7 +25,7 @@ function setup(settings: Partial<DccSettings> = {}) {
     clock,
     { connectMs: 2000, idleMs: 2000 },
   );
-  const run = (...words: string[]) => dcc.command(words).map((l) => l.text);
+  const run = (...words: string[]) => dcc.command("lab", words).map((l) => l.text);
   return { dcc, shown, clock, downloads, run };
 }
 
@@ -63,7 +64,7 @@ describe("DCC on: the offer", () => {
     expect(off.shown).toEqual([
       'honk refused the file notes.txt from bob: 192.168.1.1 is an address on a private network. To allow those, set "allowLan": true in "dcc" in your config.',
     ]);
-    expect(off.run()).toEqual(["No DCC offers or transfers."]);
+    expect(off.run()).toEqual(["No DCC offers or transfers on this server."]);
     const lan = setup(LAN);
     lan.dcc.offer("lab", "bob", "SEND notes.txt 3232235777 5000 1200");
     expect(lan.run()).toHaveLength(1);
@@ -107,7 +108,7 @@ describe("DCC on: the offer", () => {
     const { dcc, clock, run } = setup(ON);
     dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200");
     clock.advance(OFFER_TTL_MS);
-    expect(run("accept", "1")).toEqual(["There is no DCC offer 1. Type /dcc to see the offers."]);
+    expect(run("accept", "1")).toEqual(["There is no DCC offer 1 on this server. Type /dcc to see the offers."]);
   });
 
   test("the nick and the file name show without control characters", () => {
@@ -122,7 +123,7 @@ describe("DCC on: the offer", () => {
     const { dcc, run, clock } = setup(LAN);
     dcc.offer("lab", "bob", sender.offer("notes.txt").slice(4));
     expect(run("decline", "1")).toEqual(["Declined DCC offer 1. honk sent nothing to the sender."]);
-    expect(run("accept", "1")).toEqual(["There is no DCC offer 1. Type /dcc to see the offers."]);
+    expect(run("accept", "1")).toEqual(["There is no DCC offer 1 on this server. Type /dcc to see the offers."]);
     clock.advance(OFFER_TTL_MS);
     await Bun.sleep(50);
     expect(sender.connections).toBe(0);
@@ -131,6 +132,36 @@ describe("DCC on: the offer", () => {
 });
 
 describe("DCC on: accepting", () => {
+  test("an accept that can't start keeps the offer, so you can try again", async () => {
+    const { dcc, run, downloads } = setup(LAN);
+    writeFileSync(downloads, "a file where the folder should be");
+    dcc.offer("lab", "bob", "SEND notes.txt 2130706433 5000 5");
+    expect(run("accept", "1")[0]).toStartWith("Can't save the file from bob:");
+    expect(run()).toEqual(["1: bob offers notes.txt (5 bytes). /dcc accept 1 or /dcc decline 1"]);
+  });
+
+  test("/dcc on another server sees none of this server's offers", () => {
+    const { dcc } = setup(ON);
+    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 5");
+    expect(dcc.command("other", []).map((l) => l.text)).toEqual(["No DCC offers or transfers on this server."]);
+    expect(dcc.command("other", ["accept", "1"]).map((l) => l.text)).toEqual([
+      "There is no DCC offer 1 on this server. Type /dcc to see the offers.",
+    ]);
+  });
+
+  test("a peer that floods a chat with lines is cut off", async () => {
+    const peer = await DccChatPeer.start();
+    const { dcc, shown, run } = setup(LAN);
+    dcc.offer("lab", "bob", peer.offer().slice(4));
+    run("accept", "1");
+    await peer.connected;
+    peer.send("spam\r\n".repeat(10_000));
+    await until(() => shown.some((l) => l.includes("ended")));
+    expect(shown.filter((l) => l === "=bob <bob> spam").length).toBeLessThanOrEqual(MAX_CHAT_LINES_PER_SECOND);
+    expect(shown.at(-1)).toBe(`=bob: The DCC chat with bob ended: the other side sent more than ${MAX_CHAT_LINES_PER_SECOND} lines in one second.`);
+    peer.stop();
+  });
+
   test("saves the file, renamed if you give a name, and never over another", async () => {
     const sender = await DccFileSender.start(Buffer.from("hello"));
     const { dcc, shown, run, downloads } = setup(LAN);

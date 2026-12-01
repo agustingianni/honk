@@ -748,7 +748,8 @@ export function Omnibox({
           });
         }
       }
-      if (buf && buf.kind !== "status") {
+      // No server keeps a DCC chat's history.
+      if (buf && buf.kind !== "status" && buf.kind !== "dcc") {
         add({
           id: "cmd-history",
           label: "Chat: Load Older Messages",

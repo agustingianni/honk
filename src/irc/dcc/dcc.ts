@@ -172,17 +172,19 @@ export class Dcc {
   }
 
   /**
-   * /dcc and its subcommands, typed on `serverId`. The lines to show:
+   * /dcc and its subcommands, typed on `serverId`. They see only that server's offers
+   * and connections, so a number never picks one from another network. The lines to
+   * show:
    *
    *   /dcc                    -> the offers and connections
    *   /dcc accept 1 [name]    -> accept offer 1, saved as `name` if given
    *   /dcc decline 1          -> forget offer 1: nothing is sent
    *   /dcc close 2            -> stop transfer or chat 2, or decline offer 2
    */
-  command(words: readonly string[]): { text: string; kind: "system" | "error" }[] {
+  command(serverId: string, words: readonly string[]): { text: string; kind: "system" | "error" }[] {
     const [sub = "", idText = "", ...nameWords] = words;
     const say = (text: string, kind: "system" | "error" = "system") => [{ text, kind }];
-    if (sub === "") return this.list().map((text) => ({ text, kind: "system" as const }));
+    if (sub === "") return this.list(serverId).map((text) => ({ text, kind: "system" as const }));
     const action = sub.toLowerCase();
     if (!["accept", "decline", "close"].includes(action)) {
       return say(`/dcc ${shown(sub)} is not a DCC command. Usage: /dcc [accept|decline|close] [number] [name]`, "error");
@@ -193,19 +195,19 @@ export class Dcc {
     const id = /^\d+$/.test(idText) ? Number(idText) : NaN;
     if (Number.isNaN(id)) return say(`Usage: /dcc ${action} <number>. Type /dcc to see the numbers.`, "error");
     this.prune();
-    if (action === "accept") return this.accept(id, nameWords.join(" "));
-    const i = this.waiting.findIndex((w) => w.id === id);
+    if (action === "accept") return this.accept(serverId, id, nameWords.join(" "));
+    const i = this.waiting.findIndex((w) => w.id === id && w.serverId === serverId);
     if (i !== -1) {
       this.waiting.splice(i, 1);
       return say(`Declined DCC offer ${id}. honk sent nothing to the sender.`);
     }
     const run = this.running.get(id);
-    if (action === "close" && run) {
+    if (action === "close" && run?.serverId === serverId) {
       if (run.kind === "file") run.receive.cancel("you closed it");
       else run.chat.close();
       return [];
     }
-    return say(`There is no DCC offer${action === "close" ? " or connection" : ""} ${id}. Type /dcc to see them.`, "error");
+    return say(`There is no DCC offer${action === "close" ? " or connection" : ""} ${id} on this server. Type /dcc to see them.`, "error");
   }
 
   /** The DCC chat in Buffer `buffer` (its key) of `serverId`, if one is or was open there. */
@@ -228,23 +230,25 @@ export class Dcc {
     }
   }
 
-  /** The lines /dcc shows. */
-  list(): string[] {
+  /** The lines /dcc shows on a server. */
+  list(serverId: string): string[] {
     this.prune();
     if (!this.settings.enabled) return ['DCC is off. To allow it, set "dcc": { "enabled": true } in your config.'];
     const lines: string[] = [];
     for (const w of this.waiting) {
+      if (w.serverId !== serverId) continue;
       const what = w.offer.type === "SEND" ? this.describe(w.offer) : "a chat";
       lines.push(`${w.id}: ${shown(w.from)} offers ${what}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
     }
     for (const r of this.running.values()) {
+      if (r.serverId !== serverId) continue;
       lines.push(
         r.kind === "file"
           ? `${r.id}: receiving ${shown(r.name)} from ${shown(r.from)}, ${percent(r.receive.bytes, r.size)} of ${formatSize(r.size)}. /dcc close ${r.id} stops it`
           : `${r.id}: chat with ${shown(r.from)} in ${r.buffer}. /dcc close ${r.id} ends it`,
       );
     }
-    return lines.length > 0 ? lines : ["No DCC offers or transfers."];
+    return lines.length > 0 ? lines : ["No DCC offers or transfers on this server."];
   }
 
   /** "notes.txt, 1.2 KB" for an offer of a file. */
@@ -269,9 +273,10 @@ export class Dcc {
     return undefined;
   }
 
-  private accept(id: number, rename: string): { text: string; kind: "system" | "error" }[] {
-    const i = this.waiting.findIndex((w) => w.id === id);
-    if (i === -1) return [{ text: `There is no DCC offer ${id}. Type /dcc to see the offers.`, kind: "error" }];
+  /** Accepts offer `id`. It waits on, so you can try again, if the file or chat can't start. */
+  private accept(serverId: string, id: number, rename: string): { text: string; kind: "system" | "error" }[] {
+    const i = this.waiting.findIndex((w) => w.id === id && w.serverId === serverId);
+    if (i === -1) return [{ text: `There is no DCC offer ${id} on this server. Type /dcc to see the offers.`, kind: "error" }];
     const w = this.waiting[i]!;
     const kind = w.offer.type === "SEND" ? "file" : "chat";
     const count = [...this.running.values()].filter((r) => r.kind === kind).length;
@@ -279,8 +284,9 @@ export class Dcc {
       const what = kind === "file" ? `${MAX_FILES} files` : `${MAX_CHATS} DCC chats`;
       return [{ text: `honk takes at most ${what} at once. Wait for one to end, or stop one with /dcc close.`, kind: "error" }];
     }
-    this.waiting.splice(i, 1);
-    return w.offer.type === "SEND" ? this.receive(w, w.offer, rename) : this.chat(w, w.offer);
+    const lines = w.offer.type === "SEND" ? this.receive(w, w.offer, rename) : this.chat(w, w.offer);
+    if (this.running.has(id)) this.waiting.splice(this.waiting.indexOf(w), 1);
+    return lines;
   }
 
   private receive(w: Waiting, offer: Extract<DccOffer, { type: "SEND" }>, rename: string): { text: string; kind: "system" | "error" }[] {

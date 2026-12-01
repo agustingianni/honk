@@ -20,6 +20,12 @@ import { dccConnect, type DccTimeouts } from "./transfer.ts";
 /** The longest line honk reads from a DCC chat, in bytes. Longer ones are dropped. */
 export const MAX_CHAT_LINE_BYTES = 8192;
 
+/**
+ * The most lines a peer may send in one second. More closes the chat: a flood of lines
+ * would freeze the screen, and no person types that fast.
+ */
+export const MAX_CHAT_LINES_PER_SECOND = 50;
+
 /** A chat has no idle limit: people can be quiet for hours. Only the connect has one. */
 const NO_IDLE = 0;
 
@@ -38,6 +44,9 @@ export class DccChat {
   private readonly socket: Socket;
   private readonly framer = new LineFramer(MAX_CHAT_LINE_BYTES);
   private ended = false;
+  /** The second (clock ms / 1000) the peer's lines are counted in, and how many came in it. */
+  private second = 0;
+  private linesThisSecond = 0;
 
   constructor(private readonly o: DccChatOptions) {
     this.socket = dccConnect(o.address, o.port, { ...o.timeouts, idleMs: NO_IDLE }, (reason) => this.end(reason));
@@ -46,6 +55,11 @@ export class DccChat {
       for (const ev of this.framer.push(chunk)) {
         if (this.ended) return;
         if (ev.kind !== "line") continue;
+        const second = Math.floor(Date.now() / 1000);
+        if (second !== this.second) [this.second, this.linesThisSecond] = [second, 0];
+        if (++this.linesThisSecond > MAX_CHAT_LINES_PER_SECOND) {
+          return this.end(`the other side sent more than ${MAX_CHAT_LINES_PER_SECOND} lines in one second`);
+        }
         const text = decodeLine(ev.bytes).text;
         const ctcp = parseCtcp(text);
         // Another CTCP inside a chat, such as VERSION, gets no answer and does not show.

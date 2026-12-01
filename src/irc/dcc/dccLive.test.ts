@@ -69,6 +69,8 @@ describe("DCC between two clients through fakeircd", () => {
     expect(server(goose).buffers["=bob"]?.kind).toBe("dcc");
     peer.send("hi goose\r\n");
     await until(() => texts(goose, "=bob").includes("hi goose"));
+    // A line of the peer is for you, as in a DM: it notifies.
+    expect(server(goose).buffers["=bob"]!.messages.find((x) => x.text === "hi goose")?.isMention).toBe(true);
     goose.handleInput("hello bob");
     goose.handleInput("/me waves");
     await until(() => peer.lines.length === 2);
@@ -105,7 +107,7 @@ describe("DCC between two clients through fakeircd", () => {
     await until(() => texts(goose, "carol").includes("done"));
     expect(all(goose).some((t) => t.includes("old"))).toBe(false);
     goose.handleInput("/dcc");
-    await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers.");
+    await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers on this server.");
     sender.stop();
   });
 

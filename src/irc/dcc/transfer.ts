@@ -64,6 +64,8 @@ export function dccConnect(
     clearTimeout(connectTimer);
     socket.setTimeout(timeouts.idleMs);
   });
+  // Also when the caller destroys it before it opened.
+  socket.once("close", () => clearTimeout(connectTimer));
   socket.on("timeout", () => end(`nothing came for ${Math.round(timeouts.idleMs / 1000)} seconds`));
   socket.on("error", (err: NodeJS.ErrnoException) => end(err.code ?? err.message));
   return socket;
@@ -100,6 +102,8 @@ export class FileReceive {
   private finished = false;
   /** A chunk is on its way to the disk. */
   private writing = false;
+  /** What finish left to do once the chunk on its way to the disk is written. */
+  private afterWrite: (() => void) | undefined;
   /** The sender closed its side. The transfer ends once the chunk being written is on disk. */
   private peerEnded = false;
   private readonly socket: Socket;
@@ -146,7 +150,7 @@ export class FileReceive {
     this.writing = true;
     write(this.o.fd, part, 0, part.length, null, (err, written) => {
       this.writing = false;
-      if (this.finished) return;
+      if (this.finished) return this.afterWrite?.();
       if (err) return this.finish(`can't write the file: ${err.code ?? err.message}`);
       this.received += written;
       if (written < part.length) return this.finish("can't write the file: the disk took only part of it");
@@ -170,14 +174,23 @@ export class FileReceive {
   private finish(reason?: string): void {
     if (this.finished) return;
     this.finished = true;
-    closeQuietly(this.o.fd);
     if (reason === undefined) {
       // Let the last ack go out, then close.
+      closeQuietly(this.o.fd);
       this.socket.end();
       setTimeout(() => this.socket.destroy(), 1000).unref?.();
       return this.o.done({ ok: true });
     }
     this.socket.destroy();
+    // A write still in the thread pool would land in whatever file reuses the fd
+    // number, so the fd closes only after it.
+    if (this.writing) this.afterWrite = () => this.discard(reason);
+    else this.discard(reason);
+  }
+
+  /** Closes and deletes the incomplete file, and says why the transfer failed. */
+  private discard(reason: string): void {
+    closeQuietly(this.o.fd);
     try {
       unlinkSync(this.o.path);
     } catch {

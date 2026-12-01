@@ -614,7 +614,8 @@ export class IrcManager {
         show: (serverId, text, kind) => void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage(kind, text)),
         openChat: (serverId, nick) => this.openDccChat(serverId, nick),
         chatLine: (serverId, buffer, from, text, action) =>
-          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true })),
+          // Every line of the peer is for you, as in a DM: it notifies.
+          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
       },
       options.dcc,
@@ -3474,7 +3475,7 @@ export class IrcManager {
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
-    dcc: (words) => this.dcc.command(words),
+    dcc: (serverId, words) => this.dcc.command(serverId, words),
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),

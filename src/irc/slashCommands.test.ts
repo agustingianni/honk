@@ -86,7 +86,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     hostOf: (_id, nick) => hosts[nick],
-    dcc: (words) => [{ text: `dcc ${words.join(" ")}`, kind: "system" }],
+    dcc: (_id, words) => [{ text: `dcc ${words.join(" ")}`, kind: "system" }],
     dccSay: () => undefined,
     // The real CtcpQueries, on a clock that says 42.
     askingCtcp: (id, nick, command, text) => {

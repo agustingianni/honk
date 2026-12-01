@@ -133,7 +133,7 @@ export interface CommandHost {
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
   /** /dcc with its words: the lines to show. See Dcc.command. */
-  dcc(words: readonly string[]): { text: string; kind: MessageKind }[];
+  dcc(serverId: string, words: readonly string[]): { text: string; kind: MessageKind }[];
   /**
    * Sends `text` in a DCC chat Buffer and shows it. Undefined when `buffer` is not a
    * DCC chat; false when the chat ended (an error is shown). See IrcManager.dccSay.
@@ -427,6 +427,7 @@ export class Commands {
         if (!server) return reply(notConnectedText(server), "error");
         if (args.length > 0) return reply(`/${cmd} takes no name: it acts on the buffer you are in.`, "error");
         if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
+        if (bufferKindFor(activeBuffer) === "dcc") return reply("A DCC chat cannot be pinned: it ends when its connection does.", "error");
         const name = bufferKey(server, activeBuffer);
         const done = cmd === "pin" ? this.host.pin(server.id, name) : this.host.unpin(server.id, name);
         if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
@@ -639,7 +640,7 @@ export class Commands {
 
       case "dcc": {
         if (!activeServerId) return;
-        for (const line of this.host.dcc(args)) reply(line.text, line.kind);
+        for (const line of this.host.dcc(activeServerId, args)) reply(line.text, line.kind);
         return;
       }
 
