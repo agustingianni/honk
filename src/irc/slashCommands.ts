@@ -33,6 +33,7 @@ import {
 } from "./commands.ts";
 import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
+import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -102,6 +103,8 @@ export interface CommandHost {
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
+  /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
+  setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[];
   /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
   joinKey(serverId: string, channel: string): string | undefined;
   /** Joins these channels with these keys, by name, until honk is in them. */
@@ -182,6 +185,8 @@ export interface CommandHost {
 }
 
 export class Commands {
+  /** Per server, the masks /ignore -server sent SILENCE for, so /unignore takes them back. */
+  private readonly silenced = new Map<string, Set<string>>();
   /**
    * The server where "/join 0" asked "Leave all N channels?". Only the very next
    * command can confirm it, with "/join 0" again on the same server.
@@ -239,6 +244,12 @@ export class Commands {
     const pinning = this.host.trust(serverId, fingerprint);
     if (pinning.kind === "refused") reply(pinning.text, "error");
     return pinning.kind;
+  }
+
+  /** Sends SILENCE -mask if /ignore -server sent SILENCE +mask on this server. */
+  private unsilence(server: ServerState, session: Session | undefined, mask: string): void {
+    const full = silenceMask(mask);
+    if (session && this.silenced.get(server.id)?.delete(nameKey(full, casemappingOf(server)))) session.send("SILENCE", [`-${full}`]);
   }
 
   /**
@@ -687,6 +698,56 @@ export class Commands {
         if (!nick || isChannelName(nick)) return reply(usage("invite"), "error");
         if (!isChannelName(channel)) return reply(`${channelOnly("invite")} ${usage("invite")}`, "error");
         session.send("INVITE", [nick, channel]);
+        return;
+      }
+
+      case "ignore":
+      case "unignore": {
+        if (!server?.config.host) return reply("Connect to a server first: the ignore list is per server.", "error");
+        const list = server.config.ignore ?? [];
+        const mapping = casemappingOf(server);
+        const save = (next: string[]) => {
+          for (const line of this.host.setIgnoreList(server.id, next)) reply(line.text, line.kind);
+        };
+        if (cmd === "unignore") {
+          const mask = args[0];
+          if (!mask || args.length > 1) return reply(usage("unignore"), "error");
+          const next = withoutMask(list, mask, mapping);
+          if (next.length === list.length) {
+            return reply(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`, "error");
+          }
+          reply(`No longer ignoring ${mask} on ${server.name}.`);
+          save(next);
+          this.unsilence(server, session, mask);
+          return;
+        }
+        const toServer = args.some((a) => a.toLowerCase() === "-server");
+        const words = args.filter((a) => a.toLowerCase() !== "-server");
+        if (words.length === 0) {
+          if (toServer) return reply(usage("ignore"), "error");
+          if (list.length === 0) return reply(`You ignore nobody on ${server.name}.`);
+          reply(`You ignore on ${server.name}:`);
+          for (const entry of list) reply(entry);
+          return;
+        }
+        const entry = parseIgnoreEntry(words.join(" "));
+        if (typeof entry === "string") return reply(`${entry} ${usage("ignore")}`, "error");
+        // SILENCE knows no types: the server would drop all their messages, notices and invites.
+        if (toServer && entry.types.length > 0) {
+          return reply("-server drops all their messages, notices and invites, so give it no types.", "error");
+        }
+        const what = entry.types.length > 0 ? entry.types.join(", ") : "all their lines";
+        reply(`Ignoring ${entry.mask} on ${server.name}: ${what}.`);
+        save(withEntry(list, entry, mapping));
+        // The new entry, with types or without -server, replaces one the server drops.
+        if (!toServer) return this.unsilence(server, session, entry.mask);
+        if (!session) return reply(notConnectedText(server), "error");
+        if (!session.isupport.has("SILENCE")) return reply(`${server.name} has no SILENCE, so only honk hides their lines.`);
+        const full = silenceMask(entry.mask);
+        session.send("SILENCE", [`+${full}`]);
+        const silenced = this.silenced.get(server.id) ?? new Set<string>();
+        this.silenced.set(server.id, silenced.add(nameKey(full, mapping)));
+        reply(`Asked ${server.name} to drop their messages too (SILENCE ${full}), until you disconnect.`);
         return;
       }
 

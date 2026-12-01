@@ -34,6 +34,11 @@ export interface ServerConfig {
    */
   highlights?: string[];
   /**
+   * Whose lines honk hides on this Server (#361): a nick or a nick!user@host mask, then
+   * the types, such as ["spambot", "*!*@1.2.3.4 ctcp"]. See src/irc/ignore.ts.
+   */
+  ignore?: string[];
+  /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
    */

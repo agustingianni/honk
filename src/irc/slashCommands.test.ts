@@ -62,6 +62,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     },
   } as unknown as Session;
   const host: CommandHost = {
+    setIgnoreList: () => [],
     active: () => ({ serverId: "lab", buffer }),
     server: () => server,
     servers: () => [server],
