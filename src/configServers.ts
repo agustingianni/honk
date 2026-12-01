@@ -67,7 +67,8 @@ export function savedServer(s: {
     ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
     nick: s.nick,
     ...(s.username !== undefined ? { username: s.username } : {}),
-    ...(s.password ? { password: s.password, ...(s.authMethod ? { authMethod: s.authMethod } : {}) } : {}),
+    ...(s.password ? { password: s.password } : {}),
+    ...(s.password && s.authMethod ? { authMethod: s.authMethod } : {}),
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
   };
