@@ -253,6 +253,11 @@ interface ServerControl {
    */
   markReadFailShown: boolean;
   /**
+   * True from a /join 0 until your next JOIN: each PART of yours that the server sends
+   * marks that channel left, as /part does. See leaveAll.
+   */
+  leavingAll: boolean;
+  /**
    * The casemapping that the name keys above (whois, away texts, /history requests),
    * and the read markers in ReadMarkerTracker, were made with. See settleCasemapping.
    */
@@ -315,6 +320,7 @@ function createControl(): ServerControl {
     historyEdges: new Map(),
     awayShown: new Map(),
     markReadFailShown: false,
+    leavingAll: false,
     keyCasemapping: DEFAULT_CASEMAPPING,
     wasReady: false,
     earlyBuffers: [],
@@ -463,7 +469,10 @@ export class IrcManager {
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
-    closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    closeBuffer: (serverId, name) => {
+      if (this.getControl(serverId).leavingAll) this.markLeft(serverId, name);
+      this.removeBuffer(serverId, name);
+    },
     cycling: (serverId, channel) => this.getControl(serverId).cycling.has(this.key(serverId, channel)),
     kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
@@ -1648,6 +1657,8 @@ export class IrcManager {
     // and no buffer opened.
     if (!conn.session.isIn(channel)) return;
     const ctrl = this.getControl(serverId);
+    // A JOIN after a /join 0: the PARTs it sent came before.
+    ctrl.leavingAll = false;
     const channelKey = this.key(serverId, channel);
     ctrl.cycling.delete(channelKey);
     if (ctrl.left.has(channelKey)) {
@@ -1957,7 +1968,8 @@ export class IrcManager {
     const name = ERROR_NUMERICS[code] ?? (isErrorNumeric(code) ? code : undefined);
     if (name) {
       // "403 #gone :No such channel" answers a /topic too.
-      if (args[0]) ctrl.asked.failed(this.key(serverId, args[0]));
+      // Not a success such as 711 (a knock went out): it fails no request.
+      if (args[0] && replyKind(name) === "error") ctrl.asked.failed(this.key(serverId, args[0]));
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
@@ -2732,12 +2744,7 @@ export class IrcManager {
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
   private leave(serverId: string, channel: string, reason: string): void {
-    const ctrl = this.getControl(serverId);
-    const channelKey = this.key(serverId, channel);
-    ctrl.left.set(channelKey, channel);
-    // A /join that is still waiting for its JOIN no longer moves the view there.
-    this.requestedJoins.delete(joinKey(serverId, channelKey));
-    ctrl.joinKeys.delete(channelKey);
+    this.markLeft(serverId, channel);
     const session = this.liveSession(serverId);
     // Not in it and no JOIN on the way (kicked, or a /msg #x buffer): nothing to PART.
     if (!session?.wantsIn(channel)) {
@@ -2750,20 +2757,25 @@ export class IrcManager {
     }
   }
 
+  /** You left `channel`: a reconnect does not join it again, and a /join on the way no longer moves the view. */
+  private markLeft(serverId: string, channel: string): void {
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    ctrl.left.set(channelKey, channel);
+    this.requestedJoins.delete(joinKey(serverId, channelKey));
+    ctrl.joinKeys.delete(channelKey);
+  }
+
   /**
-   * /join 0, confirmed: one JOIN 0 leaves every channel, and the server's PART for each
-   * closes its buffer and tells the Session. Each channel is marked left first, as /part
-   * does, so a later reconnect does not join a channel of the config again.
+   * /join 0, confirmed: one JOIN 0 leaves every channel you are in. The server's PART for
+   * each closes its buffer, and also marks it left, as /part does, so a later reconnect
+   * does not join a channel of the config again. A server that ignores JOIN 0 sends no
+   * PART, and then nothing changes.
    */
   private leaveAll(serverId: string): void {
     const session = this.liveSession(serverId);
     if (!session) return;
-    const ctrl = this.getControl(serverId);
-    for (const { name } of session.channels) {
-      const channelKey = this.key(serverId, name);
-      ctrl.left.set(channelKey, name);
-      ctrl.joinKeys.delete(channelKey);
-    }
+    this.getControl(serverId).leavingAll = true;
     session.send("JOIN", ["0"]);
   }
 
@@ -3561,6 +3573,7 @@ export class IrcManager {
   /** Sends one message to the active buffer. False (with an error shown) if it can't. */
   private sendText(raw: string): boolean {
     if (!raw.trim() || !this.active) return false;
+    this.commands.textSent();
     const { serverId, buffer } = this.active;
     const server = this.servers.get(serverId);
     if (server && this.demo.has(serverId) && buffer !== STATUS_BUFFER) {

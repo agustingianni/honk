@@ -1,6 +1,7 @@
 import { altKey } from "../altKey.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
+import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
 /** One argument of a slash command. */
@@ -52,7 +53,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     aliases: ["j"],
     args: [arg("<#channel>[,#more]"), arg("[key]")],
     summary: "Join channels",
-    more: "/join 0 leaves every channel on this server, after it asks you",
+    more: "/join 0 leaves every channel you are in on this server, after it asks you",
     example: "/join #rust",
   },
   {
@@ -299,13 +300,30 @@ function commandWords(name: string, line: string): string | undefined {
 
 /**
  * True for a typed line that holds a password, which the input history must not keep:
- * "/oper goose hunter2", and the same OPER sent with /raw.
+ * /oper, a line that /raw sends and the trace would hide (OPER, PASS, NickServ
+ * IDENTIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
  *
- *   holdsPassword("/oper goose hunter2") -> true
- *   holdsPassword("/operators are here") -> false
+ *   holdsPassword("/oper goose hunter2")                -> true
+ *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
+ *   holdsPassword("/msg alice identify yourself")       -> false
  */
 export function holdsPassword(line: string): boolean {
-  return /^\/(?:oper|raw\s+oper)(?:\s|$)/i.test(line.trim());
+  const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
+  if (!m) return false;
+  const rest = m[2]!;
+  switch (findSlashCommand(m[1]!)?.name) {
+    case "oper":
+      return true;
+    case "raw":
+      return redact(rest, "", undefined) !== rest;
+    case "msg":
+    case "query": {
+      const [, target = "", text = ""] = /^(\S+)\s*(.*)$/.exec(rest) ?? [];
+      return text !== "" && hidePasswords(target, text) !== text;
+    }
+    default:
+      return false;
+  }
 }
 
 /** The words after "/search", or undefined if `line` is not a /search command. */

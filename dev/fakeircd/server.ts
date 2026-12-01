@@ -1353,8 +1353,7 @@ export class FakeIrcd {
   private onJoin(c: Client, params: string[]): void {
     // "JOIN 0" leaves every channel, with a PART for each.
     if (params[0] === "0") {
-      const mine = [...this.channels.values()].filter((ch) => ch.members.get(this.lower(c.nick!))?.client === c);
-      return this.onPart(c, [mine.map((ch) => ch.name).join(",")]);
+      return this.onPart(c, [this.channelsOf(c.nick!).join(",")]);
     }
     const names = (params[0] ?? "").split(",").filter(Boolean);
     const keys = (params[1] ?? "").split(",");

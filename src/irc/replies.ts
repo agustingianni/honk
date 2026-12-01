@@ -258,10 +258,13 @@ const ERROR_TEXT: Record<string, Describe> = {
     text.trim()
       ? `You can't become an IRC operator: ${reasonOf(text)}.`
       : "You can't become an IRC operator from this host, or with that name.",
-  // "710 #secret bob!b@host :has asked for an invite": to the operators of #secret.
-  rpl_knock: ([channel = "your channel", mask = "Someone"]) => {
+  // "710 #secret bob!b@host :has asked for an invite.": to the operators of #secret.
+  // Another text, such as InspIRCd's "is KNOCKing: let me in", can hold their message.
+  rpl_knock: ([channel = "your channel", mask = "Someone"], text) => {
     const nick = mask.split("!")[0];
-    return `${nick} asks to join ${channel}. Type /invite ${nick} ${channel} to let them in.`;
+    const said = reasonOf(text.trim());
+    const more = said && !/^has asked for an invite$/i.test(said) ? ` (${said})` : "";
+    return `${nick} asks to join ${channel}${more}. Type /invite ${nick} ${channel} to let them in.`;
   },
   rpl_knockdlvr: ([channel = "the channel"]) => `Your knock on ${channel} was delivered to its operators.`,
   err_toomanyknock: ([channel = "that channel"], text) =>

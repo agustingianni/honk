@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
+import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
@@ -31,7 +31,7 @@ async function connect(nick: string, channels: string[], withLog?: Log): Promise
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  dir = mkdtempSync(join(tmpdir(), "honk-oper-"));
+  dir = tempDir("oper");
   const opened = openLog(join(dir, "logs.db"), DEFAULT_LOG_SETTINGS);
   if (!opened.log) throw new Error("log did not open");
   log = opened.log;
@@ -46,7 +46,6 @@ afterEach(async () => {
   other = undefined;
   log.close();
   await irc.stop();
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** Runs `line` in the buffer on screen and waits until it shows `shown`. */
@@ -67,6 +66,10 @@ test("/knock: the knocker sees it was delivered, and an op of the channel sees w
   expect(sentLines("KNOCK")).toEqual(["KNOCK #rust :please let me in"]);
 
   await runUntil("/knock #rust", "#rust", "You are already in #rust.");
+
+  // InspIRCd puts the message of the knock in the text of 710.
+  irc.sendRaw(":fake.irc 710 goose #rust swan!s@fake.host :is KNOCKing: hello there");
+  await until(() => texts("#rust").includes("swan asks to join #rust (is KNOCKing: hello there). Type /invite swan #rust to let them in."));
 });
 
 test("/knock on a server without KNOCK says so and sends nothing", async () => {
@@ -108,4 +111,23 @@ test("/join 0 sends nothing until you confirm, then JOIN 0 closes every channel"
   await until(() => !server().buffers["#rust"] && !server().buffers["#go"]);
   expect(sentLines("JOIN").filter((l) => l === "JOIN 0")).toEqual(["JOIN 0"]);
   expect(texts(STATUS_BUFFER)).not.toContain("#0");
+
+  // Left, as with /part: a reconnect does not join the config's channels again.
+  m.disconnectAll();
+  await m.connectServer("alpha");
+  await until(() => server().status === "connected");
+  irc.say("alice", "goose", "after");
+  await until(() => texts("alice").includes("after"));
+  expect(sentLines("JOIN").filter((l) => l !== "JOIN 0")).toEqual(["JOIN #rust,#go"]);
+});
+
+test("/join 0 on a server that sends no PART changes nothing", async () => {
+  irc.ignorePart("#rust");
+  await runUntil("/join 0", "#rust", "Leave all 2 channels on alpha? Type /join 0 again to leave.");
+  m.handleInput("/join 0");
+  await until(() => !server().buffers["#go"]);
+  expect(server().buffers["#rust"]).toBeDefined();
+  m.disconnectAll();
+  await m.connectServer("alpha");
+  await until(() => sentLines("JOIN").filter((l) => l === "JOIN #rust").length === 1);
 });

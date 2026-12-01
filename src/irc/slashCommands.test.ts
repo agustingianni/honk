@@ -775,9 +775,19 @@ describe("/knock, /oper, /setname and /join 0 (#374)", () => {
     expect(replies).toEqual(["error: Usage: /oper <name> <password>", "error: Usage: /oper <name> <password>"]);
   });
 
-  test("holdsPassword finds /oper and /raw OPER, in any case, and nothing else", () => {
-    expect(["/oper admin x", "/OPER admin x", "  /oper", "/raw oper admin x"].map(holdsPassword)).toEqual([true, true, true, true]);
-    expect(["/operator", "/msg bob /oper", "oper admin x", "/raw operx"].map(holdsPassword)).toEqual([false, false, false, false]);
+  test("holdsPassword finds the lines the trace or the Log would hide, and no other", () => {
+    const secret = [
+      "/oper admin x",
+      "/OPER admin correct horse",
+      "/raw oper admin x",
+      "/raw PASS hunter2",
+      "/raw PRIVMSG NickServ :IDENTIFY goose hunter2",
+      "/msg NickServ IDENTIFY goose hunter2",
+      "/query nickserv register pw me@example.org",
+    ];
+    const plain = ["/oper", "/operator x", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
+    expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
+    expect(plain.filter(holdsPassword)).toEqual([]);
   });
 
   test("/setname sends SETNAME with the setname cap, and says the server lacks it otherwise", () => {
@@ -801,10 +811,12 @@ describe("/knock, /oper, /setname and /join 0 (#374)", () => {
     commands.run("j 0");
     expect(sent).toEqual(["leaveAll lab"]);
 
-    // Another command in between drops the question.
+    // Another command, or a chat line, in between drops the question.
     sent.length = 0;
     commands.run("join 0");
     commands.run("whois bob");
+    commands.run("join 0");
+    commands.textSent();
     commands.run("join 0");
     expect(sent).toEqual(["WHOIS bob"]);
   });

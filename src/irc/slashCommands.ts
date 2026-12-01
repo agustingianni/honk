@@ -177,6 +177,11 @@ export class Commands {
 
   constructor(private readonly host: CommandHost) {}
 
+  /** You sent a chat line: like any other command, it drops the question of "/join 0". */
+  textSent(): void {
+    this.leaveAllAsked = undefined;
+  }
+
   /**
    * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
    * that would change the line's meaning) is said in the buffer you are in. Nothing a
