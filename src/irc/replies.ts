@@ -684,6 +684,26 @@ export type WhowasEntry = Pick<WhoisInfo, "nick" | "username" | "host" | "realna
 };
 
 /**
+ * The entries of a WHOWAS reply, from its numerics as AskedReplies kept them: the
+ * code, then the params after your nick. A 314 starts an entry, and the 312 and 330
+ * after it add to it.
+ *
+ *   314 bob ~bob example.org * :Bob Smith      -> bob, ~bob, example.org, Bob Smith
+ *   312 bob irc.libera.chat :Mon Dec 1 2025    -> on irc.libera.chat (Mon Dec 1 2025)
+ *   330 bob bobby :was logged in as            -> logged in as bobby
+ */
+export function whowasEntries(replies: readonly (readonly string[])[]): WhowasEntry[] {
+  const entries: WhowasEntry[] = [];
+  for (const [code, nick = "", a = "", b = "", , realname = ""] of replies) {
+    const last = entries.at(-1);
+    if (code === "314") entries.push({ nick, username: a, host: b, realname });
+    else if (code === "312" && last) Object.assign(last, { server: a, serverInfo: b });
+    else if (code === "330" && last) last.account = a;
+  }
+  return entries;
+}
+
+/**
  * A WHOWAS reply as a line per entry, the newest first, as the server sends it:
  *
  *   bob was ~bob@example.org (Bob Smith) on irc.libera.chat (Mon Dec 1 10:00:00 2025)

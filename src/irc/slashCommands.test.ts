@@ -182,15 +182,20 @@ describe("Commands", () => {
     expect(replies).toEqual(["error: Use /topic inside a channel."]);
   });
 
-  test("/raw MODE #channel asks for its modes; a mode change does not", () => {
+  test("/raw MODE #channel or MODE <your nick> asks for the modes; a mode change does not", () => {
     const { sent, asked, commands } = setup();
     commands.run("raw MODE #rust");
     commands.run("raw mode #go");
     commands.run("raw MODE #rust +b *!*@spam");
     commands.run("raw MODE goose +i");
     commands.run("raw MODE #a,#b");
-    expect(asked).toEqual(["modes #rust", "modes #go"]);
-    expect(sent.length).toBe(5);
+    commands.run("raw MODE #rust +b");
+    commands.run("raw MODE #rust +eI");
+    commands.run("raw MODE goose");
+    // Not someone else's: no 221 answers it.
+    commands.run("raw MODE alice");
+    expect(asked).toEqual(["modes #rust", "modes #go", "bans #rust", "excepts #rust", "invex #rust", "modes goose"]);
+    expect(sent.length).toBe(9);
   });
 
   describe("channel moderation (#175)", () => {
@@ -286,8 +291,59 @@ describe("Commands", () => {
       commands.run("mode #go");
       commands.run("mode #go +k secret");
       commands.run(`mode ${server.nick} +i`);
-      expect(sent).toEqual(["MODE #rust", "MODE #rust +m", "MODE #rust b", "MODE #go", "MODE #go +k secret", `MODE ${server.nick} +i`]);
-      expect(asked).toEqual(["modes #rust", "modes #go"]);
+      commands.run(`mode ${server.nick}`);
+      expect(sent).toEqual([
+        "MODE #rust",
+        "MODE #rust +m",
+        "MODE #rust b",
+        "MODE #go",
+        "MODE #go +k secret",
+        `MODE ${server.nick} +i`,
+        `MODE ${server.nick}`,
+      ]);
+      // "/mode b" asks for the ban list, so the list shows.
+      expect(asked).toEqual(["modes #rust", "bans #rust", "modes #go", `modes ${server.nick}`]);
+    });
+
+    test("/umode changes your own modes, and /umode alone asks for them, from any buffer", () => {
+      const { server, sent, asked, commands } = setup(STATUS_BUFFER);
+      commands.run("umode +w");
+      commands.run("umode -i+x");
+      commands.run("umode");
+      expect(sent).toEqual([`MODE ${server.nick} +w`, `MODE ${server.nick} -i+x`, `MODE ${server.nick}`]);
+      expect(asked).toEqual([`modes ${server.nick}`]);
+    });
+
+    test("/banlist asks for a list of this channel with its letter, the bans by default", () => {
+      const { isupport, sent, asked, replies, commands } = setup();
+      isupport.apply(["goose", "CHANMODES=eIbq,k,flj,mnt", "EXCEPTS", "INVEX", "are supported"]);
+      for (const line of ["banlist", "banlist b", "banlist e", "banlist I", "banlist q"]) commands.run(line);
+      expect(sent).toEqual(["MODE #rust +b", "MODE #rust +b", "MODE #rust +e", "MODE #rust +I", "MODE #rust +q"]);
+      expect(asked).toEqual(["bans #rust", "bans #rust", "excepts #rust", "invex #rust", "quiets #rust"]);
+      expect(replies).toEqual([]);
+    });
+
+    test("/banlist uses the letters EXCEPTS and INVEX name, and says when the server has no such list", () => {
+      const { isupport, sent, replies, commands } = setup();
+      // The RFC's "beI": no quiets.
+      commands.run("banlist q");
+      isupport.apply(["goose", "CHANMODES=bXY,k,l,mnt", "EXCEPTS=X", "INVEX=Y", "are supported"]);
+      commands.run("banlist e");
+      commands.run("banlist I");
+      expect(sent).toEqual(["MODE #rust +X", "MODE #rust +Y"]);
+      expect(replies).toEqual(["error: lab has no list of quiets."]);
+    });
+
+    test("/banlist takes one letter it knows, and only in a channel", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("banlist x");
+      commands.run("banlist i");
+      commands.run("banlist b e");
+      const dm = setup("alice");
+      dm.commands.run("banlist");
+      expect(sent).toEqual([]);
+      expect(replies).toEqual(Array(3).fill("error: Usage: /banlist [b|e|I|q]"));
+      expect(dm.replies).toEqual(["error: Use /banlist inside a channel."]);
     });
 
     test("/kickban bans first, then kicks, with the reason; a mask is refused: it names nobody to kick", () => {

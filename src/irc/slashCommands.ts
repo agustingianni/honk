@@ -32,6 +32,7 @@ import {
 } from "./commands.ts";
 import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
+import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -114,9 +115,14 @@ export interface CommandHost {
   joining(serverId: string, channel: string): void;
   /**
    * You asked for a reply that shows only when asked, by channel, nick or WHO mask. See
-   * AskedReplies. "topic": /topic, whose reply always shows, with who set it. "modes":
-   * /mode or /raw MODE #honk, whose 324 and 329 show. "who", "whowas", "names": the
-   * commands of those names.
+   * AskedReplies.
+   *
+   * - "topic": /topic, whose reply always shows, with who set it.
+   * - "modes": the modes of a channel or of your nick (/mode, /umode, /raw MODE #honk):
+   *   its 324 and 329, or the 221, show where you typed it.
+   * - "bans", "excepts", "invex", "quiets": a list of a channel (/banlist, /mode b),
+   *   which shows when it ends.
+   * - "who", "whowas", "names": the commands of those names.
    */
   asking(serverId: string, kind: AskedKind, name: string): void;
   /** You typed /motd, so the whole MOTD shows, even one honk has seen. */
@@ -214,6 +220,49 @@ export class Commands {
     const pinning = this.host.trust(serverId, fingerprint);
     if (pinning.kind === "refused") reply(pinning.text, "error");
     return pinning.kind;
+  }
+
+  /**
+   * A MODE that asks for something: no modes asks for the modes of a channel (324) or of
+   * your nick (221), and list letters alone ask for those lists. Their replies then show.
+   *
+   *   MODE #honk  -> "modes"    MODE goose  -> "modes"    MODE #honk b  -> "bans"
+   */
+  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+    if (target.includes(",")) return;
+    const channel = isChannelName(target);
+    if (modes.length === 0) {
+      // Not someone else's nick: no 221 answers it.
+      if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.asking(server.id, "modes", target);
+      return;
+    }
+    if (channel) for (const kind of modeListsAsked(modes, session.isupport)) this.host.asking(server.id, kind, target);
+  }
+
+  /**
+   * A line typed with /raw that asks for a reply: it then shows as it does for the
+   * command of that name. A bouncer also sends some unasked, such as the modes when it
+   * joins a channel again, and those do not show.
+   *
+   *   MODE #honk -> see askingMode    WHO #honk o -> "who"    WHOWAS bob -> "whowas"    NAMES #honk -> "names"
+   */
+  private askingRaw(server: ServerState, session: Session, line: string): void {
+    const sent = parseMessage(line);
+    const [target, ...more] = sent?.params ?? [];
+    if (!sent || target === undefined) return;
+    switch (sent.command) {
+      case "MODE":
+        return this.askingMode(server, session, target, more);
+      case "WHO":
+        // Also "WHO #honk o" (the operators). Not a WHOX "WHO #honk %nuh": its rows are 354, not 352.
+        if (!more[0]?.startsWith("%")) this.host.asking(server.id, "who", target);
+        return;
+      case "WHOWAS":
+        return this.host.asking(server.id, "whowas", target);
+      case "NAMES":
+        if (more.length === 0 && isChannelName(target) && !target.includes(",")) this.host.asking(server.id, "names", target);
+        return;
+    }
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
@@ -524,9 +573,28 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        // No modes: the server answers with the channel's modes (324), which then show.
-        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.asking(server.id, "modes", target);
+        this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "banlist": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
+        if (!kind) return reply(usage(cmd), "error");
+        const letter = modeListLetter(kind, session.isupport);
+        if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
+        this.host.asking(server.id, kind, activeBuffer);
+        session.send("MODE", [activeBuffer, `+${letter}`]);
+        return;
+      }
+
+      case "umode": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "/umode -i+w" changes them; "/umode" alone asks, and the 221 reply shows here.
+        if (args.length === 0) this.host.asking(server.id, "modes", server.nick);
+        session.send("MODE", [server.nick, ...args]);
         return;
       }
 
@@ -658,20 +726,8 @@ export class Commands {
         if (!rest) return reply(usage("raw"), "error");
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
-        // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
-        // one unasked, when it joins the channel again, and that one does not.
         session.sendRaw(rest);
-        const sent = parseMessage(rest);
-        const target = sent?.params[0];
-        if (!activeServerId || !sent || target === undefined) return;
-        const alone = sent.params.length === 1;
-        const oneChannel = isChannelName(target) && !target.includes(",");
-        if (sent.command === "MODE" && alone && oneChannel) this.host.asking(activeServerId, "modes", target);
-        // Their replies show as they do for /who, /whowas and /names, also "WHO #honk o"
-        // (the operators). Not a WHOX "WHO #honk %nuh": its rows are 354, not 352.
-        if (sent.command === "WHO" && !sent.params[1]?.startsWith("%")) this.host.asking(activeServerId, "who", target);
-        if (sent.command === "WHOWAS") this.host.asking(activeServerId, "whowas", target);
-        if (sent.command === "NAMES" && alone && oneChannel) this.host.asking(activeServerId, "names", target);
+        if (server) this.askingRaw(server, session, rest);
         return;
       }
 

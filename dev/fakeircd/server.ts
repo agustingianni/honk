@@ -20,6 +20,7 @@ import { type Clock, systemClock } from "../../src/clock.ts";
 import { parseModes } from "../../src/irc/protocol/channels.ts";
 import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { parseCtcp } from "../../src/irc/protocol/view.ts";
+import { applyUserModes } from "../../src/irc/userModes.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -83,6 +84,8 @@ interface Client {
   monitors: Map<string, string>;
   /** The AWAY text sent before registration (draft/pre-away). */
   preAway: string | null;
+  /** Its user modes, as letters: "iw". */
+  userModes: string;
 }
 
 interface Member {
@@ -98,7 +101,28 @@ interface Channel {
   topicBy: string;
   key: string | null;
   members: Map<string, Member>;
+  /** The masks of each list mode, such as "b" (bans), as MODE set them. */
+  lists: Map<string, ListEntry[]>;
 }
+
+/** One entry of a channel's ban, exception, invite exception or quiet list. */
+interface ListEntry {
+  mask: string;
+  setBy: string;
+  /** Unix seconds. */
+  setAt: number;
+}
+
+/**
+ * The numerics that list each list mode, and the letter a quiet list repeats in its
+ * entries ("728 goose #honk q mask ..."). The e and I lists need ops, as on hybrid.
+ */
+const LIST_REPLIES: Readonly<Record<string, { entry: string; end: string; endText: string; needOp: boolean }>> = {
+  b: { entry: "367", end: "368", endText: "End of channel ban list", needOp: false },
+  e: { entry: "348", end: "349", endText: "End of channel exception list", needOp: true },
+  I: { entry: "346", end: "347", endText: "End of channel invite list", needOp: true },
+  q: { entry: "728", end: "729", endText: "End of channel quiet list", needOp: false },
+};
 
 interface StoredMessage {
   time: number;
@@ -801,6 +825,7 @@ export class FakeIrcd {
       account: null,
       monitors: new Map(),
       preAway: null,
+      userModes: "",
     };
     this.clients.add(c);
     this.log(`[${c.id}] -- connected`);
@@ -870,7 +895,7 @@ export class FakeIrcd {
 
   /** A new channel with no members and no topic. */
   private addChannel(name: string): Channel {
-    const ch: Channel = { name, topic: "", topicBy: "", key: null, members: new Map() };
+    const ch: Channel = { name, topic: "", topicBy: "", key: null, members: new Map(), lists: new Map() };
     this.channels.set(this.lower(name), ch);
     return ch;
   }
@@ -1343,16 +1368,28 @@ export class FakeIrcd {
   }
 
   /**
-   * MODE. "#chan" alone answers 324. A change needs ops (482), and goes to every member
-   * as sent. +o and +v change the prefix; other modes, such as +b, change nothing here.
+   * MODE. "#chan" alone answers 324, and "#chan +b" (a list letter, no mask) the list. A
+   * change needs ops (482), and goes to every member as sent. +o and +v change the
+   * prefix, and +b, +e, +I and +q their list; other modes change nothing here.
    */
   private onMode(c: Client, params: string[]): void {
     const [target = "", change = "", ...args] = params;
-    if (!isChannel(target)) return;
+    if (!isChannel(target)) return this.onUserMode(c, target, change);
     if (!change) return this.reply(c, "324", `${target} +nt`);
+    const chanmodes = this.chanmodes ?? DEFAULT_CHANMODES;
+    const listed = /^\+?(\S)$/.exec(change)?.[1];
+    if (args.length === 0 && listed && LIST_REPLIES[listed] && chanmodes.split(",")[0]!.includes(listed)) {
+      return this.sendList(c, target, listed);
+    }
     const ch = this.opChannel(c, target, true);
     if (!ch) return;
-    for (const { add, mode, arg } of parseModes([change, ...args], this.chanmodes ?? DEFAULT_CHANMODES, "ov")) {
+    for (const { add, mode, arg } of parseModes([change, ...args], chanmodes, "ov")) {
+      if (LIST_REPLIES[mode] && arg) {
+        const list = (ch.lists.get(mode) ?? []).filter((e) => e.mask !== arg);
+        if (add) list.push({ mask: arg, setBy: hostmask(c.nick!), setAt: Math.floor(this.now() / 1000) });
+        ch.lists.set(mode, list);
+        continue;
+      }
       const m = (mode === "o" || mode === "v") && ch.members.get(this.lower(arg ?? ""));
       if (!m) continue;
       const symbol = mode === "o" ? "@" : "+";
@@ -1360,6 +1397,30 @@ export class FakeIrcd {
       else if (!add && m.prefix === symbol) m.prefix = "";
     }
     this.channelEvent(ch, c.nick!, `MODE ${ch.name} ${[change, ...args].join(" ")}`);
+  }
+
+  /** One list of a channel, such as its bans: an entry numeric for each mask, then the end. */
+  private sendList(c: Client, name: string, letter: string): void {
+    const { entry, end, endText, needOp } = LIST_REPLIES[letter]!;
+    const ch = this.opChannel(c, name, needOp);
+    if (!ch) return;
+    const repeat = letter === "q" ? "q " : "";
+    for (const e of ch.lists.get(letter) ?? []) this.reply(c, entry, `${ch.name} ${repeat}${e.mask} ${e.setBy} ${e.setAt}`);
+    this.reply(c, end, `${ch.name} ${repeat}:${endText}`);
+  }
+
+  /**
+   * MODE on a nick: only your own (502 for another). With no change, 221 says your
+   * modes; a change that changed something comes back as a MODE line, as sent.
+   */
+  private onUserMode(c: Client, target: string, change: string): void {
+    if (this.lower(target) !== this.lower(c.nick ?? "")) {
+      return this.reply(c, "502", ":Can't change mode for other users");
+    }
+    if (!change) return this.reply(c, "221", `+${c.userModes}`);
+    const before = c.userModes;
+    c.userModes = applyUserModes(before, change);
+    if (c.userModes !== before) this.send(c, `:${hostmask(c.nick!)} MODE ${c.nick} :${change}`);
   }
 
   /** KICK #chan nick [:reason]: needs ops (482), and the nick in the channel (441). */

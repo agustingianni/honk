@@ -49,6 +49,26 @@ test("clear forgets the asks and the follow-up", () => {
   expect(asked.isNext("modes", "#rust")).toBe(false);
 });
 
+test("a list you asked for keeps its entries until its end takes them; one you did not keeps none", () => {
+  const asked = new AskedReplies();
+  asked.ask("bans", "#honk");
+  asked.collect("bans", "#honk", ["#honk", "*!*@a.host"]);
+  asked.collect("bans", "#rust", ["#rust", "*!*@b.host"]);
+  asked.collect("excepts", "#honk", ["#honk", "*!*@c.host"]);
+  expect(asked.take("bans", "#honk")).toEqual([["#honk", "*!*@a.host"]]);
+  expect(asked.take("bans", "#honk")).toBeUndefined();
+  expect(asked.take("bans", "#rust")).toBeUndefined();
+});
+
+test("an error that names the channel drops the entries a list kept so far", () => {
+  const asked = new AskedReplies();
+  asked.ask("excepts", "#honk");
+  asked.collect("excepts", "#honk", ["#honk", "*!*@a.host"]);
+  asked.failed("#honk");
+  asked.ask("excepts", "#honk");
+  expect(asked.take("excepts", "#honk")).toEqual([]);
+});
+
 test("WHO, WHOWAS and NAMES asks are kept apart from each other and from the others (#365)", () => {
   const asked = new AskedReplies();
   asked.ask("who", "#honk");
@@ -61,4 +81,15 @@ test("WHO, WHOWAS and NAMES asks are kept apart from each other and from the oth
   asked.failed("bob");
   expect(asked.answered("whowas", "bob")).toBe(false);
   expect(asked.answered("names", "#honk")).toBe(true);
+});
+
+test("kept shows what a list kept so far, and the ask goes on until take (#365)", () => {
+  const asked = new AskedReplies();
+  expect(asked.kept("whowas", "bob")).toBeUndefined();
+  asked.ask("whowas", "bob");
+  expect(asked.kept("whowas", "bob")).toEqual([]);
+  asked.collect("whowas", "bob", ["314", "bob", "~b", "host", "*", "Bob"]);
+  expect(asked.kept("whowas", "bob")).toEqual([["314", "bob", "~b", "host", "*", "Bob"]]);
+  expect(asked.take("whowas", "bob")).toEqual([["314", "bob", "~b", "host", "*", "Bob"]]);
+  expect(asked.kept("whowas", "bob")).toBeUndefined();
 });

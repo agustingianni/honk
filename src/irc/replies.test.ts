@@ -15,6 +15,7 @@ import {
   whoisLines,
   whoLines,
   whoRow,
+  whowasEntries,
   whowasLines,
 } from "./replies.ts";
 
@@ -332,6 +333,22 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
       "bob was ~bob@example.org",
     ]);
     expect(whowasLines("bob", [])).toEqual(["The server has no record of bob."]);
+  });
+
+  test("a WHOWAS reply's 312 and 330 add to the 314 before them", () => {
+    expect(
+      whowasEntries([
+        ["314", "bob", "~bob", "example.org", "*", "Bob Smith"],
+        ["312", "bob", "irc.libera.chat", "Mon Dec 1 2025"],
+        ["330", "bob", "bobby", "was logged in as"],
+        ["314", "bob", "~b", "old.example.org", "*", "Bob"],
+      ]),
+    ).toEqual([
+      { nick: "bob", username: "~bob", host: "example.org", realname: "Bob Smith", server: "irc.libera.chat", serverInfo: "Mon Dec 1 2025", account: "bobby" },
+      { nick: "bob", username: "~b", host: "old.example.org", realname: "Bob" },
+    ]);
+    // A 312 with no 314 before it has no entry to go to.
+    expect(whowasEntries([["312", "bob", "irc.libera.chat", "x"]])).toEqual([]);
   });
 
   test("a NAMES reply is one line with the count", () => {

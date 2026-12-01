@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
 
 // /who, /whowas and /names (#365): each reply shows as one block where you typed the
 // command, once its end numeric comes. A reply nobody asked for shows nothing.
@@ -96,6 +97,15 @@ test("/names shows the nicks of this channel, as the user list orders them", asy
   m.handleInput("/names");
   await until(() => texts("#honk").some((t) => t.startsWith("#honk (")));
   expect(texts("#honk").at(-1)).toBe("#honk (4): @alice +bob carol goose");
+});
+
+test("/who and /names of an open channel typed in *status show in that channel", async () => {
+  m.setActive("alpha", STATUS_BUFFER);
+  m.handleInput("/names #honk");
+  m.handleInput("/who #honk");
+  await until(() => texts("#honk").includes("#honk: 4 people"));
+  expect(texts("#honk")).toContain("#honk (4): @alice +bob carol goose");
+  expect(texts(STATUS_BUFFER).some((t) => t.startsWith("#honk"))).toBe(false);
 });
 
 test("/names of a channel you are not in shows it without opening it", async () => {

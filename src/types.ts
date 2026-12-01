@@ -271,6 +271,11 @@ export interface ServerState {
   canListSmall?: boolean;
   /** Set while you are away (/away, confirmed by 306): your away text, "" for none. */
   away?: string;
+  /**
+   * Your user modes on this connection, as letters: "iwx". From 221 and the MODE lines
+   * on your nick. Unset until the server says, and again when the connection ends.
+   */
+  userModes?: string;
 }
 
 /** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */
