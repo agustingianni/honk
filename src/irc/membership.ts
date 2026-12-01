@@ -278,7 +278,7 @@ export class Membership {
  */
 export function splitOf(line: Line): string | undefined {
   const batch = batchOf(line, "netsplit") ?? batchOf(line, "netjoin");
-  return batch && [batch.type, batch.params.join(" <-> ")].join(" ").trim();
+  return batch && `${batch.type} ${batch.params.join(" <-> ")}`.trim();
 }
 
 /** True when this server sees two names as one: "#Rust" and "#rust". */

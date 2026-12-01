@@ -100,12 +100,13 @@ export function feedRows(
     }
     const run: ChatMessage[] = [];
     const after: FeedRow[] = [];
+    const split = lines[i]!.event!.split;
     let end = i;
     for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
       const line = lines[end]!;
       if (hidden(end)) continue;
       // Only Events of one netsplit or netjoin fold together, and plain ones apart (#177).
-      if (folds(line) && line.event!.split === lines[i]!.event!.split) run.push(line);
+      if (folds(line) && line.event!.split === split) run.push(line);
       else if (passes(line)) after.push({ line, index: end });
       else break;
     }
