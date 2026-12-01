@@ -110,7 +110,13 @@ export class Isupport {
     return v === undefined ? undefined : Number(v) || 0;
   }
 
-  get casemapping(): Casemapping {
+  /** The most nicks MONITOR may hold: Infinity for "MONITOR" with no value, undefined without it. */
+  get monitorLimit(): number | undefined {
+    const v = this.get("MONITOR");
+    return v === undefined ? undefined : v === "" ? Infinity : Number(v);
+  }
+
+    get casemapping(): Casemapping {
     return this.mapping;
   }
 

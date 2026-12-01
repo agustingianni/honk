@@ -1,0 +1,241 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { IrcManager } from "./manager.ts";
+import { DmMonitor, monitorLists } from "./monitor.ts";
+
+/** MONITOR for the nicks of open DMs (#191). */
+
+describe("DmMonitor", () => {
+  function make() {
+    const sent: string[] = [];
+    const shared = new Set<string>();
+    const mon = new DmMonitor(
+      (params) => sent.push(params.join(" ")),
+      (nick) => nick.toLowerCase(),
+      (nick) => shared.has(nick),
+    );
+    return { mon, sent, shared };
+  }
+
+  test("sends nothing without MONITOR in 005", () => {
+    const { mon, sent } = make();
+    mon.start(undefined, ["dave"]);
+    mon.sync(["dave", "erin"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("monitors the first N DMs, and the next one when a DM closes", () => {
+    const { mon, sent } = make();
+    mon.start(2, ["dave", "erin", "frank"]);
+    expect(sent).toEqual(["+ dave,erin"]);
+    mon.sync(["erin", "frank"]);
+    expect(sent).toEqual(["+ dave,erin", "- dave", "+ frank"]);
+  });
+
+  test("a limit of 0 sends nothing", () => {
+    const { mon, sent } = make();
+    mon.start(0, ["dave"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("behind a Bouncer, start clears the list an earlier connection left", () => {
+    const { mon, sent } = make();
+    mon.start(10, ["dave"], true);
+    expect(sent).toEqual(["C", "+ dave"]);
+  });
+
+  test("a 731 for a nick in a shared channel waits for its QUIT, and a NICK drops it", () => {
+    const { mon, shared } = make();
+    mon.start(10, ["dave", "erin"]);
+    mon.status("online", "dave!d@host,erin!e@host");
+    shared.add("dave").add("erin");
+    expect(mon.status("offline", "dave,erin")).toEqual([]);
+    expect(mon.quit("dave")).toEqual({ nick: "dave", presence: "offline" });
+    expect(mon.quit("dave")).toBeUndefined();
+    // erin changed nick: the DM is renamed, and erin leaves the list.
+    mon.sync(["dave", "erin2"]);
+    expect(mon.quit("erin")).toBeUndefined();
+  });
+
+  test("no limit monitors every DM", () => {
+    const { mon, sent } = make();
+    mon.start(Infinity, ["dave", "erin", "frank"]);
+    expect(sent).toEqual(["+ dave,erin,frank"]);
+  });
+
+  test("compares nicks with the server's case mapping", () => {
+    const { mon, sent } = make();
+    mon.start(10, ["Dave"]);
+    mon.sync(["dave"]);
+    expect(sent).toEqual(["+ Dave"]);
+    expect(mon.status("offline", "DAVE")).toEqual([]);
+    expect(mon.status("online", "DAVE!d@host")).toEqual([{ nick: "DAVE", presence: "online" }]);
+  });
+
+  test("the first answer shows nothing, then each change shows once", () => {
+    const { mon } = make();
+    mon.start(10, ["dave"]);
+    expect(mon.status("online", "dave!d@host")).toEqual([]);
+    expect(mon.status("online", "dave!d@host")).toEqual([]);
+    expect(mon.status("offline", "dave")).toEqual([{ nick: "dave", presence: "offline" }]);
+    expect(mon.status("online", "dave!d@host")).toEqual([{ nick: "dave", presence: "online" }]);
+  });
+
+  test("the first answer for a DM opened while connected shows only when it is offline", () => {
+    const { mon } = make();
+    mon.start(10, []);
+    mon.sync(["dave", "erin"]);
+    expect(mon.status("offline", "dave")).toEqual([{ nick: "dave", presence: "offline" }]);
+    expect(mon.status("online", "erin!e@host")).toEqual([]);
+  });
+
+  test("a nick that is not monitored shows nothing", () => {
+    const { mon } = make();
+    mon.start(10, ["dave"]);
+    mon.status("online", "dave!d@host");
+    expect(mon.status("offline", "erin,mallory")).toEqual([]);
+  });
+
+  test("734: the refused nicks and the DMs after them stay out", () => {
+    const { mon, sent } = make();
+    mon.start(10, ["dave", "erin"]);
+    mon.listFull("erin");
+    mon.sync(["dave", "erin", "frank"]);
+    expect(sent).toEqual(["+ dave,erin"]);
+    expect(mon.status("offline", "erin")).toEqual([]);
+  });
+
+  test("stop forgets the list, and start sends it all again", () => {
+    const { mon, sent } = make();
+    mon.start(10, ["dave"]);
+    mon.stop();
+    mon.sync(["dave", "erin"]);
+    mon.start(10, ["dave", "erin"]);
+    expect(sent).toEqual(["+ dave", "+ dave,erin"]);
+  });
+
+  test("a long list is split into lines of at most 400 bytes", () => {
+    const nicks = Array.from({ length: 100 }, (_, i) => `nick${String(i).padStart(4, "0")}`);
+    const lists = monitorLists(nicks);
+    expect(lists.length).toBe(3);
+    expect(lists.every((l) => l.length <= 400)).toBe(true);
+    expect(lists.join(",")).toBe(nicks.join(","));
+  });
+});
+
+describe("with fakeircd", () => {
+  let irc: FakeIrcd;
+  let m: IrcManager;
+
+  const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
+  const texts = (buffer: string) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const monitorLines = () => irc.received.filter((l) => l.command === "MONITOR").map((l) => l.params.join(" "));
+  const inHonk = () => irc.channelList()["#honk"]?.some((n) => n.endsWith("goose")) === true;
+
+  /** Connects goose to a fakeircd with MONITOR=`limit` (null: none), and waits until it joined #honk. */
+  async function connect(limit: number | null, openDms: string[] = []): Promise<void> {
+    irc = await FakeIrcd.start({ network: "alpha" });
+    irc.monitorLimit = limit;
+    m = new IrcManager();
+    m.addServer(
+      { id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false },
+      openDms,
+    );
+    await m.connectServer("alpha");
+    await until(() => inHonk() && server().status === "connected");
+  }
+
+  afterEach(async () => {
+    m.disconnectAll();
+    await irc.stop();
+  });
+
+  test("opening a DM sends MONITOR +, and closing it sends MONITOR -", async () => {
+    await connect(100);
+    m.openDm("alpha", "alice");
+    await irc.waitFor((l) => l.command === "MONITOR" && l.params[0] === "+");
+    m.close("alpha", "alice");
+    await irc.waitFor((l) => l.command === "MONITOR" && l.params[0] === "-");
+    expect(monitorLines()).toEqual(["+ alice", "- alice"]);
+  });
+
+  test("the DM shows when its nick goes offline and comes back", async () => {
+    await connect(100);
+    m.openDm("alpha", "alice");
+    await irc.waitFor((l) => l.command === "MONITOR");
+    irc.quit("alice", "bye");
+    await until(() => texts("alice").includes("alice is offline"));
+    irc.back("alice");
+    await until(() => texts("alice").includes("alice is back online"));
+    // alice was online when the DM opened: that first answer showed nothing.
+    expect(texts("alice")).toEqual(["alice is offline", "alice is back online"]);
+  });
+
+  test("a nick change in a shared channel is no offline, and a QUIT there is", async () => {
+    await connect(100);
+    m.openDm("alpha", "alice");
+    await irc.waitFor((l) => l.command === "MONITOR");
+    // fakeircd sends the 731 for alice before the NICK, as Solanum does.
+    irc.renick("alice", "alice2");
+    await until(() => monitorLines().includes("+ alice2"));
+    irc.say("bob", "#honk", "sync");
+    await until(() => texts("#honk").includes("sync"));
+    irc.quit("alice2", "bye");
+    await until(() => texts("alice2").includes("alice2 is offline"));
+    expect(texts("alice2").filter((t) => t.includes("offline"))).toEqual(["alice2 is offline"]);
+    expect(server().buffers["alice"]).toBeUndefined();
+  });
+
+  test("a DM opened for a nick that is offline says so at once", async () => {
+    await connect(100);
+    m.openDm("alpha", "dave");
+    await until(() => texts("dave").includes("dave is offline"));
+  });
+
+  test("a DM restored at startup shows nothing for the first answer", async () => {
+    await connect(100, ["dave"]);
+    await until(() => monitorLines().length === 1);
+    irc.back("dave");
+    await until(() => texts("dave").includes("dave is back online"));
+    expect(texts("dave")).toEqual(["dave is back online"]);
+  });
+
+  test("only the first MONITOR=N DMs are monitored, and closing one makes room", async () => {
+    await connect(2);
+    m.openDm("alpha", "alice");
+    m.openDm("alpha", "bob");
+    m.openDm("alpha", "carol");
+    irc.say("alice", "#honk", "after");
+    await until(() => texts("#honk").includes("after"));
+    expect(monitorLines()).toEqual(["+ alice", "+ bob"]);
+    m.close("alpha", "alice");
+    await until(() => monitorLines().length === 4);
+    expect(monitorLines()).toEqual(["+ alice", "+ bob", "- alice", "+ carol"]);
+  });
+
+  test("without MONITOR in 005, honk sends no MONITOR", async () => {
+    await connect(null);
+    m.openDm("alpha", "dave");
+    irc.say("alice", "#honk", "after");
+    await until(() => texts("#honk").includes("after"));
+    m.close("alpha", "dave");
+    irc.say("alice", "#honk", "later");
+    await until(() => texts("#honk").includes("later"));
+    expect(monitorLines()).toEqual([]);
+    expect(texts("dave")).toEqual([]);
+  });
+
+  test("after a reconnect, honk sends the list again", async () => {
+    await connect(100);
+    m.openDm("alpha", "alice");
+    await irc.waitFor((l) => l.command === "MONITOR");
+    irc.drop();
+    await until(() => server().status === "reconnecting");
+    await m.connectServer("alpha");
+    await until(() => monitorLines().length === 2);
+    expect(monitorLines()).toEqual(["+ alice", "+ alice"]);
+    irc.quit("alice");
+    await until(() => texts("alice").includes("alice is offline"));
+  });
+});

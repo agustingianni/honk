@@ -29,7 +29,8 @@ import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
-import { configRenameHint, selfJoinText } from "./eventText.ts";
+import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./eventText.ts";
+import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
@@ -332,6 +333,8 @@ interface Connection {
   how?: string;
   /** This connection's 005 named its Network, and *status said so. */
   networkSaid?: boolean;
+  /** MONITOR for the nicks of open DMs. See monitor.ts. */
+  readonly monitor: DmMonitor;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -1049,6 +1052,11 @@ export class IrcManager {
       joined: false,
       reported: new Set(),
       reportedTooLong: false,
+      monitor: new DmMonitor(
+        (params) => session.send("MONITOR", params),
+        (nick) => this.key(serverId, nick),
+        (nick) => users.channelsOf(nick).length > 0,
+      ),
       unsubscribe: session.subscribe((ev) => this.onEvent(serverId, conn, ev)),
     };
     this.conns.set(serverId, conn);
@@ -1168,6 +1176,8 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
     if (!server) return;
+    // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
+    if (st.kind !== "registered") conn.monitor.stop();
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
@@ -1331,6 +1341,32 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
+    conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+  }
+
+  /**
+   * The nicks of the server's open DMs, in sidebar order, for MONITOR. A Bouncer's own
+   * users, such as ZNC's *status, are not on the Network, so they are left out.
+   */
+  private openDmNicks(serverId: string): string[] {
+    const server = this.servers.get(serverId);
+    if (!server) return [];
+    return server.bufferOrder.flatMap((key) => {
+      const buf = server.buffers[key];
+      return buf?.kind === "dm" && !buf.name.startsWith("*") ? [buf.name] : [];
+    });
+  }
+
+  /** The open DMs changed: MONITOR follows them. */
+  private syncMonitor(serverId: string): void {
+    const monitor = this.conns.get(serverId)?.monitor;
+    if (monitor?.active) monitor.sync(this.openDmNicks(serverId));
+  }
+
+  /** "dave is offline" or "dave is back online" in the dave DM, if it is still open. */
+  private showPresence(serverId: string, { nick, presence }: PresenceChange): void {
+    if (!this.hasBuffer(serverId, nick)) return;
+    this.pushMessage(serverId, nick, makeMessage("system", presence === "online" ? backOnlineText(nick) : offlineText(nick)));
   }
 
   /**
@@ -1481,8 +1517,13 @@ export class IrcManager {
         return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
-      case "quit":
-        return this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
+      case "quit": {
+        this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
+        // A 731 that came before this QUIT waited for it. See monitor.ts.
+        const offline = conn.monitor.quit(v.nick);
+        if (offline) this.showPresence(serverId, offline);
+        return;
+      }
       case "kick":
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick":
@@ -1671,6 +1712,14 @@ export class IrcManager {
 
   /** A numeric reply. `args` are its params after your nick. */
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
+    // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]). The
+    // server sends these at any time, so they come before an asked reply's follow-up check.
+    if (code === "730" || code === "731") {
+      const changes = conn.monitor.status(code === "730" ? "online" : "offline", args[0] ?? "");
+      for (const change of changes) this.showPresence(serverId, change);
+      return;
+    }
+    if (code === "734") return conn.monitor.listFull(args[1] ?? "");
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
@@ -2127,6 +2176,7 @@ export class IrcManager {
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
     addBuffer(server, buf);
+    if (kind === "dm") this.syncMonitor(serverId);
     return buf;
   }
 
@@ -2264,6 +2314,7 @@ export class IrcManager {
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
+    this.syncMonitor(serverId);
   }
 
   /**

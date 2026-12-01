@@ -74,6 +74,8 @@ const irc = await FakeIrcd.start({
     if (logFile) appendFileSync(logFile, `${new Date().toISOString()} ${line}\n`);
   },
 }).catch((err) => failOnPort(err, port));
+// Like most networks: honk monitors the nicks of open DMs (see src/irc/monitor.ts).
+irc.monitorLimit = 100;
 
 type Body = Record<string, unknown>;
 const s = (b: Body, k: string): string => {
@@ -96,6 +98,7 @@ const routes: Record<string, (b: Body) => unknown> = {
   join: (b) => irc.join(s(b, "nick"), s(b, "channel"), opt(b, "prefix")),
   part: (b) => irc.part(s(b, "nick"), s(b, "channel"), opt(b, "reason")),
   quit: (b) => irc.quit(s(b, "nick"), opt(b, "reason")),
+  back: (b) => irc.back(s(b, "nick")),
   nick: (b) => irc.renick(s(b, "from"), s(b, "to")),
   kick: (b) => irc.kick(opt(b, "by") ?? "alice", s(b, "channel"), s(b, "nick"), opt(b, "reason")),
   topic: (b) => irc.setTopic(s(b, "channel"), opt(b, "text") ?? "", opt(b, "by")),
