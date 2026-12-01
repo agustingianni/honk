@@ -32,7 +32,7 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { type AddedServer, newServerId, sameHost } from "./config.ts";
+import { type AddedServer, newServerId, sameHost, serversFor } from "./config.ts";
 import { mergeChannels, resolvePort } from "./connectTarget.ts";
 import type { ChannelRenames } from "./irc/channelRenames.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -236,7 +236,9 @@ export interface StartServer {
  * is left out, and the next save drops it. The server a URL or --server added
  * (`added`) takes the place of a remembered one on its host and port, with both lists
  * of channels and the remembered nick unless the command line named one, so it keeps
- * what honk remembered. On another port it gets an id of its own.
+ * what honk remembered. On another port it gets an id of its own. An "irc://" link
+ * (`added.plainLink`) takes a remembered server by the /connect rule (serversFor),
+ * and keeps its TLS and port.
  */
 export function startServers(
   configured: readonly ServerConfig[],
@@ -244,19 +246,21 @@ export function startServers(
   saved: readonly RememberedServer[],
 ): StartServer[] {
   const addedId = added?.id;
+  const link = added?.plainLink;
   let rest = [...saved];
   // A config server without a port uses the default one.
   const at = (r: RememberedServer, c: ServerConfig) => sameHost(c.host, r.host) && resolvePort(c).port === r.port;
   const fromFile = configured.filter((c) => c.id !== addedId);
   const start: StartServer[] = configured.map((config) => {
     if (config.id !== addedId) return { config };
-    const same = rest.find((r) => at(r, config));
+    const same = link ? serversFor(rest, { host: config.host, plainIfNew: true, ...link }, (r) => r)[0] : rest.find((r) => at(r, config));
     if (same) {
       rest = rest.filter((r) => r !== same);
       const channels = mergeChannels(same.channels, config.channels ?? []);
       const nick = added?.nickGiven ? config.nick : same.nick;
       const pin = same.tlsFingerprint ? { tlsFingerprint: same.tlsFingerprint } : {};
-      return { config: { ...config, id: same.id, name: same.name ?? config.name, nick, channels, ...pin }, added: "remembered" };
+      const where = link ? { port: same.port, tls: same.tls } : {};
+      return { config: { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...pin }, added: "remembered" };
     }
     const taken = (id: string) => rest.some((r) => r.id === id) || fromFile.some((c) => c.id === id);
     const id = taken(config.id) ? newServerId(config.host, resolvePort(config).port, taken) : config.id;

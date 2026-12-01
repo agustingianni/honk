@@ -1,4 +1,4 @@
-import { defaultNick, matchesTarget } from "../config.ts";
+import { defaultNick, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -2397,7 +2397,7 @@ export class IrcManager {
    * config's. Returns its id, or undefined if no closed server matches.
    */
   reopenServer(target: ConnectTarget): string | undefined {
-    const found = [...this.closedServers].find(([, closed]) => matchesTarget(closed.config, target));
+    const found = serversFor(this.closedServers, target, ([, closed]) => closed.config)[0];
     if (!found) return undefined;
     const [id, { config, dms, added, forgotten }] = found;
     this.closedServers.delete(id);

@@ -19,8 +19,14 @@ export interface ConnectTarget {
   host: string;
   /** Only when given. */
   port?: number;
-  /** Only when given: by -ssl or -notls, a "+port", or the URL's scheme. */
+  /** Only when given: by -ssl or -notls, a "+port", or an "ircs://" URL. */
   tls?: boolean;
+  /**
+   * An "irc://" URL: plain text for a server honk does not know. It is not a request
+   * for plain text: a web page writes the link, so a known server keeps its TLS and
+   * port. Only a typed -notls or --no-tls lowers TLS.
+   */
+  plainIfNew?: true;
   nick?: string;
   channels: string[];
   /** Only when given, by -fingerprint: the SHA-256 of the server's certificate, "6C:BA:...". */
@@ -118,7 +124,7 @@ function readUrl(word: string): ConnectTarget | string {
   if (typeof split === "string") return split;
   const { host, portText } = split;
   if (!host) return `No host in ${word}.`;
-  const tls = m[1]!.toLowerCase() === "ircs";
+  const scheme = m[1]!.toLowerCase() === "ircs" ? { tls: true } : { plainIfNew: true as const };
   let port: number | undefined;
   if (portText) {
     port = readPort(portText)?.port;
@@ -140,7 +146,7 @@ function readUrl(word: string): ConnectTarget | string {
     if (NOT_IN_A_LINK.test(text)) return `The link's ${part} has a control or invisible character.`;
   }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
-  return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels, ...keys };
+  return { host, ...(port ? { port } : {}), ...scheme, ...(nick ? { nick } : {}), channels, ...keys };
 }
 
 /**
@@ -214,7 +220,7 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
   }
   if (!target) return "Which server? Give its host first.";
   const tls = flagTls ?? target.tls;
-  if (fingerprint && !resolvePort({ port: target.port, tls }).tls) {
+  if (fingerprint && !resolvePort({ ...target, tls }).tls) {
     return "-fingerprint needs TLS: leave out -notls, or give a TLS port such as +6697.";
   }
   return {
@@ -227,9 +233,10 @@ export function parseConnectArgs(words: readonly string[]): ConnectTarget | stri
 
 /**
  * The port and TLS for a target: TLS unless told otherwise, as in HexChat, on 6697 when
- * no port is given. Port 6667 is plain text, as everyone means it; -notls alone is 6667.
+ * no port is given. Port 6667 is plain text, as everyone means it; -notls alone is 6667,
+ * and so is an "irc://" URL to a server honk does not know.
  */
-export function resolvePort(target: Pick<ConnectTarget, "port" | "tls">): { port: number; tls: boolean } {
-  const tls = target.tls ?? target.port !== 6667;
+export function resolvePort(target: Pick<ConnectTarget, "port" | "tls" | "plainIfNew">): { port: number; tls: boolean } {
+  const tls = target.tls ?? (!target.plainIfNew && target.port !== 6667);
   return { port: target.port ?? defaultPort(tls), tls };
 }

@@ -338,6 +338,23 @@ describe("Commands", () => {
       expect(server.config).toMatchObject({ port: 7000, tls: false, channels: ["#a"] });
     });
 
+    test("an irc:// link to a TLS server keeps its TLS and port: the link is not -notls", () => {
+      for (const link of ["irc://127.0.0.1/", "irc://127.0.0.1:7000/"]) {
+        const { server, added, connected, commands } = setup(STATUS_BUFFER);
+        server.config = { ...server.config, port: 7000, tls: true };
+        commands.run(`connect ${link}`);
+        expect(added).toEqual([]);
+        expect(connected).toEqual(["lab"]);
+        expect(server.config).toMatchObject({ port: 7000, tls: true });
+      }
+    });
+
+    test("an irc:// link to a host honk does not know is plain text on 6667", () => {
+      const { added, commands } = setup(STATUS_BUFFER);
+      commands.run("connect irc://irc.example.org/");
+      expect(added).toMatchObject([{ host: "irc.example.org", port: 6667, tls: false }]);
+    });
+
     test("on a known server, a new nick reconnects", () => {
       const { connected, server, commands } = setup(STATUS_BUFFER);
       commands.run("connect 127.0.0.1 alex");

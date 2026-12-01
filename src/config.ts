@@ -43,13 +43,33 @@ export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: s
  * same port when one is given. TLS only one way: "-ssl" or "ircs://" never picks a
  * plain-text server, while "-notls host port" picks the TLS one on that port, which the
  * caller then switches to plain text (the "does not offer TLS" stop says to type it).
+ * An "irc://" URL is not -notls: it picks a TLS server too (see ConnectTarget.plainIfNew).
  */
-export function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: ConnectTarget): boolean {
+function matchesTarget(config: Pick<ServerConfig, "host" | "port" | "tls">, target: Pick<ConnectTarget, "host" | "port" | "tls">): boolean {
   if (!matchesHost(config, target.host, target.port)) return false;
   const tls = resolvePort(config).tls;
   if (target.tls === true) return tls;
   if (target.tls === false) return !tls || target.port !== undefined;
   return true;
+}
+
+/**
+ * The servers in `items` that /connect or a URL names (matchesTarget), the ones on the
+ * target's own port and TLS first: "irc://host/" names a plain-text server on 6667
+ * before a TLS server on that host.
+ */
+export function serversFor<T>(
+  items: Iterable<T>,
+  target: Pick<ConnectTarget, "host" | "port" | "tls" | "plainIfNew">,
+  configOf: (item: T) => Pick<ServerConfig, "host" | "port" | "tls">,
+): T[] {
+  const { port, tls } = resolvePort(target);
+  const exact = (item: T) => {
+    const at = resolvePort(configOf(item));
+    return at.port === port && at.tls === tls;
+  };
+  const matching = [...items].filter((item) => matchesTarget(configOf(item), target));
+  return [...matching.filter(exact), ...matching.filter((item) => !exact(item))];
 }
 
 /** The flags that take no value: "--ascii ircs://host" leaves the URL as the server. */
@@ -231,6 +251,8 @@ function readConfigFile(path: string): AppConfig | null {
 export interface AddedServer {
   id: string;
   nickGiven: boolean;
+  /** An "irc://" URL with no --tls or --no-tls (see ConnectTarget.plainIfNew), and the port it named. */
+  plainLink?: { port?: number };
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
@@ -291,7 +313,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const host = target.host;
     const tlsFlag = typeof flags.tls === "boolean" ? flags.tls : undefined;
     const portFlag = typeof flags.port === "string" ? Number(flags.port) : undefined;
-    const { port, tls } = resolvePort({ port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
+    const { port, tls } = resolvePort({ ...target, port: target.port ?? portFlag, tls: tlsFlag ?? target.tls });
     const nickFlag = typeof flags.nick === "string" ? flags.nick : undefined;
     const password =
       typeof flags.password === "string" ? flags.password : undefined;
@@ -302,14 +324,16 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     const wanted: ConnectTarget = {
       host,
       ...((target.port ?? portFlag) !== undefined ? { port } : {}),
-      ...((tlsFlag ?? target.tls) !== undefined ? { tls } : {}),
+      ...((tlsFlag ?? target.tls) !== undefined ? { tls } : { plainIfNew: target.plainIfNew }),
       ...((nickFlag ?? target.nick) !== undefined ? { nick: nickFlag ?? target.nick } : {}),
       channels: mergeChannels(target.channels, channelFlags),
     };
 
+    const plainLink = target.plainIfNew && tlsFlag === undefined ? { plainLink: wanted.port !== undefined ? { port } : {} } : {};
+
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
-    const existing = config.servers.find((s) => matchesTarget(s, wanted));
+    const existing = serversFor(config.servers, wanted, (s) => s)[0];
     const merged: ServerConfig = existing
       ? {
           ...existing,
@@ -338,7 +362,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       ...config,
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
       // Not in the config file: honk remembers it after its first login (docs/adr/0006).
-      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined } }),
+      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined, ...plainLink } }),
       ...(target.keys ? { joinKeys: { serverId: merged.id, keys: target.keys } } : {}),
     };
   }
