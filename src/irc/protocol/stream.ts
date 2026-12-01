@@ -65,13 +65,18 @@ type Listener = (i: Incoming) => void;
 export interface StreamLimits {
   /** A root batch with no new line for this long is closed. */
   readonly idleMs: number;
-  /** A root batch over this many lines (inner batches included) is closed. */
+  /** A root batch over this many lines (inner batches and their BATCH lines included) is closed. */
   readonly maxLines: number;
   /** With more open batches than this, the oldest root is closed. */
   readonly maxOpen: number;
+  /**
+   * A root batch with a batch nested deeper than this is closed (#386). Real servers nest
+   * two levels (chathistory > draft/multiline). The limit also bounds the recursion in close().
+   */
+  readonly maxDepth: number;
 }
 
-export const DEFAULT_LIMITS: StreamLimits = { idleMs: 60_000, maxLines: 10_000, maxOpen: 64 };
+export const DEFAULT_LIMITS: StreamLimits = { idleMs: 60_000, maxLines: 10_000, maxOpen: 64, maxDepth: 8 };
 
 const isLine = (item: Line | Batch): item is Line => "kind" in item;
 
@@ -116,6 +121,8 @@ interface OpenBatch {
   items: (Line | OpenBatch)[];
   closed: boolean;
   incomplete: boolean;
+  /** 1 for a root, 2 for a batch inside it, and so on. */
+  depth: number;
   /** Only used on roots. */
   lines: number;
   lastSeen: number;
@@ -166,6 +173,7 @@ export class Stream {
     const line: Line = { kind: "line", msg, batch: parent ?? early, ...time, encoding };
 
     let closing: OpenBatch | undefined;
+    let tooDeep = false;
     if (msg.command === "BATCH") {
       const sign = msg.params[0]?.charAt(0);
       const name = msg.params[0]?.slice(1) ?? "";
@@ -175,21 +183,24 @@ export class Stream {
       } else if (sign === "+" && name !== "" && !this.open.has(name)) {
         this.closedEarly.delete(name);
         // A batch inside one honk closed early is closed too, so its lines stay marked.
+        // Past maxDepth its ref stands for the outer batch, so the chain stops growing.
         const batchTime = tagged === undefined ? undefined : time;
-        if (early) this.remember({ ...this.batch(name, msg, batchTime, early), closed: true, incomplete: true });
-        else this.start(name, msg, batchTime, parent);
+        if (early && early.depth >= this.limits.maxDepth) this.remember(early, name);
+        else if (early) this.remember({ ...this.batch(name, msg, batchTime, early), closed: true, incomplete: true });
+        else tooDeep = this.start(name, msg, batchTime, parent).depth > this.limits.maxDepth;
       }
     } else if (parent) {
       parent.items.push(line);
-      const root = rootOf(parent);
+    }
+    const root = parent && rootOf(parent);
+    if (root) {
       root.lines++;
       root.lastSeen = this.now();
     }
 
     this.deliver(line);
     if (closing) this.close(closing, false);
-    const root = parent && rootOf(parent);
-    if (root && root.lines > this.limits.maxLines) this.close(root, true);
+    if (root && (root.lines > this.limits.maxLines || tooDeep)) this.close(root, true);
   }
 
   /** Closes roots that were idle too long. The session calls it from a timer. */
@@ -219,17 +230,15 @@ export class Stream {
       items: [],
       closed: false,
       incomplete: false,
+      depth: parent ? parent.depth + 1 : 1,
       lines: 0,
       lastSeen: this.now(),
     };
   }
 
-  private start(ref: string, msg: Message, time: LineTime | undefined, parent: OpenBatch | undefined): void {
+  private start(ref: string, msg: Message, time: LineTime | undefined, parent: OpenBatch | undefined): OpenBatch {
     const b = this.batch(ref, msg, time, parent);
-    if (parent) {
-      parent.items.push(b);
-      rootOf(parent).lastSeen = this.now();
-    }
+    parent?.items.push(b);
     this.open.set(ref, b);
     if (this.open.size > this.limits.maxOpen) {
       const oldest = [...this.open.values()]
@@ -237,6 +246,7 @@ export class Stream {
         .sort((x, y) => x.lastSeen - y.lastSeen)[0];
       if (oldest) this.close(oldest, true);
     }
+    return b;
   }
 
   /** Closes `b` and everything inside it that is still open, innermost first. */
@@ -250,9 +260,9 @@ export class Stream {
   }
 
   /** Keeps the ref of a batch honk closed early, so its later lines keep their batch. */
-  private remember(b: OpenBatch): void {
-    this.closedEarly.delete(b.ref);
-    this.closedEarly.set(b.ref, b);
+  private remember(b: OpenBatch, ref = b.ref): void {
+    this.closedEarly.delete(ref);
+    this.closedEarly.set(ref, b);
     const oldest = this.closedEarly.keys().next().value;
     if (this.closedEarly.size > this.limits.maxOpen && oldest !== undefined) this.closedEarly.delete(oldest);
   }

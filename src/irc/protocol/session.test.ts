@@ -742,6 +742,21 @@ describe("Session", () => {
     expect(parts.join("")).toBe("word ".repeat(200));
   });
 
+  test("a bad USERLEN or HOSTLEN gives a guess in range, so sending still works (#386)", async () => {
+    const { s, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome([":s 005 goose USERLEN=-1 HOSTLEN=999999999 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~uuuuuuuuuu", host: "h".repeat(255) });
+    expect(s.say("#honk", "hi")).toEqual(["hi"]);
+  });
+
+  test("a USERLEN or HOSTLEN that is not a whole number gives the default guess (#386)", async () => {
+    const { s, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome([":s 005 goose USERLEN=abc HOSTLEN=2.5 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~uuuuuuuuuu", host: "h".repeat(63) });
+  });
+
   test("send() refuses a line over 510 bytes instead of letting the server cut it", async () => {
     const { s, srv, welcome, start } = setup({ rate: false });
     await start();

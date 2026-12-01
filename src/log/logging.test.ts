@@ -366,7 +366,7 @@ test("a draft/multiline batch is one Line with the BATCH msgid, and search finds
 
 test("a draft/multiline batch honk cut short keeps every line, and leaves its msgid to the whole message", async () => {
   // honk closes a batch after 2 lines, as if the server sent too many.
-  const limits = { idleMs: 60_000, maxLines: 2, maxOpen: 64 };
+  const limits = { idleMs: 60_000, maxLines: 2, maxOpen: 64, maxDepth: 8 };
   const { fake, rows } = await connect({ protocol: { limits } });
   fake.sendRaw(`@msgid=ml5;time=${at(13)} :alice!a@h BATCH +m draft/multiline #honk`);
   for (const part of ["one", "two", "three", "four"]) fake.sendRaw(`@batch=m :alice!a@h PRIVMSG #honk :${part}`);
@@ -440,7 +440,7 @@ test("after a reconnect, honk asks for the History the Log misses and stores and
 
 test("a History batch honk cut short on a limit still gets its gap filled", async () => {
   // Every History batch is closed after 21 lines, as if the server sent too many.
-  const limits = { idleMs: 60_000, maxLines: 20, maxOpen: 64 };
+  const limits = { idleMs: 60_000, maxLines: 20, maxOpen: 64, maxDepth: 8 };
   const { fake, manager, texts } = await connect({ protocol: { limits } });
   log!.setSyncMarker("net", Date.now());
   await whileAway(manager, async () => {
