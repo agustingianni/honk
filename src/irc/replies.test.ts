@@ -290,6 +290,8 @@ describe("whoisDetail", () => {
       "bob's certificate fingerprint: SPKI:SHA2-256:370ed63c",
     );
     expect(detail("338 bob 172.18.0.1 :actually using host")).toBe("bob connects from 172.18.0.1");
+    // Only the text: it shows as it came, not as an address.
+    expect(detail("338 bob :is actually using host 192.0.2.1")).toBe("bob is actually using host 192.0.2.1");
   });
 
   test("InspIRCd", () => {

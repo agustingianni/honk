@@ -583,18 +583,20 @@ export function whoisDetail(code: string, args: readonly string[]): string {
       break;
     case "671":
       return `${who} uses a secure connection`;
-    case "276":
-      return `${who}'s certificate fingerprint: ${text.split(" ").at(-1)}`;
+    case "276": {
+      const fingerprint = text.split(" ").at(-1);
+      if (fingerprint) return `${who}'s certificate fingerprint: ${fingerprint}`;
+      break;
+    }
     case "335":
       return `${who} is a bot`;
     case "307":
       return `${who} has identified for this nick`;
-    case "338": {
+    case "338":
       // Solanum: "338 alice 192.0.2.1 :actually using host". InspIRCd and Ergo give
-      // user@host and the IP. Some servers put the address in the text.
-      const middle = args.slice(1, -1);
-      return `${who} connects from ${realHost(middle.length ? middle : text.split(" "))}`;
-    }
+      // user@host and the IP.
+      if (args.length > 2) return `${who} connects from ${realHost(args.slice(1, -1))}`;
+      break;
     case "378": {
       // UnrealIRCd and InspIRCd: "378 alice :is connecting from *@host.example 192.0.2.1".
       const m = /^is connecting from (.+)$/i.exec(text.trim());
@@ -602,7 +604,7 @@ export function whoisDetail(code: string, args: readonly string[]): string {
       break;
     }
   }
-  return `${who} ${text}`;
+  return `${who} ${text}`.trim();
 }
 
 /** "*@192.0.2.1 192.0.2.1" -> "192.0.2.1": no unknown user, no address twice. */

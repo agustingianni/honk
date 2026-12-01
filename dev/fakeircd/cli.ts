@@ -115,7 +115,7 @@ const routes: Record<string, (b: Body) => unknown> = {
   raw: (b) => ({ sent: irc.sendRaw(s(b, "line"), num(b, "client")) }),
   drop: (b) => ({ dropped: irc.drop(num(b, "client")) }),
   away: (b) => irc.setAway(s(b, "nick"), opt(b, "text") ?? null),
-  whois: (b) => irc.setWhoisLines(s(b, "nick"), Array.isArray(b.lines) ? (b.lines as string[]) : []),
+  whois: (b) => irc.setWhoisLines(s(b, "nick"), Array.isArray(b.lines) ? b.lines.map(String) : []),
   failhistory: (b) => {
     irc.failHistory = b.fail === true;
   },

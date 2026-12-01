@@ -1495,7 +1495,7 @@ export class FakeIrcd {
     if (client?.account) this.reply(c, "330", `${shown} ${client.account} :is logged in as`);
     for (const line of this.whoisLines.get(this.lower(nick)) ?? []) {
       const [code = "", ...rest] = line.split(" ");
-      this.reply(c, code, `${shown} ${rest.join(" ")}`);
+      this.reply(c, code, [shown, ...rest].join(" "));
     }
     this.reply(c, "318", `${shown} :End of /WHOIS list.`);
   }
