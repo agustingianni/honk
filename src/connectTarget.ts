@@ -45,6 +45,9 @@ const NOT_CHANNELS = new Set(["isnick", "isserver"]);
 /** A word shaped like a port: "6697" or "+6697" (TLS, the HexChat style). */
 const PORT_WORD = /^(\+)?(\d+)$/;
 
+/** Whether /connect reads `word` as its port. */
+export const isPortWord = (word: string): boolean => PORT_WORD.test(word);
+
 /** "6697" or "+6697". Undefined if `word` isn't a port from 1 to 65535. */
 function readPort(word: string): { port: number; tls?: boolean } | undefined {
   const m = PORT_WORD.exec(word);
@@ -78,7 +81,7 @@ export function mergeChannels(a: readonly string[] = [], b: readonly string[] = 
  * A /connect channel starts with # or &. Unlike isChannelName (names.ts), not "+" or
  * "!": "+6697" is a TLS port.
  */
-function isConnectChannel(word: string): boolean {
+export function isConnectChannel(word: string): boolean {
   return /^[#&]./.test(word);
 }
 
