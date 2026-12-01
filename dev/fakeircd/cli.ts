@@ -145,6 +145,9 @@ const routes: Record<string, (b: Body) => unknown> = {
   listrate: (b) => {
     irc.listRate = num(b, "perSecond") ?? 0;
   },
+  ctcpdelay: (b) => {
+    irc.ctcpDelayMs = num(b, "ms") ?? 0;
+  },
 };
 
 const controlPort = Number(str("control") ?? port + 1);

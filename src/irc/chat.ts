@@ -66,7 +66,7 @@ export class Chat {
 
   /**
    * A NOTICE. One to a channel shows there; one to you shows in *status, and the Log
-   * keeps it in the DM with the sender. A CTCP reply is not shown. The echo of your
+   * keeps it in the DM with the sender. A CTCP reply is not shown here (ctcpQueries.ts). The echo of your
    * own /notice is not shown again: the line /notice showed takes it.
    */
   notice(serverId: string, v: ChatView, tags: LineTags): void {
@@ -136,7 +136,8 @@ export class Chat {
  * Whether a PRIVMSG or NOTICE shows as a Line, live or from History. Of CTCP, only a
  * PRIVMSG ACTION (/me) shows, with or without its closing \x01 (#172). A CTCP query
  * is answered quietly or not at all (ctcpReplies.ts), and a CTCP NOTICE is the reply
- * to one.
+ * to one, which ctcpQueries.ts shows live as "bob: VERSION ...", and History never.
+ * A NOTICE ACTION shows nowhere.
  *
  *   privmsg "\x01ACTION waves\x01" -> true
  *   privmsg "\x01VERSION\x01"      -> false

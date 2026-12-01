@@ -3,7 +3,8 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { fakeClock } from "../fakeClock.ts";
 import { VERSION } from "../version.ts";
-import { ctcpReply, CtcpReplies, type CtcpRepliesHost } from "./ctcpReplies.ts";
+import type { CtcpTime } from "../types.ts";
+import { ctcpReply, CtcpReplies, type CtcpRepliesHost, isoTime } from "./ctcpReplies.ts";
 import { IrcManager } from "./manager.ts";
 import { nameKey } from "./names.ts";
 import { parseCtcp, type Snapshot } from "./protocol/index.ts";
@@ -21,11 +22,13 @@ const CTX: Snapshot = {
  * CtcpReplies on a fake clock. `ask` sends it a PRIVMSG; `sent` holds each NOTICE as
  * "nick text". A `notice` given here replaces the one that records.
  */
-function setup(notice?: CtcpRepliesHost["notice"]) {
+function setup(notice?: CtcpRepliesHost["notice"], time?: CtcpTime) {
   const sent: string[] = [];
-  const clock = fakeClock(1_000_000);
+  // 2026-12-01 14:03:22.500 UTC.
+  const clock = fakeClock(Date.UTC(2026, 11, 1, 14, 3, 22, 500));
   const replies = new CtcpReplies(
     { notice: notice ?? ((_id, nick, text) => sent.push(`${nick} ${text}`) > 0) },
+    time,
     clock,
   );
   const ask = (from: string, o: { text?: string; target?: string; serverId?: string } = {}) => {
@@ -47,11 +50,38 @@ describe("ctcpReply", () => {
   });
 
   test("CLIENTINFO lists the queries honk understands", () => {
-    expect(ctcpReply({ command: "CLIENTINFO", text: "" })).toBe("CLIENTINFO ACTION CLIENTINFO VERSION");
+    expect(ctcpReply({ command: "CLIENTINFO", text: "" })).toBe("CLIENTINFO ACTION CLIENTINFO PING TIME VERSION");
   });
 
-  test("TIME, PING, USERINFO, SOURCE and ACTION get no answer", () => {
-    for (const command of ["TIME", "PING", "USERINFO", "SOURCE", "ACTION", "DCC", "TOSTRING"]) {
+  test("PING sends back the same text, but not one too long for a line, or with a \\x01 inside", () => {
+    expect(ctcpReply({ command: "PING", text: "1733061802123" })).toBe("PING 1733061802123");
+    expect(ctcpReply({ command: "PING", text: "a b  c" })).toBe("PING a b  c");
+    expect(ctcpReply({ command: "PING", text: "" })).toBe("PING");
+    expect(ctcpReply({ command: "PING", text: "x".repeat(300) })).toBe(`PING ${"x".repeat(300)}`);
+    expect(ctcpReply({ command: "PING", text: "x".repeat(301) })).toBeUndefined();
+    expect(ctcpReply({ command: "PING", text: "x\x01VERSION" })).toBeUndefined();
+  });
+
+  test("TIME gives the time in UTC, or the local time with its offset with \"ctcpTime\": \"local\"", () => {
+    const now = Date.UTC(2026, 11, 1, 14, 3, 22, 999);
+    expect(ctcpReply({ command: "TIME", text: "" }, { now })).toBe("TIME 2026-12-01T14:03:22Z");
+    expect(ctcpReply({ command: "TIME", text: "" }, { now, time: "utc" })).toBe("TIME 2026-12-01T14:03:22Z");
+    expect(ctcpReply({ command: "TIME", text: "" }, { now, time: "local" })).toBe(
+      `TIME ${isoTime(now, -new Date(now).getTimezoneOffset())}`,
+    );
+  });
+
+  test("isoTime writes the offset east of UTC as +hh:mm, west as -hh:mm", () => {
+    const now = Date.UTC(2026, 11, 1, 14, 3, 22);
+    expect(isoTime(now)).toBe("2026-12-01T14:03:22Z");
+    expect(isoTime(now, 0)).toBe("2026-12-01T14:03:22+00:00");
+    expect(isoTime(now, 60)).toBe("2026-12-01T15:03:22+01:00");
+    expect(isoTime(now, -330)).toBe("2026-12-01T08:33:22-05:30");
+    expect(isoTime(now, 600)).toBe("2026-12-02T00:03:22+10:00");
+  });
+
+  test("USERINFO, SOURCE, ACTION and the others get no answer", () => {
+    for (const command of ["USERINFO", "SOURCE", "ACTION", "DCC", "TOSTRING", "FINGER"]) {
       expect(ctcpReply({ command, text: "x" })).toBeUndefined();
     }
   });
@@ -65,7 +95,7 @@ describe("CtcpReplies", () => {
     ask("bob", { target: "GOOSE", text: "\x01clientinfo\x01" });
     expect(sent).toEqual([
       `alice \x01VERSION honk ${VERSION} - https://agustingianni.github.io/honk/\x01`,
-      "bob \x01CLIENTINFO ACTION CLIENTINFO VERSION\x01",
+      "bob \x01CLIENTINFO ACTION CLIENTINFO PING TIME VERSION\x01",
     ]);
   });
 
@@ -78,10 +108,27 @@ describe("CtcpReplies", () => {
     expect(sent).toEqual([]);
   });
 
-  test("does not answer TIME, PING, or a plain message", () => {
+  test("answers PING with the same text, and a second query within the limit gets nothing", () => {
+    const { sent, clock, ask } = setup();
+    ask("alice", { text: "\x01PING 1733061802123\x01" });
+    ask("bob", { text: "\x01PING 1\x01" });
+    clock.advance(2000);
+    ask("bob", { text: "\x01PING 2\x01" });
+    expect(sent).toEqual(["alice \x01PING 1733061802123\x01", "bob \x01PING 2\x01"]);
+  });
+
+  test("answers TIME in UTC, or in local time with \"ctcpTime\": \"local\"", () => {
+    const utc = setup();
+    utc.ask("alice", { text: "\x01TIME\x01" });
+    expect(utc.sent).toEqual(["alice \x01TIME 2026-12-01T14:03:22Z\x01"]);
+    const local = setup(undefined, "local");
+    local.ask("alice", { text: "\x01TIME\x01" });
+    expect(local.sent[0]).toMatch(/^alice \x01TIME 2026-12-0[12]T\d\d:\d\d:22[+-]\d\d:\d\d\x01$/);
+  });
+
+  test("does not answer USERINFO or a plain message", () => {
     const { sent, ask } = setup();
-    ask("alice", { text: "\x01TIME\x01" });
-    ask("alice", { text: "\x01PING 123\x01" });
+    ask("alice", { text: "\x01USERINFO\x01" });
     ask("alice", { text: "VERSION" });
     expect(sent).toEqual([]);
   });
@@ -152,10 +199,18 @@ describe("CTCP replies over a connection", () => {
     expect((server().buffers["*status"]?.messages ?? []).some((x) => x.text.includes("VERSION"))).toBe(false);
   });
 
-  test("with \"ctcpReplies\": false, honk sends nothing", async () => {
+  test("honk answers PING with the same text", async () => {
+    const { fake } = await connect();
+    const reply = fake.waitFor((l) => l.command === "NOTICE");
+    fake.say("alice", "goose", "1733061802123", { ctcp: "PING" });
+    expect((await reply).params).toEqual(["alice", "\x01PING 1733061802123\x01"]);
+  });
+
+  test("with \"ctcpReplies\": false, honk sends nothing, not even to PING", async () => {
     const { fake } = await connect(false);
     const reply = fake.waitFor((l) => l.command === "NOTICE", 300);
     fake.say("alice", "goose", "", { ctcp: "VERSION" });
+    fake.say("bob", "goose", "1", { ctcp: "PING" });
     expect(await reply.then(() => "sent", () => "nothing")).toBe("nothing");
   });
 });

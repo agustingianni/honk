@@ -99,6 +99,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
   { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },
   { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
+  { name: "ctcp", args: [arg("<nick>"), arg("<COMMAND>"), rest("[args]")], summary: "Send a CTCP query", more: "Such as VERSION; the reply shows here", example: "/ctcp alice VERSION" },
+  { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {

@@ -31,7 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -119,6 +119,11 @@ export interface CommandHost {
   askingAway(serverId: string, text: string): void;
   /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
   askingModes(serverId: string, channel: string): void;
+  /**
+   * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
+   * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
+   */
+  askingCtcp(serverId: string, nick: string, command: string, text: string): string;
   /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
   hostOf(serverId: string, nick: string): string | undefined;
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
@@ -592,6 +597,24 @@ export class Commands {
         if (!session) return reply(notConnectedText(server), "error");
         if (!args[0]) return reply(usage("whois"), "error");
         session.send("WHOIS", [args[0]]);
+        return;
+      }
+
+      case "ctcp":
+      case "ping": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const nick = args[0];
+        const command = cmd === "ping" ? "PING" : args[1]?.toUpperCase();
+        if (!nick || !command) return reply(usage(cmd), "error");
+        // Not "#rust", "@#rust" (its ops) or "bob,alice": a reply from each would show as one nobody asked for.
+        if (nick.includes(",") || isChannelName(nick) || statusTarget(nick, session.isupport.statusmsg)) {
+          return reply(`/${cmd} asks one person, not a channel. ${usage(cmd)}`, "error");
+        }
+        if (nick.startsWith(":")) return reply(colonTargetText(nick), "error");
+        if (command === "ACTION") return reply("Use /me to send an action.", "error");
+        // The words after the command as typed, with their inner spaces. /ping sends none.
+        const text = cmd === "ping" ? "" : (/^\S+\s+\S+\s*(.*)$/.exec(rest)?.[1] ?? "");
+        session.send("PRIVMSG", [nick, `\x01${this.host.askingCtcp(server.id, nick, command, text)}\x01`]);
         return;
       }
 

@@ -462,11 +462,10 @@ also searches channels: `/msg alis LIST *rust*`.
   `HTTPS_PROXY`.
 - DCC file transfers, scripts and plugins.
 
-Of the CTCP requests, honk answers only VERSION and CLIENTINFO (see
-[CTCP replies](#ctcp-replies)). It does not answer TIME, PING and the others,
-and this is on purpose. TIME would tell others your local time, and each
-request honk answers is one more way to make it send many replies at once.
-`/me` and the connection keepalive still work.
+Of the CTCP requests, honk answers only VERSION, CLIENTINFO, PING and TIME (see
+[CTCP replies](#ctcp-replies)). It does not answer USERINFO, FINGER and the
+others, and this is on purpose: each request honk answers is one more way to make
+it send many replies at once, or to tell others something about you.
 
 Missing something you need?
 [Open an issue](https://github.com/agustingianni/honk/issues).
@@ -881,8 +880,23 @@ website, and nothing more. It does not tell your OS, your CPU or your time:
 ```
 
 CLIENTINFO gets the list of requests honk understands:
-`CLIENTINFO ACTION CLIENTINFO VERSION`. Nothing shows on your screen when
-someone asks.
+`CLIENTINFO ACTION CLIENTINFO PING TIME VERSION`. PING gets back the text it
+sent, so the other person can measure the round trip:
+
+```
+-> NOTICE alice :\x01PING 1733061802123\x01
+```
+
+TIME gets the time in UTC, which tells nothing about where you are:
+
+```
+-> NOTICE alice :\x01TIME 2026-12-01T14:03:22Z\x01
+```
+
+To send your local time with its offset instead, such as
+`2026-12-01T15:03:22+01:00`, add `"ctcpTime": "local"` to the top level of the
+config file. This tells others your time zone, so it is off unless you set it.
+Nothing shows on your screen when someone asks.
 
 honk answers only a request sent to you, not one sent to a channel. It answers
 at most one request every 2 seconds on each server, so a flood of requests
@@ -892,6 +906,17 @@ this to the top level of the config file:
 ```json
 { "ctcpReplies": false, "servers": [] }
 ```
+
+To ask someone yourself, use `/ctcp` or `/ping`. The reply shows in the buffer
+you are in:
+
+```
+/ctcp bob version     -> bob: VERSION WeeChat 4.1
+/ping bob             -> bob: 184 ms
+```
+
+A CTCP reply that you did not ask for shows in *status, at most one every 2
+seconds on each server.
 
 ### Symbols that show as boxes or break the layout
 
