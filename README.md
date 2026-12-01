@@ -223,11 +223,11 @@ only digits is read as a second port, so `/connect irc.example.org 6697 123456`
 stops with an error. honk ignores a password in a URL, such as
 `ircs://alex:secret@irc.example.org`.
 
-`/connect` cannot take a password. To log in with one, add the server with
-`/connect` and type `/save` (see below). The login does not have to work
-first. Then add `"password"` (SASL) or `"serverPassword"` to that server in
-your config file, and start honk again. Or start honk with `--password`:
-`honk --server irc.example.org --nick alex --password secret`.
+`/connect` cannot take a password. To log in with one, start honk with
+`--password`: `honk --server irc.example.org --nick alex --password secret`.
+Then type `/save` to keep the server and its password (see below). Or add the
+server with `/connect`, type `/save`, and add `"password"` (SASL) or
+`"serverPassword"` to that server in your config file.
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
@@ -261,8 +261,9 @@ After `/disconnect`, it comes back disconnected. Typing `/close` in its
 `~/.local/state/honk/state.json`, not in your config, with one list for each
 config file: `honk --config test.json` does not connect to the servers you use
 every day. honk never saves a password there, so a server you first add with
-`--password` is not remembered. If you later add the same host and port to
-your config, the config's entry replaces the remembered one.
+`--password` is not kept in state.json: type `/save` to keep it in your config
+file. If you later add the same host and port to your config, the config's
+entry replaces the remembered one.
 
 A server you open with a link, such as `honk ircs://irc.example.org/#rust`,
 is for this run only, because a web page can make that link. honk does not
@@ -271,15 +272,52 @@ config uses that server, and its nick changes nothing that honk saves. Its
 channels wait for you to press Enter in them. `/save` keeps a server from a
 link.
 
-To keep the server in your config file instead, for example to add a
-password, type `/save`. honk adds it to `"servers"`, without a password:
+To keep the server in your config file instead, type `/save`. honk adds it
+to `"servers"`, with the channels you are in:
 
 ```
 /save
-Saved ircs.overthewire.org to /Users/goose/.config/honk/config.json:
-{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
-To log in with a password, add "password" to it there.
+Saved OverTheWire to /Users/goose/.config/honk/config.json.
 ```
+
+```json
+{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
+```
+
+`/save` also saves the login honk uses on that server, if it has one: from
+`--password`, or an account you just made with `/register`:
+
+```
+/register * correct-horse
+Registered the account goose: Account successfully registered.
+Until honk quits, it logs in as goose each time it reconnects to HonkLab.
+Type /save to log in at every start.
+/save
+Saved HonkLab to /Users/goose/.config/honk/config.json.
+```
+
+The entry then has `"password"` and `"authMethod": "sasl"`, and after
+`/register` also `"username"`, so honk logs in at every start. honk never prints the password. When the file
+gets a password, honk makes it mode 0600, so only you can read it.
+
+When the server is in your config file already, `/save` updates its entry. It
+writes only what you changed with a command since honk started: the login from
+`/register` or `/verify`, and a `tlsFingerprint` from `/trust`. Your other keys
+stay as you wrote them, also `"nick"`, and also a password you changed in the
+file while honk ran:
+
+```
+/save
+Updated HonkLab in /Users/goose/.config/honk/config.json.
+```
+
+```json
+{ "id": "lab", "host": "lab.example", "nick": "goose", "username": "goose", "password": "correct-horse" }
+```
+
+The entry had `"id"`, `"host"` and `"nick"`; `/save` added the last two keys.
+When nothing changed, it says "HonkLab in ... is already up to date." and
+writes nothing.
 
 honk changes your config file only when you type `/save` or pick a theme. It
 reads the file again at that moment, so your own edits are kept. It keeps your

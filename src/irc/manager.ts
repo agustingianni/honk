@@ -142,7 +142,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { entryText, saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -584,6 +584,11 @@ export class IrcManager {
    * another command may change it. See trust.ts.
    */
   private pinnedByCommand = new Set<string>();
+  /**
+   * The servers whose login came from /register or /verify in this run, which /save
+   * then writes over the file's, also in an entry the file already has (see loginKeys).
+   */
+  private loginByCommand = new Set<string>();
   /**
    * Server id -> the channels the server renamed, so the config's old names join the
    * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
@@ -1070,6 +1075,7 @@ export class IrcManager {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
       this.channelRenames.delete(config.id);
       this.pinnedByCommand.delete(config.id);
+      this.loginByCommand.delete(config.id);
     }
 
     const existing = this.servers.get(config.id);
@@ -3489,35 +3495,41 @@ export class IrcManager {
 
   /**
    * A /register made `account` and logged us in to it. Until honk quits, each reconnect
-   * logs in to it with SASL PLAIN. honk does not write the password to the config file
-   * (docs/adr/0006), so it says what to add there:
+   * logs in to it with SASL PLAIN. honk writes the password to the config file only when
+   * you type /save (docs/adr/0006), so it says so:
    *
    *   Until honk quits, it logs in as goose each time it reconnects to lab.
-   *   To log in at every start, add "password" to this server in ~/.config/honk/config.json.
+   *   Type /save to log in at every start.
+   *
+   * For a server in the config already, /save updates its entry (see saveServer).
    */
   private useLogin(serverId: string, account: string, password: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
-    const keys = this.same(serverId, account, server.config.nick) ? '"password"' : `"username": "${account}" and "password"`;
     server.config = { ...server.config, username: account, password, authMethod: "sasl" };
+    this.loginByCommand.add(serverId);
     const conn = this.conns.get(serverId);
     if (conn) {
       conn.config = server.config;
       conn.session.useLogin(account, password);
     }
-    const where = this.configPath ?? "your config file";
     this.showReply(serverId, [
       `Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`,
-      this.getControl(serverId).added === undefined
-        ? `To log in at every start, add ${keys} to this server in ${where}.`
-        : `To log in at every start, type /save, then add ${keys} to this server in ${where}.`,
+      "Type /save to log in at every start.",
     ]);
   }
 
   /**
    * /save: copies the server into the config file's "servers" (see configServers.ts),
-   * with the channels it should be in and no password. From then on the config owns it,
-   * so honk no longer remembers it in state.json. Returns the lines to show.
+   * with the channels it should be in and the login honk uses on it: the one from
+   * --password, or from /register and /verify. From then on the config owns it, so honk
+   * no longer remembers it in state.json. A server the file has already gets only the
+   * login and pin a command set in this run (see loginKeys). Returns the one line to show, which never
+   * holds the password:
+   *
+   *   Saved HonkLab to /home/goose/.config/honk/config.json.
+   *   Updated HonkLab in /home/goose/.config/honk/config.json.
+   *   HonkLab in /home/goose/.config/honk/config.json is already up to date.
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
@@ -3535,32 +3547,37 @@ export class IrcManager {
       port,
       tls,
       nick: config.nick,
+      username: config.username,
+      password: config.password,
+      authMethod: config.authMethod,
       channels,
-      ...(config.tlsFingerprint ? { tlsFingerprint: config.tlsFingerprint } : {}),
-      ...(config.ignore ? { ignore: config.ignore } : {}),
+      tlsFingerprint: config.tlsFingerprint,
+      ignore: config.ignore,
     });
     let result: SaveResult;
     try {
-      result = saveServerToConfig(path, entry);
+      const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
+      result = saveServerToConfig(path, entry, changed);
     } catch (err) {
-      return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
+      return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
-    if (result !== "saved") {
-      return result === "same-host"
-        ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
-        : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
+    if (result === "same-id") {
+      return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
+    if (result === "several") {
+      return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
+    }
+    // The file holds the login from the command now.
+    this.loginByCommand.delete(serverId);
+    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    // The config file owns the server now, and holds its pin: a command no longer
+    // changes it. A remembered server it updated is no longer kept in state.json.
     const ctrl = this.getControl(serverId);
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
-    // The config file holds its pin now: a command no longer changes it.
     this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [
-      { text: `Saved ${config.host} to ${path}:`, kind: "system" },
-      { text: entryText(entry), kind: "system" },
-      { text: 'To log in with a password, add "password" to it there.', kind: "system" },
-    ];
+    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
   }
 
   /**

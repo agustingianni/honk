@@ -16,14 +16,20 @@ import { dirname } from "node:path";
  * can't list the file names either (a channel list file is named after its server). See
  * makePrivateFolder.
  *
+ * With `secret`, the text holds a password, so the new file is 0600 whatever the old
+ * one's mode was: /save of a server with its login (#413). On Windows the mode means
+ * little, so honk does nothing extra there.
+ *
+ *   writeFileAtomic(configPath, text, { secret: true })   // config.json is now 0600
+ *
  * The temp file is per process, so two honks never rename each other's half-written
  * file. On an error it deletes the temp file and throws: each caller decides what a
  * failed write means.
  */
-export function writeFileAtomic(path: string, text: string): void {
+export function writeFileAtomic(path: string, text: string, options: { secret?: boolean } = {}): void {
   makePrivateFolder(dirname(path));
   const tmp = `${path}.${process.pid}.tmp`;
-  const mode = (modeOf(path) ?? 0o600) & 0o755;
+  const mode = options.secret && process.platform !== "win32" ? 0o600 : (modeOf(path) ?? 0o600) & 0o755;
   try {
     // A new file ("wx"), made with the mode, so the text is never readable by more users
     // than it will be. A temp file a crash left behind may have a more open mode.
