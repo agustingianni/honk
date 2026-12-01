@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer as createTlsServer, type Server as TlsServer } from "node:tls";
+import { createServer as createTlsServer, type Server as TlsServer, TLSSocket } from "node:tls";
 import { type Clock, systemClock } from "../../src/clock.ts";
 import {
   LineSplitter,
@@ -73,7 +73,8 @@ interface Client {
   registered: boolean;
   capNegotiating: boolean;
   caps: Set<string>;
-  saslPending: boolean;
+  /** The mechanism of the SASL exchange going on: "PLAIN" or "EXTERNAL". */
+  saslPending: string | null;
   account: string | null;
 }
 
@@ -328,7 +329,10 @@ export class FakeIrcd {
       irc.tlsCert = made;
       irc.certPath = made.certPath;
       irc.certFingerprint = new X509Certificate(made.cert).fingerprint256;
-      const inner = createTlsServer({ cert: made.cert, key: made.key }, (sock) => irc.attach(sock));
+      // Asks for a client certificate, for SASL EXTERNAL, but takes any or none.
+      const inner = createTlsServer({ cert: made.cert, key: made.key, requestCert: true, rejectUnauthorized: false }, (sock) =>
+        irc.attach(sock),
+      );
       inner.on("tlsClientError", () => {});
       irc.tlsServer = inner;
       await new Promise<void>((resolve) => inner.listen(0, "127.0.0.1", () => resolve()));
@@ -751,7 +755,7 @@ export class FakeIrcd {
       registered: false,
       capNegotiating: false,
       caps: new Set(),
-      saslPending: false,
+      saslPending: null,
       account: null,
     };
     this.clients.add(c);
@@ -1076,24 +1080,35 @@ export class FakeIrcd {
     }
   }
 
-  /** SASL PLAIN. Any account and password is accepted. */
+  /**
+   * SASL PLAIN: any account and password is accepted. SASL EXTERNAL: any TLS client
+   * certificate is accepted, and its CN is the account; without one it fails with 904.
+   */
   private onAuthenticate(c: Client, arg: string): void {
-    if (arg.toUpperCase() === "PLAIN") {
-      c.saslPending = true;
+    const mech = arg.toUpperCase();
+    if (mech === "PLAIN" || mech === "EXTERNAL") {
+      c.saslPending = mech;
       this.send(c, "AUTHENTICATE +");
       return;
     }
-    if (!c.saslPending) {
+    const pending = c.saslPending;
+    c.saslPending = null;
+    if (!pending || this.rejectSasl) {
       this.reply(c, "904", ":SASL authentication failed");
       return;
     }
-    c.saslPending = false;
-    if (this.rejectSasl) {
-      this.reply(c, "904", ":SASL authentication failed");
-      return;
+    let account: string;
+    if (pending === "EXTERNAL") {
+      const cn = c.sock instanceof TLSSocket ? c.sock.getPeerCertificate()?.subject?.CN : undefined;
+      if (!cn) {
+        this.reply(c, "904", ":SASL authentication failed");
+        return;
+      }
+      account = String(cn);
+    } else {
+      const parts = Buffer.from(arg, "base64").toString("utf-8").split("\0");
+      account = parts[1] || parts[0] || "user";
     }
-    const parts = Buffer.from(arg, "base64").toString("utf-8").split("\0");
-    const account = parts[1] || parts[0] || "user";
     c.account = account;
     this.reply(
       c,

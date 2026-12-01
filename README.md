@@ -237,7 +237,7 @@ honk --demo
 ```
 
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
-`--password` (uses SASL), `--sasl`, `--no-tls`, `--config path`, `--theme`,
+`--password` (uses SASL), `--sasl` (needs `--password`), `--no-tls`, `--config path`, `--theme`,
 `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
 TLS is on by default. Type `/help` inside the client for the commands.
 
@@ -388,7 +388,21 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude` and `tlsFingerprint`.
+`logExclude`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+
+To log in with a client certificate (CertFP), set `authMethod` to
+`saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate
+and its private key, as PEM files. A relative path starts at the config file's
+folder, and `~/` is your home folder. Both files can be the same file. honk
+shows the certificate in the TLS handshake, and the server logs you in to the
+account that has it, with no password. First add the certificate's
+fingerprint to your account, for example with `/msg NickServ CERT ADD` while
+you are logged in.
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose",
+  "authMethod": "saslExternal", "tlsCert": "~/.config/honk/libera.pem", "tlsKey": "~/.config/honk/libera.key" }
+```
 
 honk always checks a server's TLS certificate, and has no setting that turns
 the checks off. A bouncer with its own, self-signed certificate is rejected,
