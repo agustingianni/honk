@@ -7,6 +7,7 @@ import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { ChatPane } from "./ChatPane.tsx";
+import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
 import { storedMessages } from "../log/scrollback.ts";
@@ -466,9 +467,9 @@ test("a click opens a link in a message and in the topic", async () => {
     const body = cellOf(screen, "https://example.com/x", 0, 2);
     // Each click waits for a possible second click before it opens the link.
     await act(() => mockMouse.click(topic.x, topic.y));
-    await Bun.sleep(400);
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
     await act(() => mockMouse.click(body.x, body.y));
-    await Bun.sleep(400);
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
     expect(opened).toEqual(["https://honk.example/docs", "https://example.com/x"]);
   } finally {
     destroy();
@@ -487,7 +488,7 @@ test("a topic link that is cut to fit is not a link", async () => {
     const y = screen.findIndex((line) => line.includes("https://"));
     expect(screen[y]).toContain("https://github.com…");
     await act(() => mockMouse.click(screen[y]!.indexOf("https://") + 2, y));
-    await Bun.sleep(400);
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
     expect(opened).toEqual([]);
   } finally {
     destroy();
@@ -509,7 +510,7 @@ test("after the topic changes, a click opens the link it shows now", async () =>
     // A few cells into the URL, which starts after "docs: ".
     const y = screen.findIndex((line) => line.includes("docs: "));
     await act(() => pane.mockMouse.click(screen[y]!.indexOf("docs: ") + 9, y));
-    await Bun.sleep(400);
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
     expect(opened).toEqual(["https://github.com/agustingianni/honk"]);
   } finally {
     await pane.destroy();
@@ -551,7 +552,7 @@ test("server text in an error, join or part line shows no formatting codes, and 
     const link = cellOf(screen, "https://honk.example/faq", 0, 2);
     await act(() => mockMouse.click(link.x, link.y));
     // A click waits for a possible second click before it opens the link.
-    await Bun.sleep(400);
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
     expect(opened).toEqual(["https://honk.example/faq"]);
   } finally {
     destroy();
@@ -604,7 +605,7 @@ describe("names in messages", () => {
     const click = async (text: string, nth = 0, dx = 1) => {
       const { x, y } = at(text, nth, dx);
       await act(() => pane.mockMouse.click(x, y));
-      await Bun.sleep(400);
+      await Bun.sleep(DOUBLE_CLICK_MS + 50);
     };
     return { ...pane, clicked, at, click };
   }

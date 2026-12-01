@@ -7,7 +7,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig, ServerState } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
@@ -32,7 +32,9 @@ async function start(
 ): Promise<void> {
   irc = await FakeIrcd.start({ network: "alpha", tls: o.tls });
   o.irc?.(irc);
-  m = new IrcManager({ protocol: o.protocol });
+  m = new IrcManager({
+    protocol: { ...o.protocol, timeouts: { ...FAST_RECONNECT.timeouts, ...o.protocol?.timeouts } },
+  });
   m.addServer({
     id: "alpha",
     name: "alpha",
@@ -320,20 +322,23 @@ test("#162: a long /me goes out as several whole actions", async () => {
 });
 
 test("#163: a paste goes out at a safe pace, with one PING per burst", async () => {
-  await inHonk({}, { irc: (i) => (i.safeRate = false) });
+  // A burst of 5, then 10 a second. The real pace, DEFAULT_RATE, is 1 a second:
+  // too slow for a test, and the bucket works the same.
+  const rate = { burst: 5, perSecond: 10 };
+  await inHonk({}, { irc: (i) => (i.safeRate = false), protocol: { rate } });
   const pingsBefore = received("PING").length;
-  // A burst of 5, then 1 a second. JOIN and CHATHISTORY took tokens at login.
-  await Bun.sleep(1_500);
+  // JOIN and CHATHISTORY took tokens at login. Wait until the bucket is full again.
+  await Bun.sleep(600);
   m.sendLines(Array.from({ length: 8 }, (_, i) => `line ${i}`));
-  await Bun.sleep(300);
+  await Bun.sleep(50);
   const early = received("PRIVMSG").length;
   expect(early).toBeGreaterThan(0);
   expect(early).toBeLessThan(8);
-  await until(() => received("PRIVMSG").length === 8, 8_000);
+  await until(() => received("PRIVMSG").length === 8);
   // Window markers, not one PING per line.
   expect(received("PING").length - pingsBefore).toBeLessThan(8);
   await until(() => lines("#honk").filter((x) => x.isSelf && x.kind === "message").every((x) => !x.delivery));
-}, 15_000);
+});
 
 test("#164: many long channel names are joined in several JOIN lines", async () => {
   const channels = Array.from({ length: 45 }, (_, i) => `#typescript${String(i).padStart(2, "0")}`);
@@ -448,11 +453,11 @@ test("#165: a channel joined with a key is rejoined with it after a reconnect", 
   m.handleInput("/join #secret pass");
   await until(() => server().buffers["#secret"] !== undefined);
   irc.drop();
-  await until(() => received("JOIN").filter((l) => l.params[0]?.includes("#secret")).length === 2, 8_000);
+  await until(() => received("JOIN").filter((l) => l.params[0]?.includes("#secret")).length === 2);
   const rejoin = received("JOIN").filter((l) => l.params[0]?.includes("#secret")).at(-1)!;
   const names = rejoin.params[0]!.split(",");
   expect(rejoin.params[1]?.split(",")[names.indexOf("#secret")]).toBe("pass");
-}, 15_000);
+});
 
 test("#172: an action without its closing \\x01 is an action, live and in History; other CTCP is not shown", async () => {
   await inHonk();

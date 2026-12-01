@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import type { ChatMessage } from "../types.ts";
 import { timestampParam } from "./ircLine.ts";
 import { IrcManager } from "./manager.ts";
@@ -165,7 +165,7 @@ const sendsMarkRead = (target: string, ms: number) =>
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
-  m = new IrcManager({ markReadDelayMs: DELAY });
+  m = new IrcManager({ markReadDelayMs: DELAY, protocol: FAST_RECONNECT });
 });
 
 afterEach(async () => {
@@ -310,14 +310,11 @@ test("a DM you read on another client while honk was offline is not missed", asy
   await Bun.sleep(5);
   irc.setReadMarker("dave", Date.now());
 
-  await until(
-    () => buffer("dave")!.messages.some((x) => x.text === "goose: read this on your phone"),
-    10_000,
-  );
+  await until(() => buffer("dave")!.messages.some((x) => x.text === "goose: read this on your phone"));
   // The phone read everything up to its marker, "hi" from before the drop too.
   expect(buffer("dave")!.unread).toBe(0);
   expect(buffer("dave")!.hasMention).toBe(false);
-}, 15_000);
+});
 
 test("a marker the server never got is sent again after a reconnect", async () => {
   await connect();
@@ -331,9 +328,9 @@ test("a marker the server never got is sent again after a reconnect", async () =
   irc.ignoreMarkRead = false;
   irc.drop();
   await until(() => server().status !== "connected");
-  await irc.waitFor(isMarkRead("#honk"), 10_000);
+  await irc.waitFor(isMarkRead("#honk"));
   await until(() => irc.readMarker("#honk") !== undefined);
-}, 15_000);
+});
 
 describe("a server that refuses MARKREAD", () => {
   const errors = (name: string) =>
@@ -358,14 +355,14 @@ describe("a server that refuses MARKREAD", () => {
 
     irc.drop();
     await until(() => server().status !== "connected");
-    await until(() => server().status === "connected", 10_000);
+    await until(() => server().status === "connected");
     await readOneMore("after the reconnect");
     await until(() => errors(STATUS_BUFFER).length === 2);
     await readOneMore("and one more");
     await Bun.sleep(50);
     expect(errors("#honk")).toEqual([]);
     expect(errors(STATUS_BUFFER)).toHaveLength(2);
-  }, 15_000);
+  });
 });
 
 describe("a badge clears only when the buffer counts as read", () => {
