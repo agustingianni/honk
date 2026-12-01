@@ -23,7 +23,7 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
-import { Clickable, DOUBLE_CLICK_MS, LEFT_BUTTON, useGuardedClick, useOpenAfterClick } from "./Clickable.tsx";
+import { Clickable, DOUBLE_CLICK_MS, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -66,26 +66,14 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
 /** The placeholder lines under a chat line, one per image link in `links`. */
 export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
-  const guarded = useGuardedClick();
-  // As for links: a click waits DOUBLE_CLICK_MS, and a second press cancels it. A
-  // double-click selects text; it should not load an image.
-  const later = useOpenAfterClick(DOUBLE_CLICK_MS);
+  // As for links: a double-click selects text; it should not load an image.
+  const guarded = useGuardedClick({ waitForDoubleClick: true });
   if (!preview) return null;
-  const handlers = (href: string) => {
-    const h = guarded(LEFT_BUTTON, `${lineId} ${href}`, () => later.later(() => preview.open(href)));
-    return {
-      ...h,
-      onMouseDown: (event: Parameters<typeof h.onMouseDown>[0]) => {
-        later.cancel();
-        h.onMouseDown(event);
-      },
-    };
-  };
   const how = preview.mouse ? "click to view" : "Ctrl+O shows the newest";
   return (
     <>
       {links.map((href) => (
-        <Clickable key={href} {...handlers(href)}>
+        <Clickable key={href} {...guarded(LEFT_BUTTON, `${lineId} ${href}`, () => preview.open(href))}>
           {(hovered) => (
             // Not selectable: a copy of the chat holds only what people wrote.
             <text fg={theme.fgMuted} wrapMode="none" selectable={false}>
@@ -242,16 +230,9 @@ export function overlayCaption(
   return { text: truncate(name, width), hint: "" };
 }
 
-/** What the box says while the image loads, fit into `width` cells without cutting a word. */
-function loadingText(name: string, host: string, width: number): string {
-  const texts = [`Loading ${name} from ${host}...`, `Loading ${name}...`, "Loading..."];
-  return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts[2]!, width);
-}
-
-/** What the box asks before it loads a link honk picked, fit into `width` cells. */
-function askText(name: string, host: string, width: number): string {
-  const texts = [`Load ${name} from ${host}?`, `Load ${name}?`, "Load it?"];
-  return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts[2]!, width);
+/** The first of `texts` that fits into `width` cells, or the last one cut to fit. */
+function firstThatFits(texts: readonly string[], width: number): string {
+  return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts.at(-1)!, width);
 }
 
 /** A theme color, such as "#1e1e2e", as 0 to 255 for red, green and blue. */
@@ -299,7 +280,8 @@ export function ImageOverlay({
     else onClose();
   });
   const guarded = useGuardedClick();
-  // The second click of a double-click that opened the box must not close it.
+  // A click right after the box opens is not meant for it: the second half of a
+  // double-click, should any path open the box on the first click.
   const openedAt = useRef(performance.now());
   const clickClose = () => {
     if (performance.now() - openedAt.current >= DOUBLE_CLICK_MS) onClose();
@@ -383,7 +365,14 @@ export function ImageOverlay({
               {state.text}
             </text>
           ) : (
-            <text fg={theme.fgMuted}>{(asking ? askText : loadingText)(name, host, inner)}</text>
+            <text fg={theme.fgMuted}>
+              {firstThatFits(
+                asking
+                  ? [`Load ${name} from ${host}?`, `Load ${name}?`, "Load it?"]
+                  : [`Loading ${name} from ${host}...`, `Loading ${name}...`, "Loading..."],
+                inner,
+              )}
+            </text>
           )}
         </box>
         <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1} paddingRight={1}>

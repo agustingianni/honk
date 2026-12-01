@@ -118,7 +118,7 @@ export function App({
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
   // `ask`: honk picked the link (Ctrl+O, /preview alone), so the box asks before it loads.
   const [preview, setPreview] = useState<{ href: string; ask: boolean } | null>(null);
-  const previewHref = preview?.href ?? null;
+  const previewOpen = preview !== null;
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
   const activeMessages = useRef<readonly ChatMessage[]>([]);
@@ -345,7 +345,7 @@ export function App({
       return;
     }
     // The image preview takes every other key: any key closes it.
-    if (previewHref !== null) return;
+    if (previewOpen) return;
     if (key.ctrl && key.name === "k") {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
@@ -493,7 +493,7 @@ export function App({
           {context ? (
             <ContextView
               context={context.view}
-              focused={!omniboxOpen && previewHref === null}
+              focused={!omniboxOpen && !previewOpen}
               paneWidth={chatWidth}
               onBack={closeHit}
               nickColumnMax={nickColumnMax}
@@ -503,7 +503,7 @@ export function App({
           <ChatPane
             server={activeServer}
             buffer={activeBuffer}
-            inputFocused={!omniboxOpen && previewHref === null}
+            inputFocused={!omniboxOpen && !previewOpen}
             paneWidth={chatWidth}
             onSubmit={submit}
             onPasteLines={pasteLines}
