@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { parseSearch } from "../log/search.ts";
@@ -28,7 +28,7 @@ async function start(opts: { withLog?: boolean; seed?: (log: Log) => void; renam
     log = opened.log;
     opts.seed?.(log);
   }
-  m = new IrcManager({ log });
+  m = new IrcManager({ log, protocol: FAST_RECONNECT });
   m.addServer({
     id: "alpha",
     name: "alpha",
@@ -177,8 +177,8 @@ test("a reconnect after RENAME rejoins the new channel, not the old one from con
 
   const recvBefore = irc!.received.length;
   irc!.drop();
-  await until(() => irc!.received.slice(recvBefore).some((l) => l.command === "JOIN"), 5000);
-  await until(() => irc!.clientList()[0]?.channels.includes("#goose") === true, 5000);
+  await until(() => irc!.received.slice(recvBefore).some((l) => l.command === "JOIN"));
+  await until(() => irc!.clientList()[0]?.channels.includes("#goose") === true);
 
   const rejoined = irc!.received.slice(recvBefore).filter((l) => l.command === "JOIN");
   expect(rejoined.some((l) => l.params[0] === "#goose")).toBe(true);
