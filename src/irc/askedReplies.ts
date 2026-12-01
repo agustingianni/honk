@@ -8,52 +8,52 @@
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
- * of any kind ends it, since a server may send none.
+ * of any kind ends it, since a server may send none (RFC 2812 has no 333).
  */
 export type AskedKind = "topic" | "modes";
 
-/** The follow-up reply that may come next. */
-export interface NextReply {
-  kind: AskedKind;
-  channel: string;
-}
-
 export class AskedReplies {
-  private readonly asked = new Map<AskedKind, Set<string>>();
-  private next?: NextReply;
+  private readonly asked: Record<AskedKind, Set<string>> = { topic: new Set(), modes: new Set() };
+  /** The follow-up the next numeric may be, as "kind channel". */
+  private next?: string;
+  /** The follow-up the current numeric may be. */
+  private current?: string;
 
   /** You asked for the `kind` reply of `channel`. */
   ask(kind: AskedKind, channel: string): void {
-    let channels = this.asked.get(kind);
-    if (!channels) this.asked.set(kind, (channels = new Set()));
-    channels.add(channel);
+    this.asked[kind].add(channel);
   }
 
   /** True if you asked for this reply. It ends the ask, so it is true once. */
   answered(kind: AskedKind, channel: string): boolean {
-    return this.asked.get(kind)?.delete(channel) ?? false;
+    return this.asked[kind].delete(channel);
   }
 
   /** The reply that answered the ask may have a follow-up for `channel` next. */
   expectNext(kind: AskedKind, channel: string): void {
-    this.next = { kind, channel };
+    this.next = `${kind} ${channel}`;
   }
 
-  /** Call once for each numeric: the follow-up this numeric may be. It ends the wait. */
-  takeNext(): NextReply | undefined {
-    const next = this.next;
+  /** Call at the start of each numeric: it ends the wait for the follow-up. */
+  numeric(): void {
+    this.current = this.next;
     this.next = undefined;
-    return next;
+  }
+
+  /** True if the current numeric may be the `kind` follow-up of `channel`. */
+  isNext(kind: AskedKind, channel: string): boolean {
+    return this.current === `${kind} ${channel}`;
   }
 
   /** An error that names `channel` ends every ask for it. */
   failed(channel: string): void {
-    for (const channels of this.asked.values()) channels.delete(channel);
+    for (const channels of Object.values(this.asked)) channels.delete(channel);
   }
 
   /** Forgets every ask: the connection that would answer is gone. */
   clear(): void {
-    this.asked.clear();
+    for (const channels of Object.values(this.asked)) channels.clear();
     this.next = undefined;
+    this.current = undefined;
   }
 }

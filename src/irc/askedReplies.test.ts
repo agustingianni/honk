@@ -16,12 +16,16 @@ test("a reply you did not ask for is not answered", () => {
   expect(asked.answered("topic", "#honk")).toBe(true);
 });
 
-test("the follow-up is taken by the next numeric only", () => {
+test("the follow-up may be the next numeric only", () => {
   const asked = new AskedReplies();
   asked.expectNext("modes", "#honk");
-  expect(asked.takeNext()).toEqual({ kind: "modes", channel: "#honk" });
-  // Another numeric came between: the 329 that follows it is not the follow-up.
-  expect(asked.takeNext()).toBeUndefined();
+  asked.numeric();
+  expect(asked.isNext("modes", "#honk")).toBe(true);
+  expect(asked.isNext("topic", "#honk")).toBe(false);
+  expect(asked.isNext("modes", "#rust")).toBe(false);
+  // Another numeric came between: the 329 after it is not the follow-up.
+  asked.numeric();
+  expect(asked.isNext("modes", "#honk")).toBe(false);
 });
 
 test("an error that names the channel ends every ask for it, and only for it", () => {
@@ -41,5 +45,6 @@ test("clear forgets the asks and the follow-up", () => {
   asked.expectNext("modes", "#rust");
   asked.clear();
   expect(asked.answered("topic", "#honk")).toBe(false);
-  expect(asked.takeNext()).toBeUndefined();
+  asked.numeric();
+  expect(asked.isNext("modes", "#rust")).toBe(false);
 });

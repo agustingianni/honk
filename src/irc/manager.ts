@@ -207,11 +207,7 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
-  /**
-   * The replies you asked for, by channel (nameKey): /topic, so its 331 or 332 always
-   * shows and its 333 may follow, and /raw MODE #honk, so its 324 shows and its 329 may
-   * follow. The reply or an error that names the channel ends the ask.
-   */
+  /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
   /**
    * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
@@ -1664,8 +1660,7 @@ export class IrcManager {
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
     const ctrl = this.getControl(serverId);
     const session = conn.session;
-    // A 333 or 329 follows its reply right away, if at all (RFC 2812 has no 333).
-    const next = ctrl.asked.takeNext();
+    ctrl.asked.numeric();
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1734,7 +1729,7 @@ export class IrcManager {
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
         const [channel = "", who = "", setAt = ""] = args;
-        if (next?.kind === "topic" && next.channel === this.key(serverId, channel)) this.membership.topicSetBy(serverId, channel, who, setAt);
+        if (ctrl.asked.isNext("topic", this.key(serverId, channel))) this.membership.topicSetBy(serverId, channel, who, setAt);
         return;
       }
       case "324": {
@@ -1749,7 +1744,7 @@ export class IrcManager {
       case "329": {
         // "#honk 1764338580", right after the 324 you asked for.
         const [channel = "", createdAt = ""] = args;
-        if (next?.kind !== "modes" || next.channel !== this.key(serverId, channel)) return;
+        if (!ctrl.asked.isNext("modes", this.key(serverId, channel))) return;
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
       }
       case "353":
