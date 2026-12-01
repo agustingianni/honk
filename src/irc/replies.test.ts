@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { defaultStsPath } from "../state.ts";
+import { parseLine } from "./ircLine.ts";
 import {
   describeEnd,
   describeErrorReply,
@@ -275,10 +276,8 @@ describe("whoisDetail", () => {
   // The params after your nick, from a real line. Captured from the dev/lab servers
   // (Solanum, InspIRCd 4, UnrealIRCd 6, Ergo 2.19), or written from their sources.
   const detail = (line: string) => {
-    const [code = "", ...rest] = line.split(" ");
-    const at = rest.findIndex((w) => w.startsWith(":"));
-    const args = at < 0 ? rest : [...rest.slice(0, at), rest.slice(at).join(" ").slice(1)];
-    return whoisDetail(code, args);
+    const { command, params } = parseLine(line);
+    return whoisDetail(command, params);
   };
 
   test("Solanum", () => {
