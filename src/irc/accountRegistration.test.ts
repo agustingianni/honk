@@ -8,6 +8,7 @@ function setup() {
   const registrations = new AccountRegistrations({
     show: (_id, text) => void shown.push(text),
     login: (id, account, password) => void logins.push(`${id} ${account} ${password}`),
+    fold: (_id, name) => name.toLowerCase(),
   });
   return { shown, logins, registrations };
 }
@@ -38,9 +39,38 @@ describe("AccountRegistrations", () => {
   test("after a FAIL REGISTER, or with no /register in this run, a success logs nothing in", () => {
     const { logins, registrations } = setup();
     registrations.asked("lab", "hunter2");
-    registrations.forget("lab");
+    registrations.failed("lab");
     registrations.reply("lab", "REGISTER", ["SUCCESS", "goose", "ok"]);
     registrations.reply("other", "VERIFY", ["SUCCESS", "goose", "ok"]);
     expect(logins).toEqual([]);
+  });
+
+  test("a failed second /register keeps the password of the account that waits for its code", () => {
+    const { logins, registrations } = setup();
+    registrations.asked("lab", "pw1");
+    registrations.reply("lab", "REGISTER", ["VERIFICATION_REQUIRED", "goose", "check your email"]);
+    registrations.asked("lab", "pw2");
+    registrations.failed("lab");
+    registrations.reply("lab", "VERIFY", ["SUCCESS", "Goose", "ok"]);
+    expect(logins).toEqual(["lab Goose pw1"]);
+  });
+
+  test("each account waits with its own password", () => {
+    const { logins, registrations } = setup();
+    registrations.asked("lab", "pw1");
+    registrations.reply("lab", "REGISTER", ["VERIFICATION_REQUIRED", "goose", "check your email"]);
+    registrations.asked("lab", "pw2");
+    registrations.reply("lab", "REGISTER", ["VERIFICATION_REQUIRED", "goose2", "check your email"]);
+    registrations.reply("lab", "VERIFY", ["SUCCESS", "goose", "ok"]);
+    expect(logins).toEqual(["lab goose pw1"]);
+  });
+
+  test("a REGISTER sent before the connection ended gets no answer, so its password is dropped", () => {
+    const { logins, registrations } = setup();
+    registrations.asked("lab", "pw1");
+    registrations.connectionLost("lab");
+    registrations.asked("lab", "pw2");
+    registrations.reply("lab", "REGISTER", ["SUCCESS", "goose", "ok"]);
+    expect(logins).toEqual(["lab goose pw2"]);
   });
 });

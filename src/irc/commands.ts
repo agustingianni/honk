@@ -297,8 +297,11 @@ export const listCommand = (line: string): string | undefined => commandWords("l
  * password or a code, such as "/register me@example.org hunter2".
  */
 export function isSecretLine(line: string): boolean {
-  const m = /^\/(\S+)/.exec(line.trim());
-  return Boolean(m && findSlashCommand(m[1]!)?.secret);
+  const [name = "", command = ""] = line.trim().split(/\s+/, 2);
+  if (!name.startsWith("/")) return false;
+  const cmd = findSlashCommand(name.slice(1));
+  // "/raw REGISTER * * hunter2" holds one too.
+  return Boolean(cmd?.secret || (cmd?.name === "raw" && /^(?:REGISTER|VERIFY)$/i.test(command)));
 }
 
 export function findSlashCommand(name: string): SlashCommand | undefined {

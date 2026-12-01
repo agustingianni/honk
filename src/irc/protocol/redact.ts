@@ -26,8 +26,10 @@ export function redact(line: string, account: string, sasl: Mechanism | undefine
   const oper = /^OPER \S+ /i.exec(body);
   if (oper) return hide(oper[0]);
   // All after the account (and the email) is the secret. The server's replies, such as
-  // "REGISTER SUCCESS goose :Account created", hold none.
-  if (!/^(?:REGISTER|VERIFY) (?:SUCCESS|VERIFICATION_REQUIRED) /i.test(body)) {
+  // ":srv REGISTER SUCCESS goose :Account created", have a source and hold none. Ours
+  // have none, so "VERIFY success 39281" for the account "success" is hidden too.
+  const fromServer = /(?:^| ):\S+ $/.test(prefix);
+  if (!(fromServer && /^(?:REGISTER|VERIFY) (?:SUCCESS|VERIFICATION_REQUIRED) /.test(body))) {
     const kept = /^(?:REGISTER \S+ \S+ |VERIFY \S+ )/i.exec(body)?.[0];
     if (kept) return hide(kept);
   }

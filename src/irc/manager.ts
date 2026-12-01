@@ -501,6 +501,7 @@ export class IrcManager {
   private readonly accountRegistrations = new AccountRegistrations({
     show: (serverId, text) => this.showReply(serverId, text),
     login: (serverId, account, password) => this.useLogin(serverId, account, password),
+    fold: (serverId, name) => this.key(serverId, name),
   });
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
@@ -770,6 +771,7 @@ export class IrcManager {
   private forgetPendingRequests(serverId: string): void {
     const ctrl = this.getControl(serverId);
     ctrl.historyRequests = [];
+    this.accountRegistrations.connectionLost(serverId);
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
     ctrl.cycling.clear();
@@ -1762,7 +1764,7 @@ export class IrcManager {
     const params = line.msg.params;
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
-    if (command.toUpperCase() === "REGISTER") this.accountRegistrations.forget(serverId);
+    if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {

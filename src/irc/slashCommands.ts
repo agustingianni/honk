@@ -638,8 +638,8 @@ export class Commands {
         }
         const params = registerParams(rest, session.caps.offered.get(ACCOUNT_REGISTRATION_CAP) ?? "");
         if (typeof params === "string") return reply(params, "error");
-        this.host.registering(server.id, params[2]!);
-        session.send("REGISTER", params);
+        // Only a line that went out gets an answer that may use its password.
+        if (session.send("REGISTER", params)) this.host.registering(server.id, params[2]!);
         return;
       }
 

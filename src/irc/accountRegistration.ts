@@ -57,27 +57,51 @@ export interface AccountRegistrationHost {
   show(serverId: string, text: string): void;
   /** The account is made and we are logged in to it: keep the login for this run. */
   login(serverId: string, account: string, password: string): void;
+  /** The name as the server compares names, to find an account by name: see nameKey. */
+  fold(serverId: string, name: string): string;
 }
 
 /**
  * The /register of each server that waits for its answer, and the answers: REGISTER
  * SUCCESS, REGISTER VERIFICATION_REQUIRED and VERIFY SUCCESS. A FAIL shows as any other
- * standard reply does (describeStandardReply), and `forget` drops the password.
+ * standard reply does (describeStandardReply); `failed` drops its password.
+ *
+ * Each REGISTER gets one answer, in order, so the passwords sent wait in a queue. One
+ * that gets VERIFICATION_REQUIRED then waits for VERIFY SUCCESS, by account:
+ *
+ *   /register a@b pw1 -> VERIFICATION_REQUIRED goose  (pw1 waits for goose)
+ *   /register a@b pw2 -> FAIL REGISTER ACCOUNT_EXISTS  (pw2 is dropped)
+ *   /verify goose 1   -> VERIFY SUCCESS goose          (logs in with pw1)
  */
 export class AccountRegistrations {
-  /** The password of the last /register, by server, until the account is made. */
-  private readonly passwords = new Map<string, string>();
+  /** The passwords of the REGISTER lines sent on this connection, oldest first, by server. */
+  private readonly sent = new Map<string, string[]>();
+  /** The password of each account that waits for VERIFY, by server and folded account. */
+  private readonly unverified = new Map<string, Map<string, string>>();
 
   constructor(private readonly host: AccountRegistrationHost) {}
 
   /** You sent REGISTER with `password`. */
   asked(serverId: string, password: string): void {
-    this.passwords.set(serverId, password);
+    const queue = this.sent.get(serverId) ?? [];
+    queue.push(password);
+    this.sent.set(serverId, queue);
   }
 
-  /** FAIL REGISTER (the account was not made), or the server is closed: the password is not needed. */
+  /** FAIL REGISTER: the oldest REGISTER made no account, so its password is not needed. */
+  failed(serverId: string): void {
+    this.sent.get(serverId)?.shift();
+  }
+
+  /** The connection ended: a REGISTER sent on it gets no answer. An account that waits for VERIFY still does. */
+  connectionLost(serverId: string): void {
+    this.sent.delete(serverId);
+  }
+
+  /** The server is closed: nothing will answer. */
   forget(serverId: string): void {
-    this.passwords.delete(serverId);
+    this.sent.delete(serverId);
+    this.unverified.delete(serverId);
   }
 
   /**
@@ -88,16 +112,23 @@ export class AccountRegistrations {
     const [status = "", account = "", text = ""] = params;
     const reason = reasonOf(text);
     const says = reason ? `: ${reason}.` : ".";
+    const key = this.host.fold(serverId, account);
+    // The answer to the oldest REGISTER, whatever it says.
+    const password = command === "REGISTER" ? this.sent.get(serverId)?.shift() : undefined;
     if (status === "VERIFICATION_REQUIRED") {
+      if (password !== undefined) {
+        const waiting = this.unverified.get(serverId) ?? new Map<string, string>();
+        waiting.set(key, password);
+        this.unverified.set(serverId, waiting);
+      }
       this.host.show(serverId, `The account ${account} waits for a code${says}`);
       this.host.show(serverId, `When you have the code, type /verify ${account} <code>`);
       return;
     }
     if (status !== "SUCCESS") return this.host.show(serverId, `${command} ${status} ${account}${says}`);
     this.host.show(serverId, `${command === "REGISTER" ? "Registered" : "Verified"} the account ${account}${says}`);
-    const password = this.passwords.get(serverId);
-    if (password === undefined) return;
-    this.passwords.delete(serverId);
-    this.host.login(serverId, account, password);
+    const login = command === "REGISTER" ? password : this.unverified.get(serverId)?.get(key);
+    this.unverified.get(serverId)?.delete(key);
+    if (login !== undefined) this.host.login(serverId, account, login);
   }
 }

@@ -43,7 +43,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
       return link.safe;
     },
     isupport,
-    send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
+    send: (command: string, params: string[]) => sent.push([command, ...params].join(" ")) > 0,
     sendRaw: (line: string) => {
       if (line.includes("\n")) throw new InvalidLineError("a line can't hold a line break");
       sent.push(line);

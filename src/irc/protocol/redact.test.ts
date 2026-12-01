@@ -59,4 +59,6 @@ test("the trace hides the password of REGISTER and the code of VERIFY, not the s
     ":fake.irc VERIFY SUCCESS goose :Account successfully registered",
   ];
   for (const line of replies) expect(redact(line, "goose", undefined)).toBe(line);
+  // Our own line to the account "success" has no source: it is not a reply.
+  expect(redact("VERIFY success 39281", "success", undefined)).toBe("VERIFY success <hidden>");
 });
