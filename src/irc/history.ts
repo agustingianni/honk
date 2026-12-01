@@ -56,6 +56,8 @@ export interface HistoryRequest {
   backfill?: BackfillPage;
   /** Set for the backfill's CHATHISTORY TARGETS. Its `target` is "". */
   backfillTargets?: true;
+  /** When honk queued it (Date.now). Without a label it waits HISTORY_REPLY_MS for its reply. */
+  askedAt?: number;
   /** Set for a /history. */
   history?: {
     /** How many lines it asked for. */
@@ -66,6 +68,17 @@ export interface HistoryRequest {
     before?: number;
   };
 }
+
+/**
+ * How long a History request without a label waits for its reply, from when honk
+ * queued it. A request whose reply never comes must not stay until the connection
+ * ends, or it takes the reply to a later request for its Buffer (#194). A server
+ * answers in well under a second, but the request may first wait in honk's background
+ * lane: without SAFERATE that lane sends about one line a second, and a join of many
+ * channels queues a LATEST and a WHO for each. A labeled request can't take another's
+ * reply, so it waits until the connection ends.
+ */
+export const HISTORY_REPLY_MS = 5 * 60_000;
 
 /**
  * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
@@ -106,7 +119,7 @@ export function askFill(
 ): void {
   const limit = clampLimit(FILL_LIMIT, session.chathistoryLimit);
   const label = historyLabel(session);
-  pending.push({ target: targetKey, label, fill });
+  pending.push({ target: targetKey, label, askedAt: Date.now(), fill });
   requestHistory(session, "AFTER", target, timestampParam(fill.after), limit, label);
 }
 
@@ -117,7 +130,7 @@ export function askFill(
 export function askBackfill(session: Session, pending: HistoryRequest[], targetKey: string, page: BackfillPage): void {
   const limit = clampLimit(page.limit, session.chathistoryLimit);
   const label = historyLabel(session);
-  pending.push({ target: targetKey, label, backfill: page });
+  pending.push({ target: targetKey, label, askedAt: Date.now(), backfill: page });
   if (page.before === undefined) requestHistory(session, "LATEST", page.target, "*", limit, label);
   else requestHistory(session, "BEFORE", page.target, timestampParam(page.before), limit, label);
 }
@@ -137,7 +150,7 @@ export function requestTargets(session: Session, from: number, to: number, limit
  */
 export function askBackfillTargets(session: Session, pending: HistoryRequest[], from: number, to: number): void {
   const label = historyLabel(session);
-  pending.push({ target: "", label, backfillTargets: true });
+  pending.push({ target: "", label, askedAt: Date.now(), backfillTargets: true });
   requestTargets(session, from, to, clampLimit(BACKFILL_TARGETS, session.chathistoryLimit), label);
 }
 
@@ -187,7 +200,7 @@ export function askOlder(
   // At most the server's page cap (#147), or a full page would look like the end.
   const asked = clampLimit(limit + replays, session.chathistoryLimit);
   const label = historyLabel(session);
-  pending.push({ target: targetKey, label, history: { asked, beforeLineId: oldest?.id, before: time } });
+  pending.push({ target: targetKey, label, askedAt: Date.now(), history: { asked, beforeLineId: oldest?.id, before: time } });
   const [subcommand, anchor] =
     time !== undefined
       ? (["BEFORE", timestampParam(time + PAGE_OVERLAP_MS)] as const)
@@ -205,22 +218,43 @@ export function labelOf(tags: ReadonlyMap<string, string>, batch: Batch | undefi
 /**
  * Takes the /history request that a history batch answers out of `pending`. A labeled
  * batch matches by label. An unlabeled one (the server has no labeled-response) matches
- * an unlabeled request for the same target. Returns undefined when the batch answers no
- * /history, such as the history honk fetches on join.
+ * an unlabeled request for the same target that it can answer (#194):
+ *
+ * - A /history asked for Lines older than its `before`. A batch with a newer Line, at
+ *   `newest`, answers another request.
+ * - A request older than HISTORY_REPLY_MS is dropped: its reply most likely never comes.
+ *
+ * Returns undefined when the batch answers no request, such as the history honk
+ * fetches on join.
  *
  *   pending [{ target: "#a", label: "h1" }], batch label "h1"         -> the #a request
  *   pending [{ target: "#a" }],              no label, batch target #a -> the #a request
  *   pending [{ target: "#a", label: "h1" }], no label, batch target #a -> undefined
+ *   pending [{ target: "#a", history: { before: 10:00 } }], no label, batch target #a,
+ *     newest Line 10:05                                               -> undefined
  */
 export function takeHistoryRequest(
   pending: HistoryRequest[],
   label: string | undefined,
   targetKey: string,
+  newest?: number,
 ): HistoryRequest | undefined {
+  if (label === undefined) {
+    const expired = Date.now() - HISTORY_REPLY_MS;
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const r = pending[i]!;
+      if (r.label === undefined && (r.askedAt ?? Infinity) < expired) pending.splice(i, 1);
+    }
+  }
   const i =
     label !== undefined
       ? pending.findIndex((r) => r.label === label)
-      : pending.findIndex((r) => r.label === undefined && r.target === targetKey);
+      : pending.findIndex(
+          (r) =>
+            r.label === undefined &&
+            r.target === targetKey &&
+            (newest ?? -Infinity) <= (r.history?.before ?? Infinity),
+        );
   return i === -1 ? undefined : pending.splice(i, 1)[0];
 }
 
@@ -323,6 +357,15 @@ export function edgeOf(messages: readonly LineTime[]): HistoryEdge | undefined {
   return edge;
 }
 
+/** The newest server time of `messages`, or undefined when none has one. */
+function newestOf(messages: readonly LineTime[]): number | undefined {
+  let newest: number | undefined;
+  for (const { time, timeFromServer } of messages) {
+    if (timeFromServer && (newest === undefined || time > newest)) newest = time;
+  }
+  return newest;
+}
+
 export class History {
   constructor(private readonly host: HistoryHost) {}
 
@@ -340,9 +383,16 @@ export class History {
     if (!server) return;
     const casemapping = casemappingOf(server);
 
+    // The batch's messages. A draft/multiline message is one, with its lines joined.
+    const messages = historyMessages(batch);
     const batchTarget = batch.params[0];
     const request = batchTarget
-      ? takeHistoryRequest(this.host.pending(serverId), labelOf(batch.tags, batch.parent), nameKey(batchTarget, casemapping))
+      ? takeHistoryRequest(
+          this.host.pending(serverId),
+          labelOf(batch.tags, batch.parent),
+          nameKey(batchTarget, casemapping),
+          newestOf(messages),
+        )
       : undefined;
     // A request of the Log's own (a fill) goes to the screen too: the screen shows the
     // Log's Lines, so a gap the fill closes in the Log must close on screen. See logSync.ts.
@@ -357,8 +407,6 @@ export class History {
     const newTimes: number[] = [];
     // The Replay counts of this batch, per buffer. See replay.ts.
     const batchReplays = new Map<string, HistoryBatch>();
-    // A draft/multiline message is one of them, with its lines joined. See historyMessages.
-    const messages = historyMessages(batch);
     // Its REDACTs go first: a Line of this batch they delete then shows deleted when it
     // comes, so it never counts as unread or as a Mention (see redaction.ts).
     for (const { lines } of messages) {

@@ -193,6 +193,8 @@ export class FakeIrcd {
   /** Lowercase targets whose CHATHISTORY gets no reply until releaseHistory(). */
   readonly holdHistoryIn = new Set<string>();
   private heldHistory: (() => void)[] = [];
+  /** CHATHISTORY subcommands, such as "BEFORE", that get no reply at all, like a lost line. */
+  readonly ignoreHistory = new Set<string>();
   /**
    * Offer labeled-response, so CHATHISTORY's reply carries the request's label. Set it
    * before a client connects: CAP LS reads it.
@@ -1433,6 +1435,7 @@ export class FakeIrcd {
       this.heldHistory.push(() => this.onChathistory(c, params, label));
       return;
     }
+    if (this.ignoreHistory.has(sub)) return;
     if (
       this.failHistory ||
       this.failHistoryIn.has(this.lower(params[1] ?? "")) ||
