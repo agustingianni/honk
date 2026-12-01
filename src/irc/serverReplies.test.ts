@@ -955,11 +955,12 @@ test("the 306 and 305 of a /raw AWAY show once each", async () => {
   expect(away).toEqual(["You are away.", "You are back."]);
 });
 
-test("a reply honk has no words for shows its text as a normal line where you are (/raw WHO)", async () => {
+test("a reply honk has no words for shows its text as a normal line where you are (/raw TIME)", async () => {
   await inHonk();
-  m.handleInput("/raw WHO #honk");
-  await until(() => texts("#honk").includes("#honk: End of /WHO list."));
-  expect(kindOf("#honk", "#honk: End of /WHO list.")).toBe("system");
+  // fakeircd does not answer TIME: the reply comes as a server sends it.
+  irc.sendRaw(":irc.lab 391 $NICK irc.lab :Tuesday December 1 2026 -- 12:00:00 +00:00");
+  await until(() => texts("#honk").includes("irc.lab: Tuesday December 1 2026 -- 12:00:00 +00:00"));
+  expect(kindOf("#honk", "irc.lab: Tuesday December 1 2026 -- 12:00:00 +00:00")).toBe("system");
 });
 
 test("a reply honk has no words for, with no channel or DM open, shows in *status", async () => {

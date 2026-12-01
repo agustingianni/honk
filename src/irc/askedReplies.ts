@@ -7,12 +7,17 @@
  *   /raw MODE #honk       ask("modes", "#honk")   its 324 is answered("modes", "#honk")
  *   /banlist              ask("bans", "#honk")    each 367 goes to collect, its 368 to take
  *   /umode                ask("modes", "goose")   its 221 is answered("modes", "goose")
+ *   /whowas bob           ask("whowas", "bob")    each 314, 312 and 330 goes to collect, its 369 to take
+ *   /who #honk            ask("who", "#honk")     its 315 is answered("who", "#honk")
+ *   /names #honk          ask("names", "#honk")   its 366 is answered("names", "#honk")
+ *
+ * The key is the channel's or the nick's nameKey, or a WHO mask such as "*.example.org".
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
  * of any kind ends it, since a server may send none (RFC 2812 has no 333).
  */
-export type AskedKind = "topic" | "modes" | "bans" | "excepts" | "invex" | "quiets";
+export type AskedKind = "topic" | "modes" | "bans" | "excepts" | "invex" | "quiets" | "who" | "whowas" | "names";
 
 export class AskedReplies {
   /** By kind, then channel: the params of the replies gathered so far, for a list. */
@@ -32,6 +37,11 @@ export class AskedReplies {
   /** Keeps the params of one entry of a list you asked for, such as a 367; drops it if you did not ask. */
   collect(kind: AskedKind, channel: string, params: readonly string[]): void {
     this.asked.get(kind)?.get(channel)?.push([...params]);
+  }
+
+  /** The params collect() kept so far, if you asked for this list. The ask goes on. */
+  kept(kind: AskedKind, channel: string): readonly string[][] | undefined {
+    return this.asked.get(kind)?.get(channel);
   }
 
   /** The params collect() kept, if you asked for this list. It ends the ask, as answered does. */

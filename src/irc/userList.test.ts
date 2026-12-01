@@ -27,6 +27,18 @@ describe("UserLists", () => {
     expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
   });
 
+  test("a NAMES reply you asked for comes back sorted, and one for a channel honk is not in is not kept (#365)", () => {
+    const { lists } = setup();
+    lists.join("#honk", "goose");
+    lists.namesReply("#honk", "carol +bob goose @alice");
+    expect(lists.endOfNames("#honk", true).map((u) => u.prefix + u.nick)).toEqual(["@alice", "+bob", "carol", "goose"]);
+    expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
+    lists.namesReply("#elsewhere", "dave @erin");
+    expect(lists.endOfNames("#elsewhere", true).map((u) => u.prefix + u.nick)).toEqual(["@erin", "dave"]);
+    expect(shown(lists, "#elsewhere")).toEqual([]);
+    expect(lists.channelsOf("dave")).toEqual([]);
+  });
+
   test("hosts come from userhost-in-names and from lines, follow a nick change, and go with the nick (#175)", () => {
     const { lists } = setup();
     lists.namesReply("#honk", "@alice!a@a.example.org bob");

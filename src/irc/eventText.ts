@@ -70,7 +70,63 @@ export function unixDate(seconds: string): string | undefined {
 
 /** A local date and time, such as "2026-11-28 14:03". */
 function dateTime(date: Date): string {
+  return stamp(date.getFullYear(), date.getMonth() + 1, date.getDate(), date.getHours(), date.getMinutes());
+}
+
+/** "2026-11-28 14:03", from its numbers. `month` counts from 1. */
+function stamp(year: number, month: number, day: number, hour: number, minute: number): string {
   const pad = (n: number) => String(n).padStart(2, "0");
-  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${year}-${pad(month)}-${pad(day)} ${pad(hour)}:${pad(minute)}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const WEEKDAY = "(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)";
+const MONTH = `(${MONTHS.join("|")})`;
+const CLOCK = "(\\d{2}):(\\d{2}):(\\d{2})";
+/** A zone after the time, if the server names one. */
+const ZONE = "(?: (GMT|UTC|[+-]\\d{4}))?";
+
+/**
+ * The time formats servers write in a WHOWAS 312, each with the order of its fields:
+ * the month, the day, the year, then the hour, minute and second.
+ */
+const SERVER_TIMES: readonly { re: RegExp; order: readonly number[] }[] = [
+  // Solanum "Tue Dec 1 17:10:19 2026", IRCnet "Tue Dec  1 17:10:30 2026"
+  { re: new RegExp(`^${WEEKDAY} ${MONTH} {1,2}(\\d{1,2}) ${CLOCK} (\\d{4})${ZONE}$`), order: [1, 2, 6, 3, 4, 5] },
+  // InspIRCd "Tue 01 Dec 2026 17:10:48"
+  { re: new RegExp(`^${WEEKDAY} (\\d{2}) ${MONTH} (\\d{4}) ${CLOCK}${ZONE}$`), order: [2, 1, 3, 4, 5, 6] },
+  // An HTTP date, as fakeircd sends: "Mon, 01 Dec 2026 10:00:00 GMT"
+  { re: new RegExp(`^${WEEKDAY}, (\\d{2}) ${MONTH} (\\d{4}) ${CLOCK}${ZONE}$`), order: [2, 1, 3, 4, 5, 6] },
+];
+
+/**
+ * The time a server writes in a WHOWAS reply, as honk shows other times. Undefined for
+ * a format honk does not know, or a date that does not exist: show the text as it is.
+ *
+ *   "Mon, 01 Dec 2026 10:00:00 GMT"  -> "2026-12-01 11:00" (in your time zone, here CET)
+ *   "Tue Dec 1 17:10:19 2026"        -> "2026-12-01 17:10, server time"
+ *
+ * Without a zone, the time is the server's clock, which may be its local time, so honk
+ * does not convert it. The weekday is not checked.
+ */
+export function serverTime(text: string): string | undefined {
+  for (const { re, order } of SERVER_TIMES) {
+    const m = re.exec(text.trim());
+    if (!m) continue;
+    const [month, day, year, hour, minute, second] = order.map((i) => m[i]!) as [string, ...string[]];
+    const [mo, d, y, h, mi, sec] = [MONTHS.indexOf(month), Number(day), Number(year), Number(hour), Number(minute), Number(second)];
+    const utc = new Date(Date.UTC(y, mo, d, h, mi, sec));
+    // Date.UTC rolls "Feb 30" or "25:00" over to another day: such a date does not exist.
+    const fields = [utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), utc.getUTCHours(), utc.getUTCMinutes(), utc.getUTCSeconds()];
+    if (fields.join() !== [y, mo, d, h, mi, sec].join()) return undefined;
+    const zone = m[7];
+    if (!zone) return `${stamp(y, mo + 1, d, h, mi)}, server time`;
+    if (zone === "GMT" || zone === "UTC") return dateTime(utc);
+    // "+0130": 1 hour 30 minutes ahead of UTC. No zone is more than 14 hours away.
+    const [zoneHours, zoneMinutes] = [Number(zone.slice(1, 3)), Number(zone.slice(3))];
+    if (zoneHours > 14 || zoneMinutes > 59) return undefined;
+    const offset = (zone[0] === "-" ? -1 : 1) * (zoneHours * 60 + zoneMinutes);
+    return dateTime(new Date(utc.getTime() - offset * 60_000));
+  }
+  return undefined;
 }

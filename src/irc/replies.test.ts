@@ -10,8 +10,13 @@ import {
   forgotText,
   formatDuration,
   ERROR_NUMERICS,
+  namesLine,
   whoisDetail,
   whoisLines,
+  whoLines,
+  whoRow,
+  whowasEntries,
+  whowasLines,
 } from "./replies.ts";
 
 const at = { host: "irc.example.org", port: 6697 };
@@ -274,6 +279,82 @@ describe("whoisLines", () => {
     expect(whoisLines({ nick: "bob", username: "bob", host: "h", realname: "bob" })).toEqual([
       "bob is bob@h",
     ]);
+  });
+});
+
+describe("WHO, WHOWAS and NAMES (#365)", () => {
+  test("a 352 gives the nick, its channel mode, away and IRC operator", () => {
+    const row = (flags: string, last = "0 Alice Liddell") =>
+      whoRow(["#honk", "~a", "a.example.org", "irc.example.org", "alice", flags, last], "~&@%+");
+    expect(row("H@")).toEqual({
+      channel: "#honk",
+      nick: "alice",
+      username: "~a",
+      host: "a.example.org",
+      realname: "Alice Liddell",
+      prefix: "@",
+      away: false,
+      operator: false,
+    });
+    expect(row("G*+")).toMatchObject({ prefix: "+", away: true, operator: true });
+    // multi-prefix gives all the modes: the highest shows, as in the user list.
+    expect(row("H+@")).toMatchObject({ prefix: "@" });
+    // "B" (a bot, on some servers) is not a channel mode.
+    expect(row("HB")).toMatchObject({ prefix: "", away: false });
+    expect(row("H", "0")).toMatchObject({ realname: "" });
+  });
+
+  test("a WHO reply counts the people, then one line each", () => {
+    const rows = [
+      whoRow(["#honk", "~a", "a.host", "s", "alice", "H@", "0 Alice"], "@+"),
+      whoRow(["#honk", "bob", "b.host", "s", "bob", "G*", "0 bob"], "@+"),
+    ];
+    expect(whoLines("#honk", rows)).toEqual([
+      "#honk: 2 people",
+      "@alice is ~a@a.host (Alice)",
+      "bob is bob@b.host, away, an IRC operator",
+    ]);
+    expect(whoLines("bob", rows.slice(1))[0]).toBe("bob: 1 person");
+    // "/who alice": the row names one of her channels, so her mode there does not show.
+    expect(whoLines("alice", rows.slice(0, 1))[1]).toBe("alice is ~a@a.host (Alice)");
+    expect(whoLines("*.example.org", [])).toEqual(["No one matches *.example.org."]);
+  });
+
+  test("a WHOWAS reply is a line per time the nick was seen", () => {
+    const bob = { nick: "bob", username: "~bob", host: "example.org", realname: "Bob Smith" };
+    expect(
+      whowasLines("bob", [
+        { ...bob, server: "irc.libera.chat", serverInfo: "Mon Dec 1 10:00:00 2025", account: "bobby" },
+        { ...bob, realname: "bob", server: "irc.example.org", serverInfo: "Example network" },
+      ]),
+    ).toEqual([
+      "bob was ~bob@example.org (Bob Smith) on irc.libera.chat (2025-12-01 10:00, server time)",
+      "bob was logged in as bobby",
+      // Not a time honk knows: the server's text as it is.
+      "bob was ~bob@example.org on irc.example.org (Example network)",
+    ]);
+    expect(whowasLines("bob", [])).toEqual(["The server has no record of bob."]);
+  });
+
+  test("a WHOWAS reply's 312 and 330 add to the 314 before them", () => {
+    expect(
+      whowasEntries([
+        ["314", "bob", "~bob", "example.org", "*", "Bob Smith"],
+        ["312", "bob", "irc.libera.chat", "Mon Dec 1 2025"],
+        ["330", "bob", "bobby", "was logged in as"],
+        ["314", "bob", "~b", "old.example.org", "*", "Bob"],
+      ]),
+    ).toEqual([
+      { nick: "bob", username: "~bob", host: "example.org", realname: "Bob Smith", server: "irc.libera.chat", serverInfo: "Mon Dec 1 2025", account: "bobby" },
+      { nick: "bob", username: "~b", host: "old.example.org", realname: "Bob" },
+    ]);
+    // A 312 with no 314 before it has no entry to go to.
+    expect(whowasEntries([["312", "bob", "irc.libera.chat", "x"]])).toEqual([]);
+  });
+
+  test("a NAMES reply is one line with the count", () => {
+    expect(namesLine("#honk", [{ prefix: "@", nick: "alice" }, { prefix: "", nick: "bob" }])).toBe("#honk (2): @alice bob");
+    expect(namesLine("#honk", [])).toBe("The server shows no one in #honk.");
   });
 });
 

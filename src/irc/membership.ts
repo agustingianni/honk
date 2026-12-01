@@ -17,7 +17,7 @@ import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
 import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import { applyUserModes } from "./userModes.ts";
-import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
+import type { BufferKind, BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
 
 /** What Membership needs from the manager. */
 export interface MembershipHost {
@@ -253,10 +253,11 @@ export class Membership {
     return server && hasBuffer(server, channel) ? channel : elsewhere;
   }
 
-  /** 366: the NAMES list of `channel` is complete. */
-  endOfNames(users: UserLists, channel: string): void {
-    users.endOfNames(channel);
+  /** 366: the NAMES list of `channel` is complete. When `asked`, the reply to show: see UserLists.endOfNames. */
+  endOfNames(users: UserLists, channel: string, asked = false): NickEntry[] {
+    const reply = users.endOfNames(channel, asked);
     this.host.emit();
+    return reply;
   }
 
   /**
