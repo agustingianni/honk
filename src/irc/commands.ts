@@ -204,6 +204,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "clear", summary: "Clear this buffer" },
   { name: "search", args: [rest("[words]")], summary: "Search your chat logs", more: "Also Ctrl+F", example: "/search borrow checker" },
   {
+    name: "preview",
+    args: [arg("[url]")],
+    summary: "Show the image of a link",
+    more:
+      'With no link, the newest image link in this buffer, as Ctrl+O does. A click on the [image] line under a link shows it too. Nothing is downloaded before you ask. Set "images": {"preview": "off"} in the config to turn previews off',
+    example: "/preview https://example.com/cat.png",
+  },
+  {
     name: "list",
     args: [rest("[words]")],
     summary: "List and search this server's channels",
@@ -376,6 +384,12 @@ export function holdsPassword(line: string): boolean {
 
 /** The words after "/search", or undefined if `line` is not a /search command. */
 export const searchCommand = (line: string): string | undefined => commandWords("search", line);
+
+/**
+ * The link after "/preview", "" for "/preview" alone, or undefined if `line` is not a
+ * /preview command: previewCommand("/preview https://a.example/cat.png") -> "https://a.example/cat.png".
+ */
+export const previewCommand = (line: string): string | undefined => commandWords("preview", line)?.split(/\s+/)[0];
 
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);

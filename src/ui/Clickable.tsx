@@ -213,6 +213,9 @@ function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void
   return { later, cancel };
 }
 
+/** The left mouse button, as OpenTUI numbers it. */
+export const LEFT_BUTTON = 0;
+
 /** The mouse handlers of a guarded click. See useGuardedClick. */
 export interface GuardedHandlers {
   onMouseDown: (event: MouseEvent) => void;
@@ -236,10 +239,16 @@ export interface GuardedHandlers {
  *
  *   const handlers = useGuardedClick();
  *   <box {...handlers(LEFT_BUTTON, "lab #rust", close)} />
+ *
+ * With `waitForDoubleClick`, `act` runs DOUBLE_CLICK_MS after the click, and a second
+ * press in that time cancels it, as for a link: a double-click selects text.
  */
-export function useGuardedClick(): (button: number, key: string, act: () => void) => GuardedHandlers {
+export function useGuardedClick(
+  { waitForDoubleClick = false }: { waitForDoubleClick?: boolean } = {},
+): (button: number, key: string, act: () => void) => GuardedHandlers {
   const renderer = useRenderer();
   trackFocus(renderer);
+  const open = useOpenAfterClick(DOUBLE_CLICK_MS);
   const pressed = useRef<string | undefined>(undefined);
   const actedAt = useRef(Number.NEGATIVE_INFINITY);
   const plain = (event: MouseEvent, button: number) =>
@@ -249,6 +258,7 @@ export function useGuardedClick(): (button: number, key: string, act: () => void
     return {
       onMouseDown: (event) => {
         event.stopPropagation();
+        open.cancel();
         const afterAct = performance.now() - actedAt.current < DOUBLE_CLICK_MS;
         pressed.current = plain(event, button) && !afterAct ? id : undefined;
       },
@@ -258,7 +268,8 @@ export function useGuardedClick(): (button: number, key: string, act: () => void
         pressed.current = undefined;
         if (!same || !plain(event, button) || justFocused(renderer)) return;
         actedAt.current = performance.now();
-        act();
+        if (waitForDoubleClick) open.later(act);
+        else act();
       },
     };
   };
