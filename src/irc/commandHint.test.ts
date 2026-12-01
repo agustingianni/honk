@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fitCommandHint } from "../ui/CommandHint.tsx";
-import { commandHint, SLASH_COMMANDS, syntax } from "./commands.ts";
+import { commandHint, cursorArg, SLASH_COMMANDS, syntax } from "./commands.ts";
 
 const args = (line: string) => commandHint(line)?.args;
 
@@ -61,6 +61,11 @@ describe("commandHint", () => {
     expect(commandHint("/mode +m ")).toBeUndefined(); // "+m" is the modes
   });
 
+  test("/connect tells its port, nick and channels apart by their look", () => {
+    expect(args("/connect irc.libera.chat goose ")).toBe("[#channel...]");
+    expect(commandHint("/connect irc.libera.chat #rust ")).toBeUndefined();
+  });
+
   test("an alias hints as its command", () => {
     expect(commandHint("/j ")?.does).toBe("Join channels");
     expect(commandHint("/leave ")?.args).toBe("[#channel] [reason]");
@@ -77,11 +82,11 @@ describe("fitCommandHint", () => {
   const hint = { args: "<#channel>[,#more] [key]", does: "Join channels", example: "/join #rust" };
 
   test("with room, all of it", () => {
-    expect(fitCommandHint(hint, 80)).toEqual({ args: hint.args, extras: ["- Join channels", "e.g. /join #rust"] });
+    expect(fitCommandHint(hint, 80)).toEqual({ args: hint.args, extras: ["  - Join channels", "  e.g. /join #rust"] });
   });
 
   test("what it does and the example come only whole, in that order", () => {
-    expect(fitCommandHint(hint, 41)).toEqual({ args: hint.args, extras: ["- Join channels"] });
+    expect(fitCommandHint(hint, 41)).toEqual({ args: hint.args, extras: ["  - Join channels"] });
     expect(fitCommandHint(hint, 30)).toEqual({ args: hint.args, extras: [] });
   });
 
@@ -92,5 +97,18 @@ describe("fitCommandHint", () => {
 
   test("a command with no arguments shows what it does alone", () => {
     expect(fitCommandHint({ args: "", does: "Quit the app" }, 40)).toEqual({ args: "", extras: ["- Quit the app"] });
+  });
+});
+
+describe("cursorArg", () => {
+  test("says which argument, flag or flag value the cursor is on", () => {
+    expect(cursorArg("/kick ")?.slot).toEqual({ kind: "arg", index: 0 });
+    expect(cursorArg("/kick troll sp")?.slot).toEqual({ kind: "arg", index: 1 });
+    expect(cursorArg("/connect -no")?.slot).toEqual({ kind: "flag" });
+    expect(cursorArg("/connect -fingerprint ")?.slot).toMatchObject({ kind: "flagValue", index: 0 });
+    // "#r" fits neither the port nor the nick: it is the channels.
+    expect(cursorArg("/connect irc.libera.chat #r")?.slot).toEqual({ kind: "arg", index: 3 });
+    expect(cursorArg("/j #rust ")?.cmd.name).toBe("join");
+    expect(cursorArg("/join")).toBeUndefined();
   });
 });

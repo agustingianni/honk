@@ -209,7 +209,9 @@ export class Commands {
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
-    const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
+    const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
+    // An alias such as /j runs as its command: the table in commands.ts lists them.
+    const cmd = findSlashCommand(typed)?.name ?? typed;
     const rest = spaceIdx === -1 ? "" : line.slice(spaceIdx + 1).trim();
     const args = rest ? rest.split(/\s+/) : [];
 
@@ -234,8 +236,9 @@ export class Commands {
     switch (cmd) {
       case "help": {
         if (args[0]) {
-          const c = findSlashCommand(args[0].replace(/^\//, ""));
-          if (!c) return reply(`No command /${args[0].replace(/^\//, "")}. Type /help for the list.`, "error");
+          const name = args[0].replace(/^\//, "");
+          const c = findSlashCommand(name);
+          if (!c) return reply(`No command /${name}. Type /help for the list.`, "error");
           reply(syntax(c));
           reply(`${description(c)}.`);
           if (c.aliases) reply(`Also: ${c.aliases.map((a) => `/${a}`).join(", ")}`);
@@ -347,7 +350,6 @@ export class Commands {
         return;
       }
 
-      case "j":
       case "join": {
         if (!session || !server) return reply(notConnectedText(server), "error");
         // "/join" alone in a channel you are not in (kicked, or its join refused) joins it.
@@ -384,9 +386,7 @@ export class Commands {
         return;
       }
 
-      case "p":
-      case "part":
-      case "leave": {
+      case "part": {
         const named = args[0] !== undefined && isChannelName(args[0]);
         const target = named ? args[0]! : activeBuffer;
         const reason = named ? args.slice(1).join(" ") : rest;
@@ -658,8 +658,7 @@ export class Commands {
         return;
       }
 
-      case "quit":
-      case "exit": {
+      case "quit": {
         this.host.disconnectAll();
         return "quit";
       }

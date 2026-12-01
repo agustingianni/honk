@@ -1,4 +1,5 @@
 import { altKey } from "../altKey.ts";
+import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
@@ -28,7 +29,7 @@ export interface CommandFlag {
 /** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
   name: string;
-  /** Other names that run it: /j for /join. slashCommands.ts runs them in the same case. */
+  /** Other names that run it: /j for /join. */
   aliases?: readonly string[];
   flags?: readonly CommandFlag[];
   args?: readonly CommandArg[];
@@ -42,8 +43,8 @@ export interface SlashCommand {
 
 const arg = (syntax: string): CommandArg => ({ syntax });
 const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
-/** An optional channel, told apart by its prefix. */
-const channelFirst = (syntax: string): CommandArg => ({ syntax, fits: isChannelName });
+/** An optional argument the command tells apart by its look: see CommandArg.fits. */
+const optional = (syntax: string, fits: (word: string) => boolean): CommandArg => ({ syntax, fits });
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
@@ -57,7 +58,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     },
     example: "/close #rust",
   },
-  { name: "part", aliases: ["p", "leave"], args: [channelFirst("[#channel]"), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
+  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", isChannelName), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
@@ -76,7 +77,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   {
     name: "mode",
     // Modes start with + or -, a channel or nick does not.
-    args: [{ syntax: "[#channel|nick]", fits: (w) => !/^[+-]/.test(w) }, rest("[modes]")],
+    args: [optional("[#channel|nick]", (w) => !/^[+-]/.test(w)), rest("[modes]")],
     summary: "Show or change modes",
     more: "This channel's, or your own with your nick",
     example: "/mode +m",
@@ -103,7 +104,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   {
     name: "connect",
     flags: [{ name: "-notls" }, { name: "-fingerprint", value: "<sha256>" }],
-    args: [arg("<host|ircs://url>"), arg("[port]"), arg("[nick]"), rest("[#channel...]")],
+    // Told apart as parseConnectArgs does: a port by its digits, a channel by # or &.
+    args: [
+      arg("<host|ircs://url>"),
+      optional("[port]", isPortWord),
+      optional("[nick]", (w) => !isConnectChannel(w)),
+      { ...rest("[#channel...]"), fits: isConnectChannel },
+    ],
     summary: "Connect to a server",
     more: "The word after the port is the nick, not a password. No host: reconnect this one",
     example: "/connect irc.libera.chat",
@@ -161,6 +168,63 @@ export interface CommandHint {
   example?: string;
 }
 
+/** Where the cursor is in a command line: see cursorArg. */
+export type CursorSlot =
+  /** Typing argument `index`, or about to; `args.length` when past the last one. */
+  | { kind: "arg"; index: number }
+  /** Typing a flag's name: the word starts with "-". */
+  | { kind: "flag" }
+  /** After a flag that takes a value; `index` is the next argument after the value. */
+  | { kind: "flagValue"; flag: CommandFlag; index: number };
+
+export interface CursorArg {
+  cmd: SlashCommand;
+  slot: CursorSlot;
+  /** The words before the one under the cursor. */
+  done: string[];
+  /** The word under the cursor: "" right after a space. */
+  typing: string;
+}
+
+/**
+ * Which part of `cmd`'s syntax the cursor is on, at the end of `line`, the way the
+ * command reads its words: flags anywhere, an optional argument skipped when a word does
+ * not fit it. Undefined when `line` is not a known command followed by a space.
+ *
+ *   "/connect "              -> arg 0, the host
+ *   "/connect irc.libera.chat 6697 #r" -> arg 3, the channels: "#r" fits no port or nick
+ *   "/connect -fingerprint " -> the value of -fingerprint
+ */
+export function cursorArg(line: string): CursorArg | undefined {
+  const m = /^\/(\S+)\s+/.exec(line);
+  const cmd = m && findSlashCommand(m[1]!);
+  if (!m || !cmd) return undefined;
+  const flags = cmd.flags ?? [];
+  const args = cmd.args ?? [];
+  const done = line.slice(m[0].length).split(/\s+/);
+  const typing = done.pop()!;
+  const isFlag = (w: string) => flags.length > 0 && w.startsWith("-");
+  // The argument `word` is, at or after `i`: past the optional ones it does not fit.
+  const argFor = (word: string, i: number) => {
+    while (args[i]?.fits && !args[i]!.fits!(word)) i++;
+    return i;
+  };
+
+  let next = 0;
+  let pendingValue: CommandFlag | undefined;
+  for (const w of done) {
+    if (pendingValue) pendingValue = undefined;
+    else if (isFlag(w)) pendingValue = flags.find((f) => f.name === w && f.value);
+    else next = argFor(w, next) + 1;
+  }
+  const slot: CursorSlot = pendingValue
+    ? { kind: "flagValue", flag: pendingValue, index: next }
+    : isFlag(typing)
+      ? { kind: "flag" }
+      : { kind: "arg", index: typing === "" ? next : argFor(typing, next) };
+  return { cmd, slot, done, typing };
+}
+
 /**
  * What to show, dimmed, after `line` while you type a command: the arguments still to
  * type, what the command does, and an example. Undefined when `line` is not a known
@@ -175,44 +239,21 @@ export interface CommandHint {
  * the hint once you start it.
  */
 export function commandHint(line: string): CommandHint | undefined {
-  const m = /^\/(\S+)\s+/.exec(line);
-  const cmd = m && findSlashCommand(m[1]!);
-  if (!m || !cmd) return undefined;
-  const flags = cmd.flags ?? [];
+  const at = cursorArg(line);
+  if (!at) return undefined;
+  const { cmd, slot, done, typing } = at;
   const args = cmd.args ?? [];
-  const words = line.slice(m[0].length).split(/\s+/);
-  // The word under the cursor: "" after a space.
-  const typing = words.pop()!;
-  const isFlag = (w: string) => flags.length > 0 && w.startsWith("-");
+  const after = (i: number) => (args.slice(0, i).some((a) => a.rest) ? [] : args.slice(i).map((a) => a.syntax));
 
-  // The index of the argument `word` is, at or after `i`: past the optional ones it does not fit.
-  const argFor = (word: string, i: number) => {
-    while (args[i]?.fits && !args[i]!.fits!(word)) i++;
-    return i;
-  };
-  let positional = 0;
-  let pendingValue: CommandFlag | undefined;
-  for (const w of words) {
-    if (pendingValue) pendingValue = undefined;
-    else if (isFlag(w)) pendingValue = flags.find((f) => f.name === w && f.value);
-    else positional = argFor(w, positional) + 1;
-  }
+  const shown =
+    slot.kind === "flag"
+      ? (cmd.flags ?? []).filter((f) => f.name.startsWith(typing) && !done.includes(f.name)).map(flagSyntax)
+      : slot.kind === "flagValue"
+        ? [...(typing === "" ? [slot.flag.value!] : []), ...after(slot.index)]
+        : // The argument being typed is not shown again, only the ones after it.
+          after(slot.index + (typing === "" ? 0 : 1));
 
-  let shown: string[];
-  if (pendingValue && typing === "") {
-    shown = [pendingValue.value!, ...args.slice(positional).map((a) => a.syntax)];
-  } else if (pendingValue) {
-    shown = args.slice(positional).map((a) => a.syntax);
-  } else if (isFlag(typing)) {
-    shown = flags.filter((f) => f.name.startsWith(typing) && !words.includes(f.name)).map(flagSyntax);
-  } else {
-    // A word being typed is an argument: show the ones after it.
-    const from = typing === "" ? positional : argFor(typing, positional) + 1;
-    const started = args.slice(0, from).some((a) => a.rest);
-    shown = started ? [] : args.slice(from).map((a) => a.syntax);
-  }
-
-  const fresh = words.length === 0 && typing === "";
+  const fresh = done.length === 0 && typing === "";
   if (shown.length === 0 && !fresh) return undefined;
   return { args: shown.join(" "), does: cmd.summary, ...(fresh && cmd.example ? { example: cmd.example } : {}) };
 }

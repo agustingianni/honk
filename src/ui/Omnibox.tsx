@@ -645,12 +645,11 @@ export function Omnibox({
       const matches = rankMatches(
         word,
         SLASH_COMMANDS,
-        (cmd) => [cmd.name],
+        // An alias such as /exit finds its command, after the names that match.
+        (cmd) => [cmd.name, cmd.aliases?.join(" ")],
         shorterFirst((cmd) => cmd.name),
         // The label starts with "/", so the name's positions move by one.
       ).map(({ item: cmd, match }) => commandRow(cmd, labelHighlights(match, cmd.name.length + 1, 1)));
-      // An alias such as /exit: its command first, though its name does not match.
-      if (known && !matches.some((m) => m.id === `slash-${known.name}`)) matches.unshift(commandRow(known, []));
       if (matches.length === 0 && word) {
         matches.push({
           id: "slash-run",
