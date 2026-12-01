@@ -81,12 +81,18 @@ export class UserLists {
     }
   }
 
-  /** 366: the NAMES reply is complete, and replaces what honk had for the channel. */
-  endOfNames(channel: string): void {
+  /**
+   * 366: the NAMES reply is complete, and replaces what honk had for the channel.
+   * `asked`: you typed /names, so the reply comes back sorted, to show. The reply for a
+   * channel honk is not in (/names #other) is not kept: honk would never hear who leaves.
+   */
+  endOfNames(channel: string, asked = false): NickEntry[] {
     const key = this.server.fold(channel);
     const list = this.names.get(key);
-    if (!list) return;
+    if (!list) return [];
     this.names.delete(key);
+    const reply = asked ? this.sort(list) : [];
+    if (asked && !this.channels.has(key)) return reply;
     // A host honk saw before stays, for a NAMES without userhost-in-names.
     const old = this.channels.get(key);
     if (old) for (const [nickKey, m] of list) m.host ??= old.get(nickKey)?.host;
@@ -94,6 +100,7 @@ export class UserLists {
     this.channels.set(key, list);
     for (const nickKey of list.keys()) this.index(nickKey, key);
     this.dirty.add(key);
+    return reply;
   }
 
   join(channel: string, nick: string): void {

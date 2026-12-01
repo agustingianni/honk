@@ -48,3 +48,17 @@ test("the trace hides a password to any services nick, as the Log does", () => {
   );
   expect(redact("PRIVMSG alice :AUTH is fine here", "goose", undefined)).toBe("PRIVMSG alice :AUTH is fine here");
 });
+
+test("the trace hides the password of REGISTER and the code of VERIFY, not the server's replies", () => {
+  expect(redact("REGISTER * goose@example.org hunter2", "goose", undefined)).toBe("REGISTER * goose@example.org <hidden>");
+  expect(redact("REGISTER * * :correct horse", "goose", undefined)).toBe("REGISTER * * <hidden>");
+  expect(redact("VERIFY goose 39281", "goose", undefined)).toBe("VERIFY goose <hidden>");
+  const replies = [
+    ":fake.irc REGISTER SUCCESS goose :Account successfully registered",
+    ":fake.irc REGISTER VERIFICATION_REQUIRED goose :Account created, pending verification",
+    ":fake.irc VERIFY SUCCESS goose :Account successfully registered",
+  ];
+  for (const line of replies) expect(redact(line, "goose", undefined)).toBe(line);
+  // Our own line to the account "success" has no source: it is not a reply.
+  expect(redact("VERIFY success 39281", "success", undefined)).toBe("VERIFY success <hidden>");
+});

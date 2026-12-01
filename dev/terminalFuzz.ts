@@ -119,6 +119,10 @@ function event(rand: () => number): { line: string; opens?: string } {
     { line: `${src} MODE #fz +k ${word}` },
     { line: `${src} NICK ${nick}x` },
     { line: `:srv 311 goose ${nick} u h * :${text}` },
+    { line: `${src} WALLOPS :${text}` },
+    { line: `${src} KILL goose :${text}` },
+    { line: `:srv 221 goose +${word}` },
+    { line: `:srv 396 goose ${word} :is now your hidden host` },
   ];
   return all[Math.floor(rand() * all.length)]!;
 }

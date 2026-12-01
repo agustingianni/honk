@@ -53,6 +53,9 @@ export interface RegConfig {
 /** The cap that lets AWAY go out before CAP END. */
 export const PRE_AWAY_CAP = "draft/pre-away";
 
+/** The cap of REGISTER and VERIFY: /register makes an account. See src/irc/accountRegistration.ts. */
+export const ACCOUNT_REGISTRATION_CAP = "draft/account-registration";
+
 /** A SASL mechanism list, "PLAIN,EXTERNAL", from CAP LS or 908. An empty list gives []. */
 const mechList = (v: string): string[] => v.split(",").filter(Boolean);
 
@@ -139,8 +142,8 @@ export function stsOut(value: string, tls: boolean): RegOut | undefined {
 /** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
 export const MAX_STS_DURATION = 31_536_000;
 
-/** "port=6697,duration=300" -> a map. */
-function parseKv(value: string): ReadonlyMap<string, string> {
+/** A cap value, "port=6697,duration=300" -> a map; "" for a key alone, as "email-required". */
+export function parseKv(value: string): ReadonlyMap<string, string> {
   return new Map(
     value
       .split(",")

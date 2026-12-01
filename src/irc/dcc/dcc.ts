@@ -28,6 +28,7 @@
  * - At most OFFER_BURST offers show per server in OFFER_WINDOW_MS, at most MAX_PENDING
  *   wait, and each waits OFFER_TTL_MS at most, so a flood can't fill the screen.
  * - Every name in a line here passes through withoutControls.
+ * - The manager never passes an offer from someone you ignore for "ctcp" (ignore.ts).
  */
 
 import { homedir } from "node:os";

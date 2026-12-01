@@ -168,7 +168,7 @@ export function mentionsNick(text: string, nick: string, mapping: Casemapping): 
 }
 
 /** `text` with each character that means something in a RegExp escaped, so it matches as it is. */
-function escapeRegExp(text: string): string {
+export function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 

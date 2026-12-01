@@ -152,6 +152,11 @@ export class Isupport {
     return this.get("CHANMODES") ?? DEFAULT_CHANMODES;
   }
 
+  /** The list modes, the first group of CHANMODES: "beI,k,l,imnpst" -> "beI". */
+  get listModes(): string {
+    return this.chanmodes.split(",")[0] ?? "";
+  }
+
   /** PREFIX, such as "(qaohv)~&@%+", or the RFC default. */
   get prefix(): string {
     return this.get("PREFIX") ?? DEFAULT_PREFIX;

@@ -6,6 +6,7 @@ import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTar
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { type AppConfig, AUTH_METHODS, type AuthMethod, CTCP_TIMES, type DccSettings, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 
@@ -121,6 +122,22 @@ function readHighlights(path: string, value: unknown): string[] | undefined {
     throw new ConfigError(`${path}: "highlights" must be a list of words, such as ["honk", "deploy failed"], with no empty word`);
   }
   // " honk" would need a space before it, even at the start of a line.
+  return value.map((v) => v.trim());
+}
+
+/**
+ * A server's "ignore" list (#361): entries such as ["spambot", "*!*@1.2.3.4 ctcp"]. An
+ * entry with a type honk does not know is an error, so a typo never hides too much.
+ */
+function readIgnore(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  const example = '["spambot", "*!*@1.2.3.4 ctcp"]';
+  if (!isNameList(value)) throw new ConfigError(`${path}: "ignore" must be a list of masks, such as ${example}`);
+  try {
+    parseIgnoreList(value);
+  } catch (err) {
+    throw new ConfigError(`${path}: "ignore" has a wrong entry ${(err as Error).message}`);
+  }
   return value.map((v) => v.trim());
 }
 
@@ -355,6 +372,7 @@ function readConfigFile(path: string): AppConfig | null {
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,
       highlights: readHighlights(path, s.highlights),
+      ignore: readIgnore(path, s.ignore),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),

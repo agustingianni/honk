@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DccChatPeer, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
@@ -25,7 +25,13 @@ describe("DCC between two clients through fakeircd", () => {
   const all = (m: IrcManager) => Object.values(server(m).buffers).flatMap((b) => b.messages.map((x) => x.text));
 
   async function connect(nick: string, dcc?: Partial<DccSettings>): Promise<IrcManager> {
-    const m = new IrcManager(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { connectMs: 2000, idleMs: 2000 } } : {});
+    // A scratch config file, which /ignore writes to.
+    const configPath = join(tempDir("dcc-config"), "config.json");
+    writeFileSync(configPath, '{ "servers": [ { "id": "alpha", "host": "127.0.0.1" } ] }\n');
+    const m = new IrcManager({
+      configPath,
+      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { connectMs: 2000, idleMs: 2000 } } : {}),
+    });
     m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick, channels: [], autoConnect: false });
     await m.connectServer("alpha");
     await until(() => server(m).status === "connected" && server(m).nick === nick);
@@ -108,6 +114,24 @@ describe("DCC between two clients through fakeircd", () => {
     expect(all(goose).some((t) => t.includes("old"))).toBe(false);
     goose.handleInput("/dcc");
     await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers on this server.");
+    sender.stop();
+  });
+
+  test("an offer from someone you ignore for ctcp shows nothing, and /dcc does not list it", async () => {
+    const sender = await DccFileSender.start(Buffer.from("x"));
+    goose.handleInput("/ignore bob ctcp");
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("Ignoring bob")));
+    bob.handleInput(`/ctcp goose ${sender.offer("notes.txt")}`);
+    irc.sendRaw(":carol!c@fake.host PRIVMSG goose :done");
+    await until(() => texts(goose, "carol").includes("done"));
+    expect(all(goose).some((t) => t.includes("notes.txt"))).toBe(false);
+    goose.handleInput("/dcc");
+    await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers on this server.");
+    // With "msgs" only, the offer (a CTCP) still shows.
+    goose.handleInput("/ignore bob msgs");
+    bob.handleInput(`/ctcp goose ${sender.offer("notes.txt")}`);
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers the file notes.txt")));
+    expect(sender.connections).toBe(0);
     sender.stop();
   });
 
