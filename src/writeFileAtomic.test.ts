@@ -1,4 +1,5 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -90,4 +91,25 @@ test("a folder that was there keeps its mode", () => {
   chmodSync(join(d, "open"), 0o755);
   writeFileAtomic(join(d, "open", "config.json"), "{}");
   expect(modeOf(join(d, "open")).toString(8)).toBe("755");
+});
+
+test("a secret text makes the file 0600 whatever its mode was, and its temp file too (#413)", () => {
+  const path = join(d, "config.json");
+  writeFileSync(path, "{}");
+  chmodSync(path, 0o644);
+  // The temp file's mode, seen just before the rename puts it in place.
+  const realRename = fs.renameSync;
+  const rename = spyOn(fs, "renameSync");
+  const tmpModes: string[] = [];
+  rename.mockImplementation((from, to) => {
+    tmpModes.push(modeOf(String(from)).toString(8));
+    realRename(from, to);
+  });
+  try {
+    writeFileAtomic(path, '{ "password": "hunter2" }', { secret: true });
+  } finally {
+    rename.mockRestore();
+  }
+  expect(tmpModes).toEqual(["600"]);
+  expect(modeOf(path).toString(8)).toBe("600");
 });

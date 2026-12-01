@@ -13,10 +13,14 @@
 import { existsSync, readFileSync } from "node:fs";
 import { configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
+import type { AuthMethod } from "./types.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
-/** A server as /save writes it: only what differs from the defaults, and never a password. */
+/**
+ * A server as /save writes it: only what differs from the defaults, and the login honk
+ * uses on it, if it has one (#413).
+ */
 export interface SavedServer {
   id: string;
   /** The Network's name, such as "OverTheWire", shown before the server says it. */
@@ -25,13 +29,20 @@ export interface SavedServer {
   port?: number;
   tls?: boolean;
   nick: string;
+  username?: string;
+  password?: string;
+  authMethod?: AuthMethod;
   channels?: string[];
   tlsFingerprint?: string;
 }
 
 /**
  * The entry for a server: no port when it is TLS on 6697, the default, and "tls" only
- * when the port's rule would say otherwise (TLS on every port but 6667).
+ * when the port's rule would say otherwise (TLS on every port but 6667). A password
+ * comes with its "authMethod", so the entry says how honk logs in:
+ *
+ *   { "id": "lab", "host": "lab.example", "nick": "goose", "username": "goose",
+ *     "password": "correct-horse", "authMethod": "sasl" }
  */
 export function savedServer(s: {
   id: string;
@@ -40,6 +51,9 @@ export function savedServer(s: {
   port: number;
   tls: boolean;
   nick: string;
+  username?: string;
+  password?: string;
+  authMethod?: AuthMethod;
   channels: readonly string[];
   /** A pin set with /trust or /connect -fingerprint (#180). */
   tlsFingerprint?: string;
@@ -52,6 +66,8 @@ export function savedServer(s: {
     ...(port !== undefined ? { port } : {}),
     ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
     nick: s.nick,
+    ...(s.username !== undefined ? { username: s.username } : {}),
+    ...(s.password ? { password: s.password, ...(s.authMethod ? { authMethod: s.authMethod } : {}) } : {}),
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
   };
@@ -184,6 +200,7 @@ function serversArray(text: string): { open: number; close: number } {
  * Adds `entry` to the config file at `configPath`, or creates the file. It reads the
  * file now, not the copy honk read at start, so edits made while honk runs are kept.
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
+ * When the entry holds a password, the file becomes 0600: only you can read it.
  */
 export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
   const path = configFileTarget(configPath);
@@ -192,6 +209,6 @@ export function saveServerToConfig(configPath: string, entry: SavedServer): Save
     const found = existingServer(parseConfigText(before).servers ?? [], entry);
     if (found) return found;
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry));
+  writeFileAtomic(path, addServerToConfigText(before, entry), { secret: entry.password !== undefined });
   return "saved";
 }

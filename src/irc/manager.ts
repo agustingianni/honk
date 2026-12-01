@@ -142,7 +142,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { entryText, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -3388,11 +3388,14 @@ export class IrcManager {
 
   /**
    * A /register made `account` and logged us in to it. Until honk quits, each reconnect
-   * logs in to it with SASL PLAIN. honk does not write the password to the config file
-   * (docs/adr/0006), so it says what to add there:
+   * logs in to it with SASL PLAIN. honk writes the password to the config file only when
+   * you type /save (docs/adr/0006), so it says so:
    *
    *   Until honk quits, it logs in as goose each time it reconnects to lab.
-   *   To log in at every start, add "password" to this server in ~/.config/honk/config.json.
+   *   Type /save to log in at every start.
+   *
+   * /save does not change a server that is in the config already, so for one of those
+   * honk says what to add there instead.
    */
   private useLogin(serverId: string, account: string, password: string): void {
     const server = this.servers.get(serverId);
@@ -3409,14 +3412,18 @@ export class IrcManager {
       `Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`,
       this.getControl(serverId).added === undefined
         ? `To log in at every start, add ${keys} to this server in ${where}.`
-        : `To log in at every start, type /save, then add ${keys} to this server in ${where}.`,
+        : "Type /save to log in at every start.",
     ]);
   }
 
   /**
    * /save: copies the server into the config file's "servers" (see configServers.ts),
-   * with the channels it should be in and no password. From then on the config owns it,
-   * so honk no longer remembers it in state.json. Returns the lines to show.
+   * with the channels it should be in and the login honk uses on it: the one from
+   * --password, or from /register and /verify. From then on the config owns it, so honk
+   * no longer remembers it in state.json. Returns the one line to show, which never holds
+   * the password:
+   *
+   *   Saved HonkLab to /home/goose/.config/honk/config.json.
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
@@ -3434,6 +3441,9 @@ export class IrcManager {
       port,
       tls,
       nick: config.nick,
+      username: config.username,
+      password: config.password,
+      authMethod: config.authMethod,
       channels,
       ...(config.tlsFingerprint ? { tlsFingerprint: config.tlsFingerprint } : {}),
     });
@@ -3454,11 +3464,7 @@ export class IrcManager {
     // The config file holds its pin now: a command no longer changes it.
     this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [
-      { text: `Saved ${config.host} to ${path}:`, kind: "system" },
-      { text: entryText(entry), kind: "system" },
-      { text: 'To log in with a password, add "password" to it there.', kind: "system" },
-    ];
+    return [{ text: `Saved ${server.name} to ${path}.`, kind: "system" }];
   }
 
   /**

@@ -169,7 +169,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     summary: "Finish a /register with the code the server sent you",
     example: "/verify goose 39281",
   },
-  { name: "save", summary: "Save this server to your config file, to connect at every start" },
+  { name: "save", summary: "Save this server and its login to your config file, to connect at every start" },
   {
     name: "trust",
     args: [arg("<sha256-fingerprint>")],

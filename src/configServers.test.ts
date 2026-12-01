@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addServerToConfigText, entryText, existingServer, savedServer, saveServerToConfig } from "./configServers.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -17,6 +17,20 @@ test("the entry leaves out what the defaults already say", () => {
   expect(savedServer({ ...s, port: 6697, tls: true, channels: ["#a"] }).channels).toEqual(["#a"]);
   // The Network's name, so the sidebar shows it before the server says it again.
   expect(savedServer({ ...s, name: "Anet", port: 6697, tls: true })).toEqual({ id: "a", name: "Anet", host: "a.example", nick: "goose" });
+});
+
+test("the entry keeps the login: username, and a password with its authMethod (#413)", () => {
+  const s = { id: "a", name: "a.example", host: "a.example", port: 6697, tls: true, nick: "goose", channels: [] as string[] };
+  expect(savedServer({ ...s, username: "goose", password: "hunter2", authMethod: "sasl" })).toEqual({
+    id: "a",
+    host: "a.example",
+    nick: "goose",
+    username: "goose",
+    password: "hunter2",
+    authMethod: "sasl",
+  });
+  // No password: no "password" key, and no authMethod that would ask for one.
+  expect(savedServer({ ...s, authMethod: "sasl" })).toEqual({ id: "a", host: "a.example", nick: "goose" });
 });
 
 test("the entry is one line of JSON with spaces", () => {
@@ -133,4 +147,22 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   const fresh = join(dir, "new.json");
   saveServerToConfig(fresh, otw);
   expect(JSON.parse(readFileSync(fresh, "utf-8"))).toEqual({ servers: [otw] });
+});
+
+test("a saved password makes the file 0600, also through a symlink; without one the mode stays (#413)", () => {
+  const dir = tempDir("save-secret");
+  mkdirSync(join(dir, "dotfiles"));
+  const real = join(dir, "dotfiles", "honk.json");
+  writeFileSync(real, `{ "theme": "nord" }\n`);
+  chmodSync(real, 0o644);
+  const link = join(dir, "config.json");
+  symlinkSync(real, link);
+  const modeOf = (p: string) => (statSync(p).mode & 0o777).toString(8);
+
+  saveServerToConfig(link, { id: "x", host: "x.example", nick: "goose" });
+  expect(modeOf(real)).toBe("644");
+  saveServerToConfig(link, { ...otw, password: "hunter2", authMethod: "sasl" });
+  expect(modeOf(real)).toBe("600");
+  expect(lstatSync(link).isSymbolicLink()).toBe(true);
+  expect(readdirSync(join(dir, "dotfiles"))).toEqual(["honk.json"]);
 });
