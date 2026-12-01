@@ -185,6 +185,38 @@ for (const count of [3, 60]) {
   }
 }
 
+test.each([
+  // Half the rows of the feed: 9.
+  ["PageUp", "\x1b[5~", {}, [3, 5, 7, 8, 9]],
+  ["Shift+Up", "\x1b[A", { shift: true }, [1, 2, 3]],
+] as const)("%s slides the chat up a few rows per frame", async (_name, key, modifiers, steps) => {
+  const scrollFrames = manualFrames();
+  const pane = await renderPane({ messages: Array.from({ length: 60 }, (_, i) => message(i)) }, 60, {
+    inputFocused: true,
+    scrollFrames,
+  });
+  /** The number in the first "line N" on screen. */
+  const top = async () => {
+    await act(async () => {
+      await pane.renderOnce();
+    });
+    return Number(/line (\d+)/.exec(pane.captureCharFrame())?.[1]);
+  };
+  try {
+    const start = await top();
+    await act(async () => pane.mockInput.pressKey(key, modifiers));
+    const tops = [await top()];
+    while (scrollFrames.waiting() > 0) {
+      await act(async () => scrollFrames.run());
+      tops.push(await top());
+    }
+    // How far up the view is after the key and after each frame.
+    expect(tops.map((t) => start - t)).toEqual([...steps]);
+  } finally {
+    await pane.destroy();
+  }
+});
+
 test("a day divider goes above the first line of each day, and above the new divider", async () => {
   const today = noonToday();
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 23, 59);

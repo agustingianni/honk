@@ -16,8 +16,8 @@ export interface ScrollTarget {
 
 /**
  * Moves a scroll view a few rows per frame instead of all at once, so a turn of the
- * wheel or a PageUp slides instead of jumping. A terminal moves text by whole rows only, so this
- * is as smooth as a terminal can scroll.
+ * wheel or a PageUp slides instead of jumping. A terminal moves text by whole rows
+ * only, so this is as smooth as a terminal can scroll.
  *
  * Each step moves a third of the rows still to go, at least one. A small turn moves
  * one row per frame, and a long trackpad swipe starts fast and slows down at the end:
@@ -28,10 +28,11 @@ export interface ScrollTarget {
  * The steps come from the renderer's frames, not from a timer: a timer drifts against
  * the frames, so now and then two steps land in one frame and it jumps two rows.
  *
- * The first step of a turn moves at once, so the view answers the wheel with no delay.
- * A turn the other way starts over. The slide ends at the top or the bottom, and when
- * something else moved the view since the last step, such as a key, a jump to a search
- * hit, the scrollbar, or a switch to another scrollbox. So no jump needs to stop it.
+ * The first step of a turn moves at once, so the view answers with no delay. A turn
+ * the other way starts over. The slide ends at the top or the bottom, and when
+ * something else moved the view since the last step, such as sending a line, a jump
+ * to a search hit, the scrollbar, a load of older Lines, or a switch to another
+ * scrollbox. So no jump needs to stop it.
  */
 export class SmoothScroll {
   private pending = 0;
@@ -77,10 +78,12 @@ export class SmoothScroll {
     this.frame = null;
     const target = this.target();
     if (this.pending === 0 || !target) return this.stop();
-    const rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
-    // OpenTUI applies a scrollBy again after the next layout. Up at the top it moves
-    // nothing now, but after a load of older Lines it would pull the view to the top.
+    let rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
+    // OpenTUI applies a scrollBy again after the next layout. A step past the top moves
+    // only to the top now, but after a load of older Lines the rest of it would pull
+    // the view up. So a step up ends at the top, and at the top there is none.
     if (rows < 0 && target.scrollTop <= 0) return this.stop();
+    if (rows < 0) rows = Math.max(rows, -target.scrollTop);
     this.pending -= rows;
     const before = target.scrollTop;
     target.scrollBy(rows);

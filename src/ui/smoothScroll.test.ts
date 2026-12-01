@@ -98,6 +98,22 @@ describe("SmoothScroll", () => {
     expect(s.target.scrollTop).toBe(201);
   });
 
+  test("a step up never goes past the top, where OpenTUI would apply the rest later", () => {
+    const target = view(1000, 4);
+    const calls: number[] = [];
+    const by = target.scrollBy.bind(target);
+    target.scrollBy = (rows) => {
+      calls.push(rows);
+      by(rows);
+    };
+    const s = setup(target);
+    s.wheel.scroll(-30);
+    s.frames(5);
+    // -10 would pass the top: it moves -4, to the top, and the slide ends there.
+    expect(calls).toEqual([-4]);
+    expect(s.queue.waiting()).toBe(0);
+  });
+
   test("a turn after something else moved the view starts there, at once", () => {
     const s = setup();
     s.wheel.scroll(30);
