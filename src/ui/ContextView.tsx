@@ -25,7 +25,7 @@ interface ContextViewProps {
    * syntax when the Log keeps none for the hit's Network.
    */
   server: ServerState | undefined;
-  /** Runs the steps of a wheel scroll. The renderer's frames by default; a test runs them by hand. */
+  /** For a test: see useWheelScroll. */
   wheelFrames?: Frames;
 }
 
@@ -44,7 +44,7 @@ export function ContextView({
   wheelFrames,
 }: ContextViewProps) {
   const scrollRef = useRef<ScrollBoxRenderable>(null);
-  const { wheel, scrollboxProps: wheelProps } = useWheelScroll(scrollRef, { frames: wheelFrames });
+  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
@@ -52,20 +52,16 @@ export function ContextView({
   // The hit starts a third of the way down (scrollHitIntoView).
   useEffect(() => {
     const sb = scrollRef.current;
-    if (!sb || !matchId) return;
-    wheel.stop();
-    scrollHitIntoView(sb, `ctx-${matchId}`);
-  }, [matchId, wheel]);
+    if (sb && matchId) scrollHitIntoView(sb, `ctx-${matchId}`);
+  }, [matchId]);
 
   useKeyboard((key) => {
     if (!focused) return;
     const sb = scrollRef.current;
     if (key.name === "escape") onBack();
     else if (key.name === "pageup" || key.name === "pagedown") {
-      wheel.stop();
       sb?.scrollBy(key.name === "pageup" ? -0.5 : 0.5, "viewport");
     } else if (key.name === "up" || key.name === "down") {
-      wheel.stop();
       sb?.scrollBy(key.name === "up" ? -1 : 1);
     }
   });

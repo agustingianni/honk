@@ -1,6 +1,6 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import { type Frames, WheelScroll } from "./wheelScroll.ts";
 
 /** Rows per turn of the mouse wheel. */
@@ -13,44 +13,21 @@ const WHEEL_LINES = 3;
  */
 const NO_WHEEL_STEP = { tick: () => 0, reset: () => {} };
 
-interface WheelScrollOptions {
-  /**
-   * Runs after each step, with the rows it tried to move, also when the view could not
-   * move. False ends the scroll. The latest one passed is the one that runs.
-   */
-  afterStep?: (rows: number) => boolean;
-  /** The renderer's frames by default; a test runs them by hand. */
-  frames?: Frames;
-  /** A change ends a scroll still sliding, such as a switch to another Buffer. */
-  resetKey?: unknown;
-}
-
 /**
- * Makes the mouse wheel slide the scrollbox in `scrollRef` a few rows per frame (see
- * wheelScroll.ts). Spread `scrollboxProps` on the scrollbox:
+ * Props that make the mouse wheel slide the scrollbox in `scrollRef` a few rows per
+ * frame (see wheelScroll.ts):
  *
- *   const { wheel, scrollboxProps } = useWheelScroll(scrollRef);
- *   <scrollbox ref={scrollRef} {...scrollboxProps}>
+ *   const wheelProps = useWheelScroll(scrollRef);
+ *   <scrollbox ref={scrollRef} {...wheelProps}>
  *
- * Call `wheel.stop()` before a jump that puts the view somewhere else.
+ * `frames` runs the steps: the renderer's frames by default, and a queue a test runs by
+ * hand (manualFrames).
  */
-export function useWheelScroll(
-  scrollRef: RefObject<ScrollBoxRenderable | null>,
-  { afterStep, frames, resetKey }: WheelScrollOptions = {},
-) {
+export function useWheelScroll(scrollRef: RefObject<ScrollBoxRenderable | null>, frames?: Frames) {
   const renderer = useRenderer();
-  const afterStepRef = useRef(afterStep);
-  afterStepRef.current = afterStep;
   const wheelRef = useRef<WheelScroll | null>(null);
   wheelRef.current ??= new WheelScroll(
-    (rows) => {
-      const sb = scrollRef.current;
-      if (!sb) return false;
-      const before = sb.scrollTop;
-      sb.scrollBy(rows);
-      const moved = sb.scrollTop !== before;
-      return (afterStepRef.current?.(rows) ?? true) && moved;
-    },
+    () => scrollRef.current,
     frames ?? {
       // -1: the renderer cannot draw, and no frame will come.
       request: (fn) => {
@@ -61,20 +38,16 @@ export function useWheelScroll(
     },
   );
   const wheel = wheelRef.current;
-  // A layout effect: it runs in the same commit that mounts the next scrollbox, so no
-  // frame can come between and move the new one.
-  useLayoutEffect(() => () => wheel.stop(), [resetKey, wheel]);
-
-  const scrollboxProps = {
-    scrollAcceleration: NO_WHEEL_STEP,
-    // A press, such as on the scrollbar, puts the view somewhere else: the slide ends.
-    onMouseDown: () => wheel.stop(),
-    onMouseScroll: (event: { scroll?: { direction?: string; delta?: number } }) => {
-      const direction = event.scroll?.direction;
-      if (direction !== "up" && direction !== "down") return;
-      const rows = WHEEL_LINES * (event.scroll?.delta ?? 1);
-      wheel.scroll(direction === "up" ? -rows : rows);
-    },
-  };
-  return { wheel, scrollboxProps };
+  return useMemo(
+    () => ({
+      scrollAcceleration: NO_WHEEL_STEP,
+      onMouseScroll: (event: { scroll?: { direction?: string; delta?: number } }) => {
+        const direction = event.scroll?.direction;
+        if (direction !== "up" && direction !== "down") return;
+        const rows = WHEEL_LINES * (event.scroll?.delta ?? 1);
+        wheel.scroll(direction === "up" ? -rows : rows);
+      },
+    }),
+    [wheel],
+  );
 }

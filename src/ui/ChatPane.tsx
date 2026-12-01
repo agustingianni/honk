@@ -69,7 +69,7 @@ interface ChatPaneProps {
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
    */
   jump?: { readonly lineId: string; readonly onBack: () => void };
-  /** Runs the steps of a wheel scroll. The renderer's frames by default; a test runs them by hand. */
+  /** For a test: see useWheelScroll. */
   wheelFrames?: Frames;
 }
 
@@ -587,9 +587,6 @@ export function ChatPane({
     }
 
     const sb = scrollRef.current;
-    if (key.name === "pageup" || key.name === "pagedown" || (key.shift && (key.name === "up" || key.name === "down"))) {
-      wheel.stop();
-    }
     // Scrolling up at the top loads older Lines, also in a Buffer that fits on the
     // screen, whose scroll position never moves.
     if (key.name === "pageup" || key.name === "pagedown") {
@@ -644,7 +641,7 @@ export function ChatPane({
     const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
     setInputText("");
     if (lines.length > 0) onPasteLines(lines);
-    jumpToBottom();
+    scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   });
 
   // "New messages below": the id of the last line on screen when the view left the
@@ -672,18 +669,8 @@ export function ChatPane({
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
-  // The wheel slides the view a few rows per frame. Up at the top, it loads older Lines,
-  // also in a Buffer that fits on the screen, whose scroll position never moves. A load
-  // keeps the top Line in place on its next render, so the slide ends there. A slide
-  // still going in one Buffer must not move the next one.
-  const { wheel, scrollboxProps: wheelProps } = useWheelScroll(scrollRef, {
-    afterStep: (rows) => {
-      if (rows < 0) loadOlderAtTop();
-      return keepAtTopRef.current === null;
-    },
-    frames: wheelFrames,
-    resetKey: bufferKey,
-  });
+  // The wheel slides the view a few rows per frame.
+  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -748,9 +735,7 @@ export function ChatPane({
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
-    if (!sb || !jump) return;
-    wheel.stop();
-    scrollHitIntoView(sb, rowId(jump.lineId));
+    if (sb && jump) scrollHitIntoView(sb, rowId(jump.lineId));
   }, [jump]);
   let newBelow = 0;
   if (lastSeenId !== null && buffer) {
@@ -789,10 +774,7 @@ export function ChatPane({
     [findNick, onSelectUser, onJoinChannel],
   );
 
-  const jumpToBottom = () => {
-    wheel.stop();
-    scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
-  };
+  const jumpToBottom = () => scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
 
   const title = buffer ? buffer.name : STATUS_BUFFER;
   // Cut at the end to fit beside the title and the user count (2 + 2 padding,
@@ -832,7 +814,7 @@ export function ChatPane({
     onSubmit(text);
     setInputText("");
     // Sending a line means you want to see it, even if you had scrolled up.
-    jumpToBottom();
+    scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   };
 
   const now = new Date();
@@ -924,6 +906,12 @@ export function ChatPane({
         stickyScroll
         stickyStart="bottom"
         scrollX={false}
+        onMouseScroll={(event: { scroll?: { direction?: string } }) => {
+          // Scrolling up at the top loads older Lines, also in a Buffer that fits on
+          // the screen, whose scroll position never moves.
+          if (event.scroll?.direction === "up") loadOlderAtTop();
+          wheelProps.onMouseScroll(event);
+        }}
         style={scrollboxStyle(theme.bgBase)}
       >
         {/* No top padding: the header's own bottom padding is the gap. */}
