@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fakeClock } from "../../fakeClock.ts";
+import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import type { ProtocolEvent } from "./events.ts";
 import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
@@ -1147,6 +1148,16 @@ describe("Session: what the switch-over needs", () => {
       [7000, false],
     ]);
     expect(srv.open).toBe(false);
+  });
+
+  test("a server that took the connection but never answered the TLS hello gets the plain probe too (#321)", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: TLS_HANDSHAKE_TIMEOUT }));
+    await start();
+    expect(srv.written).toEqual(["CAP LS 302"]);
+    srv.send(":irc.example.org NOTICE * :*** Looking up your hostname");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
   });
 
   test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
