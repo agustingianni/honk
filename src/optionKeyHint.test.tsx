@@ -1,0 +1,71 @@
+import { afterEach, expect, test } from "bun:test";
+import { act } from "react";
+import { altKey, applyPlatform, optionKeyHint, withAltName } from "./altKey.ts";
+import { IrcManager } from "./irc/manager.ts";
+import { renderApp } from "./testApp.tsx";
+import { statusHints } from "./ui/statusHints.ts";
+
+let destroy: (() => void) | undefined;
+
+afterEach(() => {
+  destroy?.();
+  applyPlatform("linux");
+});
+
+const HINT = 'Option+L typed "¬"';
+
+/** honk with one server it does not connect to, rendered, on `platform`. */
+async function honk(platform: NodeJS.Platform) {
+  applyPlatform(platform);
+  const manager = new IrcManager();
+  manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+  const app = await renderApp({ off: "no log in this test" }, manager);
+  destroy = () => void app.destroy();
+  return app;
+}
+
+test("on macOS, the Option+L character in an empty input says why, once, and stays typed", async () => {
+  const app = await honk("darwin");
+  await act(async () => app.mockInput.typeText("¬"));
+  let s = await app.screenUntil((x) => x.includes(HINT));
+  expect(s).toContain("so honk did not open the channel list");
+  await act(async () => app.mockInput.pressBackspace());
+  await act(async () => app.mockInput.typeText("¬"));
+  s = await app.screen();
+  expect(s.split(HINT)).toHaveLength(2);
+  expect(s).toContain("❯ ¬");
+});
+
+test("the character after other text is only a character", async () => {
+  const app = await honk("darwin");
+  await act(async () => app.mockInput.typeText("a¬"));
+  const s = await app.screenUntil((x) => x.includes("a¬"));
+  expect(s).not.toContain(HINT);
+});
+
+test("off macOS, the character is only a character", async () => {
+  const app = await honk("linux");
+  await act(async () => app.mockInput.typeText("¬"));
+  const s = await app.screenUntil((x) => x.includes("¬"));
+  expect(s).not.toContain(HINT);
+});
+
+test("each Option key honk uses has its character", () => {
+  applyPlatform("darwin");
+  expect(optionKeyHint("∑")).toStartWith('Option+W typed "∑", so honk did not close this buffer.');
+  expect(optionKeyHint("¡")).toContain("Option+1");
+  expect(optionKeyHint("™")).toContain("go to pin 2");
+  expect(optionKeyHint("ª")).toContain("Option+9");
+  expect(optionKeyHint("é")).toBeUndefined();
+});
+
+test("keys are named Option on macOS and Alt elsewhere", () => {
+  const all = { sidebarFits: true, nicklistFits: true, canListChannels: true, pinCount: 3, update: null };
+  const keys = () => statusHints(all, 200).map((h) => h.key);
+  expect(altKey("L")).toBe("Alt+L");
+  expect(keys()).toContain("Alt+1-3");
+  applyPlatform("darwin");
+  expect(altKey("L")).toBe("Option+L");
+  expect(withAltName("List channels (also Alt+L)")).toBe("List channels (also Option+L)");
+  expect(keys()).toEqual(expect.arrayContaining(["Option+U", "Option+L", "Option+1-3"]));
+});

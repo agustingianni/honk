@@ -58,6 +58,11 @@ interface ChatPaneProps {
    * many came.
    */
   onLoadOlder?: () => number;
+  /**
+   * A key typed into the empty input, such as "\u00ac" from a Mac terminal that sent
+   * Option+L as a character. App decides whether it was meant as an Option key.
+   */
+  onFirstKey?: (typed: string) => void;
   /** The most cells the nick column takes, from the "nickColumnMax" config key. 16 when left out. */
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
@@ -461,6 +466,7 @@ export function ChatPane({
   onCompleteChannel,
   onOpenLink = openLink,
   onLoadOlder,
+  onFirstKey,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
   joinPart = "all",
@@ -537,6 +543,7 @@ export function ChatPane({
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
+    if (current === "" && !key.ctrl && !key.meta && key.sequence) onFirstKey?.(key.sequence);
 
     // The open list takes Esc, Enter, Tab, Shift+Tab, Up and Down. Other keys edit the
     // input as usual, and the list filters again (see handleInput).

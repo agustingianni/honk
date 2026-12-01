@@ -1,5 +1,6 @@
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { altKey, withAltName } from "../altKey.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
@@ -643,7 +644,7 @@ export function Omnibox({
           // The label starts with "/", so the name's positions move by one.
           highlights: labelHighlights(match, cmd.name.length + 1, 1),
           labelColor: theme.cyan,
-          detail: cmd.summary,
+          detail: withAltName(cmd.summary),
           ...slashAction(cmd),
         }));
       if (matches.length === 0 && word) {
@@ -693,7 +694,7 @@ export function Omnibox({
             id: "cmd-close",
             label: `Channel: Close ${active.buffer}`,
             detail: activeServer?.name,
-            hint: "Alt+W",
+            hint: altKey("W"),
             onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
@@ -708,7 +709,7 @@ export function Omnibox({
           {
             id: "cmd-close",
             label: `User: Close DM with ${active.buffer}`,
-            hint: "Alt+W",
+            hint: altKey("W"),
             onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
@@ -765,7 +766,7 @@ export function Omnibox({
         {
           id: "cmd-nicklist",
           label: "View: Toggle User List",
-          hint: "Alt+U",
+          hint: altKey("U"),
           onSelect: onToggleNicklist,
         },
       );
@@ -791,7 +792,7 @@ export function Omnibox({
           add({
             id: `cmd-list-${s.id}`,
             label: `Server: List Channels on ${s.name}`,
-            hint: s.id === activeServer?.id ? "Alt+L" : undefined,
+            hint: s.id === activeServer?.id ? altKey("L") : undefined,
             historyKey: "cmd-list",
             onSelect: () => openChannels(s.id, ""),
             keepOpen: true,

@@ -894,6 +894,13 @@ export class IrcManager {
     this.pushMessage(id, STATUS_BUFFER, makeMessage("system", text));
   }
 
+  /** Shows a line from honk itself in the buffer on screen, such as a hint about a key. */
+  addNoticeHere(text: string): void {
+    const active = this.active;
+    if (!active) return;
+    this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+  }
+
   /**
    * Shows that a newer release exists: a short label in the status bar, which
    * stays visible in every buffer, and the full lines in *status.
