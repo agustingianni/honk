@@ -132,6 +132,12 @@ honk --server irc.libera.chat --nick goose --channel '#libera'
 honk ircs://irc.libera.chat/#libera
 ```
 
+A link on the command line may come from a web page, so honk does not join its
+channels by itself. It opens `#libera` and shows "Press Enter to join #libera on
+irc.libera.chat." Press Enter there to join. A channel in your config, or one
+honk remembers for that server, joins as usual. So does a `--channel` that you
+type, and a link that you type with `/connect`.
+
 Or start honk and connect from inside it. honk uses TLS on port 6697 and your
 user name as the nick, unless you give a port or a nick:
 

@@ -174,6 +174,12 @@ export interface BufferState {
    * (a /join) brings it back. Text typed in it is not sent. See Membership.kick.
    */
   kicked?: boolean;
+  /**
+   * A channel of a link on the command line, which a web page may have chosen: honk
+   * has not joined it, and joins it when you press Enter in it. Until then it is not
+   * joined on a reconnect and not remembered. Any JOIN of yours ends it.
+   */
+  joinOnEnter?: boolean;
 }
 
 export interface ReconnectInfo {

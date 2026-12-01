@@ -264,8 +264,12 @@ export type LoadedConfig = AppConfig & {
    * whether the command line named its nick (see startServers).
    */
   addedServer?: AddedServer;
-  /** The channel keys in a URL on the command line, for this run only: never in a config (#319). */
-  joinKeys?: { serverId: string; keys: Record<string, string> };
+  /**
+   * The channels of a URL on the command line, which a web page may have chosen: honk
+   * opens their buffers but joins one only when you press Enter there. Their keys are for
+   * this run only: never in a config (#319).
+   */
+  link?: { serverId: string; channels: string[]; keys?: Record<string, string> };
 };
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
@@ -281,7 +285,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "joinKeys"> = {
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = {
     servers: [],
     path: typeof flags.config === "string" ? candidates[0] : undefined,
   };
@@ -326,7 +330,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       ...((target.port ?? portFlag) !== undefined ? { port } : {}),
       ...((tlsFlag ?? target.tls) !== undefined ? { tls } : { plainIfNew: target.plainIfNew }),
       ...((nickFlag ?? target.nick) !== undefined ? { nick: nickFlag ?? target.nick } : {}),
-      channels: mergeChannels(target.channels, channelFlags),
+      // Only the typed --channel flags join at once: the URL's channels wait (see `link`).
+      channels: mergeChannels([], channelFlags),
     };
 
     const plainLink = target.plainIfNew && tlsFlag === undefined ? { plainLink: wanted.port !== undefined ? { port } : {} } : {};
@@ -363,7 +368,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
       // Not in the config file: honk remembers it after its first login (docs/adr/0006).
       ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined, ...plainLink } }),
-      ...(target.keys ? { joinKeys: { serverId: merged.id, keys: target.keys } } : {}),
+      ...(target.channels.length > 0
+        ? { link: { serverId: merged.id, channels: target.channels, ...(target.keys ? { keys: target.keys } : {}) } }
+        : {}),
     };
   }
 

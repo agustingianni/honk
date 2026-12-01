@@ -675,11 +675,11 @@ export function Omnibox({
       );
       if (buf?.kind === "channel" && active) {
         add(
-          // A channel you were kicked from can only be joined again.
-          buf.kicked
+          // A channel you were kicked from, or one from a link, can only be joined.
+          buf.kicked || buf.joinOnEnter
             ? {
                 id: "cmd-rejoin",
-                label: `Channel: Rejoin ${active.buffer}`,
+                label: `Channel: ${buf.kicked ? "Rejoin" : "Join"} ${active.buffer}`,
                 detail: activeServer?.name,
                 onSelect: () => onRunCommand("/join"),
               }

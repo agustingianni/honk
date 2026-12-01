@@ -11,7 +11,7 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { kickedText } from "../irc/commands.ts";
+import { joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
@@ -802,7 +802,14 @@ export function ChatPane({
 
   const handleSubmit = (val: string) => {
     const text = val || inputValue;
-    if (!text.trim()) return;
+    if (!text.trim()) {
+      // Enter alone joins a channel from a link (see BufferState.joinOnEnter).
+      if (buffer?.joinOnEnter) {
+        onSubmit("");
+        setInputText("");
+      }
+      return;
+    }
     const hist = historyRef.current;
     if (hist[hist.length - 1] !== text) {
       hist.push(text);
@@ -1013,7 +1020,13 @@ export function ChatPane({
           flexGrow={1}
           focused={inputFocused}
           value={inputValue}
-          placeholder={buffer?.kicked ? kickedText(buffer.name, "...") : "Message or /help..."}
+          placeholder={
+            buffer?.kicked
+              ? kickedText(buffer.name, "...")
+              : buffer?.joinOnEnter
+                ? joinOnEnterText(buffer.name, undefined, "...")
+                : "Message or /help..."
+          }
           backgroundColor={theme.bgInput}
           textColor={theme.fgBright}
           // Set these too: the input copies them once, when it is created.
