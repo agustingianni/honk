@@ -1,6 +1,7 @@
 import { altKey } from "../altKey.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
+import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
 /** One argument of a slash command. */
@@ -47,7 +48,14 @@ const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
 const optional = (syntax: string, fits: (word: string) => boolean): CommandArg => ({ syntax, fits });
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
-  { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
+  {
+    name: "join",
+    aliases: ["j"],
+    args: [arg("<#channel>[,#more]"), arg("[key]")],
+    summary: "Join channels",
+    more: "/join 0 leaves every channel you are in on this server, after it asks you",
+    example: "/join #rust",
+  },
   {
     name: "close",
     args: [arg("[#channel|nick]")],
@@ -112,6 +120,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "kickban", args: [arg("<nick>"), rest("[reason]")], summary: "Ban someone as /ban does, then kick them", example: "/kickban troll spam" },
   { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
   { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },
+  {
+    name: "knock",
+    args: [arg("<#channel>"), rest("[message]")],
+    summary: "Ask the operators of a closed channel to invite you",
+    more: "Only on a server that offers KNOCK",
+    example: "/knock #secret",
+  },
   { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
   {
     name: "who",
@@ -147,6 +162,20 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     args: [arg("<sha256-fingerprint>")],
     summary: "Trust this server's own certificate by its fingerprint",
     more: "Until honk quits",
+  },
+  {
+    name: "setname",
+    args: [rest("<real name>")],
+    summary: "Change your real name",
+    more: "Only on a server with the setname capability. It lasts until honk reconnects: set realname in your config to keep it",
+    example: "/setname Goose the Bird",
+  },
+  {
+    name: "oper",
+    args: [arg("<name>"), rest("<password>")],
+    summary: "Log in as an IRC operator",
+    more: "honk keeps this line out of the Log and the input history",
+    example: "/oper goose hunter2",
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
@@ -290,6 +319,34 @@ export function commandHint(line: string): CommandHint | undefined {
 function commandWords(name: string, line: string): string | undefined {
   const m = new RegExp(`^/${name}(?:\\s+(.*))?$`, "i").exec(line.trim());
   return m ? (m[1] ?? "") : undefined;
+}
+
+/**
+ * True for a typed line that holds a password, which the input history must not keep:
+ * /oper, a line that /raw sends and the trace would hide (OPER, PASS, NickServ
+ * IDENTIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
+ *
+ *   holdsPassword("/oper goose hunter2")                -> true
+ *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
+ *   holdsPassword("/msg alice identify yourself")       -> false
+ */
+export function holdsPassword(line: string): boolean {
+  const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
+  if (!m) return false;
+  const rest = m[2]!;
+  switch (findSlashCommand(m[1]!)?.name) {
+    case "oper":
+      return true;
+    case "raw":
+      return redact(rest, "", undefined) !== rest;
+    case "msg":
+    case "query": {
+      const [, target = "", text = ""] = /^(\S+)\s*(.*)$/.exec(rest) ?? [];
+      return text !== "" && hidePasswords(target, text) !== text;
+    }
+    default:
+      return false;
+  }
 }
 
 /** The words after "/search", or undefined if `line` is not a /search command. */

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { server as testServer } from "../testFixtures.ts";
 import { fakeClock } from "../fakeClock.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
+import { holdsPassword } from "./commands.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
 import { pinByCommand } from "./trust.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
@@ -47,6 +48,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     fit: (_command: string, _target: string, text: string) => text.slice(0, 5),
     // In every channel: /join alone has nothing to rejoin.
     isIn: () => true,
+    channels: [{ name: "#rust" }, { name: "#go" }],
     join: (channels: { name: string }[]) => {
       sent.push(`JOIN ${channels.map((c) => c.name).join(",")}`);
       return { refused: [] };
@@ -90,6 +92,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
       asked.push(`ctcp ${nick} ${command}`);
       return ctcpQueries.ask(id, nick, command, text);
     },
+    leaveAll: (id) => void sent.push(`leaveAll ${id}`),
     cycle: (_id, channel, reason) => {
       sent.push(`cycle ${channel}${reason ? ` ${reason}` : ""}`);
       return reason.slice(0, 5);
@@ -790,6 +793,87 @@ describe("/ctcp and /ping (#366)", () => {
     expect(replies[3]).toBe("error: Use /me to send an action.");
     expect(replies[4]).toStartWith("error: ");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("/knock, /oper, /setname and /join 0 (#374)", () => {
+  test("/knock sends KNOCK with the message as typed, when the server offers KNOCK", () => {
+    const { isupport, sent, replies, commands } = setup("#rust");
+    isupport.apply(["goose", "KNOCK", "are supported"]);
+    commands.run("knock #secret");
+    // The fake fit cuts every text to 5 bytes.
+    commands.run("knock #secret let me in");
+    expect(sent).toEqual(["KNOCK #secret", "KNOCK #secret let m"]);
+    expect(replies).toEqual([expect.stringMatching(/^system: The message was too long for one line/)]);
+  });
+
+  test("/knock without a channel shows its usage, and without KNOCK in 005 it sends nothing", () => {
+    const { isupport, sent, replies, commands } = setup("#rust");
+    commands.run("knock #secret");
+    isupport.apply(["goose", "KNOCK", "are supported"]);
+    commands.run("knock");
+    commands.run("knock secret");
+    expect(replies).toEqual([
+      "error: lab does not offer KNOCK. To send it anyway, type /raw KNOCK #secret.",
+      "error: Usage: /knock <#channel> [message]",
+      "error: Usage: /knock <#channel> [message]",
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  test("/oper sends OPER with the whole password, and shows its usage when one is missing", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("oper goose correct horse");
+    commands.run("oper");
+    commands.run("oper goose");
+    expect(sent).toEqual(["OPER goose correct horse"]);
+    expect(replies).toEqual(["error: Usage: /oper <name> <password>", "error: Usage: /oper <name> <password>"]);
+  });
+
+  test("holdsPassword finds the lines the trace or the Log would hide, and no other", () => {
+    const secret = [
+      "/oper admin x",
+      "/OPER admin correct horse",
+      "/raw oper admin x",
+      "/raw PASS hunter2",
+      "/raw PRIVMSG NickServ :IDENTIFY goose hunter2",
+      "/msg NickServ IDENTIFY goose hunter2",
+      "/query nickserv register pw me@example.org",
+    ];
+    const plain = ["/oper", "/operator x", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
+    expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
+    expect(plain.filter(holdsPassword)).toEqual([]);
+  });
+
+  test("/setname sends SETNAME with the setname cap, and says the server lacks it otherwise", () => {
+    const on = setup("#rust", ["setname"]);
+    on.commands.run("setname Goose the Bird");
+    on.commands.run("setname");
+    expect(on.sent).toEqual(["SETNAME Goose the Bird"]);
+    expect(on.replies).toEqual(["error: Usage: /setname <real name>"]);
+
+    const off = setup("#rust");
+    off.commands.run("setname Goose");
+    expect(off.sent).toEqual([]);
+    expect(off.replies).toEqual(["error: lab does not let you change your real name: it has no setname capability."]);
+  });
+
+  test("/join 0 asks first, and only /join 0 as the next command leaves every channel", () => {
+    const { sent, replies, commands } = setup("#rust");
+    commands.run("join 0");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["system: Leave all 2 channels on lab? Type /join 0 again to leave."]);
+    commands.run("j 0");
+    expect(sent).toEqual(["leaveAll lab"]);
+
+    // Another command, or a chat line, in between drops the question.
+    sent.length = 0;
+    commands.run("join 0");
+    commands.run("whois bob");
+    commands.run("join 0");
+    commands.textSent();
+    commands.run("join 0");
+    expect(sent).toEqual(["WHOIS bob"]);
   });
 });
 

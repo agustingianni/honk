@@ -134,6 +134,11 @@ export interface CommandHost {
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
+  /**
+   * /join 0, confirmed: sends JOIN 0, which leaves every channel, and marks each one left
+   * as /part does, so a reconnect does not join it again. See IrcManager.leaveAll.
+   */
+  leaveAll(serverId: string): void;
   /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
   hostOf(serverId: string, nick: string): string | undefined;
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
@@ -174,7 +179,18 @@ export interface CommandHost {
 }
 
 export class Commands {
+  /**
+   * The server where "/join 0" asked "Leave all N channels?". Only the very next
+   * command can confirm it, with "/join 0" again on the same server.
+   */
+  private leaveAllAsked: string | undefined;
+
   constructor(private readonly host: CommandHost) {}
+
+  /** You sent a chat line: like any other command, it drops the question of "/join 0". */
+  textSent(): void {
+    this.leaveAllAsked = undefined;
+  }
 
   /**
    * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
@@ -288,6 +304,10 @@ export class Commands {
       if (elsewhere) this.host.showFrom(activeServerId, kind, text);
       else this.host.show(activeServerId, activeBuffer, makeMessage(kind, text));
     };
+
+    // Any other command, even one that fails, drops the question of "/join 0".
+    const leaveAllAsked = this.leaveAllAsked;
+    this.leaveAllAsked = undefined;
 
     if (server && this.host.demoCommand(cmd, args, rest, server, activeBuffer, reply)) return;
 
@@ -415,6 +435,15 @@ export class Commands {
         const rejoinHere = here?.kind === "channel" && !session.isIn(here.name);
         const words = args[0] ? args : rejoinHere ? [here.name] : [];
         if (!words[0]) return reply(usage("join"), "error");
+        // "JOIN 0" leaves every channel, as in irssi and HexChat, so honk asks first.
+        if (words[0] === "0") {
+          const count = session.channels.length;
+          if (count === 0) return reply(`You are in no channel on ${server.name}.`);
+          if (leaveAllAsked === server.id) return this.host.leaveAll(server.id);
+          this.leaveAllAsked = server.id;
+          const channels = count === 1 ? session.channels[0]!.name : `all ${count} channels`;
+          return reply(`Leave ${channels} on ${server.name}? Type /join 0 again to leave.`);
+        }
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = words[1]?.split(",") ?? [];
 
@@ -662,6 +691,42 @@ export class Commands {
         if (!session || !server) return reply(notConnectedText(server), "error");
         this.host.askingMotd(server.id);
         session.send("MOTD", []);
+        return;
+      }
+
+      case "knock": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const channel = args[0];
+        if (!channel || !isChannelName(channel)) return reply(usage("knock"), "error");
+        if (!session.isupport.has("KNOCK")) {
+          return reply(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`, "error");
+        }
+        // The message as typed, with its inner spaces.
+        const message = rest.slice(channel.length).trim();
+        const cut = message && session.fit("KNOCK", channel, message);
+        session.send("KNOCK", cut ? [channel, cut] : [channel]);
+        if (cut !== message) reply(cutNote("message", cut));
+        return;
+      }
+
+      case "oper": {
+        if (!session) return reply(notConnectedText(server), "error");
+        const name = args[0];
+        // The password as typed: it may hold spaces. The trace hides it (see redact).
+        const password = name ? rest.slice(name.length).trim() : "";
+        if (!name || !password) return reply(usage("oper"), "error");
+        session.send("OPER", [name, password]);
+        return;
+      }
+
+      case "setname": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!rest) return reply(usage("setname"), "error");
+        if (!session.caps.has("setname")) {
+          return reply(`${server.name} does not let you change your real name: it has no setname capability.`, "error");
+        }
+        // The server echoes SETNAME back, and honk shows it then; a refusal comes as FAIL SETNAME.
+        session.send("SETNAME", [rest]);
         return;
       }
 

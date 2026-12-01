@@ -39,7 +39,7 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 
 - Registration, CAP (`batch`, `draft/chathistory`, `draft/event-playback`,
   `draft/message-redaction`, `draft/pre-away`, `draft/read-marker`, `echo-message`, `labeled-response`,
-  `message-tags`, `sasl`, `server-time`), and SASL PLAIN. Any account and password works.
+  `message-tags`, `sasl`, `server-time`, `setname`), and SASL PLAIN. Any account and password works.
   With `labeled-response`, a CHATHISTORY reply (the FAIL or the opening BATCH line) carries
   the label of the request. Set `irc.labeledResponse = false` before connecting to test a
   server without labels, or add a cap to `irc.withheldCaps` to leave it out of CAP LS.
@@ -70,6 +70,13 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
   connecting: `null` (the default) sends no MONITOR, and `Infinity` sends it with no limit.
+- KNOCK (in 005 too): 711 to the sender, 710 to each op that is a client, 714 for a
+  channel you are in. Set `irc.knock = false` before connecting for a server without it.
+- OPER: the block `admin` with the password `correct horse` gets 381, a wrong password
+  464, another name 491. Add blocks to `irc.opers`.
+- SETNAME, with the `setname` cap: the echo to you, or `FAIL SETNAME INVALID_REALNAME`
+  for an empty name or one longer than 50 characters.
+- `JOIN 0` leaves every channel, with a PART for each.
 - LIST, as Solanum answers it: 321, one 322 per channel with users (count and topic),
   323. `ELIST=U` and `SAFELIST` are in 005, so `LIST >2` and `LIST <5` filter by user
   count. Masks and other conditions are ignored, and the whole list is sent, as ergo

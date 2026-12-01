@@ -150,6 +150,7 @@ const CAPS = [
   "message-tags",
   "sasl",
   "server-time",
+  "setname",
 ];
 /** Mode letters and prefixes, highest first, as sent in 005 PREFIX. */
 const PREFIXES = "@+";
@@ -269,6 +270,10 @@ export class FakeIrcd {
    * client connects.
    */
   monitorLimit: number | null = null;
+  /** KNOCK in 005, and the KNOCK command. False: no KNOCK, and the command gets 421. */
+  knock = true;
+  /** The OPER blocks: name -> password. OPER with them gets 381, a wrong password 464, another name 491. */
+  readonly opers = new Map<string, string>([["admin", "correct horse"]]);
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
   rejectCap = false;
   /**
@@ -1073,6 +1078,14 @@ export class FakeIrcd {
         return this.onList(c, params);
       case "MONITOR":
         return this.onMonitor(c, params);
+      case "KNOCK":
+        if (!this.knock) return this.unknownCommand(c, command);
+        return this.onKnock(c, params[0] ?? "");
+      case "OPER":
+        return this.onOper(c, params);
+      case "SETNAME":
+        if (!c.caps.has("setname")) return this.unknownCommand(c, command);
+        return this.onSetname(c, params[0] ?? "");
       default:
         return this.unknownCommand(c, command);
     }
@@ -1320,6 +1333,7 @@ export class FakeIrcd {
         ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
         ...(this.chanmodes ? [`CHANMODES=${this.chanmodes}`] : []),
         ...(this.monitorLimit === null ? [] : [this.monitorLimit === Infinity ? "MONITOR" : `MONITOR=${this.monitorLimit}`]),
+        ...(this.knock ? ["KNOCK"] : []),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
@@ -1334,7 +1348,43 @@ export class FakeIrcd {
     this.reply(c, "376", ":End of /MOTD command.");
   }
 
+  /**
+   * KNOCK #chan, as Solanum answers it: 714 if you are in it, 711 to you, and 710 to
+   * each op of it that is a client. Every channel here counts as closed.
+   */
+  private onKnock(c: Client, name: string): void {
+    const ch = this.channels.get(this.lower(name));
+    if (!ch) return this.reply(c, "401", `${name} :No such nick/channel`);
+    if (ch.members.get(this.lower(c.nick!))?.client === c) return this.reply(c, "714", `${ch.name} :You're already on that channel`);
+    for (const m of ch.members.values()) {
+      if (m.client && m.prefix === "@") this.send(m.client, `:${SERVER_NAME} 710 ${m.nick} ${ch.name} ${hostmask(c.nick!)} :has asked for an invite.`);
+    }
+    this.reply(c, "711", `${ch.name} :Your KNOCK has been delivered.`);
+  }
+
+  /** OPER name password: 381 for a block in `opers`, 464 for a wrong password, 491 for no block. */
+  private onOper(c: Client, params: string[]): void {
+    const [name = "", password = ""] = params;
+    if (!name || !password) return this.reply(c, "461", "OPER :Not enough parameters");
+    const want = this.opers.get(name);
+    if (want === undefined) return this.reply(c, "491", ":No appropriate operator blocks were found for your host");
+    if (want !== password) return this.reply(c, "464", ":Password incorrect");
+    this.reply(c, "381", ":You are now an IRC operator");
+  }
+
+  /** SETNAME :realname, as Ergo answers it: FAIL for an empty or long one, else the echo to you. */
+  private onSetname(c: Client, realname: string): void {
+    if (!realname || realname.length > 50) {
+      return this.send(c, `:${SERVER_NAME} FAIL SETNAME INVALID_REALNAME :Realname is not valid`);
+    }
+    this.send(c, `:${hostmask(c.nick!)} SETNAME :${realname}`);
+  }
+
   private onJoin(c: Client, params: string[]): void {
+    // "JOIN 0" leaves every channel, with a PART for each.
+    if (params[0] === "0") {
+      return this.onPart(c, [this.channelsOf(c.nick!).join(",")]);
+    }
     const names = (params[0] ?? "").split(",").filter(Boolean);
     const keys = (params[1] ?? "").split(",");
     names.forEach((name, i) => {

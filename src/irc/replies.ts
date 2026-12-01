@@ -21,6 +21,7 @@ import type { Fatal } from "./protocol/registration.ts";
  * on its own (WHOIS, NAMES, MOTD, ...) or hides it (QUIET_NUMERICS in manager.ts).
  */
 export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
+  "381": "rpl_youreoper",
   "400": "err_unknownerror",
   "401": "err_nosuchnick",
   "402": "err_nosuchserver",
@@ -121,6 +122,11 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "550": "err_badhostmask",
   "551": "err_hostunavail",
   "552": "err_usingsline",
+  "710": "rpl_knock",
+  "711": "rpl_knockdlvr",
+  "712": "err_toomanyknock",
+  "713": "err_chanopen",
+  "714": "err_knockonchan",
   "716": "err_targumodeg",
   "717": "rpl_targnotify",
   "734": "err_monlistfull",
@@ -174,7 +180,7 @@ export function isErrorKind(name: string, kind: "join" | "message" | "nick"): bo
 }
 
 /** Numerics described here that report something that worked, so they show as normal lines. */
-const INFO_REPLIES = new Set(["rpl_targnotify"]);
+const INFO_REPLIES = new Set(["rpl_targnotify", "rpl_youreoper", "rpl_knock", "rpl_knockdlvr"]);
 
 /** How a numeric's line shows: "error" for a failure, "system" for information. */
 export function replyKind(name: string): "error" | "system" {
@@ -232,7 +238,9 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_notregistered: () => "The server has not finished logging you in yet.",
   err_needmoreparams: ([command = "The command"]) => `${command} needs more parameters.`,
   err_alreadyregistered: () => "You are already logged in to this server.",
-  err_passwdmismatch: () => "The server password is wrong.",
+  // At login, the end of the attempt says it instead (see describeEnd). After it, only
+  // OPER gets 464.
+  err_passwdmismatch: () => "The password is wrong.",
   err_yourebannedcreep: (_, text) => `You are banned from this server: ${reasonOf(text)}.`,
   err_channelisfull: joinError("it is full"),
   err_unknownmode: ([mode = "That mode"]) => `${mode} is not a mode this server knows.`,
@@ -246,6 +254,24 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_secureonlychan: joinError("it only allows TLS connections"),
   err_banlistfull: ([channel = "the channel"]) => `The ban list of ${channel} is full.`,
   err_noprivileges: () => "Only IRC operators can do that.",
+  rpl_youreoper: () => "You are now an IRC operator.",
+  err_nooperhost: (_, text) =>
+    text.trim()
+      ? `You can't become an IRC operator: ${reasonOf(text)}.`
+      : "You can't become an IRC operator from this host, or with that name.",
+  // "710 #secret bob!b@host :has asked for an invite.": to the operators of #secret.
+  // Another text, such as InspIRCd's "is KNOCKing: let me in", can hold their message.
+  rpl_knock: ([channel = "your channel", mask = "Someone"], text) => {
+    const nick = mask.split("!")[0];
+    const said = reasonOf(text.trim());
+    const more = said && !/^has asked for an invite$/i.test(said) ? ` (${said})` : "";
+    return `${nick} asks to join ${channel}${more}. Type /invite ${nick} ${channel} to let them in.`;
+  },
+  rpl_knockdlvr: ([channel = "the channel"]) => `Your knock on ${channel} was delivered to its operators.`,
+  err_toomanyknock: ([channel = "that channel"], text) =>
+    `You can't knock on ${channel} again yet${text.trim() ? `: ${reasonOf(text)}` : ""}.`,
+  err_chanopen: ([channel = "That channel"]) => `${channel} is open, so there is no need to knock. Type /join ${channel}.`,
+  err_knockonchan: ([channel = "that channel"]) => `You are already in ${channel}.`,
   err_chanoprivsneeded: ([channel = "the channel"]) =>
     `You must be a channel operator in ${channel} to do that.`,
   err_restricted: () => "Your connection is restricted, so the server refused that.",
@@ -741,6 +767,7 @@ const STANDARD_REPLY_PREFIX: Record<string, string> = {
   JOIN: "Could not join",
   REGISTER: "Could not register the account",
   AUTHENTICATE: "Login failed",
+  SETNAME: "Could not change your real name",
 };
 
 /**
