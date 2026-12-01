@@ -223,11 +223,11 @@ only digits is read as a second port, so `/connect irc.example.org 6697 123456`
 stops with an error. honk ignores a password in a URL, such as
 `ircs://alex:secret@irc.example.org`.
 
-`/connect` cannot take a password. To log in with one, add the server with
-`/connect` and type `/save` (see below). The login does not have to work
-first. Then add `"password"` (SASL) or `"serverPassword"` to that server in
-your config file, and start honk again. Or start honk with `--password`:
-`honk --server irc.example.org --nick alex --password secret`.
+`/connect` cannot take a password. To log in with one, start honk with
+`--password`: `honk --server irc.example.org --nick alex --password secret`.
+Then type `/save` to keep the server and its password (see below). Or add the
+server with `/connect`, type `/save`, and add `"password"` (SASL) or
+`"serverPassword"` to that server in your config file.
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
@@ -261,8 +261,9 @@ After `/disconnect`, it comes back disconnected. Typing `/close` in its
 `~/.local/state/honk/state.json`, not in your config, with one list for each
 config file: `honk --config test.json` does not connect to the servers you use
 every day. honk never saves a password there, so a server you first add with
-`--password` is not remembered. If you later add the same host and port to
-your config, the config's entry replaces the remembered one.
+`--password` is not kept in state.json: type `/save` to keep it in your config
+file. If you later add the same host and port to your config, the config's
+entry replaces the remembered one.
 
 A server you open with a link, such as `honk ircs://irc.example.org/#rust`,
 is for this run only, because a web page can make that link. honk does not
@@ -271,15 +272,52 @@ config uses that server, and its nick changes nothing that honk saves. Its
 channels wait for you to press Enter in them. `/save` keeps a server from a
 link.
 
-To keep the server in your config file instead, for example to add a
-password, type `/save`. honk adds it to `"servers"`, without a password:
+To keep the server in your config file instead, type `/save`. honk adds it
+to `"servers"`, with the channels you are in:
 
 ```
 /save
-Saved ircs.overthewire.org to /Users/goose/.config/honk/config.json:
-{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
-To log in with a password, add "password" to it there.
+Saved OverTheWire to /Users/goose/.config/honk/config.json.
 ```
+
+```json
+{ "id": "ircs.overthewire.org", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "channels": ["#wargames"] }
+```
+
+`/save` also saves the login honk uses on that server, if it has one: from
+`--password`, or an account you just made with `/register`:
+
+```
+/register * correct-horse
+Registered the account goose: Account successfully registered.
+Until honk quits, it logs in as goose each time it reconnects to HonkLab.
+Type /save to log in at every start.
+/save
+Saved HonkLab to /Users/goose/.config/honk/config.json.
+```
+
+The entry then has `"password"` and `"authMethod": "sasl"`, and after
+`/register` also `"username"`, so honk logs in at every start. honk never prints the password. When the file
+gets a password, honk makes it mode 0600, so only you can read it.
+
+When the server is in your config file already, `/save` updates its entry. It
+writes only what you changed with a command since honk started: the login from
+`/register` or `/verify`, and a `tlsFingerprint` from `/trust`. Your other keys
+stay as you wrote them, also `"nick"`, and also a password you changed in the
+file while honk ran:
+
+```
+/save
+Updated HonkLab in /Users/goose/.config/honk/config.json.
+```
+
+```json
+{ "id": "lab", "host": "lab.example", "nick": "goose", "username": "goose", "password": "correct-horse" }
+```
+
+The entry had `"id"`, `"host"` and `"nick"`; `/save` added the last two keys.
+When nothing changed, it says "HonkLab in ... is already up to date." and
+writes nothing.
 
 honk changes your config file only when you type `/save` or pick a theme. It
 reads the file again at that moment, so your own edits are kept. It keeps your
@@ -324,6 +362,7 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
 | Alt+L | List and search the channels on this server (see [Channel list](#channel-list)) |
+| Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](#image-previews)) |
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
@@ -1018,6 +1057,62 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | Typing     | nothing: honk sends no typing notices                    | none yet                                    |
 | DCC        | nothing: offers are ignored, unless the key is set       | `"dcc": { "enabled": true }`                |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
+| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
+
+### Image previews
+
+Under a message with an image link, honk shows one dim line. Nothing is
+downloaded yet:
+
+```
+12:04 olaf | look at this https://i.example.com/cat.png
+           | [image] cat.png  (click to view)
+```
+
+A click on that line, or `/preview <url>`, downloads the image and shows it in
+a box over the chat. The caption names the host that sent the image, and the
+link's host too when a redirect led elsewhere: `from evil.example via
+trusted.example`. Any key or click closes the box. A link counts as an image
+when its path ends in `.png`, `.jpg`, `.jpeg`, `.gif` or `.webp`.
+
+Ctrl+O, or `/preview` alone, picks the newest image link in the buffer. Anyone
+can post the newest link, so the box first shows its name and host, such as
+`Load photo.webp from github.com?`, and loads it only when you press Enter. Any
+other key closes the box without a request.
+
+Loading an image tells its host your IP address and when you looked, so honk
+loads one only when you ask. To turn previews off, with no placeholder line and
+no request at all, add this to the top level of the config file:
+
+```json
+{ "images": { "preview": "off" }, "servers": [] }
+```
+
+`"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
+graphics or Sixel when the terminal has them, and Unicode half blocks
+otherwise. `"blocks"` always draws half blocks and never sends a graphics
+sequence to the terminal, for a terminal whose graphics code you do not trust.
+Inside tmux, `"auto"` uses Kitty graphics or Sixel only when tmux has
+`allow-passthrough` on and honk knows the outer terminal; otherwise it draws
+half blocks. `"kitty"` and `"sixel"` force that protocol, also inside tmux,
+where they need `allow-passthrough` to reach the terminal. `"sixel"` still
+falls back to half blocks when the terminal does not report its size in
+pixels, which is common inside tmux.
+
+A link comes from anyone in the channel, so honk checks every download:
+
+- Only http and https, and never to a private, loopback or link-local address
+  such as `192.168.1.1`, `127.0.0.1` or `169.254.169.254`. honk checks the
+  address it connects to, after DNS, and again after each redirect. On an
+  IPv6-only network with NAT64, an address such as `64:ff9b::8.8.8.8` is checked
+  by the IPv4 address in it.
+- At most 3 redirects, 10 MB and 10 seconds. A redirect from https to http is
+  refused.
+- Only PNG, JPEG, GIF and WebP, by the type the server declares and by the
+  file's first bytes. A compressed answer (gzip) is refused.
+- At most 8000 pixels on a side and 16 million pixels in all, read from the
+  file's header before anything decodes it.
+- No cookies, no Referer, and a generic User-Agent.
 
 ### Symbols that show as boxes or break the layout
 

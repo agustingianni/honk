@@ -22,9 +22,11 @@ saved.
   and `/part` or `/close` removes it.
 - A typed `/close` in its *status forgets it. Alt+W and a middle click close
   it for this run only, as they do for a config server.
-- No password is ever saved. Passwords and SASL belong in the config, so a
-  server added with a password (`--password`) is not remembered: honk could
-  not log in the same way at the next start.
+- No password is ever saved in state.json. A password is saved only when you
+  type `/save`, and then it goes in the config file. So a server added with a
+  password (`--password`) is not remembered: honk could not log in the same
+  way at the next start. A server that got a login from `/register` stays
+  remembered without it, and honk says "Type /save to log in at every start."
 - A certificate pin set with `/trust` or `/connect -fingerprint` is saved: it
   is not a secret, and without it the server fails its TLS check at the next start.
 - Each config file has its own list, keyed by its path. A test run with
@@ -66,6 +68,24 @@ and both happen when the user asks:
 
 - Picking a theme saves `"theme"`. This was already true.
 - `/save` copies the current server into the `servers` array of the config.
+  It saves the login honk uses on that server, if it has one: `username`,
+  `password`, and `authMethod`. That is the login from `--password`, or from
+  `/register` and `/verify`. `/save` prints one line, such as "Saved HonkLab
+  to /home/goose/.config/honk/config.json.", and never the password. When
+  the file gets a password, honk makes it mode 0600, so only you can read it
+  (not on Windows).
+- When the config already has that server (the same host and port), `/save`
+  updates its entry instead: only the keys a command changed in this run.
+  That is `username`, `password` and `authMethod` after `/register` or
+  `/verify`, and `tlsFingerprint` after `/trust` or `/connect -fingerprint`.
+  The login honk loaded at start may be old, because you may have edited the
+  file since, so `/save` does not write it back. It never rewrites `nick`, `channels` or any other key, because
+  the nick honk runs with may be a fallback such as `goose_`, and it never
+  deletes a key. It prints "Updated HonkLab in ...", or "HonkLab in ... is
+  already up to date." and writes nothing. A different server with the same
+  id stays an error. So do several entries with the same host and port when
+  none has this server's id: they may be two accounts, and honk can't tell
+  which one to write.
 
 To write the config, honk reads the file again at that moment. It changes
 the text, not a parsed copy, so spacing and key order stay the same. It
@@ -85,7 +105,12 @@ by itself is a surprise there.
 
 - **Only print the JSON to paste into the config.** Honest about who owns
   the file, but someone who is not a regular IRC user must then edit JSON to
-  keep a server. `/save` prints what it wrote, so it teaches the same thing.
+  keep a server. Printing a password would also put it on the screen and in
+  the Log.
+- **Save the server but never its password.** The user must then add the
+  password to the JSON by hand. After `/register`, that is the one step left
+  before honk logs in at every start, and it is easy to get wrong. The user
+  types `/save`, so the user asks for the password to be written.
 - **Ask after the first connection: "Save this server?".** It interrupts the
   first connection, which is the moment honk tries to make easy. Most clients
   do not ask: WeeChat, irssi and The Lounge save without a question.

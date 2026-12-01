@@ -1,7 +1,7 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
-import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
@@ -181,8 +181,7 @@ interface SidebarProps {
 /** The first character of a buffer name that says its kind: a channel, a DM, *status. */
 const SIGILS = "#&+!@*";
 
-/** MouseEvent.button of the left and the middle button (the wheel). */
-const LEFT_BUTTON = 0;
+/** MouseEvent.button of the middle button (the wheel). */
 const MIDDLE_BUTTON = 1;
 
 /**

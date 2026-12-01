@@ -10,6 +10,7 @@ import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
+import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import { applyPlatform } from "./altKey.ts";
@@ -33,7 +34,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { JoinPartMode } from "./types.ts";
+import type { ImageProtocol, JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -78,6 +79,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
+  imageProtocol?: ImageProtocol;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -216,12 +219,16 @@ if (!g.__ircHot) {
   if (selected.warning) warnings.push(selected.warning);
   const timeFormat = selectTimeFormat(config.timestamps);
   if (timeFormat.warning) warnings.push(timeFormat.warning);
+  // What tmux says about the outer terminal, asked at most once: notifications and
+  // image previews both need it. readTmuxInfo blocks while tmux answers.
+  let tmuxAnswer: ReturnType<typeof readTmuxInfo> | undefined;
+  const tmuxInfo = () => (tmuxAnswer === undefined ? (tmuxAnswer = readTmuxInfo()) : tmuxAnswer);
   // Inside tmux and zellij, OpenTUI can't see the terminal and would send no
   // notifications, so honk picks the sequence. See src/notifyProtocol.ts.
   const notifications = parseNotificationSetting(config.notifications);
   if (notifications.warning) warnings.push(notifications.warning);
   const protocol = notifications.enabled
-    ? chooseNotificationProtocol(process.env, notifications.protocol, readTmuxInfo)
+    ? chooseNotificationProtocol(process.env, notifications.protocol, tmuxInfo)
     : {};
   if (protocol.warning) warnings.push(protocol.warning);
   for (const warning of warnings) manager.addAppNotice(warning);
@@ -300,6 +307,8 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    imageProtocol:
+      config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
   };
   g.__ircHot = hot;
 }
@@ -322,6 +331,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
     joinPart={hot.joinPart}
+    imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,
 );

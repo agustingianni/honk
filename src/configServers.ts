@@ -11,12 +11,17 @@
  *     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose" } ] }
  */
 import { existsSync, readFileSync } from "node:fs";
-import { configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
+import { authMethodOf, configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
+import { parseFingerprint } from "./irc/protocol/certErrors.ts";
+import type { AuthMethod } from "./types.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
-/** A server as /save writes it: only what differs from the defaults, and never a password. */
+/**
+ * A server as /save writes it: only what differs from the defaults, and the login honk
+ * uses on it, if it has one (#413).
+ */
 export interface SavedServer {
   id: string;
   /** The Network's name, such as "OverTheWire", shown before the server says it. */
@@ -25,6 +30,9 @@ export interface SavedServer {
   port?: number;
   tls?: boolean;
   nick: string;
+  username?: string;
+  password?: string;
+  authMethod?: AuthMethod;
   channels?: string[];
   tlsFingerprint?: string;
   /** The ignore list set with /ignore (#361). */
@@ -33,7 +41,14 @@ export interface SavedServer {
 
 /**
  * The entry for a server: no port when it is TLS on 6697, the default, and "tls" only
- * when the port's rule would say otherwise (TLS on every port but 6667).
+ * when the port's rule would say otherwise (TLS on every port but 6667). A password
+ * comes with its "authMethod", so the entry says how honk logs in:
+ *
+ *   { "id": "lab", "host": "lab.example", "nick": "goose", "username": "goose",
+ *     "password": "correct-horse", "authMethod": "sasl" }
+ *
+ * "username" is kept even when it is the nick: it names the account, so the login still
+ * works after you change "nick".
  */
 export function savedServer(s: {
   id: string;
@@ -42,6 +57,9 @@ export function savedServer(s: {
   port: number;
   tls: boolean;
   nick: string;
+  username?: string;
+  password?: string;
+  authMethod?: AuthMethod;
   channels: readonly string[];
   /** A pin set with /trust or /connect -fingerprint (#180). */
   tlsFingerprint?: string;
@@ -55,6 +73,9 @@ export function savedServer(s: {
     ...(port !== undefined ? { port } : {}),
     ...(s.tls !== resolvePort({ port }).tls ? { tls: s.tls } : {}),
     nick: s.nick,
+    ...(s.username !== undefined ? { username: s.username } : {}),
+    ...(s.password ? { password: s.password } : {}),
+    ...(s.password && s.authMethod ? { authMethod: s.authMethod } : {}),
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
     ...(s.ignore?.length ? { ignore: [...s.ignore] } : {}),
@@ -63,25 +84,89 @@ export function savedServer(s: {
 
 /** One line of JSON with spaces, as people write it: { "id": "x", "channels": ["#a", "#b"] }. */
 export function entryText(entry: SavedServer): string {
-  const value = (v: unknown) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v));
-  return `{ ${Object.entries(entry).map(([k, v]) => `${JSON.stringify(k)}: ${value(v)}`).join(", ")} }`;
+  return `{ ${Object.entries(entry).map(([k, v]) => memberText(k, v)).join(", ")} }`;
 }
 
-/** What /save did: wrote the server, or found one with the same host and port, or the same id. */
-export type SaveResult = "saved" | "same-host" | "same-id";
+/** One key and its value, with spaces: "channels": ["#a", "#b"]. */
+function memberText(key: string, value: unknown): string {
+  return `${JSON.stringify(key)}: ${valueText(value)}`;
+}
+
+/** A value on one line, with spaces: ["#a", "#b"]. */
+function valueText(value: unknown): string {
+  return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
+}
 
 /**
- * Whether the config's "servers" already has this server: "same-host" for the same host
- * and port, "same-id" for the same id, by the loader's rule (see configEntryId).
+ * What /save did: added the server, updated the entry with its host and port, found
+ * that entry already up to date, found another server with the same id, or found
+ * several entries with its host and port and none with its id.
  */
-export function existingServer(servers: readonly unknown[], entry: SavedServer): "same-host" | "same-id" | undefined {
+export type SaveResult = "saved" | "updated" | "up-to-date" | "same-id" | "several";
+
+/** Whether a config entry is the server of `entry`: the same host and port. */
+function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean {
   const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
+  return (s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port);
+}
+
+/**
+ * Whether the config's "servers" already has this server: "same-host", with that entry,
+ * for the same host and port, "same-id" for the same id, by the loader's rule (see
+ * configEntryId). Two entries may share a host and port, with two accounts: then only
+ * the one with this server's id is it, and with none, "several", so /save never writes
+ * one account's login into another's entry.
+ */
+export function existingServer(
+  servers: readonly unknown[],
+  entry: SavedServer,
+): { found: "same-host"; file: Record<string, unknown> } | { found: "same-id" | "several" } | undefined {
   const others = servers.filter(isRecord);
-  if (others.some((s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))) {
-    return "same-host";
-  }
-  if (others.some((s) => configEntryId(s) === entry.id)) return "same-id";
+  const sameHost = others.filter(isSameHost(entry));
+  const file = sameHost.length === 1 ? sameHost[0] : sameHost.find((s) => configEntryId(s) === entry.id);
+  if (file) return { found: "same-host", file };
+  if (sameHost.length > 1) return { found: "several" };
+  if (others.some((s) => configEntryId(s) === entry.id)) return { found: "same-id" };
   return undefined;
+}
+
+/**
+ * What a command changed on a server, which /save then writes in an entry the file
+ * already has: "login" after /register or /verify in this run, "pin" after /trust or
+ * /connect -fingerprint (or a pin a remembered server keeps in state.json).
+ */
+export interface ChangedThisRun {
+  login?: boolean;
+  pin?: boolean;
+}
+
+/**
+ * The keys /save writes in an entry the file already has: only the login and the pin,
+ * and only those a command changed in this run (see ChangedThisRun). The login honk
+ * loaded at start may be old: you may have changed the file since, and that stays. The
+ * rest, such as "nick", stays as you wrote it too: the nick honk runs with may be a
+ * fallback such as "goose_". A key honk has no value for is left out, so the file
+ * keeps its own. So is a value the file already says in its own words: no
+ * "authMethod" is "sasl" next to a password, and a pin may be written in lower case or
+ * without colons.
+ *
+ *   file { "id": "lab", "host": "lab.example", "nick": "goose" }
+ *   honk { ..., "nick": "goose_", "username": "goose", "password": "pw", "authMethod": "sasl" }
+ *     -> after /register: { "username": "goose", "password": "pw" }
+ *     -> without:         {}
+ */
+export function loginKeys(file: Record<string, unknown>, entry: SavedServer, changed: ChangedThisRun): Record<string, unknown> {
+  const password = entry.password ?? (typeof file.password === "string" ? file.password : undefined);
+  const sameMethod = file.authMethod === undefined && authMethodOf({ password }) === entry.authMethod;
+  const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
+  const values: Record<string, unknown> = {};
+  if (changed.login) {
+    values.username = entry.username;
+    values.password = entry.password;
+    if (!sameMethod) values.authMethod = entry.authMethod;
+  }
+  if (changed.pin && !samePin) values.tlsFingerprint = entry.tlsFingerprint;
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 }
 
 /**
@@ -185,18 +270,32 @@ function serversArray(text: string): { open: number; close: number } {
 }
 
 /**
- * Adds `entry` to the config file at `configPath`, or creates the file. It reads the
+ * Adds `entry` to the config file at `configPath`, or creates the file. When the file
+ * has the server already (the same host and port), it updates the login and pin that
+ * `changed` names in that entry instead (see loginKeys), and writes nothing when they
+ * are up to date. It reads the
  * file now, not the copy honk read at start, so edits made while honk runs are kept.
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
+ * When the entry holds a password, the file becomes 0600: only you can read it.
  */
-export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
+export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveResult {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
+  const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
-    const found = existingServer(parseConfigText(before).servers ?? [], entry);
-    if (found) return found;
+    const existing = existingServer(parseConfigText(before).servers ?? [], entry);
+    if (existing?.found === "same-id" || existing?.found === "several") return existing.found;
+    if (existing?.found === "same-host") {
+      // The entry existingServer found: the first with its host, port and id.
+      const id = configEntryId(existing.file);
+      const sameHost = isSameHost(entry);
+      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry, changed));
+      if (after === before) return "up-to-date";
+      writeFileAtomic(path, after!, secret);
+      return "updated";
+    }
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry));
+  writeFileAtomic(path, addServerToConfigText(before, entry), secret);
   return "saved";
 }
 
@@ -255,49 +354,79 @@ function jsonSpans(text: string): JsonSpan {
 }
 
 /**
+ * The config text with `values` set in the first entry of its "servers" that `match`
+ * picks, or undefined when there is none. It edits the text, as /save does, so the rest
+ * stays byte for byte as you wrote it: a key the entry has gets the new value in place,
+ * and a new key goes after the entry's last key, on its own line in an entry that has
+ * one key per line. A key whose value is already the same is not touched, so with
+ * nothing to change the text comes back as it was:
+ *
+ *   { "id": "lab", "host": "127.0.0.1", "password": "old" }
+ *     -> { username: "goose", password: "new" } ->
+ *   { "id": "lab", "host": "127.0.0.1", "password": "new", "username": "goose" }
+ *
+ * Throws if the text is not a JSON object, or its "servers" is not a list, or the edit
+ * would change anything else.
+ */
+export function setKeysInConfigText(
+  text: string,
+  match: (entry: Record<string, unknown>) => boolean,
+  values: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const { servers } = parseConfigText(text);
+  const index = (servers ?? []).findIndex((s) => isRecord(s) && match(s));
+  if (index === -1) return undefined;
+  const current = servers![index] as Record<string, unknown>;
+  const changed = Object.entries(values).filter(([k, v]) => JSON.stringify(current[k]) !== JSON.stringify(v));
+  if (changed.length === 0) return text;
+  const entry = jsonSpans(text).members?.find((m) => m.key === "servers")?.value.items?.[index];
+  if (!entry?.members) return undefined;
+
+  const edits: { start: number; end: number; text: string }[] = [];
+  const added: string[] = [];
+  for (const [key, v] of changed) {
+    // JSON.parse keeps the last of two same keys, so that is the one to change.
+    const existing = entry.members.findLast((m) => m.key === key);
+    if (existing) edits.push({ start: existing.value.start, end: existing.value.end, text: valueText(v) });
+    else added.push(memberText(key, v));
+  }
+  const last = entry.members.at(-1);
+  if (added.length > 0) {
+    if (!last) {
+      edits.push({ start: entry.start, end: entry.end, text: `{ ${added.join(", ")} }` });
+    } else {
+      // One key per line: the new ones go on their own lines, indented like the last.
+      const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
+      const ownLine = lineStart > entry.start;
+      const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
+      const newline = text.includes("\r\n") ? "\r\n" : "\n";
+      const before = ownLine ? `,${newline}${indent}` : ", ";
+      edits.push({ start: last.value.end, end: last.value.end, text: added.map((m) => before + m).join("") });
+    }
+  }
+  // From the end, so each edit's place is still right.
+  let result = text;
+  for (const e of edits.sort((a, b) => b.start - a.start)) result = result.slice(0, e.start) + e.text + result.slice(e.end);
+
+  // The same config with only these keys changed, or honk changed something else.
+  const expected = JSON.parse(text) as { servers: Record<string, unknown>[] };
+  Object.assign(expected.servers[index]!, Object.fromEntries(changed));
+  if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) {
+    throw new Error(`honk could not find where to write ${changed.map(([k]) => JSON.stringify(k)).join(", ")}`);
+  }
+  return result;
+}
+
+/**
  * The config text with the "ignore" of server `serverId` set to `list` (#361), or
- * undefined when its "servers" has no entry with that id (see configEntryId). Like
- * /save it edits the text, so the rest stays as you wrote it: an "ignore" there gets
- * the new list, else one is added after the entry's last key, on its own line in an
- * entry that has one key per line:
+ * undefined when its "servers" has no entry with that id (see configEntryId):
  *
  *   { "id": "lab", "host": "127.0.0.1" }  -> { "id": "lab", "host": "127.0.0.1", "ignore": ["spambot"] }
  *
  * Throws if the text is not a JSON object, or its "servers" is not a list.
  */
 export function setIgnoreInConfigText(text: string, serverId: string, list: readonly string[]): string | undefined {
-  const { servers } = parseConfigText(text);
-  const index = (servers ?? []).findIndex((s) => isRecord(s) && configEntryId(s) === serverId);
-  if (index === -1) return undefined;
-  const root = jsonSpans(text);
-  const entry = root.members?.find((m) => m.key === "servers")?.value.items?.[index];
-  if (!entry?.members) return undefined;
-  const value = `[${list.map((x) => JSON.stringify(x)).join(", ")}]`;
-  const existing = entry.members.findLast((m) => m.key === "ignore");
-  let result: string;
-  if (existing) {
-    result = text.slice(0, existing.value.start) + value + text.slice(existing.value.end);
-  } else {
-    const last = entry.members.at(-1);
-    if (!last) {
-      result = `${text.slice(0, entry.start)}{ "ignore": ${value} }${text.slice(entry.end)}`;
-    } else {
-      // One key per line: the new one goes on its own line, indented like the last.
-      const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
-      const ownLine = lineStart > entry.start;
-      const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
-      const newline = text.includes("\r\n") ? "\r\n" : "\n";
-      const added = ownLine ? `,${newline}${indent}"ignore": ${value}` : `, "ignore": ${value}`;
-      result = text.slice(0, last.value.end) + added + text.slice(last.value.end);
-    }
-  }
-  // The same config with only this list changed, or honk changed something else.
-  const expected = JSON.parse(text) as { servers: Record<string, unknown>[] };
-  expected.servers[index]!.ignore = [...list];
-  if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) {
-    throw new Error('honk could not find where to write "ignore"');
-  }
-  return result;
+  return setKeysInConfigText(text, (s) => configEntryId(s) === serverId, { ignore: [...list] });
 }
 
 /**
