@@ -28,7 +28,7 @@ export interface ScrollTarget {
  * The steps come from the renderer's frames, not from a timer: a timer drifts against
  * the frames, so now and then two steps land in one frame and it jumps two rows.
  *
- * The first step of a turn moves at once, so the view answers with no delay. A turn
+ * The first step of a scroll moves at once, so the view answers with no delay. A turn
  * the other way starts over. The slide ends at the top or the bottom, and when
  * something else moved the view since the last step, such as sending a line, a jump
  * to a search hit, the scrollbar, a load of older Lines, or a switch to another
@@ -53,7 +53,7 @@ export class SmoothScroll {
   scroll(rows: number): void {
     if (this.pending * rows < 0 || this.movedElsewhere()) this.stop();
     this.pending += rows;
-    if (this.frame === null) this.step(false);
+    if (this.frame === null) this.step();
   }
 
   /** Drops the rows still to go. */
@@ -73,32 +73,54 @@ export class SmoothScroll {
     return this.last?.target !== target || this.last.top !== target?.scrollTop;
   }
 
-  private step(continuing: boolean): void {
-    if (continuing && this.movedElsewhere()) return this.stop();
+  private step(): void {
+    if (this.movedElsewhere()) return this.stop();
     this.frame = null;
     const target = this.target();
     if (this.pending === 0 || !target) return this.stop();
     let rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
-    // OpenTUI applies a scrollBy again after the next layout. A step past the top moves
-    // only to the top now, but after a load of older Lines the rest of it would pull
-    // the view up. So a step up ends at the top, and at the top there is none.
-    if (rows < 0 && target.scrollTop <= 0) return this.stop();
+    // A step up ends at the top, and at the top there is none. A load of older Lines
+    // starts there, and keeps the top Line in place after the next layout. A step in
+    // between would undo that: scrollBy is applied again after the layout, and setting
+    // scrollTop replaces the jump that waits for it.
     if (rows < 0) rows = Math.max(rows, -target.scrollTop);
+    if (rows === 0) return this.stop();
     this.pending -= rows;
     const before = target.scrollTop;
     target.scrollBy(rows);
     this.last = { target, top: target.scrollTop };
     if (target.scrollTop === before || this.pending === 0) return this.stop();
-    this.frame = this.frames.request(() => this.step(true));
-    // No frame will come, so the next turn of the wheel steps at once.
+    this.frame = this.frames.request(() => this.step());
+    // No frame will come, so the next scroll steps at once.
     if (this.frame === null) this.pending = 0;
   }
 }
 
-/** Frames a test runs by hand: `run()` runs the functions waiting for the next frame. */
-export function manualFrames(): Frames & { run(): void; waiting(): number } {
+/** The most frames a test waits for one slide to end. */
+const MAX_SLIDE_FRAMES = 20;
+
+/**
+ * Frames a test runs by hand. `run()` runs the functions waiting for the next frame.
+ * `runAll(frame)` runs frames until the slide ends, each through `frame(run)`, so a
+ * test can wrap it in act and read the screen after it:
+ *
+ *   await frames.runAll(async (run) => {
+ *     await act(async () => run());
+ *     tops.push(await top());
+ *   });
+ */
+export function manualFrames(): Frames & {
+  run(): void;
+  runAll(frame?: (run: () => void) => Promise<void>): Promise<void>;
+  waiting(): number;
+} {
   let next = 1;
   const queue = new Map<number, () => void>();
+  const run = () => {
+    const due = [...queue.values()];
+    queue.clear();
+    for (const fn of due) fn();
+  };
   return {
     request: (fn) => {
       const id = next++;
@@ -108,10 +130,10 @@ export function manualFrames(): Frames & { run(): void; waiting(): number } {
     cancel: (handle) => {
       queue.delete(handle as number);
     },
-    run: () => {
-      const due = [...queue.values()];
-      queue.clear();
-      for (const fn of due) fn();
+    run,
+    runAll: async (frame = async (run) => run()) => {
+      for (let i = 0; i < MAX_SLIDE_FRAMES && queue.size > 0; i++) await frame(run);
+      if (queue.size > 0) throw new Error(`the slide did not end in ${MAX_SLIDE_FRAMES} frames`);
     },
     waiting: () => queue.size,
   };

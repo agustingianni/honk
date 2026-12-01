@@ -42,6 +42,13 @@ export function server(id: string, buffers: BufferState[] = [], extra: Partial<S
   };
 }
 
+/** N in the first "line N" on `screen`, such as the top Line of a scrolled feed. */
+export function firstLineNumber(screen: string): number {
+  const found = /line (\d+)/.exec(screen);
+  if (!found) throw new Error(`no "line N" on screen:\n${screen}`);
+  return Number(found[1]);
+}
+
 /** The cell of the `nth` (from 0) `text` on `screen`, plus `dx` cells. */
 export function cellOf(screen: string[], text: string, nth = 0, dx = 1) {
   let seen = 0;

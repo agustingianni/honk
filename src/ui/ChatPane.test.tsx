@@ -5,7 +5,7 @@ import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
-import { buffer, cellOf, nicks, server as testServer, storedLine } from "../testFixtures.ts";
+import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
@@ -54,9 +54,6 @@ function paneProps(props: Partial<PaneProps> = {}): PaneProps {
   };
 }
 
-/** The most frames one turn of the wheel takes, with room to spare. */
-const MAX_WHEEL_FRAMES = 10;
-
 /** Turns the wheel once over the pane at (10, 10), then runs `frames` until the slide ends. */
 async function turnWheel(
   pane: { mockMouse: { scroll(x: number, y: number, direction: "up" | "down"): unknown } },
@@ -66,7 +63,7 @@ async function turnWheel(
   await act(async () => {
     await pane.mockMouse.scroll(10, 10, direction);
   });
-  for (let i = 0; i < MAX_WHEEL_FRAMES && frames.waiting() > 0; i++) await act(async () => frames.run());
+  await frames.runAll((run) => act(async () => run()));
 }
 
 /**
@@ -200,16 +197,16 @@ test.each([
     await act(async () => {
       await pane.renderOnce();
     });
-    return Number(/line (\d+)/.exec(pane.captureCharFrame())?.[1]);
+    return firstLineNumber(pane.captureCharFrame());
   };
   try {
     const start = await top();
     await act(async () => pane.mockInput.pressKey(key, modifiers));
     const tops = [await top()];
-    while (scrollFrames.waiting() > 0) {
-      await act(async () => scrollFrames.run());
+    await scrollFrames.runAll(async (run) => {
+      await act(async () => run());
       tops.push(await top());
-    }
+    });
     // How far up the view is after the key and after each frame.
     expect(tops.map((t) => start - t)).toEqual([...steps]);
   } finally {

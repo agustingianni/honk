@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { storedLine } from "../testFixtures.ts";
+import { firstLineNumber, storedLine } from "../testFixtures.ts";
 import { ContextView } from "./ContextView.tsx";
 import { manualFrames } from "./smoothScroll.ts";
 
@@ -33,7 +33,7 @@ async function renderContext() {
     await act(async () => {
       await view.renderOnce();
     });
-    return Number(/line (\d+)/.exec(view.captureCharFrame())?.[1]);
+    return firstLineNumber(view.captureCharFrame());
   };
   const runFrame = () => act(async () => frames.run());
   return { ...view, frames, top, runFrame, destroy: () => act(() => view.renderer.destroy()) };
@@ -66,10 +66,10 @@ test("PageDown slides the Context view half a screen", async () => {
       view.mockInput.pressKey("\x1b[6~");
     });
     const tops = [await view.top()];
-    while (view.frames.waiting() > 0) {
-      await view.runFrame();
+    await view.frames.runAll(async (run) => {
+      await act(async () => run());
       tops.push(await view.top());
-    }
+    });
     // The 16 rows under the header, halved: 3 at once, then the rest one frame at a time.
     expect(tops.map((t) => t - start)).toEqual([3, 5, 6, 7, 8]);
   } finally {

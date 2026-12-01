@@ -9,7 +9,7 @@ import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
 import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 import type { Frames } from "./smoothScroll.ts";
-import { halfPage, useSmoothScroll } from "./useSmoothScroll.ts";
+import { useSmoothScroll } from "./useSmoothScroll.ts";
 
 interface ContextViewProps {
   context: LogContext;
@@ -44,7 +44,7 @@ export function ContextView({
   scrollFrames,
 }: ContextViewProps) {
   const scrollRef = useRef<ScrollBoxRenderable>(null);
-  const { scrollboxProps: wheelProps, slide } = useSmoothScroll(scrollRef, scrollFrames);
+  const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
@@ -59,8 +59,7 @@ export function ContextView({
     if (!focused) return;
     if (key.name === "escape") onBack();
     else if (key.name === "pageup" || key.name === "pagedown") {
-      const rows = halfPage(scrollRef.current);
-      slide(key.name === "pageup" ? -rows : rows);
+      slidePage(key.name === "pageup" ? -1 : 1);
     } else if (key.name === "up" || key.name === "down") {
       slide(key.name === "up" ? -1 : 1);
     }
@@ -91,7 +90,7 @@ export function ContextView({
       </box>
       <scrollbox
         ref={scrollRef}
-        {...wheelProps}
+        {...scrollboxProps}
         flexGrow={1}
         scrollX={false}
         style={scrollboxStyle(theme.bgBase)}

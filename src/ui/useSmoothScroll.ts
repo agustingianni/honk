@@ -13,19 +13,15 @@ const WHEEL_LINES = 3;
  */
 const NO_WHEEL_STEP = { tick: () => 0, reset: () => {} };
 
-/** The rows PageUp and PageDown move: half the visible rows, at least one. */
-export function halfPage(sb: ScrollBoxRenderable | null): number {
-  return Math.max(1, Math.floor((sb?.viewport.height ?? 0) / 2));
-}
-
 /**
  * Slides the scrollbox in `scrollRef` a few rows per frame (see smoothScroll.ts).
- * `scrollboxProps` make the mouse wheel slide it, and `slide(rows)` slides it for a
- * key (negative is up):
+ * `scrollboxProps` make the mouse wheel slide it. For a key, `slide(rows)` slides it
+ * by rows (negative is up), and `slidePage(direction)` by half the visible rows:
  *
- *   const { scrollboxProps, slide } = useSmoothScroll(scrollRef);
+ *   const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef);
  *   <scrollbox ref={scrollRef} {...scrollboxProps}>
- *   slide(-3);   // Shift+Up
+ *   slide(-3);       // Shift+Up
+ *   slidePage(-1);   // PageUp
  *
  * `frames` runs the steps: the renderer's frames by default, and a queue a test runs by
  * hand (manualFrames).
@@ -57,7 +53,11 @@ export function useSmoothScroll(scrollRef: RefObject<ScrollBoxRenderable | null>
         },
       },
       slide: (rows: number) => scroller.scroll(rows),
+      slidePage: (direction: -1 | 1) => {
+        const half = Math.floor((scrollRef.current?.viewport.height ?? 0) / 2);
+        scroller.scroll(direction * Math.max(1, half));
+      },
     }),
-    [scroller],
+    [scroller, scrollRef],
   );
 }

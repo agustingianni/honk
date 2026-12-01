@@ -26,7 +26,7 @@ import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import type { Frames } from "./smoothScroll.ts";
-import { halfPage, useSmoothScroll } from "./useSmoothScroll.ts";
+import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
@@ -586,11 +586,10 @@ export function ChatPane({
       return;
     }
 
-    const sb = scrollRef.current;
     // Scrolling up at the top loads older Lines, also in a Buffer that fits on the
     // screen, whose scroll position never moves.
     if (key.name === "pageup" || key.name === "pagedown") {
-      slide(key.name === "pageup" ? -halfPage(sb) : halfPage(sb));
+      slidePage(key.name === "pageup" ? -1 : 1);
       if (key.name === "pageup") loadOlderAtTop();
       return;
     }
@@ -670,7 +669,7 @@ export function ChatPane({
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
-  const { scrollboxProps: wheelProps, slide } = useSmoothScroll(scrollRef, scrollFrames);
+  const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -902,7 +901,7 @@ export function ChatPane({
         key={bufferKey}
         ref={scrollRef}
         flexGrow={1}
-        {...wheelProps}
+        {...scrollboxProps}
         stickyScroll
         stickyStart="bottom"
         scrollX={false}
@@ -910,7 +909,7 @@ export function ChatPane({
           // Scrolling up at the top loads older Lines, also in a Buffer that fits on
           // the screen, whose scroll position never moves.
           if (event.scroll?.direction === "up") loadOlderAtTop();
-          wheelProps.onMouseScroll(event);
+          scrollboxProps.onMouseScroll(event);
         }}
         style={scrollboxStyle(theme.bgBase)}
       >
