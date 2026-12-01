@@ -225,10 +225,9 @@ stops with an error. honk ignores a password in a URL, such as
 
 `/connect` cannot take a password. To log in with one, start honk with
 `--password`: `honk --server irc.example.org --nick alex --password secret`.
-Then type `/save` to keep the server and its password (see below), also when
-the server is in your config already. Or add the server with `/connect`, type
-`/save`, and add `"password"` (SASL) or `"serverPassword"` to that server in
-your config file.
+Then type `/save` to keep the server and its password (see below). Or add the
+server with `/connect`, type `/save`, and add `"password"` (SASL) or
+`"serverPassword"` to that server in your config file.
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and

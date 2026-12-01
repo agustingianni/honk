@@ -83,7 +83,9 @@ and both happen when the user asks:
   the nick honk runs with may be a fallback such as `goose_`, and it never
   deletes a key. It prints "Updated HonkLab in ...", or "HonkLab in ... is
   already up to date." and writes nothing. A different server with the same
-  id stays an error.
+  id stays an error. So do several entries with the same host and port when
+  none has this server's id: they may be two accounts, and honk can't tell
+  which one to write.
 
 To write the config, honk reads the file again at that moment. It changes
 the text, not a parsed copy, so spacing and key order stay the same. It

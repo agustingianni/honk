@@ -142,7 +142,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { type ChangedThisRun, saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -222,8 +222,6 @@ interface ServerControl {
   added?: "new" | "remembered" | "link";
   /** A link opened this remembered server: what it changed, which honk does not save (see addServer). */
   linkOnly?: LinkOnly;
-  /** The login or pin a command set in this run, which /save writes (see ChangedThisRun). */
-  changedThisRun: ChangedThisRun;
   /** Turned off with /disconnect, so it comes back disconnected. Quitting honk does not set it. */
   stayOff: boolean;
   /** The nick this login asked for, once the server refused it and honk tried another. */
@@ -330,7 +328,6 @@ interface ClosedServer {
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
-    changedThisRun: {},
     stayOff: false,
     fatalError: false,
     registered: false,
@@ -587,6 +584,11 @@ export class IrcManager {
    * another command may change it. See trust.ts.
    */
   private pinnedByCommand = new Set<string>();
+  /**
+   * The servers whose login came from /register or /verify in this run, which /save
+   * then writes over the file's, also in an entry the file already has (see loginKeys).
+   */
+  private loginByCommand = new Set<string>();
   /**
    * Server id -> the channels the server renamed, so the config's old names join the
    * new ones (see channelRenames.ts). honk saves them. A closed server keeps its own.
@@ -1073,6 +1075,7 @@ export class IrcManager {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
       this.channelRenames.delete(config.id);
       this.pinnedByCommand.delete(config.id);
+      this.loginByCommand.delete(config.id);
     }
 
     const existing = this.servers.get(config.id);
@@ -2933,7 +2936,6 @@ export class IrcManager {
     if (pinning.kind === "set") {
       server.config = pinning.config;
       this.pinnedByCommand.add(serverId);
-      this.getControl(serverId).changedThisRun.pin = true;
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", pinning.text));
     }
     return pinning;
@@ -3505,7 +3507,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.config = { ...server.config, username: account, password, authMethod: "sasl" };
-    this.getControl(serverId).changedThisRun.login = true;
+    this.loginByCommand.add(serverId);
     const conn = this.conns.get(serverId);
     if (conn) {
       conn.config = server.config;
@@ -3554,19 +3556,23 @@ export class IrcManager {
     });
     let result: SaveResult;
     try {
-      result = saveServerToConfig(path, entry, this.getControl(serverId).changedThisRun);
+      const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
+      result = saveServerToConfig(path, entry, changed);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
-    // The file holds what the commands changed now.
-    const ctrl = this.getControl(serverId);
-    ctrl.changedThisRun = {};
+    if (result === "several") {
+      return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
+    }
+    // The file holds the login from the command now.
+    this.loginByCommand.delete(serverId);
     if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
+    const ctrl = this.getControl(serverId);
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
     this.pinnedByCommand.delete(serverId);

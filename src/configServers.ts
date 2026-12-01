@@ -99,9 +99,10 @@ function valueText(value: unknown): string {
 
 /**
  * What /save did: added the server, updated the entry with its host and port, found
- * that entry already up to date, or found another server with the same id.
+ * that entry already up to date, found another server with the same id, or found
+ * several entries with its host and port and none with its id.
  */
-export type SaveResult = "saved" | "updated" | "up-to-date" | "same-id";
+export type SaveResult = "saved" | "updated" | "up-to-date" | "same-id" | "several";
 
 /** Whether a config entry is the server of `entry`: the same host and port. */
 function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean {
@@ -112,25 +113,27 @@ function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean
 /**
  * Whether the config's "servers" already has this server: "same-host", with that entry,
  * for the same host and port, "same-id" for the same id, by the loader's rule (see
- * configEntryId).
+ * configEntryId). Two entries may share a host and port, with two accounts: then only
+ * the one with this server's id is it, and with none, "several", so /save never writes
+ * one account's login into another's entry.
  */
 export function existingServer(
   servers: readonly unknown[],
   entry: SavedServer,
-): { found: "same-host"; file: Record<string, unknown> } | { found: "same-id" } | undefined {
+): { found: "same-host"; file: Record<string, unknown> } | { found: "same-id" | "several" } | undefined {
   const others = servers.filter(isRecord);
-  // Two entries may share a host and port, with two accounts: this server's id first.
-  const sameHost = isSameHost(entry);
-  const file = others.find((s) => sameHost(s) && configEntryId(s) === entry.id) ?? others.find(sameHost);
+  const sameHost = others.filter(isSameHost(entry));
+  const file = sameHost.length === 1 ? sameHost[0] : sameHost.find((s) => configEntryId(s) === entry.id);
   if (file) return { found: "same-host", file };
+  if (sameHost.length > 1) return { found: "several" };
   if (others.some((s) => configEntryId(s) === entry.id)) return { found: "same-id" };
   return undefined;
 }
 
 /**
- * What a command changed on a server in this run, which /save then writes in an entry
- * the file already has: "login" after /register or /verify, "pin" after /trust or
- * /connect -fingerprint.
+ * What a command changed on a server, which /save then writes in an entry the file
+ * already has: "login" after /register or /verify in this run, "pin" after /trust or
+ * /connect -fingerprint (or a pin a remembered server keeps in state.json).
  */
 export interface ChangedThisRun {
   login?: boolean;
@@ -156,10 +159,13 @@ export function loginKeys(file: Record<string, unknown>, entry: SavedServer, cha
   const password = entry.password ?? (typeof file.password === "string" ? file.password : undefined);
   const sameMethod = file.authMethod === undefined && authMethodOf({ password }) === entry.authMethod;
   const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
-  const values = {
-    ...(changed.login ? { username: entry.username, password: entry.password, authMethod: sameMethod ? undefined : entry.authMethod } : {}),
-    ...(changed.pin && !samePin ? { tlsFingerprint: entry.tlsFingerprint } : {}),
-  };
+  const values: Record<string, unknown> = {};
+  if (changed.login) {
+    values.username = entry.username;
+    values.password = entry.password;
+    if (!sameMethod) values.authMethod = entry.authMethod;
+  }
+  if (changed.pin && !samePin) values.tlsFingerprint = entry.tlsFingerprint;
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 }
 
@@ -272,13 +278,13 @@ function serversArray(text: string): { open: number; close: number } {
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
  * When the entry holds a password, the file becomes 0600: only you can read it.
  */
-export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun = {}): SaveResult {
+export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveResult {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
   const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
     const existing = existingServer(parseConfigText(before).servers ?? [], entry);
-    if (existing?.found === "same-id") return "same-id";
+    if (existing?.found === "same-id" || existing?.found === "several") return existing.found;
     if (existing?.found === "same-host") {
       // The entry existingServer found: the first with its host, port and id.
       const id = configEntryId(existing.file);
