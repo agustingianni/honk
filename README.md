@@ -999,6 +999,8 @@ honk protects you from a sender who means harm:
   answer is gone after 10 minutes.
 - An offer that a bouncer plays back, or that comes in history, can't be
   accepted.
+- An offer from someone you ignore with `/ignore` (all types, or `ctcp`)
+  shows nothing.
 
 honk can't send files yet, and does not support passive DCC (an offer with
 port 0), DCC RESUME or encrypted DCC (SSEND, SCHAT).
