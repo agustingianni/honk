@@ -3551,7 +3551,7 @@ export class IrcManager {
     try {
       result = saveServerToConfig(path, entry);
     } catch (err) {
-      return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
+      return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
