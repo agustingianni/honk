@@ -52,8 +52,10 @@ export function ContextView({
   // The hit starts a third of the way down (scrollHitIntoView).
   useEffect(() => {
     const sb = scrollRef.current;
-    if (sb && matchId) scrollHitIntoView(sb, `ctx-${matchId}`);
-  }, [matchId]);
+    if (!sb || !matchId) return;
+    wheel.stop();
+    scrollHitIntoView(sb, `ctx-${matchId}`);
+  }, [matchId, wheel]);
 
   useKeyboard((key) => {
     if (!focused) return;

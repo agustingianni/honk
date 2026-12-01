@@ -3,6 +3,7 @@
  * in the app, and a queue a test runs by hand.
  */
 export interface Frames {
+  /** Returns a handle for `cancel`, or null when no frame will come. */
   request(fn: () => void): unknown;
   cancel(handle: unknown): void;
 }
@@ -39,7 +40,8 @@ export class WheelScroll {
 
   /** Adds `rows` (negative is up) to the rows still to go. */
   scroll(rows: number): void {
-    if (this.pending * rows < 0) this.pending = 0;
+    // A turn the other way starts over, and moves at once too.
+    if (this.pending * rows < 0) this.stop();
     this.pending += rows;
     if (this.frame === null) this.step();
   }
@@ -64,7 +66,10 @@ export class WheelScroll {
       this.pending = 0;
       return;
     }
-    if (this.pending !== 0) this.frame = this.frames.request(this.step);
+    if (this.pending === 0) return;
+    this.frame = this.frames.request(this.step);
+    // No frame will come, so the next turn of the wheel steps at once.
+    if (this.frame === null) this.pending = 0;
   };
 }
 

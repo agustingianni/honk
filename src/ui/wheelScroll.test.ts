@@ -51,8 +51,10 @@ describe("WheelScroll", () => {
     const s = setup();
     s.wheel.scroll(30);
     s.wheel.scroll(-3);
+    // 10 down at once, and the turn up moves at once too.
+    expect(s.steps).toEqual([10, -1]);
     s.frames(20);
-    // 10 down at once, then the 3 up.
+    expect(s.steps).toEqual([10, -1, -1, -1]);
     expect(s.top()).toBe(507);
   });
 
@@ -62,6 +64,20 @@ describe("WheelScroll", () => {
     s.frames(20);
     expect(s.top()).toBe(0);
     expect(s.queue.waiting()).toBe(0);
+  });
+
+  test("with no frame to come, the next turn steps at once", () => {
+    const steps: number[] = [];
+    const wheel = new WheelScroll(
+      (rows) => {
+        steps.push(rows);
+        return true;
+      },
+      { request: () => null, cancel: () => {} },
+    );
+    wheel.scroll(3);
+    wheel.scroll(3);
+    expect(steps).toEqual([1, 1]);
   });
 
   test("stop drops the rows still to go", () => {

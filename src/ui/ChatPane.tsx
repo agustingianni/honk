@@ -748,7 +748,9 @@ export function ChatPane({
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
-    if (sb && jump) scrollHitIntoView(sb, rowId(jump.lineId));
+    if (!sb || !jump) return;
+    wheel.stop();
+    scrollHitIntoView(sb, rowId(jump.lineId));
   }, [jump]);
   let newBelow = 0;
   if (lastSeenId !== null && buffer) {

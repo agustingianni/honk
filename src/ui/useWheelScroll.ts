@@ -1,6 +1,6 @@
 import type { ScrollBoxRenderable } from "@opentui/core";
 import { useRenderer } from "@opentui/react";
-import { useEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { type Frames, WheelScroll } from "./wheelScroll.ts";
 
 /** Rows per turn of the mouse wheel. */
@@ -52,15 +52,23 @@ export function useWheelScroll(
       return (afterStepRef.current?.(rows) ?? true) && moved;
     },
     frames ?? {
-      request: (fn) => renderer.requestAnimationFrame(fn),
+      // -1: the renderer cannot draw, and no frame will come.
+      request: (fn) => {
+        const handle = renderer.requestAnimationFrame(fn);
+        return handle === -1 ? null : handle;
+      },
       cancel: (handle) => renderer.cancelAnimationFrame(handle as number),
     },
   );
   const wheel = wheelRef.current;
-  useEffect(() => () => wheel.stop(), [resetKey, wheel]);
+  // A layout effect: it runs in the same commit that mounts the next scrollbox, so no
+  // frame can come between and move the new one.
+  useLayoutEffect(() => () => wheel.stop(), [resetKey, wheel]);
 
   const scrollboxProps = {
     scrollAcceleration: NO_WHEEL_STEP,
+    // A press, such as on the scrollbar, puts the view somewhere else: the slide ends.
+    onMouseDown: () => wheel.stop(),
     onMouseScroll: (event: { scroll?: { direction?: string; delta?: number } }) => {
       const direction = event.scroll?.direction;
       if (direction !== "up" && direction !== "down") return;
