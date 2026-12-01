@@ -14,7 +14,7 @@
 
 import { type NativeImage, resolveImageRenderProtocol, RGBA } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
 import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
 import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
@@ -23,20 +23,52 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
-import { Clickable, DOUBLE_CLICK_MS, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, DOUBLE_CLICK_MS, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 
 /** What the chat needs to offer previews. No provider: previews are off, and no placeholder shows. */
-export interface ImagePreviewActions {
+interface ImagePreviewActions {
   /** Opens the overlay for an image link. */
   open: (href: string) => void;
   /** Mouse capture is on, so a click on the placeholder reaches honk. */
   mouse: boolean;
+  /** The guarded click of one placeholder. See ImagePreviewProvider. */
+  click: (key: string, act: () => void) => GuardedHandlers;
 }
 
-export const ImagePreviewContext = createContext<ImagePreviewActions | null>(null);
+const ImagePreviewContext = createContext<ImagePreviewActions | null>(null);
+
+/**
+ * Turns previews on for the chat below it: `open` opens the overlay for a link. Without
+ * `open`, previews are off and no placeholder shows.
+ *
+ * All placeholders share one guarded click. A click waits DOUBLE_CLICK_MS, as on a link,
+ * and any press on a placeholder in that time cancels it. So a double-click opens
+ * nothing, even when a new line moves the rows between the two presses and the second
+ * press lands on someone else's link.
+ */
+export function ImagePreviewProvider({
+  open,
+  mouse,
+  children,
+}: {
+  open: ((href: string) => void) | undefined;
+  mouse: boolean;
+  children: ReactNode;
+}) {
+  const guarded = useGuardedClick({ waitForDoubleClick: true });
+  // The latest guard, behind a stable function, so the rows do not render again each time.
+  const latest = useRef(guarded);
+  latest.current = guarded;
+  const click = useCallback(
+    (key: string, act: () => void) => latest.current(LEFT_BUTTON, key, act),
+    [],
+  );
+  const value = useMemo(() => (open ? { open, mouse, click } : null), [open, mouse, click]);
+  return <ImagePreviewContext.Provider value={value}>{children}</ImagePreviewContext.Provider>;
+}
 
 /** What /preview and Ctrl+O say when "images.preview" is "off". */
 export const PREVIEWS_OFF_TEXT =
@@ -66,14 +98,12 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
 /** The placeholder lines under a chat line, one per image link in `links`. */
 export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
-  // As for links: a double-click selects text; it should not load an image.
-  const guarded = useGuardedClick({ waitForDoubleClick: true });
   if (!preview) return null;
   const how = preview.mouse ? "click to view" : "Ctrl+O shows the newest";
   return (
     <>
       {links.map((href) => (
-        <Clickable key={href} {...guarded(LEFT_BUTTON, `${lineId} ${href}`, () => preview.open(href))}>
+        <Clickable key={href} {...preview.click(`${lineId} ${href}`, () => preview.open(href))}>
           {(hovered) => (
             // Not selectable: a copy of the chat holds only what people wrote.
             <text fg={theme.fgMuted} wrapMode="none" selectable={false}>
@@ -298,6 +328,7 @@ export function ImageOverlay({
 
   useEffect(() => {
     if (asking) return;
+    setState({ kind: "loading" });
     const controller = new AbortController();
     let image: NativeImage | undefined;
     load(href, controller.signal)
@@ -328,7 +359,8 @@ export function ImageOverlay({
       : undefined;
   // Inside the border and the padding.
   const inner = width - 4;
-  const caption = overlayCaption(name, details, host, inner, asking ? ASK_HINT : HINT);
+  // While asking, the body says what Enter does, so the caption has no hint.
+  const caption = overlayCaption(name, details, host, inner, asking ? "" : HINT);
   // The protocol OpenTUI will really use: "auto" becomes one of the three.
   const resolution = renderer.resolution;
   const drawn = resolveImageRenderProtocol(protocol, renderer.capabilities, resolution !== null);
@@ -364,14 +396,16 @@ export function ImageOverlay({
             <text fg={theme.red} paddingLeft={1} paddingRight={1}>
               {state.text}
             </text>
+          ) : asking ? (
+            <box flexDirection="column" alignItems="center">
+              <text fg={theme.fgPrimary}>
+                {firstThatFits([`Load ${name} from ${host}?`, `Load ${name}?`, "Load it?"], inner)}
+              </text>
+              <text fg={theme.fgMuted}>{firstThatFits([ASK_HINT, "Enter loads it", "Enter"], inner)}</text>
+            </box>
           ) : (
             <text fg={theme.fgMuted}>
-              {firstThatFits(
-                asking
-                  ? [`Load ${name} from ${host}?`, `Load ${name}?`, "Load it?"]
-                  : [`Loading ${name} from ${host}...`, `Loading ${name}...`, "Loading..."],
-                inner,
-              )}
+              {firstThatFits([`Loading ${name} from ${host}...`, `Loading ${name}...`, "Loading..."], inner)}
             </text>
           )}
         </box>

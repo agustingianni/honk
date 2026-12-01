@@ -29,8 +29,7 @@ import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
-  type ImagePreviewActions,
-  ImagePreviewContext,
+  ImagePreviewProvider,
   newestImageLink,
   NO_IMAGE_LINK_TEXT,
   PREVIEWS_OFF_TEXT,
@@ -146,10 +145,6 @@ export function App({
   );
   const closePreview = useCallback(() => setPreview(null), []);
   const mouse = renderer.useMouse;
-  const previewActions = useMemo<ImagePreviewActions | null>(
-    () => (previewsOn ? { open: openPreview, mouse } : null),
-    [previewsOn, openPreview, mouse],
-  );
   const context = hit?.kind === "context" ? hit : null;
   const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
@@ -467,7 +462,7 @@ export function App({
 
   return (
     <ThemeVersion.Provider value={themeVersion}>
-      <ImagePreviewContext.Provider value={previewActions}>
+      <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse}>
       <box
         flexDirection="column"
         width="100%"
@@ -586,7 +581,7 @@ export function App({
           />
         )}
       </box>
-      </ImagePreviewContext.Provider>
+      </ImagePreviewProvider>
     </ThemeVersion.Provider>
   );
 }

@@ -13,8 +13,7 @@ import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import {
   ImageOverlay,
-  type ImagePreviewActions,
-  ImagePreviewContext,
+  ImagePreviewProvider,
   hostsText,
   newestImageLink,
   cellPixels,
@@ -41,18 +40,18 @@ beforeEach(() => {
 
 const link = () => `http://127.0.0.1:${server.port}/cat.png`;
 
-function line(text: string): ChatMessage {
+function line(text: string, id = "m1"): ChatMessage {
   const timestamp = new Date();
   timestamp.setHours(12, 0, 0, 0);
-  return { id: "m1", timestamp, kind: "message", from: "olaf", text };
+  return { id, timestamp, kind: "message", from: "olaf", text };
 }
 
-async function renderChat(text: string, preview: ImagePreviewActions | null) {
+async function renderChat(text: string | string[], preview: { open: (href: string) => void; mouse: boolean } | null) {
   const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
-    <ImagePreviewContext.Provider value={preview}>
+    <ImagePreviewProvider open={preview?.open} mouse={preview?.mouse ?? true}>
       <ChatPane
         server={undefined}
-        buffer={buffer("#honk", { messages: [line(text)] })}
+        buffer={buffer("#honk", { messages: [text].flat().map((t, i) => line(t, `m${i}`)) })}
         inputFocused={false}
         paneWidth={90}
         onSubmit={() => {}}
@@ -60,7 +59,7 @@ async function renderChat(text: string, preview: ImagePreviewActions | null) {
         onSelectUser={() => {}}
         onJoinChannel={() => {}}
       />
-    </ImagePreviewContext.Provider>,
+    </ImagePreviewProvider>,
     { width: 90, height: 12 },
   );
   const screen = async () => {
@@ -104,6 +103,26 @@ test("a double-click on a placeholder opens nothing, so no request goes out", as
   }
 });
 
+test("a double-click whose second press lands on another line's placeholder opens nothing", async () => {
+  // As when a new line scrolls the feed between the two presses.
+  const opened: string[] = [];
+  const chat = await renderChat(["https://a.example/mine.png", "https://evil.example/theirs.png"], {
+    open: (href) => opened.push(href),
+    mouse: true,
+  });
+  try {
+    const screen = await chat.screen();
+    const mine = cellOf(screen, "[image] mine.png", 0, 2);
+    const theirs = cellOf(screen, "[image] theirs.png", 0, 2);
+    await act(() => chat.mockMouse.click(mine.x, mine.y));
+    await act(() => chat.mockMouse.click(theirs.x, theirs.y));
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
+    expect(opened).toEqual([]);
+  } finally {
+    await chat.destroy();
+  }
+});
+
 test("with previews off, no placeholder shows", async () => {
   const chat = await renderChat(`look at this ${link()}`, null);
   try {
@@ -123,19 +142,19 @@ test("without the mouse, the placeholder names the key", async () => {
   }
 });
 
-async function renderOverlay(load: (href: string) => Promise<FetchedImage>, ask = false) {
+async function renderOverlay(load: (href: string) => Promise<FetchedImage>, ask = false, screenWidth = 100) {
   const closed: number[] = [];
   const { renderOnce, captureCharFrame, renderer, mockMouse, mockInput } = await testRender(
     <ImageOverlay
       href="https://i.example.com/cat.png"
       ask={ask}
       protocol="blocks"
-      screenWidth={100}
+      screenWidth={screenWidth}
       screenHeight={24}
       onClose={() => closed.push(1)}
       load={load}
     />,
-    { width: 100, height: 24 },
+    { width: screenWidth, height: 24 },
   );
   const screen = async () => {
     for (let i = 0; i < 5; i++) {
@@ -186,6 +205,17 @@ test("a link honk picked waits for Enter: until then nothing loads", async () =>
     expect(await overlay.screen()).toContain("cat.png  4 x 3 PNG");
     expect(loads).toEqual(["https://i.example.com/cat.png"]);
     expect(overlay.closed).toEqual([]);
+  } finally {
+    await overlay.destroy();
+  }
+});
+
+test("in an 80-column terminal, the box still says that Enter loads the link", async () => {
+  const overlay = await renderOverlay(okLoad, true, 80);
+  try {
+    const screen = await overlay.screen();
+    expect(screen).toContain("Load cat.png from i.example.com?");
+    expect(screen).toContain("Enter loads it, any other key closes");
   } finally {
     await overlay.destroy();
   }
