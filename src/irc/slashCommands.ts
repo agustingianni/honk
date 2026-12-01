@@ -31,6 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
+import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord, type ModeListKind } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -122,6 +123,8 @@ export interface CommandHost {
    * so its 324 and 329 replies, or the 221, show where you typed it.
    */
   askingModes(serverId: string, target: string): void;
+  /** You asked for a list of `channel`, such as its bans (/banlist, /mode b), so the list shows when it ends. */
+  askingModeList(serverId: string, kind: ModeListKind, channel: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
@@ -213,6 +216,23 @@ export class Commands {
     const pinning = this.host.trust(serverId, fingerprint);
     if (pinning.kind === "refused") reply(pinning.text, "error");
     return pinning.kind;
+  }
+
+  /**
+   * A MODE that asks for something: no modes asks for the modes of a channel (324) or of
+   * your nick (221), and list letters alone ask for those lists. Their replies then show.
+   *
+   *   MODE #honk  -> askingModes    MODE goose  -> askingModes    MODE #honk b  -> askingModeList("bans")
+   */
+  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+    if (target.includes(",")) return;
+    const channel = isChannelName(target);
+    if (modes.length === 0) {
+      // Not someone else's nick: no 221 answers it.
+      if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.askingModes(server.id, target);
+      return;
+    }
+    if (channel) for (const kind of modeListsAsked(modes, session.isupport)) this.host.askingModeList(server.id, kind, target);
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
@@ -523,9 +543,20 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        // No modes: the server answers with the channel's modes (324), or yours (221), which then show.
-        if (modes.length === 0 && !target.includes(",")) this.host.askingModes(server.id, target);
+        this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "banlist": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
+        if (!kind) return reply(usage(cmd), "error");
+        const letter = modeListLetter(kind, session.isupport);
+        if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
+        this.host.askingModeList(server.id, kind, activeBuffer);
+        session.send("MODE", [activeBuffer, `+${letter}`]);
         return;
       }
 
@@ -639,14 +670,8 @@ export class Commands {
         // ("MODE goose") or not at all ("MODE #honk").
         session.sendRaw(rest);
         const sent = parseMessage(rest);
-        const target = sent?.params[0];
-        const oneTarget =
-          target !== undefined &&
-          !target.includes(",") &&
-          (isChannelName(target) || sameNick(target, server?.nick, casemappingOf(server)));
-        if (activeServerId && sent?.command === "MODE" && oneTarget && sent.params.length === 1) {
-          this.host.askingModes(activeServerId, target);
-        }
+        const [target, ...modes] = sent?.params ?? [];
+        if (server && sent?.command === "MODE" && target !== undefined) this.askingMode(server, session, target, modes);
         return;
       }
 

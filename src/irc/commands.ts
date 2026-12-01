@@ -102,6 +102,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/ban troll",
   },
   { name: "unban", args: [rest("<nick|mask>...")], summary: "Remove a ban from this channel", example: "/unban troll" },
+  {
+    name: "banlist",
+    args: [arg("[b|e|I|q]")],
+    summary: "Show this channel's bans",
+    more: "Or with e its ban exceptions, with I its invite exceptions, and with q its quiets, where the server has them",
+    example: "/banlist e",
+  },
   { name: "kickban", args: [arg("<nick>"), rest("[reason]")], summary: "Ban someone as /ban does, then kick them", example: "/kickban troll spam" },
   { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
   { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },

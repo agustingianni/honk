@@ -48,3 +48,23 @@ test("clear forgets the asks and the follow-up", () => {
   asked.numeric();
   expect(asked.isNext("modes", "#rust")).toBe(false);
 });
+
+test("a list you asked for keeps its entries until its end takes them; one you did not keeps none", () => {
+  const asked = new AskedReplies();
+  asked.ask("bans", "#honk");
+  asked.collect("bans", "#honk", ["#honk", "*!*@a.host"]);
+  asked.collect("bans", "#rust", ["#rust", "*!*@b.host"]);
+  asked.collect("excepts", "#honk", ["#honk", "*!*@c.host"]);
+  expect(asked.take("bans", "#honk")).toEqual([["#honk", "*!*@a.host"]]);
+  expect(asked.take("bans", "#honk")).toBeUndefined();
+  expect(asked.take("bans", "#rust")).toBeUndefined();
+});
+
+test("an error that names the channel drops the entries a list kept so far", () => {
+  const asked = new AskedReplies();
+  asked.ask("excepts", "#honk");
+  asked.collect("excepts", "#honk", ["#honk", "*!*@a.host"]);
+  asked.failed("#honk");
+  asked.ask("excepts", "#honk");
+  expect(asked.take("excepts", "#honk")).toEqual([]);
+});

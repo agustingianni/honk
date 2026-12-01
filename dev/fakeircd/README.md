@@ -56,6 +56,10 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
   and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
   `irc.op("#honk", "goose")` makes ChanServ op a nick.
+- The ban, exception and invite lists: `MODE #honk +b mask` adds a mask, and
+  `MODE #honk +b` alone answers 367 and 368 (348/349 for +e, 346/347 for +I, which need
+  ops). With `q` in the first group of `irc.chanmodes`, as on Solanum, +q lists quiets
+  with 728 and 729.
 - User modes: `MODE goose +iw` sets them and comes back as a MODE line when it changed
   something, and `MODE goose` answers 221 with them. Any letter works. A MODE on
   another nick gets 502.

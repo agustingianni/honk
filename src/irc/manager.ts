@@ -45,6 +45,7 @@ import { userModesOf } from "./userModes.ts";
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
+import { modeListLines, modeListReply, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
@@ -1825,6 +1826,8 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
+    const list = modeListReply(code);
+    if (list) return this.onModeListReply(serverId, session, list.kind, list.end, args);
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1916,7 +1919,7 @@ export class IrcManager {
         // in that channel, if open.
         const [first = "", second = ""] = args;
         const [channel, nick] = isChannelName(first) ? [first, second] : [second, first];
-        const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
+        const where = this.replyWhere(serverId, channel);
         return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
       case "353":
@@ -1997,6 +2000,23 @@ export class IrcManager {
   }
 
   /**
+   * 367 and 368, and the same pair of the other lists (see modeLists.ts): an entry of a
+   * list you asked for, or its end, which shows the whole list. A list you did not ask
+   * for shows nothing.
+   */
+  private onModeListReply(serverId: string, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
+    const asked = this.getControl(serverId).asked;
+    const channel = args[0] ?? "";
+    const key = this.key(serverId, channel);
+    if (!end) return asked.collect(kind, key, args);
+    const kept = asked.take(kind, key);
+    if (!kept) return;
+    const entries = kept.map((params) => parseModeListEntry(kind, params));
+    const where = this.replyWhere(serverId, channel);
+    for (const text of modeListLines(kind, channel, session.isupport, entries)) this.pushMessage(serverId, where, makeMessage("system", text));
+  }
+
+  /**
    * 376: the MOTD is complete. A MOTD the same as the last one this server sent, as a
    * Bouncer sends each time honk opens, shows as one line. /motd shows it all, where you
    * typed it.
@@ -2055,7 +2075,7 @@ export class IrcManager {
     const key = this.key(serverId, nick);
     if (ctrl.whois.has(key)) this.addWhois(serverId, nick, { away });
     if (ctrl.pendingWhois.has(key)) return;
-    const where = this.hasBuffer(serverId, nick) ? nick : this.replyTarget(serverId);
+    const where = this.replyWhere(serverId, nick);
     const text = away ?? "";
     let shown = ctrl.awayShown.get(key);
     if (!shown) ctrl.awayShown.set(key, (shown = new Map()));
@@ -2261,6 +2281,11 @@ export class IrcManager {
   /** Where replies to a command (errors, WHOIS) go: the active buffer if it is on this server. */
   private replyTarget(serverId: string): string {
     return this.active?.serverId === serverId ? this.active.buffer : STATUS_BUFFER;
+  }
+
+  /** Where a reply about `name` shows: its buffer if open, else where you are (replyTarget). */
+  private replyWhere(serverId: string, name: string): string {
+    return this.hasBuffer(serverId, name) ? name : this.replyTarget(serverId);
   }
 
   /**
@@ -3465,6 +3490,7 @@ export class IrcManager {
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, target) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, target)),
+    askingModeList: (serverId, kind, channel) => void this.getControl(serverId).asked.ask(kind, this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
