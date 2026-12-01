@@ -73,7 +73,6 @@ import {
   describeStandardReply,
   ERROR_NUMERICS,
   isErrorNumeric,
-  QUIET_NUMERICS,
   isErrorKind,
   forgotText,
   networkText,
@@ -175,6 +174,17 @@ const REQUESTED_JOIN_TTL_MS = 30_000;
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
+/**
+ * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
+ * your ID, your user and server notice modes, the user counts, your shown host, a SASL
+ * login that worked), or a JOIN does (the channel's web page).
+ */
+const QUIET_NUMERICS: ReadonlySet<string> = new Set([
+  "001", "002", "003", "004", "008", "042", "221",
+  "250", "251", "252", "253", "254", "255", "265", "266",
+  "328", "396", "903",
+]);
+
 interface ServerControl {
   manualDisconnect: boolean;
   /**
@@ -2008,9 +2018,7 @@ export class IrcManager {
    */
   private showNumericReply(serverId: string, name: string, subject: string[], text: string): void {
     // The bookkeeping runs even for an error that shows nothing.
-    // An error with no name that names a channel you are joining, such as "480 #busy
-    // :Cannot join channel (throttled)", counts as a failed JOIN too.
-    const joining = isErrorKind(name, "join") || isErrorNumeric(name) ? subject[0] : undefined;
+    const joining = isErrorKind(name, "join") ? subject[0] : undefined;
     const requested = joining ? this.takeRequestedJoin(serverId, joining) : false;
     if (joining && this.isReopen(serverId, joining)) this.reopenFailed(serverId);
     // A message the server refused: mark that line "not sent" instead of letting the

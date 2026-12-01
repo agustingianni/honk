@@ -17,7 +17,7 @@ import type { Fatal } from "./protocol/registration.ts";
  * The error numerics honk has words for, by number, with the usual ircd source names that
  * the texts below are keyed by. Another 4xx or 5xx shows as an error with the server's
  * text, and another reply shows its text as a normal line, unless the manager handles it
- * on its own (WHOIS, NAMES, MOTD, ...) or it is in QUIET_NUMERICS.
+ * on its own (WHOIS, NAMES, MOTD, ...) or hides it (QUIET_NUMERICS in manager.ts).
  */
 export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "400": "err_unknownerror",
@@ -131,17 +131,6 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "908": "rpl_saslmechs",
 };
 
-/**
- * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
- * your ID, your user and server notice modes, the user counts, your shown host, a SASL
- * login that worked), or a JOIN does (the channel's web page).
- */
-export const QUIET_NUMERICS: ReadonlySet<string> = new Set([
-  "001", "002", "003", "004", "008", "042", "221",
-  "250", "251", "252", "253", "254", "255", "265", "266",
-  "328", "396", "903",
-]);
-
 /** A 4xx or 5xx numeric: the server refused something. */
 export const isErrorNumeric = (code: string): boolean => /^[45]\d\d$/.test(code);
 
@@ -178,8 +167,9 @@ const ERROR_KINDS: Record<string, readonly ("join" | "message" | "nick")[]> = {
   err_nicktoofast: ["nick"],
 };
 
+/** An error with no name, such as "480 #busy :Cannot join channel (throttled)", may answer a JOIN. */
 export function isErrorKind(name: string, kind: "join" | "message" | "nick"): boolean {
-  return ERROR_KINDS[name]?.includes(kind) ?? false;
+  return ERROR_KINDS[name]?.includes(kind) ?? (kind === "join" && isErrorNumeric(name));
 }
 
 /** Numerics described here that report something that worked, so they show as normal lines. */
