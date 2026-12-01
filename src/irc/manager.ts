@@ -35,6 +35,7 @@ import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./e
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
+import { modeListLetter, modeListLines, modeListReply, ModeListEntries, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
@@ -227,6 +228,8 @@ interface ServerControl {
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
+  /** The entries of the lists you asked for (/banlist), until each list ends. */
+  modeListEntries: ModeListEntries;
   /**
    * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
    * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
@@ -309,6 +312,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
+    modeListEntries: new ModeListEntries(),
     cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
@@ -764,6 +768,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
+    ctrl.modeListEntries.clear();
     ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
@@ -1803,6 +1808,8 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
+    const list = modeListReply(code);
+    if (list) return this.onModeListReply(serverId, session, list.kind, list.end, args);
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1959,6 +1966,28 @@ export class IrcManager {
     // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
+  }
+
+  /**
+   * 367 and 368, and the same pair of the other lists (see modeLists.ts): an entry of a
+   * list you asked for, or its end, which shows the whole list. A list you did not ask
+   * for shows nothing.
+   */
+  private onModeListReply(serverId: string, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
+    const ctrl = this.getControl(serverId);
+    if (!end) {
+      const { channel, entry } = parseModeListEntry(kind, args);
+      const key = this.key(serverId, channel);
+      if (ctrl.asked.isAsked(kind, key)) ctrl.modeListEntries.add(kind, key, entry);
+      return;
+    }
+    const channel = args[0] ?? "";
+    const key = this.key(serverId, channel);
+    const entries = ctrl.modeListEntries.take(kind, key);
+    if (!ctrl.asked.answered(kind, key)) return;
+    const letter = modeListLetter(kind, session.isupport) ?? "";
+    const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
+    for (const text of modeListLines(kind, channel, letter, entries)) this.pushMessage(serverId, where, makeMessage("system", text));
   }
 
   /**
@@ -3430,6 +3459,7 @@ export class IrcManager {
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
+    askingModeList: (serverId, kind, channel) => void this.getControl(serverId).asked.ask(kind, this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),

@@ -31,6 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
+import { MODE_LISTS, modeListAsked, modeListLetter, modeListOfWord, type ModeListKind } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -119,6 +120,8 @@ export interface CommandHost {
   askingAway(serverId: string, text: string): void;
   /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
   askingModes(serverId: string, channel: string): void;
+  /** You asked for a list of `channel`, such as its bans (/banlist, /mode b), so the list shows when it ends. */
+  askingModeList(serverId: string, kind: ModeListKind, channel: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
@@ -210,6 +213,19 @@ export class Commands {
     const pinning = this.host.trust(serverId, fingerprint);
     if (pinning.kind === "refused") reply(pinning.text, "error");
     return pinning.kind;
+  }
+
+  /**
+   * A MODE that asks for something: no modes asks for the channel's modes (324), and a
+   * list letter alone asks for that list. Their replies then show.
+   *
+   *   MODE #honk      -> askingModes        MODE #honk b   -> askingModeList("bans")
+   */
+  private askingMode(serverId: string, session: Session, target: string, modes: readonly string[]): void {
+    if (!isChannelName(target) || target.includes(",")) return;
+    if (modes.length === 0) return this.host.askingModes(serverId, target);
+    const kind = modeListAsked(modes, session.isupport);
+    if (kind) this.host.askingModeList(serverId, kind, target);
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
@@ -520,9 +536,20 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        // No modes: the server answers with the channel's modes (324), which then show.
-        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.askingModes(server.id, target);
+        this.askingMode(server.id, session, target, modes);
         session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "banlist": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
+        if (!kind) return reply(usage(cmd), "error");
+        const letter = modeListLetter(kind, session.isupport);
+        if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
+        this.host.askingModeList(server.id, kind, activeBuffer);
+        session.send("MODE", [activeBuffer, `+${letter}`]);
         return;
       }
 
@@ -627,11 +654,8 @@ export class Commands {
         // one unasked, when it joins the channel again, and that one does not.
         session.sendRaw(rest);
         const sent = parseMessage(rest);
-        const target = sent?.params[0];
-        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
-        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
-          this.host.askingModes(activeServerId, target);
-        }
+        const [target, ...modes] = sent?.params ?? [];
+        if (activeServerId && sent?.command === "MODE" && target !== undefined) this.askingMode(activeServerId, session, target, modes);
         return;
       }
 

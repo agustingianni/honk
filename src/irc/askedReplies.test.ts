@@ -48,3 +48,13 @@ test("clear forgets the asks and the follow-up", () => {
   asked.numeric();
   expect(asked.isNext("modes", "#rust")).toBe(false);
 });
+
+test("the entries of a list you asked for are asked until its end answers it", () => {
+  const asked = new AskedReplies();
+  asked.ask("bans", "#honk");
+  expect(asked.isAsked("bans", "#honk")).toBe(true);
+  expect(asked.isAsked("bans", "#rust")).toBe(false);
+  expect(asked.isAsked("excepts", "#honk")).toBe(false);
+  expect(asked.answered("bans", "#honk")).toBe(true);
+  expect(asked.isAsked("bans", "#honk")).toBe(false);
+});

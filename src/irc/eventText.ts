@@ -50,3 +50,16 @@ export const modeText = (who: string, modes: string) => `${who} sets ${modes}`;
 export const userModeText = (modes: string, by?: string) => `Your modes: ${modes}${by ? ` (set by ${by})` : ""}`;
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;
+
+/** A time in Unix seconds from a reply, as "2026-11-28 14:03". Undefined for none, 0, or one out of range. */
+export function unixDate(seconds: string): string | undefined {
+  const date = new Date(Number(seconds) * 1000);
+  return date.getTime() > 0 ? dateTime(date) : undefined;
+}
+
+/** A local date and time, such as "2026-11-28 14:03". */
+function dateTime(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

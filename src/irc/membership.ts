@@ -10,7 +10,7 @@
  */
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
-import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, userModeText } from "./eventText.ts";
+import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, unixDate, userModeText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
@@ -301,17 +301,4 @@ function channelBuffers(server: ServerState, keys: readonly string[]): string[] 
 /** A new Buffer object with the topic, so React sees the change. */
 function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
   putBuffer(server, bufferKey(server, channel), { ...buf, topic });
-}
-
-/** A local date and time, such as "2026-11-28 14:03". */
-/** A time in Unix seconds from a reply, as "2026-11-28 14:03". Undefined for none, 0, or one out of range. */
-function unixDate(seconds: string): string | undefined {
-  const date = new Date(Number(seconds) * 1000);
-  return date.getTime() > 0 ? dateTime(date) : undefined;
-}
-
-function dateTime(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
