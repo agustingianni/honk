@@ -12,6 +12,7 @@
 
 import { defaultNick, newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
@@ -124,6 +125,8 @@ export interface CommandHost {
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
+  /** You sent REGISTER with `password`: on success, a reconnect logs in with it. See AccountRegistrations. */
+  registering(serverId: string, password: string): void;
   /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
   hostOf(serverId: string, nick: string): string | undefined;
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
@@ -615,6 +618,28 @@ export class Commands {
         // The words after the command as typed, with their inner spaces. /ping sends none.
         const text = cmd === "ping" ? "" : (/^\S+\s+\S+\s*(.*)$/.exec(rest)?.[1] ?? "");
         session.send("PRIVMSG", [nick, `\x01${this.host.askingCtcp(server.id, nick, command, text)}\x01`]);
+        return;
+      }
+
+      // draft/account-registration. Neither line, nor any reply, holds the password.
+      case "register":
+      case "verify": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session.caps.has(ACCOUNT_REGISTRATION_CAP)) {
+          return reply(`${server.name} does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER`, "error");
+        }
+        if (cmd === "verify") {
+          if (args.length !== 2) return reply(usage("verify"), "error");
+          session.send("VERIFY", args);
+          return;
+        }
+        if (!session.passwordSafe) {
+          return reply(`The connection to ${server.name} has no TLS, so honk will not send a password on it. Connect with TLS first.`, "error");
+        }
+        const params = registerParams(rest, session.caps.offered.get(ACCOUNT_REGISTRATION_CAP) ?? "");
+        if (typeof params === "string") return reply(params, "error");
+        this.host.registering(server.id, params[2]!);
+        session.send("REGISTER", params);
         return;
       }
 

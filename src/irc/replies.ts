@@ -625,6 +625,7 @@ const STANDARD_REPLY_PREFIX: Record<string, string> = {
   NICK: "Could not change nick",
   JOIN: "Could not join",
   REGISTER: "Could not register the account",
+  VERIFY: "Could not verify the account",
   AUTHENTICATE: "Login failed",
 };
 

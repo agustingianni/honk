@@ -39,6 +39,8 @@ export interface SlashCommand {
   more?: string;
   /** A short line to type, shown by the command hint before any argument and by /help. */
   example?: string;
+  /** The line holds a password or a code: the input history does not keep it. */
+  secret?: boolean;
 }
 
 const arg = (syntax: string): CommandArg => ({ syntax });
@@ -118,6 +120,21 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/connect irc.libera.chat",
   },
   { name: "disconnect", args: [rest("[reason]")], summary: "Disconnect from this server" },
+  {
+    name: "register",
+    args: [arg("<email|*>"), rest("<password>")],
+    summary: "Create an account on this server, named after your nick",
+    more: "Give * for no email. The password is never shown or written to the log",
+    example: "/register goose@example.org hunter2",
+    secret: true,
+  },
+  {
+    name: "verify",
+    args: [arg("<account>"), arg("<code>")],
+    summary: "Finish a /register with the code the server sent you",
+    example: "/verify goose 39281",
+    secret: true,
+  },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
   {
     name: "trust",
@@ -274,6 +291,15 @@ export const searchCommand = (line: string): string | undefined => commandWords(
 
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);
+
+/**
+ * True if the input history must not keep `line`: a command whose words hold a
+ * password or a code, such as "/register me@example.org hunter2".
+ */
+export function isSecretLine(line: string): boolean {
+  const m = /^\/(\S+)/.exec(line.trim());
+  return Boolean(m && findSlashCommand(m[1]!)?.secret);
+}
 
 export function findSlashCommand(name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();

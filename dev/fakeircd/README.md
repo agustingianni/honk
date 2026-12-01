@@ -59,6 +59,11 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - CTCP: a fake user answers a client's VERSION, PING (with the same text) and TIME
   query with a NOTICE, as a real client would. Set `irc.ctcpDelayMs` (or the
   `ctcpdelay` route) to make the answer wait, so `/ping` shows a round trip.
+- REGISTER and VERIFY (draft/account-registration), as Ergo answers them. The command
+  line offers the cap; in a test, set `irc.accountRegistration` to its value, such as
+  `""` or `"email-required"`, before connecting. With an email, the account waits for
+  `VERIFY <account> 39281` (`irc.verifyCode`). A password under 5 letters gets
+  `FAIL REGISTER WEAK_PASSWORD`. SASL PLAIN to an account made this way needs its password.
 - MONITOR (`+`, `-`, `C`, `L`, `S`), with 730, 731 and 734. A client is online while
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
@@ -129,6 +134,7 @@ curl $C/clients
 | `emptylist` | `empty` | `{"empty":true}` makes LIST answer with no channels |
 | `listrate` | `perSecond` | LIST sends this many channels per second, like a real network; `0` (the default) sends them all at once |
 | `ctcpdelay` | `ms` | A fake user answers a CTCP query after this long; `0` (the default) answers at once |
+| `accountregistration` | `value?`, `off?` | New connections see `draft/account-registration` with this value, such as `"email-required"`; `{"off":true}` stops offering it |
 
 GET routes: `clients`, `channels`, and `received` (the last 200 lines clients sent).
 

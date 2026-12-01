@@ -53,6 +53,9 @@ export interface RegConfig {
 /** The cap that lets AWAY go out before CAP END. */
 export const PRE_AWAY_CAP = "draft/pre-away";
 
+/** The cap of REGISTER and VERIFY: /register makes an account. See src/irc/accountRegistration.ts. */
+export const ACCOUNT_REGISTRATION_CAP = "draft/account-registration";
+
 /** A SASL mechanism list, "PLAIN,EXTERNAL", from CAP LS or 908. An empty list gives []. */
 const mechList = (v: string): string[] => v.split(",").filter(Boolean);
 

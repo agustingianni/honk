@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
+import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -194,6 +194,7 @@ export const DEFAULT_CAPS: readonly string[] = [
   "draft/multiline",
   PRE_AWAY_CAP,
   READ_MARKER_CAP,
+  ACCOUNT_REGISTRATION_CAP,
 ];
 
 // The PING tokens the layer uses and owns. A PONG with one of them is the layer's.
@@ -340,7 +341,8 @@ export class Session implements Disposable {
   private me: { nick: string; user: string | undefined; host: string | undefined };
   private snap: { key: string; value: Snapshot } | undefined;
 
-  constructor(private readonly o: SessionOptions) {
+  // Not readonly: useLogin adds a login made on this connection.
+  constructor(private o: SessionOptions) {
     this.clock = o.clock ?? systemClock;
     this.t = { ...DEFAULT_TIMEOUTS, ...o.timeouts };
     this.wanted = o.caps ?? DEFAULT_CAPS;
@@ -667,6 +669,25 @@ export class Session implements Disposable {
 
   private get authMethod(): AuthMethod | undefined {
     return this.o.authMethod ?? (this.o.password ? "sasl" : undefined);
+  }
+
+  /**
+   * True if a password may go out on the current link: it is TLS, it reaches this
+   * machine or a private network, or allowPlaintextPassword says so (#153). False with
+   * no link.
+   */
+  get passwordSafe(): boolean {
+    const a = this.attempt;
+    if (!a) return false;
+    return a.target.tls || isLocalAddress(a.link.peer) || this.o.allowPlaintextPassword === true;
+  }
+
+  /**
+   * Logs in to `account` with SASL PLAIN and `password` from the next attempt on: an
+   * account made on this connection with REGISTER, which logged us in already.
+   */
+  useLogin(account: string, password: string): void {
+    this.o = { ...this.o, username: account, password, authMethod: "sasl" };
   }
 
   /** The account for SASL PLAIN and NickServ: the username, as honk uses it today. */

@@ -1306,6 +1306,21 @@ describe("the command hint", () => {
     expect(pane.row()).toBe(" /kick bob [reason]  - Remove someone from this channel");
   });
 
+  test("the input history keeps no /register or /verify line: Up never brings a password back (#380)", async () => {
+    const pane = await hinted("/kick bob ");
+    await act(async () => pane.mockInput.pressEnter());
+    for (const line of ["/register * hunter2", "/verify goose 39281"]) {
+      await act(async () => pane.mockInput.typeText(line));
+      await act(async () => pane.mockInput.pressEnter());
+    }
+    await act(async () => pane.mockInput.pressArrow("up"));
+    await pane.renderOnce();
+    expect(pane.row()).toBe(" /kick bob [reason]  - Remove someone from this channel");
+    await act(async () => pane.mockInput.pressArrow("up"));
+    await pane.renderOnce();
+    expect(pane.captureCharFrame()).not.toContain("hunter2");
+  });
+
   test("on a narrow input only what fits shows: the arguments, cut if they must be", async () => {
     const pane = await hinted("/join ", 40);
     expect(pane.row()).toMatch(/^ \/join <#channel>/);

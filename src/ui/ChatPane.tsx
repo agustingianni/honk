@@ -12,7 +12,7 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { joinOnEnterText, kickedText } from "../irc/commands.ts";
+import { isSecretLine, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
@@ -823,7 +823,8 @@ export function ChatPane({
       return;
     }
     const hist = historyRef.current;
-    if (hist[hist.length - 1] !== text) {
+    // A line with a password, such as /register, is not kept: Up must not bring it back.
+    if (!isSecretLine(text) && hist[hist.length - 1] !== text) {
       hist.push(text);
       if (hist.length > 100) hist.shift();
     }

@@ -35,6 +35,7 @@ import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./e
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
+import { AccountRegistrations } from "./accountRegistration.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
@@ -330,7 +331,8 @@ function createControl(): ServerControl {
 /** One Session per Server, made from the config it was made with. */
 interface Connection {
   readonly session: Session;
-  readonly config: ServerConfig;
+  /** The config the Session was made with, and the login useLogin gave it. */
+  config: ServerConfig;
   readonly users: UserLists;
   readonly unsubscribe: () => void;
   /** True once this Session joined the config's channels, on its first `ready`. */
@@ -493,6 +495,12 @@ export class IrcManager {
   private readonly ctcpQueries = new CtcpQueries({
     show: (serverId, text, asked) =>
       void this.pushMessage(serverId, asked ? this.replyTarget(serverId) : STATUS_BUFFER, makeMessage("system", text)),
+  });
+
+  /** /register and /verify, and the server's answers. See accountRegistration.ts. */
+  private readonly accountRegistrations = new AccountRegistrations({
+    show: (serverId, kind, text) => void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage(kind, text)),
+    login: (serverId, account, password) => this.useLogin(serverId, account, password),
   });
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
@@ -1571,6 +1579,9 @@ export class IrcManager {
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
       case "INVITE":
         return this.onInvite(serverId, msg);
+      case "REGISTER":
+      case "VERIFY":
+        return this.accountRegistrations.reply(serverId, msg.command, msg.params);
     }
     if (!v) return;
     const tags = lineTags(line, msg.tags.get("msgid"));
@@ -1751,6 +1762,7 @@ export class IrcManager {
     const params = line.msg.params;
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
+    if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
@@ -2542,6 +2554,7 @@ export class IrcManager {
     // What /disconnect does, but quietly: the buffers it would write to are going away.
     this.logRecorder?.connectionLost(serverId);
     this.forgetPendingRequests(serverId);
+    this.accountRegistrations.forget(serverId);
     this.outbox.drop(serverId);
     this.closeConnection(serverId, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
@@ -3206,6 +3219,34 @@ export class IrcManager {
   }
 
   /**
+   * A /register made `account` and logged us in to it. Until honk quits, each reconnect
+   * logs in to it with SASL PLAIN. honk does not write the password to the config file
+   * (docs/adr/0006), so it says what to add there:
+   *
+   *   Until honk quits, it logs in as goose each time it reconnects to lab.
+   *   To log in at every start, add "password" to this server in ~/.config/honk/config.json.
+   */
+  private useLogin(serverId: string, account: string, password: string): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    const keys = this.same(serverId, account, server.config.nick) ? '"password"' : `"username": "${account}" and "password"`;
+    server.config = { ...server.config, username: account, password, authMethod: "sasl" };
+    const conn = this.conns.get(serverId);
+    if (conn) {
+      conn.config = server.config;
+      conn.session.useLogin(account, password);
+    }
+    const where = this.configPath ?? "your config file";
+    const show = (text: string) => this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
+    show(`Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`);
+    show(
+      this.getControl(serverId).added === undefined
+        ? `To log in at every start, add ${keys} to this server in ${where}.`
+        : `To log in at every start, type /save, then add ${keys} to this server in ${where}.`,
+    );
+  }
+
+  /**
    * /save: copies the server into the config file's "servers" (see configServers.ts),
    * with the channels it should be in and no password. From then on the config owns it,
    * so honk no longer remembers it in state.json. Returns the lines to show.
@@ -3431,6 +3472,7 @@ export class IrcManager {
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+    registering: (serverId, password) => this.accountRegistrations.asked(serverId, password),
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
