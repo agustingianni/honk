@@ -3495,25 +3495,20 @@ export class IrcManager {
    *   Until honk quits, it logs in as goose each time it reconnects to lab.
    *   Type /save to log in at every start.
    *
-   * /save does not change a server that is in the config already, so for one of those
-   * honk says what to add there instead.
+   * For a server in the config already, /save updates its entry (see saveServer).
    */
   private useLogin(serverId: string, account: string, password: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
-    const keys = this.same(serverId, account, server.config.nick) ? '"password"' : `"username": "${account}" and "password"`;
     server.config = { ...server.config, username: account, password, authMethod: "sasl" };
     const conn = this.conns.get(serverId);
     if (conn) {
       conn.config = server.config;
       conn.session.useLogin(account, password);
     }
-    const where = this.configPath ?? "your config file";
     this.showReply(serverId, [
       `Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`,
-      this.getControl(serverId).added === undefined
-        ? `To log in at every start, add ${keys} to this server in ${where}.`
-        : "Type /save to log in at every start.",
+      "Type /save to log in at every start.",
     ]);
   }
 
@@ -3521,10 +3516,13 @@ export class IrcManager {
    * /save: copies the server into the config file's "servers" (see configServers.ts),
    * with the channels it should be in and the login honk uses on it: the one from
    * --password, or from /register and /verify. From then on the config owns it, so honk
-   * no longer remembers it in state.json. Returns the one line to show, which never holds
-   * the password:
+   * no longer remembers it in state.json. A server the file has already gets only its
+   * login and pin updated (see loginKeys). Returns the one line to show, which never
+   * holds the password:
    *
    *   Saved HonkLab to /home/goose/.config/honk/config.json.
+   *   Updated HonkLab in /home/goose/.config/honk/config.json.
+   *   HonkLab in /home/goose/.config/honk/config.json is already up to date.
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
@@ -3555,16 +3553,19 @@ export class IrcManager {
     } catch (err) {
       return [{ text: `Could not save ${config.host} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
-    if (result !== "saved") {
-      return result === "same-host"
-        ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
-        : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
+    if (result === "same-id") {
+      return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
+    }
+    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    // The config file holds its pin now: a command no longer changes it.
+    this.pinnedByCommand.delete(serverId);
+    if (result === "updated") {
+      this.emit();
+      return [{ text: `Updated ${server.name} in ${path}.`, kind: "system" }];
     }
     const ctrl = this.getControl(serverId);
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
-    // The config file holds its pin now: a command no longer changes it.
-    this.pinnedByCommand.delete(serverId);
     this.emit();
     return [{ text: `Saved ${server.name} to ${path}.`, kind: "system" }];
   }

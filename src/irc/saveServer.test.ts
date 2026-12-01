@@ -53,7 +53,7 @@ test("/save writes the server with its channels, then honk no longer remembers i
 
   m.runCommandOn(ID, "/save");
   await settle();
-  expect(texts(ID).at(-1)).toBe(`127.0.0.1 is already in ${path}. Edit it there.`);
+  expect(texts(ID).at(-1)).toBe(`Wargames in ${path} is already up to date.`);
   expect(saved().servers).toHaveLength(1);
 });
 
@@ -143,4 +143,30 @@ test("/save of a server added with a password writes it, and makes the file 0600
   expect(saved().servers).toEqual([{ id: "x", host: ID, port: irc.port, tls: false, nick: "goose", password: "hunter2", authMethod: "sasl" }]);
   expect(texts("x").at(-1)).toBe(`Saved ${ID} to ${path}.`);
   expect(modeOf(path).toString(8)).toBe("600");
+});
+
+test("/save after /register on a server from the config updates its entry in place (#413)", async () => {
+  irc.accountRegistration = "";
+  const text = `{\n  "theme": "nord",\n  "servers": [\n    {\n      "id": "lab",\n      "host": "127.0.0.1",\n      "port": ${irc.port},\n      "tls": false,\n      "nick": "goose"\n    }\n  ]\n}\n`;
+  writeFileSync(path, text);
+  for (const s of loadConfig(["--config", path]).servers) m.addServer(s);
+  await m.connectServer("lab");
+  await until(() => server("lab")?.status === "connected");
+  m.setActive("lab", STATUS_BUFFER);
+  m.runCommandOn("lab", `/register * ${PASSWORD}`);
+  await until(() => texts("lab").includes("Type /save to log in at every start."));
+
+  m.runCommandOn("lab", "/save");
+  await settle();
+  // Only the login is new: the rest of the hand-written entry stays byte for byte.
+  expect(readFileSync(path, "utf-8")).toBe(
+    text.replace('"nick": "goose"', `"nick": "goose",\n      "username": "goose",\n      "password": "${PASSWORD}"`),
+  );
+  expect(texts("lab").at(-1)).toBe(`Updated Wargames in ${path}.`);
+  expect(texts("lab").join("\n")).not.toContain(PASSWORD);
+  expect(modeOf(path).toString(8)).toBe("600");
+
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(texts("lab").at(-1)).toBe(`Wargames in ${path} is already up to date.`);
 });

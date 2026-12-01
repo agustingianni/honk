@@ -225,9 +225,10 @@ stops with an error. honk ignores a password in a URL, such as
 
 `/connect` cannot take a password. To log in with one, start honk with
 `--password`: `honk --server irc.example.org --nick alex --password secret`.
-Then type `/save` to keep the server and its password (see below). Or add the
-server with `/connect`, type `/save`, and add `"password"` (SASL) or
-`"serverPassword"` to that server in your config file.
+Then type `/save` to keep the server and its password (see below), also when
+the server is in your config already. Or add the server with `/connect`, type
+`/save`, and add `"password"` (SASL) or `"serverPassword"` to that server in
+your config file.
 
 `/connect` also takes the forms that web pages and other clients print, such as
 `/connect -ssl ircs.overthewire.org 6697`, `irc.libera.chat/6697`, and
@@ -298,6 +299,23 @@ Saved HonkLab to /Users/goose/.config/honk/config.json.
 The entry then has `"password"` and `"authMethod": "sasl"`, and after
 `/register` also `"username"`, so honk logs in at every start. honk never prints the password. When the file
 gets a password, honk makes it mode 0600, so only you can read it.
+
+When the server is in your config file already, `/save` updates its entry. It
+writes only the login and a `tlsFingerprint` you set with `/trust`, and leaves
+your other keys as you wrote them, also `"nick"`:
+
+```
+/save
+Updated HonkLab in /Users/goose/.config/honk/config.json.
+```
+
+```json
+{ "id": "lab", "host": "lab.example", "nick": "goose", "username": "goose", "password": "correct-horse" }
+```
+
+The entry had `"id"`, `"host"` and `"nick"`; `/save` added the last two keys.
+When nothing changed, it says "HonkLab in ... is already up to date." and
+writes nothing.
 
 honk changes your config file only when you type `/save` or pick a theme. It
 reads the file again at that moment, so your own edits are kept. It keeps your

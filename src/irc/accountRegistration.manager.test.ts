@@ -70,7 +70,7 @@ test("REGISTER then VERIFY makes the account; a reconnect logs in to it with SAS
     "When you have the code, type /verify goose <code>",
     "Verified the account goose: Account successfully registered.",
     "Until honk quits, it logs in as goose each time it reconnects to lab.",
-    'To log in at every start, add "password" to this server in your config file.',
+    "Type /save to log in at every start.",
     "Logged in to the account goose.",
   ]);
 

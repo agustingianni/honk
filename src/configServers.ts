@@ -13,6 +13,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
+import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import type { AuthMethod } from "./types.ts";
 import { isRecord } from "./state.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -83,25 +84,64 @@ export function savedServer(s: {
 
 /** One line of JSON with spaces, as people write it: { "id": "x", "channels": ["#a", "#b"] }. */
 export function entryText(entry: SavedServer): string {
-  const value = (v: unknown) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v));
-  return `{ ${Object.entries(entry).map(([k, v]) => `${JSON.stringify(k)}: ${value(v)}`).join(", ")} }`;
+  return `{ ${Object.entries(entry).map(([k, v]) => memberText(k, v)).join(", ")} }`;
 }
 
-/** What /save did: wrote the server, or found one with the same host and port, or the same id. */
-export type SaveResult = "saved" | "same-host" | "same-id";
+/** One key and its value, with spaces: "channels": ["#a", "#b"]. */
+function memberText(key: string, value: unknown): string {
+  return `${JSON.stringify(key)}: ${valueText(value)}`;
+}
+
+/** A value on one line, with spaces: ["#a", "#b"]. */
+function valueText(value: unknown): string {
+  return Array.isArray(value) ? `[${value.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(value);
+}
+
+/**
+ * What /save did: added the server, updated the entry with its host and port, found
+ * that entry already up to date, or found another server with the same id.
+ */
+export type SaveResult = "saved" | "updated" | "up-to-date" | "same-id";
+
+/** Whether a config entry is the server of `entry`: the same host and port. */
+function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean {
+  const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
+  return (s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port);
+}
 
 /**
  * Whether the config's "servers" already has this server: "same-host" for the same host
  * and port, "same-id" for the same id, by the loader's rule (see configEntryId).
  */
 export function existingServer(servers: readonly unknown[], entry: SavedServer): "same-host" | "same-id" | undefined {
-  const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
   const others = servers.filter(isRecord);
-  if (others.some((s) => typeof s.host === "string" && matchesHost({ host: s.host, port: portOf(s) }, entry.host, port))) {
-    return "same-host";
-  }
+  if (others.some(isSameHost(entry))) return "same-host";
   if (others.some((s) => configEntryId(s) === entry.id)) return "same-id";
   return undefined;
+}
+
+/**
+ * The keys /save writes in an entry the file already has: only those honk knows better
+ * than the file, the login and the pin. The rest, such as "nick", stays as you wrote it:
+ * the nick honk runs with may be a fallback such as "goose_". A key honk has no value
+ * for is left out, so the file keeps its own. So is a value the file already says in
+ * its own words: no "authMethod" is "sasl" next to a password, and a pin may be written
+ * in lower case or without colons.
+ *
+ *   file { "id": "lab", "host": "lab.example", "nick": "goose" }
+ *   honk { ..., "nick": "goose_", "username": "goose", "password": "pw", "authMethod": "sasl" }
+ *     -> { "username": "goose", "password": "pw", "authMethod": "sasl" }
+ */
+export function loginKeys(file: Record<string, unknown>, entry: SavedServer): Record<string, unknown> {
+  const sameMethod = file.authMethod === undefined && entry.authMethod === "sasl";
+  const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
+  const values = {
+    username: entry.username,
+    password: entry.password,
+    authMethod: sameMethod ? undefined : entry.authMethod,
+    tlsFingerprint: samePin ? undefined : entry.tlsFingerprint,
+  };
+  return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 }
 
 /**
@@ -205,7 +245,9 @@ function serversArray(text: string): { open: number; close: number } {
 }
 
 /**
- * Adds `entry` to the config file at `configPath`, or creates the file. It reads the
+ * Adds `entry` to the config file at `configPath`, or creates the file. When the file
+ * has the server already (the same host and port), it updates that entry's login and
+ * pin instead (see loginKeys), and writes nothing when they are up to date. It reads the
  * file now, not the copy honk read at start, so edits made while honk runs are kept.
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
  * When the entry holds a password, the file becomes 0600: only you can read it.
@@ -213,11 +255,21 @@ function serversArray(text: string): { open: number; close: number } {
 export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
+  const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
-    const found = existingServer(parseConfigText(before).servers ?? [], entry);
-    if (found) return found;
+    const servers = parseConfigText(before).servers ?? [];
+    const found = existingServer(servers, entry);
+    if (found === "same-id") return found;
+    if (found === "same-host") {
+      const sameHost = isSameHost(entry);
+      const file = servers.filter(isRecord).find(sameHost)!;
+      const after = setKeysInConfigText(before, sameHost, loginKeys(file, entry));
+      if (after === undefined || after === before) return "up-to-date";
+      writeFileAtomic(path, after, secret);
+      return "updated";
+    }
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry), { secret: entry.password !== undefined });
+  writeFileAtomic(path, addServerToConfigText(before, entry), secret);
   return "saved";
 }
 
@@ -276,49 +328,77 @@ function jsonSpans(text: string): JsonSpan {
 }
 
 /**
+ * The config text with `values` set in the first entry of its "servers" that `match`
+ * picks, or undefined when there is none. It edits the text, as /save does, so the rest
+ * stays byte for byte as you wrote it: a key the entry has gets the new value in place,
+ * and a new key goes after the entry's last key, on its own line in an entry that has
+ * one key per line. A key whose value is already the same is not touched, so with
+ * nothing to change the text comes back as it was:
+ *
+ *   { "id": "lab", "host": "127.0.0.1", "password": "old" }
+ *     -> { username: "goose", password: "new" } ->
+ *   { "id": "lab", "host": "127.0.0.1", "password": "new", "username": "goose" }
+ *
+ * Throws if the text is not a JSON object, or its "servers" is not a list, or the edit
+ * would change anything else.
+ */
+export function setKeysInConfigText(
+  text: string,
+  match: (entry: Record<string, unknown>) => boolean,
+  values: Readonly<Record<string, unknown>>,
+): string | undefined {
+  const { servers } = parseConfigText(text);
+  const index = (servers ?? []).findIndex((s) => isRecord(s) && match(s));
+  if (index === -1) return undefined;
+  const entry = jsonSpans(text).members?.find((m) => m.key === "servers")?.value.items?.[index];
+  if (!entry?.members) return undefined;
+  const current = servers![index] as Record<string, unknown>;
+  const changed = Object.entries(values).filter(([k, v]) => JSON.stringify(current[k]) !== JSON.stringify(v));
+  if (changed.length === 0) return text;
+
+  const edits: { start: number; end: number; text: string }[] = [];
+  const added: string[] = [];
+  for (const [key, v] of changed) {
+    // JSON.parse keeps the last of two same keys, so that is the one to change.
+    const existing = entry.members.findLast((m) => m.key === key);
+    if (existing) edits.push({ start: existing.value.start, end: existing.value.end, text: valueText(v) });
+    else added.push(memberText(key, v));
+  }
+  const last = entry.members.at(-1);
+  if (added.length > 0 && !last) {
+    edits.push({ start: entry.start, end: entry.end, text: `{ ${added.join(", ")} }` });
+  } else if (added.length > 0 && last) {
+    // One key per line: the new ones go on their own lines, indented like the last.
+    const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
+    const ownLine = lineStart > entry.start;
+    const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
+    const newline = text.includes("\r\n") ? "\r\n" : "\n";
+    const before = ownLine ? `,${newline}${indent}` : ", ";
+    edits.push({ start: last.value.end, end: last.value.end, text: added.map((m) => before + m).join("") });
+  }
+  // From the end, so each edit's place is still right.
+  let result = text;
+  for (const e of edits.sort((a, b) => b.start - a.start)) result = result.slice(0, e.start) + e.text + result.slice(e.end);
+
+  // The same config with only these keys changed, or honk changed something else.
+  const expected = JSON.parse(text) as { servers: Record<string, unknown>[] };
+  Object.assign(expected.servers[index]!, Object.fromEntries(changed));
+  if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) {
+    throw new Error(`honk could not find where to write ${changed.map(([k]) => JSON.stringify(k)).join(", ")}`);
+  }
+  return result;
+}
+
+/**
  * The config text with the "ignore" of server `serverId` set to `list` (#361), or
- * undefined when its "servers" has no entry with that id (see configEntryId). Like
- * /save it edits the text, so the rest stays as you wrote it: an "ignore" there gets
- * the new list, else one is added after the entry's last key, on its own line in an
- * entry that has one key per line:
+ * undefined when its "servers" has no entry with that id (see configEntryId):
  *
  *   { "id": "lab", "host": "127.0.0.1" }  -> { "id": "lab", "host": "127.0.0.1", "ignore": ["spambot"] }
  *
  * Throws if the text is not a JSON object, or its "servers" is not a list.
  */
 export function setIgnoreInConfigText(text: string, serverId: string, list: readonly string[]): string | undefined {
-  const { servers } = parseConfigText(text);
-  const index = (servers ?? []).findIndex((s) => isRecord(s) && configEntryId(s) === serverId);
-  if (index === -1) return undefined;
-  const root = jsonSpans(text);
-  const entry = root.members?.find((m) => m.key === "servers")?.value.items?.[index];
-  if (!entry?.members) return undefined;
-  const value = `[${list.map((x) => JSON.stringify(x)).join(", ")}]`;
-  const existing = entry.members.findLast((m) => m.key === "ignore");
-  let result: string;
-  if (existing) {
-    result = text.slice(0, existing.value.start) + value + text.slice(existing.value.end);
-  } else {
-    const last = entry.members.at(-1);
-    if (!last) {
-      result = `${text.slice(0, entry.start)}{ "ignore": ${value} }${text.slice(entry.end)}`;
-    } else {
-      // One key per line: the new one goes on its own line, indented like the last.
-      const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
-      const ownLine = lineStart > entry.start;
-      const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
-      const newline = text.includes("\r\n") ? "\r\n" : "\n";
-      const added = ownLine ? `,${newline}${indent}"ignore": ${value}` : `, "ignore": ${value}`;
-      result = text.slice(0, last.value.end) + added + text.slice(last.value.end);
-    }
-  }
-  // The same config with only this list changed, or honk changed something else.
-  const expected = JSON.parse(text) as { servers: Record<string, unknown>[] };
-  expected.servers[index]!.ignore = [...list];
-  if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) {
-    throw new Error('honk could not find where to write "ignore"');
-  }
-  return result;
+  return setKeysInConfigText(text, (s) => configEntryId(s) === serverId, { ignore: [...list] });
 }
 
 /**

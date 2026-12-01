@@ -5,13 +5,16 @@ import {
   addServerToConfigText,
   entryText,
   existingServer,
+  loginKeys,
   saveIgnoreToConfig,
   savedServer,
   saveServerToConfig,
   setIgnoreInConfigText,
+  setKeysInConfigText,
 } from "./configServers.ts";
 import { tempDir } from "./testTempDir.ts";
 
+const modeOf = (p: string) => (statSync(p).mode & 0o777).toString(8);
 const otw = { id: "ircs.overthewire.org", host: "ircs.overthewire.org", nick: "goose" };
 
 test("the entry leaves out what the defaults already say", () => {
@@ -153,7 +156,7 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   symlinkSync(real, link);
   expect(saveServerToConfig(link, otw)).toBe("saved");
   expect(JSON.parse(readFileSync(real, "utf-8"))).toEqual({ servers: [otw], theme: "nord" });
-  expect(saveServerToConfig(link, otw)).toBe("same-host");
+  expect(saveServerToConfig(link, otw)).toBe("up-to-date");
 
   // A link whose target is not there yet: the target is created, the link stays.
   const dangling = join(dir, "dangling.json");
@@ -175,7 +178,6 @@ test("a saved password makes the file 0600, also through a symlink; without one 
   chmodSync(real, 0o644);
   const link = join(dir, "config.json");
   symlinkSync(real, link);
-  const modeOf = (p: string) => (statSync(p).mode & 0o777).toString(8);
 
   saveServerToConfig(link, { id: "x", host: "x.example", nick: "goose" });
   expect(modeOf(real)).toBe("644");
@@ -236,4 +238,78 @@ test("saveIgnoreToConfig writes the file, and says false for a server it does no
   expect(saveIgnoreToConfig(path, "lab", ["bob"])).toBe(true);
   expect(readFileSync(path, "utf-8")).toBe('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["bob"] } ] }\n');
   expect(saveIgnoreToConfig(path, "other", ["bob"])).toBe(false);
+});
+
+const PIN = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+
+test("setKeysInConfigText replaces the keys that are there, adds the others, and keeps every other byte", () => {
+  // Hand-written: aligned values, a blank line, two keys on one line, no trailing newline.
+  const text = `{
+  "servers": [
+    {
+      "id":       "lab",
+      "host":     "lab.example",   "nick": "goose",
+      "password": "old"
+    },
+
+    { "id": "other", "host": "other.example" }
+  ]
+}`;
+  const isLab = (s: Record<string, unknown>) => s.id === "lab";
+  expect(setKeysInConfigText(text, isLab, { password: "new", username: "goose", authMethod: "sasl" })).toBe(`{
+  "servers": [
+    {
+      "id":       "lab",
+      "host":     "lab.example",   "nick": "goose",
+      "password": "new",
+      "username": "goose",
+      "authMethod": "sasl"
+    },
+
+    { "id": "other", "host": "other.example" }
+  ]
+}`);
+  // The same values: the text comes back as it was.
+  expect(setKeysInConfigText(text, isLab, { password: "old", nick: "goose" })).toBe(text);
+  expect(setKeysInConfigText(text, (s) => s.id === "none", { password: "x" })).toBeUndefined();
+  expect(setKeysInConfigText('{ "servers": [ {} ] }', () => true, { a: 1, b: ["x"] })).toBe('{ "servers": [ { "a": 1, "b": ["x"] } ] }');
+});
+
+test("loginKeys takes only the login and the pin, and leaves out what the file already says (#413)", () => {
+  const entry = savedServer({ ...otw, nick: "goose_", name: otw.host, port: 6697, tls: true, channels: ["#a"], username: "goose", password: "pw", authMethod: "sasl", tlsFingerprint: PIN });
+  // Not the running nick, which may be a fallback, nor the channels.
+  expect(loginKeys({ host: otw.host, nick: "goose" }, entry)).toEqual({ username: "goose", password: "pw", tlsFingerprint: PIN });
+  expect(loginKeys({ host: otw.host, authMethod: "nickserv", tlsFingerprint: PIN.replace(/:/g, "").toLowerCase() }, entry)).toEqual({
+    username: "goose",
+    password: "pw",
+    authMethod: "sasl",
+  });
+  // Nothing known: nothing to write, and the file keeps its own keys.
+  expect(loginKeys({ host: otw.host, password: "mine" }, savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [] }))).toEqual({});
+});
+
+test("/save on a server the file has updates its login in place, writes 0600, and nothing when up to date (#413)", () => {
+  const path = join(tempDir("update-config"), "config.json");
+  const text = `{
+  "theme": "nord",
+  "servers": [
+    { "id": "otw", "name": "OverTheWire", "host": "ircs.overthewire.org", "nick": "goose", "password": "old", "channels": ["#wargames"] }
+  ]
+}
+`;
+  writeFileSync(path, text);
+  chmodSync(path, 0o644);
+  const entry = savedServer({ ...otw, nick: "goose_", name: "OverTheWire", port: 6697, tls: true, channels: [], username: "goose", password: "new", authMethod: "sasl" });
+  expect(saveServerToConfig(path, entry)).toBe("updated");
+  // Only the login changed: the nick, the channels and the layout stay as written.
+  expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('["#wargames"]', '["#wargames"], "username": "goose"'));
+  expect(modeOf(path)).toBe("600");
+
+  chmodSync(path, 0o644);
+  const mtime = statSync(path).mtimeMs;
+  expect(saveServerToConfig(path, entry)).toBe("up-to-date");
+  expect(statSync(path).mtimeMs).toBe(mtime);
+  expect(modeOf(path)).toBe("644");
+  // Another server with the same id is still not touched.
+  expect(saveServerToConfig(path, { ...entry, id: "otw", host: "other.example" })).toBe("same-id");
 });
