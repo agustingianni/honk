@@ -6,6 +6,9 @@ import type { LogSettings } from "./log/log.ts";
 export const AUTH_METHODS = ["sasl", "saslExternal", "NickServ"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
+/** A Bouncer honk can tell from its caps and 005 lines (see Session.bouncer). */
+export type Bouncer = "soju" | "ZNC";
+
 export interface ServerConfig {
   id: string;
   name?: string;
@@ -226,12 +229,10 @@ export interface ServerState {
   name: string;
   networkName?: string;
   /**
-   * What the sidebar and the status bar show after the name: the config's "via", else
-   * the Bouncer the last connection went through ("soju", "ZNC"). Undefined: direct.
+   * The Bouncer the last connection went through, from its caps and 005. The sidebar
+   * and the status bar show it after the name (see serverVia).
    */
-  via?: string;
-  /** The Bouncer the last connection went through, from its caps and 005. */
-  bouncer?: string;
+  bouncer?: Bouncer;
   config: ServerConfig;
   status: ConnectionStatus;
   reconnectInfo?: ReconnectInfo;

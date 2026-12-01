@@ -1,4 +1,4 @@
-import { defaultNick, serversFor } from "../config.ts";
+import { defaultNick, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -399,15 +399,6 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
 function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined {
   const oldest = messages[0];
   return oldest && { time: oldest.timestamp.getTime(), id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
-}
-
-/**
- * What shows after a server's name: the config's "via", else the host when the
- * username names a soju network ("goose/libera"), else the Bouncer the last
- * connection found ("soju", "ZNC"). Undefined: a direct connection.
- */
-export function viaOf(config: ServerConfig, bouncer: string | undefined): string | undefined {
-  return config.via || (config.username?.includes("/") ? config.host : undefined) || bouncer;
 }
 
 /**
@@ -946,10 +937,9 @@ export class IrcManager {
     const existing = this.servers.get(config.id);
     if (existing) {
       // Another host or port may be no Bouncer at all: the next connection says.
-      if (existing.config.host !== config.host || existing.config.port !== config.port) existing.bouncer = undefined;
+      if (!sameHost(existing.config.host, config.host) || existing.config.port !== config.port) existing.bouncer = undefined;
       existing.config = config;
       existing.name = existing.networkName || config.name || config.host;
-      existing.via = viaOf(config, existing.bouncer);
       existing.nick = config.nick;
       existing.tls = resolvePort(config).tls;
     } else {
@@ -957,7 +947,6 @@ export class IrcManager {
       const server: ServerState = {
         id: config.id,
         name: config.name || config.host,
-        via: viaOf(config, undefined),
         config,
         status: "disconnected",
         nick: config.nick,
@@ -1374,7 +1363,6 @@ export class IrcManager {
     const bouncer = session.bouncer;
     if (server.bouncer === bouncer) return;
     server.bouncer = bouncer;
-    server.via = viaOf(server.config, bouncer);
     this.emit();
   }
 

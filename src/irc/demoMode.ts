@@ -69,9 +69,8 @@ export function demoServers(now: number): ServerState[] {
     const server: ServerState = {
       id: net.id,
       name: net.name,
-      via: net.via,
       // No host: nothing can connect it, and the wake check skips it.
-      config: { id: net.id, host: "", nick: DEMO_NICK, autoConnect: false },
+      config: { id: net.id, host: "", nick: DEMO_NICK, autoConnect: false, via: net.via },
       status: "connected",
       nick: DEMO_NICK,
       casemapping: DEFAULT_CASEMAPPING,

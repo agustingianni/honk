@@ -383,7 +383,7 @@ test("the header of a server honk stopped retrying ends with its own glyph", asy
 test("a server reached through a Bouncer shows it, muted, after its name; a direct one shows nothing", async () => {
   const muted = parseColor(theme.fgMuted);
   const bouncer = lab("connected");
-  bouncer.via = "soju";
+  bouncer.bouncer = "soju";
   const s = await render([bouncer, oftc("connected")]);
   const rows = (await s.screen()).map((r) => r.trim());
   expect(rows).toContainEqual(expect.stringMatching(/^lab soju +●$/));
@@ -394,20 +394,20 @@ test("a server reached through a Bouncer shows it, muted, after its name; a dire
 test("a narrow server row cuts the name and keeps its via whole", () => {
   const s = lab("connected");
   s.name = "OverTheWire";
-  s.via = "soju";
-  expect(serverLabel(s, 20)).toEqual({ name: "OverTheWire", tag: " soju" });
-  expect(serverLabel(s, 12)).toEqual({ name: "OverTh…", tag: " soju" });
+  s.bouncer = "soju";
+  expect(serverLabel(s, 20)).toEqual({ name: "OverTheWire", suffix: " soju" });
+  expect(serverLabel(s, 12)).toEqual({ name: "OverTh…", suffix: " soju" });
   // No room for the name: the name alone, cut.
-  expect(serverLabel(s, 6)).toEqual({ name: "OverT…", tag: "" });
-  // A long host is cut, so the name keeps its room.
-  s.via = "bnc.example.net";
-  expect(serverLabel(s, 30).tag).toBe(" bnc.examp…");
+  expect(serverLabel(s, 6)).toEqual({ name: "OverT…", suffix: "" });
+  // A long via from the config is cut, so the name keeps its room.
+  s.config = { ...s.config, via: "bnc.example.net" };
+  expect(serverLabel(s, 30).suffix).toBe(" bnc.examp…");
 });
 
 test("the sidebar is wide enough for a server name with its via", () => {
   const s = lab("connected");
   s.name = "irc.overthewire.org";
   const without = sidebarWidth([s]);
-  s.via = "soju";
+  s.bouncer = "soju";
   expect(sidebarWidth([s])).toBe(without + " soju".length);
 });

@@ -16,7 +16,7 @@
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
-import type { AuthMethod } from "../../types.ts";
+import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
 import { READ_MARKER_CAP } from "../readMarker.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
@@ -409,7 +409,7 @@ export class Session implements Disposable {
    * ZNC sends no BOUNCER_NETID. ergo offers znc.in/playback and znc.in/self-message too,
    * so only the old caps that only ZNC offers count.
    */
-  get bouncer(): "soju" | "ZNC" | undefined {
+  get bouncer(): Bouncer | undefined {
     const offered = this.caps.offered;
     if (offered.has("soju.im/bouncer-networks") || this.isupport.has("BOUNCER_NETID")) return "soju";
     if (offered.has("znc.in/batch") || offered.has("znc.in/server-time-iso")) return "ZNC";

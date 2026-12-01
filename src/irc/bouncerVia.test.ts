@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import type { ServerConfig } from "../types.ts";
-import { IrcManager, viaOf } from "./manager.ts";
+import { serverVia } from "../ui/display.ts";
+import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
 let irc: FakeIrcd;
@@ -28,46 +29,46 @@ afterEach(async () => {
   await irc.stop();
 });
 
-test("a direct connection shows no via", async () => {
+test("a direct connection has no Bouncer", async () => {
   await connect();
-  expect(alpha()?.via).toBeUndefined();
+  expect(alpha()?.bouncer).toBeUndefined();
 });
 
-test("a soju connection shows via soju, found by its BOUNCER_NETID", async () => {
+test("soju is found by its BOUNCER_NETID", async () => {
   irc.bouncerNetId = "1";
   await connect();
-  await until(() => alpha()?.via === "soju");
+  await until(() => alpha()?.bouncer === "soju");
 });
 
-test("a ZNC connection shows via ZNC, found by its caps", async () => {
+test("ZNC is found by its caps", async () => {
   irc.extraCaps.push("znc.in/batch", "znc.in/server-time-iso");
   await connect();
-  await until(() => alpha()?.via === "ZNC");
+  await until(() => alpha()?.bouncer === "ZNC");
 });
 
-test("the via stays after a disconnect, so the row does not change while honk reconnects", async () => {
+test("the Bouncer stays after a disconnect, so the row does not change while honk reconnects", async () => {
   irc.bouncerNetId = "1";
   await connect();
-  await until(() => alpha()?.via === "soju");
+  await until(() => alpha()?.bouncer === "soju");
   m.disconnectServer("alpha");
   await until(() => alpha()?.status !== "connected");
-  expect(alpha()?.via).toBe("soju");
+  expect(alpha()?.bouncer).toBe("soju");
 });
 
 test("a new host in the config forgets the Bouncer: the next connection says", async () => {
   irc.bouncerNetId = "1";
   await connect();
-  await until(() => alpha()?.via === "soju");
+  await until(() => alpha()?.bouncer === "soju");
   m.disconnectServer("alpha");
   m.addServer({ id: "alpha", host: "irc.example.net", nick: "goose", autoConnect: false });
   await until(() => alpha()?.config.host === "irc.example.net");
-  expect(alpha()?.via).toBeUndefined();
+  expect(alpha()?.bouncer).toBeUndefined();
 });
 
 test("the config's via, then a soju username's host, win over the Bouncer found", () => {
   const config: ServerConfig = { id: "a", host: "bnc.example.net", nick: "goose" };
-  expect(viaOf(config, undefined)).toBeUndefined();
-  expect(viaOf(config, "soju")).toBe("soju");
-  expect(viaOf({ ...config, username: "goose/libera" }, "soju")).toBe("bnc.example.net");
-  expect(viaOf({ ...config, username: "goose/libera", via: "home" }, "soju")).toBe("home");
+  expect(serverVia({ config })).toBeUndefined();
+  expect(serverVia({ config, bouncer: "soju" })).toBe("soju");
+  expect(serverVia({ config: { ...config, username: "goose/libera" }, bouncer: "soju" })).toBe("bnc.example.net");
+  expect(serverVia({ config: { ...config, username: "goose/libera", via: "home" }, bouncer: "soju" })).toBe("home");
 });
