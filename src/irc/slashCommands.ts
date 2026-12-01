@@ -117,8 +117,11 @@ export interface CommandHost {
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
-  /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
-  askingModes(serverId: string, channel: string): void;
+  /**
+   * You asked for the modes of a channel or of your nick (/mode, /umode, /raw MODE #honk),
+   * so its 324 and 329 replies, or the 221, show where you typed it.
+   */
+  askingModes(serverId: string, target: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
@@ -520,9 +523,17 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        // No modes: the server answers with the channel's modes (324), which then show.
-        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.askingModes(server.id, target);
+        // No modes: the server answers with the channel's modes (324), or yours (221), which then show.
+        if (modes.length === 0 && !target.includes(",")) this.host.askingModes(server.id, target);
         session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "umode": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "/umode -i+w" changes them; "/umode" alone asks, and the 221 reply shows here.
+        if (args.length === 0) this.host.askingModes(server.id, server.nick);
+        session.send("MODE", [server.nick, ...args]);
         return;
       }
 
@@ -624,12 +635,16 @@ export class Commands {
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
         // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
-        // one unasked, when it joins the channel again, and that one does not.
+        // one unasked, when it joins the channel again, and that one shows only in *status
+        // ("MODE goose") or not at all ("MODE #honk").
         session.sendRaw(rest);
         const sent = parseMessage(rest);
         const target = sent?.params[0];
-        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
-        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
+        const oneTarget =
+          target !== undefined &&
+          !target.includes(",") &&
+          (isChannelName(target) || sameNick(target, server?.nick, casemappingOf(server)));
+        if (activeServerId && sent?.command === "MODE" && oneTarget && sent.params.length === 1) {
           this.host.askingModes(activeServerId, target);
         }
         return;

@@ -183,15 +183,18 @@ describe("Commands", () => {
     expect(replies).toEqual(["error: Use /topic inside a channel."]);
   });
 
-  test("/raw MODE #channel asks for its modes; a mode change does not", () => {
+  test("/raw MODE #channel or MODE <your nick> asks for the modes; a mode change does not", () => {
     const { sent, asked, commands } = setup();
     commands.run("raw MODE #rust");
     commands.run("raw mode #go");
     commands.run("raw MODE #rust +b *!*@spam");
     commands.run("raw MODE goose +i");
     commands.run("raw MODE #a,#b");
-    expect(asked).toEqual(["modes #rust", "modes #go"]);
-    expect(sent.length).toBe(5);
+    commands.run("raw MODE goose");
+    // Not someone else's: no 221 answers it.
+    commands.run("raw MODE alice");
+    expect(asked).toEqual(["modes #rust", "modes #go", "modes goose"]);
+    expect(sent.length).toBe(7);
   });
 
   describe("channel moderation (#175)", () => {
@@ -287,8 +290,26 @@ describe("Commands", () => {
       commands.run("mode #go");
       commands.run("mode #go +k secret");
       commands.run(`mode ${server.nick} +i`);
-      expect(sent).toEqual(["MODE #rust", "MODE #rust +m", "MODE #rust b", "MODE #go", "MODE #go +k secret", `MODE ${server.nick} +i`]);
-      expect(asked).toEqual(["modes #rust", "modes #go"]);
+      commands.run(`mode ${server.nick}`);
+      expect(sent).toEqual([
+        "MODE #rust",
+        "MODE #rust +m",
+        "MODE #rust b",
+        "MODE #go",
+        "MODE #go +k secret",
+        `MODE ${server.nick} +i`,
+        `MODE ${server.nick}`,
+      ]);
+      expect(asked).toEqual(["modes #rust", "modes #go", `modes ${server.nick}`]);
+    });
+
+    test("/umode changes your own modes, and /umode alone asks for them, from any buffer", () => {
+      const { server, sent, asked, commands } = setup(STATUS_BUFFER);
+      commands.run("umode +w");
+      commands.run("umode -i+x");
+      commands.run("umode");
+      expect(sent).toEqual([`MODE ${server.nick} +w`, `MODE ${server.nick} -i+x`, `MODE ${server.nick}`]);
+      expect(asked).toEqual([`modes ${server.nick}`]);
     });
 
     test("/kickban bans first, then kicks, with the reason; a mask is refused: it names nobody to kick", () => {

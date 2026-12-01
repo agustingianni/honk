@@ -5,6 +5,7 @@
  *
  *   /topic #honk          ask("topic", "#honk")   its 331 or 332 is answered("topic", "#honk")
  *   /raw MODE #honk       ask("modes", "#honk")   its 324 is answered("modes", "#honk")
+ *   /umode                ask("modes", "goose")   its 221 is answered("modes", "goose")
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
