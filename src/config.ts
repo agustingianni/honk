@@ -433,10 +433,17 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     };
   }
 
-  // After the command line, which can turn TLS off with --no-tls.
+  // After the command line, which can turn TLS off with --no-tls, or give the password.
+  const where = config.path ? `${config.path}: ` : "";
   for (const s of config.servers) {
     if (s.clientCert && !resolvePort(s).tls) {
-      throw new ConfigError(`"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
+      throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
+    }
+    // Without a password, honk would connect without logging in, and say nothing.
+    if ((s.authMethod === "sasl" || s.authMethod === "NickServ") && !s.password) {
+      throw new ConfigError(
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password", or remove "authMethod" to connect without logging in.`,
+      );
     }
   }
 

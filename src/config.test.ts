@@ -340,6 +340,27 @@ describe("authMethod", () => {
   });
 });
 
+describe("a server set to log in without a password", () => {
+  test("is a ConfigError for sasl and NickServ, naming the server and both ways out", () => {
+    for (const method of ["sasl", "NickServ"]) {
+      const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect(String(err)).toContain(
+        `server "libera" uses authMethod "${method}" but has no password. Add "password", or remove "authMethod" to connect without logging in.`,
+      );
+    }
+  });
+
+  test("is fine when --password gives the password", () => {
+    const text = '{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "sasl" } ] }';
+    expect(load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]).toMatchObject({ id: "libera", password: "hunter2" });
+  });
+
+  test("a server with no authMethod and no password connects without logging in, as before", () => {
+    expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.authMethod).toBeUndefined();
+  });
+});
+
 describe("tlsCert and tlsKey", () => {
   // Made once, as text: openssl takes a while, and each test's temp folder goes away.
   let mine: { cert: string; key: string };

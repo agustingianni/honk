@@ -390,6 +390,10 @@ Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
+With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
+`authMethod` `sasl` or `NickServ` without a `password` is an error, because
+honk would connect without logging in.
+
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate
 and its private key, as PEM files. A relative path starts at the config file's
