@@ -45,7 +45,7 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   server without labels, or add a cap to `irc.withheldCaps` to leave it out of CAP LS.
   REDACT is offered but not handled; send one with `sendRaw`.
   With `draft/pre-away`, an AWAY before CAP END gets its 306 at once, as Ergo does, and
-  the away text is set at registration. A new connection starts not away;
+  the away text is set at registration. A client that leaves is no longer away;
   `irc.awayOf("goose")` reads a nick's away text.
 - Channels with real members. Messages, JOIN, PART, NICK, QUIT, KICK and TOPIC go to the
   other members, and DMs between two clients work.

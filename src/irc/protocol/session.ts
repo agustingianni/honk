@@ -232,7 +232,7 @@ export interface SessionOptions {
   readonly caps?: readonly string[];
   /**
    * Your away text, read at each connect. With draft/pre-away it goes out before
-   * CAP END; without the cap, the app sends AWAY after registration.
+   * CAP END (see awaySentEarly); without the cap, the app sends AWAY after registration.
    */
   readonly away?: () => string | undefined;
   /** Token bucket for the user and background lanes. `false` turns it off. SAFERATE turns it off too. */
@@ -418,6 +418,11 @@ export class Session implements Disposable {
       offered.has("znc.in/batch") ||
       offered.has("znc.in/server-time-iso")
     );
+  }
+
+  /** This connection sent your away text before CAP END, with draft/pre-away (#381). */
+  get awaySentEarly(): boolean {
+    return this.attempt?.reg.awaySent ?? false;
   }
 
   /** The channels we are in on this connection. */

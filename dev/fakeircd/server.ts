@@ -798,6 +798,8 @@ export class FakeIrcd {
     if (!this.clients.delete(c)) return;
     this.log(`[${c.id}] -- gone (${c.nick ?? "no nick"}): ${reason}`);
     if (c.nick && c.registered) {
+      // A new connection starts not away.
+      this.setAway(c.nick, null);
       this.leaveAll(c.nick, `:${hostmask(c.nick)} QUIT :${reason}`, c);
       this.tellMonitors(c.nick);
     }
@@ -1257,7 +1259,7 @@ export class FakeIrcd {
   private tryRegister(c: Client): void {
     if (c.registered || !c.nick || !c.user || c.capNegotiating) return;
     c.registered = true;
-    this.setAway(c.nick, c.preAway);
+    if (c.preAway) this.setAway(c.nick, c.preAway);
     this.tellMonitors(c.nick);
     this.reply(c, "001", `:Welcome to ${this.network}, ${c.nick}`);
     this.reply(c, "002", `:Your host is ${SERVER_NAME}, running fakeircd`);

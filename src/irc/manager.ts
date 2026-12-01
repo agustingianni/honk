@@ -139,7 +139,6 @@ import {
   multilineMessage,
   MULTILINE_BATCH,
   nickOf,
-  PRE_AWAY_CAP,
   Session,
   type Batch,
   type Known,
@@ -1394,7 +1393,7 @@ export class IrcManager {
       server.away = undefined;
       return;
     }
-    if (session.caps.has(PRE_AWAY_CAP)) return;
+    if (session.awaySentEarly) return;
     this.getControl(serverId).awayAsked = server.away;
     session.send("AWAY", [server.away]);
   }

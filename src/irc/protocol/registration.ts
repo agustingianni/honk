@@ -194,6 +194,9 @@ export class Registration {
     return this.phase === "done";
   }
 
+  /** The away text went out before CAP END (draft/pre-away), so no AWAY is needed after 001. */
+  awaySent = false;
+
   /** True from "AUTHENTICATE <mechanism>" until the SASL result. The session times this. */
   get saslWaiting(): boolean {
     return this.phase === "sasl";
@@ -399,7 +402,9 @@ export class Registration {
     if (this.phase === "end" || this.phase === "done") return [];
     this.phase = "end";
     const away = this.cfg.away;
-    return [...(away && this.caps.has(PRE_AWAY_CAP) ? [send(formatMessage("AWAY", [away]))] : []), send("CAP END")];
+    if (!away || !this.caps.has(PRE_AWAY_CAP)) return [send("CAP END")];
+    this.awaySent = true;
+    return [send(formatMessage("AWAY", [away])), send("CAP END")];
   }
 
   /**

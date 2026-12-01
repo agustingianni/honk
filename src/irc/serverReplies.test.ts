@@ -122,7 +122,7 @@ test("after a reconnect without draft/pre-away, honk sends your away text again 
 
 test("a connect while not away sends no AWAY, also with draft/pre-away", async () => {
   await inHonk();
-  await Bun.sleep(50);
+  await until(() => lastClientLines().includes("CAP END"));
   expect(irc.clientList()[0]?.caps).toContain("draft/pre-away");
   expect(lastClientLines().filter((l) => l.startsWith("AWAY"))).toEqual([]);
   expect(irc.awayOf("goose")).toBeUndefined();
