@@ -4,7 +4,7 @@ import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
-/** The servers added with /connect or a URL, which honk remembers in state.json (docs/adr/0006). */
+/** The servers added with /connect or --server, which honk remembers in state.json (docs/adr/0006). A link's server is not. */
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -100,6 +100,61 @@ test("a server from state.json is remembered at once, and one saved as off stays
   await until(() => connected(ID));
   expect(texts(ID).some((t) => t.startsWith("honk will remember"))).toBe(false);
   expect(remembered()[0]?.connect).toBe(true);
+});
+
+describe("a server a link opened (honk irc://host), which honk never remembers", () => {
+  const config = { id: ID, host: ID, tls: false, nick: "goose", channels: ["#honk"] };
+
+  test("a new one is not remembered after its login, and honk says so once, with how to keep it", async () => {
+    m.addServer({ ...config, port: irc.port }, [], {}, "link");
+    await until(() => Boolean(server(ID)?.buffers["#honk"]));
+    expect(remembered()).toEqual([]);
+    const told = () => texts(ID).filter((t) => t.startsWith("honk will not open")).length;
+    expect(told()).toBe(1);
+    // Said once, not at each login.
+    m.runCommandOn(ID, "/disconnect");
+    m.runCommandOn(ID, "/connect");
+    await until(() => texts(ID).filter((t) => t.startsWith("Connected to")).length === 2);
+    expect(told()).toBe(1);
+  });
+
+  test("closed with Alt+W and brought back with /connect, it is still not remembered", async () => {
+    m.addServer({ ...config, port: irc.port }, [], {}, "link");
+    await until(() => connected(ID));
+    m.closeServer(ID);
+    await until(() => server(ID) === undefined);
+    m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+    await until(() => texts(ID).some((t) => t.startsWith("Connected to")));
+    expect(remembered()).toEqual([]);
+  });
+
+  test("on a remembered server, honk saves what it remembered, not the link's nick and channels", async () => {
+    m.addServer({ ...config, port: irc.port, nick: "evil", channels: ["#honk"] }, [], {}, "remembered", { savedNick: "goose", savedConnect: true });
+    m.waitToJoin(ID, ["#rust"]);
+    await until(() => (server(ID)?.buffers["#honk"]?.users.length ?? 0) > 0);
+    expect(server(ID)?.nick).toBe("evil");
+    expect(remembered()).toEqual([
+      { id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], name: "Wargames", connect: true },
+    ]);
+    // Alt+W closes it for this run: still saved as honk remembered it.
+    m.closeServer(ID);
+    expect(remembered()).toEqual([{ id: ID, host: ID, port: irc.port, tls: false, nick: "goose", channels: ["#honk"], connect: true }]);
+  });
+
+  test("a server saved as off stays saved as off, though the link connects it", async () => {
+    m.addServer({ ...config, port: irc.port }, [], {}, "remembered", { savedNick: "goose", savedConnect: false });
+    await until(() => connected(ID));
+    expect(remembered()[0]?.connect).toBe(false);
+  });
+
+  test("Enter in the link's channel joins it, and then it is saved, as after a /join", async () => {
+    m.addServer({ ...config, port: irc.port, channels: ["#honk"] }, [], {}, "remembered", { savedNick: "goose", savedConnect: true });
+    m.waitToJoin(ID, ["#rust"]);
+    await until(() => connected(ID));
+    m.handleInput("");
+    await until(() => (server(ID)?.buffers["#rust"]?.users.length ?? 0) > 0);
+    expect(remembered()[0]?.channels).toEqual(["#honk", "#rust"]);
+  });
 });
 
 test("a server from the config is never remembered, and is not forgotten by /close", async () => {

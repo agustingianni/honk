@@ -23,7 +23,7 @@ export type Pinning =
  *
  *   "remembered"  one honk remembers in state.json: the pin is saved with it
  *   "at-login"    one you added, remembered once it logs in
- *   "save"        one you added that honk won't remember (it has a password): /save keeps it
+ *   "save"        one you added that honk won't remember (it has a password, or a link added it): /save keeps it
  *   "config"      one from the config file: only the file keeps it
  */
 export type PinKeep = "remembered" | "at-login" | "save" | "config";

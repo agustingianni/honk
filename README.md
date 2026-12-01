@@ -185,8 +185,8 @@ config server with `"port": 6667` and no `"tls"` connects without TLS; add
 text, with `CAP LS`, only after a TLS hello fails, and never for a server that
 asked for TLS with STS.
 
-honk remembers a server you add with `/connect` or a URL, once it logs you
-in. At the next start, it comes back with the channels you were in, and it
+honk remembers a server you add with `/connect` or `--server`, once it logs
+you in. At the next start, it comes back with the channels you were in, and it
 connects if it was connected when you quit honk:
 
 ```
@@ -201,6 +201,13 @@ config file: `honk --config test.json` does not connect to the servers you use
 every day. honk never saves a password there, so a server you first add with
 `--password` is not remembered. If you later add the same host and port to
 your config, the config's entry replaces the remembered one.
+
+A server you open with a link, such as `honk ircs://irc.example.org/#rust`,
+is for this run only, because a web page can make that link. honk does not
+open it at the next start. A link to a server honk remembers or has in the
+config uses that server, and its nick changes nothing that honk saves. Its
+channels wait for you to press Enter in them. `/save` keeps a server from a
+link.
 
 To keep the server in your config file instead, for example to add a
 password, type `/save`. honk adds it to `"servers"`, without a password:

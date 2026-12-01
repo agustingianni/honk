@@ -348,9 +348,10 @@ describe("a server on the command line", () => {
     expect(config.link).toEqual({ serverId: "libera", channels: ["#trap", "#honk"] });
   });
 
-  test("a server the config file does not have is marked as added, so honk remembers it", () => {
-    expect(load(["ircs://irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false });
-    expect(load(["ircs://alex@irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true });
+  test("a server the config file does not have is marked as added, and whether a link added it", () => {
+    expect(load(["--server", "irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false, link: false });
+    expect(load(["ircs://irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false, link: true });
+    expect(load(["ircs://alex@irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true, link: true });
     const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
     expect(load(["ircs://irc.example.org/#more"], file).addedServer).toBeUndefined();
     expect(load([], file).addedServer).toBeUndefined();
@@ -436,7 +437,7 @@ describe("a server on the command line", () => {
     });
 
     test("a link to a host not in the config says so, so that a remembered server keeps its TLS too", () => {
-      expect(load(["irc://irc.oftc.net/"]).addedServer).toEqual({ id: "irc.oftc.net", nickGiven: false, plainLink: {} });
+      expect(load(["irc://irc.oftc.net/"]).addedServer).toEqual({ id: "irc.oftc.net", nickGiven: false, link: true, plainLink: {} });
       expect(load(["irc://irc.oftc.net:7000/"]).addedServer?.plainLink).toEqual({ port: 7000 });
       expect(load(["irc://irc.oftc.net/", "--no-tls"]).addedServer?.plainLink).toBeUndefined();
       expect(load(["ircs://irc.oftc.net/"]).addedServer?.plainLink).toBeUndefined();
