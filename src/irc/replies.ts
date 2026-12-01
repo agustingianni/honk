@@ -198,7 +198,8 @@ const joinError =
 const badChannelName: Describe = ([channel = "That"]) => `${channel} is not a valid channel name.`;
 
 /** The server's own reason, without a trailing period, for "...: <reason>." */
-const reasonOf = (text: string) => text.replace(/\.+$/, "");
+/** A server's text as the end of a sentence: "Account created." -> "Account created". */
+export const reasonOf = (text: string) => text.trim().replace(/\.+$/, "");
 
 const ERROR_TEXT: Record<string, Describe> = {
   err_nosuchnick: ([target = "That nick"]) => `${target} is not on this server.`,
@@ -766,6 +767,7 @@ const STANDARD_REPLY_PREFIX: Record<string, string> = {
   NICK: "Could not change nick",
   JOIN: "Could not join",
   REGISTER: "Could not register the account",
+  VERIFY: "Could not verify the account",
   AUTHENTICATE: "Login failed",
   SETNAME: "Could not change your real name",
 };

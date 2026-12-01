@@ -292,6 +292,19 @@ export class FakeIrcd {
   listRate = 0;
   /** How long a fake user takes to answer a CTCP query (see answerCtcp), so /ping shows a round trip. */
   ctcpDelayMs = 0;
+  /**
+   * The value of the draft/account-registration cap, such as "email-required", or "" for
+   * none. null: the cap is not offered, and REGISTER and VERIFY get 421. Set it before a
+   * client connects. See onRegister.
+   */
+  accountRegistration: string | null = null;
+  /**
+   * The accounts made with REGISTER, by folded name. SASL PLAIN to one of them needs
+   * its password. An account with a `code` waits for VERIFY.
+   */
+  readonly accounts = new Map<string, { name: string; password: string; code: string | null }>();
+  /** The code REGISTER with an email "sends", which VERIFY then needs. */
+  verifyCode = "39281";
   /** How the next `left` LISTs fail. See failList. */
   private listFailure: { how: ListFailure; left: number } | null = null;
 
@@ -1078,6 +1091,10 @@ export class FakeIrcd {
         return this.onList(c, params);
       case "MONITOR":
         return this.onMonitor(c, params);
+      case "REGISTER":
+      case "VERIFY":
+        if (!c.caps.has("draft/account-registration")) return this.unknownCommand(c, command);
+        return command === "REGISTER" ? this.onRegister(c, params) : this.onVerify(c, params);
       case "KNOCK":
         if (!this.knock) return this.unknownCommand(c, command);
         return this.onKnock(c, params[0] ?? "");
@@ -1089,6 +1106,58 @@ export class FakeIrcd {
       default:
         return this.unknownCommand(c, command);
     }
+  }
+
+  /**
+   * REGISTER <account|*> <email|*> <password>, as Ergo answers it (draft/account-registration).
+   * "*" is your nick. With an email, the account waits for VERIFY with `verifyCode`;
+   * without one, it is made and you are logged in to it. A password under 5 letters is
+   * weak. Only one account per nick, unless the cap value has custom-account-name.
+   */
+  private onRegister(c: Client, params: string[]): void {
+    const [named = "", email = "", password = ""] = params;
+    const account = named === "*" ? c.nick! : named;
+    const flags = (this.accountRegistration ?? "").split(",");
+    const fail = (code: string, text: string) => this.send(c, `:${SERVER_NAME} FAIL REGISTER ${code} ${account} :${text}`);
+    if (c.account) return fail("ALREADY_AUTHENTICATED", "You are already logged in");
+    if (!flags.includes("custom-account-name") && this.lower(account) !== this.lower(c.nick!)) {
+      return fail("ACCOUNT_NAME_MUST_BE_NICK", "Your account name must be your nick");
+    }
+    if (this.accounts.has(this.lower(account))) return fail("ACCOUNT_EXISTS", "Account already exists");
+    if (flags.includes("email-required") && email === "*") return fail("INVALID_EMAIL", "An email address is required");
+    if (password.length < 5) return fail("WEAK_PASSWORD", "Password is too weak");
+    const withEmail = email !== "*";
+    this.accounts.set(this.lower(account), { name: account, password, code: withEmail ? this.verifyCode : null });
+    if (withEmail) {
+      return this.send(
+        c,
+        `:${SERVER_NAME} REGISTER VERIFICATION_REQUIRED ${account} :Account created, pending verification; verification code has been sent to ${email}`,
+      );
+    }
+    this.send(c, `:${SERVER_NAME} REGISTER SUCCESS ${account} :Account successfully registered`);
+    this.logIn(c, account);
+  }
+
+  /** VERIFY <account|*> <code>: ends a REGISTER that waits for its code, and logs you in. */
+  private onVerify(c: Client, params: string[]): void {
+    const [named = "", code = ""] = params;
+    const account = named === "*" ? c.nick! : named;
+    const made = this.accounts.get(this.lower(account));
+    if (c.account) {
+      return this.send(c, `:${SERVER_NAME} FAIL VERIFY ALREADY_AUTHENTICATED ${account} :You are already logged in`);
+    }
+    if (!made || made.code !== code) {
+      return this.send(c, `:${SERVER_NAME} FAIL VERIFY INVALID_CODE ${account} :Invalid or expired code`);
+    }
+    made.code = null;
+    this.send(c, `:${SERVER_NAME} VERIFY SUCCESS ${made.name} :Account successfully registered`);
+    this.logIn(c, made.name);
+  }
+
+  /** Logs the client in to `account`, with 900: after SASL, REGISTER or VERIFY. */
+  private logIn(c: Client, account: string): void {
+    c.account = account;
+    this.reply(c, "900", `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`);
   }
 
   /**
@@ -1213,7 +1282,11 @@ export class FakeIrcd {
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
     );
-    return [...own, ...this.extraCaps];
+    const registration =
+      this.accountRegistration === null
+        ? []
+        : [`draft/account-registration${this.accountRegistration ? `=${this.accountRegistration}` : ""}`];
+    return [...own, ...registration, ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {
@@ -1228,7 +1301,8 @@ export class FakeIrcd {
     } else if (sub === "REQ") {
       c.capNegotiating = true;
       const wanted = (params[1] ?? "").split(" ").filter(Boolean);
-      const ok = wanted.every((w) => this.caps().includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
+      const names = this.caps().map((cap) => cap.split("=")[0]);
+      const ok = wanted.every((w) => names.includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
       if (!ok) {
         this.send(c, `:${SERVER_NAME} CAP ${me} NAK :${wanted.join(" ")}`);
         return;
@@ -1272,13 +1346,13 @@ export class FakeIrcd {
     } else {
       const parts = Buffer.from(arg, "base64").toString("utf-8").split("\0");
       account = parts[1] || parts[0] || "user";
+      const made = this.accounts.get(this.lower(account));
+      if (made && (made.password !== parts[2] || made.code !== null)) {
+        this.reply(c, "904", ":SASL authentication failed");
+        return;
+      }
     }
-    c.account = account;
-    this.reply(
-      c,
-      "900",
-      `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`,
-    );
+    this.logIn(c, account);
     this.reply(c, "903", ":SASL authentication successful");
   }
 

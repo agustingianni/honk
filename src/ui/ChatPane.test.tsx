@@ -1306,11 +1306,13 @@ describe("the command hint", () => {
     expect(pane.row()).toBe(" /kick bob [reason]  - Remove someone from this channel");
   });
 
-  test("Up never brings back an /oper line: the input history skips its password", async () => {
+  test("Up never brings back an /oper or /register line: the input history skips its password", async () => {
     const pane = await hinted("/whois bob");
     await act(async () => pane.mockInput.pressEnter());
-    await act(async () => pane.mockInput.typeText("/oper admin hunter2"));
-    await act(async () => pane.mockInput.pressEnter());
+    for (const line of ["/oper admin hunter2", "/register * hunter2"]) {
+      await act(async () => pane.mockInput.typeText(line));
+      await act(async () => pane.mockInput.pressEnter());
+    }
     await act(async () => pane.mockInput.pressArrow("up"));
     await pane.renderOnce();
     expect(pane.row()).toBe(" /whois bob");

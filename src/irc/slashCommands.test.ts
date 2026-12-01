@@ -27,17 +27,24 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const added: ServerConfig[] = [];
   const connected: string[] = [];
   const joining: string[] = [];
-  const link = { up: true };
+  // `safe`: a password may go out on this link (Session.passwordSafe).
+  const link = { up: true, safe: true };
+  const registering: string[] = [];
   const trusted: string[] = [];
   let pinnedByCommand = false;
   const isupport = new Isupport();
   // The hosts honk saw, by nick, for /ban.
   const hosts: Record<string, string> = { bob: "bob.example.org" };
   const ctcpQueries = new CtcpQueries({ show: () => {} }, fakeClock(42));
+  // A cap with its value, as "draft/account-registration=email-required".
+  const offered = new Map(caps.map((c) => [c.split("=")[0]!, c.split("=").slice(1).join("=")]));
   const session = {
-    caps: new Set(caps),
+    caps: { has: (c: string) => offered.has(c), offered },
+    get passwordSafe() {
+      return link.safe;
+    },
     isupport,
-    send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
+    send: (command: string, params: string[]) => sent.push([command, ...params].join(" ")) > 0,
     sendRaw: (line: string) => {
       if (line.includes("\n")) throw new InvalidLineError("a line can't hold a line break");
       sent.push(line);
@@ -87,6 +94,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     joining: (_id, channel) => void joining.push(channel),
     asking: (_id, kind, name) => void asked.push(`${kind} ${name}`),
     hostOf: (_id, nick) => hosts[nick],
+    registering: (_id, password) => void registering.push(password),
     // The real CtcpQueries, on a clock that says 42.
     askingCtcp: (id, nick, command, text) => {
       asked.push(`ctcp ${nick} ${command}`);
@@ -112,7 +120,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, commands: new Commands(host) };
+  return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, registering, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -796,6 +804,80 @@ describe("/ctcp and /ping (#366)", () => {
   });
 });
 
+describe("/register and /verify (#380)", () => {
+  const CAP = "draft/account-registration";
+
+  test("/register sends REGISTER for your nick, and keeps the password for the login", () => {
+    const { sent, replies, registering, commands } = setup("#rust", [CAP]);
+    commands.run("register goose@example.org hunter2");
+    commands.run("register * correct horse battery");
+    expect(sent).toEqual(["REGISTER * goose@example.org hunter2", "REGISTER * * correct horse battery"]);
+    expect(registering).toEqual(["hunter2", "correct horse battery"]);
+    expect(replies).toEqual([]);
+  });
+
+  test("/verify sends VERIFY with the account and the code", () => {
+    const { sent, replies, commands } = setup("#rust", [CAP]);
+    commands.run("verify goose 39281");
+    commands.run("verify 39281");
+    expect(sent).toEqual(["VERIFY goose 39281"]);
+    expect(replies).toEqual(["error: Usage: /verify <account> <code>"]);
+  });
+
+  test("without the cap, nothing goes out and honk says why", () => {
+    const { sent, replies, commands } = setup("#rust");
+    commands.run("register goose@example.org hunter2");
+    commands.run("verify goose 39281");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual([
+      "error: lab does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER",
+      "error: lab does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER",
+    ]);
+  });
+
+  test("email-required without an email sends nothing", () => {
+    const { sent, replies, registering, commands } = setup("#rust", [`${CAP}=before-connect,email-required`]);
+    commands.run("register * hunter2");
+    expect(sent).toEqual([]);
+    expect(registering).toEqual([]);
+    expect(replies).toEqual(["error: This server needs an email address: /register <email> <password>"]);
+  });
+
+  test("a wrong first word or a missing password sends nothing, and the error never holds the password", () => {
+    const { sent, replies, commands } = setup("#rust", [CAP]);
+    commands.run("register hunter2 extra");
+    commands.run("register goose@example.org");
+    commands.run("register");
+    expect(sent).toEqual([]);
+    expect(replies.join("\n")).not.toContain("hunter2");
+    expect(replies).toEqual([
+      "error: The first word must be your email address, or * for none. Usage: /register <email|*> <password>",
+      "error: Usage: /register <email|*> <password>",
+      "error: Usage: /register <email|*> <password>",
+    ]);
+  });
+
+  test("the password lengths of the cap are checked before anything goes out", () => {
+    const { sent, replies, commands } = setup("#rust", [`${CAP}=min-password-length=8,max-password-length=12`]);
+    commands.run("register * short");
+    commands.run("register * much-too-long-for-it");
+    commands.run("register * just-right");
+    expect(replies).toEqual([
+      "error: The password is too short: this server needs at least 8 bytes.",
+      "error: The password is too long: this server takes at most 12 bytes.",
+    ]);
+    expect(sent).toEqual(["REGISTER * * just-right"]);
+  });
+
+  test("a password never goes out on a plain-text link to a public address", () => {
+    const { sent, replies, link, commands } = setup("#rust", [CAP]);
+    link.safe = false;
+    commands.run("register * hunter2");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: The connection to lab has no TLS, so honk will not send a password on it. Connect with TLS first."]);
+  });
+});
+
 describe("/knock, /oper, /setname and /join 0 (#374)", () => {
   test("/knock sends KNOCK with the message as typed, when the server offers KNOCK", () => {
     const { isupport, sent, replies, commands } = setup("#rust");
@@ -839,8 +921,12 @@ describe("/knock, /oper, /setname and /join 0 (#374)", () => {
       "/raw PRIVMSG NickServ :IDENTIFY goose hunter2",
       "/msg NickServ IDENTIFY goose hunter2",
       "/query nickserv register pw me@example.org",
+      "/register * hunter2",
+      "/verify goose 39281",
+      "/raw REGISTER * * hunter2",
+      "/raw verify goose 39281",
     ];
-    const plain = ["/oper", "/operator x", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
+    const plain = ["/oper", "/register", "/operator x", "/raw REGISTER", "/msg alice register", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
     expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
     expect(plain.filter(holdsPassword)).toEqual([]);
   });

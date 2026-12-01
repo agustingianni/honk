@@ -156,6 +156,19 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/connect irc.libera.chat",
   },
   { name: "disconnect", args: [rest("[reason]")], summary: "Disconnect from this server" },
+  {
+    name: "register",
+    args: [arg("<email|*>"), rest("<password>")],
+    summary: "Create an account on this server, named after your nick",
+    more: "Give * for no email. The password is never shown or written to the log",
+    example: "/register goose@example.org hunter2",
+  },
+  {
+    name: "verify",
+    args: [arg("<account>"), arg("<code>")],
+    summary: "Finish a /register with the code the server sent you",
+    example: "/verify goose 39281",
+  },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
   {
     name: "trust",
@@ -323,8 +336,8 @@ function commandWords(name: string, line: string): string | undefined {
 
 /**
  * True for a typed line that holds a password, which the input history must not keep:
- * /oper, a line that /raw sends and the trace would hide (OPER, PASS, NickServ
- * IDENTIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
+ * /oper, /register and /verify (its code), a line that /raw sends and the trace would
+ * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
  *
  *   holdsPassword("/oper goose hunter2")                -> true
  *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
@@ -336,6 +349,8 @@ export function holdsPassword(line: string): boolean {
   const rest = m[2]!;
   switch (findSlashCommand(m[1]!)?.name) {
     case "oper":
+    case "register":
+    case "verify":
       return true;
     case "raw":
       return redact(rest, "", undefined) !== rest;
