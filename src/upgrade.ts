@@ -43,6 +43,8 @@ export interface UpgradeOptions {
   /** The path of the running binary. It may be a symlink. */
   execPath: string;
   receiptPath: string;
+  /** The command that upgrades this copy instead, from HONK_UPGRADE_HINT. See upgradeHint. */
+  upgradeHint: string | undefined;
   /** "https://github.com". Tests pass a local server. */
   githubUrl: string;
   /**
@@ -52,6 +54,21 @@ export interface UpgradeOptions {
   idleTimeoutMs: number;
   verifyAttestation: (file: string) => Promise<AttestationResult>;
   log: (line: string) => void;
+}
+
+/**
+ * HONK_UPGRADE_HINT: the command that upgrades this copy, for a copy `honk
+ * upgrade` must not replace. The Docker image sets it to `docker pull ...`.
+ * When it is set, `honk upgrade` refuses and names it, and so does the update
+ * notice. Empty is unset.
+ */
+export function upgradeHint(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.HONK_UPGRADE_HINT?.trim() || undefined;
+}
+
+/** The sentence that names the HONK_UPGRADE_HINT command. */
+export function hintSentence(hint: string): string {
+  return `To upgrade, run: ${hint}`;
 }
 
 /** Where install.sh writes its receipt. Matches write_receipt in site/install.sh. */
@@ -337,6 +354,9 @@ export async function upgrade(o: UpgradeOptions): Promise<void> {
         "If you run it from source, use git pull.",
     );
   }
+  if (o.upgradeHint) {
+    throw new UpgradeError(`honk upgrade cannot replace this copy. ${hintSentence(o.upgradeHint)}`);
+  }
 
   // Compare real paths, with symlinks resolved, as install.sh records them.
   const self = realpathSync(o.execPath);
@@ -420,6 +440,7 @@ export async function runUpgrade(): Promise<number> {
       target: TARGET,
       execPath: process.execPath,
       receiptPath: defaultReceiptPath(),
+      upgradeHint: upgradeHint(),
       githubUrl: "https://github.com",
       idleTimeoutMs: IDLE_TIMEOUT_MS,
       verifyAttestation: verifyAttestationWithGh,

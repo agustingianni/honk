@@ -45,6 +45,7 @@ function options(overrides: Partial<UpdateCheckOptions> = {}): UpdateCheckOption
     now: () => NOW,
     timeoutMs: 2000,
     upgradeable: () => true,
+    upgradeHint: undefined,
     // Records the first line, the sentence. The link line is tested below.
     notify: (update, lines) => {
       updates.push(update);
@@ -159,6 +160,15 @@ describe("checkForUpdate", () => {
     expect(updates).toEqual([{ latest: "v0.3.0", upgradeable: false }]);
   });
 
+  test("names the HONK_UPGRADE_HINT command for a copy honk upgrade cannot replace", async () => {
+    await checkForUpdate(
+      options({ upgradeable: () => false, upgradeHint: "docker pull ghcr.io/agustingianni/honk:latest" }),
+    );
+    expect(notices).toEqual([
+      "honk v0.3.0 is available (you have v0.2.0). To upgrade, run: docker pull ghcr.io/agustingianni/honk:latest",
+    ]);
+  });
+
   test("a cache it cannot write does not stop the notice", async () => {
     const blocked = join(tempDir("update-check"), "a-file");
     writeFileSync(blocked, "");
@@ -187,7 +197,7 @@ describe("paths and text", () => {
     expect(defaultCachePath({ XDG_CACHE_HOME: "" })).toMatch(/\.cache\/honk\/update-check\.json$/);
   });
   test("noticeLines: the sentence, then the release notes link on its own line", () => {
-    expect(noticeLines("v0.2.0", "v0.3.0", true)).toEqual([
+    expect(noticeLines("v0.2.0", "v0.3.0", true, undefined)).toEqual([
       NOTICE,
       "What's new in v0.3.0: https://github.com/agustingianni/honk/releases/tag/v0.3.0",
     ]);

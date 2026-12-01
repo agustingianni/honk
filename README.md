@@ -152,6 +152,16 @@ reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
 check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set and in
 `--demo`.
 
+`HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
+must not replace. Then `honk upgrade` refuses and names that command, and so
+does the notice. The Docker image sets it, and has the update check off, so
+there only `honk upgrade` shows it:
+
+```
+$ docker run --rm ghcr.io/agustingianni/honk upgrade
+honk: error: honk upgrade cannot replace this copy. To upgrade, run: docker pull ghcr.io/agustingianni/honk:latest
+```
+
 Behind a proxy, `honk upgrade` and the update check use `HTTPS_PROXY` (or
 `ALL_PROXY`) and skip the hosts in `NO_PROXY`, like curl does.
 

@@ -21,6 +21,7 @@ import {
   defaultReceiptPath,
   REPO,
   upgrade,
+  upgradeHint,
   type UpgradeOptions,
 } from "./upgrade.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -130,6 +131,7 @@ function options(overrides: Partial<UpgradeOptions> = {}): UpgradeOptions {
     target: "linux-x64",
     execPath: binary,
     receiptPath: receipt,
+    upgradeHint: undefined,
     githubUrl,
     idleTimeoutMs: 5_000,
     verifyAttestation: async (): Promise<AttestationResult> => "skipped",
@@ -204,6 +206,21 @@ describe("upgrade", () => {
     await expect(upgrade(options())).rejects.toThrow(
       /run: curl -fsSL https:\/\/agustingianni\.github\.io\/honk\/install\.sh \| sh$/,
     );
+    expect(binaryText()).toBe("old honk binary");
+    expect(requests).toEqual([]);
+  });
+
+  test("with HONK_UPGRADE_HINT, refuses and names that command, receipt or not", async () => {
+    const hint = "docker pull ghcr.io/agustingianni/honk:latest";
+    const refusal =
+      "honk upgrade cannot replace this copy. To upgrade, run: docker pull ghcr.io/agustingianni/honk:latest";
+    // A receipt for this copy, one for another path (such as a host's, in a
+    // mounted HOME), and none.
+    await expect(upgrade(options({ upgradeHint: hint }))).rejects.toThrow(refusal);
+    writeReceipt(join(dir, "elsewhere"));
+    await expect(upgrade(options({ upgradeHint: hint }))).rejects.toThrow(refusal);
+    rmSync(receipt);
+    await expect(upgrade(options({ upgradeHint: hint }))).rejects.toThrow(refusal);
     expect(binaryText()).toBe("old honk binary");
     expect(requests).toEqual([]);
   });
@@ -421,6 +438,14 @@ describe("checksumFor", () => {
   });
   test("does not match a name that only starts the same", () => {
     expect(checksumFor(`${hash}  honk-linux-x64-musl\n`, "honk-linux-x64")).toBeUndefined();
+  });
+});
+
+describe("upgradeHint", () => {
+  test("reads HONK_UPGRADE_HINT, trimmed, and treats an empty value as unset", () => {
+    expect(upgradeHint({ HONK_UPGRADE_HINT: " docker pull x " })).toBe("docker pull x");
+    expect(upgradeHint({ HONK_UPGRADE_HINT: "  " })).toBeUndefined();
+    expect(upgradeHint({})).toBeUndefined();
   });
 });
 

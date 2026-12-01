@@ -25,10 +25,12 @@ COPY --chmod=0555 dist/docker/${TARGETARCH}/libopentui.so /usr/local/lib/honk/li
 
 # HOME is set for any --user, so the config, the Log and the state always go
 # under it: mount a volume at /home/nonroot to keep them. A new image comes
-# with each release, so honk's own update check is off.
+# with each release, so honk's own update check is off, and `honk upgrade`
+# says to pull the image, not to run install.sh.
 ENV HOME=/home/nonroot \
     OPENTUI_LIB_PATH=/usr/local/lib/honk/libopentui.so \
     HONK_NO_UPDATE_CHECK=1 \
+    HONK_UPGRADE_HINT="docker pull ghcr.io/agustingianni/honk:latest" \
     TERM=xterm-256color
 USER 65532:65532
 WORKDIR /home/nonroot
