@@ -1237,11 +1237,10 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
-    // Your user modes are gone too: the next login gets its own.
-    if (st.kind !== "registered") {
-      conn.monitor.stop();
-      server.userModes = undefined;
-    }
+    if (st.kind !== "registered") conn.monitor.stop();
+    // Your user modes are gone on any new login, also a second 001 on the same link
+    // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
+    server.userModes = undefined;
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
@@ -1645,10 +1644,12 @@ export class IrcManager {
         return;
       case "wallops":
         // To every user with +w, from an IRC operator or a server: news about the network.
+        // One a Bouncer plays back is old news, and a KILL it plays back was not of this link.
+        if (!fresh) return;
         return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", wallopsText(v.from, v.text)));
       case "kill":
         // An IRC operator or a server cut you off. The ERROR and the reconnect come after.
-        if (!this.same(serverId, v.nick, ev.ctx.nick)) return;
+        if (!fresh || !this.same(serverId, v.nick, ev.ctx.nick)) return;
         return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", killText(v.by, v.reason)));
     }
   }
@@ -1955,7 +1956,7 @@ export class IrcManager {
       }
       case "396":
         // "user/goose :is now your hidden host": the host others see now.
-        if (!args[0]) break;
+        if (!args[0]) return;
         return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", hiddenHostText(args[0])));
       case "900": {
         // Logged in: worth saying, since a wrong password stops honk.

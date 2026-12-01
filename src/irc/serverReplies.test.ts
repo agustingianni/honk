@@ -878,6 +878,23 @@ test("a KILL of you shows its reason in *status before the reconnect, and your m
   expect(server().userModes).toBeUndefined();
 });
 
+test("a second 001 on the same link, as ZNC sends when its network reconnects, clears your modes", async () => {
+  await inHonk();
+  m.handleInput("/umode +w");
+  await until(() => server().userModes === "w");
+  irc.sendRaw(":irc.lab 001 $NICK :Welcome back");
+  await until(() => server().userModes === undefined);
+});
+
+test("a KILL or WALLOPS a Bouncer plays back is old, so it does not show", async () => {
+  await inHonk();
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  irc.sendRaw(`@time=${old} :oper!o@h KILL $NICK :Killed (old)`);
+  irc.sendRaw(`@time=${old} :oper!o@h WALLOPS :old news`);
+  await readUpToHere();
+  expect(allTexts().some((t) => t.includes("old"))).toBe(false);
+});
+
 test("a channel's modes and creation time show only when you asked for them", async () => {
   await inHonk();
   // A bouncer sends these unasked when it joins the channel again.

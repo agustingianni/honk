@@ -7,6 +7,8 @@
  *   applyUserModes("iw", "-i+x")   -> "wx"
  */
 
+import { parseModes } from "./protocol/channels.ts";
+
 /** The mode letters of a 221 reply, such as "+iwx" -> "iwx". */
 export function userModesOf(reply: string): string {
   return applyUserModes("", reply);
@@ -19,12 +21,10 @@ export function userModesOf(reply: string): string {
  */
 export function applyUserModes(modes: string, change: string): string {
   let out = modes;
-  let add = true;
-  for (const ch of change) {
-    if (ch === "+" || ch === "-") add = ch === "+";
-    else if (!/^[A-Za-z]$/.test(ch)) continue;
-    else if (add && !out.includes(ch)) out += ch;
-    else if (!add) out = out.replace(ch, "");
+  for (const { add, mode } of parseModes([change], "", "")) {
+    if (!/^[A-Za-z]$/.test(mode)) continue;
+    if (add && !out.includes(mode)) out += mode;
+    else if (!add) out = out.replace(mode, "");
   }
   return out;
 }

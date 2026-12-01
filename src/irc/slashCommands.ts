@@ -640,7 +640,10 @@ export class Commands {
         session.sendRaw(rest);
         const sent = parseMessage(rest);
         const target = sent?.params[0];
-        const oneTarget = target !== undefined && !target.includes(",");
+        const oneTarget =
+          target !== undefined &&
+          !target.includes(",") &&
+          (isChannelName(target) || sameNick(target, server?.nick, casemappingOf(server)));
         if (activeServerId && sent?.command === "MODE" && oneTarget && sent.params.length === 1) {
           this.host.askingModes(activeServerId, target);
         }

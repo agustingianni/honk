@@ -11,7 +11,9 @@ import type { ChatMessage } from "../types.ts";
  * draws these Lines with LinkedText, which removes them and ends a link where a code was.
  * A reason of only codes reads as no reason.
  */
-const reason = (text: string | undefined) => (text && stripIrcFormatting(text).trim() ? ` (${text})` : "");
+/** False for no reason, or one made only of formatting codes. */
+const hasReason = (text: string | undefined): text is string => Boolean(text && stripIrcFormatting(text).trim());
+const reason = (text: string | undefined) => (hasReason(text) ? ` (${text})` : "");
 
 export const joinText = (who: string, channel: string) => `${who} joined ${channel}`;
 /** Your own join. A Line from the Log reads the same, so the two match as Replays. */
@@ -56,6 +58,6 @@ export const hiddenHostText = (host: string) => `Your host is now ${host}`;
 export const wallopsText = (from: string, text: string) => `Wallops from ${from || "the server"}: ${text}`;
 /** A KILL of you: "You were killed by oper: Killed (spam)". */
 export const killText = (by: string, why: string) =>
-  `You were killed by ${by || "the server"}${stripIrcFormatting(why).trim() ? `: ${why}` : ""}`;
+  `You were killed by ${by || "the server"}${hasReason(why) ? `: ${why}` : ""}`;
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;

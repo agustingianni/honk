@@ -56,8 +56,8 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
   and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
   `irc.op("#honk", "goose")` makes ChanServ op a nick.
-- User modes: `MODE goose +iw` sets them and comes back as a MODE line with the modes
-  it changed, and `MODE goose` answers 221 with them. Any letter works. A MODE on
+- User modes: `MODE goose +iw` sets them and comes back as a MODE line when it changed
+  something, and `MODE goose` answers 221 with them. Any letter works. A MODE on
   another nick gets 502.
 - CTCP: a fake user answers a client's VERSION, PING (with the same text) and TIME
   query with a NOTICE, as a real client would. Set `irc.ctcpDelayMs` (or the

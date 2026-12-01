@@ -191,8 +191,10 @@ describe("Commands", () => {
     commands.run("raw MODE goose +i");
     commands.run("raw MODE #a,#b");
     commands.run("raw MODE goose");
+    // Not someone else's: no 221 answers it.
+    commands.run("raw MODE alice");
     expect(asked).toEqual(["modes #rust", "modes #go", "modes goose"]);
-    expect(sent.length).toBe(6);
+    expect(sent.length).toBe(7);
   });
 
   describe("channel moderation (#175)", () => {

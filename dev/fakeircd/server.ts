@@ -1363,7 +1363,7 @@ export class FakeIrcd {
 
   /**
    * MODE on a nick: only your own (502 for another). With no change, 221 says your
-   * modes; a change comes back as a MODE line with the modes it changed.
+   * modes; a change that changed something comes back as a MODE line, as sent.
    */
   private onUserMode(c: Client, target: string, change: string): void {
     if (this.lower(target) !== this.lower(c.nick ?? "")) {
@@ -1372,10 +1372,7 @@ export class FakeIrcd {
     if (!change) return this.reply(c, "221", `+${c.userModes}`);
     const before = c.userModes;
     c.userModes = applyUserModes(before, change);
-    const added = [...c.userModes].filter((m) => !before.includes(m)).join("");
-    const removed = [...before].filter((m) => !c.userModes.includes(m)).join("");
-    const done = `${added ? `+${added}` : ""}${removed ? `-${removed}` : ""}`;
-    if (done) this.send(c, `:${hostmask(c.nick!)} MODE ${c.nick} :${done}`);
+    if (c.userModes !== before) this.send(c, `:${hostmask(c.nick!)} MODE ${c.nick} :${change}`);
   }
 
   /** KICK #chan nick [:reason]: needs ops (482), and the nick in the channel (441). */
