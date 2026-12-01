@@ -575,7 +575,8 @@ server's own `highlights` add words for that server only:
 
 With this config, `<alice> anyone tried Honk?` is a mention on every server,
 and `<bob> Deploy failed on web1` is one on `work`. A word matches only as a
-whole word, in any case: `honk` matches `Honk!` but not `honking`. A word can
+whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
+`honking`. A word can
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 

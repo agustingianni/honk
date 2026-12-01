@@ -119,7 +119,8 @@ function readHighlights(path: string, value: unknown): string[] | undefined {
   if (!Array.isArray(value) || !value.every((v) => typeof v === "string" && v.trim() !== "")) {
     throw new ConfigError(`${path}: "highlights" must be a list of words, such as ["honk", "deploy failed"], with no empty word`);
   }
-  return value;
+  // " honk" would need a space before it, even at the start of a line.
+  return value.map((v: string) => v.trim());
 }
 
 /**

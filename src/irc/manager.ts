@@ -16,7 +16,7 @@ import {
   bufferKindFor,
   casemappingOf,
   DEFAULT_CASEMAPPING,
-  mentionsAny,
+  mentionsHighlight,
   mentionsNick,
   nameKey,
   isChannelName,
@@ -2758,7 +2758,7 @@ export class IrcManager {
     if (
       missed &&
       (isMissedMention(ctrl!.missed!, buf.kind, message, server.nick, mentions) ||
-        mentionsAny(message.text, this.highlightsOf(serverId), mapping))
+        mentionsHighlight(message.text, this.highlightsOf(serverId)))
     ) {
       message = { ...message, isMention: true };
     }
@@ -2861,8 +2861,12 @@ export class IrcManager {
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || kind === "dm") return true;
-    const words = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick, ...this.highlightsOf(serverId)];
-    return mentionsAny(message.text, words, this.casemapping(serverId));
+    const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick];
+    const mapping = this.casemapping(serverId);
+    return (
+      nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
+      mentionsHighlight(message.text, this.highlightsOf(serverId))
+    );
   }
 
   /** Tells honk whether the terminal window has focus. See ReadMarkerTracker.isReading. */

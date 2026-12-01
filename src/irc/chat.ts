@@ -19,7 +19,8 @@ import {
   casemappingOf,
   isChannelName,
   isUserSender,
-  mentionsAny,
+  mentionsHighlight,
+  mentionsNick,
   routeLine,
   sameNick,
   statusLine,
@@ -159,7 +160,12 @@ export function isMentionIn(
   text: string,
   highlights: readonly string[],
 ): boolean {
-  return !isChannelName(target) || mentionsAny(text, [server?.nick, ...highlights], casemappingOf(server));
+  const nick = server?.nick;
+  return (
+    !isChannelName(target) ||
+    (nick !== undefined && mentionsNick(text, nick, casemappingOf(server))) ||
+    mentionsHighlight(text, highlights)
+  );
 }
 
 /**

@@ -48,7 +48,10 @@ export function isMissedLine(
   );
 }
 
-/** True if a missed line is for you: any line in a DM, or one that names you in a channel. */
+/**
+ * True if a missed line is for you: any line in a DM, or one that names you in a channel.
+ * A line with one of your highlight words is one too; the caller checks those (#362).
+ */
 export function isMissedMention(
   window: MissedWindow,
   bufferKind: BufferKind,

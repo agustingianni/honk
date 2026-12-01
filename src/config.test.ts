@@ -305,6 +305,10 @@ describe("the highlights setting", () => {
     expect(config.servers.map((s) => s.highlights)).toEqual([["deploy failed"], undefined]);
   });
 
+  test("spaces at the ends of a word are dropped", () => {
+    expect(load('{ "highlights": [" honk "], "servers": [] }').highlights).toEqual(["honk"]);
+  });
+
   test("an empty word, a word that is not text, or no list is an error", () => {
     for (const highlights of ['[""]', '["honk", "  "]', "[1]", '"honk"']) {
       expect(String(loadError(`{ "highlights": ${highlights}, "servers": [] }`))).toContain('"highlights" must be a list of words');

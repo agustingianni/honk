@@ -152,16 +152,28 @@ export function mentionsNick(text: string, nick: string, mapping: Casemapping): 
   return plain !== text && word.test(nameKey(plain, mapping));
 }
 
+/** A letter, digit or "_" in any script: what a highlight word must not touch. */
+const WORD_CHAR = "[\\p{L}\\p{N}_]";
+
 /**
- * True if `text` names any of `words` as a whole word, as mentionsNick checks a nick:
- * your nick and your highlight words (#362). A word may hold spaces or "+" and ".":
+ * True if `text` contains one of your highlight words (#362) as a whole word, in any
+ * case. Unlike a nick, a word ends at any character that is not a letter, digit or
+ * "_", so brackets and "-" next to it do not hide it. A word may hold spaces, and
+ * characters such as "+" and "." match as they are. As in mentionsNick, the text with
+ * its formatting codes stripped counts too.
  *
- *   mentionsAny("Deploy failed on web1", ["goose", "deploy failed"], "rfc1459") -> true
- *   mentionsAny("I like c++.", ["c++"], "rfc1459")                             -> true
- *   mentionsAny("honking geese", ["honk"], "rfc1459")                          -> false
+ *   mentionsHighlight("Deploy failed on web1", ["deploy failed"]) -> true
+ *   mentionsHighlight("try [Honk] or c++.", ["honk"])            -> true
+ *   mentionsHighlight("I like c++.", ["c++"])                    -> true
+ *   mentionsHighlight("honking geese", ["honk"])                 -> false
  */
-export function mentionsAny(text: string, words: readonly (string | undefined)[], mapping: Casemapping): boolean {
-  return words.some((word) => word !== undefined && mentionsNick(text, word, mapping));
+export function mentionsHighlight(text: string, words: readonly string[]): boolean {
+  if (words.length === 0) return false;
+  const any = words.map((w) => w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const word = new RegExp(`(?<!${WORD_CHAR})(?:${any})(?!${WORD_CHAR})`, "u");
+  if (word.test(text.toLowerCase())) return true;
+  const plain = stripIrcFormatting(text);
+  return plain !== text && word.test(plain.toLowerCase());
 }
 
 /**
