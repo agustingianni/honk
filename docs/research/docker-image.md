@@ -126,6 +126,15 @@ So Bun follows `TMPDIR`, and the folder must allow exec. The Docker docs list
 (https://docs.docker.com/engine/storage/tmpfs/); the failure above shows that
 it is.
 
+**Update, 2026-12-01, after these notes:** OpenTUI reads `OPENTUI_LIB_PATH`
+before it uses the embedded copy (`resolveNativeLibraryPath` in
+`@opentui/core`). The image now ships `libopentui.so` from the same
+`node_modules` as the binary and sets that variable, so honk loads the library
+from the image and writes nothing to `/tmp`. With that, `--read-only` alone
+runs the demo, and `docker diff` is empty. The `--tmpfs /tmp:exec` flag in the
+commands below is no longer needed. The folders that COPY creates must keep
+their `x` bit, so the Dockerfile uses `--chmod=0555`, not `0444`.
+
 ### HOME, USER and the nick
 
 Docker sets `HOME` from `/etc/passwd` for the container's user. For a user ID

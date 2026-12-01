@@ -78,39 +78,42 @@ From 0.3.0 on, each release is also a Docker image for amd64 and arm64, at
 `ghcr.io/agustingianni/honk`. Nothing is installed, so it is a quick way to try
 honk, and the way to run it on Windows (with Docker Desktop).
 
-Try the demo. It has made-up networks and people, and needs no network at all:
+Try the demo, with made-up networks and people:
 
 ```sh
-docker run -it --rm --network=none --read-only --tmpfs /tmp:exec,size=32m \
-  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=256m \
-  ghcr.io/agustingianni/honk --demo
+docker run -it --rm ghcr.io/agustingianni/honk --demo
 ```
 
-Connect to a real server. The `honk` volume keeps your config, Log and state
-between runs:
+Connect to a real server. Without `--nick`, your nick is `guest`. The `honk`
+volume keeps your config, Log and state between runs:
 
 ```sh
-docker run -it --rm --read-only --tmpfs /tmp:exec,size=32m \
-  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=512m \
-  -v honk:/home/nonroot \
+docker run -it --rm -v honk:/home/nonroot \
   ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
 ```
 
-The flags are optional, and honk works with all of them:
-
-- `--read-only` and `--tmpfs /tmp:exec`: honk cannot change any file in the
-  image. `/tmp` must allow `exec`, because Bun unpacks honk's renderer library
-  there and loads it.
-- `--cap-drop=ALL` and `--security-opt=no-new-privileges`: honk gets no Linux
-  capabilities and cannot gain any.
-- `--pids-limit` and `--memory`: a ceiling on processes and memory. honk uses
-  about 55 MB and 16 threads.
-
 The image runs as a user without root (65532), and has no shell and no package
-manager: only honk and the C library, on Google's
+manager: only honk, its renderer library and the C library, on Google's
 [distroless](https://github.com/GoogleContainerTools/distroless) base. honk's
 update check is off; to upgrade, pull the image again. In Windows Terminal, add
 `-e COLORTERM=truecolor` for full color.
+
+To limit the container further, add these flags. honk works with all of them,
+and the release tests the image with them:
+
+```sh
+docker run -it --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+  --pids-limit=64 --memory=512m -v honk:/home/nonroot \
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+```
+
+- `--read-only`: honk cannot change any file in the image. It writes only to
+  the `honk` volume.
+- `--cap-drop=ALL` and `--security-opt=no-new-privileges`: honk gets no Linux
+  capabilities and cannot gain any.
+- `--pids-limit` and `--memory`: a ceiling on threads and memory. honk uses
+  about 55 MB and 16 threads.
+- For the demo, add `--network=none` too, since it never connects anywhere.
 
 To check that the image was built by this repo's release workflow:
 
@@ -400,7 +403,8 @@ also searches channels: `/msg alis LIST *rust*`.
 
 ### What honk does not do yet
 
-- Run on Windows.
+- Run on Windows without Docker: there is no Windows binary yet. See
+  [Run with Docker](#run-with-docker).
 - Ignore a user.
 - Moderation commands such as `/kick`, `/ban` and `/mode`. Send them with
   `/raw` for now, such as `/raw KICK #channel nick`.
@@ -888,6 +892,24 @@ sh scripts/test-linux.sh               # every distro
 sh scripts/test-linux.sh alpine:3.20   # one image
 ```
 
+`scripts/test-docker-image.sh` runs `honk --demo` in the Docker image with the
+hardening flags from [Run with Docker](#run-with-docker), and checks that it
+draws the demo, writes no file, and stops cleanly. To build the image for this
+machine's CPU and test it:
+
+```sh
+bun run build
+arch=$(docker version -f '{{.Server.Arch}}')   # amd64 or arm64
+cpu=$([ "$arch" = amd64 ] && echo x64 || echo arm64)
+mkdir -p "dist/docker/$arch"
+cp dist/honk "node_modules/@opentui/core-linux-$cpu/libopentui.so" "dist/docker/$arch/"
+docker build -t honk-test .
+sh scripts/test-docker-image.sh honk-test
+```
+
+This needs a Linux `dist/honk`. On a Mac, `bun run release` builds the Linux
+binaries: copy `dist/honk-linux-arm64` to `dist/docker/arm64/honk` instead.
+
 ## Releasing
 
 [release-please](https://github.com/googleapis/release-please) keeps a pull
@@ -902,6 +924,16 @@ runs `scripts/test-linux.sh` on an x64 and an arm64 runner, and only if every
 distro passes, signs the binaries, attaches them to the GitHub release, and
 publishes it. Until then the release is a draft, so `install.sh` and the update
 check don't see it.
+
+Next to that, the workflow puts the same binaries into the Docker image, runs
+`scripts/test-docker-image.sh` on both runners, and pushes the image to
+`ghcr.io` under its version tag. Once the release is public, it moves the
+`0.3` and `latest` tags too, if this is the newest release. A problem with the
+image never holds back the binaries.
+
+The first push creates the package as private. Make it public once: on GitHub,
+open the package from the repository's Packages, then Package settings, then
+Change visibility.
 
 ## License
 
