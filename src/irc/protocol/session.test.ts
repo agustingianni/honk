@@ -1149,6 +1149,25 @@ describe("Session: what the switch-over needs", () => {
     expect(srv.open).toBe(false);
   });
 
+  test("a server that took the connection but never answered the TLS hello gets the plain probe too (#321)", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HELLO_UNANSWERED" }));
+    await start();
+    expect(srv.written).toEqual(["CAP LS 302"]);
+    srv.send(":irc.example.org NOTICE * :*** Looking up your hostname");
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "no-tls" } });
+  });
+
+  test("silent to the TLS hello and to the plain probe: backs off and retries, as before (#321)", async () => {
+    const { s, srv, start, advance } = setup({ tls: true, port: 7000 });
+    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HELLO_UNANSWERED" }));
+    await start();
+    await advance(5_000);
+    await flush();
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ERR_TLS_HELLO_UNANSWERED" });
+  });
+
   test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
     // ERROR: a TLS-only port may say "use TLS" in plain text. "220": an SMTP server.
     for (const answer of ["HTTP/1.1 400 Bad Request", "ERROR :Closing link (This port is for TLS only)", "220 mail.example.org ESMTP", undefined]) {

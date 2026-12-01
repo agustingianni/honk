@@ -1,11 +1,18 @@
 /**
- * The TLS certificate errors the protocol layer knows, and the certificate pin (#180).
- * No imports, so the config parser and the wording in replies.ts can use it without
- * loading the transport.
+ * The TLS certificate errors the protocol layer knows, the certificate pin (#180), and
+ * honk's own TLS error codes. No imports, so the config parser and the wording in
+ * replies.ts can use it without loading the transport.
  */
 
 /** honk's own code: the certificate does not match the server's "tlsFingerprint". */
 export const PIN_MISMATCH = "ERR_TLS_CERT_PIN_MISMATCH";
+
+/**
+ * honk's own code: the connect timed out after the server took the TCP connection but
+ * before it answered the TLS hello (#321). A host that is down never takes the
+ * connection, so its timeout has no code.
+ */
+export const TLS_HELLO_UNANSWERED = "ERR_TLS_HELLO_UNANSWERED";
 
 /**
  * The errors of a certificate nobody vouches for, as a bouncer's own one. For these

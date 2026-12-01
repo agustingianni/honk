@@ -6,7 +6,7 @@
 
 import net from "node:net";
 import tls from "node:tls";
-import { isCertErrorCode, parseFingerprint, PIN_MISMATCH } from "./certErrors.ts";
+import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HELLO_UNANSWERED } from "./certErrors.ts";
 
 export interface Target {
   readonly host: string;
@@ -64,14 +64,13 @@ export function errorCode(e: unknown): string | undefined {
 /**
  * How a TLS hello to a plain-text IRC port fails, measured on libera, oftc and
  * overthewire port 6667 and on fake servers: the server's first bytes are text, not a
- * TLS record (WRONG_VERSION_NUMBER), or it hangs up (ECONNRESET). Each may also be
- * something else, so Session asks the port in plain text before it says "no TLS". A
- * server that stays silent ends in the connect timeout, like a host that is down, so
- * honk does not ask then: it would cost a connection on every retry.
+ * TLS record (WRONG_VERSION_NUMBER), it hangs up (ECONNRESET), or it waits for the
+ * client to speak first and says nothing (TLS_HELLO_UNANSWERED). Each may also be
+ * something else, so Session asks the port in plain text before it says "no TLS".
  */
 export function mayBePlainText(e: unknown): boolean {
   const code = errorCode(e);
-  return code === "ERR_SSL_WRONG_VERSION_NUMBER" || code === "ECONNRESET";
+  return code === "ERR_SSL_WRONG_VERSION_NUMBER" || code === "ECONNRESET" || code === TLS_HELLO_UNANSWERED;
 }
 
 /**
@@ -138,6 +137,11 @@ function tlsAddress(t: Target): { host: string; port: number; servername?: strin
   return { host: t.host, port: t.port, ...(servername ? { servername } : {}) };
 }
 
+/** The connect timeout `e`, with a code that says the server took the TCP connection. */
+function helloUnanswered(e: Error): Error {
+  return Object.assign(new Error(e.message), { code: TLS_HELLO_UNANSWERED });
+}
+
 /** Destroys `sock` when `signal` aborts. Returns the function that stops that. */
 function destroyOnAbort(sock: net.Socket, signal: AbortSignal): () => void {
   const onAbort = () => sock.destroy(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
@@ -161,9 +165,12 @@ export const tcpTransport: Transport = {
         : net.connect({ host: t.host, port: t.port });
       sock.setNoDelay(true);
       const unhook = destroyOnAbort(sock, signal);
+      // For a TLS socket, "connect" ends the TCP part and "secureConnect" the handshake.
+      let tcpUp = false;
+      if (t.tls) sock.once("connect", () => (tcpUp = true));
       const fail = (e: Error) => {
         unhook();
-        reject(e);
+        reject(tcpUp && signal.aborted ? helloUnanswered(e) : e);
       };
       sock.once("error", fail);
       sock.once(t.tls ? "secureConnect" : "connect", () => {

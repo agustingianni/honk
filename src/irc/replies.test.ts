@@ -113,6 +113,10 @@ describe("describeEnd", () => {
       "Could not find the host irc.example.org. Check the name and your network.",
     ],
     [{ why: "x", code: "ENETUNREACH" }, "Can't reach irc.example.org:6697. Check your network."],
+    [
+      { why: "connect timed out after 30 s", code: "ERR_TLS_HELLO_UNANSWERED" },
+      "irc.example.org:6697 took the connection but did not answer the TLS hello.",
+    ],
     [{ why: "odd socket error.", code: "EODD" }, "Connection problem with irc.example.org:6697: odd socket error."],
     [{ why: "ping timeout after 120 s" }, "The server stopped answering (ping timeout)."],
     [
