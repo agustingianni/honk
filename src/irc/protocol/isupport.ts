@@ -42,7 +42,7 @@ function unescapeIsupportValue(raw: string): string {
 }
 
 /** MODES when the server sends none, as RFC 2812 says. */
-export const DEFAULT_MODES = 3;
+const DEFAULT_MODES = 3;
 
 /** The RFC's PREFIX and CHANMODES, for a server that sends none. */
 export const DEFAULT_PREFIX = "(ov)@+";
@@ -135,10 +135,7 @@ export class Isupport {
    * in one MODE line. 3 without the token (RFC 2812), Infinity for "MODES" with no value.
    */
   get modesLimit(): number {
-    const v = this.get("MODES");
-    if (v === "") return Infinity;
-    const n = wholeNumber(v);
-    return n === undefined || n < 1 ? DEFAULT_MODES : n;
+    return this.get("MODES") === "" ? Infinity : (this.length("MODES") ?? DEFAULT_MODES);
   }
 
   get casemapping(): Casemapping {

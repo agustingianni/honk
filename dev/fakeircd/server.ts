@@ -17,6 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createTlsServer, type Server as TlsServer, TLSSocket } from "node:tls";
 import { type Clock, systemClock } from "../../src/clock.ts";
+import { parseModes } from "../../src/irc/protocol/channels.ts";
+import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -1314,18 +1316,12 @@ export class FakeIrcd {
     if (!change) return this.reply(c, "324", `${target} +nt`);
     const ch = this.opChannel(c, target, true);
     if (!ch) return;
-    let add = true;
-    let next = 0;
-    for (const letter of change) {
-      if (letter === "+" || letter === "-") add = letter === "+";
-      // -l takes no parameter.
-      else if ("bk".includes(letter) || (letter === "l" && add)) next++;
-      else if (letter === "o" || letter === "v") {
-        const m = ch.members.get(this.lower(args[next++] ?? ""));
-        const symbol = letter === "o" ? "@" : "+";
-        if (m && add && m.prefix !== "@") m.prefix = symbol;
-        else if (m && !add && m.prefix === symbol) m.prefix = "";
-      }
+    for (const { add, mode, arg } of parseModes([change, ...args], this.chanmodes ?? DEFAULT_CHANMODES, "ov")) {
+      const m = (mode === "o" || mode === "v") && ch.members.get(this.lower(arg ?? ""));
+      if (!m) continue;
+      const symbol = mode === "o" ? "@" : "+";
+      if (add && m.prefix !== "@") m.prefix = symbol;
+      else if (!add && m.prefix === symbol) m.prefix = "";
     }
     this.channelEvent(ch, c.nick!, `MODE ${ch.name} ${[change, ...args].join(" ")}`);
   }

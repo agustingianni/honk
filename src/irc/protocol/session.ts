@@ -549,7 +549,15 @@ export class Session implements Disposable {
    *   fit("TOPIC", "#honk", "a".repeat(520)) -> the first 465 or so "a"s
    */
   fit(command: string, target: string, text: string): string {
-    return cutText(text, textBudget(this.self, command, target));
+    return cutText(text, this.room(command, target));
+  }
+
+  /**
+   * The bytes left after "COMMAND target " in one line, as the server relays it to
+   * others with your prefix. For the "+ooo a b c" of a MODE line, see modeLines.
+   */
+  room(command: string, target: string): number {
+    return textBudget(this.self, command, target);
   }
 
   /**

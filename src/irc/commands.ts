@@ -144,12 +144,12 @@ export function banMask(word: string, host: string | undefined): string {
 
 /**
  * The MODE params that give `change`, such as "+o", to each of `args`: at most `limit`
- * (ISUPPORT MODES) in one line, and at most `room` bytes for "+ooo a b c", so that a
- * long list of masks never makes a line the server would refuse:
+ * (ISUPPORT MODES) in one line, and at most `room` bytes for "+ooo a b c" (see
+ * Session.room), so that a long list of masks never makes a line the server would refuse:
  *
- *   modeLines("+o", ["a", "b", "c", "d"], 3) -> [["+ooo", "a", "b", "c"], ["+o", "d"]]
+ *   modeLines("+o", ["a", "b", "c", "d"], 3, 400) -> [["+ooo", "a", "b", "c"], ["+o", "d"]]
  */
-export function modeLines(change: string, args: readonly string[], limit: number, room = Infinity): string[][] {
+export function modeLines(change: string, args: readonly string[], limit: number, room: number): string[][] {
   const [sign = "+", letter = ""] = change;
   const lines: string[][] = [];
   let some: string[] = [];

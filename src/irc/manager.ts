@@ -1498,7 +1498,7 @@ export class IrcManager {
     if (!this.servers.has(serverId)) return;
     // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
     // A Bouncer's playback may carry a host the nick no longer has.
-    if (!ev.replayed) conn.users.seen(msg.source);
+    if (!ev.replayed && msg.command !== "JOIN") conn.users.seen(msg.source);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1552,7 +1552,7 @@ export class IrcManager {
         if (ev.answersPart) return;
         return this.onNumericLine(serverId, conn, v.code, v.args);
       case "chghost":
-        return conn.users.seen(`${v.nick}!${v.user}@${v.host}`);
+        return conn.users.setHost(v.nick, v.host);
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;

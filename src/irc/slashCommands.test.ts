@@ -38,6 +38,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
       if (line.includes("\n")) throw new InvalidLineError("a line can't hold a line break");
       sent.push(line);
     },
+    // Room for a MODE line's "+bb mask mask", as with a 60-byte prefix.
+    room: (command: string, target: string) => 510 - 60 - `${command} ${target} :`.length,
     // Cuts every text to 5 bytes, so a cut is easy to see.
     fit: (_command: string, _target: string, text: string) => text.slice(0, 5),
     // In every channel: /join alone has nothing to rejoin.
@@ -311,7 +313,7 @@ describe("Commands", () => {
           "error: Use /unban inside a channel.",
           "error: Use /mode inside a channel. Usage: /mode [#channel|nick] [modes]",
           "error: Use /mode inside a channel. Usage: /mode [#channel|nick] [modes]",
-          "error: Use /invite inside a channel, or name the channel: /invite <nick> <#channel>.",
+          "error: Use /invite inside a channel. Usage: /invite <nick> [#channel]",
         ]);
       }
     });

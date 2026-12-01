@@ -21,7 +21,6 @@ import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
-import { MAX_SEND_BYTES } from "./protocol/splitter.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -511,8 +510,8 @@ export class Commands {
         const targets =
           cmd === "ban" ? args.map((a) => banMask(a, host(a))) : cmd === "unban" ? args.flatMap((a) => unbanMasks(a, host(a))) : args;
         // "/op a b c" is one line, "MODE #rust +ooo a b c", up to the server's MODES limit
-        // and the line's 510 bytes.
-        const room = MAX_SEND_BYTES - byteLength(`MODE ${activeBuffer} `);
+        // and the length of a line.
+        const room = session.room("MODE", activeBuffer);
         for (const params of modeLines(MODE_COMMANDS[cmd]!, targets, session.isupport.modesLimit, room)) {
           session.send("MODE", [activeBuffer, ...params]);
         }
@@ -539,7 +538,7 @@ export class Commands {
         const channel = named ?? activeBuffer;
         // "/invite #help" has the channel where the nick goes.
         if (!nick || isChannelName(nick)) return reply(usage("invite"), "error");
-        if (!isChannelName(channel)) return reply("Use /invite inside a channel, or name the channel: /invite <nick> <#channel>.", "error");
+        if (!isChannelName(channel)) return reply(`${channelOnly("invite")} ${usage("invite")}`, "error");
         session.send("INVITE", [nick, channel]);
         return;
       }
