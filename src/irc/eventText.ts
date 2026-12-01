@@ -48,5 +48,14 @@ export function redactedMessage(m: ChatMessage, by: string): ChatMessage {
 export const modeText = (who: string, modes: string) => `${who} sets ${modes}`;
 /** Your own modes changed: "Your modes: +iw", and who set them when it was not you. */
 export const userModeText = (modes: string, by?: string) => `Your modes: ${modes}${by ? ` (set by ${by})` : ""}`;
+/** The answer to /umode (221): "Your modes are +iwx", or "You have no modes set". */
+export const userModesReplyText = (letters: string) => (letters ? `Your modes are +${letters}` : "You have no modes set");
+/** 396: "Your host is now user/goose". */
+export const hiddenHostText = (host: string) => `Your host is now ${host}`;
+/** A WALLOPS: "Wallops from oper: maintenance at 10:00". */
+export const wallopsText = (from: string, text: string) => `Wallops from ${from || "the server"}: ${text}`;
+/** A KILL of you: "You were killed by oper: Killed (spam)". */
+export const killText = (by: string, why: string) =>
+  `You were killed by ${by || "the server"}${stripIrcFormatting(why).trim() ? `: ${why}` : ""}`;
 export const topicText = (who: string, topic: string) =>
   topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;

@@ -16,6 +16,7 @@ import type { EventView } from "./logRecorder.ts";
 import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
 import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
+import { applyUserModes } from "./userModes.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
 
 /** What Membership needs from the manager. */
@@ -167,8 +168,8 @@ export class Membership {
 
   /**
    * A MODE line. In a channel you are in, it shows and is logged as an Event: "ChanServ
-   * sets +o goose". One on you shows in *status: "Your modes: +i". The user list
-   * follows the op and voice changes.
+   * sets +o goose". One on you shows in *status: "Your modes: +i", and the status bar
+   * shows your modes (server.userModes). The user list follows the op and voice changes.
    */
   mode(serverId: string, users: UserLists, v: ViewOf<"mode">, tags: LineTags): void {
     users.mode(v.target, v.modes);
@@ -182,6 +183,7 @@ export class Membership {
     }
     const server = this.host.server(serverId);
     if (!sameNick(v.target, server?.nick, casemappingOf(server))) return this.host.emit();
+    if (server) server.userModes = applyUserModes(server.userModes ?? "", v.modes[0] ?? "");
     const self = !v.nick || sameNick(v.nick, server?.nick, casemappingOf(server));
     this.host.show(serverId, STATUS_BUFFER, makeMessage("system", userModeText(modes, self ? undefined : v.nick), { tags }));
   }
