@@ -12,10 +12,10 @@
  * arrive, so a picture inside a scrolling log would flicker and tear.
  */
 
-import type { NativeImage } from "@opentui/core";
-import { useKeyboard } from "@opentui/react";
+import { type NativeImage, RGBA } from "@opentui/core";
+import { useKeyboard, useRenderer } from "@opentui/react";
 import { createContext, useContext, useEffect, useState } from "react";
-import { decodeImage } from "../images/decodeImage.ts";
+import { decodeImage, type Rgb } from "../images/decodeImage.ts";
 import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
 import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
 import { FORMAT_NAMES, type ImageHeader } from "../images/sniff.ts";
@@ -24,7 +24,7 @@ import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
 import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
-import { truncate } from "./display.ts";
+import { cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 
@@ -133,6 +133,67 @@ function hostName(href: string): string {
   }
 }
 
+/** The size of a cell in pixels, when the terminal does not say. Most fonts are about 1 by 2. */
+const DEFAULT_CELL = { width: 8, height: 16 };
+
+/**
+ * How many cells an image of `width` x `height` pixels takes: its own size at the
+ * terminal's cell size, but never more than the room in the box. So a small image is
+ * not stretched up and blurred, and a large one shrinks to fit. OpenTUI then keeps its
+ * shape inside these cells.
+ *
+ *   imageCells({ width: 240, height: 160 }, { width: 70, height: 20 }, { width: 8, height: 16 })
+ *     -> { width: 30, height: 10 }
+ */
+export function imageCells(
+  image: { width: number; height: number },
+  room: { width: number; height: number },
+  cell: { width: number; height: number },
+): { width: number; height: number } {
+  return {
+    width: Math.max(1, Math.min(room.width, Math.round(image.width / cell.width))),
+    height: Math.max(1, Math.min(room.height, Math.round(image.height / cell.height))),
+  };
+}
+
+const HINT = "any key closes";
+
+/**
+ * The caption under the image, fit into `width` cells. When it does not fit, parts go in
+ * this order: the hint, the size and type, the host. The hint comes back when a shorter
+ * text leaves room for it. Only the file name is ever cut, at
+ * its end with "...", so no word is cut in the middle.
+ *
+ *   overlayCaption("wide.png", "725 x 380 PNG, 67 KB", "github.com", 80)
+ *     -> { text: "wide.png  725 x 380 PNG, 67 KB, from github.com", hint: "any key closes" }
+ *   overlayCaption("wide.png", "725 x 380 PNG, 67 KB", "github.com", 50)
+ *     -> { text: "wide.png  725 x 380 PNG, 67 KB, from github.com", hint: "" }
+ */
+export function overlayCaption(
+  name: string,
+  details: string | undefined,
+  host: string,
+  width: number,
+): { text: string; hint: string } {
+  const texts = [
+    ...(details ? [`${name}  ${details}, from ${host}`] : []),
+    `${name}  from ${host}`,
+    name,
+  ];
+  for (const text of texts) {
+    // The hint needs one space before it.
+    if (cellWidth(text) + 1 + HINT.length <= width) return { text, hint: HINT };
+    if (cellWidth(text) <= width) return { text, hint: "" };
+  }
+  return { text: truncate(name, width), hint: "" };
+}
+
+/** A theme color, such as "#1e1e2e", as 0 to 255 for red, green and blue. */
+function rgbOf(hex: string): Rgb {
+  const [r, g, b] = RGBA.fromHex(hex).toInts();
+  return [r, g, b];
+}
+
 /**
  * The image of `href` in a box over the chat, about 75% of the screen. It loads when it
  * opens, and stops loading when it closes. Any key closes it, and so does a click on it.
@@ -157,6 +218,9 @@ export function ImageOverlay({
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
   useKeyboard(() => onClose());
   const guarded = useGuardedClick();
+  const renderer = useRenderer();
+  // The box's own color shows through the transparent parts of the image.
+  const background = theme.bgOverlay;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -165,7 +229,7 @@ export function ImageOverlay({
     load(href, controller.signal)
       .then((fetched) => {
         if (controller.signal.aborted) return;
-        image = decodeImage(fetched.bytes);
+        image = decodeImage(fetched.bytes, rgbOf(background));
         setState({ kind: "ready", image, header: fetched.header, bytes: fetched.bytes.length });
       })
       .catch((err: unknown) => {
@@ -177,16 +241,26 @@ export function ImageOverlay({
       controller.abort();
       image?.dispose();
     };
-  }, [href, load]);
+  }, [href, load, background]);
 
   const width = Math.max(20, Math.floor(screenWidth * 0.75));
   const height = Math.max(8, Math.floor(screenHeight * 0.75));
   const name = truncate(imageName(href), 40);
   const host = hostName(href);
-  const caption =
+  const details =
     state.kind === "ready"
-      ? `${name}  ${state.header.width} x ${state.header.height} ${FORMAT_NAMES[state.header.format]}, ${sizeText(state.bytes)}, from ${host}`
-      : name;
+      ? `${state.header.width} x ${state.header.height} ${FORMAT_NAMES[state.header.format]}, ${sizeText(state.bytes)}`
+      : undefined;
+  // Inside the border and the padding.
+  const caption = overlayCaption(name, details, host, width - 4);
+  // The terminal's cell size in pixels, from its pixel size when it reports one.
+  const resolution = renderer.resolution;
+  const cell =
+    resolution && renderer.terminalWidth > 0 && renderer.terminalHeight > 0
+      ? { width: resolution.width / renderer.terminalWidth, height: resolution.height / renderer.terminalHeight }
+      : DEFAULT_CELL;
+  const cells =
+    state.kind === "ready" ? imageCells(state.header, { width: width - 2, height: height - 3 }, cell) : undefined;
 
   return (
     <box
@@ -197,7 +271,7 @@ export function ImageOverlay({
       height={height}
       zIndex={200}
       flexDirection="column"
-      backgroundColor={theme.bgOverlay}
+      backgroundColor={background}
       border
       borderStyle="rounded"
       customBorderChars={glyphs.border}
@@ -206,7 +280,7 @@ export function ImageOverlay({
     >
       <box flexGrow={1} alignItems="center" justifyContent="center">
         {state.kind === "ready" ? (
-          <image source={state.image} fit="fit" protocol={protocol} width={width - 2} height={height - 3} />
+          <image source={state.image} fit="fit" protocol={protocol} width={cells!.width} height={cells!.height} />
         ) : state.kind === "error" ? (
           <text fg={theme.red} paddingLeft={1} paddingRight={1}>
             {state.text}
@@ -217,11 +291,13 @@ export function ImageOverlay({
       </box>
       <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1} paddingRight={1}>
         <text fg={theme.fgSecondary} wrapMode="none" flexShrink={1}>
-          {caption}
+          {caption.text}
         </text>
-        <text fg={theme.fgMuted} flexShrink={0}>
-          {" any key closes"}
-        </text>
+        {caption.hint && (
+          <text fg={theme.fgMuted} flexShrink={0}>
+            {caption.hint}
+          </text>
+        )}
       </box>
     </box>
   );

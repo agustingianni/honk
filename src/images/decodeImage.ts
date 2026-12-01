@@ -41,12 +41,34 @@ function decodeErrorText(err: unknown): string {
   return "honk could not read the image.";
 }
 
+/** A color as 0 to 255 for red, green and blue. */
+export type Rgb = readonly [number, number, number];
+
+/**
+ * Paints RGBA pixels over `background`, in place, so every pixel is opaque. A terminal
+ * draws a transparent pixel as black, and half blocks have no transparency at all, so
+ * the box's own color must show through instead.
+ *
+ *   a half-transparent red pixel [255, 0, 0, 128] over white -> [255, 127, 127, 255]
+ */
+export function flatten(pixels: Uint8Array, [r, g, b]: Rgb): void {
+  for (let i = 0; i + 3 < pixels.length; i += 4) {
+    const alpha = pixels[i + 3]!;
+    if (alpha === 255) continue;
+    const keep = 255 - alpha;
+    pixels[i] = Math.round((pixels[i]! * alpha + r * keep) / 255);
+    pixels[i + 1] = Math.round((pixels[i + 1]! * alpha + g * keep) / 255);
+    pixels[i + 2] = Math.round((pixels[i + 2]! * alpha + b * keep) / 255);
+    pixels[i + 3] = 255;
+  }
+}
+
 /**
  * Decodes `bytes` and returns a new image built from its pixels, no larger than
- * PREVIEW_MAX_WIDTH x PREVIEW_MAX_HEIGHT. The caller disposes it. Throws a PreviewError
- * when the bytes do not decode.
+ * PREVIEW_MAX_WIDTH x PREVIEW_MAX_HEIGHT, with transparent parts painted over
+ * `background`. The caller disposes it. Throws a PreviewError when the bytes do not decode.
  */
-export function decodeImage(bytes: Uint8Array): NativeImage {
+export function decodeImage(bytes: Uint8Array, background: Rgb): NativeImage {
   const owned: NativeImage[] = [];
   try {
     let image = NativeImage.decode(bytes);
@@ -58,7 +80,9 @@ export function decodeImage(bytes: Uint8Array): NativeImage {
     }
     const raw = image.raw("rgba8");
     // A copy: `raw` may point into memory the decoded image owns.
-    return NativeImage.fromRgba(raw.data.slice(), raw.width, raw.height, raw.stride);
+    const pixels = raw.data.slice();
+    flatten(pixels, background);
+    return NativeImage.fromRgba(pixels, raw.width, raw.height, raw.stride);
   } catch (err) {
     throw new PreviewError(decodeErrorText(err));
   } finally {

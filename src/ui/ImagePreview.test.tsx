@@ -1,8 +1,11 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { PreviewError } from "../images/fetchImage.ts";
+import { type FetchedImage, PreviewError } from "../images/fetchImage.ts";
 import { pngImage } from "../images/testImages.ts";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { IrcManager } from "../irc/manager.ts";
 import { renderApp } from "../testApp.tsx";
 import { buffer, cellOf } from "../testFixtures.ts";
 import type { ChatMessage } from "../types.ts";
@@ -11,7 +14,9 @@ import {
   ImageOverlay,
   type ImagePreviewActions,
   ImagePreviewContext,
+  imageCells,
   NO_IMAGE_LINK_TEXT,
+  overlayCaption,
   PREVIEWS_OFF_TEXT,
 } from "./ImagePreview.tsx";
 
@@ -97,7 +102,7 @@ test("without the mouse, the placeholder names the key", async () => {
   }
 });
 
-async function renderOverlay(load: (href: string) => Promise<never> | ReturnType<typeof okLoad>) {
+async function renderOverlay(load: (href: string) => Promise<FetchedImage>) {
   const closed: number[] = [];
   const { renderOnce, captureCharFrame, renderer } = await testRender(
     <ImageOverlay
@@ -122,7 +127,12 @@ async function renderOverlay(load: (href: string) => Promise<never> | ReturnType
   return { screen, destroy: () => act(() => renderer.destroy()) };
 }
 
-const okLoad = async () => ({ bytes: pngImage(4, 3), header: { format: "png" as const, width: 4, height: 3 }, url: "" });
+const loadPng = (width: number, height: number) => async (): Promise<FetchedImage> => ({
+  bytes: pngImage(width, height, true),
+  header: { format: "png", width, height },
+  url: "",
+});
+const okLoad = loadPng(4, 3);
 
 test("the overlay shows the image with its size, type and host", async () => {
   const overlay = await renderOverlay(okLoad);
@@ -206,5 +216,75 @@ test("Ctrl+O in a buffer with no image link says so", async () => {
     expect(await app.screen()).toContain(NO_IMAGE_LINK_TEXT.slice(0, 30));
   } finally {
     await app.destroy();
+  }
+});
+
+test("a small image keeps its own size in cells, and a large one shrinks to the room", () => {
+  const cell = { width: 8, height: 16 };
+  const room = { width: 70, height: 20 };
+  expect(imageCells({ width: 240, height: 160 }, room, cell)).toEqual({ width: 30, height: 10 });
+  expect(imageCells({ width: 4000, height: 3000 }, room, cell)).toEqual(room);
+  expect(imageCells({ width: 4, height: 3 }, room, cell)).toEqual({ width: 1, height: 1 });
+  // A terminal with bigger cells (a Retina screen reports more pixels per cell).
+  expect(imageCells({ width: 240, height: 160 }, room, { width: 16, height: 32 })).toEqual({ width: 15, height: 5 });
+});
+
+test("the overlay draws a small image at its own size, not stretched to the box", async () => {
+  const overlay = await renderOverlay(loadPng(240, 160));
+  try {
+    const rows = (await overlay.screen()).split("\n").filter((row) => row.includes("\u2588"));
+    // 240 x 160 pixels at 8 x 16 pixels a cell: 30 cells by 10 rows, in a box of about 75 by 18.
+    expect(rows).toHaveLength(10);
+    for (const row of rows) expect(row.match(/\u2588+/)![0]).toHaveLength(30);
+  } finally {
+    await overlay.destroy();
+  }
+});
+
+test("the caption drops the hint, then the size, then the host, and never cuts a word", () => {
+  const full = "wide.png  725 x 380 PNG, 67 KB, from github.com";
+  const at = (width: number) => overlayCaption("wide.png", "725 x 380 PNG, 67 KB", "github.com", width);
+  expect(at(80)).toEqual({ text: full, hint: "any key closes" });
+  // The width the bug showed: about 58 columns of box, 54 inside.
+  expect(at(54)).toEqual({ text: full, hint: "" });
+  expect(at(40)).toEqual({ text: "wide.png  from github.com", hint: "any key closes" });
+  expect(at(24)).toEqual({ text: "wide.png", hint: "any key closes" });
+  expect(at(12)).toEqual({ text: "wide.png", hint: "" });
+  expect(at(6).text).toHaveLength(6);
+  expect(at(6).text.startsWith("wid")).toBe(true);
+  // While loading there is no size yet.
+  expect(overlayCaption("wide.png", undefined, "github.com", 80)).toEqual({ text: "wide.png  from github.com", hint: "any key closes" });
+});
+
+test("Ctrl+O opens the newest of seven image links, each in its own message from the same nick", async () => {
+  // The setup of a report from testing in Ghostty: Ctrl+O opened animated.gif there.
+  const irc = await FakeIrcd.start({ network: "alpha" });
+  const manager = new IrcManager();
+  const opened: string[] = [];
+  try {
+    manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
+    await manager.connectServer("alpha");
+    await until(() => manager.getSnapshot().servers[0]?.buffers["#honk"] !== undefined);
+    await act(async () => manager.setActive("alpha", "#honk"));
+    // No download: the test records which link the overlay asked for.
+    const load = async (href: string): Promise<FetchedImage> => {
+      opened.push(href);
+      return loadPng(4, 3)();
+    };
+    const app = await renderApp(noLog, manager, { imageProtocol: "blocks", loadImage: load });
+    try {
+      const base = "https://github.com/agustingianni/honk/raw/pr-images/411/test/";
+      const names = ["wide.png", "transparent.png", "photo.jpg", "big.jpg", "still.gif", "animated.gif", "photo.webp"];
+      for (const name of names) irc.say("alice", "#honk", `${name} ${base}${name}`);
+      await app.screenUntil((s) => s.includes("[image] photo.webp"));
+      await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
+      expect(await app.screenUntil((s) => s.includes("any key closes"))).toContain("photo.webp");
+      expect(opened).toEqual([`${base}photo.webp`]);
+    } finally {
+      await app.destroy();
+    }
+  } finally {
+    manager.disconnectAll();
+    await irc.stop();
   }
 });

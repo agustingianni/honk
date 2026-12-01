@@ -26,6 +26,7 @@ import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
+import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
   type ImagePreviewActions,
@@ -60,6 +61,8 @@ interface AppProps {
    * imageProtocolFor). Left out: previews are off ("images.preview": "off").
    */
   imageProtocol?: ImageProtocol;
+  /** Downloads an image for the preview. For tests: the real download when left out. */
+  loadImage?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
 }
 
 /**
@@ -96,6 +99,7 @@ export function App({
   joinPart,
   copyText,
   imageProtocol,
+  loadImage,
 }: AppProps) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
@@ -565,6 +569,7 @@ export function App({
           <ImageOverlay
             href={previewHref}
             protocol={imageProtocol}
+            load={loadImage}
             screenWidth={width}
             screenHeight={height}
             onClose={closePreview}
