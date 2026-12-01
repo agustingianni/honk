@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
-import { cellWidth, statusIndicator, truncate } from "./display.ts";
+import { cellWidth, serverVia, statusIndicator, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { statusHints } from "./statusHints.ts";
@@ -54,7 +54,8 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
       : 0;
 
   const name = server?.name ?? "disconnected";
-  const viaText = server?.via ? ` via ${server.via}` : "";
+  const via = server && serverVia(server);
+  const viaText = via ? ` via ${via}` : "";
   const tlsText = server?.tls ? " TLS" : "";
   // What the server is doing, in place of the nick when it is not connected.
   const state =
@@ -96,9 +97,9 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
         <span fg={theme.fgPrimary}>
           <strong>{server?.name ?? "disconnected"}</strong>
         </span>
-        {server?.via && (
+        {via && (
           <span fg={theme.fgMuted}>
-            {" "}via <span fg={theme.accentAlt}>{server.via}</span>
+            {" "}via <span fg={theme.accentAlt}>{via}</span>
           </span>
         )}
         {server?.tls && <span fg={theme.cyan}> TLS</span>}
