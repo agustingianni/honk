@@ -27,6 +27,26 @@ describe("UserLists", () => {
     expect(shown(lists, "#honk")).toEqual(["@alice", "+bob", "carol", "goose"]);
   });
 
+  test("hosts come from userhost-in-names and from lines, follow a nick change, and go with the nick (#175)", () => {
+    const { lists } = setup();
+    lists.namesReply("#honk", "@alice!a@a.example.org bob");
+    lists.endOfNames("#honk");
+    expect(lists.hostOf("ALICE")).toBe("a.example.org");
+    expect(lists.hostOf("bob")).toBeUndefined();
+    lists.seen("bob!b@b.example.org");
+    lists.seen("irc.example.org");
+    lists.seen("dave!d@d.example.org");
+    expect([lists.hostOf("bob"), lists.hostOf("dave")]).toEqual(["b.example.org", undefined]);
+    // A NAMES without hosts keeps the ones honk saw.
+    lists.namesReply("#honk", "alice bob");
+    lists.endOfNames("#honk");
+    expect(lists.hostOf("bob")).toBe("b.example.org");
+    lists.rename("bob", "robert");
+    expect(lists.hostOf("robert")).toBe("b.example.org");
+    lists.quit("robert");
+    expect(lists.hostOf("robert")).toBeUndefined();
+  });
+
   test("#187: nicks sort without case, as the server folds them, after the modes", () => {
     const { lists } = setup();
     lists.namesReply("#honk", "Zed alice Bob carol +Vee +amy @Op");

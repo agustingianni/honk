@@ -16,9 +16,9 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { insideOnly, SLASH_COMMANDS, syntax, topicToDelete, usage } from "./commands.ts";
+import { banMask, channelOnly, insideOnly, isMask, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { casemappingOf, isChannelName, nameKey, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -50,6 +50,16 @@ export function notConnectedText(server: ServerState | undefined): string {
 function colonTargetText(target: string): string {
   return `Can't send to "${target}": a nick or channel name can't start with ":".`;
 }
+
+/** The mode each of /op, /deop, /voice, /devoice and /ban, /unban gives or takes. */
+const MODE_COMMANDS: Readonly<Record<string, string>> = {
+  op: "+o",
+  deop: "-o",
+  voice: "+v",
+  devoice: "-v",
+  ban: "+b",
+  unban: "-b",
+};
 
 /** What Commands needs from the manager. */
 export interface CommandHost {
@@ -94,8 +104,12 @@ export interface CommandHost {
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
-  /** You asked for a channel's modes (/raw MODE #honk), so its 324 and 329 replies show. */
+  /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
   askingModes(serverId: string, channel: string): void;
+  /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
+  hostOf(serverId: string, nick: string): string | undefined;
+  /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
+  cycle(serverId: string, channel: string, reason: string): string;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
   split(session: Session, target: string, kind: ChatKind, text: string): string[] | string;
   /** Shows your chat line and sends its parts. */
@@ -447,7 +461,7 @@ export class Commands {
         const toDelete = topicToDelete(args);
         const channel = toDelete || activeBuffer;
         if (!activeServerId || !session || !isChannelName(channel)) {
-          return reply("Use /topic inside a channel.", "error");
+          return reply(channelOnly("topic"), "error");
         }
         if (toDelete !== undefined) {
           session.send("TOPIC", [channel, ""]);
@@ -463,6 +477,85 @@ export class Commands {
         if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
         session.send("TOPIC", [activeBuffer, topic]);
         if (topic !== rest) reply(cutNote("topic", topic));
+        return;
+      }
+
+      case "mode": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "/mode #rust +m" and "/mode goose +i" name their target. "/mode +m" and
+        // "/mode b" (the ban list) are for the channel you are in: a word that starts
+        // with + or - is modes, even though "+" also starts a channel name.
+        const first = args[0];
+        const named =
+          first !== undefined &&
+          !/^[+-]/.test(first) &&
+          (isChannelName(first) || sameNick(first, server.nick, casemappingOf(server)));
+        const target = named ? first : activeBuffer;
+        if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
+        const modes = named ? args.slice(1) : args;
+        // No modes: the server answers with the channel's modes (324), which then show.
+        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.askingModes(server.id, target);
+        session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "op":
+      case "deop":
+      case "voice":
+      case "devoice":
+      case "ban":
+      case "unban": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        if (args.length === 0) return reply(usage(cmd), "error");
+        const host = (nick: string) => this.host.hostOf(server.id, nick);
+        const targets =
+          cmd === "ban" ? args.map((a) => banMask(a, host(a))) : cmd === "unban" ? args.flatMap((a) => unbanMasks(a, host(a))) : args;
+        // "/op a b c" is one line, "MODE #rust +ooo a b c", up to the server's MODES limit
+        // and the length of a line.
+        const room = session.room("MODE", activeBuffer);
+        for (const params of modeLines(MODE_COMMANDS[cmd]!, targets, session.isupport.modesLimit, room)) {
+          session.send("MODE", [activeBuffer, ...params]);
+        }
+        return;
+      }
+
+      case "kick":
+      case "kickban": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const nick = args[0];
+        if (!nick) return reply(usage(cmd), "error");
+        if (cmd === "kickban") {
+          // A mask names nobody to kick: /ban takes masks.
+          if (isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
+          // The ban first, so they can't join again before it.
+          session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
+        }
+        // The reason as typed, with its inner spaces. None: the server uses your nick.
+        const reason = rest.slice(nick.length).trim();
+        const cut = reason && session.fit("KICK", `${activeBuffer} ${nick}`, reason);
+        session.send("KICK", cut ? [activeBuffer, nick, cut] : [activeBuffer, nick]);
+        if (cut !== reason) reply(cutNote("reason", cut));
+        return;
+      }
+
+      case "cycle": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const sent = this.host.cycle(server.id, activeBuffer, rest);
+        if (sent !== rest) reply(cutNote("reason", sent));
+        return;
+      }
+
+      case "invite": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const [nick, named] = args;
+        const channel = named ?? activeBuffer;
+        // "/invite #help" has the channel where the nick goes.
+        if (!nick || isChannelName(nick)) return reply(usage("invite"), "error");
+        if (!isChannelName(channel)) return reply(`${channelOnly("invite")} ${usage("invite")}`, "error");
+        session.send("INVITE", [nick, channel]);
         return;
       }
 

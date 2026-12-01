@@ -17,6 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createTlsServer, type Server as TlsServer, TLSSocket } from "node:tls";
 import { type Clock, systemClock } from "../../src/clock.ts";
+import { parseModes } from "../../src/irc/protocol/channels.ts";
+import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -595,6 +597,15 @@ export class FakeIrcd {
     this.held.add(this.lower(nick));
   }
 
+  /** ChanServ gives `nick` ops in `channel`, so its MODE, KICK and INVITE work. */
+  op(channel: string, nick: string): void {
+    const ch = this.channels.get(this.lower(channel));
+    const m = ch?.members.get(this.lower(nick));
+    if (!ch || !m) return;
+    m.prefix = "@";
+    this.channelEvent(ch, "ChanServ", `MODE ${ch.name} +o ${m.nick}`);
+  }
+
   /** JOIN gets 474 (banned). */
   ban(channel: string): void {
     this.banned.add(this.lower(channel));
@@ -988,11 +999,12 @@ export class FakeIrcd {
         return this.onWhois(c, params[params.length - 1] ?? "");
       case "WHO":
         return this.reply(c, "315", `${params[0] ?? "*"} :End of /WHO list.`);
-      case "MODE": {
-        const target = params[0] ?? "";
-        if (isChannel(target) && params.length === 1) return this.reply(c, "324", `${target} +nt`);
-        return;
-      }
+      case "MODE":
+        return this.onMode(c, params);
+      case "KICK":
+        return this.onKick(c, params);
+      case "INVITE":
+        return this.onInviteCommand(c, params);
       case "CHATHISTORY":
         return this.onChathistory(c, params, tags.label);
       case "MARKREAD":
@@ -1279,6 +1291,60 @@ export class FakeIrcd {
         return this.reply(c, "475", `${name} :Cannot join channel (+k)`);
       this.joinClient(c, name);
     });
+  }
+
+  /**
+   * The channel `name` and the client's place in it, or the numeric that refuses a
+   * channel command: 403 for no channel, 442 when not in it, 482 when `needOp` and not an op.
+   */
+  private opChannel(c: Client, name: string, needOp: boolean): Channel | undefined {
+    const ch = this.channels.get(this.lower(name));
+    if (!ch) return void this.reply(c, "403", `${name} :No such channel`);
+    const me = ch.members.get(this.lower(c.nick!));
+    if (me?.client !== c) return void this.reply(c, "442", `${ch.name} :You're not on that channel`);
+    if (needOp && me.prefix !== "@") return void this.reply(c, "482", `${ch.name} :You're not channel operator`);
+    return ch;
+  }
+
+  /**
+   * MODE. "#chan" alone answers 324. A change needs ops (482), and goes to every member
+   * as sent. +o and +v change the prefix; other modes, such as +b, change nothing here.
+   */
+  private onMode(c: Client, params: string[]): void {
+    const [target = "", change = "", ...args] = params;
+    if (!isChannel(target)) return;
+    if (!change) return this.reply(c, "324", `${target} +nt`);
+    const ch = this.opChannel(c, target, true);
+    if (!ch) return;
+    for (const { add, mode, arg } of parseModes([change, ...args], this.chanmodes ?? DEFAULT_CHANMODES, "ov")) {
+      const m = (mode === "o" || mode === "v") && ch.members.get(this.lower(arg ?? ""));
+      if (!m) continue;
+      const symbol = mode === "o" ? "@" : "+";
+      if (add && m.prefix !== "@") m.prefix = symbol;
+      else if (!add && m.prefix === symbol) m.prefix = "";
+    }
+    this.channelEvent(ch, c.nick!, `MODE ${ch.name} ${[change, ...args].join(" ")}`);
+  }
+
+  /** KICK #chan nick [:reason]: needs ops (482), and the nick in the channel (441). */
+  private onKick(c: Client, params: string[]): void {
+    const [channel = "", nick = "", reason = ""] = params;
+    const ch = this.opChannel(c, channel, true);
+    if (!ch) return;
+    if (!ch.members.has(this.lower(nick))) return this.reply(c, "441", `${nick} ${ch.name} :They aren't on that channel`);
+    this.kick(c.nick!, ch.name, nick, reason);
+  }
+
+  /** INVITE nick #chan: 341 to the sender, and the INVITE to the nick if a client has it. */
+  private onInviteCommand(c: Client, params: string[]): void {
+    const [nick = "", channel = ""] = params;
+    const ch = this.opChannel(c, channel, false);
+    if (!ch) return;
+    if (ch.members.has(this.lower(nick))) return this.reply(c, "443", `${nick} ${ch.name} :is already on channel`);
+    const to = this.clientByNick(nick);
+    if (!to && !this.isOnline(nick)) return this.reply(c, "401", `${nick} :No such nick/channel`);
+    this.reply(c, "341", `${nick} ${ch.name}`);
+    if (to) this.send(to, `:${hostmask(c.nick!)} INVITE ${to.nick} ${ch.name}`);
   }
 
   private joinClient(c: Client, name: string): void {

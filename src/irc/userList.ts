@@ -22,6 +22,8 @@ interface Member {
   nick: string;
   /** The prefix symbols this user has, such as "@+". In any order. */
   prefixes: string;
+  /** The host of "nick!user@host", once a line from the nick or NAMES showed it. For /ban. */
+  host?: string;
 }
 
 /** What the user lists need to know about the server, read when they need it. */
@@ -71,7 +73,11 @@ export class UserLists {
       // userhost-in-names: "nick!user@host".
       const bang = rest.indexOf("!");
       const nick = bang === -1 ? rest : rest.slice(0, bang);
-      if (nick) list.set(this.server.fold(nick), { nick, prefixes: word.slice(0, i) });
+      if (!nick) continue;
+      const m: Member = { nick, prefixes: word.slice(0, i) };
+      const at = rest.indexOf("@");
+      if (at !== -1 && at < rest.length - 1) m.host = rest.slice(at + 1);
+      list.set(this.server.fold(nick), m);
     }
   }
 
@@ -81,6 +87,9 @@ export class UserLists {
     const list = this.names.get(key);
     if (!list) return;
     this.names.delete(key);
+    // A host honk saw before stays, for a NAMES without userhost-in-names.
+    const old = this.channels.get(key);
+    if (old) for (const [nickKey, m] of list) m.host ??= old.get(nickKey)?.host;
     this.dropMembers(key);
     this.channels.set(key, list);
     for (const nickKey of list.keys()) this.index(nickKey, key);
@@ -95,6 +104,34 @@ export class UserLists {
     list.set(nickKey, { nick, prefixes: "" });
     this.index(nickKey, key);
     this.dirty.add(key);
+  }
+
+  /**
+   * A line from `source`, such as "alice!a@example.org": honk now knows alice's host,
+   * in each channel she is in. A server name, or a nick in none of them, changes nothing.
+   */
+  seen(source: string | undefined): void {
+    // As nickOf, without parseSource's object: this runs for each line.
+    const at = source?.indexOf("@") ?? -1;
+    if (source === undefined || at === -1) return;
+    const bang = source.indexOf("!");
+    const nickKey = this.server.fold(source.slice(0, bang !== -1 && bang < at ? bang : at));
+    if (this.nicks.has(nickKey)) this.putHost(nickKey, source.slice(at + 1));
+  }
+
+  /** CHGHOST: `nick` has a new host. */
+  setHost(nick: string, host: string): void {
+    this.putHost(this.server.fold(nick), host);
+  }
+
+  /** The host of `nick` from seen() or NAMES, or undefined when honk does not know it. */
+  hostOf(nick: string): string | undefined {
+    const nickKey = this.server.fold(nick);
+    for (const key of this.nicks.get(nickKey) ?? []) {
+      const host = this.channels.get(key)?.get(nickKey)?.host;
+      if (host) return host;
+    }
+    return undefined;
   }
 
   /** A PART or KICK of someone else. */
@@ -253,6 +290,14 @@ export class UserLists {
     const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick }));
     rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
     return rows.map((r) => ({ prefix: symbols[r.rank] ?? "", nick: r.nick }));
+  }
+
+  private putHost(nickKey: string, host: string): void {
+    if (!host) return;
+    for (const key of this.nicks.get(nickKey) ?? []) {
+      const m = this.channels.get(key)?.get(nickKey);
+      if (m) m.host = host;
+    }
   }
 
   private index(nickKey: string, channelKey: string): void {
