@@ -1,6 +1,7 @@
 import { altKey } from "../altKey.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
+import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
 /** One argument of a slash command. */
@@ -39,8 +40,6 @@ export interface SlashCommand {
   more?: string;
   /** A short line to type, shown by the command hint before any argument and by /help. */
   example?: string;
-  /** The line holds a password or a code: the input history does not keep it. */
-  secret?: boolean;
 }
 
 const arg = (syntax: string): CommandArg => ({ syntax });
@@ -49,7 +48,14 @@ const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
 const optional = (syntax: string, fits: (word: string) => boolean): CommandArg => ({ syntax, fits });
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
-  { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
+  {
+    name: "join",
+    aliases: ["j"],
+    args: [arg("<#channel>[,#more]"), arg("[key]")],
+    summary: "Join channels",
+    more: "/join 0 leaves every channel you are in on this server, after it asks you",
+    example: "/join #rust",
+  },
   {
     name: "close",
     args: [arg("[#channel|nick]")],
@@ -84,6 +90,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "This channel's, or your own with your nick",
     example: "/mode +m",
   },
+  {
+    name: "umode",
+    args: [rest("[+-modes]")],
+    summary: "Show or change your user modes",
+    more: "Add w to get wallops. With no modes, the server says which ones you have",
+    example: "/umode +w",
+  },
   { name: "kick", args: [arg("<nick>"), rest("[reason]")], summary: "Remove someone from this channel", example: "/kick troll spam" },
   { name: "op", args: [rest("<nick>...")], summary: "Make people operators of this channel", example: "/op alice bob" },
   { name: "deop", args: [rest("<nick>...")], summary: "Take operator status away", example: "/deop alice" },
@@ -97,10 +110,33 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/ban troll",
   },
   { name: "unban", args: [rest("<nick|mask>...")], summary: "Remove a ban from this channel", example: "/unban troll" },
+  {
+    name: "banlist",
+    args: [arg("[b|e|I|q]")],
+    summary: "Show this channel's bans",
+    more: "Or with e its ban exceptions, with I its invite exceptions, and with q its quiets, where the server has them",
+    example: "/banlist e",
+  },
   { name: "kickban", args: [arg("<nick>"), rest("[reason]")], summary: "Ban someone as /ban does, then kick them", example: "/kickban troll spam" },
   { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
   { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },
+  {
+    name: "knock",
+    args: [arg("<#channel>"), rest("[message]")],
+    summary: "Ask the operators of a closed channel to invite you",
+    more: "Only on a server that offers KNOCK",
+    example: "/knock #secret",
+  },
   { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
+  {
+    name: "who",
+    args: [arg("[#channel|mask]")],
+    summary: "List the people in a channel, or the people a mask matches",
+    more: "With no channel, the one you are in",
+    example: "/who #rust",
+  },
+  { name: "whowas", args: [arg("<nick>")], summary: "Look up someone who has left the network", example: "/whowas alice" },
+  { name: "names", args: [arg("[#channel]")], summary: "List the nicks in this channel, or in the one you name", example: "/names #rust" },
   { name: "ctcp", args: [arg("<nick>"), arg("<COMMAND>"), rest("[args]")], summary: "Send a CTCP query", more: "Such as VERSION; the reply shows here", example: "/ctcp alice VERSION" },
   { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
   { name: "motd", summary: "Show the server's message of the day" },
@@ -126,14 +162,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     summary: "Create an account on this server, named after your nick",
     more: "Give * for no email. The password is never shown or written to the log",
     example: "/register goose@example.org hunter2",
-    secret: true,
   },
   {
     name: "verify",
     args: [arg("<account>"), arg("<code>")],
     summary: "Finish a /register with the code the server sent you",
     example: "/verify goose 39281",
-    secret: true,
   },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
   {
@@ -141,6 +175,20 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     args: [arg("<sha256-fingerprint>")],
     summary: "Trust this server's own certificate by its fingerprint",
     more: "Until honk quits",
+  },
+  {
+    name: "setname",
+    args: [rest("<real name>")],
+    summary: "Change your real name",
+    more: "Only on a server with the setname capability. It lasts until honk reconnects: set realname in your config to keep it",
+    example: "/setname Goose the Bird",
+  },
+  {
+    name: "oper",
+    args: [arg("<name>"), rest("<password>")],
+    summary: "Log in as an IRC operator",
+    more: "honk keeps this line out of the Log and the input history",
+    example: "/oper goose hunter2",
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
@@ -286,23 +334,41 @@ function commandWords(name: string, line: string): string | undefined {
   return m ? (m[1] ?? "") : undefined;
 }
 
+/**
+ * True for a typed line that holds a password, which the input history must not keep:
+ * /oper, /register and /verify (its code), a line that /raw sends and the trace would
+ * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
+ *
+ *   holdsPassword("/oper goose hunter2")                -> true
+ *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
+ *   holdsPassword("/msg alice identify yourself")       -> false
+ */
+export function holdsPassword(line: string): boolean {
+  const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
+  if (!m) return false;
+  const rest = m[2]!;
+  switch (findSlashCommand(m[1]!)?.name) {
+    case "oper":
+    case "register":
+    case "verify":
+      return true;
+    case "raw":
+      return redact(rest, "", undefined) !== rest;
+    case "msg":
+    case "query": {
+      const [, target = "", text = ""] = /^(\S+)\s*(.*)$/.exec(rest) ?? [];
+      return text !== "" && hidePasswords(target, text) !== text;
+    }
+    default:
+      return false;
+  }
+}
+
 /** The words after "/search", or undefined if `line` is not a /search command. */
 export const searchCommand = (line: string): string | undefined => commandWords("search", line);
 
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);
-
-/**
- * True if the input history must not keep `line`: a command whose words hold a
- * password or a code, such as "/register me@example.org hunter2".
- */
-export function isSecretLine(line: string): boolean {
-  const [name = "", command = ""] = line.trim().split(/\s+/, 2);
-  if (!name.startsWith("/")) return false;
-  const cmd = findSlashCommand(name.slice(1));
-  // "/raw REGISTER * * hunter2" holds one too.
-  return Boolean(cmd?.secret || (cmd?.name === "raw" && /^(?:REGISTER|VERIFY)$/i.test(command)));
-}
 
 export function findSlashCommand(name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();

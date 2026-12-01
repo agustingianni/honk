@@ -39,7 +39,7 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 
 - Registration, CAP (`batch`, `draft/chathistory`, `draft/event-playback`,
   `draft/message-redaction`, `draft/pre-away`, `draft/read-marker`, `echo-message`, `labeled-response`,
-  `message-tags`, `sasl`, `server-time`), and SASL PLAIN. Any account and password works.
+  `message-tags`, `sasl`, `server-time`, `setname`), and SASL PLAIN. Any account and password works.
   With `labeled-response`, a CHATHISTORY reply (the FAIL or the opening BATCH line) carries
   the label of the request. Set `irc.labeledResponse = false` before connecting to test a
   server without labels, or add a cap to `irc.withheldCaps` to leave it out of CAP LS.
@@ -52,10 +52,17 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - Each new channel starts with the fake users `@alice +bob carol`.
 - CHATHISTORY LATEST, BEFORE, AFTER and TARGETS, served from the messages it really saw,
   plus made-up older lines that you add with `/history`.
-- WHOIS, NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
+- WHOIS, WHO (a channel or one nick), WHOWAS (fake users that quit), NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
 - MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
   and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
   `irc.op("#honk", "goose")` makes ChanServ op a nick.
+- The ban, exception and invite lists: `MODE #honk +b mask` adds a mask, and
+  `MODE #honk +b` alone answers 367 and 368 (348/349 for +e, 346/347 for +I, which need
+  ops). With `q` in the first group of `irc.chanmodes`, as on Solanum, +q lists quiets
+  with 728 and 729.
+- User modes: `MODE goose +iw` sets them and comes back as a MODE line when it changed
+  something, and `MODE goose` answers 221 with them. Any letter works. A MODE on
+  another nick gets 502.
 - CTCP: a fake user answers a client's VERSION, PING (with the same text) and TIME
   query with a NOTICE, as a real client would. Set `irc.ctcpDelayMs` (or the
   `ctcpdelay` route) to make the answer wait, so `/ping` shows a round trip.
@@ -68,6 +75,13 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
   connecting: `null` (the default) sends no MONITOR, and `Infinity` sends it with no limit.
+- KNOCK (in 005 too): 711 to the sender, 710 to each op that is a client, 714 for a
+  channel you are in. Set `irc.knock = false` before connecting for a server without it.
+- OPER: the block `admin` with the password `correct horse` gets 381, a wrong password
+  464, another name 491. Add blocks to `irc.opers`.
+- SETNAME, with the `setname` cap: the echo to you, or `FAIL SETNAME INVALID_REALNAME`
+  for an empty name or one longer than 50 characters.
+- `JOIN 0` leaves every channel, with a PART for each.
 - LIST, as Solanum answers it: 321, one 322 per channel with users (count and topic),
   323. `ELIST=U` and `SAFELIST` are in 005, so `LIST >2` and `LIST <5` filter by user
   count. Masks and other conditions are ignored, and the whole list is sent, as ergo

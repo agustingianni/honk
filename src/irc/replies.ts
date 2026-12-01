@@ -8,6 +8,7 @@
  */
 
 import { hostPort } from "../connectTarget.ts";
+import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
 import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
@@ -20,6 +21,7 @@ import type { Fatal } from "./protocol/registration.ts";
  * on its own (WHOIS, NAMES, MOTD, ...) or hides it (QUIET_NUMERICS in manager.ts).
  */
 export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
+  "381": "rpl_youreoper",
   "400": "err_unknownerror",
   "401": "err_nosuchnick",
   "402": "err_nosuchserver",
@@ -120,6 +122,11 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "550": "err_badhostmask",
   "551": "err_hostunavail",
   "552": "err_usingsline",
+  "710": "rpl_knock",
+  "711": "rpl_knockdlvr",
+  "712": "err_toomanyknock",
+  "713": "err_chanopen",
+  "714": "err_knockonchan",
   "716": "err_targumodeg",
   "717": "rpl_targnotify",
   "734": "err_monlistfull",
@@ -173,7 +180,7 @@ export function isErrorKind(name: string, kind: "join" | "message" | "nick"): bo
 }
 
 /** Numerics described here that report something that worked, so they show as normal lines. */
-const INFO_REPLIES = new Set(["rpl_targnotify"]);
+const INFO_REPLIES = new Set(["rpl_targnotify", "rpl_youreoper", "rpl_knock", "rpl_knockdlvr"]);
 
 /** How a numeric's line shows: "error" for a failure, "system" for information. */
 export function replyKind(name: string): "error" | "system" {
@@ -232,7 +239,9 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_notregistered: () => "The server has not finished logging you in yet.",
   err_needmoreparams: ([command = "The command"]) => `${command} needs more parameters.`,
   err_alreadyregistered: () => "You are already logged in to this server.",
-  err_passwdmismatch: () => "The server password is wrong.",
+  // At login, the end of the attempt says it instead (see describeEnd). After it, only
+  // OPER gets 464.
+  err_passwdmismatch: () => "The password is wrong.",
   err_yourebannedcreep: (_, text) => `You are banned from this server: ${reasonOf(text)}.`,
   err_channelisfull: joinError("it is full"),
   err_unknownmode: ([mode = "That mode"]) => `${mode} is not a mode this server knows.`,
@@ -246,6 +255,24 @@ const ERROR_TEXT: Record<string, Describe> = {
   err_secureonlychan: joinError("it only allows TLS connections"),
   err_banlistfull: ([channel = "the channel"]) => `The ban list of ${channel} is full.`,
   err_noprivileges: () => "Only IRC operators can do that.",
+  rpl_youreoper: () => "You are now an IRC operator.",
+  err_nooperhost: (_, text) =>
+    text.trim()
+      ? `You can't become an IRC operator: ${reasonOf(text)}.`
+      : "You can't become an IRC operator from this host, or with that name.",
+  // "710 #secret bob!b@host :has asked for an invite.": to the operators of #secret.
+  // Another text, such as InspIRCd's "is KNOCKing: let me in", can hold their message.
+  rpl_knock: ([channel = "your channel", mask = "Someone"], text) => {
+    const nick = mask.split("!")[0];
+    const said = reasonOf(text.trim());
+    const more = said && !/^has asked for an invite$/i.test(said) ? ` (${said})` : "";
+    return `${nick} asks to join ${channel}${more}. Type /invite ${nick} ${channel} to let them in.`;
+  },
+  rpl_knockdlvr: ([channel = "the channel"]) => `Your knock on ${channel} was delivered to its operators.`,
+  err_toomanyknock: ([channel = "that channel"], text) =>
+    `You can't knock on ${channel} again yet${text.trim() ? `: ${reasonOf(text)}` : ""}.`,
+  err_chanopen: ([channel = "That channel"]) => `${channel} is open, so there is no need to knock. Type /join ${channel}.`,
+  err_knockonchan: ([channel = "that channel"]) => `You are already in ${channel}.`,
   err_chanoprivsneeded: ([channel = "the channel"]) =>
     `You must be a channel operator in ${channel} to do that.`,
   err_restricted: () => "Your connection is restricted, so the server refused that.",
@@ -538,6 +565,17 @@ export interface WhoisInfo {
   details?: string[];
 }
 
+/** "~alice@example.org (Alice Liddell)": a real name the same as the nick is left out. */
+function userText(p: { nick: string; username?: string; host?: string; realname?: string }): string {
+  const mask = [p.username, p.host].filter(Boolean).join("@");
+  return p.realname && p.realname !== p.nick ? `${mask} (${p.realname})` : mask;
+}
+
+/** "irc.example.org (Example network)". */
+function serverText(p: { server?: string; serverInfo?: string }): string {
+  return p.serverInfo ? `${p.server} (${p.serverInfo})` : `${p.server}`;
+}
+
 /**
  * WHOIS as a few short lines:
  *
@@ -550,15 +588,9 @@ export interface WhoisInfo {
 export function whoisLines(p: WhoisInfo): string[] {
   const lines: string[] = [];
   const who = p.nick;
-  if (p.username || p.host) {
-    const mask = [p.username, p.host].filter(Boolean).join("@");
-    const real = p.realname && p.realname !== who ? ` (${p.realname})` : "";
-    lines.push(`${who} is ${mask}${real}`);
-  }
+  if (p.username || p.host) lines.push(`${who} is ${userText(p)}`);
   if (p.channels?.length) lines.push(`${who} is in ${p.channels.join(" ")}`);
-  if (p.server) {
-    lines.push(`${who} is on ${p.server}${p.serverInfo ? ` (${p.serverInfo})` : ""}`);
-  }
+  if (p.server) lines.push(`${who} is on ${serverText(p)}`);
   if (p.operator) lines.push(`${who} ${p.operator}`);
   if (p.details) lines.push(...p.details);
   if (p.idle !== undefined && p.idle > 0)
@@ -619,6 +651,115 @@ function realHost(words: string[]): string {
   return kept.join(" ");
 }
 
+/** One row of a WHO reply (352). */
+export interface WhoRow {
+  /** The channel the row is about, "*" for none. Its mode is in `prefix`. */
+  channel: string;
+  nick: string;
+  username: string;
+  host: string;
+  realname: string;
+  /** The highest channel mode, such as "@", or "". */
+  prefix: string;
+  away: boolean;
+  operator: boolean;
+}
+
+/**
+ * A 352 as a WhoRow. `args` are its params after your nick, and `symbols` the PREFIX
+ * symbols, such as "@+":
+ *
+ *   #honk ~a fake.host fake.irc alice H@ :0 Alice  -> alice, @, here
+ *   * ~b b.host fake.irc bob G* :2 Bob             -> bob, away, an IRC operator
+ */
+export function whoRow(args: readonly string[], symbols: string): WhoRow {
+  const [channel = "", username = "", host = "", , nick = "", flags = "", last = ""] = args;
+  // The flags: H (here) or G (gone), then "*" for an IRC operator, then the channel
+  // modes, all of them with multi-prefix. The highest shows, as in the user list.
+  const prefix = [...symbols].find((c) => flags.includes(c)) ?? "";
+  // The last param is "<hopcount> <realname>".
+  const space = last.indexOf(" ");
+  const realname = space === -1 ? "" : last.slice(space + 1);
+  return { channel, nick, username, host, realname, prefix, away: flags.startsWith("G"), operator: flags.includes("*") };
+}
+
+/**
+ * A WHO reply as one line per person, after a line that counts them:
+ *
+ *   #honk: 2 people
+ *   @alice is ~a@fake.host (Alice Liddell)
+ *   bob is ~b@b.host, away, an IRC operator
+ */
+export function whoLines(mask: string, rows: readonly WhoRow[]): string[] {
+  if (rows.length === 0) return [`No one matches ${mask}.`];
+  const lines = [`${mask}: ${rows.length} ${rows.length === 1 ? "person" : "people"}`];
+  for (const r of rows) {
+    const notes = [r.away && "away", r.operator && "an IRC operator"].filter(Boolean);
+    // "/who alice": the server picks one of her channels for the row. Her mode there
+    // would read as if she were an operator everywhere.
+    const prefix = r.channel.toLowerCase() === mask.toLowerCase() ? r.prefix : "";
+    lines.push([`${prefix}${r.nick} is ${userText(r)}`, ...notes].join(", "));
+  }
+  return lines;
+}
+
+/**
+ * One time a WHOWAS reply names: a 314, with the 312 (the server, and often the time
+ * they left as its info) and the 330 (the account they were logged in to) after it.
+ */
+export type WhowasEntry = Pick<WhoisInfo, "nick" | "username" | "host" | "realname" | "server" | "serverInfo"> & {
+  account?: string;
+};
+
+/**
+ * The entries of a WHOWAS reply, from its numerics as AskedReplies kept them: the
+ * code, then the params after your nick. A 314 starts an entry, and the 312 and 330
+ * after it add to it.
+ *
+ *   314 bob ~bob example.org * :Bob Smith      -> bob, ~bob, example.org, Bob Smith
+ *   312 bob irc.libera.chat :Mon Dec 1 2025    -> on irc.libera.chat (Mon Dec 1 2025)
+ *   330 bob bobby :was logged in as            -> logged in as bobby
+ */
+export function whowasEntries(replies: readonly (readonly string[])[]): WhowasEntry[] {
+  const entries: WhowasEntry[] = [];
+  for (const [code, nick = "", a = "", b = "", , realname = ""] of replies) {
+    const last = entries.at(-1);
+    if (code === "314") entries.push({ nick, username: a, host: b, realname });
+    else if (code === "312" && last) Object.assign(last, { server: a, serverInfo: b });
+    else if (code === "330" && last) last.account = a;
+  }
+  return entries;
+}
+
+/**
+ * A WHOWAS reply as a line per entry, the newest first, as the server sends it:
+ *
+ *   bob was ~bob@example.org (Bob Smith) on irc.libera.chat (Mon Dec 1 10:00:00 2025)
+ *   bob was logged in as bob
+ */
+export function whowasLines(nick: string, entries: readonly WhowasEntry[]): string[] {
+  // As a 406 says it: some servers send only the 369.
+  if (entries.length === 0) return [`The server has no record of ${nick}.`];
+  const lines: string[] = [];
+  for (const e of entries) {
+    // The server's own time format, as honk shows times: see serverTime.
+    const when = e.serverInfo && (serverTime(e.serverInfo) ?? e.serverInfo);
+    lines.push(`${e.nick} was ${userText(e)}${e.server ? ` on ${serverText({ ...e, serverInfo: when })}` : ""}`);
+    if (e.account) lines.push(`${e.nick} was logged in as ${e.account}`);
+  }
+  return lines;
+}
+
+/**
+ * A NAMES reply as one line, in user list order:
+ *
+ *   #honk (3): @alice +bob carol
+ */
+export function namesLine(channel: string, users: readonly { prefix: string; nick: string }[]): string {
+  if (users.length === 0) return `The server shows no one in ${channel}.`;
+  return `${channel} (${users.length}): ${users.map((u) => u.prefix + u.nick).join(" ")}`;
+}
+
 /** What a FAIL for each command means, in front of the server's reason. */
 const STANDARD_REPLY_PREFIX: Record<string, string> = {
   CHATHISTORY: "Could not load history",
@@ -628,6 +769,7 @@ const STANDARD_REPLY_PREFIX: Record<string, string> = {
   REGISTER: "Could not register the account",
   VERIFY: "Could not verify the account",
   AUTHENTICATE: "Login failed",
+  SETNAME: "Could not change your real name",
 };
 
 /**

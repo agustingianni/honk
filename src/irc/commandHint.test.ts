@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fitCommandHint } from "../ui/CommandHint.tsx";
-import { commandHint, cursorArg, isSecretLine, SLASH_COMMANDS, syntax } from "./commands.ts";
+import { commandHint, cursorArg, SLASH_COMMANDS, syntax } from "./commands.ts";
 
 const args = (line: string) => commandHint(line)?.args;
 
@@ -111,11 +111,4 @@ describe("cursorArg", () => {
     expect(cursorArg("/j #rust ")?.cmd.name).toBe("join");
     expect(cursorArg("/join")).toBeUndefined();
   });
-});
-
-test("isSecretLine: /register, /verify and a raw REGISTER or VERIFY stay out of the input history (#380)", () => {
-  for (const line of ["/register * hunter2", "/VERIFY goose 1", "/raw REGISTER * * hunter2", "/raw verify goose 1"]) {
-    expect(isSecretLine(line), line).toBe(true);
-  }
-  for (const line of ["/raw WHO #rust", "/msg alice register", "register * hunter2"]) expect(isSecretLine(line), line).toBe(false);
 });
