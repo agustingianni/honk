@@ -12,6 +12,9 @@
  *   S: :srv CAP * NAK :draft/chathistory
  *   C: CAP END
  *
+ * With draft/pre-away ACKed and an away text from the last connection, "AWAY :text"
+ * goes just before CAP END.
+ *
  * The timers around it (the 20 s SASL wait, the 60 s register wait) are in session.ts.
  */
 
@@ -40,7 +43,15 @@ export interface RegConfig {
    * to the Session, which retries as on any link.
    */
   readonly plaintextHold?: { readonly address: string };
+  /**
+   * Your away text from the last connection. With draft/pre-away it goes out before
+   * CAP END, so the server has you away from the start, with no moment "back" (#381).
+   */
+  readonly away?: string;
 }
+
+/** The cap that lets AWAY go out before CAP END. */
+export const PRE_AWAY_CAP = "draft/pre-away";
 
 /** A SASL mechanism list, "PLAIN,EXTERNAL", from CAP LS or 908. An empty list gives []. */
 const mechList = (v: string): string[] => v.split(",").filter(Boolean);
@@ -381,12 +392,14 @@ export class Registration {
 
   /**
    * CAP END, once, only after the REQ replies and the SASL result. ergo and soju take
-   * it earlier, but servers with separate services may not.
+   * it earlier, but servers with separate services may not. With draft/pre-away, your
+   * away text goes just before it.
    */
   private capEnd(): RegOut[] {
     if (this.phase === "end" || this.phase === "done") return [];
     this.phase = "end";
-    return [send("CAP END")];
+    const away = this.cfg.away;
+    return [...(away && this.caps.has(PRE_AWAY_CAP) ? [send(formatMessage("AWAY", [away]))] : []), send("CAP END")];
   }
 
   /**

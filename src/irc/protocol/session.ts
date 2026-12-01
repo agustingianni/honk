@@ -34,7 +34,7 @@ import {
   type Tags,
 } from "./message.ts";
 import { redact } from "./redact.ts";
-import { pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
+import { PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
 import { external, plain, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
@@ -192,6 +192,7 @@ export const DEFAULT_CAPS: readonly string[] = [
   "draft/event-playback",
   "draft/message-redaction",
   "draft/multiline",
+  PRE_AWAY_CAP,
   READ_MARKER_CAP,
 ];
 
@@ -229,6 +230,11 @@ export interface SessionOptions {
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
+  /**
+   * Your away text, read at each connect. With draft/pre-away it goes out before
+   * CAP END; without the cap, the app sends AWAY after registration.
+   */
+  readonly away?: () => string | undefined;
   /** Token bucket for the user and background lanes. `false` turns it off. SAFERATE turns it off too. */
   readonly rate?: Rate | false;
   /** The most bytes and lines the server has not confirmed yet. `false` turns it off. SAFERATE does not. */
@@ -827,6 +833,7 @@ export class Session implements Disposable {
   ): Promise<void> {
     const signal = ac.signal;
     const sasl = this.mechanism();
+    const away = this.o.away?.();
     const reg = new Registration({
       nick: this.o.nick,
       username: this.account,
@@ -836,6 +843,7 @@ export class Session implements Disposable {
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
       ...(sasl ? { sasl } : {}),
+      ...(away ? { away } : {}),
       ...(password.hold ? { plaintextHold: password.hold } : {}),
     });
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);

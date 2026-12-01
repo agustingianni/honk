@@ -282,6 +282,37 @@ describe("Registration", () => {
     });
   });
 
+  describe("draft/pre-away (#381)", () => {
+    const wanted = [...WANT, "draft/pre-away"];
+
+    test("with the cap and an away text: AWAY just before CAP END", () => {
+      const { sent } = talk({ wanted, away: "out for lunch" }, [":s CAP * LS :batch draft/pre-away", ":s CAP * ACK :batch draft/pre-away"]);
+      expect(sent.slice(-3)).toEqual(["CAP REQ :batch draft/pre-away", "AWAY :out for lunch", "CAP END"]);
+    });
+
+    test("with SASL: AWAY after 903, before CAP END", () => {
+      const { sent } = talk({ wanted, away: "lunch", sasl: plain("goose", "pw") }, [
+        ":s CAP * LS :sasl draft/pre-away",
+        ":s CAP * ACK :draft/pre-away sasl",
+        "AUTHENTICATE +",
+        ":s 903 goose :SASL authentication successful",
+      ]);
+      expect(sent.slice(-3)).toEqual(["AUTHENTICATE " + b64("\0goose\0pw"), "AWAY lunch", "CAP END"]);
+    });
+
+    test("without an away text: no AWAY", () => {
+      const { sent } = talk({ wanted }, [":s CAP * LS :draft/pre-away", ":s CAP * ACK :draft/pre-away"]);
+      expect(sent.slice(-2)).toEqual(["CAP REQ :draft/pre-away", "CAP END"]);
+    });
+
+    test("without the cap: no AWAY before CAP END", () => {
+      const offered = talk({ wanted, away: "lunch" }, [":s CAP * LS :batch", ":s CAP * ACK :batch"]).sent;
+      expect(offered.slice(-2)).toEqual(["CAP REQ :batch", "CAP END"]);
+      const refused = talk({ wanted, away: "lunch" }, [":s CAP * LS :draft/pre-away", ":s CAP * NAK :draft/pre-away"]).sent;
+      expect(refused.slice(-2)).toEqual(["CAP REQ :draft/pre-away", "CAP END"]);
+    });
+  });
+
   test("no wanted cap offered: CAP END at once", () => expect(talk({}, [":s CAP * LS :foo"]).sent.at(-1)).toBe("CAP END"));
 
   test("001 sets the nick from params[0] (soju uses the nick of its network)", () => {

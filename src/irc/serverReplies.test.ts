@@ -85,17 +85,47 @@ test("/away sets you away with one short line and the server's state, and /away 
   expect(texts("#honk").at(-1)).toBe("You are back.");
 });
 
-test("after a reconnect honk sends your away text again, so you stay away", async () => {
+/** The lines the newest client sent, as "AWAY lunch" or "CAP END". */
+const lastClientLines = () => {
+  const id = Math.max(...irc.received.map((l) => l.client));
+  return irc.received.filter((l) => l.client === id).map((l) => [l.command, ...l.params].join(" "));
+};
+
+async function reconnectWhileAway(): Promise<void> {
   await inHonk();
   m.handleInput("/away lunch");
   await until(() => server().away !== undefined);
   m.disconnectServer("alpha", "bye");
   await until(() => server().status === "disconnected");
   await m.connectServer("alpha");
-  const aways = () => irc.received.filter((l) => l.command === "AWAY" && l.params[0] === "lunch");
-  await until(() => aways().length === 2);
   await until(() => allTexts().filter((t) => t === "You are away: lunch.").length === 2);
+}
+
+test("after a reconnect you stay away, with no moment back: AWAY goes before CAP END with draft/pre-away (#381)", async () => {
+  await reconnectWhileAway();
+  const lines = lastClientLines();
+  expect(lines.filter((l) => l.startsWith("AWAY"))).toEqual(["AWAY lunch"]);
+  expect(lines.indexOf("AWAY lunch")).toBe(lines.indexOf("CAP END") - 1);
+  expect(irc.awayOf("goose")).toBe("lunch");
   expect(server().away).toBe("lunch");
+});
+
+test("after a reconnect without draft/pre-away, honk sends your away text again after registration", async () => {
+  irc.withheldCaps.add("draft/pre-away");
+  await reconnectWhileAway();
+  const lines = lastClientLines();
+  expect(lines.filter((l) => l.startsWith("AWAY"))).toEqual(["AWAY lunch"]);
+  expect(lines.indexOf("AWAY lunch")).toBeGreaterThan(lines.indexOf("CAP END"));
+  expect(irc.awayOf("goose")).toBe("lunch");
+  expect(server().away).toBe("lunch");
+});
+
+test("a connect while not away sends no AWAY, also with draft/pre-away", async () => {
+  await inHonk();
+  await Bun.sleep(50);
+  expect(irc.clientList()[0]?.caps).toContain("draft/pre-away");
+  expect(lastClientLines().filter((l) => l.startsWith("AWAY"))).toEqual([]);
+  expect(irc.awayOf("goose")).toBeUndefined();
 });
 
 test("/notice to a channel shows once in it as your notice, also with echo-message", async () => {
