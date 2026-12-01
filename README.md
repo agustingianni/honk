@@ -152,6 +152,14 @@ reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
 check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set and in
 `--demo`.
 
+When honk cannot upgrade itself, `HONK_UPGRADE_HINT` names the command that
+does, and `honk upgrade` and the notice suggest it. The Docker image sets it:
+
+```
+$ docker run --rm ghcr.io/agustingianni/honk upgrade
+honk: error: honk upgrade cannot replace this copy: install.sh did not install it. To upgrade, run this on your computer: docker pull ghcr.io/agustingianni/honk
+```
+
 Behind a proxy, `honk upgrade` and the update check use `HTTPS_PROXY` (or
 `ALL_PROXY`) and skip the hosts in `NO_PROXY`, like curl does.
 

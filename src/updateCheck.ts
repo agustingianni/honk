@@ -7,7 +7,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { UpdateNotice } from "./types.ts";
-import { compareVersions, defaultReceiptPath, latestRelease, readReceipt, REPO } from "./upgrade.ts";
+import { compareVersions, defaultReceiptPath, latestRelease, readReceipt, REPO, upgradeHint } from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -31,6 +31,8 @@ export interface UpdateCheckOptions {
   timeoutMs: number;
   /** True when `honk upgrade` can replace this copy, so the notice can suggest it. */
   upgradeable: () => boolean;
+  /** What else to suggest, from HONK_UPGRADE_HINT. See upgradeHint in upgrade.ts. */
+  upgradeHint: string | undefined;
   /** Gets the notice for the status bar, and the lines for *status. */
   notify: (update: UpdateNotice, lines: string[]) => void;
 }
@@ -84,8 +86,17 @@ export function releaseNotesUrl(tag: string): string {
  * The lines for *status: what to do, and where to read what changed. The link
  * has its own line, so it does not wrap in the middle of the sentence.
  */
-export function noticeLines(current: string, latest: string, upgradeable: boolean): string[] {
-  const how = upgradeable ? "Run: honk upgrade" : "Update it the way you installed it.";
+export function noticeLines(
+  current: string,
+  latest: string,
+  upgradeable: boolean,
+  hint?: string,
+): string[] {
+  const how = upgradeable
+    ? "Run: honk upgrade"
+    : hint
+      ? `To upgrade, run this on your computer: ${hint}`
+      : "Update it the way you installed it.";
   return [
     `honk ${latest} is available (you have ${current}). ${how}`,
     `What's new in ${latest}: ${releaseNotesUrl(latest)}`,
@@ -117,7 +128,7 @@ export async function checkForUpdate(o: UpdateCheckOptions): Promise<void> {
   // so an odd tag never shows a notice.
   if (latest !== undefined && compareVersions(latest, o.version) > 0) {
     const upgradeable = o.upgradeable();
-    o.notify({ latest, upgradeable }, noticeLines(o.version, latest, upgradeable));
+    o.notify({ latest, upgradeable }, noticeLines(o.version, latest, upgradeable, o.upgradeHint));
   }
 }
 
@@ -140,6 +151,7 @@ export function startUpdateCheck(notify: UpdateCheckOptions["notify"]): void {
     now: Date.now,
     timeoutMs: TIMEOUT_MS,
     upgradeable: installedByScript,
+    upgradeHint: upgradeHint(),
     notify,
   });
 }

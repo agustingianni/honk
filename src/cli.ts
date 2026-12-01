@@ -57,6 +57,9 @@ Options:
 
 Environment:
   HONK_NO_UPDATE_CHECK=1  do not check for new releases
+  HONK_UPGRADE_HINT=cmd   the command that upgrades this copy, for honk upgrade
+                          and the update notice to suggest (the Docker image
+                          sets it to docker pull)
 
 More: https://github.com/agustingianni/honk#readme`;
 

@@ -45,6 +45,7 @@ function options(overrides: Partial<UpdateCheckOptions> = {}): UpdateCheckOption
     now: () => NOW,
     timeoutMs: 2000,
     upgradeable: () => true,
+    upgradeHint: undefined,
     // Records the first line, the sentence. The link line is tested below.
     notify: (update, lines) => {
       updates.push(update);
@@ -157,6 +158,20 @@ describe("checkForUpdate", () => {
     await checkForUpdate(options({ upgradeable: () => false }));
     expect(notices).toEqual(["honk v0.3.0 is available (you have v0.2.0). Update it the way you installed it."]);
     expect(updates).toEqual([{ latest: "v0.3.0", upgradeable: false }]);
+  });
+
+  test("names the HONK_UPGRADE_HINT command for a copy it cannot replace, such as the Docker image", async () => {
+    await checkForUpdate(
+      options({ upgradeable: () => false, upgradeHint: "docker pull ghcr.io/agustingianni/honk" }),
+    );
+    expect(notices).toEqual([
+      "honk v0.3.0 is available (you have v0.2.0). To upgrade, run this on your computer: docker pull ghcr.io/agustingianni/honk",
+    ]);
+  });
+
+  test("a copy honk upgrade can replace still suggests honk upgrade, with a hint set", async () => {
+    await checkForUpdate(options({ upgradeHint: "docker pull ghcr.io/agustingianni/honk" }));
+    expect(notices).toEqual([NOTICE]);
   });
 
   test("a cache it cannot write does not stop the notice", async () => {
