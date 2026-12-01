@@ -79,6 +79,7 @@ function setup(pending: HistoryRequest[] = []) {
     latestCame: (_id, target, reply) => replies.push({ target, ...reply }),
     pending: () => pending,
     edges: () => edges,
+    ignored: () => false,
   };
   return { shown, lines, replies, edges, history: new History(host) };
 }

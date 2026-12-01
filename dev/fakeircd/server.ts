@@ -270,6 +270,14 @@ export class FakeIrcd {
    * client connects.
    */
   monitorLimit: number | null = null;
+  /**
+   * SILENCE in 005: the most masks one client may silence, which then accepts SILENCE
+   * and keeps its masks in `silenced`, without acting on them. null: no SILENCE, and the
+   * command gets 421. Set it before a client connects.
+   */
+  silenceLimit: number | null = null;
+  /** The masks clients added with SILENCE +mask and did not remove, as sent. */
+  readonly silenced = new Set<string>();
   /** KNOCK in 005, and the KNOCK command. False: no KNOCK, and the command gets 421. */
   knock = true;
   /** The OPER blocks: name -> password. OPER with them gets 381, a wrong password 464, another name 491. */
@@ -1091,6 +1099,13 @@ export class FakeIrcd {
         return this.onList(c, params);
       case "MONITOR":
         return this.onMonitor(c, params);
+      case "SILENCE": {
+        if (this.silenceLimit === null) return this.unknownCommand(c, command);
+        const change = params[0] ?? "";
+        if (change.startsWith("+")) this.silenced.add(change.slice(1));
+        else if (change.startsWith("-")) this.silenced.delete(change.slice(1));
+        return;
+      }
       case "REGISTER":
       case "VERIFY":
         if (!c.caps.has("draft/account-registration")) return this.unknownCommand(c, command);
@@ -1407,6 +1422,7 @@ export class FakeIrcd {
         ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
         ...(this.chanmodes ? [`CHANMODES=${this.chanmodes}`] : []),
         ...(this.monitorLimit === null ? [] : [this.monitorLimit === Infinity ? "MONITOR" : `MONITOR=${this.monitorLimit}`]),
+        ...(this.silenceLimit === null ? [] : [`SILENCE=${this.silenceLimit}`]),
         ...(this.knock ? ["KNOCK"] : []),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),

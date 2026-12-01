@@ -139,6 +139,16 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "names", args: [arg("[#channel]")], summary: "List the nicks in this channel, or in the one you name", example: "/names #rust" },
   { name: "ctcp", args: [arg("<nick>"), arg("<COMMAND>"), rest("[args]")], summary: "Send a CTCP query", more: "Such as VERSION; the reply shows here", example: "/ctcp alice VERSION" },
   { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
+  {
+    name: "ignore",
+    flags: [{ name: "-server" }],
+    args: [arg("[nick|mask]"), rest("[types...]")],
+    summary: "Hide someone's lines on this server",
+    more:
+      "With no nick, list who you ignore. A mask such as *!*@1.2.3.4 matches a host. The types are msgs, notices, ctcp, joins and invites; with none, all of them. The Log still keeps their lines, so /unignore loses nothing. -server also asks the server to drop them (SILENCE), until you disconnect",
+    example: "/ignore spambot",
+  },
+  { name: "unignore", args: [arg("<nick|mask>")], summary: "Show someone's lines again", example: "/unignore spambot" },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {

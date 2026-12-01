@@ -75,6 +75,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
   connecting: `null` (the default) sends no MONITOR, and `Infinity` sends it with no limit.
+- SILENCE, only to record it: set `irc.silenceLimit` before connecting to send
+  `SILENCE=<limit>` in 005. `SILENCE +mask` and `-mask` then change `irc.silenced`,
+  and nothing is dropped. `null` (the default) sends no SILENCE, and the command gets 421.
 - KNOCK (in 005 too): 711 to the sender, 710 to each op that is a client, 714 for a
   channel you are in. Set `irc.knock = false` before connecting for a server without it.
 - OPER: the block `admin` with the password `correct horse` gets 381, a wrong password
