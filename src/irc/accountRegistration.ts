@@ -14,25 +14,12 @@
 
 import { usage } from "./commands.ts";
 import { byteLength } from "./protocol/splitter.ts";
-import type { MessageKind } from "../types.ts";
+
+import { wholeNumber } from "./protocol/isupport.ts";
+import { parseKv } from "./protocol/registration.ts";
+import { reasonOf } from "./replies.ts";
 
 export { ACCOUNT_REGISTRATION_CAP } from "./protocol/registration.ts";
-
-/**
- * The keys of the cap's value, with their values ("" for a key alone):
- *
- *   capKeys("before-connect,email-required,min-password-length=8")
- *   -> Map { "before-connect" => "", "email-required" => "", "min-password-length" => "8" }
- */
-export function capKeys(value: string): Map<string, string> {
-  const keys = new Map<string, string>();
-  for (const token of value.split(",")) {
-    if (!token) continue;
-    const eq = token.indexOf("=");
-    keys.set(eq === -1 ? token : token.slice(0, eq), eq === -1 ? "" : token.slice(eq + 1));
-  }
-  return keys;
-}
 
 /**
  * The params of REGISTER for the words after "/register", or why nothing goes out. The
@@ -44,18 +31,21 @@ export function capKeys(value: string): Map<string, string> {
  *   registerParams("* hunter2", "email-required")   -> "This server needs an email address: ..."
  */
 export function registerParams(words: string, capValue: string): string[] | string {
-  const m = /^(\S+)\s+(.+)$/.exec(words.trim());
-  if (!m) return usage("register");
-  const [, email = "", password = ""] = m;
+  // Split at the first space, with no regex: one that backtracks over many spaces is slow.
+  const line = words.trim();
+  const space = line.search(/\s/);
+  const email = space === -1 ? line : line.slice(0, space);
+  const password = space === -1 ? "" : line.slice(space).trim();
+  if (!password) return usage("register");
   if (email !== "*" && !/^[^@:\s]+@\S+$/.test(email)) {
     return `The first word must be your email address, or * for none. ${usage("register")}`;
   }
-  const keys = capKeys(capValue);
+  const keys = parseKv(capValue);
   if (email === "*" && keys.has("email-required")) {
     return "This server needs an email address: /register <email> <password>";
   }
-  const min = Number(keys.get("min-password-length"));
-  const max = Number(keys.get("max-password-length"));
+  const min = wholeNumber(keys.get("min-password-length")) ?? 0;
+  const max = wholeNumber(keys.get("max-password-length")) ?? 0;
   const bytes = byteLength(password);
   if (min > 0 && bytes < min) return `The password is too short: this server needs at least ${min} bytes.`;
   if (max > 0 && bytes > max) return `The password is too long: this server takes at most ${max} bytes.`;
@@ -64,18 +54,15 @@ export function registerParams(words: string, capValue: string): string[] | stri
 
 export interface AccountRegistrationHost {
   /** Shows a line in the Buffer you are in, or in *status when you are on another server. */
-  show(serverId: string, kind: MessageKind, text: string): void;
+  show(serverId: string, text: string): void;
   /** The account is made and we are logged in to it: keep the login for this run. */
   login(serverId: string, account: string, password: string): void;
 }
 
-/** Without the server's text: "Account successfully registered." -> "Account successfully registered". */
-const reasonOf = (text: string) => text.trim().replace(/\.+$/, "");
-
 /**
  * The /register of each server that waits for its answer, and the answers: REGISTER
  * SUCCESS, REGISTER VERIFICATION_REQUIRED and VERIFY SUCCESS. A FAIL shows as any other
- * standard reply does (describeStandardReply), and `failed` forgets the password.
+ * standard reply does (describeStandardReply), and `forget` drops the password.
  */
 export class AccountRegistrations {
   /** The password of the last /register, by server, until the account is made. */
@@ -88,12 +75,7 @@ export class AccountRegistrations {
     this.passwords.set(serverId, password);
   }
 
-  /** FAIL REGISTER: the account was not made, so its password is not needed. */
-  failed(serverId: string): void {
-    this.passwords.delete(serverId);
-  }
-
-  /** The server is closed: nothing will answer. */
+  /** FAIL REGISTER (the account was not made), or the server is closed: the password is not needed. */
   forget(serverId: string): void {
     this.passwords.delete(serverId);
   }
@@ -107,12 +89,12 @@ export class AccountRegistrations {
     const reason = reasonOf(text);
     const says = reason ? `: ${reason}.` : ".";
     if (status === "VERIFICATION_REQUIRED") {
-      this.host.show(serverId, "system", `The account ${account} waits for a code${says}`);
-      this.host.show(serverId, "system", `When you have the code, type /verify ${account} <code>`);
+      this.host.show(serverId, `The account ${account} waits for a code${says}`);
+      this.host.show(serverId, `When you have the code, type /verify ${account} <code>`);
       return;
     }
-    if (status !== "SUCCESS") return this.host.show(serverId, "system", `${command} ${status} ${account}${says}`);
-    this.host.show(serverId, "system", `${command === "REGISTER" ? "Registered" : "Verified"} the account ${account}${says}`);
+    if (status !== "SUCCESS") return this.host.show(serverId, `${command} ${status} ${account}${says}`);
+    this.host.show(serverId, `${command === "REGISTER" ? "Registered" : "Verified"} the account ${account}${says}`);
     const password = this.passwords.get(serverId);
     if (password === undefined) return;
     this.passwords.delete(serverId);

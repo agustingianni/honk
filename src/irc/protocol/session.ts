@@ -678,8 +678,12 @@ export class Session implements Disposable {
    */
   get passwordSafe(): boolean {
     const a = this.attempt;
-    if (!a) return false;
-    return a.target.tls || isLocalAddress(a.link.peer) || this.o.allowPlaintextPassword === true;
+    return a !== undefined && !this.plainToPublic(a.target, a.link.peer);
+  }
+
+  /** A link without TLS to a public address, where honk sends no password unless allowPlaintextPassword (#153). */
+  private plainToPublic(target: Target, peer: string): boolean {
+    return !target.tls && !isLocalAddress(peer) && !this.o.allowPlaintextPassword;
   }
 
   /**
@@ -790,7 +794,7 @@ export class Session implements Disposable {
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
     const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
-    const hold = plaintextPassword && !this.o.allowPlaintextPassword ? { address: link.peer } : undefined;
+    const hold = this.sendsPassword && this.plainToPublic(target, link.peer) ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });

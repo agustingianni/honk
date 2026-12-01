@@ -142,8 +142,8 @@ export function stsOut(value: string, tls: boolean): RegOut | undefined {
 /** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
 export const MAX_STS_DURATION = 31_536_000;
 
-/** "port=6697,duration=300" -> a map. */
-function parseKv(value: string): ReadonlyMap<string, string> {
+/** A cap value, "port=6697,duration=300" -> a map; "" for a key alone, as "email-required". */
+export function parseKv(value: string): ReadonlyMap<string, string> {
   return new Map(
     value
       .split(",")

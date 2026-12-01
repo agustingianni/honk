@@ -273,7 +273,7 @@ export class FakeIrcd {
    * The accounts made with REGISTER, by folded name. SASL PLAIN to one of them needs
    * its password. An account with a `code` waits for VERIFY.
    */
-  readonly accounts = new Map<string, { name: string; password: string; email: string | null; code: string | null }>();
+  readonly accounts = new Map<string, { name: string; password: string; code: string | null }>();
   /** The code REGISTER with an email "sends", which VERIFY then needs. */
   verifyCode = "39281";
   /** How the next `left` LISTs fail. See failList. */
@@ -1057,11 +1057,9 @@ export class FakeIrcd {
       case "MONITOR":
         return this.onMonitor(c, params);
       case "REGISTER":
-        if (!c.caps.has("draft/account-registration")) return this.unknownCommand(c, command);
-        return this.onRegister(c, params);
       case "VERIFY":
         if (!c.caps.has("draft/account-registration")) return this.unknownCommand(c, command);
-        return this.onVerify(c, params);
+        return command === "REGISTER" ? this.onRegister(c, params) : this.onVerify(c, params);
       default:
         return this.unknownCommand(c, command);
     }
@@ -1086,7 +1084,7 @@ export class FakeIrcd {
     if (flags.includes("email-required") && email === "*") return fail("INVALID_EMAIL", "An email address is required");
     if (password.length < 5) return fail("WEAK_PASSWORD", "Password is too weak");
     const withEmail = email !== "*";
-    this.accounts.set(this.lower(account), { name: account, password, email: withEmail ? email : null, code: withEmail ? this.verifyCode : null });
+    this.accounts.set(this.lower(account), { name: account, password, code: withEmail ? this.verifyCode : null });
     if (withEmail) {
       return this.send(
         c,
@@ -1105,7 +1103,7 @@ export class FakeIrcd {
     if (c.account) {
       return this.send(c, `:${SERVER_NAME} FAIL VERIFY ALREADY_AUTHENTICATED ${account} :You are already logged in`);
     }
-    if (!made || made.code === null || made.code !== code) {
+    if (!made || made.code !== code) {
       return this.send(c, `:${SERVER_NAME} FAIL VERIFY INVALID_CODE ${account} :Invalid or expired code`);
     }
     made.code = null;
@@ -1113,7 +1111,7 @@ export class FakeIrcd {
     this.logIn(c, made.name);
   }
 
-  /** Logs the client in to `account`, with 900 as after SASL. */
+  /** Logs the client in to `account`, with 900: after SASL, REGISTER or VERIFY. */
   private logIn(c: Client, account: string): void {
     c.account = account;
     this.reply(c, "900", `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`);
@@ -1311,12 +1309,7 @@ export class FakeIrcd {
         return;
       }
     }
-    c.account = account;
-    this.reply(
-      c,
-      "900",
-      `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`,
-    );
+    this.logIn(c, account);
     this.reply(c, "903", ":SASL authentication successful");
   }
 

@@ -499,7 +499,7 @@ export class IrcManager {
 
   /** /register and /verify, and the server's answers. See accountRegistration.ts. */
   private readonly accountRegistrations = new AccountRegistrations({
-    show: (serverId, kind, text) => void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage(kind, text)),
+    show: (serverId, text) => this.showReply(serverId, text),
     login: (serverId, account, password) => this.useLogin(serverId, account, password),
   });
 
@@ -1762,7 +1762,7 @@ export class IrcManager {
     const params = line.msg.params;
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
-    if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
+    if (command.toUpperCase() === "REGISTER") this.accountRegistrations.forget(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
@@ -3218,6 +3218,11 @@ export class IrcManager {
     return [...open, ...closed];
   }
 
+  /** A system line in the Buffer you are in, or in *status when you are on another server. */
+  private showReply(serverId: string, text: string): void {
+    this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
+  }
+
   /**
    * A /register made `account` and logged us in to it. Until honk quits, each reconnect
    * logs in to it with SASL PLAIN. honk does not write the password to the config file
@@ -3237,9 +3242,9 @@ export class IrcManager {
       conn.session.useLogin(account, password);
     }
     const where = this.configPath ?? "your config file";
-    const show = (text: string) => this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
-    show(`Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`);
-    show(
+    this.showReply(serverId, `Until honk quits, it logs in as ${account} each time it reconnects to ${server.name}.`);
+    this.showReply(
+      serverId,
       this.getControl(serverId).added === undefined
         ? `To log in at every start, add ${keys} to this server in ${where}.`
         : `To log in at every start, type /save, then add ${keys} to this server in ${where}.`,
