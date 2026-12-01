@@ -156,6 +156,14 @@ describe("/ctcp and /ping over a connection", () => {
     expect(all.some((t) => t.includes("VERSION old"))).toBe(false);
   });
 
+  test("a CTCP reply a bouncer plays back outside a batch, with an old server time, shows nothing", async () => {
+    const old = new Date(Date.now() - 3_600_000).toISOString();
+    irc.sendRaw(`@time=${old} :bob!b@host NOTICE goose :\x01VERSION old\x01`);
+    irc.sendRaw(":bob!b@host PRIVMSG #rust :done");
+    await until(() => texts("#rust").includes("done"));
+    expect(texts("*status").some((t) => t.includes("VERSION old"))).toBe(false);
+  });
+
   test("a CTCP reply nobody asked for shows in *status", async () => {
     irc.say("bob", "goose", "surprise", { notice: true, ctcp: "VERSION" });
     await until(() => texts("*status").includes("bob: VERSION surprise"));

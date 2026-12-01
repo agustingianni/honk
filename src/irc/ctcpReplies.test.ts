@@ -28,8 +28,8 @@ function setup(notice?: CtcpRepliesHost["notice"], time?: CtcpTime) {
   const clock = fakeClock(Date.UTC(2026, 11, 1, 14, 3, 22, 500));
   const replies = new CtcpReplies(
     { notice: notice ?? ((_id, nick, text) => sent.push(`${nick} ${text}`) > 0) },
-    clock,
     time,
+    clock,
   );
   const ask = (from: string, o: { text?: string; target?: string; serverId?: string } = {}) => {
     const text = o.text ?? "\x01VERSION\x01";

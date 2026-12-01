@@ -18,8 +18,7 @@
 
 import { systemClock, type Clock } from "../clock.ts";
 import type { ChatView } from "./chat.ts";
-import { REPLY_INTERVAL_MS } from "./ctcpReplies.ts";
-import { isUserSender } from "./names.ts";
+import { ctcpBody, isCtcpToMe, REPLY_INTERVAL_MS } from "./ctcpReplies.ts";
 import type { Snapshot } from "./protocol/index.ts";
 
 /** How long honk waits for the reply to a query. A later reply counts as one nobody asked for. */
@@ -62,16 +61,13 @@ export class CtcpQueries {
     const now = this.clock.now();
     const sent = command === "PING" && !text ? String(now) : text;
     this.live(serverId, now).push({ nick, command, text: sent, at: now });
-    return sent ? `${command} ${sent}` : command;
+    return ctcpBody(command, sent);
   }
 
   /** A live NOTICE, with the state of its event. Shows it if it is a CTCP reply to you. */
   notice(serverId: string, v: ChatView, ctx: Snapshot): void {
     const ctcp = v.ctcp;
-    if (!ctcp || ctcp.command === "ACTION" || !isUserSender(v.from)) return;
-    // Only a reply to you: not to a channel, nor your own reply to someone else.
-    const me = ctx.fold(ctx.nick);
-    if (ctx.fold(v.target) !== me || ctx.fold(v.from) === me) return;
+    if (!ctcp || ctcp.command === "ACTION" || !isCtcpToMe(v, ctx)) return;
     const now = this.clock.now();
     const asks = this.live(serverId, now);
     const from = ctx.fold(v.from);
@@ -79,21 +75,23 @@ export class CtcpQueries {
     const i = asks.findIndex(
       (a) => a.nick === from && a.command === ctcp.command && (a.command !== "PING" || a.text === ctcp.text),
     );
-    const reply = ctcp.text ? `${ctcp.command} ${ctcp.text}` : ctcp.command;
     if (i !== -1) {
       const [ask] = asks.splice(i, 1);
-      return this.host.show(serverId, `${v.from}: ${ask!.command === "PING" ? `${now - ask!.at} ms` : reply}`, true);
+      const shown = ask!.command === "PING" ? `${now - ask!.at} ms` : ctcpBody(ctcp.command, ctcp.text);
+      return this.host.show(serverId, `${v.from}: ${shown}`, true);
     }
     const last = this.lastUnasked.get(serverId);
     if (last !== undefined && now - last < REPLY_INTERVAL_MS) return;
     this.lastUnasked.set(serverId, now);
-    this.host.show(serverId, `${v.from}: ${reply}`, false);
+    this.host.show(serverId, `${v.from}: ${ctcpBody(ctcp.command, ctcp.text)}`, false);
   }
 
   /** The queries of a server still within ASK_TIMEOUT_MS. */
   private live(serverId: string, now: number): Ask[] {
-    const asks = (this.asks.get(serverId) ?? []).filter((a) => now - a.at < ASK_TIMEOUT_MS);
-    this.asks.set(serverId, asks);
+    let asks = this.asks.get(serverId);
+    if (!asks) this.asks.set(serverId, (asks = []));
+    // Oldest first, so the expired ones are at the front.
+    while (asks[0] && now - asks[0].at >= ASK_TIMEOUT_MS) asks.shift();
     return asks;
   }
 }

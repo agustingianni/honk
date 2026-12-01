@@ -20,8 +20,8 @@
  * honk answers only a query sent to you, in a DM. A query to a channel asks everyone
  * in it at once, and gets no answer. It also answers at most one query per server
  * every REPLY_INTERVAL_MS, so a flood of queries can't make the server disconnect
- * honk for flooding. The manager never passes a query a bouncer plays back, in a
- * History batch or not.
+ * honk for flooding. The manager never passes a query a bouncer plays back: one in
+ * a History batch, or one whose server time is a minute old or more.
  */
 
 import { systemClock, type Clock } from "../clock.ts";
@@ -86,8 +86,21 @@ export function isoTime(ms: number, offsetMinutes?: number): string {
 export function ctcpReply(ctcp: Ctcp, c: ReplyContext = { now: Date.now() }): string | undefined {
   const answer = Object.hasOwn(ANSWERS, ctcp.command) ? ANSWERS[ctcp.command] : undefined;
   const text = answer?.(ctcp.text, c);
-  if (text === undefined) return undefined;
-  return text ? `${ctcp.command} ${text}` : ctcp.command;
+  return text === undefined ? undefined : ctcpBody(ctcp.command, text);
+}
+
+/** What goes between the \x01 of a CTCP: ctcpBody("PING", "123") -> "PING 123", ctcpBody("VERSION", "") -> "VERSION". */
+export function ctcpBody(command: string, text: string): string {
+  return text ? `${command} ${text}` : command;
+}
+
+/**
+ * True for a CTCP from a user to you alone: not to a channel or "@#channel", not from
+ * yourself (such as the echo of your own), and not from a server.
+ */
+export function isCtcpToMe(v: ChatView, ctx: Snapshot): boolean {
+  const me = ctx.fold(ctx.nick);
+  return v.ctcp !== undefined && isUserSender(v.from) && ctx.fold(v.target) === me && ctx.fold(v.from) !== me;
 }
 
 /** What CtcpReplies needs from the manager. */
@@ -102,22 +115,19 @@ export class CtcpReplies {
 
   constructor(
     private readonly host: CtcpRepliesHost,
-    private readonly clock: Clock = systemClock,
     /** The "ctcpTime" setting: the time zone TIME tells. */
     private readonly time?: CtcpTime,
+    private readonly clock: Clock = systemClock,
   ) {}
 
   /** A live PRIVMSG, with the state of its event. Answers it if it is a query honk answers. */
   privmsg(serverId: string, v: ChatView, ctx: Snapshot): void {
-    if (!v.ctcp || !isUserSender(v.from)) return;
-    const reply = ctcpReply(v.ctcp, { now: this.clock.now(), time: this.time });
-    if (!reply) return;
-    // Only a query to you: not to a channel, "@#channel", or from yourself.
-    const me = ctx.fold(ctx.nick);
-    if (ctx.fold(v.target) !== me || ctx.fold(v.from) === me) return;
+    if (!v.ctcp || !isCtcpToMe(v, ctx)) return;
     const now = this.clock.now();
     const last = this.lastReply.get(serverId);
     if (last !== undefined && now - last < REPLY_INTERVAL_MS) return;
+    const reply = ctcpReply(v.ctcp, { now, time: this.time });
+    if (!reply) return;
     if (this.host.notice(serverId, v.from, `\x01${reply}\x01`)) this.lastReply.set(serverId, now);
   }
 }

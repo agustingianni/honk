@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { server as testServer } from "../testFixtures.ts";
+import { fakeClock } from "../fakeClock.ts";
+import { CtcpQueries } from "./ctcpQueries.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
 import { pinByCommand } from "./trust.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
@@ -30,6 +32,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const isupport = new Isupport();
   // The hosts honk saw, by nick, for /ban.
   const hosts: Record<string, string> = { bob: "bob.example.org" };
+  const ctcpQueries = new CtcpQueries({ show: () => {} }, fakeClock(42));
   const session = {
     caps: new Set(caps),
     isupport,
@@ -83,11 +86,10 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     hostOf: (_id, nick) => hosts[nick],
-    // As CtcpQueries.ask does, on a clock that says 42.
-    askingCtcp: (_id, nick, command, text) => {
+    // The real CtcpQueries, on a clock that says 42.
+    askingCtcp: (id, nick, command, text) => {
       asked.push(`ctcp ${nick} ${command}`);
-      const sent = command === "PING" && !text ? "42" : text;
-      return sent ? `${command} ${sent}` : command;
+      return ctcpQueries.ask(id, nick, command, text);
     },
     cycle: (_id, channel, reason) => {
       sent.push(`cycle ${channel}${reason ? ` ${reason}` : ""}`);

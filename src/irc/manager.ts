@@ -588,7 +588,6 @@ export class IrcManager {
               notice: (serverId, nick, text) =>
                 this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
             },
-            undefined,
             options.ctcpTime,
           );
     this.log = options.log;
@@ -1533,11 +1532,14 @@ export class IrcManager {
     switch (v.type) {
       case "privmsg":
         // A query a bouncer plays back is old: its asker is not waiting any more.
-        if (!ev.replayed) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
+        if (fresh) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
-        if (v.ctcp) return ev.replayed ? undefined : this.ctcpQueries.notice(serverId, v, ev.ctx);
+        if (v.ctcp) {
+          if (fresh) this.ctcpQueries.notice(serverId, v, ev.ctx);
+          return;
+        }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
         return this.chat.notice(serverId, v, tags);

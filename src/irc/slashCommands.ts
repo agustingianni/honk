@@ -591,7 +591,7 @@ export class Commands {
         if (nick.startsWith(":")) return reply(colonTargetText(nick), "error");
         if (command === "ACTION") return reply("Use /me to send an action.", "error");
         // The words after the command as typed, with their inner spaces. /ping sends none.
-        const text = cmd === "ping" ? "" : rest.slice(nick.length).trimStart().slice(args[1]!.length).trimStart();
+        const text = cmd === "ping" ? "" : (/^\S+\s+\S+\s*(.*)$/.exec(rest)?.[1] ?? "");
         session.send("PRIVMSG", [nick, `\x01${this.host.askingCtcp(server.id, nick, command, text)}\x01`]);
         return;
       }

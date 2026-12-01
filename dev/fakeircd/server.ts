@@ -19,6 +19,7 @@ import { createServer as createTlsServer, type Server as TlsServer, TLSSocket } 
 import { type Clock, systemClock } from "../../src/clock.ts";
 import { parseModes } from "../../src/irc/protocol/channels.ts";
 import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
+import { parseCtcp } from "../../src/irc/protocol/view.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -1451,15 +1452,15 @@ export class FakeIrcd {
    *   PRIVMSG alice :\x01PING 123\x01 -> :alice!... NOTICE goose :\x01PING 123\x01
    */
   private answerCtcp(c: Client, from: string, text: string): void {
-    const m = /^\x01([^\s\x01]+)(?: (.*?))?\x01?$/.exec(text);
-    const command = m?.[1]?.toUpperCase();
-    const answers: Record<string, string> = {
-      VERSION: "fakeircd 1.0",
-      PING: m?.[2] ?? "",
-      TIME: new Date().toISOString(),
-    };
-    if (!command || !(command in answers)) return;
-    const body = `\x01${command}${answers[command] ? ` ${answers[command]}` : ""}\x01`;
+    const ctcp = parseCtcp(text);
+    if (!ctcp) return;
+    const answer =
+      ctcp.command === "VERSION" ? "fakeircd 1.0"
+      : ctcp.command === "PING" ? ctcp.text
+      : ctcp.command === "TIME" ? new Date(this.now()).toISOString()
+      : undefined;
+    if (answer === undefined) return;
+    const body = `\x01${ctcp.command}${answer ? ` ${answer}` : ""}\x01`;
     setTimeout(() => {
       if (this.clients.has(c)) this.deliver(from, "NOTICE", c.nick!, body, null);
     }, this.ctcpDelayMs);
