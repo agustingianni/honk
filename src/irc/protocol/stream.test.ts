@@ -95,7 +95,7 @@ describe("Stream", () => {
   });
 
   test("over the line limit: closed as incomplete, nothing lost; its later lines stay History until BATCH -ref", () => {
-    const { feed, show, seen } = setup({ idleMs: 60_000, maxLines: 3, maxOpen: 64 });
+    const { feed, show, seen } = setup({ ...DEFAULT_LIMITS, maxLines: 3 });
     feed("BATCH +h chathistory #c", ...[1, 2, 3, 4, 5].map((i) => `@batch=h PRIVMSG #c :${i}`));
     feed("@batch=h BATCH +m draft/multiline #c", "@batch=m PRIVMSG #c :A", "BATCH -m", "BATCH -h");
     expect(show()).toEqual([
@@ -112,6 +112,43 @@ describe("Stream", () => {
       "BATCH",
     ]);
     expect(seen.filter((i) => i.kind === "line" && i.msg.command === "PRIVMSG").every((i) => historyOf(i))).toBe(true);
+  });
+
+  test("nested past maxDepth: the root closes as incomplete, and deeper refs stay History (#386)", () => {
+    const { feed, show, s, seen } = setup({ ...DEFAULT_LIMITS, maxDepth: 3 });
+    feed("BATCH +a1 chathistory #c", "@batch=a1 BATCH +a2 t", "@batch=a2 BATCH +a3 t");
+    expect(s.openBatches).toBe(3);
+    feed("@batch=a3 BATCH +a4 t");
+    expect(s.openBatches).toBe(0);
+    expect(show().at(-1)).toBe("closed chathistory incomplete 0");
+    // Deeper still: each new ref stands for a4, so the parent chain stops growing.
+    for (let i = 5; i < 10; i++) feed(`@batch=a${i - 1} BATCH +a${i} t`);
+    feed("@batch=a9 PRIVMSG #c :deep");
+    const deep = seen.at(-1);
+    expect(deep?.kind === "line" && historyOf(deep)?.type).toBe("chathistory");
+    expect(deep?.batch?.ref).toBe("a4");
+  });
+
+  test("100,000 nested batches neither freeze honk nor overflow the stack on a disconnect (#386)", () => {
+    const { feed, s, bugs } = setup();
+    feed("BATCH +a0 chathistory #c");
+    for (let i = 1; i < 100_000; i++) feed(`@batch=a${i - 1} BATCH +a${i} t`);
+    expect(() => s.reset()).not.toThrow();
+    expect(bugs).toEqual([]);
+  });
+
+  test("BATCH lines inside a root count toward its line limit (#386)", () => {
+    const { feed, s } = setup({ ...DEFAULT_LIMITS, maxLines: 3 });
+    feed("BATCH +r t", ...[1, 2, 3].map((i) => `@batch=r BATCH +i${i} t`));
+    expect(s.openBatches).toBe(4);
+    feed("@batch=r BATCH +i4 t");
+    expect(s.openBatches).toBe(0);
+  });
+
+  test("a root closed by its own tagged BATCH -ref at the line limit closes once", () => {
+    const { feed, show } = setup({ ...DEFAULT_LIMITS, maxLines: 3 });
+    feed("BATCH +r chathistory #c", ...[1, 2, 3].map((i) => `@batch=r PRIVMSG #c :${i}`), "@batch=r BATCH -r");
+    expect(show().filter((x) => x.startsWith("closed"))).toEqual(["closed chathistory 3"]);
   });
 
   test("more than 64 open: the oldest root is closed", () => {

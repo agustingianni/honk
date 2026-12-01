@@ -10,6 +10,11 @@ import { nameKey, parseCasemapping, type Casemapping } from "../names.ts";
 /** STATUSMSG when the server sends none. */
 export const DEFAULT_STATUSMSG = "@+";
 
+/** "300" -> 300. Only digits: "", "1.5", "-5", "0x10", " 300" and "1e400" are not one. */
+export function wholeNumber(text: string | undefined): number | undefined {
+  return text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined;
+}
+
 const utf8 = new TextDecoder();
 const enc = new TextEncoder();
 
@@ -97,6 +102,12 @@ export class Isupport {
       if (prefix !== "" && prefixes.includes(prefix)) return { prefixes, limit: n === "" ? Infinity : Number(n) };
     }
     return undefined;
+  }
+
+  /** A length such as HOSTLEN or USERLEN. Undefined when missing, 0, or not plain digits (#386). */
+  length(key: string): number | undefined {
+    const n = wholeNumber(this.get(key));
+    return n === undefined || n < 1 ? undefined : n;
   }
 
   /** The server lets clients send fast (ergo, soju and InspIRCd in the lab). */

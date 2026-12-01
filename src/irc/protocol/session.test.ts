@@ -742,6 +742,25 @@ describe("Session", () => {
     expect(parts.join("")).toBe("word ".repeat(200));
   });
 
+  test("a huge USERLEN and HOSTLEN still leave room for text to a long channel name (#386)", async () => {
+    const { s, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome([":s 005 goose USERLEN=999 HOSTLEN=999999999 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~" + "u".repeat(18), host: "h".repeat(64) });
+    expect(s.say(`#${"c".repeat(199)}`, "hi")).toEqual(["hi"]);
+  });
+
+  test("a USERLEN or HOSTLEN that is not plain digits gives the default guess (#386)", async () => {
+    const { s, welcome, start } = setup({ rate: false });
+    await start();
+    await welcome([":s 005 goose USERLEN=1e1 HOSTLEN=0x40 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~uuuuuuuuuu", host: "h".repeat(63) });
+    await welcome([":s 005 goose USERLEN=abc HOSTLEN=2.5 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~uuuuuuuuuu", host: "h".repeat(63) });
+    await welcome([":s 005 goose USERLEN=-1 HOSTLEN=0 :are supported"]);
+    expect(s.self).toEqual({ nick: "goose", user: "~uuuuuuuuuu", host: "h".repeat(63) });
+  });
+
   test("send() refuses a line over 510 bytes instead of letting the server cut it", async () => {
     const { s, srv, welcome, start } = setup({ rate: false });
     await start();

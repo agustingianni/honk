@@ -383,12 +383,16 @@ export class Session implements Disposable {
     return this.me.nick;
   }
 
-  /** Our prefix as others see it. Until honk learns it, guesses as long as USERLEN and HOSTLEN allow. */
+  /**
+   * Our prefix as others see it. Until honk learns it, guesses as long as USERLEN and
+   * HOSTLEN allow. The guess is capped at 18 and 64, more than real servers use, so a
+   * hostile value still leaves room for text in a line (#386).
+   */
   get self(): SelfPrefix {
     return {
       nick: this.me.nick,
-      user: this.me.user ?? "~".padEnd(Number(this.isupport.get("USERLEN") ?? 10) + 1, "u"),
-      host: this.me.host ?? "h".repeat(Number(this.isupport.get("HOSTLEN") ?? 63)),
+      user: this.me.user ?? "~".padEnd(Math.min(this.isupport.length("USERLEN") ?? 10, 18) + 1, "u"),
+      host: this.me.host ?? "h".repeat(Math.min(this.isupport.length("HOSTLEN") ?? 63, 64)),
     };
   }
 
