@@ -30,6 +30,7 @@ import {
   unbanMasks,
   usage,
 } from "./commands.ts";
+import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -111,14 +112,17 @@ export interface CommandHost {
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
   joining(serverId: string, channel: string): void;
-  /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
-  askingTopic(serverId: string, channel: string): void;
+  /**
+   * You asked for a reply that shows only when asked, by channel, nick or WHO mask. See
+   * AskedReplies. "topic": /topic, whose reply always shows, with who set it. "modes":
+   * /mode or /raw MODE #honk, whose 324 and 329 show. "who", "whowas", "names": the
+   * commands of those names.
+   */
+  asking(serverId: string, kind: AskedKind, name: string): void;
   /** You typed /motd, so the whole MOTD shows, even one honk has seen. */
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
-  /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
-  askingModes(serverId: string, channel: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
@@ -495,7 +499,7 @@ export class Commands {
           return;
         }
         if (!rest) {
-          this.host.askingTopic(activeServerId, activeBuffer);
+          this.host.asking(activeServerId, "topic", activeBuffer);
           session.send("TOPIC", [activeBuffer]);
           return;
         }
@@ -521,7 +525,7 @@ export class Commands {
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
         // No modes: the server answers with the channel's modes (324), which then show.
-        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.askingModes(server.id, target);
+        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.asking(server.id, "modes", target);
         session.send("MODE", [target, ...modes]);
         return;
       }
@@ -593,6 +597,37 @@ export class Commands {
         return;
       }
 
+      case "who": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const mask = args[0] ?? (isChannelName(activeBuffer) ? activeBuffer : undefined);
+        if (!mask) return reply(`Use /who inside a channel, or name a channel or a mask. ${usage("who")}`, "error");
+        this.host.asking(server.id, "who", mask);
+        session.send("WHO", [mask]);
+        return;
+      }
+
+      case "whowas": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const nick = args[0];
+        if (!nick) return reply(usage("whowas"), "error");
+        if (nick.includes(",")) return reply(`/whowas looks up one nick. ${usage("whowas")}`, "error");
+        this.host.asking(server.id, "whowas", nick);
+        session.send("WHOWAS", [nick]);
+        return;
+      }
+
+      case "names": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const channel = args[0] ?? activeBuffer;
+        // NAMES with no channel lists every channel on the network, and "#a,#b" a reply per channel.
+        if (!isChannelName(channel) || channel.includes(",")) {
+          return reply(`Use /names inside a channel, or name one channel. ${usage("names")}`, "error");
+        }
+        this.host.asking(server.id, "names", channel);
+        session.send("NAMES", [channel]);
+        return;
+      }
+
       case "whois": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!args[0]) return reply(usage("whois"), "error");
@@ -628,10 +663,14 @@ export class Commands {
         session.sendRaw(rest);
         const sent = parseMessage(rest);
         const target = sent?.params[0];
-        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
-        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
-          this.host.askingModes(activeServerId, target);
-        }
+        if (!activeServerId || !sent || target === undefined || target.includes(",")) return;
+        const alone = sent.params.length === 1;
+        if (sent.command === "MODE" && alone && isChannelName(target)) this.host.asking(activeServerId, "modes", target);
+        // Their replies show as they do for /who, /whowas and /names. Not a WHOX "WHO #honk %nuh":
+        // its rows are 354, not 352.
+        if (sent.command === "WHO" && alone) this.host.asking(activeServerId, "who", target);
+        if (sent.command === "WHOWAS") this.host.asking(activeServerId, "whowas", target);
+        if (sent.command === "NAMES" && alone) this.host.asking(activeServerId, "names", target);
         return;
       }
 

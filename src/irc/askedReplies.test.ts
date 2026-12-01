@@ -48,3 +48,17 @@ test("clear forgets the asks and the follow-up", () => {
   asked.numeric();
   expect(asked.isNext("modes", "#rust")).toBe(false);
 });
+
+test("WHO, WHOWAS and NAMES asks are kept apart from each other and from the others (#365)", () => {
+  const asked = new AskedReplies();
+  asked.ask("who", "#honk");
+  asked.ask("names", "#honk");
+  asked.ask("whowas", "bob");
+  expect(asked.answered("topic", "#honk")).toBe(false);
+  expect(asked.answered("who", "#honk")).toBe(true);
+  expect(asked.answered("who", "#honk")).toBe(false);
+  // "406 bob :There was no such nickname": the 369 after it is not answered.
+  asked.failed("bob");
+  expect(asked.answered("whowas", "bob")).toBe(false);
+  expect(asked.answered("names", "#honk")).toBe(true);
+});

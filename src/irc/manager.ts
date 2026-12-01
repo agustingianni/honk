@@ -82,10 +82,16 @@ import {
   rememberText,
   linkText,
   replyKind,
+  namesLine,
   whoisDetail,
   whoisLines,
+  whoLines,
+  whoRow,
+  whowasLines,
   type Endpoint,
   type WhoisInfo,
+  type WhoRow,
+  type WhowasEntry,
 } from "./replies.ts";
 import { type LineTags, lineTags, MAX_LINE_BYTES, timestampParam } from "./ircLine.ts";
 import {
@@ -152,6 +158,7 @@ import {
   type SessionState,
   type StsStore,
 } from "./protocol/index.ts";
+import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -225,8 +232,12 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
-  /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
+  /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
   asked: AskedReplies;
+  /** The rows (352) of the WHO reply arriving, until its 315. */
+  whoRows: WhoRow[];
+  /** The WHOWAS replies arriving, from 314 to 369, by nameKey. */
+  whowas: Map<string, WhowasEntry[]>;
   /**
    * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
    * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
@@ -309,6 +320,8 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
+    whoRows: [],
+    whowas: new Map(),
     cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
@@ -764,6 +777,8 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
+    ctrl.whoRows = [];
+    ctrl.whowas.clear();
     ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
@@ -1832,7 +1847,14 @@ export class IrcManager {
         return;
       }
       case "312":
+        // In a WHOWAS reply: the server they were on.
+        if (this.addWhowas(serverId, args[0], { server: args[1], serverInfo: args[2] })) return;
         return this.addWhois(serverId, args[0], { server: args[1], serverInfo: args[2] });
+      case "330":
+        // "bob bob :was logged in as": in a WHOWAS reply, the account they used. In a
+        // WHOIS reply it is one more line, below.
+        if (this.addWhowas(serverId, args[0], { account: args[1] })) return;
+        break;
       case "313":
         return this.addWhois(serverId, args[0], { operator: args[1] });
       case "317":
@@ -1901,10 +1923,48 @@ export class IrcManager {
         // "= #honk :@alice +bob"
         conn.users.namesReply(args[1] ?? "", args[2] ?? "");
         return;
-      case "366":
+      case "366": {
         // A server sends no 331 for a channel with no topic, so the JOIN's ask ends here.
-        ctrl.topicOnJoin.delete(this.key(serverId, args[0] ?? ""));
-        return this.membership.endOfNames(conn.users, args[0] ?? "");
+        const channel = args[0] ?? "";
+        const key = this.key(serverId, channel);
+        ctrl.topicOnJoin.delete(key);
+        // The NAMES of a JOIN only fills the user list. One you asked for (/names) also shows.
+        const asked = ctrl.asked.answered("names", key);
+        const reply = this.membership.endOfNames(conn.users, channel, asked);
+        if (asked) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", namesLine(channel, reply)));
+        return;
+      }
+      // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
+      case "352":
+        ctrl.whoRows.push(whoRow(args, parsePrefix(session.isupport.prefix).symbols));
+        return;
+      case "315": {
+        const mask = args[0] ?? "";
+        const rows = ctrl.whoRows;
+        ctrl.whoRows = [];
+        if (!ctrl.asked.answered("who", this.key(serverId, mask))) return;
+        const target = this.replyTarget(serverId);
+        for (const text of whoLines(mask, rows)) this.pushMessage(serverId, target, makeMessage("system", text));
+        return;
+      }
+      // A WHOWAS reply: a 314 per time the nick was seen, each with a 312, then 369.
+      case "314": {
+        const [nick = "", username = "", host = "", , realname = ""] = args;
+        const key = this.key(serverId, nick);
+        ctrl.whowas.set(key, [...(ctrl.whowas.get(key) ?? []), { nick, username, host, realname }]);
+        return;
+      }
+      case "369": {
+        const nick = args[0] ?? "";
+        const key = this.key(serverId, nick);
+        const entries = ctrl.whowas.get(key) ?? [];
+        ctrl.whowas.delete(key);
+        // After a 406 (no record of the nick), the ask has ended and the error said it.
+        if (!ctrl.asked.answered("whowas", key)) return;
+        const target = this.replyTarget(serverId);
+        for (const text of whowasLines(nick, entries)) this.pushMessage(serverId, target, makeMessage("system", text));
+        return;
+      }
       case "375":
         ctrl.motd = [];
         return;
@@ -2000,6 +2060,18 @@ export class IrcManager {
     server.away = away ? asked || server.away || "" : undefined;
     const text = !away ? "You are back." : server.away ? `You are away: ${server.away}.` : "You are away.";
     this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
+  }
+
+  /**
+   * Adds `fields` to the last entry of the WHOWAS reply arriving for `nick`. False if
+   * none is arriving: the reply is a WHOIS one.
+   */
+  private addWhowas(serverId: string, nick: string | undefined, fields: Partial<WhowasEntry>): boolean {
+    const entries = this.getControl(serverId).whowas.get(this.key(serverId, nick ?? ""));
+    const last = entries?.at(-1);
+    if (!entries || !last) return false;
+    entries[entries.length - 1] = { ...last, ...fields };
+    return true;
   }
 
   private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {
@@ -3428,8 +3500,7 @@ export class IrcManager {
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
-    askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
-    askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
+    asking: (serverId, kind, name) => void this.getControl(serverId).asked.ask(kind, this.key(serverId, name)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),

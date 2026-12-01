@@ -83,8 +83,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     useKeys: () => {},
     focus: () => {},
     joining: (_id, channel) => void joining.push(channel),
-    askingTopic: (_id, channel) => void asked.push(channel),
-    askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
+    asking: (_id, kind, name) => void asked.push(kind === "topic" ? name : `${kind} ${name}`),
     hostOf: (_id, nick) => hosts[nick],
     // The real CtcpQueries, on a clock that says 42.
     askingCtcp: (id, nick, command, text) => {
@@ -735,5 +734,47 @@ describe("/ctcp and /ping (#366)", () => {
     expect(replies[3]).toBe("error: Use /me to send an action.");
     expect(replies[4]).toStartWith("error: ");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("/who, /whowas and /names (#365)", () => {
+  test("/who and /names ask about the channel you are in, or the one you name", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("who");
+    commands.run("who *.example.org");
+    commands.run("names");
+    commands.run("names #go");
+    commands.run("whowas bob");
+    expect(sent).toEqual(["WHO #rust", "WHO *.example.org", "NAMES #rust", "NAMES #go", "WHOWAS bob"]);
+    expect(asked).toEqual(["who #rust", "who *.example.org", "names #rust", "names #go", "whowas bob"]);
+  });
+
+  test("/who and /names outside a channel, and /whowas without one nick, say how to use them", () => {
+    const { sent, asked, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("who");
+    commands.run("names");
+    commands.run("names #a,#b");
+    commands.run("whowas");
+    commands.run("whowas bob,alice");
+    expect(replies).toEqual([
+      "error: Use /who inside a channel, or name a channel or a mask. Usage: /who [#channel|mask]",
+      "error: Use /names inside a channel, or name one channel. Usage: /names [#channel]",
+      "error: Use /names inside a channel, or name one channel. Usage: /names [#channel]",
+      "error: Usage: /whowas <nick>",
+      "error: /whowas looks up one nick. Usage: /whowas <nick>",
+    ]);
+    expect(sent).toEqual([]);
+    expect(asked).toEqual([]);
+  });
+
+  test("/raw WHO, WHOWAS and NAMES ask as the commands do; a WHOX WHO does not", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("raw WHO #rust");
+    commands.run("raw WHO #rust %nuh");
+    commands.run("raw WHOWAS bob 5");
+    commands.run("raw NAMES #go");
+    commands.run("raw NAMES #a,#b");
+    expect(asked).toEqual(["who #rust", "whowas bob", "names #go"]);
+    expect(sent.length).toBe(5);
   });
 });

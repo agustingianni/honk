@@ -10,8 +10,12 @@ import {
   forgotText,
   formatDuration,
   ERROR_NUMERICS,
+  namesLine,
   whoisDetail,
   whoisLines,
+  whoLines,
+  whoRow,
+  whowasLines,
 } from "./replies.ts";
 
 const at = { host: "irc.example.org", port: 6697 };
@@ -274,6 +278,60 @@ describe("whoisLines", () => {
     expect(whoisLines({ nick: "bob", username: "bob", host: "h", realname: "bob" })).toEqual([
       "bob is bob@h",
     ]);
+  });
+});
+
+describe("WHO, WHOWAS and NAMES (#365)", () => {
+  test("a 352 gives the nick, its channel mode, away and IRC operator", () => {
+    const row = (flags: string, last = "0 Alice Liddell") =>
+      whoRow(["#honk", "~a", "a.example.org", "irc.example.org", "alice", flags, last], "~&@%+");
+    expect(row("H@")).toEqual({
+      nick: "alice",
+      username: "~a",
+      host: "a.example.org",
+      realname: "Alice Liddell",
+      prefix: "@",
+      away: false,
+      operator: false,
+    });
+    expect(row("G*+")).toMatchObject({ prefix: "+", away: true, operator: true });
+    // "B" (a bot, on some servers) is not a channel mode.
+    expect(row("HB")).toMatchObject({ prefix: "", away: false });
+    expect(row("H", "0")).toMatchObject({ realname: "" });
+  });
+
+  test("a WHO reply counts the people, then one line each", () => {
+    const rows = [
+      whoRow(["#honk", "~a", "a.host", "s", "alice", "H@", "0 Alice"], "@+"),
+      whoRow(["#honk", "bob", "b.host", "s", "bob", "G*", "0 bob"], "@+"),
+    ];
+    expect(whoLines("#honk", rows)).toEqual([
+      "#honk: 2 people",
+      "@alice is ~a@a.host (Alice)",
+      "bob is bob@b.host, away, an IRC operator",
+    ]);
+    expect(whoLines("bob", rows.slice(1))[0]).toBe("bob: 1 person");
+    expect(whoLines("*.example.org", [])).toEqual(["No one matches *.example.org."]);
+  });
+
+  test("a WHOWAS reply is a line per time the nick was seen", () => {
+    const bob = { nick: "bob", username: "~bob", host: "example.org", realname: "Bob Smith" };
+    expect(
+      whowasLines("bob", [
+        { ...bob, server: "irc.libera.chat", serverInfo: "Mon Dec 1 10:00:00 2025", account: "bobby" },
+        { ...bob, realname: "bob" },
+      ]),
+    ).toEqual([
+      "bob was ~bob@example.org (Bob Smith) on irc.libera.chat (Mon Dec 1 10:00:00 2025)",
+      "bob was logged in as bobby",
+      "bob was ~bob@example.org",
+    ]);
+    expect(whowasLines("bob", [])).toEqual(["The server has no record of bob."]);
+  });
+
+  test("a NAMES reply is one line with the count", () => {
+    expect(namesLine("#honk", [{ prefix: "@", nick: "alice" }, { prefix: "", nick: "bob" }])).toBe("#honk (2): @alice bob");
+    expect(namesLine("#honk", [])).toBe("The server shows no one in #honk.");
   });
 });
 

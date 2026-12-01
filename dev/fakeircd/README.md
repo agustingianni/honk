@@ -52,7 +52,7 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - Each new channel starts with the fake users `@alice +bob carol`.
 - CHATHISTORY LATEST, BEFORE, AFTER and TARGETS, served from the messages it really saw,
   plus made-up older lines that you add with `/history`.
-- WHOIS, NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
+- WHOIS, WHO (a channel or one nick), WHOWAS (fake users that quit), NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
 - MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
   and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
   `irc.op("#honk", "goose")` makes ChanServ op a nick.

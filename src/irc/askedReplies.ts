@@ -5,15 +5,26 @@
  *
  *   /topic #honk          ask("topic", "#honk")   its 331 or 332 is answered("topic", "#honk")
  *   /raw MODE #honk       ask("modes", "#honk")   its 324 is answered("modes", "#honk")
+ *   /who #honk            ask("who", "#honk")     its 315 is answered("who", "#honk")
+ *   /whowas bob           ask("whowas", "bob")    its 369 is answered("whowas", "bob")
+ *   /names #honk          ask("names", "#honk")   its 366 is answered("names", "#honk")
+ *
+ * The key is the channel's or the nick's nameKey, or a WHO mask such as "*.example.org".
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
  * of any kind ends it, since a server may send none (RFC 2812 has no 333).
  */
-export type AskedKind = "topic" | "modes";
+export type AskedKind = "topic" | "modes" | "who" | "whowas" | "names";
 
 export class AskedReplies {
-  private readonly asked: Record<AskedKind, Set<string>> = { topic: new Set(), modes: new Set() };
+  private readonly asked: Record<AskedKind, Set<string>> = {
+    topic: new Set(),
+    modes: new Set(),
+    who: new Set(),
+    whowas: new Set(),
+    names: new Set(),
+  };
   /** The follow-up the next numeric may be, as "kind channel". */
   private next?: string;
   /** The follow-up the current numeric may be. */

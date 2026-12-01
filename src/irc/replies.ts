@@ -618,6 +618,95 @@ function realHost(words: string[]): string {
   return kept.join(" ");
 }
 
+/** One row of a WHO reply (352). */
+export interface WhoRow {
+  nick: string;
+  username: string;
+  host: string;
+  realname: string;
+  /** The highest channel mode, such as "@", or "". */
+  prefix: string;
+  away: boolean;
+  operator: boolean;
+}
+
+/**
+ * A 352 as a WhoRow. `args` are its params after your nick, and `symbols` the PREFIX
+ * symbols, such as "@+":
+ *
+ *   #honk ~a fake.host fake.irc alice H@ :0 Alice  -> alice, @, here
+ *   * ~b b.host fake.irc bob G* :2 Bob             -> bob, away, an IRC operator
+ */
+export function whoRow(args: readonly string[], symbols: string): WhoRow {
+  const [, username = "", host = "", , nick = "", flags = "", last = ""] = args;
+  // The flags: H (here) or G (gone), then "*" for an IRC operator, then the channel modes.
+  const prefix = [...flags.slice(1)].find((c) => symbols.includes(c)) ?? "";
+  // The last param is "<hopcount> <realname>".
+  const space = last.indexOf(" ");
+  const realname = space === -1 ? "" : last.slice(space + 1);
+  return { nick, username, host, realname, prefix, away: flags.startsWith("G"), operator: flags.includes("*") };
+}
+
+/**
+ * A WHO reply as one line per person, after a line that counts them:
+ *
+ *   #honk: 2 people
+ *   @alice is ~a@fake.host (Alice Liddell)
+ *   bob is ~b@b.host, away, an IRC operator
+ */
+export function whoLines(mask: string, rows: readonly WhoRow[]): string[] {
+  if (rows.length === 0) return [`No one matches ${mask}.`];
+  const lines = [`${mask}: ${rows.length} ${rows.length === 1 ? "person" : "people"}`];
+  for (const r of rows) {
+    const real = r.realname && r.realname !== r.nick ? ` (${r.realname})` : "";
+    const notes = [r.away && "away", r.operator && "an IRC operator"].filter(Boolean);
+    lines.push(`${r.prefix}${r.nick} is ${r.username}@${r.host}${real}${notes.map((n) => `, ${n}`).join("")}`);
+  }
+  return lines;
+}
+
+/** One person a WHOWAS reply names: a 314, with the 312 and 330 after it. */
+export interface WhowasEntry {
+  nick: string;
+  username: string;
+  host: string;
+  realname: string;
+  /** The server they were on (312), and what it says about it, often the time they left. */
+  server?: string;
+  serverInfo?: string;
+  /** The account they were logged in to (330). */
+  account?: string;
+}
+
+/**
+ * A WHOWAS reply as a line per entry, the newest first, as the server sends it:
+ *
+ *   bob was ~bob@example.org (Bob Smith) on irc.libera.chat (Mon Dec 1 10:00:00 2025)
+ *   bob was logged in as bob
+ */
+export function whowasLines(nick: string, entries: readonly WhowasEntry[]): string[] {
+  // As a 406 says it: some servers send only the 369.
+  if (entries.length === 0) return [`The server has no record of ${nick}.`];
+  const lines: string[] = [];
+  for (const e of entries) {
+    const real = e.realname && e.realname !== e.nick ? ` (${e.realname})` : "";
+    const on = e.server ? ` on ${e.server}${e.serverInfo ? ` (${e.serverInfo})` : ""}` : "";
+    lines.push(`${e.nick} was ${e.username}@${e.host}${real}${on}`);
+    if (e.account) lines.push(`${e.nick} was logged in as ${e.account}`);
+  }
+  return lines;
+}
+
+/**
+ * A NAMES reply as one line, in user list order:
+ *
+ *   #honk (3): @alice +bob carol
+ */
+export function namesLine(channel: string, users: readonly { prefix: string; nick: string }[]): string {
+  if (users.length === 0) return `The server shows no one in ${channel}.`;
+  return `${channel} (${users.length}): ${users.map((u) => u.prefix + u.nick).join(" ")}`;
+}
+
 /** What a FAIL for each command means, in front of the server's reason. */
 const STANDARD_REPLY_PREFIX: Record<string, string> = {
   CHATHISTORY: "Could not load history",

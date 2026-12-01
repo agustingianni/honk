@@ -290,6 +290,8 @@ export class FakeIrcd {
   private away = new Map<string, string>();
   /** More WHOIS lines per nick, such as "671 :is using a secure connection" (see setWhoisLines). */
   private whoisLines = new Map<string, string[]>();
+  /** When each fake user that quit left, newest first, by folded nick: WHOWAS answers with them. */
+  private gone = new Map<string, { nick: string; at: number }[]>();
   /**
    * The fake users online, by folded nick. A fake user is online from the time it first
    * shows up (in a channel, or as the sender of a line) until it quits. A client is
@@ -527,6 +529,7 @@ export class FakeIrcd {
     }
     // Like Solanum, MONITOR hears of it before the channels do.
     this.setPresent(nick, false);
+    this.gone.set(this.lower(nick), [{ nick, at: this.now() }, ...(this.gone.get(this.lower(nick)) ?? [])]);
     const event = `QUIT :${reason}`;
     this.leaveAll(nick, `:${hostmask(nick)} ${event}`, undefined, this.storeEvent(nick, this.channelsOf(nick), event));
   }
@@ -1028,7 +1031,9 @@ export class FakeIrcd {
       case "WHOIS":
         return this.onWhois(c, params[params.length - 1] ?? "");
       case "WHO":
-        return this.reply(c, "315", `${params[0] ?? "*"} :End of /WHO list.`);
+        return this.onWho(c, params[0] ?? "*");
+      case "WHOWAS":
+        return this.onWhowas(c, params[0] ?? "");
       case "MODE":
         return this.onMode(c, params);
       case "KICK":
@@ -1539,6 +1544,37 @@ export class FakeIrcd {
       this.reply(c, code, [shown, ...rest].join(" "));
     }
     this.reply(c, "318", `${shown} :End of /WHOIS list.`);
+  }
+
+  /**
+   * WHO `mask`: a 352 per member of a channel, or for the one nick the mask names. A
+   * mask with wildcards matches nobody here.
+   *
+   *   352 goose #honk ~alice fake.host fake.irc alice H@ :0 alice the fake user
+   */
+  private onWho(c: Client, mask: string): void {
+    const ch = this.channels.get(this.lower(mask));
+    const row = (channel: string, nick: string, prefix: string) => {
+      const client = this.clientByNick(nick);
+      const shown = client?.nick ?? nick;
+      const here = this.away.has(this.lower(nick)) ? "G" : "H";
+      const real = `${shown} the ${client ? "client" : "fake user"}`;
+      this.reply(c, "352", `${channel} ~${this.lower(shown)} fake.host ${SERVER_NAME} ${shown} ${here}${prefix} :0 ${real}`);
+    };
+    if (ch) for (const m of ch.members.values()) row(ch.name, m.nick, m.prefix);
+    else if (this.clientByNick(mask) || this.isFakeUser(mask)) row("*", mask, "");
+    this.reply(c, "315", `${mask} :End of /WHO list.`);
+  }
+
+  /** WHOWAS `nick`: a 314 and a 312 for each time a fake user of that nick quit, else 406. */
+  private onWhowas(c: Client, nick: string): void {
+    const gone = this.gone.get(this.lower(nick)) ?? [];
+    if (gone.length === 0) this.reply(c, "406", `${nick} :There was no such nickname`);
+    for (const g of gone) {
+      this.reply(c, "314", `${g.nick} ~${this.lower(g.nick)} fake.host * :${g.nick} the fake user`);
+      this.reply(c, "312", `${g.nick} ${SERVER_NAME} :${new Date(g.at).toUTCString()}`);
+    }
+    this.reply(c, "369", `${nick} :End of WHOWAS`);
   }
 
   /** Answers the CHATHISTORY requests that holdHistoryIn held, and stops holding. */
