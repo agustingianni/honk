@@ -31,6 +31,7 @@ import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
 import { configRenameHint, selfJoinText } from "./eventText.ts";
 import { Chat, isMentionIn } from "./chat.ts";
+import { AskedReplies } from "./askedReplies.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
   askBackfill,
@@ -206,29 +207,14 @@ interface ServerControl {
   missedTimer: ReturnType<typeof setTimeout> | null;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
-  /**
-   * Channels (by nameKey) where you typed /topic, so their topic reply always shows.
-   * Its 331 or 332 ends the ask, and so does an error that names the channel.
-   */
-  topicAsked: Set<string>;
-  /**
-   * The channel of a 332 you asked for, while its 333 (who set it) may come next. Any
-   * other numeric ends it: a 333 is optional (RFC 2812 has none).
-   */
-  topicWhoNext?: string;
+  /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
+  asked: AskedReplies;
   /**
    * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
    * topic that comes with the JOIN shows. A Bouncer's or a reconnect's join keeps it
    * in the header only.
    */
   topicOnJoin: Set<string>;
-  /**
-   * Channels (by nameKey) whose modes you asked for (/raw MODE #honk), so their 324
-   * shows. The 324 or an error that names the channel ends the ask.
-   */
-  modesAsked: Set<string>;
-  /** The channel of a 324 you asked for, while its 329 (when it was made) may come next. */
-  createdNext?: string;
   /** The /history requests waiting for their batch (or FAIL), oldest first. */
   historyRequests: HistoryRequest[];
   /** Where the last History batch of each Buffer (by nameKey) reached back to. See askOlder. */
@@ -299,9 +285,8 @@ function createControl(): ServerControl {
     missedTimer: null,
     targetsAsked: false,
     pendingWhois: new Set(),
-    topicAsked: new Set(),
+    asked: new AskedReplies(),
     topicOnJoin: new Set(),
-    modesAsked: new Set(),
     historyRequests: [],
     historyEdges: new Map(),
     awayShown: new Map(),
@@ -724,13 +709,10 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
-    ctrl.topicAsked.clear();
+    ctrl.asked.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
-    ctrl.topicWhoNext = undefined;
-    ctrl.modesAsked.clear();
-    ctrl.createdNext = undefined;
     ctrl.awayShown.clear();
     const prefix = joinPrefix(serverId);
     for (const key of this.requestedJoins.keys()) {
@@ -1678,10 +1660,7 @@ export class IrcManager {
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
     const ctrl = this.getControl(serverId);
     const session = conn.session;
-    const topicWhoNext = ctrl.topicWhoNext;
-    ctrl.topicWhoNext = undefined;
-    const createdNext = ctrl.createdNext;
-    ctrl.createdNext = undefined;
+    ctrl.asked.numeric();
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
@@ -1736,8 +1715,8 @@ export class IrcManager {
       case "332": {
         const channel = args[0] ?? "";
         const key = this.key(serverId, channel);
-        const asked = ctrl.topicAsked.delete(key);
-        if (asked && code === "332") ctrl.topicWhoNext = key;
+        const asked = ctrl.asked.answered("topic", key);
+        if (asked && code === "332") ctrl.asked.expectNext("topic", key);
         const joined = ctrl.topicOnJoin.delete(key);
         const topic = code === "332" ? (args[1] ?? "") : "";
         if (this.membership.topicReply(serverId, channel, topic, { asked, joined })) return;
@@ -1750,7 +1729,7 @@ export class IrcManager {
       case "333": {
         // "#honk alice!a@host 1764338580": the topic on join leaves it out, as before.
         const [channel = "", who = "", setAt = ""] = args;
-        if (topicWhoNext === this.key(serverId, channel)) this.membership.topicSetBy(serverId, channel, who, setAt);
+        if (ctrl.asked.isNext("topic", this.key(serverId, channel))) this.membership.topicSetBy(serverId, channel, who, setAt);
         return;
       }
       case "324": {
@@ -1758,14 +1737,14 @@ export class IrcManager {
         // sends one unasked when it joins the channel again.
         const [channel = "", ...modes] = args;
         const key = this.key(serverId, channel);
-        if (!ctrl.modesAsked.delete(key)) return;
-        ctrl.createdNext = key;
+        if (!ctrl.asked.answered("modes", key)) return;
+        ctrl.asked.expectNext("modes", key);
         return this.membership.modesReply(serverId, channel, modes, this.replyTarget(serverId));
       }
       case "329": {
         // "#honk 1764338580", right after the 324 you asked for.
         const [channel = "", createdAt = ""] = args;
-        if (createdNext !== this.key(serverId, channel)) return;
+        if (!ctrl.asked.isNext("modes", this.key(serverId, channel))) return;
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
       }
       case "353":
@@ -1808,11 +1787,7 @@ export class IrcManager {
     if (code === "465" || (!ctrl.registered && LOGIN_NUMERICS.has(code))) return;
     const name = ERROR_NUMERICS[code];
     // "403 #gone :No such channel" answers a /topic too.
-    if (name && args[0]) {
-      const key = this.key(serverId, args[0]);
-      ctrl.topicAsked.delete(key);
-      ctrl.modesAsked.delete(key);
-    }
+    if (name && args[0]) ctrl.asked.failed(this.key(serverId, args[0]));
     // ":srv 470 goose #old #new :Forwarding": your nick first, the text last.
     if (name) this.onNumeric(serverId, name, args.slice(0, -1), args.at(-1) ?? "");
   }
@@ -3252,8 +3227,8 @@ export class IrcManager {
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
-    askingTopic: (serverId, channel) => void this.getControl(serverId).topicAsked.add(this.key(serverId, channel)),
-    askingModes: (serverId, channel) => void this.getControl(serverId).modesAsked.add(this.key(serverId, channel)),
+    askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
+    askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
