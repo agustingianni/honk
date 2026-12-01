@@ -19,6 +19,7 @@
 
 import { bufferKey, makeMessage } from "./buffers.ts";
 import { isShown } from "./chat.ts";
+import type { IgnoreType } from "./ignore.ts";
 import { lineTags, timestampParam } from "./ircLine.ts";
 import type { LineTime } from "../clock.ts";
 import type { LatestReply } from "./offlineTimes.ts";
@@ -339,6 +340,8 @@ export interface HistoryHost {
    * next /history asks from there (see askOlder). History updates it.
    */
   edges(serverId: string): Map<string, HistoryEdge>;
+  /** True if you ignore the sender `source` of a line of this type (see ignore.ts). The Log still keeps it. */
+  ignored(serverId: string, source: string | undefined, type: IgnoreType): boolean;
 }
 
 /**
@@ -451,7 +454,9 @@ export class History {
         isSelf,
         isHistory: true,
       });
-      const isNew = !logOnly && this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
+      // A line of someone you ignore goes to the Log only (#361).
+      const hidden = this.host.ignored(serverId, msg.source, cmd === "NOTICE" ? "notices" : "msgs");
+      const isNew = !logOnly && !hidden && this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
       if (!request) {
         const time = shown.timestamp.getTime();

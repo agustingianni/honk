@@ -63,6 +63,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
   connecting: `null` (the default) sends no MONITOR, and `Infinity` sends it with no limit.
+- SILENCE, only to record it: set `irc.silenceLimit` before connecting to send
+  `SILENCE=<limit>` in 005. `SILENCE +mask` and `-mask` then change `irc.silenced`,
+  and nothing is dropped. `null` (the default) sends no SILENCE, and the command gets 421.
 - LIST, as Solanum answers it: 321, one 322 per channel with users (count and topic),
   323. `ELIST=U` and `SAFELIST` are in 005, so `LIST >2` and `LIST <5` filter by user
   count. Masks and other conditions are ignored, and the whole list is sent, as ergo
