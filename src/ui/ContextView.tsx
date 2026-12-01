@@ -8,8 +8,8 @@ import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
 import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
-import type { Frames } from "./wheelScroll.ts";
-import { useWheelScroll } from "./useWheelScroll.ts";
+import type { Frames } from "./smoothScroll.ts";
+import { halfPage, useSmoothScroll } from "./useSmoothScroll.ts";
 
 interface ContextViewProps {
   context: LogContext;
@@ -25,8 +25,8 @@ interface ContextViewProps {
    * syntax when the Log keeps none for the hit's Network.
    */
   server: ServerState | undefined;
-  /** For a test: see useWheelScroll. */
-  wheelFrames?: Frames;
+  /** For a test: see useSmoothScroll. */
+  scrollFrames?: Frames;
 }
 
 
@@ -41,10 +41,10 @@ export function ContextView({
   onBack,
   nickColumnMax,
   server,
-  wheelFrames,
+  scrollFrames,
 }: ContextViewProps) {
   const scrollRef = useRef<ScrollBoxRenderable>(null);
-  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
+  const { scrollboxProps: wheelProps, slide } = useSmoothScroll(scrollRef, scrollFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
@@ -57,12 +57,12 @@ export function ContextView({
 
   useKeyboard((key) => {
     if (!focused) return;
-    const sb = scrollRef.current;
     if (key.name === "escape") onBack();
     else if (key.name === "pageup" || key.name === "pagedown") {
-      sb?.scrollBy(key.name === "pageup" ? -0.5 : 0.5, "viewport");
+      const rows = halfPage(scrollRef.current);
+      slide(key.name === "pageup" ? -rows : rows);
     } else if (key.name === "up" || key.name === "down") {
-      sb?.scrollBy(key.name === "up" ? -1 : 1);
+      slide(key.name === "up" ? -1 : 1);
     }
   });
 

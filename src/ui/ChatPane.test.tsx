@@ -12,7 +12,7 @@ import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
-import { manualFrames } from "./wheelScroll.ts";
+import { manualFrames } from "./smoothScroll.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
 /** Noon today, so the buffer starts on today and gets no day divider. */
@@ -697,13 +697,13 @@ describe("the header while scrolled up", () => {
 
   /** Renders `buffer`, by default with Lines from 2 days ago, yesterday, and today, at the bottom. */
   async function renderDays(buffer: Partial<BufferState>, width = 60) {
-    const wheelFrames = manualFrames();
-    const pane = await renderPane({ topic: "be nice", messages: linesOn([2, 1, 0]), ...buffer }, width, { wheelFrames });
+    const scrollFrames = manualFrames();
+    const pane = await renderPane({ topic: "be nice", messages: linesOn([2, 1, 0]), ...buffer }, width, { scrollFrames });
     /** The text row of the header, under its top padding, with each run of spaces cut to two. */
     const header = () => pane.captureCharFrame().split("\n")[1]!.trim().replace(/ {2,}/g, "  ");
     /** Turns the wheel `notches` times over the feed, 3 rows each. */
     const wheel = async (direction: "up" | "down", notches: number) => {
-      for (let i = 0; i < notches; i++) await turnWheel(pane, wheelFrames, direction);
+      for (let i = 0; i < notches; i++) await turnWheel(pane, scrollFrames, direction);
       // A frame can set the day too, after its layout.
       await act(() => pane.renderOnce());
     };
@@ -908,12 +908,12 @@ describe("a run of joins, parts and quits", () => {
       event(9, "w", "join"),
     ];
     let loaded = false;
-    const wheelFrames = manualFrames();
+    const scrollFrames = manualFrames();
     const pane = await statefulPane(
       { messages: newer },
       {
         paneWidth: 80,
-        wheelFrames,
+        scrollFrames,
         onLoadOlder: () => {
           if (loaded) return 0;
           loaded = true;
@@ -929,7 +929,7 @@ describe("a run of joins, parts and quits", () => {
       // Up to the load, and no further: a turn of the wheel after it scrolls the older
       // Lines into view. How far one turn goes depends on timing, so the old fixed 15
       // turns failed most runs on their own.
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, wheelFrames, "up");
+      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
       // The first chat row under the header is the run, now with v and w in it.
@@ -946,12 +946,12 @@ describe("a run of joins, parts and quits", () => {
     const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
     const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
     let loaded = false;
-    const wheelFrames = manualFrames();
+    const scrollFrames = manualFrames();
     const pane = await statefulPane(
       { messages: newer },
       {
         paneWidth: 80,
-        wheelFrames,
+        scrollFrames,
         joinPart: "none",
         onLoadOlder: () => {
           if (loaded) return 0;
@@ -964,7 +964,7 @@ describe("a run of joins, parts and quits", () => {
     );
     try {
       await pane.renderOnce();
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, wheelFrames, "up");
+      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
       const rows = dividerRows(pane.captureCharFrame().split("\n"));

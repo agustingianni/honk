@@ -1,6 +1,6 @@
 /**
  * Runs a function before the next frame is drawn: the renderer's requestAnimationFrame
- * in the app (see useWheelScroll), and manualFrames, a queue a test runs by hand.
+ * in the app (see useSmoothScroll), and manualFrames, a queue a test runs by hand.
  */
 export interface Frames {
   /** Returns a handle for `cancel`, or null when no frame will come. */
@@ -8,7 +8,7 @@ export interface Frames {
   cancel(handle: unknown): void;
 }
 
-/** What WheelScroll moves: an OpenTUI scrollbox, or a stand-in in a test. */
+/** What SmoothScroll moves: an OpenTUI scrollbox, or a stand-in in a test. */
 export interface ScrollTarget {
   readonly scrollTop: number;
   scrollBy(rows: number): void;
@@ -16,7 +16,7 @@ export interface ScrollTarget {
 
 /**
  * Moves a scroll view a few rows per frame instead of all at once, so a turn of the
- * wheel slides instead of jumping. A terminal moves text by whole rows only, so this
+ * wheel or a PageUp slides instead of jumping. A terminal moves text by whole rows only, so this
  * is as smooth as a terminal can scroll.
  *
  * Each step moves a third of the rows still to go, at least one. A small turn moves
@@ -33,7 +33,7 @@ export interface ScrollTarget {
  * something else moved the view since the last step, such as a key, a jump to a search
  * hit, the scrollbar, or a switch to another scrollbox. So no jump needs to stop it.
  */
-export class WheelScroll {
+export class SmoothScroll {
   private pending = 0;
   private frame: unknown = null;
   /** Where the last step left the view. */
@@ -45,9 +45,12 @@ export class WheelScroll {
     private readonly frames: Frames,
   ) {}
 
-  /** Adds `rows` (negative is up) to the rows still to go. */
+  /**
+   * Adds `rows` (negative is up) to the rows still to go. A turn the other way, or one
+   * after something else moved the view, starts a new slide from where the view is.
+   */
   scroll(rows: number): void {
-    if (this.pending * rows < 0) this.stop();
+    if (this.pending * rows < 0 || this.movedElsewhere()) this.stop();
     this.pending += rows;
     if (this.frame === null) this.step(false);
   }
@@ -59,11 +62,21 @@ export class WheelScroll {
     this.frame = null;
   }
 
+  /**
+   * True if a slide runs and the view is not where its last step left it. `frame` is
+   * set while a slide runs, also inside its own frame, until `step` clears it.
+   */
+  private movedElsewhere(): boolean {
+    if (this.frame === null) return false;
+    const target = this.target();
+    return this.last?.target !== target || this.last.top !== target?.scrollTop;
+  }
+
   private step(continuing: boolean): void {
+    if (continuing && this.movedElsewhere()) return this.stop();
     this.frame = null;
     const target = this.target();
-    const moved = continuing && (this.last?.target !== target || this.last.top !== target?.scrollTop);
-    if (this.pending === 0 || !target || moved) return this.stop();
+    if (this.pending === 0 || !target) return this.stop();
     const rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
     // OpenTUI applies a scrollBy again after the next layout. Up at the top it moves
     // nothing now, but after a load of older Lines it would pull the view to the top.

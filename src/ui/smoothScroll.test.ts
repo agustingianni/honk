@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { manualFrames, type ScrollTarget, WheelScroll } from "./wheelScroll.ts";
+import { manualFrames, type ScrollTarget, SmoothScroll } from "./smoothScroll.ts";
 
 /** A view `height` rows tall, scrolled to `top`, that records each step. */
 function view(height = 1000, top = 500) {
@@ -16,18 +16,18 @@ function view(height = 1000, top = 500) {
   return target;
 }
 
-/** A WheelScroll on frames run by hand, moving `target`. */
+/** A SmoothScroll on frames run by hand, moving `target`. */
 function setup(target = view()) {
   const queue = manualFrames();
   let current: ScrollTarget | null = target;
-  const wheel = new WheelScroll(() => current, queue);
+  const wheel = new SmoothScroll(() => current, queue);
   const frames = (n: number) => {
     for (let i = 0; i < n; i++) queue.run();
   };
   return { queue, wheel, frames, target, swap: (next: ScrollTarget | null) => (current = next) };
 }
 
-describe("WheelScroll", () => {
+describe("SmoothScroll", () => {
   test("moves one row at once and the rest one per frame", () => {
     const s = setup();
     s.wheel.scroll(3);
@@ -98,6 +98,17 @@ describe("WheelScroll", () => {
     expect(s.target.scrollTop).toBe(201);
   });
 
+  test("a turn after something else moved the view starts there, at once", () => {
+    const s = setup();
+    s.wheel.scroll(30);
+    s.target.scrollTop = 200;
+    s.wheel.scroll(3);
+    // The 20 rows left of the old slide are gone, and the new one moves at once.
+    expect(s.target.scrollTop).toBe(201);
+    s.frames(20);
+    expect(s.target.scrollTop).toBe(203);
+  });
+
   test("never moves another view, such as the next Buffer's", () => {
     const s = setup();
     s.wheel.scroll(30);
@@ -110,7 +121,7 @@ describe("WheelScroll", () => {
 
   test("with no frame to come, the next turn steps at once", () => {
     const target = view();
-    const wheel = new WheelScroll(() => target, { request: () => null, cancel: () => {} });
+    const wheel = new SmoothScroll(() => target, { request: () => null, cancel: () => {} });
     wheel.scroll(3);
     wheel.scroll(3);
     expect(target.steps).toEqual([1, 1]);
