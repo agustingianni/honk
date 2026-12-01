@@ -463,8 +463,10 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
         return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then ${RESTART}.`;
       case "sasl-unavailable":
         return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then ${RESTART}.`;
-      case "sasl-mech-unavailable":
-        return `Login failed: this server does not offer the SASL method honk needs (it offers ${f.offered.join(", ") || "none"}). ${STOPPED} Check authMethod in your config, then ${RESTART}.`;
+      case "sasl-mech-unavailable": {
+        const allowed = f.offered.length > 0 ? `this server only allows ${f.offered.join(", ")}` : "this server does not say which SASL methods it allows";
+        return `Login failed: honk asked to log in with SASL ${f.wanted}, but ${allowed}. ${STOPPED} Check authMethod in your config ("sasl" is PLAIN, "saslExternal" is EXTERNAL), then ${RESTART}.`;
+      }
       case "nick-refused":
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":

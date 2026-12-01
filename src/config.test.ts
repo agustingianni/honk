@@ -1,7 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
 
@@ -327,6 +328,104 @@ describe("tlsFingerprint", () => {
   });
 });
 
+describe("authMethod", () => {
+  test("an unknown value is a ConfigError that names the allowed ones (#157)", () => {
+    const err = String(loadError('{ "servers": [ { "host": "h", "password": "p", "authMethod": "external" } ] }'));
+    expect(err).toContain('"authMethod" must be one of "sasl", "saslExternal", "NickServ", not "external"');
+  });
+
+  test("saslExternal without tlsCert is a ConfigError: the server would answer 904", () => {
+    const err = String(loadError('{ "servers": [ { "host": "h", "authMethod": "saslExternal" } ] }'));
+    expect(err).toContain('"authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for h');
+  });
+});
+
+describe("a server set to log in without a password", () => {
+  test("is a ConfigError for sasl and NickServ, naming the server and both ways out", () => {
+    for (const method of ["sasl", "NickServ"]) {
+      const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect(String(err)).toContain(
+        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
+      );
+    }
+  });
+
+  test("is fine when --password gives the password", () => {
+    for (const method of ["sasl", "NickServ"]) {
+      const text = `{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`;
+      expect(load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]).toMatchObject({ id: "libera", authMethod: method, password: "hunter2" });
+    }
+  });
+
+  test("a server with no authMethod and no password connects without logging in, as before", () => {
+    expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.authMethod).toBeUndefined();
+  });
+});
+
+describe("tlsCert and tlsKey", () => {
+  // Made once, as text: openssl takes a while, and each test's temp folder goes away.
+  let mine: { cert: string; key: string };
+  let otherKey: string;
+  beforeAll(() => {
+    const made = makeSelfSignedCert(tempDir("config"), "goose");
+    mine = { cert: readFileSync(made.certPath, "utf-8"), key: readFileSync(made.keyPath, "utf-8") };
+    otherKey = readFileSync(makeSelfSignedCert(tempDir("config"), "someone-else").keyPath, "utf-8");
+  });
+
+  /** A config folder with cert.pem and key.pem, and the config file in it holding `server`. */
+  function loadIn(server: Record<string, unknown>) {
+    const dir = tempDir("config");
+    writeFileSync(join(dir, "cert.pem"), mine.cert);
+    writeFileSync(join(dir, "key.pem"), mine.key);
+    const path = join(dir, "honk.json");
+    writeFileSync(path, JSON.stringify({ servers: [{ host: "h", ...server }] }));
+    return { dir, load: (...argv: string[]) => loadConfig(["--config", path, ...argv]) };
+  }
+
+  test("the files are read when the config loads; a relative path starts at the config file's folder", () => {
+    const { load } = loadIn({ authMethod: "saslExternal", tlsCert: "cert.pem", tlsKey: "key.pem" });
+    expect(load().servers[0]?.clientCert).toEqual(mine);
+  });
+
+  test("an absolute path is used as it is, and one file can hold both", () => {
+    const both = join(tempDir("config"), "both.pem");
+    writeFileSync(both, mine.cert + mine.key);
+    const { load } = loadIn({ tlsCert: both, tlsKey: both });
+    expect(load().servers[0]?.clientCert).toEqual({ cert: mine.cert + mine.key, key: mine.cert + mine.key });
+  });
+
+  test("a server without them has no certificate, even with a clientCert written in the file", () => {
+    expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.clientCert).toBeUndefined();
+    expect(load('{ "servers": [ { "host": "h", "clientCert": { "cert": "x", "key": "y" } } ] }').servers[0]?.clientCert).toBeUndefined();
+  });
+
+  test("a key that is not the certificate's, or a file that is not PEM, is a ConfigError", () => {
+    const { dir, load } = loadIn({ tlsCert: "cert.pem", tlsKey: "other.pem" });
+    writeFileSync(join(dir, "other.pem"), otherKey);
+    expect(() => load()).toThrow(`the key in "tlsKey" ${join(dir, "other.pem")} does not belong to the certificate`);
+    expect(() => loadIn({ tlsCert: "key.pem", tlsKey: "cert.pem" }).load()).toThrow("must be a certificate and its private key, as PEM files");
+  });
+
+  test("one without the other is a ConfigError", () => {
+    for (const server of [{ tlsCert: "cert.pem" }, { tlsKey: "key.pem" }, { tlsCert: 1, tlsKey: "key.pem" }]) {
+      expect(() => loadIn(server).load()).toThrow('"tlsCert" and "tlsKey" go together');
+    }
+  });
+
+  test("a file honk can't read is a ConfigError that names it", () => {
+    const { dir, load } = loadIn({ tlsCert: "missing.pem", tlsKey: "key.pem" });
+    expect(() => load()).toThrow(`can't read "tlsCert" ${join(dir, "missing.pem")}: ENOENT`);
+  });
+
+  test("a server without TLS can't show a certificate, in the file or with --no-tls", () => {
+    const pair = { tlsCert: "cert.pem", tlsKey: "key.pem" };
+    expect(() => loadIn({ tls: false, ...pair }).load()).toThrow('"tlsCert" needs TLS, but h is set to plain text');
+    // With the port, --no-tls picks the TLS server (matchesTarget).
+    expect(() => loadIn(pair).load("--server", "h", "--port", "6697", "--no-tls")).toThrow('"tlsCert" needs TLS');
+  });
+});
+
 describe("a server on the command line", () => {
   /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
   function load(args: string[], file = "{}") {
@@ -339,6 +438,30 @@ describe("a server on the command line", () => {
     const config = load(["ircs://alex@irc.oftc.net:9999/#oftc,asahi-dev"]);
     expect(config.servers).toMatchObject([{ host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: [] }]);
     expect(config.link).toEqual({ serverId: "irc.oftc.net", channels: ["#oftc", "#asahi-dev"] });
+  });
+
+  test("--sasl without a password is an error: honk would connect without logging in (#157)", () => {
+    expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal"));
+    expect(load(["--server", "irc.example.org", "--sasl", "--password", "p"]).servers[0]).toMatchObject({ password: "p", authMethod: "sasl" });
+    // A configured server's own password counts.
+    const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p" }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], file).servers[0]).toMatchObject({ id: "ex", password: "p" });
+  });
+
+  test("--sasl switches a configured NickServ server to SASL PLAIN, and keeps saslExternal", () => {
+    const nickserv = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p", authMethod: "NickServ" }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "p" });
+    expect(load(["--server", "irc.example.org", "--sasl", "--password", "x"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "x" });
+    const dir = tempDir("config");
+    makeSelfSignedCert(dir, "goose");
+    const external = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", authMethod: "saslExternal", tlsCert: join(dir, "cert.pem"), tlsKey: join(dir, "key.pem") }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], external).servers[0]).toMatchObject({ authMethod: "saslExternal" });
+    // --password alone keeps the configured method.
+    expect(load(["--server", "irc.example.org", "--password", "x"], nickserv).servers[0]).toMatchObject({ authMethod: "NickServ", password: "x" });
+    expect(load(["--server", "irc.example.org", "--password", "x"], external).servers[0]).toMatchObject({ authMethod: "saslExternal" });
+    // Without a password, --sasl on a configured server is still the --sasl error.
+    const bare = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
+    expect(() => load(["--server", "irc.example.org", "--sasl"], bare)).toThrow("--sasl needs --password");
   });
 
   test("a link does not add its channels to a configured server's, which join as before", () => {

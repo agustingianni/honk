@@ -1,9 +1,10 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
+import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
-import { type AppConfig, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
+import { type AppConfig, AUTH_METHODS, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -144,6 +145,43 @@ function readLogSettings(path: string, value: unknown): LogSettings {
   return settings;
 }
 
+/** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */
+function configRelativePath(configPath: string, file: string): string {
+  return file.startsWith("~/") ? join(homedir(), file.slice(2)) : resolve(dirname(configPath), file);
+}
+
+/**
+ * The PEM text of a server's "tlsCert" and "tlsKey", for SASL EXTERNAL (#157), or
+ * undefined when it has neither. Throws a ConfigError when only one is set, when one
+ * can't be read, or when they are not a certificate and its key.
+ */
+function readClientCert(path: string, s: ServerConfig): ServerConfig["clientCert"] {
+  if (s.tlsCert === undefined && s.tlsKey === undefined) return undefined;
+  if (typeof s.tlsCert !== "string" || typeof s.tlsKey !== "string") {
+    throw new ConfigError(`${path}: "tlsCert" and "tlsKey" go together: give both, as paths to PEM files`);
+  }
+  const [certPath, keyPath] = [configRelativePath(path, s.tlsCert), configRelativePath(path, s.tlsKey)];
+  const read = (key: "tlsCert" | "tlsKey", full: string) => {
+    try {
+      return readFileSync(full, "utf-8");
+    } catch (err) {
+      throw new ConfigError(`${path}: can't read "${key}" ${full}: ${(err as NodeJS.ErrnoException).code ?? (err as Error).message}`);
+    }
+  };
+  const pair = { cert: read("tlsCert", certPath), key: read("tlsKey", keyPath) };
+  // Checked now: at connect time OpenSSL's error would look like a network failure.
+  try {
+    createSecureContext(pair);
+  } catch (err) {
+    throw new ConfigError(
+      (err as NodeJS.ErrnoException).code === "ERR_OSSL_X509_KEY_VALUES_MISMATCH"
+        ? `${path}: the key in "tlsKey" ${keyPath} does not belong to the certificate in "tlsCert" ${certPath}`
+        : `${path}: "tlsCert" ${certPath} and "tlsKey" ${keyPath} must be a certificate and its private key, as PEM files`,
+    );
+  }
+  return pair;
+}
+
 function readConfigFile(path: string): AppConfig | null {
   if (!existsSync(path)) return null;
   const raw = readFileSync(path, "utf-8");
@@ -215,6 +253,17 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
+    if (s.authMethod != null && !AUTH_METHODS.includes(s.authMethod)) {
+      throw new ConfigError(
+        `${path}: "authMethod" must be one of ${AUTH_METHODS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(s.authMethod)}`,
+      );
+    }
+    // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
+    s.clientCert = readClientCert(path, s);
+    // Without a certificate the server answers 904, which reads like a wrong password.
+    if (!s.clientCert && s.authMethod === "saslExternal") {
+      throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host ?? "this server"}`);
+    }
   }
   return {
     notifications,
@@ -243,6 +292,7 @@ function readConfigFile(path: string): AppConfig | null {
       autoConnect: s.autoConnect ?? true,
       logExclude: s.logExclude,
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
+      ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),
   };
 }
@@ -344,13 +394,20 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     // A configured server with the same host keeps its id and settings (SASL, channels,
     // username...); the CLI flags only override what they set.
     const existing = serversFor(config.servers, wanted, (s) => s)[0];
+    // Without a password, SASL PLAIN has nothing to send, and honk would connect without logging in.
+    if (flags.sasl === true && !password && !existing?.password && existing?.authMethod !== "saslExternal") {
+      throw new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal");
+    }
     const merged: ServerConfig = existing
       ? {
           ...existing,
           ...(wanted.port !== undefined ? { port } : {}),
           ...(wanted.tls !== undefined ? { tls } : {}),
           ...(wanted.nick ? { nick: wanted.nick } : {}),
-          ...(password ? { password, authMethod } : {}),
+          ...(password ? { password } : {}),
+          // --sasl switches the server to SASL PLAIN, but keeps saslExternal, also a SASL login.
+          // --password alone keeps the configured method, and is PLAIN on a server without one.
+          ...((flags.sasl === true ? existing.authMethod !== "saslExternal" : password && !existing.authMethod) ? { authMethod } : {}),
           channels: mergeChannels(existing.channels, wanted.channels),
           autoConnect: true,
         }
@@ -377,6 +434,21 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
         ? { link: { serverId: merged.id, channels: target.channels, ...(target.keys ? { keys: target.keys } : {}) } }
         : {}),
     };
+  }
+
+  // After the command line, which can turn TLS off with --no-tls, or give the password.
+  const where = config.path ? `${config.path}: ` : "";
+  for (const s of config.servers) {
+    if (s.clientCert && !resolvePort(s).tls) {
+      throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
+    }
+    // Without a password, honk would connect without logging in, and say nothing.
+    // saslExternal is the one method without a password: it needs tlsCert, checked above.
+    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
+      throw new ConfigError(
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
+      );
+    }
   }
 
   return { ...config, nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT, joinPart: config.joinPart ?? "all" };

@@ -2,7 +2,9 @@ import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/names.ts";
 import type { LogSettings } from "./log/log.ts";
 
-export type AuthMethod = "sasl" | "saslExternal" | "NickServ";
+/** The values of a server's "authMethod" config key. */
+export const AUTH_METHODS = ["sasl", "saslExternal", "NickServ"] as const;
+export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 export interface ServerConfig {
   id: string;
@@ -28,6 +30,11 @@ export interface ServerConfig {
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
    */
   tlsFingerprint?: string;
+  /** Paths to a client certificate and its key (PEM), shown in the TLS handshake for saslExternal (#157). */
+  tlsCert?: string;
+  tlsKey?: string;
+  /** The PEM text of `tlsCert` and `tlsKey`, read when the config loads. Never saved. */
+  clientCert?: { cert: string; key: string };
 }
 
 export interface AppConfig {

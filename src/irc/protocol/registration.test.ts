@@ -165,6 +165,14 @@ describe("Registration", () => {
     test(`fatal: ${name}`, () => expect(talk(cfg, lines).fatalCode).toBe(code));
   }
 
+  test("a mechanism list without honk's mechanism: no AUTHENTICATE, and the fatal names both (#157)", () => {
+    const { sent, events } = talk({ sasl: plain("a", "b") }, [":s CAP * LS :sasl=EXTERNAL"]);
+    expect(sent.some((l) => l.startsWith("AUTHENTICATE"))).toBe(false);
+    expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "PLAIN", offered: ["EXTERNAL"] } });
+    const ext = talk({ sasl: external() }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * PLAIN :are available SASL mechanisms"]);
+    expect(ext.events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "EXTERNAL", offered: ["PLAIN"] } });
+  });
+
   test("433 three times adds _, the fourth is fatal (#166); InspIRCd's overrule (3 params) names the nick", () => {
     const { sent, events } = talk({}, [
       ":s 433 * goose :Nickname is already in use",

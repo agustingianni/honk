@@ -138,8 +138,11 @@ describe("describeEnd", () => {
     expect(describeEnd({ why: "x", fatal: { code: "sasl-unavailable" } }, at)).toBe(
       "Login failed: this server does not offer SASL login. honk stopped reconnecting. Remove the password from your config, or set authMethod, then start honk again.",
     );
-    expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", offered: ["PLAIN"] } }, at)).toBe(
-      "Login failed: this server does not offer the SASL method honk needs (it offers PLAIN). honk stopped reconnecting. Check authMethod in your config, then start honk again.",
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: ["EXTERNAL"] } }, at)).toBe(
+      'Login failed: honk asked to log in with SASL PLAIN, but this server only allows EXTERNAL. honk stopped reconnecting. Check authMethod in your config ("sasl" is PLAIN, "saslExternal" is EXTERNAL), then start honk again.',
+    );
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: [] } }, at)).toStartWith(
+      "Login failed: honk asked to log in with SASL PLAIN, but this server does not say which SASL methods it allows.",
     );
     expect(describeEnd({ why: "x", fatal: { code: "password-refused", text: "x" } }, at)).toBe(
       "The server password is wrong. honk stopped reconnecting. Check serverPassword in your config, then start honk again.",
