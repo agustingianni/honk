@@ -1071,8 +1071,9 @@ export class FakeIrcd {
 
   /** 730 (online) for the nicks that are online, 731 (offline) for the rest. */
   private sendMonitorStatus(c: Client, nicks: readonly string[]): void {
-    const online = nicks.filter((n) => this.isOnline(n));
-    const offline = nicks.filter((n) => !this.isOnline(n));
+    const online: string[] = [];
+    const offline: string[] = [];
+    for (const n of nicks) (this.isOnline(n) ? online : offline).push(n);
     if (online.length > 0) this.reply(c, "730", `:${online.map(hostmask).join(",")}`);
     if (offline.length > 0) this.reply(c, "731", `:${offline.join(",")}`);
   }

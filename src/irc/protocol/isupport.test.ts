@@ -17,6 +17,15 @@ describe("Isupport", () => {
     expect(i.safeRate).toBe(false);
   });
 
+  test("MONITOR: a number, Infinity with no value, undefined without it", () => {
+    const i = new Isupport();
+    expect(i.monitorLimit).toBeUndefined();
+    i.apply(["me", "MONITOR=100", "are supported"]);
+    expect(i.monitorLimit).toBe(100);
+    i.apply(["me", "MONITOR", "are supported"]);
+    expect(i.monitorLimit).toBe(Infinity);
+  });
+
   test("names fold with CASEMAPPING, as names.ts does", () => {
     const i = new Isupport();
     expect(i.fold("Nick[A]^")).toBe("nick{a}~");

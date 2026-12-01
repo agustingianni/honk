@@ -25,6 +25,9 @@
  * there `start` clears it first.
  */
 
+import { parseSource } from "./protocol/message.ts";
+import { byteLength } from "./protocol/splitter.ts";
+
 export type Presence = "online" | "offline";
 
 export interface PresenceChange {
@@ -40,7 +43,7 @@ export function monitorLists(nicks: readonly string[]): string[] {
   const lists: string[] = [];
   let list = "";
   for (const nick of nicks) {
-    if (list && Buffer.byteLength(list) + 1 + Buffer.byteLength(nick) > MAX_LIST_BYTES) {
+    if (list && byteLength(list) + 1 + byteLength(nick) > MAX_LIST_BYTES) {
       lists.push(list);
       list = "";
     }
@@ -50,13 +53,17 @@ export function monitorLists(nicks: readonly string[]): string[] {
   return lists;
 }
 
+/** A nick the server monitors for us, and what it said last. No `presence` until its first answer. */
+interface Sent {
+  readonly nick: string;
+  presence?: Presence;
+}
+
 export class DmMonitor {
   /** The most nicks to monitor. Undefined while not monitoring: no MONITOR, or not ready. */
   private limit: number | undefined;
-  /** The nicks the server monitors for us: folded nick -> nick as sent. */
-  private readonly sent = new Map<string, string>();
-  /** What the server said last about each sent nick. Missing until its first answer. */
-  private readonly presence = new Map<string, Presence>();
+  /** The nicks the server monitors for us, by folded nick. */
+  private readonly sent = new Map<string, Sent>();
   /** The open DMs at the last start or sync, folded. */
   private open = new Set<string>();
   /** DMs opened since `start`, whose first answer shows when it is "offline". */
@@ -74,27 +81,29 @@ export class DmMonitor {
     private readonly shared: (nick: string) => boolean,
   ) {}
 
+  /** True between `start` on a server with MONITOR and the next `stop`. */
+  get active(): boolean {
+    return this.limit !== undefined;
+  }
+
   /**
-   * Registration is over. `token` is the MONITOR value of 005: undefined when the
-   * server has none, "" for no limit. `nicks` are the open DMs, in sidebar order.
-   * `clear`: the server may still hold an earlier list (a Bouncer).
+   * Registration is over. `limit` is the server's (Isupport.monitorLimit): undefined
+   * without MONITOR. `nicks` are the open DMs, in sidebar order. `clear`: the server may
+   * still hold an earlier list (a Bouncer).
    */
-  start(token: string | undefined, nicks: readonly string[], clear = false): void {
+  start(limit: number | undefined, nicks: readonly string[], clear = false): void {
     this.stop();
-    if (token === undefined) return;
-    const limit = token === "" ? Infinity : Number.parseInt(token, 10);
-    if (!(limit > 0)) return;
+    if (limit === undefined || !(limit > 0)) return;
     this.limit = limit;
     if (clear) this.send(["C"]);
     this.open = new Set(nicks.map(this.fold));
-    this.update(nicks);
+    this.update(nicks, limit);
   }
 
   /** The connection ended or starts over: the server forgets the list. */
   stop(): void {
     this.limit = undefined;
     this.sent.clear();
-    this.presence.clear();
     this.open.clear();
     this.opened.clear();
     this.quitting.clear();
@@ -105,9 +114,8 @@ export class DmMonitor {
     if (this.limit === undefined) return;
     const open = new Set(nicks.map(this.fold));
     for (const key of open) if (!this.open.has(key)) this.opened.add(key);
-    for (const key of this.opened) if (!open.has(key)) this.opened.delete(key);
     this.open = open;
-    this.update(nicks);
+    this.update(nicks, this.limit);
   }
 
   /**
@@ -117,11 +125,12 @@ export class DmMonitor {
   status(presence: Presence, targets: string): PresenceChange[] {
     const changes: PresenceChange[] = [];
     for (const target of targets.split(",")) {
-      const nick = target.split("!")[0] ?? "";
+      const nick = parseSource(target).name;
       const key = this.fold(nick);
-      if (!nick || !this.sent.has(key)) continue;
-      const before = this.presence.get(key);
-      this.presence.set(key, presence);
+      const sent = this.sent.get(key);
+      if (!nick || !sent) continue;
+      const before = sent.presence;
+      sent.presence = presence;
       const show = before === undefined ? presence === "offline" && this.opened.has(key) : before !== presence;
       this.opened.delete(key);
       this.quitting.delete(key);
@@ -144,30 +153,25 @@ export class DmMonitor {
    */
   listFull(targets: string): void {
     if (this.limit === undefined) return;
-    for (const nick of targets.split(",")) {
-      const key = this.fold(nick);
-      this.sent.delete(key);
-      this.presence.delete(key);
-    }
+    for (const nick of targets.split(",")) this.sent.delete(this.fold(nick));
     this.limit = Math.min(this.limit, this.sent.size);
   }
 
   /** Sends MONITOR - for the nicks no longer wanted, and MONITOR + for the new ones. */
-  private update(nicks: readonly string[]): void {
+  private update(nicks: readonly string[], limit: number): void {
     const want = new Map<string, string>();
     for (const nick of nicks) {
-      if (want.size >= (this.limit ?? 0)) break;
+      if (want.size >= limit) break;
       want.set(this.fold(nick), nick);
     }
-    const removed = [...this.sent].filter(([key]) => !want.has(key));
+    const removed = [...this.sent].filter(([key]) => !want.has(key)).map(([key, { nick }]) => ({ key, nick }));
     const added = [...want].filter(([key]) => !this.sent.has(key));
-    for (const [key] of removed) {
+    for (const { key } of removed) {
       this.sent.delete(key);
-      this.presence.delete(key);
       this.quitting.delete(key);
     }
-    for (const [key, nick] of added) this.sent.set(key, nick);
-    for (const list of monitorLists(removed.map(([, nick]) => nick))) this.send(["-", list]);
+    for (const [key, nick] of added) this.sent.set(key, { nick });
+    for (const list of monitorLists(removed.map(({ nick }) => nick))) this.send(["-", list]);
     for (const list of monitorLists(added.map(([, nick]) => nick))) this.send(["+", list]);
   }
 }

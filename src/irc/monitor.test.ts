@@ -27,27 +27,27 @@ describe("DmMonitor", () => {
 
   test("monitors the first N DMs, and the next one when a DM closes", () => {
     const { mon, sent } = make();
-    mon.start("2", ["dave", "erin", "frank"]);
+    mon.start(2, ["dave", "erin", "frank"]);
     expect(sent).toEqual(["+ dave,erin"]);
     mon.sync(["erin", "frank"]);
     expect(sent).toEqual(["+ dave,erin", "- dave", "+ frank"]);
   });
 
-  test("MONITOR=0 sends nothing", () => {
+  test("a limit of 0 sends nothing", () => {
     const { mon, sent } = make();
-    mon.start("0", ["dave"]);
+    mon.start(0, ["dave"]);
     expect(sent).toEqual([]);
   });
 
   test("behind a Bouncer, start clears the list an earlier connection left", () => {
     const { mon, sent } = make();
-    mon.start("10", ["dave"], true);
+    mon.start(10, ["dave"], true);
     expect(sent).toEqual(["C", "+ dave"]);
   });
 
   test("a 731 for a nick in a shared channel waits for its QUIT, and a NICK drops it", () => {
     const { mon, shared } = make();
-    mon.start("10", ["dave", "erin"]);
+    mon.start(10, ["dave", "erin"]);
     mon.status("online", "dave!d@host,erin!e@host");
     shared.add("dave").add("erin");
     expect(mon.status("offline", "dave,erin")).toEqual([]);
@@ -58,15 +58,15 @@ describe("DmMonitor", () => {
     expect(mon.quit("erin")).toBeUndefined();
   });
 
-  test("MONITOR with no value has no limit", () => {
+  test("no limit monitors every DM", () => {
     const { mon, sent } = make();
-    mon.start("", ["dave", "erin", "frank"]);
+    mon.start(Infinity, ["dave", "erin", "frank"]);
     expect(sent).toEqual(["+ dave,erin,frank"]);
   });
 
   test("compares nicks with the server's case mapping", () => {
     const { mon, sent } = make();
-    mon.start("10", ["Dave"]);
+    mon.start(10, ["Dave"]);
     mon.sync(["dave"]);
     expect(sent).toEqual(["+ Dave"]);
     expect(mon.status("offline", "DAVE")).toEqual([]);
@@ -75,7 +75,7 @@ describe("DmMonitor", () => {
 
   test("the first answer shows nothing, then each change shows once", () => {
     const { mon } = make();
-    mon.start("10", ["dave"]);
+    mon.start(10, ["dave"]);
     expect(mon.status("online", "dave!d@host")).toEqual([]);
     expect(mon.status("online", "dave!d@host")).toEqual([]);
     expect(mon.status("offline", "dave")).toEqual([{ nick: "dave", presence: "offline" }]);
@@ -84,7 +84,7 @@ describe("DmMonitor", () => {
 
   test("the first answer for a DM opened while connected shows only when it is offline", () => {
     const { mon } = make();
-    mon.start("10", []);
+    mon.start(10, []);
     mon.sync(["dave", "erin"]);
     expect(mon.status("offline", "dave")).toEqual([{ nick: "dave", presence: "offline" }]);
     expect(mon.status("online", "erin!e@host")).toEqual([]);
@@ -92,14 +92,14 @@ describe("DmMonitor", () => {
 
   test("a nick that is not monitored shows nothing", () => {
     const { mon } = make();
-    mon.start("10", ["dave"]);
+    mon.start(10, ["dave"]);
     mon.status("online", "dave!d@host");
     expect(mon.status("offline", "erin,mallory")).toEqual([]);
   });
 
   test("734: the refused nicks and the DMs after them stay out", () => {
     const { mon, sent } = make();
-    mon.start("10", ["dave", "erin"]);
+    mon.start(10, ["dave", "erin"]);
     mon.listFull("erin");
     mon.sync(["dave", "erin", "frank"]);
     expect(sent).toEqual(["+ dave,erin"]);
@@ -108,10 +108,10 @@ describe("DmMonitor", () => {
 
   test("stop forgets the list, and start sends it all again", () => {
     const { mon, sent } = make();
-    mon.start("10", ["dave"]);
+    mon.start(10, ["dave"]);
     mon.stop();
     mon.sync(["dave", "erin"]);
-    mon.start("10", ["dave", "erin"]);
+    mon.start(10, ["dave", "erin"]);
     expect(sent).toEqual(["+ dave", "+ dave,erin"]);
   });
 

@@ -30,7 +30,7 @@ import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
 import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./eventText.ts";
-import { DmMonitor, type Presence, type PresenceChange } from "./monitor.ts";
+import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
@@ -1329,8 +1329,7 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
-    const session = conn.session;
-    conn.monitor.start(session.isupport.get("MONITOR"), this.openDmNicks(serverId), session.isBouncer);
+    conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
   }
 
   /**
@@ -1348,15 +1347,8 @@ export class IrcManager {
 
   /** The open DMs changed: MONITOR follows them. */
   private syncMonitor(serverId: string): void {
-    this.conns.get(serverId)?.monitor.sync(this.openDmNicks(serverId));
-  }
-
-  /**
-   * 730 or 731: a monitored nick came online or went offline. Its DM shows it, if it is
-   * still open. See monitor.ts for which answers show nothing.
-   */
-  private onMonitorStatus(serverId: string, conn: Connection, presence: Presence, targets: string): void {
-    for (const change of conn.monitor.status(presence, targets)) this.showPresence(serverId, change);
+    const monitor = this.conns.get(serverId)?.monitor;
+    if (monitor?.active) monitor.sync(this.openDmNicks(serverId));
   }
 
   /** "dave is offline" or "dave is back online" in the dave DM, if it is still open. */
@@ -1711,7 +1703,9 @@ export class IrcManager {
     // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]). The
     // server sends these at any time, so they come before an asked reply's follow-up check.
     if (code === "730" || code === "731") {
-      return this.onMonitorStatus(serverId, conn, code === "730" ? "online" : "offline", args[0] ?? "");
+      const changes = conn.monitor.status(code === "730" ? "online" : "offline", args[0] ?? "");
+      for (const change of changes) this.showPresence(serverId, change);
+      return;
     }
     if (code === "734") return conn.monitor.listFull(args[1] ?? "");
     const ctrl = this.getControl(serverId);
