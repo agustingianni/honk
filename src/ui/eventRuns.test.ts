@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { joinText, kickText, nickText, partText, quitText } from "../irc/eventText.ts";
 import type { ChatMessage, JoinPartMode } from "../types.ts";
+import { cellWidth } from "./display.ts";
 import { ACTIVE_WINDOW_MS, feedRows, quietEvents, runText } from "./eventRuns.ts";
+import { glyphs } from "./glyphs.ts";
 
 let n = 0;
 const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
@@ -253,11 +255,14 @@ describe("runText", () => {
     const full = runText(quits, 200).text.length;
     for (let room = 1; room <= full; room++) {
       const { text } = runText(quits, room);
-      expect(text.length).toBeGreaterThan(0);
-      expect(text.length).toBeLessThanOrEqual(room);
+      expect(cellWidth(text)).toBeGreaterThan(0);
+      expect(cellWidth(text)).toBeLessThanOrEqual(room);
       expect(text).not.toStartWith(" ");
-      // "4 quit…" is the first width with the whole count on the line.
-      if (room >= "4 quit…".length) expect(text).toMatch(/^(4|lou(, \w+)*( \+\d)?) quit/);
+      // "4 quit…" is the first width with the whole count on the line: "4", "lou +3",
+      // or every name.
+      if (room >= cellWidth("4 quit") + cellWidth(glyphs.ellipsis)) {
+        expect(text).toMatch(/^(4|lou(, \w+)* \+\d|lou, nina, pat, quinn) quit/);
+      }
     }
   });
 
