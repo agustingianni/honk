@@ -20,6 +20,7 @@ import { type Clock, systemClock } from "../../src/clock.ts";
 import { parseModes } from "../../src/irc/protocol/channels.ts";
 import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { parseCtcp } from "../../src/irc/protocol/view.ts";
+import { applyUserModes } from "../../src/irc/userModes.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -83,6 +84,8 @@ interface Client {
   monitors: Map<string, string>;
   /** The AWAY text sent before registration (draft/pre-away). */
   preAway: string | null;
+  /** Its user modes, as letters: "iw". */
+  userModes: string;
 }
 
 interface Member {
@@ -98,7 +101,28 @@ interface Channel {
   topicBy: string;
   key: string | null;
   members: Map<string, Member>;
+  /** The masks of each list mode, such as "b" (bans), as MODE set them. */
+  lists: Map<string, ListEntry[]>;
 }
+
+/** One entry of a channel's ban, exception, invite exception or quiet list. */
+interface ListEntry {
+  mask: string;
+  setBy: string;
+  /** Unix seconds. */
+  setAt: number;
+}
+
+/**
+ * The numerics that list each list mode, and the letter a quiet list repeats in its
+ * entries ("728 goose #honk q mask ..."). The e and I lists need ops, as on hybrid.
+ */
+const LIST_REPLIES: Readonly<Record<string, { entry: string; end: string; endText: string; needOp: boolean }>> = {
+  b: { entry: "367", end: "368", endText: "End of channel ban list", needOp: false },
+  e: { entry: "348", end: "349", endText: "End of channel exception list", needOp: true },
+  I: { entry: "346", end: "347", endText: "End of channel invite list", needOp: true },
+  q: { entry: "728", end: "729", endText: "End of channel quiet list", needOp: false },
+};
 
 interface StoredMessage {
   time: number;
@@ -126,6 +150,7 @@ const CAPS = [
   "message-tags",
   "sasl",
   "server-time",
+  "setname",
 ];
 /** Mode letters and prefixes, highest first, as sent in 005 PREFIX. */
 const PREFIXES = "@+";
@@ -245,6 +270,18 @@ export class FakeIrcd {
    * client connects.
    */
   monitorLimit: number | null = null;
+  /**
+   * SILENCE in 005: the most masks one client may silence, which then accepts SILENCE
+   * and keeps its masks in `silenced`, without acting on them. null: no SILENCE, and the
+   * command gets 421. Set it before a client connects.
+   */
+  silenceLimit: number | null = null;
+  /** The masks clients added with SILENCE +mask and did not remove, as sent. */
+  readonly silenced = new Set<string>();
+  /** KNOCK in 005, and the KNOCK command. False: no KNOCK, and the command gets 421. */
+  knock = true;
+  /** The OPER blocks: name -> password. OPER with them gets 381, a wrong password 464, another name 491. */
+  readonly opers = new Map<string, string>([["admin", "correct horse"]]);
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
   rejectCap = false;
   /**
@@ -263,6 +300,19 @@ export class FakeIrcd {
   listRate = 0;
   /** How long a fake user takes to answer a CTCP query (see answerCtcp), so /ping shows a round trip. */
   ctcpDelayMs = 0;
+  /**
+   * The value of the draft/account-registration cap, such as "email-required", or "" for
+   * none. null: the cap is not offered, and REGISTER and VERIFY get 421. Set it before a
+   * client connects. See onRegister.
+   */
+  accountRegistration: string | null = null;
+  /**
+   * The accounts made with REGISTER, by folded name. SASL PLAIN to one of them needs
+   * its password. An account with a `code` waits for VERIFY.
+   */
+  readonly accounts = new Map<string, { name: string; password: string; code: string | null }>();
+  /** The code REGISTER with an email "sends", which VERIFY then needs. */
+  verifyCode = "39281";
   /** How the next `left` LISTs fail. See failList. */
   private listFailure: { how: ListFailure; left: number } | null = null;
 
@@ -290,6 +340,8 @@ export class FakeIrcd {
   private away = new Map<string, string>();
   /** More WHOIS lines per nick, such as "671 :is using a secure connection" (see setWhoisLines). */
   private whoisLines = new Map<string, string[]>();
+  /** When each fake user that quit left, newest first, by folded nick: WHOWAS answers with them. */
+  private gone = new Map<string, { nick: string; at: number }[]>();
   /**
    * The fake users online, by folded nick. A fake user is online from the time it first
    * shows up (in a channel, or as the sender of a line) until it quits. A client is
@@ -527,6 +579,7 @@ export class FakeIrcd {
     }
     // Like Solanum, MONITOR hears of it before the channels do.
     this.setPresent(nick, false);
+    this.gone.set(this.lower(nick), [{ nick, at: this.now() }, ...(this.gone.get(this.lower(nick)) ?? [])]);
     const event = `QUIT :${reason}`;
     this.leaveAll(nick, `:${hostmask(nick)} ${event}`, undefined, this.storeEvent(nick, this.channelsOf(nick), event));
   }
@@ -798,6 +851,7 @@ export class FakeIrcd {
       account: null,
       monitors: new Map(),
       preAway: null,
+      userModes: "",
     };
     this.clients.add(c);
     this.log(`[${c.id}] -- connected`);
@@ -867,7 +921,7 @@ export class FakeIrcd {
 
   /** A new channel with no members and no topic. */
   private addChannel(name: string): Channel {
-    const ch: Channel = { name, topic: "", topicBy: "", key: null, members: new Map() };
+    const ch: Channel = { name, topic: "", topicBy: "", key: null, members: new Map(), lists: new Map() };
     this.channels.set(this.lower(name), ch);
     return ch;
   }
@@ -1028,7 +1082,9 @@ export class FakeIrcd {
       case "WHOIS":
         return this.onWhois(c, params[params.length - 1] ?? "");
       case "WHO":
-        return this.reply(c, "315", `${params[0] ?? "*"} :End of /WHO list.`);
+        return this.onWho(c, params[0] ?? "*");
+      case "WHOWAS":
+        return this.onWhowas(c, params[0] ?? "");
       case "MODE":
         return this.onMode(c, params);
       case "KICK":
@@ -1043,9 +1099,80 @@ export class FakeIrcd {
         return this.onList(c, params);
       case "MONITOR":
         return this.onMonitor(c, params);
+      case "SILENCE": {
+        if (this.silenceLimit === null) return this.unknownCommand(c, command);
+        const change = params[0] ?? "";
+        if (change.startsWith("+")) this.silenced.add(change.slice(1));
+        else if (change.startsWith("-")) this.silenced.delete(change.slice(1));
+        return;
+      }
+      case "REGISTER":
+      case "VERIFY":
+        if (!c.caps.has("draft/account-registration")) return this.unknownCommand(c, command);
+        return command === "REGISTER" ? this.onRegister(c, params) : this.onVerify(c, params);
+      case "KNOCK":
+        if (!this.knock) return this.unknownCommand(c, command);
+        return this.onKnock(c, params[0] ?? "");
+      case "OPER":
+        return this.onOper(c, params);
+      case "SETNAME":
+        if (!c.caps.has("setname")) return this.unknownCommand(c, command);
+        return this.onSetname(c, params[0] ?? "");
       default:
         return this.unknownCommand(c, command);
     }
+  }
+
+  /**
+   * REGISTER <account|*> <email|*> <password>, as Ergo answers it (draft/account-registration).
+   * "*" is your nick. With an email, the account waits for VERIFY with `verifyCode`;
+   * without one, it is made and you are logged in to it. A password under 5 letters is
+   * weak. Only one account per nick, unless the cap value has custom-account-name.
+   */
+  private onRegister(c: Client, params: string[]): void {
+    const [named = "", email = "", password = ""] = params;
+    const account = named === "*" ? c.nick! : named;
+    const flags = (this.accountRegistration ?? "").split(",");
+    const fail = (code: string, text: string) => this.send(c, `:${SERVER_NAME} FAIL REGISTER ${code} ${account} :${text}`);
+    if (c.account) return fail("ALREADY_AUTHENTICATED", "You are already logged in");
+    if (!flags.includes("custom-account-name") && this.lower(account) !== this.lower(c.nick!)) {
+      return fail("ACCOUNT_NAME_MUST_BE_NICK", "Your account name must be your nick");
+    }
+    if (this.accounts.has(this.lower(account))) return fail("ACCOUNT_EXISTS", "Account already exists");
+    if (flags.includes("email-required") && email === "*") return fail("INVALID_EMAIL", "An email address is required");
+    if (password.length < 5) return fail("WEAK_PASSWORD", "Password is too weak");
+    const withEmail = email !== "*";
+    this.accounts.set(this.lower(account), { name: account, password, code: withEmail ? this.verifyCode : null });
+    if (withEmail) {
+      return this.send(
+        c,
+        `:${SERVER_NAME} REGISTER VERIFICATION_REQUIRED ${account} :Account created, pending verification; verification code has been sent to ${email}`,
+      );
+    }
+    this.send(c, `:${SERVER_NAME} REGISTER SUCCESS ${account} :Account successfully registered`);
+    this.logIn(c, account);
+  }
+
+  /** VERIFY <account|*> <code>: ends a REGISTER that waits for its code, and logs you in. */
+  private onVerify(c: Client, params: string[]): void {
+    const [named = "", code = ""] = params;
+    const account = named === "*" ? c.nick! : named;
+    const made = this.accounts.get(this.lower(account));
+    if (c.account) {
+      return this.send(c, `:${SERVER_NAME} FAIL VERIFY ALREADY_AUTHENTICATED ${account} :You are already logged in`);
+    }
+    if (!made || made.code !== code) {
+      return this.send(c, `:${SERVER_NAME} FAIL VERIFY INVALID_CODE ${account} :Invalid or expired code`);
+    }
+    made.code = null;
+    this.send(c, `:${SERVER_NAME} VERIFY SUCCESS ${made.name} :Account successfully registered`);
+    this.logIn(c, made.name);
+  }
+
+  /** Logs the client in to `account`, with 900: after SASL, REGISTER or VERIFY. */
+  private logIn(c: Client, account: string): void {
+    c.account = account;
+    this.reply(c, "900", `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`);
   }
 
   /**
@@ -1170,7 +1297,11 @@ export class FakeIrcd {
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
     );
-    return [...own, ...this.extraCaps];
+    const registration =
+      this.accountRegistration === null
+        ? []
+        : [`draft/account-registration${this.accountRegistration ? `=${this.accountRegistration}` : ""}`];
+    return [...own, ...registration, ...this.extraCaps];
   }
 
   private onCap(c: Client, params: string[]): void {
@@ -1185,7 +1316,8 @@ export class FakeIrcd {
     } else if (sub === "REQ") {
       c.capNegotiating = true;
       const wanted = (params[1] ?? "").split(" ").filter(Boolean);
-      const ok = wanted.every((w) => this.caps().includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
+      const names = this.caps().map((cap) => cap.split("=")[0]);
+      const ok = wanted.every((w) => names.includes(w.replace(/^-/, "")) && !this.refusedCaps.has(w));
       if (!ok) {
         this.send(c, `:${SERVER_NAME} CAP ${me} NAK :${wanted.join(" ")}`);
         return;
@@ -1229,13 +1361,13 @@ export class FakeIrcd {
     } else {
       const parts = Buffer.from(arg, "base64").toString("utf-8").split("\0");
       account = parts[1] || parts[0] || "user";
+      const made = this.accounts.get(this.lower(account));
+      if (made && (made.password !== parts[2] || made.code !== null)) {
+        this.reply(c, "904", ":SASL authentication failed");
+        return;
+      }
     }
-    c.account = account;
-    this.reply(
-      c,
-      "900",
-      `${hostmask(c.nick ?? account)} ${account} :You are now logged in as ${account}`,
-    );
+    this.logIn(c, account);
     this.reply(c, "903", ":SASL authentication successful");
   }
 
@@ -1290,6 +1422,8 @@ export class FakeIrcd {
         ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
         ...(this.chanmodes ? [`CHANMODES=${this.chanmodes}`] : []),
         ...(this.monitorLimit === null ? [] : [this.monitorLimit === Infinity ? "MONITOR" : `MONITOR=${this.monitorLimit}`]),
+        ...(this.silenceLimit === null ? [] : [`SILENCE=${this.silenceLimit}`]),
+        ...(this.knock ? ["KNOCK"] : []),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
@@ -1304,7 +1438,43 @@ export class FakeIrcd {
     this.reply(c, "376", ":End of /MOTD command.");
   }
 
+  /**
+   * KNOCK #chan, as Solanum answers it: 714 if you are in it, 711 to you, and 710 to
+   * each op of it that is a client. Every channel here counts as closed.
+   */
+  private onKnock(c: Client, name: string): void {
+    const ch = this.channels.get(this.lower(name));
+    if (!ch) return this.reply(c, "401", `${name} :No such nick/channel`);
+    if (ch.members.get(this.lower(c.nick!))?.client === c) return this.reply(c, "714", `${ch.name} :You're already on that channel`);
+    for (const m of ch.members.values()) {
+      if (m.client && m.prefix === "@") this.send(m.client, `:${SERVER_NAME} 710 ${m.nick} ${ch.name} ${hostmask(c.nick!)} :has asked for an invite.`);
+    }
+    this.reply(c, "711", `${ch.name} :Your KNOCK has been delivered.`);
+  }
+
+  /** OPER name password: 381 for a block in `opers`, 464 for a wrong password, 491 for no block. */
+  private onOper(c: Client, params: string[]): void {
+    const [name = "", password = ""] = params;
+    if (!name || !password) return this.reply(c, "461", "OPER :Not enough parameters");
+    const want = this.opers.get(name);
+    if (want === undefined) return this.reply(c, "491", ":No appropriate operator blocks were found for your host");
+    if (want !== password) return this.reply(c, "464", ":Password incorrect");
+    this.reply(c, "381", ":You are now an IRC operator");
+  }
+
+  /** SETNAME :realname, as Ergo answers it: FAIL for an empty or long one, else the echo to you. */
+  private onSetname(c: Client, realname: string): void {
+    if (!realname || realname.length > 50) {
+      return this.send(c, `:${SERVER_NAME} FAIL SETNAME INVALID_REALNAME :Realname is not valid`);
+    }
+    this.send(c, `:${hostmask(c.nick!)} SETNAME :${realname}`);
+  }
+
   private onJoin(c: Client, params: string[]): void {
+    // "JOIN 0" leaves every channel, with a PART for each.
+    if (params[0] === "0") {
+      return this.onPart(c, [this.channelsOf(c.nick!).join(",")]);
+    }
     const names = (params[0] ?? "").split(",").filter(Boolean);
     const keys = (params[1] ?? "").split(",");
     names.forEach((name, i) => {
@@ -1338,16 +1508,28 @@ export class FakeIrcd {
   }
 
   /**
-   * MODE. "#chan" alone answers 324. A change needs ops (482), and goes to every member
-   * as sent. +o and +v change the prefix; other modes, such as +b, change nothing here.
+   * MODE. "#chan" alone answers 324, and "#chan +b" (a list letter, no mask) the list. A
+   * change needs ops (482), and goes to every member as sent. +o and +v change the
+   * prefix, and +b, +e, +I and +q their list; other modes change nothing here.
    */
   private onMode(c: Client, params: string[]): void {
     const [target = "", change = "", ...args] = params;
-    if (!isChannel(target)) return;
+    if (!isChannel(target)) return this.onUserMode(c, target, change);
     if (!change) return this.reply(c, "324", `${target} +nt`);
+    const chanmodes = this.chanmodes ?? DEFAULT_CHANMODES;
+    const listed = /^\+?(\S)$/.exec(change)?.[1];
+    if (args.length === 0 && listed && LIST_REPLIES[listed] && chanmodes.split(",")[0]!.includes(listed)) {
+      return this.sendList(c, target, listed);
+    }
     const ch = this.opChannel(c, target, true);
     if (!ch) return;
-    for (const { add, mode, arg } of parseModes([change, ...args], this.chanmodes ?? DEFAULT_CHANMODES, "ov")) {
+    for (const { add, mode, arg } of parseModes([change, ...args], chanmodes, "ov")) {
+      if (LIST_REPLIES[mode] && arg) {
+        const list = (ch.lists.get(mode) ?? []).filter((e) => e.mask !== arg);
+        if (add) list.push({ mask: arg, setBy: hostmask(c.nick!), setAt: Math.floor(this.now() / 1000) });
+        ch.lists.set(mode, list);
+        continue;
+      }
       const m = (mode === "o" || mode === "v") && ch.members.get(this.lower(arg ?? ""));
       if (!m) continue;
       const symbol = mode === "o" ? "@" : "+";
@@ -1355,6 +1537,30 @@ export class FakeIrcd {
       else if (!add && m.prefix === symbol) m.prefix = "";
     }
     this.channelEvent(ch, c.nick!, `MODE ${ch.name} ${[change, ...args].join(" ")}`);
+  }
+
+  /** One list of a channel, such as its bans: an entry numeric for each mask, then the end. */
+  private sendList(c: Client, name: string, letter: string): void {
+    const { entry, end, endText, needOp } = LIST_REPLIES[letter]!;
+    const ch = this.opChannel(c, name, needOp);
+    if (!ch) return;
+    const repeat = letter === "q" ? "q " : "";
+    for (const e of ch.lists.get(letter) ?? []) this.reply(c, entry, `${ch.name} ${repeat}${e.mask} ${e.setBy} ${e.setAt}`);
+    this.reply(c, end, `${ch.name} ${repeat}:${endText}`);
+  }
+
+  /**
+   * MODE on a nick: only your own (502 for another). With no change, 221 says your
+   * modes; a change that changed something comes back as a MODE line, as sent.
+   */
+  private onUserMode(c: Client, target: string, change: string): void {
+    if (this.lower(target) !== this.lower(c.nick ?? "")) {
+      return this.reply(c, "502", ":Can't change mode for other users");
+    }
+    if (!change) return this.reply(c, "221", `+${c.userModes}`);
+    const before = c.userModes;
+    c.userModes = applyUserModes(before, change);
+    if (c.userModes !== before) this.send(c, `:${hostmask(c.nick!)} MODE ${c.nick} :${change}`);
   }
 
   /** KICK #chan nick [:reason]: needs ops (482), and the nick in the channel (441). */
@@ -1524,11 +1730,7 @@ export class FakeIrcd {
     const chans = [...this.channels.values()]
       .filter((ch) => ch.members.has(this.lower(nick)))
       .map((ch) => ch.members.get(this.lower(nick))!.prefix + ch.name);
-    this.reply(
-      c,
-      "311",
-      `${shown} ~${this.lower(shown)} fake.host * :${shown} the ${client ? "client" : "fake user"}`,
-    );
+    this.reply(c, "311", `${shown} ${this.userhost(shown)} * :${this.realname(shown)}`);
     if (chans.length) this.reply(c, "319", `${shown} :${chans.join(" ")}`);
     this.reply(c, "312", `${shown} ${SERVER_NAME} :${this.network}`);
     const away = this.away.get(this.lower(nick));
@@ -1539,6 +1741,45 @@ export class FakeIrcd {
       this.reply(c, code, [shown, ...rest].join(" "));
     }
     this.reply(c, "318", `${shown} :End of /WHOIS list.`);
+  }
+
+  /**
+   * WHO `mask`: a 352 per member of a channel, or for the one nick the mask names. A
+   * mask with wildcards matches nobody here.
+   *
+   *   352 goose #honk ~alice fake.host fake.irc alice H@ :0 alice the fake user
+   */
+  private onWho(c: Client, mask: string): void {
+    const ch = this.channels.get(this.lower(mask));
+    const row = (channel: string, nick: string, prefix: string) => {
+      const shown = this.clientByNick(nick)?.nick ?? nick;
+      const here = this.away.has(this.lower(nick)) ? "G" : "H";
+      this.reply(c, "352", `${channel} ${this.userhost(shown)} ${SERVER_NAME} ${shown} ${here}${prefix} :0 ${this.realname(shown)}`);
+    };
+    if (ch) for (const m of ch.members.values()) row(ch.name, m.nick, m.prefix);
+    else if (this.clientByNick(mask) || this.isFakeUser(mask)) row("*", mask, "");
+    this.reply(c, "315", `${mask} :End of /WHO list.`);
+  }
+
+  /** "~alice fake.host": the user and host that WHOIS, WHO and WHOWAS give for `nick`. */
+  private userhost(nick: string): string {
+    return `~${this.lower(nick)} fake.host`;
+  }
+
+  /** "alice the fake user", or "goose the client". */
+  private realname(nick: string): string {
+    return `${nick} the ${this.clientByNick(nick) ? "client" : "fake user"}`;
+  }
+
+  /** WHOWAS `nick`: a 314 and a 312 for each time a fake user of that nick quit, else 406. */
+  private onWhowas(c: Client, nick: string): void {
+    const gone = this.gone.get(this.lower(nick)) ?? [];
+    if (gone.length === 0) this.reply(c, "406", `${nick} :There was no such nickname`);
+    for (const g of gone) {
+      this.reply(c, "314", `${g.nick} ${this.userhost(g.nick)} * :${this.realname(g.nick)}`);
+      this.reply(c, "312", `${g.nick} ${SERVER_NAME} :${new Date(g.at).toUTCString()}`);
+    }
+    this.reply(c, "369", `${nick} :End of WHOWAS`);
   }
 
   /** Answers the CHATHISTORY requests that holdHistoryIn held, and stops holding. */

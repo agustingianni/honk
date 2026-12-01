@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addServerToConfigText, entryText, existingServer, savedServer, saveServerToConfig } from "./configServers.ts";
+import {
+  addServerToConfigText,
+  entryText,
+  existingServer,
+  saveIgnoreToConfig,
+  savedServer,
+  saveServerToConfig,
+  setIgnoreInConfigText,
+} from "./configServers.ts";
 import { tempDir } from "./testTempDir.ts";
 
 const otw = { id: "ircs.overthewire.org", host: "ircs.overthewire.org", nick: "goose" };
@@ -133,4 +141,53 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   const fresh = join(dir, "new.json");
   saveServerToConfig(fresh, otw);
   expect(JSON.parse(readFileSync(fresh, "utf-8"))).toEqual({ servers: [otw] });
+});
+
+test("setIgnoreInConfigText adds the list after the last key, on its own line when each key has one (#361)", () => {
+  const oneLine = '{ "servers": [ { "id": "lab", "host": "h" }, { "host": "other" } ] }\n';
+  expect(setIgnoreInConfigText(oneLine, "lab", ["spambot"])).toBe(
+    '{ "servers": [ { "id": "lab", "host": "h", "ignore": ["spambot"] }, { "host": "other" } ] }\n',
+  );
+  const lines = `{
+  "theme": "nord",
+  "servers": [
+    {
+      "id": "lab",
+      "host": "h"
+    }
+  ]
+}
+`;
+  expect(setIgnoreInConfigText(lines, "lab", ["spambot", "*!*@1.2.3.4 ctcp"])).toBe(`{
+  "theme": "nord",
+  "servers": [
+    {
+      "id": "lab",
+      "host": "h",
+      "ignore": ["spambot", "*!*@1.2.3.4 ctcp"]
+    }
+  ]
+}
+`);
+  expect(setIgnoreInConfigText(lines.replace(/\n/g, "\r\n"), "lab", ["x"])).toContain('"host": "h",\r\n      "ignore": ["x"]\r\n');
+});
+
+test("setIgnoreInConfigText replaces a list that is there, finds the server by its id, name or host, and leaves others alone", () => {
+  const text = '{"servers": [{"host": "a.net", "ignore": ["old"]}, {"name": "B", "host": "b.net", "note": "ignore \\"x\\" ]"}]}';
+  expect(setIgnoreInConfigText(text, "a.net", [])).toBe('{"servers": [{"host": "a.net", "ignore": []}, {"name": "B", "host": "b.net", "note": "ignore \\"x\\" ]"}]}');
+  expect(setIgnoreInConfigText(text, "B", ["eve"])).toBe(
+    '{"servers": [{"host": "a.net", "ignore": ["old"]}, {"name": "B", "host": "b.net", "note": "ignore \\"x\\" ]", "ignore": ["eve"]}]}',
+  );
+  expect(setIgnoreInConfigText(text, "c.net", ["eve"])).toBeUndefined();
+  expect(setIgnoreInConfigText("{}", "a.net", ["eve"])).toBeUndefined();
+  expect(() => setIgnoreInConfigText("{ nope", "a.net", [])).toThrow("not valid JSON");
+});
+
+test("saveIgnoreToConfig writes the file, and says false for a server it does not have", () => {
+  const path = join(tempDir("ignore-config"), "config.json");
+  expect(saveIgnoreToConfig(path, "lab", ["bob"])).toBe(false);
+  writeFileSync(path, '{ "servers": [ { "id": "lab", "host": "h" } ] }\n');
+  expect(saveIgnoreToConfig(path, "lab", ["bob"])).toBe(true);
+  expect(readFileSync(path, "utf-8")).toBe('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["bob"] } ] }\n');
+  expect(saveIgnoreToConfig(path, "other", ["bob"])).toBe(false);
 });

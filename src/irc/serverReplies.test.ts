@@ -822,6 +822,79 @@ test("a mode on you shows in *status", async () => {
   expect(texts(STATUS_BUFFER)).toContain("Your modes: +i");
 });
 
+test("your modes are kept for the status bar: +i then -i+w leaves w", async () => {
+  await inHonk();
+  irc.sendRaw(":$NICK!u@h MODE $NICK :+i");
+  await until(() => server().userModes === "i");
+  irc.sendRaw(":$NICK!u@h MODE $NICK :-i+w");
+  await until(() => server().userModes === "w");
+  expect(texts(STATUS_BUFFER)).toContain("Your modes: -i+w");
+});
+
+test("/umode changes your modes, and /umode alone shows them where you typed it", async () => {
+  await inHonk();
+  m.handleInput("/umode +iw");
+  await until(() => server().userModes === "iw");
+  expect(irc.received.some((l) => l.command === "MODE" && l.params.join(" ") === "goose +iw")).toBe(true);
+  m.handleInput("/umode");
+  await until(() => texts("#honk").includes("Your modes are +iw"));
+  expect(texts(STATUS_BUFFER)).not.toContain("Your modes are +iw");
+});
+
+test("a 221 you did not ask for, as a Bouncer sends one, shows in *status and sets your modes", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 221 $NICK +Zi");
+  await until(() => texts(STATUS_BUFFER).includes("Your modes are +Zi"));
+  expect(server().userModes).toBe("Zi");
+  expect(texts("#honk")).not.toContain("Your modes are +Zi");
+});
+
+test("your hidden host (396) and a WALLOPS show in *status", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 396 $NICK user/goose :is now your hidden host");
+  irc.sendRaw(":oper!o@h WALLOPS :maintenance at 10:00");
+  irc.sendRaw(":irc.lab WALLOPS :Remote CONNECT from oper");
+  await until(() => texts(STATUS_BUFFER).includes("Wallops from irc.lab: Remote CONNECT from oper"));
+  expect(texts(STATUS_BUFFER)).toContain("Your host is now user/goose");
+  expect(texts(STATUS_BUFFER)).toContain("Wallops from oper: maintenance at 10:00");
+});
+
+test("a KILL of you shows its reason in *status before the reconnect, and your modes are gone", async () => {
+  await inHonk();
+  m.handleInput("/umode +w");
+  await until(() => server().userModes === "w");
+  // Someone else's KILL: a server never sends one, and it would say nothing about you.
+  irc.sendRaw(":oper!o@h KILL alice :Killed (flood)");
+  irc.sendRaw(":oper!o@h KILL $NICK :Killed (spam)");
+  irc.sendRaw("ERROR :Closing Link: 127.0.0.1 (Killed (spam))");
+  irc.drop();
+  await until(() => texts(STATUS_BUFFER).some((t) => t.startsWith("Reconnecting in")));
+  const status = texts(STATUS_BUFFER);
+  const killed = status.indexOf("You were killed by oper: Killed (spam)");
+  expect(killed).toBeGreaterThan(-1);
+  expect(killed).toBeLessThan(status.findIndex((t) => t.startsWith("Reconnecting in")));
+  expect(kindOf(STATUS_BUFFER, "You were killed by oper: Killed (spam)")).toBe("error");
+  expect(allTexts().some((t) => t.includes("alice") && t.includes("killed"))).toBe(false);
+  expect(server().userModes).toBeUndefined();
+});
+
+test("a second 001 on the same link, as ZNC sends when its network reconnects, clears your modes", async () => {
+  await inHonk();
+  m.handleInput("/umode +w");
+  await until(() => server().userModes === "w");
+  irc.sendRaw(":irc.lab 001 $NICK :Welcome back");
+  await until(() => server().userModes === undefined);
+});
+
+test("a KILL or WALLOPS a Bouncer plays back is old, so it does not show", async () => {
+  await inHonk();
+  const old = new Date(Date.now() - 3_600_000).toISOString();
+  irc.sendRaw(`@time=${old} :oper!o@h KILL $NICK :Killed (old)`);
+  irc.sendRaw(`@time=${old} :oper!o@h WALLOPS :old news`);
+  await readUpToHere();
+  expect(allTexts().some((t) => t.includes("old"))).toBe(false);
+});
+
 test("a channel's modes and creation time show only when you asked for them", async () => {
   await inHonk();
   // A bouncer sends these unasked when it joins the channel again.
@@ -882,11 +955,12 @@ test("the 306 and 305 of a /raw AWAY show once each", async () => {
   expect(away).toEqual(["You are away.", "You are back."]);
 });
 
-test("a reply honk has no words for shows its text as a normal line where you are (/raw WHO)", async () => {
+test("a reply honk has no words for shows its text as a normal line where you are (/raw TIME)", async () => {
   await inHonk();
-  m.handleInput("/raw WHO #honk");
-  await until(() => texts("#honk").includes("#honk: End of /WHO list."));
-  expect(kindOf("#honk", "#honk: End of /WHO list.")).toBe("system");
+  // fakeircd does not answer TIME: the reply comes as a server sends it.
+  irc.sendRaw(":irc.lab 391 $NICK irc.lab :Tuesday December 1 2026 -- 12:00:00 +00:00");
+  await until(() => texts("#honk").includes("irc.lab: Tuesday December 1 2026 -- 12:00:00 +00:00"));
+  expect(kindOf("#honk", "irc.lab: Tuesday December 1 2026 -- 12:00:00 +00:00")).toBe("system");
 });
 
 test("a reply honk has no words for, with no channel or DM open, shows in *status", async () => {
@@ -908,12 +982,10 @@ test("a reply honk already shows in its own words does not also show as the serv
 test("the replies every login and JOIN send stay hidden", async () => {
   await inHonk();
   irc.sendRaw(":irc.lab 251 $NICK :There are 3 users and 0 invisible on 1 servers");
-  irc.sendRaw(":irc.lab 396 $NICK cloaked.host :is now your displayed host");
-  irc.sendRaw(":irc.lab 221 $NICK +Zi");
   irc.sendRaw(":irc.lab 328 $NICK #honk :https://honk.example");
   await readUpToHere();
   const shown = allTexts().join("\n");
-  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "+Zi", "https://"]) {
+  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "https://"]) {
     expect(shown).not.toContain(hidden);
   }
 });

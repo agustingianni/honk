@@ -12,7 +12,7 @@ import {
   STATUS_BUFFER,
 } from "../irc/names.ts";
 import { type ChannelList, isLoading } from "../irc/channelList.ts";
-import { joinOnEnterText, kickedText } from "../irc/commands.ts";
+import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
@@ -827,7 +827,8 @@ export function ChatPane({
       return;
     }
     const hist = historyRef.current;
-    if (hist[hist.length - 1] !== text) {
+    // Up must never bring back a password, such as the one of /oper.
+    if (!holdsPassword(text) && hist[hist.length - 1] !== text) {
       hist.push(text);
       if (hist.length > 100) hist.shift();
     }

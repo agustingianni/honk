@@ -491,7 +491,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -682,6 +682,38 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 `honking`. A word can
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
+
+### Ignore list
+
+`/ignore spambot` hides the lines of `spambot` on the server you are on. They
+do not show, do not count as unread, do not notify, and a DM from them opens no
+buffer. An entry is a nick or a `nick!user@host` mask with `*` and `?`, and
+then the types of line it hides: `msgs`, `notices`, `ctcp`, `joins` (joins,
+parts, quits and nick changes) and `invites`. With no type it hides all of
+them. Names match the way the server compares them, so on most servers
+`Foo[` also matches `foo{`.
+
+```text
+/ignore spambot              -> hide every line of spambot
+/ignore *!*@1.2.3.4 ctcp     -> drop CTCP queries from that host; honk does not answer them
+/ignore                      -> list the entries
+/unignore spambot
+```
+
+honk saves the list in the server's entry of the config file:
+
+```json
+{ "servers": [{ "id": "work", "host": "irc.example.org", "nick": "goose",
+                "ignore": ["spambot", "*!*@1.2.3.4 ctcp"] }] }
+```
+
+For a server you added with `/connect`, the list holds until honk quits; `/save`
+writes the server to the config file with its list. The [log](#log) still
+keeps ignored lines, so `/unignore` loses nothing: they show again the next time
+the buffer loads from the log. The log keeps only the nick of a line, so there
+an entry for a host hides nothing. When the server offers `SILENCE`,
+`/ignore -server spambot` also asks it to drop their messages, until you
+disconnect.
 
 ### Notifications
 

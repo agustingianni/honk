@@ -10,13 +10,14 @@
  */
 
 import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
-import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, userModeText } from "./eventText.ts";
+import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, unixDate, userModeText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
 import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
-import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
+import { applyUserModes } from "./userModes.ts";
+import type { BufferKind, BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
 
 /** What Membership needs from the manager. */
 export interface MembershipHost {
@@ -167,8 +168,8 @@ export class Membership {
 
   /**
    * A MODE line. In a channel you are in, it shows and is logged as an Event: "ChanServ
-   * sets +o goose". One on you shows in *status: "Your modes: +i". The user list
-   * follows the op and voice changes.
+   * sets +o goose". One on you shows in *status: "Your modes: +i", and the status bar
+   * shows your modes (server.userModes). The user list follows the op and voice changes.
    */
   mode(serverId: string, users: UserLists, v: ViewOf<"mode">, tags: LineTags): void {
     users.mode(v.target, v.modes);
@@ -182,6 +183,7 @@ export class Membership {
     }
     const server = this.host.server(serverId);
     if (!sameNick(v.target, server?.nick, casemappingOf(server))) return this.host.emit();
+    if (server) server.userModes = applyUserModes(server.userModes ?? "", v.modes[0] ?? "");
     const self = !v.nick || sameNick(v.nick, server?.nick, casemappingOf(server));
     this.host.show(serverId, STATUS_BUFFER, makeMessage("system", userModeText(modes, self ? undefined : v.nick), { tags }));
   }
@@ -251,10 +253,11 @@ export class Membership {
     return server && hasBuffer(server, channel) ? channel : elsewhere;
   }
 
-  /** 366: the NAMES list of `channel` is complete. */
-  endOfNames(users: UserLists, channel: string): void {
-    users.endOfNames(channel);
+  /** 366: the NAMES list of `channel` is complete. When `asked`, the reply to show: see UserLists.endOfNames. */
+  endOfNames(users: UserLists, channel: string, asked = false): NickEntry[] {
+    const reply = users.endOfNames(channel, asked);
     this.host.emit();
+    return reply;
   }
 
   /**
@@ -301,17 +304,4 @@ function channelBuffers(server: ServerState, keys: readonly string[]): string[] 
 /** A new Buffer object with the topic, so React sees the change. */
 function setTopic(server: ServerState, channel: string, buf: BufferState, topic: string): void {
   putBuffer(server, bufferKey(server, channel), { ...buf, topic });
-}
-
-/** A local date and time, such as "2026-11-28 14:03". */
-/** A time in Unix seconds from a reply, as "2026-11-28 14:03". Undefined for none, 0, or one out of range. */
-function unixDate(seconds: string): string | undefined {
-  const date = new Date(Number(seconds) * 1000);
-  return date.getTime() > 0 ? dateTime(date) : undefined;
-}
-
-function dateTime(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-  return `${day} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

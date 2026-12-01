@@ -27,6 +27,8 @@ export interface SavedServer {
   nick: string;
   channels?: string[];
   tlsFingerprint?: string;
+  /** The ignore list set with /ignore (#361). */
+  ignore?: string[];
 }
 
 /**
@@ -43,6 +45,7 @@ export function savedServer(s: {
   channels: readonly string[];
   /** A pin set with /trust or /connect -fingerprint (#180). */
   tlsFingerprint?: string;
+  ignore?: readonly string[];
 }): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
   return {
@@ -54,6 +57,7 @@ export function savedServer(s: {
     nick: s.nick,
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
+    ...(s.ignore?.length ? { ignore: [...s.ignore] } : {}),
   };
 }
 
@@ -194,4 +198,117 @@ export function saveServerToConfig(configPath: string, entry: SavedServer): Save
   }
   writeFileAtomic(path, addServerToConfigText(before, entry));
   return "saved";
+}
+
+/** Where a JSON value is in the text: [start, end). An object's members, an array's items. */
+interface JsonSpan {
+  start: number;
+  end: number;
+  members?: { key: string; value: JsonSpan }[];
+  items?: JsonSpan[];
+}
+
+/** The spans of the JSON value in `text`, which must be valid JSON. */
+function jsonSpans(text: string): JsonSpan {
+  let i = 0;
+  const space = () => {
+    while (/\s/.test(text[i] ?? "")) i++;
+  };
+  const string = () => {
+    const start = i;
+    i++;
+    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    i++;
+    return JSON.parse(text.slice(start, i)) as string;
+  };
+  const value = (): JsonSpan => {
+    space();
+    const start = i;
+    const c = text[i];
+    if (c === "{" || c === "[") {
+      i++;
+      const members: { key: string; value: JsonSpan }[] = [];
+      const items: JsonSpan[] = [];
+      space();
+      while (text[i] !== "}" && text[i] !== "]") {
+        if (c === "{") {
+          space();
+          const key = string();
+          space();
+          i++; // ":"
+          members.push({ key, value: value() });
+        } else {
+          items.push(value());
+        }
+        space();
+        if (text[i] === ",") i++;
+        space();
+      }
+      i++;
+      return c === "{" ? { start, end: i, members } : { start, end: i, items };
+    }
+    if (c === '"') string();
+    else while (i < text.length && !/[\s,\]}]/.test(text[i]!)) i++;
+    return { start, end: i };
+  };
+  return value();
+}
+
+/**
+ * The config text with the "ignore" of server `serverId` set to `list` (#361), or
+ * undefined when its "servers" has no entry with that id (see configEntryId). Like
+ * /save it edits the text, so the rest stays as you wrote it: an "ignore" there gets
+ * the new list, else one is added after the entry's last key, on its own line in an
+ * entry that has one key per line:
+ *
+ *   { "id": "lab", "host": "127.0.0.1" }  -> { "id": "lab", "host": "127.0.0.1", "ignore": ["spambot"] }
+ *
+ * Throws if the text is not a JSON object, or its "servers" is not a list.
+ */
+export function setIgnoreInConfigText(text: string, serverId: string, list: readonly string[]): string | undefined {
+  const { servers } = parseConfigText(text);
+  const index = (servers ?? []).findIndex((s) => isRecord(s) && configEntryId(s) === serverId);
+  if (index === -1) return undefined;
+  const root = jsonSpans(text);
+  const entry = root.members?.find((m) => m.key === "servers")?.value.items?.[index];
+  if (!entry?.members) return undefined;
+  const value = `[${list.map((x) => JSON.stringify(x)).join(", ")}]`;
+  const existing = entry.members.findLast((m) => m.key === "ignore");
+  let result: string;
+  if (existing) {
+    result = text.slice(0, existing.value.start) + value + text.slice(existing.value.end);
+  } else {
+    const last = entry.members.at(-1);
+    if (!last) {
+      result = `${text.slice(0, entry.start)}{ "ignore": ${value} }${text.slice(entry.end)}`;
+    } else {
+      // One key per line: the new one goes on its own line, indented like the last.
+      const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
+      const ownLine = lineStart > entry.start;
+      const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
+      const newline = text.includes("\r\n") ? "\r\n" : "\n";
+      const added = ownLine ? `,${newline}${indent}"ignore": ${value}` : `, "ignore": ${value}`;
+      result = text.slice(0, last.value.end) + added + text.slice(last.value.end);
+    }
+  }
+  // The same config with only this list changed, or honk changed something else.
+  const expected = JSON.parse(text) as { servers: Record<string, unknown>[] };
+  expected.servers[index]!.ignore = [...list];
+  if (JSON.stringify(JSON.parse(result)) !== JSON.stringify(expected)) {
+    throw new Error('honk could not find where to write "ignore"');
+  }
+  return result;
+}
+
+/**
+ * Writes the "ignore" list of server `serverId` in the config file (#361). It reads the
+ * file now, as saveServerToConfig does. False when the file has no entry for that server.
+ */
+export function saveIgnoreToConfig(configPath: string, serverId: string, list: readonly string[]): boolean {
+  const path = configFileTarget(configPath);
+  if (!existsSync(path)) return false;
+  const text = setIgnoreInConfigText(readFileSync(path, "utf-8"), serverId, list);
+  if (text === undefined) return false;
+  writeFileAtomic(path, text);
+  return true;
 }

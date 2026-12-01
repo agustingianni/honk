@@ -76,6 +76,8 @@ const irc = await FakeIrcd.start({
 }).catch((err) => failOnPort(err, port));
 // Like most networks: honk monitors the nicks of open DMs (see src/irc/monitor.ts).
 irc.monitorLimit = 100;
+// Like Ergo: /register and /verify work. The code that VERIFY needs is 39281.
+irc.accountRegistration = "";
 
 type Body = Record<string, unknown>;
 const s = (b: Body, k: string): string => {
@@ -147,6 +149,9 @@ const routes: Record<string, (b: Body) => unknown> = {
   },
   ctcpdelay: (b) => {
     irc.ctcpDelayMs = num(b, "ms") ?? 0;
+  },
+  accountregistration: (b) => {
+    irc.accountRegistration = typeof b.value === "string" ? b.value : b.off === true ? null : "";
   },
 };
 

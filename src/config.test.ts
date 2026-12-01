@@ -359,6 +359,21 @@ describe("the highlights setting", () => {
   });
 });
 
+describe("the ignore setting (#361)", () => {
+  test("a server keeps its entries", () => {
+    const config = load('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["spambot", "*!*@1.2.3.4 ctcp"] }, { "host": "g" } ] }');
+    expect(config.servers.map((s) => s.ignore)).toEqual([["spambot", "*!*@1.2.3.4 ctcp"], undefined]);
+  });
+
+  test("an unknown type, an empty entry, or no list is an error", () => {
+    expect(String(loadError('{ "servers": [ { "host": "h", "ignore": ["bob shouts"] } ] }'))).toContain(
+      '"ignore" has a wrong entry "bob shouts": Unknown type "shouts". The types are: msgs, notices, ctcp, joins, invites.',
+    );
+    expect(String(loadError('{ "servers": [ { "host": "h", "ignore": [" "] } ] }'))).toContain("An entry needs a nick or a mask.");
+    expect(String(loadError('{ "servers": [ { "host": "h", "ignore": "bob" } ] }'))).toContain('"ignore" must be a list of masks');
+  });
+});
+
 describe("tlsFingerprint", () => {
   const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
   const server = (value: unknown) =>

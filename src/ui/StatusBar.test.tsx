@@ -68,3 +68,10 @@ test("while you are away, the status bar says so after your nick", async () => {
   expect(await render("connected", { away: "" })).toContain("nick: goose  away");
   expect(await render("connected")).not.toContain("away");
 });
+
+test("your user modes show after your nick, and nothing when the server has not said them", async () => {
+  expect(await render("connected", { userModes: "iw" })).toContain("nick: goose +iw");
+  expect(await render("connected", { userModes: "iw", away: "" })).toContain("nick: goose +iw  away");
+  expect(await render("connected", { userModes: "" })).not.toContain("goose +");
+  expect(await render("connected")).not.toContain("goose +");
+});
