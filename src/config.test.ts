@@ -182,6 +182,23 @@ describe("the ctcpReplies setting", () => {
   });
 });
 
+describe("the ctcpTime setting", () => {
+  test("is \"utc\" or \"local\", and unset when the key is missing or null", () => {
+    expect(load('{ "ctcpTime": "local", "servers": [] }').ctcpTime).toBe("local");
+    expect(load('{ "ctcpTime": "utc" }').ctcpTime).toBe("utc");
+    expect(load('{ "servers": [] }').ctcpTime).toBeUndefined();
+    expect(load('{ "ctcpTime": null }').ctcpTime).toBeUndefined();
+  });
+
+  test("any other value is a ConfigError", () => {
+    for (const value of ['"Local"', '"UTC+1"', "true"]) {
+      const err = loadError(`{ "ctcpTime": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: "ctcpTime" must be one of "utc", "local", not ${value}`);
+    }
+  });
+});
+
 describe("the ascii setting", () => {
   test("comes from the file, and --ascii or --no-ascii wins for one run", () => {
     expect(load('{ "ascii": true, "servers": [] }').ascii).toBe(true);

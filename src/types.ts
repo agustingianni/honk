@@ -78,10 +78,12 @@ export interface AppConfig {
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
   /**
-   * Answer the CTCP queries VERSION and CLIENTINFO sent to you. On unless set to
-   * false. See src/irc/ctcpReplies.ts.
+   * Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME sent to you. On
+   * unless set to false. See src/irc/ctcpReplies.ts.
    */
   ctcpReplies?: boolean;
+  /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
+  ctcpTime?: CtcpTime;
   /**
    * The config file: the one honk read, or the --config path even if that file
    * does not exist yet. Settings saved from the UI go there. Set by loadConfig,
@@ -109,6 +111,10 @@ export type MessageKind =
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
+
+/** The values of the "ctcpTime" setting. */
+export const CTCP_TIMES = ["utc", "local"] as const;
+export type CtcpTime = (typeof CTCP_TIMES)[number];
 
 /** How someone came or went, in a join, part, or quit Event. */
 export type Move = "join" | "part" | "quit";

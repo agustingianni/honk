@@ -5,6 +5,7 @@ import type {
   BufferKind,
   BufferState,
   ChatMessage,
+  CtcpTime,
   MessageKind,
   ServerConfig,
   ServerState,
@@ -33,6 +34,7 @@ import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./e
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
+import { CtcpQueries } from "./ctcpQueries.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
   askBackfill,
@@ -480,8 +482,13 @@ export class IrcManager {
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
   });
 
-  /** Answers CTCP VERSION and CLIENTINFO; none with "ctcpReplies": false. See ctcpReplies.ts. */
+  /** Answers CTCP VERSION, CLIENTINFO, PING and TIME; none with "ctcpReplies": false. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies | undefined;
+  /** The CTCP queries of /ctcp and /ping, and the replies to show. See ctcpQueries.ts. */
+  private readonly ctcpQueries = new CtcpQueries({
+    show: (serverId, text, asked) =>
+      void this.pushMessage(serverId, asked ? this.replyTarget(serverId) : STATUS_BUFFER, makeMessage("system", text)),
+  });
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
   private history = new History({
@@ -556,6 +563,7 @@ export class IrcManager {
       motds?: MotdStore;
       protocol?: Partial<SessionOptions>;
       ctcpReplies?: boolean;
+      ctcpTime?: CtcpTime;
       /** The config file /save writes: the one honk read, or the default path. */
       configPath?: string;
     } = {},
@@ -574,11 +582,15 @@ export class IrcManager {
     this.ctcpReplies =
       options.ctcpReplies === false
         ? undefined
-        : new CtcpReplies({
-            // The background lane, so a reply never delays a line you type.
-            notice: (serverId, nick, text) =>
-              this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
-          });
+        : new CtcpReplies(
+            {
+              // The background lane, so a reply never delays a line you type.
+              notice: (serverId, nick, text) =>
+                this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
+            },
+            undefined,
+            options.ctcpTime,
+          );
     this.log = options.log;
     this.sts = options.sts;
     this.motds = options.motds;
@@ -1523,6 +1535,8 @@ export class IrcManager {
         this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
+        // A CTCP reply, such as to /ping. See ctcpQueries.ts.
+        if (v.ctcp) return this.ctcpQueries.notice(serverId, v, ev.ctx);
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
         return this.chat.notice(serverId, v, tags);
@@ -3360,6 +3374,8 @@ export class IrcManager {
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+    askingCtcp: (serverId, nick, command, text) =>
+      this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),

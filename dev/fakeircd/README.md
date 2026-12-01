@@ -53,6 +53,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
   and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
   `irc.op("#honk", "goose")` makes ChanServ op a nick.
+- CTCP: a fake user answers a client's VERSION, PING (with the same text) and TIME
+  query with a NOTICE, as a real client would. Set `irc.ctcpDelayMs` (or the
+  `ctcpdelay` route) to make the answer wait, so `/ping` shows a round trip.
 - MONITOR (`+`, `-`, `C`, `L`, `S`), with 730, 731 and 734. A client is online while
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
@@ -82,6 +85,8 @@ curl -d '{"from":"alice","target":"goose","text":"psst"}' $C/say        # a DM
 curl -d '{"nick":"alice"}' $C/quit                                      # alice goes offline
 curl -d '{"nick":"alice"}' $C/back                                      # and comes back
 curl -d '{"from":"alice","target":"goose","ctcp":"VERSION"}' $C/say    # a CTCP request
+curl -d '{"from":"alice","target":"goose","notice":true,"ctcp":"VERSION","text":"mIRC 7.77"}' $C/say  # a CTCP reply
+curl -d '{"ms":184}' $C/ctcpdelay                                     # fake users answer /ping after 184 ms
 curl -d '{"channel":"#honk","count":100}' $C/history                   # older lines
 curl -d '{"channel":"#secret"}' $C/ban                                 # JOIN gets 474
 curl -d '{}' $C/drop                                                   # cut every link
@@ -118,6 +123,7 @@ curl $C/clients
 | `faillist` | `how?`: `"refuse"`, `"notice"` or `"stall"`; `times?` (default 1) | The next `times` LISTs fail that way; no `how` forgets the failures still to come |
 | `emptylist` | `empty` | `{"empty":true}` makes LIST answer with no channels |
 | `listrate` | `perSecond` | LIST sends this many channels per second, like a real network; `0` (the default) sends them all at once |
+| `ctcpdelay` | `ms` | A fake user answers a CTCP query after this long; `0` (the default) answers at once |
 
 GET routes: `clients`, `channels`, and `received` (the last 200 lines clients sent).
 

@@ -257,6 +257,8 @@ export class FakeIrcd {
    * 0 sends it all at once. At 10000, a list of 50,000 channels takes 5 seconds.
    */
   listRate = 0;
+  /** How long a fake user takes to answer a CTCP query (see answerCtcp), so /ping shows a round trip. */
+  ctcpDelayMs = 0;
   /** How the next `left` LISTs fail. See failList. */
   private listFailure: { how: ListFailure; left: number } | null = null;
 
@@ -1435,10 +1437,32 @@ export class FakeIrcd {
         this.deliver(c.nick!, command, target, text, c);
         const away = this.away.get(this.lower(target));
         if (away && command === "PRIVMSG") this.reply(c, "301", `${target} :${away}`);
+        if (command === "PRIVMSG" && !this.clientByNick(target)) this.answerCtcp(c, target, text);
       } else if (command === "PRIVMSG") {
         this.reply(c, "401", `${target} :No such nick/channel`);
       }
     }
+  }
+
+  /**
+   * A fake user answers a CTCP VERSION, PING or TIME query from a client, as a real
+   * client would, after `ctcpDelayMs`:
+   *
+   *   PRIVMSG alice :\x01PING 123\x01 -> :alice!... NOTICE goose :\x01PING 123\x01
+   */
+  private answerCtcp(c: Client, from: string, text: string): void {
+    const m = /^\x01([^\s\x01]+)(?: (.*?))?\x01?$/.exec(text);
+    const command = m?.[1]?.toUpperCase();
+    const answers: Record<string, string> = {
+      VERSION: "fakeircd 1.0",
+      PING: m?.[2] ?? "",
+      TIME: new Date().toISOString(),
+    };
+    if (!command || !(command in answers)) return;
+    const body = `\x01${command}${answers[command] ? ` ${answers[command]}` : ""}\x01`;
+    setTimeout(() => {
+      if (this.clients.has(c)) this.deliver(from, "NOTICE", c.nick!, body, null);
+    }, this.ctcpDelayMs);
   }
 
   private isFakeUser(nick: string): boolean {

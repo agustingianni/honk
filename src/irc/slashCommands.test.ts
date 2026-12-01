@@ -83,6 +83,12 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     hostOf: (_id, nick) => hosts[nick],
+    // As CtcpQueries.ask does, on a clock that says 42.
+    askingCtcp: (_id, nick, command, text) => {
+      asked.push(`ctcp ${nick} ${command}`);
+      const sent = command === "PING" && !text ? "42" : text;
+      return sent ? `${command} ${sent}` : command;
+    },
     cycle: (_id, channel, reason) => {
       sent.push(`cycle ${channel}${reason ? ` ${reason}` : ""}`);
       return reason.slice(0, 5);
@@ -657,5 +663,52 @@ describe("Commands", () => {
       expect(server.config.tlsFingerprint).toBe(PIN);
       expect(connected).toEqual(["lab"]);
     });
+  });
+});
+
+describe("/ctcp and /ping (#366)", () => {
+  test("/ctcp sends the command upper-cased, with its words as typed", () => {
+    const { sent, asked, commands } = setup();
+    commands.run("ctcp bob version");
+    commands.run("ctcp bob clientinfo");
+    commands.run("ctcp Bob userinfo  two  spaces");
+    expect(sent).toEqual([
+      "PRIVMSG bob \x01VERSION\x01",
+      "PRIVMSG bob \x01CLIENTINFO\x01",
+      "PRIVMSG Bob \x01USERINFO two  spaces\x01",
+    ]);
+    expect(asked).toEqual(["ctcp bob VERSION", "ctcp bob CLIENTINFO", "ctcp Bob USERINFO"]);
+  });
+
+  test("/ping sends a CTCP PING with the time in ms, as /ctcp PING does", () => {
+    const { sent, commands } = setup();
+    commands.run("ping bob");
+    commands.run("ctcp bob ping");
+    expect(sent).toEqual(["PRIVMSG bob \x01PING 42\x01", "PRIVMSG bob \x01PING 42\x01"]);
+  });
+
+  test("without a nick or a command, they say how to use them, and send nothing", () => {
+    const { sent, replies, commands } = setup();
+    commands.run("ctcp");
+    commands.run("ctcp bob");
+    commands.run("ping");
+    expect(replies).toEqual([
+      "error: Usage: /ctcp <nick> <COMMAND> [args]",
+      "error: Usage: /ctcp <nick> <COMMAND> [args]",
+      "error: Usage: /ping <nick>",
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  test("a channel, an action, or no connection sends nothing", () => {
+    const { sent, replies, link, commands } = setup();
+    commands.run("ping #rust");
+    commands.run("ctcp bob action waves");
+    link.up = false;
+    commands.run("ping bob");
+    expect(replies[0]).toBe("error: /ping asks one person, not a channel. Usage: /ping <nick>");
+    expect(replies[1]).toBe("error: Use /me to send an action.");
+    expect(replies[2]).toStartWith("error: ");
+    expect(sent).toEqual([]);
   });
 });

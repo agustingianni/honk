@@ -4,7 +4,7 @@ import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
-import { type AppConfig, AUTH_METHODS, type AuthMethod, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
+import { type AppConfig, AUTH_METHODS, type AuthMethod, CTCP_TIMES, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -209,6 +209,12 @@ function readConfigFile(path: string): AppConfig | null {
   if (ctcpReplies !== undefined && typeof ctcpReplies !== "boolean") {
     throw new ConfigError(`${path}: "ctcpReplies" must be true or false, not ${JSON.stringify(ctcpReplies)}`);
   }
+  const ctcpTime = parsed.ctcpTime ?? undefined;
+  if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
+    throw new ConfigError(
+      `${path}: "ctcpTime" must be one of ${CTCP_TIMES.map((t) => `"${t}"`).join(", ")}, not ${JSON.stringify(ctcpTime)}`,
+    );
+  }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -271,6 +277,7 @@ function readConfigFile(path: string): AppConfig | null {
     mouse,
     ascii,
     ctcpReplies,
+    ctcpTime,
     timestamps,
     nickColumnMax,
     joinPart,

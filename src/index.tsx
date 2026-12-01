@@ -133,6 +133,7 @@ if (!g.__ircHot) {
   const manager = new IrcManager({
     log,
     ctcpReplies: config.ctcpReplies,
+    ctcpTime: config.ctcpTime,
     configPath,
     ...(demo
       ? {}
