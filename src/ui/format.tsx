@@ -1,13 +1,13 @@
 import { TextAttributes } from "@opentui/core";
 import { useMemo, type ReactNode } from "react";
-import { theme, useThemeVersion } from "../theme.ts";
-import { MIN_ACCENT_CONTRAST, stepUntil } from "../themes/scheme.ts";
+import { theme, themeGeneration, useThemeVersion } from "../theme.ts";
+import { readableOn, textSurfaces } from "../themes/scheme.ts";
 import { safeLinkUrl } from "../openUrl.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
-// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds).
-// A color sent without a background is made readable on the theme first (readableColor).
+// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds;
+// readableColor adjusts them to the theme).
 const IRC_COLORS_16: readonly string[] = [
   "#e2e8ff", // 0  white
   "#565f89", // 1  black (readable slate on dark bg)
@@ -48,29 +48,24 @@ function ircColorToHex(code: number): string | undefined {
 }
 
 const readableCache = new Map<string, string>();
-let readableCacheTheme = "";
+let readableCacheGeneration = -1;
 
 /**
- * `color` as honk shows it when the sender set no background: moved toward
- * the bright text color until it is readable on every background of the
- * theme, like the theme's own accents. The palette above is made for dark
- * backgrounds, so on a light theme white text (color 0) would vanish, and on
- * a dark theme the near blacks (88 to 91) would.
+ * `color` as honk shows it when the sender set no background: made readable
+ * on every background of the theme, like the theme's own accents. The
+ * palette above is made for dark backgrounds, so on a light theme white text
+ * (color 0) would vanish, and on a dark theme the near blacks (88 to 91) would.
  */
 function readableColor(color: string): string {
-  const surfaces = Object.entries(theme)
-    .filter(([key]) => key.startsWith("bg"))
-    .map(([, value]) => value as string);
-  // stepUntil tries up to 100 colors, so remember the answers for this theme.
-  // \x04 can send any of 16 million colors: start over now and then.
-  const themeKey = surfaces.join() + theme.fgBright;
-  if (themeKey !== readableCacheTheme || readableCache.size > 1000) {
+  // readableOn tries up to 100 colors, so remember the answers for this
+  // theme. \x04 can send any of 16 million colors: start over now and then.
+  if (readableCacheGeneration !== themeGeneration || readableCache.size > 1000) {
     readableCache.clear();
-    readableCacheTheme = themeKey;
+    readableCacheGeneration = themeGeneration;
   }
   let readable = readableCache.get(color);
   if (readable === undefined) {
-    readable = stepUntil(color, theme.fgBright, surfaces, MIN_ACCENT_CONTRAST);
+    readable = readableOn(color, theme.fgBright, textSurfaces(theme));
     readableCache.set(color, readable);
   }
   return readable;
@@ -174,11 +169,9 @@ export function parseIrcText(input: string): FormattedSegment[] {
 
   const flush = () => {
     if (!buf) return;
-    // A color sent without a background is drawn against the theme's
-    // background, so it is made readable there. With reverse video it is the
-    // background, under text in the theme's background color, which needs the
-    // same contrast. A foreground and background pair stays as sent: people
-    // use one color on itself to hide spoilers.
+    // A foreground and background pair stays as sent: people use one color on
+    // itself to hide spoilers. With reverse video, a lone color becomes the
+    // background, under text in bgBase, so it needs the same contrast.
     const shown = fg !== undefined && bg === undefined ? readableColor(fg) : fg;
     const effFg = reverse ? (bg ?? theme.bgBase) : shown;
     const effBg = reverse ? (shown ?? theme.fgPrimary) : bg;
