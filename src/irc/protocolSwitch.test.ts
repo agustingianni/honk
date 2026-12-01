@@ -171,6 +171,26 @@ test("#149: the QUITs of a netsplit batch show, and leave the user list", async 
   await until(() => !server().buffers["#honk"]!.users.some((u) => u.nick === "bob"));
 });
 
+test("#177: the QUITs of a netsplit and the JOINs of a netjoin name the two servers", async () => {
+  await inHonk();
+  for (const nick of ["ann", "ben", "cat", "dan"]) irc.sendRaw(`:${nick}!u@h JOIN #honk`);
+  await until(() => server().buffers["#honk"]!.users.some((u) => u.nick === "dan"));
+  irc.sendRaw(":fake.irc BATCH +ns1 netsplit irc.a irc.b");
+  for (const nick of ["ann", "ben", "cat"]) irc.sendRaw(`@batch=ns1 :${nick}!u@h QUIT :irc.a irc.b`);
+  irc.sendRaw(":fake.irc BATCH -ns1");
+  irc.sendRaw(":fake.irc BATCH +nj1 netjoin irc.a irc.b");
+  for (const nick of ["ann", "ben", "cat"]) irc.sendRaw(`@batch=nj1 :${nick}!u@h JOIN #honk`);
+  irc.sendRaw(":fake.irc BATCH -nj1");
+  irc.sendRaw(":dan!u@h QUIT :bye");
+  await until(() => texts("#honk").includes("dan quit (bye)"));
+  const events = lines("#honk").flatMap((x) => (x.event ? [x.event] : []));
+  expect(events.slice(-7)).toEqual([
+    ...["ann", "ben", "cat"].map((nick) => ({ nick, move: "quit" as const, split: "netsplit irc.a <-> irc.b" })),
+    ...["ann", "ben", "cat"].map((nick) => ({ nick, move: "join" as const, split: "netjoin irc.a <-> irc.b" })),
+    { nick: "dan", move: "quit" as const },
+  ]);
+});
+
 test("#149: a ZNC playback batch shows its lines", async () => {
   await inHonk();
   const time = new Date(Date.now() - 60_000).toISOString();

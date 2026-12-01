@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { parseColor, TextAttributes, type RGBA } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { theme } from "../theme.ts";
+import { applyTheme, theme } from "../theme.ts";
+import { builtinThemes, DEFAULT_THEME_ID } from "../themes/index.ts";
+import { contrast, MIN_ACCENT_CONTRAST } from "../themes/scheme.ts";
 import { applyGlyphs } from "./glyphs.ts";
 import { FormattedText, parseIrcText, plainSegments, truncateSegments, underlineRange } from "./format.tsx";
 
@@ -56,6 +58,50 @@ describe("strikethrough and monospace", () => {
 
   test("system lines lose both codes", () => {
     expect(plain("\x1Eold\x1E \x11new\x11")).toBe("old new");
+  });
+});
+
+describe("colors without a background", () => {
+  const themes = builtinThemes();
+  const themeById = (id: string) => themes.find((t) => t.id === id)!.theme;
+  afterEach(() => applyTheme(themeById(DEFAULT_THEME_ID)));
+
+  test("every IRC color is readable on the chat and mention backgrounds of every bundled theme", () => {
+    const failures: string[] = [];
+    for (const { id, theme: t } of themes) {
+      applyTheme(t);
+      for (let code = 0; code < 99; code++) {
+        for (const text of [`\x03${code}hi`, `\x16\x03${code}hi`]) {
+          const { fg, bg } = parseIrcText(text)[0]!;
+          // In reverse video the color is the background, under text in bgBase.
+          const pairs: [string, string][] = bg ? [[fg!, bg]] : [t.bgBase, t.bgMention].map((s) => [fg!, s]);
+          for (const [a, b] of pairs) {
+            if (contrast(a, b) < MIN_ACCENT_CONTRAST) failures.push(`${id} ${JSON.stringify(text)} ${a} on ${b}`);
+          }
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+
+  test("white is darkened on a light theme, and a readable color stays as sent", () => {
+    applyTheme(themeById("atelier-forest-light"));
+    for (const text of ["\x030hello", "\x04abcdefhello"]) {
+      const fg = parseIrcText(text)[0]!.fg!;
+      expect(contrast(fg, theme.bgBase)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      // Toward the text color, which is dark here, not toward white.
+      expect(contrast(fg, "#000000")).toBeLessThan(contrast("#abcdef", "#000000"));
+    }
+    applyTheme(themeById(DEFAULT_THEME_ID));
+    expect(parseIrcText("\x0304red")[0]!.fg).toBe("#f7768e");
+  });
+
+  test("a foreground and background pair stays as sent, so a spoiler stays hidden", () => {
+    applyTheme(themeById("atelier-forest-light"));
+    expect(parseIrcText("\x030,0spoiler")).toEqual([{ text: "spoiler", fg: "#e2e8ff", bg: "#e2e8ff" }]);
+    expect(parseIrcText("\x0388,88spoiler")).toEqual([{ text: "spoiler", fg: "#000000", bg: "#000000" }]);
+    // A later foreground keeps the background that was sent.
+    expect(parseIrcText("\x0301,01a\x0300b")[1]).toEqual({ text: "b", fg: "#e2e8ff", bg: "#565f89" });
   });
 });
 

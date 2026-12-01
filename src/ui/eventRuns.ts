@@ -100,11 +100,13 @@ export function feedRows(
     }
     const run: ChatMessage[] = [];
     const after: FeedRow[] = [];
+    const split = lines[i]!.event!.split;
     let end = i;
     for (; end < lines.length && (end === i || !splitBefore(end)); end++) {
       const line = lines[end]!;
       if (hidden(end)) continue;
-      if (folds(line)) run.push(line);
+      // Only Events of one netsplit or netjoin fold together, and plain ones apart (#177).
+      if (folds(line) && line.event!.split === split) run.push(line);
       else if (passes(line)) after.push({ line, index: end });
       else break;
     }
@@ -179,12 +181,22 @@ function nameEnds(nicks: readonly string[]): number[] {
 /**
  * The folded line of `run`, at most `room` cells, such as
  * "carol, dave joined  ← frank quit  · gus came and went". Each nick shows once.
+ * A run of a netsplit or netjoin ends with it, as in "a, b +298 quit (netsplit irc.a <-> irc.b)".
  * `first` is the kind of the first group: the row shows its glyph in the label column,
  * so the text leaves it out. Too long, each kind keeps its first names and counts the
  * rest ("lou, nina +6 joined"), taking names off the longest list first, so every kind
  * stays on the line.
  */
 export function runText(run: readonly ChatMessage[], room: number): { first: RunMove; text: string } {
+  const split = run[0]?.event?.split;
+  // The names give up room first, so the servers stay on the line.
+  const tail = split ? ` (${split})` : "";
+  const { first, text } = movesText(run, room - cellWidth(tail));
+  return { first, text: truncate(text + tail, room) };
+}
+
+/** The moves of `run` in `room` cells, or with no name left ("8 joined") when that is too long. */
+function movesText(run: readonly ChatMessage[], room: number): { first: RunMove; text: string } {
   const kinds = [...byMove(run)].map(([move, nicks], i) => ({
     move,
     nicks,
@@ -212,7 +224,7 @@ export function runText(run: readonly ChatMessage[], room: number): { first: Run
     // The longest list gives up a name; on a tie, the later kind does.
     let longest = kinds[0]!;
     for (const kind of kinds) if (kind.shown >= longest.shown) longest = kind;
-    if (longest.shown === 0) return { first: kinds[0]!.move, text: truncate(render(), room) };
+    if (longest.shown === 0) break;
     width -= namesWidth(longest);
     longest.shown--;
     width += namesWidth(longest);

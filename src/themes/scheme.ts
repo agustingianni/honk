@@ -211,7 +211,7 @@ export function schemeToTheme(scheme: Scheme): Theme {
 
   // Accents are used as text (channel names, notices, links), so they must
   // be readable.
-  const readable = (color: string) => stepUntil(color, fgBright, surfaces, MIN_ACCENT_CONTRAST);
+  const readable = (color: string) => readableOn(color, fgBright, surfaces);
   // 2:1 on every surface wins over the order: where fgSecondary is itself
   // near 2:1, fgMuted can match it.
   const fgMuted = stepUntil(muted, fg, surfaces, MIN_MUTED_CONTRAST);
@@ -253,6 +253,15 @@ export function schemeToTheme(scheme: Scheme): Theme {
         ? nickPalette
         : [...new Set([p.base08!, p.base0B!, p.base0D!, p.base0E!].map(readable))],
   };
+}
+
+/**
+ * `color` moved toward `bright` until it is readable on every one of
+ * `surfaces`. The theme's accents and nick colors get this, and so does an
+ * IRC color sent without a background.
+ */
+export function readableOn(color: string, bright: string, surfaces: readonly string[]): string {
+  return stepUntil(color, bright, surfaces, MIN_ACCENT_CONTRAST);
 }
 
 // --- color math -------------------------------------------------------------
