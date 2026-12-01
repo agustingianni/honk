@@ -16,8 +16,8 @@
  * computer), the config can name the sequence: `"notifications": "osc777"`.
  */
 
-const NOTIFICATION_PROTOCOLS = ["osc9", "osc777", "osc99"] as const;
-type NotificationProtocol = (typeof NOTIFICATION_PROTOCOLS)[number];
+export const NOTIFICATION_PROTOCOLS = ["osc9", "osc777", "osc99"] as const;
+export type NotificationProtocol = (typeof NOTIFICATION_PROTOCOLS)[number];
 
 /** What `tmux display -p` reports about the terminal tmux runs in. */
 export interface TmuxInfo {

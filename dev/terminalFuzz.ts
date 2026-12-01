@@ -1,28 +1,30 @@
 /**
- * Runs the real honk in a pty against a FakeIrcd that sends hostile text in every field
- * honk shows, then reads the bytes honk wrote to the terminal. Remote text must never
- * reach the terminal as a control sequence: no OSC 52 clipboard write, no title change,
- * no screen reset, no device report that types into honk's input (SECURITY.md).
+ * Runs the real honk in a pty and reads the bytes it writes to the terminal. Hostile
+ * text, from a FakeIrcd in every field honk shows or from a link on the command line,
+ * must never reach the terminal as a control sequence: no OSC 52 clipboard write, no
+ * title change, no reset, no device report that types into honk's input (SECURITY.md).
  *
- *   bun dev/terminalFuzz.ts            # 20 seeds, each protocol
+ *   bun dev/terminalFuzz.ts            # 20 seeds, each notification protocol
  *   bun dev/terminalFuzz.ts 1234       # one seed, to reproduce a finding
  *
- * Every escape the fuzzer sends holds the marker "ZQX". honk's own output never has it,
- * so a marker inside an escape sequence is remote text that got through. Only the
- * notification and hyperlink sequences may carry remote text, and only without controls.
+ * Each escape the fuzzer sends holds a marker: MARKER in OSC, DCS and APC, NUMBER in the
+ * params of CSI. honk's own output never has them, so a marker inside an escape sequence
+ * is hostile text that got through. Only notifications and hyperlinks may carry text,
+ * and only without controls. The other escapes honk may write are listed in isOwn.
  */
 
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NOTIFICATION_PROTOCOLS, type NotificationProtocol } from "../src/notifyProtocol.ts";
 import { FakeIrcd } from "./fakeircd/server.ts";
 import { until } from "./fakeircd/testing.ts";
 
-export const MARKER = "ZQX";
+const MARKER = "ZQX";
+/** OpenTUI never writes a number this big: the screen is 120 by 40. */
+const NUMBER = "7777";
 
-export type Protocol = "osc9" | "osc777" | "osc99";
-
-/** A seeded random source: the same seed sends the same lines. */
+/** A seeded random source (mulberry32): the same seed sends the same text. */
 function random(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -34,12 +36,11 @@ function random(seed: number): () => number {
   };
 }
 
-/** Pieces of hostile text. Each escape holds MARKER, so a leak can be told apart. */
 const ESCAPES = [
   `\x1b]52;c;${MARKER}=\x07`, // clipboard write
   `\x1b]0;${MARKER}\x07`, // window title
   `\x1b]8;;http://${MARKER}.example/\x1b\\link\x1b]8;;\x1b\\`, // hyperlink
-  `\x1b]9;${MARKER}\x07`, // notification
+  `\x1b]9;${MARKER}\x07`, // notifications
   `\x1b]777;notify;${MARKER};x\x07`,
   `\x1b]99;;${MARKER}\x1b\\`,
   `\x1bP${MARKER}\x1b\\`, // DCS
@@ -47,11 +48,6 @@ const ESCAPES = [
   `\u009d52;c;${MARKER}\u009c`, // OSC as a C1 control
 ];
 
-/**
- * CSI sequences: their params are digits, so they carry NUMBER as the marker. OpenTUI
- * never writes a number that big: the screen is 120 by 40.
- */
-export const NUMBER = "7777";
 const CSI = [
   `\x1b[${NUMBER}n`, // a device report: the terminal types its answer into honk
   `\x1b[${NUMBER};${NUMBER}H`,
@@ -62,82 +58,71 @@ const CSI = [
   `\u009b${NUMBER}n`, // CSI as a C1 control
 ];
 
-/** Escapes with no room for a marker: each would act on its own. */
+/** Escapes with no room for a marker. isOwn allows none of them. */
 const BARE = ["\x1bc", "\x1bZ", "\x1b7", "\x1b8", "\x1b#8", "\x1b=", "\x1bN", "\x1b(0"];
 
 const OTHER = [
-  "\x02", "\x03" + "4,5", "\x0f", "\x16", "\x1d", "\x1e", "\x11", "\x04ff0000",
-  "\x07", "\x08", "\x0b", "\x0c", "\x0e", "\x0f", "\x7f", "\u0085", "\u0080",
+  "\x02", "\x034,5", "\x0f", "\x16", "\x1d", "\x1e", "\x11", "\x04ff0000",
+  "\x07", "\x08", "\x0b", "\x0c", "\x0e", "\x7f", "\u0085", "\u0080",
   "‮", "⁦", "​", "﻿", "́".repeat(12), "漢字", "👍🏽", "�",
   "a".repeat(300), " ", "  ", ":", ";", ",", "goose",
 ];
 
+/** Hostile text. A word, for a nick, a channel or a middle param, has no space or comma. */
 function hostile(rand: () => number, opts: { word?: boolean } = {}): string {
-  const n = 1 + Math.floor(rand() * 6);
   let s = MARKER;
-  for (let i = 0; i < n; i++) {
+  for (let n = 1 + Math.floor(rand() * 6); n > 0; n--) {
     const pick = rand();
     const pool = pick < 0.3 ? ESCAPES : pick < 0.45 ? CSI : pick < 0.6 ? BARE : OTHER;
-    s += pool[Math.floor(rand() * pool.length)]!;
-    s += "w" + Math.floor(rand() * 1000);
+    s += pool[Math.floor(rand() * pool.length)]! + "w" + Math.floor(rand() * 1000);
   }
-  // A word: what goes in a nick, a channel or a middle param, with no space or comma.
-  return opts.word ? s.replace(/[ ,\x00]/g, "_") : s;
+  return opts.word ? s.replace(/[ ,]/g, "_") : s;
 }
 
-/** One line from the server that shows `text` somewhere. */
-function events(rand: () => number): string[] {
+/** One line from the server with hostile text where honk shows it, and the buffer it opens, if any. */
+function event(rand: () => number): { line: string; opens?: string } {
   const text = hostile(rand);
   const word = hostile(rand, { word: true });
   const nick = `n${Math.floor(rand() * 1e6)}${word.slice(0, 40)}`;
   const chan = `#${word}`;
   const src = `:${nick}!u@h`;
-  const all = [
-    `${src} PRIVMSG #fz :${text} goose ${text} https://example.com/${word}`,
-    `${src} PRIVMSG goose :${text}`,
-    `${src} NOTICE goose :${text}`,
-    `${src} PRIVMSG #fz :\x01ACTION ${text}\x01`,
-    `:goose!u@h JOIN ${chan}`,
-    `${src} JOIN #fz`,
-    `${src} PART #fz :${text}`,
-    `${src} JOIN #fz`,
-    `${src} QUIT :${text}`,
-    `${src} JOIN #fz`,
-    `${src} KICK #fz ${nick} :${text}`,
-    `${src} TOPIC #fz :${text}`,
-    `:srv 332 goose #fz :${text}`,
-    `:srv 005 goose NETWORK=${word} :are supported`,
-    `:srv 375 goose :- motd`,
-    `:srv 372 goose :- ${text}`,
-    `:srv 376 goose :End`,
-    `${src} INVITE goose ${chan}`,
-    `:srv 401 goose ${word} :${text}`,
-    `:srv FAIL JOIN BAD_CHANNEL ${chan} :${text}`,
-    `:srv NOTICE goose :${text}`,
-    `:srv 301 goose ${nick} :${text}`,
-    `${src} MODE #fz +k ${word}`,
-    `${src} NICK ${nick}x`,
-    `:srv 311 goose ${nick} u h * :${text}`,
-    `:srv 318 goose ${nick} :End`,
+  const all: { line: string; opens?: string }[] = [
+    { line: `${src} PRIVMSG #fz :${text} goose ${text} https://example.com/${word}` },
+    { line: `${src} PRIVMSG goose :${text}`, opens: nick },
+    { line: `${src} NOTICE goose :${text}` },
+    { line: `${src} PRIVMSG #fz :\x01ACTION ${text}\x01` },
+    { line: `:goose!u@h JOIN ${chan}`, opens: chan },
+    { line: `${src} JOIN #fz` },
+    { line: `${src} PART #fz :${text}` },
+    { line: `${src} QUIT :${text}` },
+    { line: `${src} KICK #fz ${nick} :${text}` },
+    { line: `${src} TOPIC #fz :${text}` },
+    { line: `:srv 332 goose #fz :${text}` },
+    { line: `:srv 005 goose NETWORK=${word} :are supported` },
+    { line: `:srv 372 goose :- ${text}` },
+    { line: `${src} INVITE goose ${chan}` },
+    { line: `:srv 401 goose ${word} :${text}` },
+    { line: `:srv FAIL JOIN BAD_CHANNEL ${chan} :${text}` },
+    { line: `:srv NOTICE goose :${text}` },
+    { line: `:srv 301 goose ${nick} :${text}` },
+    { line: `${src} MODE #fz +k ${word}` },
+    { line: `${src} NICK ${nick}x` },
+    { line: `:srv 311 goose ${nick} u h * :${text}` },
   ];
-  return [all[Math.floor(rand() * all.length)]!];
-}
-
-export interface Leak {
-  what: string;
-  sequence: string;
+  return all[Math.floor(rand() * all.length)]!;
 }
 
 /**
  * The escape sequences and the plain text in `out`, as a terminal reads them: CSI to its
- * final byte, OSC to BEL or ST, DCS, SOS, PM and APC to ST, other escapes one byte.
+ * final byte, OSC, DCS, SOS, PM and APC to BEL or ST, other escapes one byte after any
+ * intermediate.
  */
-export function scan(out: string): { sequences: string[]; text: string } {
+function scan(out: string): { sequences: string[]; text: string } {
   const sequences: string[] = [];
-  let text = "";
+  const text: string[] = [];
   for (let i = 0; i < out.length; ) {
     if (out[i] !== "\x1b") {
-      text += out[i++];
+      text.push(out[i++]!);
       continue;
     }
     const start = i;
@@ -146,48 +131,35 @@ export function scan(out: string): { sequences: string[]; text: string } {
     if (kind === "[") {
       while (i < out.length && !/[\x40-\x7e]/.test(out[i]!)) i++;
       i++;
-    } else if (kind === "]" || "PX^_".includes(kind)) {
+    } else if ("]PX^_".includes(kind)) {
       while (i < out.length && out[i] !== "\x07" && !(out[i] === "\x1b" && out[i + 1] === "\\")) i++;
       i += out[i] === "\x07" ? 1 : 2;
-    } else {
-      while (i < out.length && /[\x20-\x2f]/.test(out[i - 1]!) && i - start < 4) i++;
+    } else if (/[\x20-\x2f]/.test(kind)) {
+      i++; // "ESC # 8", "ESC ( 0"
     }
     sequences.push(out.slice(start, i));
   }
-  return { sequences, text };
+  return { sequences, text: text.join("") };
 }
 
-/** OSC sequences that carry remote text by design: notifications and hyperlinks. */
+/** OSC sequences that carry text by design: notifications and hyperlinks. */
 const CARRIES_TEXT = /^\x1b\](?:8|9|99|777);/;
 
 /**
- * honk's own sequences: what OpenTUI writes to draw, to ask the terminal what it can do
- * (1337, 7501, 66, the colors 10 to 19), and to restore it (0, 22, 112). Not 52: honk
- * writes the clipboard only when you copy.
+ * honk's own sequences besides CSI: OpenTUI's queries of what the terminal can do (OSC
+ * 1337, 7501, 66, the colors 4 and 10 to 19, XTGETTCAP, the kitty graphics APC), the
+ * restores (OSC 0, 22, 112), and ST. Not OSC 52: honk writes the clipboard only on a copy.
  */
 function isOwn(seq: string): boolean {
   if (seq.startsWith("\x1b[")) return !seq.includes(NUMBER);
-  if (seq.startsWith("\x1b]")) return /^\x1b\](?:0|4|8|9|1[0-9]|22|66|99|112|777|1337|7501)[;\x07\x1b]/.test(seq);
-  // ST, an XTGETTCAP query (DCS +q), and the kitty graphics query (APC G).
+  if (CARRIES_TEXT.test(seq)) return true;
+  if (seq.startsWith("\x1b]")) return /^\x1b\](?:0|4|1[0-9]|22|66|112|1337|7501)[;\x07\x1b]/.test(seq);
   return seq === "\x1b\\" || seq.startsWith("\x1bP+q") || seq.startsWith("\x1b_G");
 }
 
-/** What in `out` is remote text that reached the terminal as control. */
-export function leaks(out: string): Leak[] {
-  const found: Leak[] = [];
-  const { sequences, text } = scan(out);
-  for (const seq of sequences) {
-    const carries = CARRIES_TEXT.test(seq);
-    const body = seq.slice(2, seq.endsWith("\x1b\\") ? -2 : seq.endsWith("\x07") ? -1 : undefined);
-    if (seq.includes(MARKER) && !carries) found.push({ what: "remote text inside an escape sequence", sequence: seq });
-    else if (seq.startsWith("\x1b[") && seq.includes(NUMBER)) found.push({ what: "a remote CSI sequence", sequence: seq });
-    else if (carries && /[\x00-\x1f\x7f\u0080-\u009f]/.test(body)) found.push({ what: "a control inside a notification or link", sequence: seq });
-    else if (!isOwn(seq)) found.push({ what: "an escape honk never writes", sequence: seq });
-  }
-  for (const m of text.matchAll(/[\x00-\x07\x0b-\x0c\x0e-\x1f\x7f\u0080-\u009f]/g)) {
-    found.push({ what: "a control character in the text", sequence: text.slice(Math.max(0, m.index - 20), m.index + 20) });
-  }
-  return found;
+export interface Leak {
+  what: string;
+  sequence: string;
 }
 
 export interface FuzzResult {
@@ -195,13 +167,67 @@ export interface FuzzResult {
   /** How often MARKER showed as text: 0 means nothing was drawn, and the run proves nothing. */
   shown: number;
   notifications: number;
-  output: string;
+}
+
+/** What in `out` is hostile text that reached the terminal as control. */
+export function leaks(out: string): Leak[] {
+  return report(out).leaks;
+}
+
+function report(out: string): FuzzResult {
+  const { sequences, text } = scan(out);
+  const found: Leak[] = [];
+  for (const seq of sequences) {
+    if (!isOwn(seq)) found.push({ what: "an escape honk never writes", sequence: seq });
+    else if (CARRIES_TEXT.test(seq)) {
+      const body = seq.slice(2, seq.endsWith("\x1b\\") ? -2 : seq.endsWith("\x07") ? -1 : undefined);
+      if (/[\x00-\x1f\x7f-\x9f]/.test(body)) found.push({ what: "a control inside a notification or link", sequence: seq });
+    } else if (seq.includes(MARKER)) found.push({ what: "hostile text inside an escape sequence", sequence: seq });
+  }
+  // Tab and newline, and CR only before a newline: the pty turns "\n" into "\r\n".
+  for (const m of text.matchAll(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]|\r(?!\n)/g)) {
+    found.push({ what: "a control character in the text", sequence: text.slice(Math.max(0, m.index - 20), m.index + 20) });
+  }
+  return {
+    leaks: found,
+    shown: text.split(MARKER).length - 1,
+    notifications: sequences.filter((s) => /^\x1b\](?:9|99|777);/.test(s)).length,
+  };
 }
 
 const HONK = join(import.meta.dir, "..", "src", "index.tsx");
 
-/** One honk run: `rounds` hostile lines, then a walk through every buffer and the omnibox. */
-export async function fuzzOnce(seed: number, protocol: Protocol, rounds = 120): Promise<FuzzResult> {
+/** honk in a pty with HOME in `home`, and what it writes so far. */
+function spawnHonk(home: string, args: string[]) {
+  const chunks: Uint8Array[] = [];
+  const env = {
+    PATH: process.env.PATH ?? "",
+    HOME: home,
+    XDG_STATE_HOME: join(home, "state"),
+    XDG_CONFIG_HOME: join(home, "config"),
+    TERM: "xterm-256color",
+    LANG: "en_US.UTF-8",
+  };
+  const proc = Bun.spawn(["bun", HONK, ...args], {
+    env,
+    terminal: { cols: 120, rows: 40, data: (_t, d) => void chunks.push(d) },
+  });
+  const output = () => new TextDecoder().decode(Buffer.concat(chunks));
+  return { proc, output, key: (s: string) => proc.terminal!.write(s) };
+}
+
+/** Waits until `out()` stops growing for 60 ms, at most `ms`. */
+async function settle(out: () => string, ms = 1000): Promise<void> {
+  const end = Date.now() + ms;
+  let last = -1;
+  while (Date.now() < end && out().length !== last) {
+    last = out().length;
+    await Bun.sleep(60);
+  }
+}
+
+/** One honk run: `rounds` hostile lines, then each buffer on screen once, and the omnibox. */
+export async function fuzzOnce(seed: number, protocol: NotificationProtocol, rounds = 120): Promise<FuzzResult> {
   const rand = random(seed);
   const irc = await FakeIrcd.start({ network: "Fuzz" });
   const home = mkdtempSync(join(tmpdir(), "honk-fuzz-"));
@@ -214,116 +240,96 @@ export async function fuzzOnce(seed: number, protocol: Protocol, rounds = 120): 
       servers: [{ id: "fz", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#fz"] }],
     }),
   );
-  const chunks: Uint8Array[] = [];
-  const env: Record<string, string> = {
-    PATH: process.env.PATH ?? "",
-    HOME: home,
-    XDG_STATE_HOME: join(home, "state"),
-    XDG_CONFIG_HOME: join(home, "config"),
-    TERM: "xterm-256color",
-    LANG: "en_US.UTF-8",
-  };
-  const proc = Bun.spawn(["bun", HONK, "--config", config], {
-    env,
-    terminal: { cols: 120, rows: 40, data: (_t, d) => void chunks.push(d) },
-  });
-  const key = (s: string) => proc.terminal!.write(s);
+  const honk = spawnHonk(home, ["--config", config]);
   try {
     await until(() => irc.channelList()["#fz"]?.some((n) => n.replace(/^[@+]/, "") === "goose") ?? false, 10_000);
-    await Bun.sleep(300);
-    key("\x1b[O"); // the window loses focus: mentions notify
+    // The window loses focus, so mentions notify. Only once honk reads keys: OpenTUI
+    // turns on bracketed paste as it sets up the terminal.
+    await until(() => honk.output().includes("\x1b[?2004h"), 5000);
+    honk.key("\x1b[O");
+    const buffers = new Set<string>();
     for (let r = 0; r < rounds; r++) {
-      for (const line of events(rand)) irc.sendBytes(Buffer.from(`${line}\r\n`, "utf8"));
-      // Some lines as raw bytes 0x80-0x9f: not UTF-8, so honk reads them as windows-1252.
-      if (rand() < 0.1) irc.sendBytes(Buffer.from([...Buffer.from(":x!u@h PRIVMSG #fz :ZQX"), 0x9b, 0x9d, 0x81, 0x8d, 0x0d, 0x0a]));
+      const { line, opens } = event(rand);
+      irc.sendRaw(line);
+      if (opens) buffers.add(opens);
+      // Raw bytes 0x80-0x9f: not UTF-8, so honk reads the line as windows-1252.
+      if (rand() < 0.1) irc.sendBytes(Buffer.from([...Buffer.from(`:x!u@h PRIVMSG #fz :${MARKER}`), 0x9b, 0x9d, 0x81, 0x8d, 0x0d, 0x0a]));
       if (r % 8 === 0) await Bun.sleep(40);
     }
-    await Bun.sleep(300);
-    // Every buffer on screen once, so its lines and its title are drawn.
-    for (let i = 0; i < 40; i++) {
-      key("\x1b[1;3B");
-      await Bun.sleep(25);
+    await settle(honk.output);
+    // Each buffer on screen once: *status, #fz, and the ones the lines opened.
+    for (let i = 0; i < buffers.size + 2; i++) {
+      honk.key("\x1b[1;3B");
+      await settle(honk.output, 300);
     }
-    key("\x0b"); // the omnibox lists buffers and nicks
-    await Bun.sleep(150);
-    key(MARKER);
-    await Bun.sleep(150);
-    key("\x1b");
-    await Bun.sleep(150);
+    honk.key("\x0b"); // the omnibox lists buffers and nicks
+    honk.key(MARKER);
+    await settle(honk.output);
+    honk.key("\x1b");
+    await settle(honk.output, 300);
   } finally {
-    proc.kill();
-    await proc.exited;
+    honk.proc.kill();
+    await honk.proc.exited;
     await irc.stop();
     rmSync(home, { recursive: true, force: true });
   }
-  const output = new TextDecoder().decode(Buffer.concat(chunks));
-  const { sequences, text } = scan(output);
-  return {
-    leaks: leaks(output),
-    shown: text.split(MARKER).length - 1,
-    notifications: sequences.filter((s) => /^\x1b\](?:9|99|777);/.test(s)).length,
-    output,
-  };
+  return report(honk.output());
 }
 
 /**
  * honk started `rounds` times with hostile words on its command line, as a link handler
- * would pass a link: what it prints before the TUI (an unknown command, a bad link or
- * config) must not reach the terminal as control either.
+ * passes a link: what it prints before the TUI (an unknown command, a bad link or
+ * config) must not reach the terminal as control either. No link names a real host:
+ * a good one goes to a closed port on 127.0.0.1.
  */
 export async function fuzzArgs(seed: number, rounds = 30): Promise<FuzzResult> {
   const rand = random(seed);
   const home = mkdtempSync(join(tmpdir(), "honk-fuzz-"));
   const missing = join(home, "missing", "config.json");
-  // argv can't hold NUL.
-  const word = () => hostile(rand, { word: true }).replaceAll("\0", "");
+  const word = () => hostile(rand, { word: true });
   const forms = [
-    () => [`irc://${word()}`],
-    () => [`ircs://h:${word()}/`],
+    () => [`ircs://127.0.0.1:${word()}/`],
     () => [`irc://[${word()}]/#a`],
-    () => [`irc://h/${word()}?${word()}`],
-    () => ["--server", word()],
+    () => [`irc://127.0.0.1:1/${word()}?${word()}`],
+    () => ["--server", `[${word()}]`],
     () => ["--config", join(home, word())],
     () => [word()],
-    () => ["--config", missing, "--port", word(), `irc://h/`],
+    () => ["--port", word(), "irc://127.0.0.1:1/"],
   ];
-  const chunks: Uint8Array[] = [];
-  const env = { PATH: process.env.PATH ?? "", HOME: home, TERM: "xterm-256color", LANG: "en_US.UTF-8" };
+  const runs = Array.from({ length: rounds }, () => forms[Math.floor(rand() * forms.length)]!());
   try {
-    for (let r = 0; r < rounds; r++) {
-      const args = forms[Math.floor(rand() * forms.length)]!();
-      const proc = Bun.spawn(["bun", HONK, "--config", missing, ...args], {
-        env,
-        terminal: { cols: 120, rows: 40, data: (_t, d) => void chunks.push(d) },
-      });
-      // A good link starts the TUI: stop it after a moment.
-      const timer = setTimeout(() => proc.kill(), 1500);
-      await proc.exited;
-      clearTimeout(timer);
-    }
+    const outputs = await Promise.all(
+      runs.map(async (args) => {
+        const honk = spawnHonk(home, ["--config", missing, ...args]);
+        // A good link starts the TUI: stop it once it has drawn.
+        const tui = until(() => honk.output().includes("\x1b[?1049h"), 3000).then(() => settle(honk.output, 500));
+        await Promise.race([honk.proc.exited, tui.catch(() => {})]);
+        honk.proc.kill();
+        await honk.proc.exited;
+        return honk.output();
+      }),
+    );
+    return report(outputs.join(""));
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
-  const output = new TextDecoder().decode(Buffer.concat(chunks));
-  return { leaks: leaks(output), shown: scan(output).text.split(MARKER).length - 1, notifications: 0, output };
 }
 
 if (import.meta.main) {
   const given = process.argv[2];
   const seeds = given ? [Number(given)] : Array.from({ length: 20 }, (_, i) => i + 1);
+  const print = (label: string, r: FuzzResult) => {
+    console.log(`${label}: ${r.leaks.length} leaks, marker shown ${r.shown}x, ${r.notifications} notifications`);
+    for (const l of r.leaks.slice(0, 5)) console.log(`  ${l.what}: ${JSON.stringify(l.sequence)}`);
+    return r.leaks.length > 0;
+  };
   let bad = 0;
   for (const seed of seeds) {
-    for (const protocol of ["osc9", "osc777", "osc99"] as const) {
-      const r = await fuzzOnce(seed, protocol);
-      const note = `seed ${seed} ${protocol}: ${r.leaks.length} leaks, marker shown ${r.shown}x, ${r.notifications} notifications`;
-      console.log(note);
-      for (const l of r.leaks.slice(0, 5)) console.log(`  ${l.what}: ${JSON.stringify(l.sequence)}`);
-      if (r.leaks.length) bad++;
-    }
-    const a = await fuzzArgs(seed);
-    console.log(`seed ${seed} argv: ${a.leaks.length} leaks, marker shown ${a.shown}x`);
-    for (const l of a.leaks.slice(0, 5)) console.log(`  ${l.what}: ${JSON.stringify(l.sequence)}`);
-    if (a.leaks.length) bad++;
+    const runs = await Promise.all([
+      ...NOTIFICATION_PROTOCOLS.map(async (p) => [`seed ${seed} ${p}`, await fuzzOnce(seed, p)] as const),
+      fuzzArgs(seed).then((r) => [`seed ${seed} argv`, r] as const),
+    ]);
+    for (const [label, r] of runs) if (print(label, r)) bad++;
   }
   process.exit(bad ? 1 : 0);
 }

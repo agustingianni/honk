@@ -5,13 +5,9 @@ import {
   type ClipboardService,
   type RendererClipboardBoundary,
 } from "@opentui/core";
-import { withoutControls } from "./bidi.ts";
+import { withoutControls } from "./safeText.ts";
 
-/**
- * `text` as it may leave honk for the clipboard: without control characters (but tabs
- * and newlines) and without bidi controls. The text comes from other people. Clean
- * text with it before createCopyText.
- */
+/** `text` as it may go to the clipboard (see withoutControls). Clean text with it before createCopyText. */
 export function clipboardText(text: string): string {
   return withoutControls(text);
 }

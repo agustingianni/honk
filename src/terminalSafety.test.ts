@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { fuzzArgs, fuzzOnce, leaks } from "../dev/terminalFuzz.ts";
 
 /**
@@ -13,7 +15,9 @@ test("the leak check finds each kind of leak, and passes honk's own output", () 
   expect(leaks("\x1b]9;hi \x1b[31m ZQX\x07")).toHaveLength(1);
   expect(leaks("bell\x07here")).toHaveLength(1);
   expect(leaks("c1\u009bhere")).toHaveLength(1);
-  expect(leaks("\x1b[31mhi\x1b[0m\x1b]9;ZQX said hi\x07\x1bP+q4d\x1b\\")).toEqual([]);
+  expect(leaks("back\x08space")).toHaveLength(1);
+  expect(leaks("bare\rcr")).toHaveLength(1);
+  expect(leaks("\x1b[31mhi\x1b[0m\r\n\x1b]9;ZQX said hi\x07\x1bP+q4d\x1b\\")).toEqual([]);
 });
 
 test("hostile text from a server, in every field honk shows, never reaches the terminal as control", async () => {
@@ -29,3 +33,17 @@ test("a hostile link or option on the command line is printed without its contro
   expect(r.leaks).toEqual([]);
   expect(r.shown).toBeGreaterThan(0);
 }, 60_000);
+
+test("honk prints only through say and sayError, which remove control characters", () => {
+  const raw = /\bconsole\.(?:log|error|warn|info|debug)\(|process\.std(?:out|err)\.write\(/;
+  const found: string[] = [];
+  const root = join(import.meta.dir, "..");
+  for (const path of new Bun.Glob("src/**/*.{ts,tsx}").scanSync(root)) {
+    if (/\.test\.tsx?$/.test(path) || path === "src/safeText.ts") continue;
+    const lines = readFileSync(join(root, path), "utf8").split("\n");
+    lines.forEach((line, i) => {
+      if (raw.test(line) && !/^\s*(?:\*|\/\/)/.test(line)) found.push(`${path}:${i + 1}`);
+    });
+  }
+  expect(found).toEqual([]);
+});

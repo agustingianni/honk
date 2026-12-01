@@ -55,6 +55,7 @@ import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { certNames, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
+import { sayError } from "../../safeText.ts";
 
 export type SessionState =
   | { readonly kind: "idle" }
@@ -1196,7 +1197,7 @@ export class Session implements Disposable {
 
   private bug(err: unknown, where: string): void {
     if (this.o.onBug) this.o.onBug(err, where);
-    else console.error(`honk protocol bug in ${where}:`, err);
+    else sayError(`honk protocol bug in ${where}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
   }
 }
 

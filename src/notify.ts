@@ -10,7 +10,7 @@
  * src/notifyProtocol.ts.
  */
 
-import { withoutControls } from "./bidi.ts";
+import { withoutControls } from "./safeText.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import type { BufferKind, MessageKind } from "./types.ts";
 
@@ -71,8 +71,7 @@ export class Notifier {
     private readonly clock: Clock = systemClock,
   ) {
     this.send = (message, title) =>
-      // A nick or channel name can hold ESC, and the system shows notifications with
-      // bidi. See src/bidi.ts.
+      // A nick or channel name can hold ESC or bidi controls. See src/safeText.ts.
       send(withoutControls(message), withoutControls(title));
   }
 
