@@ -27,6 +27,7 @@ import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoVie
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
+import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
@@ -298,6 +299,8 @@ export const MessageRow = memo(function MessageRow({
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...parsed] : parsed;
   }, [msg.kind, msg.text, sender, senderColor, themeVersion]);
+  // The image links get a placeholder line each, from the segments parsed above.
+  const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
   let body: ReactNode = null;
   let bg: string | undefined;
@@ -415,6 +418,7 @@ export const MessageRow = memo(function MessageRow({
             {notSent}
           </text>
         )}
+        {imageHrefs.length > 0 && <ImageLinkLines links={imageHrefs} lineId={msg.id} />}
       </box>
     </box>
   );

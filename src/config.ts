@@ -4,7 +4,18 @@ import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
-import { type AppConfig, AUTH_METHODS, type AuthMethod, CTCP_TIMES, JOIN_PART_MODES, type JoinPartMode, type ServerConfig } from "./types.ts";
+import {
+  type AppConfig,
+  AUTH_METHODS,
+  type AuthMethod,
+  CTCP_TIMES,
+  IMAGE_PREVIEW_MODES,
+  IMAGE_PROTOCOLS,
+  type ImageSettings,
+  JOIN_PART_MODES,
+  type JoinPartMode,
+  type ServerConfig,
+} from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
@@ -175,6 +186,31 @@ function readLogSettings(path: string, value: unknown): LogSettings {
   return settings;
 }
 
+/** The "images" settings when the config leaves them out. */
+const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
+
+/** The "images" keys the file sets, checked. loadConfig fills in the rest. */
+function readImageSettings(path: string, value: unknown): Partial<ImageSettings> {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
+  }
+  const images = value as Record<string, unknown>;
+  const pick = <T extends string>(key: "preview" | "protocol", values: readonly T[]): T | undefined => {
+    const v = images[key];
+    if (v === undefined || v === null) return undefined;
+    if (!values.includes(v as T)) {
+      throw new ConfigError(
+        `${path}: "images.${key}" must be one of ${values.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(v)}`,
+      );
+    }
+    return v as T;
+  };
+  const preview = pick("preview", IMAGE_PREVIEW_MODES);
+  const protocol = pick("protocol", IMAGE_PROTOCOLS);
+  return { ...(preview && { preview }), ...(protocol && { protocol }) };
+}
+
 /** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */
 function configRelativePath(configPath: string, file: string): string {
   return file.startsWith("~/") ? join(homedir(), file.slice(2)) : resolve(dirname(configPath), file);
@@ -272,6 +308,7 @@ function readConfigFile(path: string): AppConfig | null {
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   const highlights = readHighlights(path, parsed.highlights);
+  const images = readImageSettings(path, parsed.images);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
@@ -314,6 +351,7 @@ function readConfigFile(path: string): AppConfig | null {
     joinPart,
     logs,
     highlights,
+    images,
     servers: servers.map((s, idx) => ({
       id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
@@ -354,6 +392,7 @@ export interface AddedServer {
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
   joinPart: JoinPartMode;
+  images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
    * whether the command line named its nick (see startServers).
@@ -492,7 +531,12 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     }
   }
 
-  return { ...config, nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT, joinPart: config.joinPart ?? "all" };
+  return {
+    ...config,
+    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
+    joinPart: config.joinPart ?? "all",
+    images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
+  };
 }
 
 export function defaultConfigPath(): string {
