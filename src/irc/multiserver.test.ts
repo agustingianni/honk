@@ -61,6 +61,15 @@ describe("runCommandOn", () => {
     expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
   });
 
+  test("a join error honk has no words for (480) on another server shows in the buffer you are in", async () => {
+    beta.silence("#busy");
+    m.runCommandOn("beta", "/join #busy");
+    await beta.waitFor((l) => l.command === "JOIN" && l.params[0] === "#busy");
+    beta.sendRaw(":irc.lab 480 $NICK #busy :Cannot join channel (throttled)");
+    await until(() => texts("alpha", "#honk").some((t) => t.includes("#busy")));
+    expect(texts("alpha", "#honk").at(-1)).toBe("beta: #busy: Cannot join channel (throttled)");
+  });
+
   test("replies name the server, in the buffer you are in", async () => {
     m.runCommandOn("beta", "/join");
     // The snapshot is rebuilt in a microtask, not on every line.

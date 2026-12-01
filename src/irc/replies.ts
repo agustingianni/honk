@@ -132,12 +132,12 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
 };
 
 /**
- * Replies honk has no words for and shows nothing for: every login sends them (001 to
- * 004, your ID, the user counts, your shown host, a SASL login that worked), or a JOIN
- * does (the channel's web page).
+ * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
+ * your ID, your user and server notice modes, the user counts, your shown host, a SASL
+ * login that worked), or a JOIN does (the channel's web page).
  */
 export const QUIET_NUMERICS: ReadonlySet<string> = new Set([
-  "001", "002", "003", "004", "042",
+  "001", "002", "003", "004", "008", "042", "221",
   "250", "251", "252", "253", "254", "255", "265", "266",
   "328", "396", "903",
 ]);

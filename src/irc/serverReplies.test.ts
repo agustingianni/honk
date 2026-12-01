@@ -834,6 +834,7 @@ test("the replies every login and JOIN send, and WHOIS details honk has no words
   await inHonk();
   irc.sendRaw(":irc.lab 251 $NICK :There are 3 users and 0 invisible on 1 servers");
   irc.sendRaw(":irc.lab 396 $NICK cloaked.host :is now your displayed host");
+  irc.sendRaw(":irc.lab 221 $NICK +Zi");
   irc.sendRaw(":irc.lab 328 $NICK #honk :https://honk.example");
   irc.sendRaw(":irc.lab 311 $NICK alice a host * :Alice");
   irc.sendRaw(":irc.lab 671 $NICK alice :is using a secure connection");
@@ -841,7 +842,7 @@ test("the replies every login and JOIN send, and WHOIS details honk has no words
   await until(() => texts("#honk").includes("alice is a@host (Alice)"));
   await readUpToHere();
   const shown = allTexts().join("\n");
-  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "https://", "secure"]) {
+  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "+Zi", "https://", "secure"]) {
     expect(shown).not.toContain(hidden);
   }
 });
