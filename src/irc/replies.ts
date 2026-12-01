@@ -14,10 +14,10 @@ import { isCertErrorCode, PIN_MISMATCH, type CertError } from "./protocol/certEr
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
- * The error numerics honk shows, by number, with the usual ircd source names that the
- * texts below are keyed by. It is the error list honk showed before it had its own
- * protocol layer, so no new kind of line shows up. A numeric not listed here shows
- * nothing, unless the manager handles it on its own (WHOIS, NAMES, MOTD, ...).
+ * The error numerics honk has words for, by number, with the usual ircd source names that
+ * the texts below are keyed by. Another 4xx or 5xx shows as an error with the server's
+ * text, and another reply shows its text as a normal line, unless the manager handles it
+ * on its own (WHOIS, NAMES, MOTD, ...) or hides it (QUIET_NUMERICS in manager.ts).
  */
 export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "400": "err_unknownerror",
@@ -131,6 +131,9 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "908": "rpl_saslmechs",
 };
 
+/** A 4xx or 5xx numeric: the server refused something. */
+export const isErrorNumeric = (code: string): boolean => /^[45]\d\d$/.test(code);
+
 /**
  * What an error numeric answers, which decides where honk shows it:
  *
@@ -164,8 +167,9 @@ const ERROR_KINDS: Record<string, readonly ("join" | "message" | "nick")[]> = {
   err_nicktoofast: ["nick"],
 };
 
+/** An error with no name, such as "480 #busy :Cannot join channel (throttled)", may answer a JOIN. */
 export function isErrorKind(name: string, kind: "join" | "message" | "nick"): boolean {
-  return ERROR_KINDS[name]?.includes(kind) ?? false;
+  return ERROR_KINDS[name]?.includes(kind) ?? (kind === "join" && isErrorNumeric(name));
 }
 
 /** Numerics described here that report something that worked, so they show as normal lines. */
