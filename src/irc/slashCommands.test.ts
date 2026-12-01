@@ -184,7 +184,7 @@ describe("Commands", () => {
     expect(replies).toEqual(["error: Use /topic inside a channel."]);
   });
 
-  test("/raw MODE #channel asks for its modes; a mode change does not", () => {
+  test("/raw MODE #channel or MODE <your nick> asks for the modes; a mode change does not", () => {
     const { sent, asked, commands } = setup();
     commands.run("raw MODE #rust");
     commands.run("raw mode #go");
@@ -193,8 +193,11 @@ describe("Commands", () => {
     commands.run("raw MODE #a,#b");
     commands.run("raw MODE #rust +b");
     commands.run("raw MODE #rust +eI");
-    expect(asked).toEqual(["modes #rust", "modes #go", "bans #rust", "excepts #rust", "invex #rust"]);
-    expect(sent.length).toBe(7);
+    commands.run("raw MODE goose");
+    // Not someone else's: no 221 answers it.
+    commands.run("raw MODE alice");
+    expect(asked).toEqual(["modes #rust", "modes #go", "bans #rust", "excepts #rust", "invex #rust", "modes goose"]);
+    expect(sent.length).toBe(9);
   });
 
   describe("channel moderation (#175)", () => {
@@ -290,9 +293,27 @@ describe("Commands", () => {
       commands.run("mode #go");
       commands.run("mode #go +k secret");
       commands.run(`mode ${server.nick} +i`);
-      expect(sent).toEqual(["MODE #rust", "MODE #rust +m", "MODE #rust b", "MODE #go", "MODE #go +k secret", `MODE ${server.nick} +i`]);
+      commands.run(`mode ${server.nick}`);
+      expect(sent).toEqual([
+        "MODE #rust",
+        "MODE #rust +m",
+        "MODE #rust b",
+        "MODE #go",
+        "MODE #go +k secret",
+        `MODE ${server.nick} +i`,
+        `MODE ${server.nick}`,
+      ]);
       // "/mode b" asks for the ban list, so the list shows.
-      expect(asked).toEqual(["modes #rust", "bans #rust", "modes #go"]);
+      expect(asked).toEqual(["modes #rust", "bans #rust", "modes #go", `modes ${server.nick}`]);
+    });
+
+    test("/umode changes your own modes, and /umode alone asks for them, from any buffer", () => {
+      const { server, sent, asked, commands } = setup(STATUS_BUFFER);
+      commands.run("umode +w");
+      commands.run("umode -i+x");
+      commands.run("umode");
+      expect(sent).toEqual([`MODE ${server.nick} +w`, `MODE ${server.nick} -i+x`, `MODE ${server.nick}`]);
+      expect(asked).toEqual([`modes ${server.nick}`]);
     });
 
     test("/banlist asks for a list of this channel with its letter, the bans by default", () => {

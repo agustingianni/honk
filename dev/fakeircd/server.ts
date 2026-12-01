@@ -20,6 +20,7 @@ import { type Clock, systemClock } from "../../src/clock.ts";
 import { parseModes } from "../../src/irc/protocol/channels.ts";
 import { DEFAULT_CHANMODES } from "../../src/irc/protocol/isupport.ts";
 import { parseCtcp } from "../../src/irc/protocol/view.ts";
+import { applyUserModes } from "../../src/irc/userModes.ts";
 import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
@@ -83,6 +84,8 @@ interface Client {
   monitors: Map<string, string>;
   /** The AWAY text sent before registration (draft/pre-away). */
   preAway: string | null;
+  /** Its user modes, as letters: "iw". */
+  userModes: string;
 }
 
 interface Member {
@@ -819,6 +822,7 @@ export class FakeIrcd {
       account: null,
       monitors: new Map(),
       preAway: null,
+      userModes: "",
     };
     this.clients.add(c);
     this.log(`[${c.id}] -- connected`);
@@ -1365,7 +1369,7 @@ export class FakeIrcd {
    */
   private onMode(c: Client, params: string[]): void {
     const [target = "", change = "", ...args] = params;
-    if (!isChannel(target)) return;
+    if (!isChannel(target)) return this.onUserMode(c, target, change);
     if (!change) return this.reply(c, "324", `${target} +nt`);
     const chanmodes = this.chanmodes ?? DEFAULT_CHANMODES;
     const listed = /^\+?(\S)$/.exec(change)?.[1];
@@ -1398,6 +1402,20 @@ export class FakeIrcd {
     const repeat = letter === "q" ? "q " : "";
     for (const e of ch.lists.get(letter) ?? []) this.reply(c, entry, `${ch.name} ${repeat}${e.mask} ${e.setBy} ${e.setAt}`);
     this.reply(c, end, `${ch.name} ${repeat}:${endText}`);
+  }
+
+  /**
+   * MODE on a nick: only your own (502 for another). With no change, 221 says your
+   * modes; a change that changed something comes back as a MODE line, as sent.
+   */
+  private onUserMode(c: Client, target: string, change: string): void {
+    if (this.lower(target) !== this.lower(c.nick ?? "")) {
+      return this.reply(c, "502", ":Can't change mode for other users");
+    }
+    if (!change) return this.reply(c, "221", `+${c.userModes}`);
+    const before = c.userModes;
+    c.userModes = applyUserModes(before, change);
+    if (c.userModes !== before) this.send(c, `:${hostmask(c.nick!)} MODE ${c.nick} :${change}`);
   }
 
   /** KICK #chan nick [:reason]: needs ops (482), and the nick in the channel (441). */

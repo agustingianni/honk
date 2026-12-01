@@ -60,6 +60,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   `MODE #honk +b` alone answers 367 and 368 (348/349 for +e, 346/347 for +I, which need
   ops). With `q` in the first group of `irc.chanmodes`, as on Solanum, +q lists quiets
   with 728 and 729.
+- User modes: `MODE goose +iw` sets them and comes back as a MODE line when it changed
+  something, and `MODE goose` answers 221 with them. Any letter works. A MODE on
+  another nick gets 502.
 - CTCP: a fake user answers a client's VERSION, PING (with the same text) and TIME
   query with a NOTICE, as a real client would. Set `irc.ctcpDelayMs` (or the
   `ctcpdelay` route) to make the answer wait, so `/ping` shows a round trip.

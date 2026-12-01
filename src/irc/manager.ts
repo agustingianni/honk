@@ -31,7 +31,17 @@ import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
-import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./eventText.ts";
+import {
+  backOnlineText,
+  configRenameHint,
+  hiddenHostText,
+  killText,
+  offlineText,
+  selfJoinText,
+  userModesReplyText,
+  wallopsText,
+} from "./eventText.ts";
+import { userModesOf } from "./userModes.ts";
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
@@ -183,13 +193,13 @@ const FRESH_HOST_MS = 60_000;
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 /**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
- * your ID, your user and server notice modes, the user counts, your shown host, a SASL
- * login that worked), or a JOIN does (the channel's web page).
+ * your ID, your server notice modes, the user counts, a SASL login that worked), or a
+ * JOIN does (the channel's web page).
  */
 const QUIET_NUMERICS: ReadonlySet<string> = new Set([
-  "001", "002", "003", "004", "008", "042", "221",
+  "001", "002", "003", "004", "008", "042",
   "250", "251", "252", "253", "254", "255", "265", "266",
-  "328", "396", "903",
+  "328", "903",
 ]);
 
 interface ServerControl {
@@ -1229,6 +1239,9 @@ export class IrcManager {
     if (!server) return;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
     if (st.kind !== "registered") conn.monitor.stop();
+    // Your user modes are gone on any new login, also a second 001 on the same link
+    // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
+    server.userModes = undefined;
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
@@ -1630,6 +1643,15 @@ export class IrcManager {
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;
+      case "wallops":
+        // To every user with +w, from an IRC operator or a server: news about the network.
+        // One a Bouncer plays back is old news, and a KILL it plays back was not of this link.
+        if (!fresh) return;
+        return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", wallopsText(v.from, v.text)));
+      case "kill":
+        // An IRC operator or a server cut you off. The ERROR and the reconnect come after.
+        if (!fresh || !this.same(serverId, v.nick, ev.ctx.nick)) return;
+        return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", killText(v.by, v.reason)));
     }
   }
 
@@ -1926,6 +1948,19 @@ export class IrcManager {
         if (!ctrl.motdAsked) break;
         ctrl.motdAsked = false;
         return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", "The server has no message of the day."));
+      case "221": {
+        // "+iwx": your user modes. A login or a Bouncer may send it unasked: that one goes to *status.
+        const server = this.servers.get(serverId);
+        if (!server) return;
+        server.userModes = userModesOf(args[0] ?? "");
+        const asked = ctrl.asked.answered("modes", this.key(serverId, server.nick));
+        const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
+        return void this.pushMessage(serverId, where, makeMessage("system", userModesReplyText(server.userModes)));
+      }
+      case "396":
+        // "user/goose :is now your hidden host": the host others see now.
+        if (!args[0]) return;
+        return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", hiddenHostText(args[0])));
       case "900": {
         // Logged in: worth saying, since a wrong password stops honk.
         const account = args[1];
@@ -3454,7 +3489,7 @@ export class IrcManager {
     focus: (serverId, name) => this.setActive(serverId, name),
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
-    askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
+    askingModes: (serverId, target) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, target)),
     askingModeList: (serverId, kind, channel) => void this.getControl(serverId).asked.ask(kind, this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     askingCtcp: (serverId, nick, command, text) =>

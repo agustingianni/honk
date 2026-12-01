@@ -82,6 +82,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "This channel's, or your own with your nick",
     example: "/mode +m",
   },
+  {
+    name: "umode",
+    args: [rest("[+-modes]")],
+    summary: "Show or change your user modes",
+    more: "Add w to get wallops. With no modes, the server says which ones you have",
+    example: "/umode +w",
+  },
   { name: "kick", args: [arg("<nick>"), rest("[reason]")], summary: "Remove someone from this channel", example: "/kick troll spam" },
   { name: "op", args: [rest("<nick>...")], summary: "Make people operators of this channel", example: "/op alice bob" },
   { name: "deop", args: [rest("<nick>...")], summary: "Take operator status away", example: "/deop alice" },

@@ -118,8 +118,11 @@ export interface CommandHost {
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
-  /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
-  askingModes(serverId: string, channel: string): void;
+  /**
+   * You asked for the modes of a channel or of your nick (/mode, /umode, /raw MODE #honk),
+   * so its 324 and 329 replies, or the 221, show where you typed it.
+   */
+  askingModes(serverId: string, target: string): void;
   /** You asked for a list of `channel`, such as its bans (/banlist, /mode b), so the list shows when it ends. */
   askingModeList(serverId: string, kind: ModeListKind, channel: string): void;
   /**
@@ -216,15 +219,20 @@ export class Commands {
   }
 
   /**
-   * A MODE that asks for something: no modes asks for the channel's modes (324), and
-   * list letters alone ask for those lists. Their replies then show.
+   * A MODE that asks for something: no modes asks for the modes of a channel (324) or of
+   * your nick (221), and list letters alone ask for those lists. Their replies then show.
    *
-   *   MODE #honk      -> askingModes        MODE #honk b   -> askingModeList("bans")
+   *   MODE #honk  -> askingModes    MODE goose  -> askingModes    MODE #honk b  -> askingModeList("bans")
    */
-  private askingMode(serverId: string, session: Session, target: string, modes: readonly string[]): void {
-    if (!isChannelName(target) || target.includes(",")) return;
-    if (modes.length === 0) return this.host.askingModes(serverId, target);
-    for (const kind of modeListsAsked(modes, session.isupport)) this.host.askingModeList(serverId, kind, target);
+  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+    if (target.includes(",")) return;
+    const channel = isChannelName(target);
+    if (modes.length === 0) {
+      // Not someone else's nick: no 221 answers it.
+      if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.askingModes(server.id, target);
+      return;
+    }
+    if (channel) for (const kind of modeListsAsked(modes, session.isupport)) this.host.askingModeList(server.id, kind, target);
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
@@ -535,7 +543,7 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        this.askingMode(server.id, session, target, modes);
+        this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
         return;
       }
@@ -549,6 +557,14 @@ export class Commands {
         if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
         this.host.askingModeList(server.id, kind, activeBuffer);
         session.send("MODE", [activeBuffer, `+${letter}`]);
+        return;
+      }
+
+      case "umode": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "/umode -i+w" changes them; "/umode" alone asks, and the 221 reply shows here.
+        if (args.length === 0) this.host.askingModes(server.id, server.nick);
+        session.send("MODE", [server.nick, ...args]);
         return;
       }
 
@@ -650,11 +666,12 @@ export class Commands {
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
         // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
-        // one unasked, when it joins the channel again, and that one does not.
+        // one unasked, when it joins the channel again, and that one shows only in *status
+        // ("MODE goose") or not at all ("MODE #honk").
         session.sendRaw(rest);
         const sent = parseMessage(rest);
         const [target, ...modes] = sent?.params ?? [];
-        if (activeServerId && sent?.command === "MODE" && target !== undefined) this.askingMode(activeServerId, session, target, modes);
+        if (server && sent?.command === "MODE" && target !== undefined) this.askingMode(server, session, target, modes);
         return;
       }
 
