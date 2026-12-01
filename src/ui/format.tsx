@@ -55,9 +55,8 @@ let readableCacheGeneration = -1;
  * on the chat and on a line that mentions you, like the theme's own accents.
  * The palette above is made for dark backgrounds, so on a light theme white
  * text (color 0) would vanish, and on a dark theme the near blacks (88 to 91)
- * would. Only these two backgrounds count: checking the darkest of all the
- * theme's backgrounds moves colors further than needed, and orange and
- * yellow both turn brown.
+ * would. Only these two count: checking every background of the theme
+ * turned orange and yellow brown on light themes.
  */
 function readableColor(color: string): string {
   // readableOn tries up to 100 colors, so remember the answers for this
