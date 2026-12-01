@@ -405,8 +405,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
           ...(wanted.tls !== undefined ? { tls } : {}),
           ...(wanted.nick ? { nick: wanted.nick } : {}),
           ...(password ? { password } : {}),
-          // --sasl or --password switch the server to SASL PLAIN. --sasl alone keeps saslExternal, also a SASL login.
-          ...(authMethod && (password || existing.authMethod !== "saslExternal") ? { authMethod } : {}),
+          // --sasl switches the server to SASL PLAIN, but keeps saslExternal, also a SASL login.
+          // --password alone keeps the configured method, and is PLAIN on a server without one.
+          ...((flags.sasl === true ? existing.authMethod !== "saslExternal" : password && !existing.authMethod) ? { authMethod } : {}),
           channels: mergeChannels(existing.channels, wanted.channels),
           autoConnect: true,
         }
@@ -436,9 +437,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // After the command line, which can turn TLS off with --no-tls, or give the password.
+  const where = config.path ? `${config.path}: ` : "";
   for (const s of config.servers) {
-    // A server from the command line is not in the file, so its errors do not name the file.
-    const where = config.path && s.id !== config.addedServer?.id ? `${config.path}: ` : "";
     if (s.clientCert && !resolvePort(s).tls) {
       throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
     }
@@ -446,7 +446,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     // saslExternal is the one method without a password: it needs tlsCert, checked above.
     if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
       throw new ConfigError(
-        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --password), or remove "authMethod" to connect without logging in.`,
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   }

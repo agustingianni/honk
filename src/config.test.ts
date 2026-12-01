@@ -346,14 +346,16 @@ describe("a server set to log in without a password", () => {
       const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect(String(err)).toContain(
-        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --password), or remove "authMethod" to connect without logging in.`,
+        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   });
 
   test("is fine when --password gives the password", () => {
-    const text = '{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "sasl" } ] }';
-    expect(load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]).toMatchObject({ id: "libera", password: "hunter2" });
+    for (const method of ["sasl", "NickServ"]) {
+      const text = `{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`;
+      expect(load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]).toMatchObject({ id: "libera", authMethod: method, password: "hunter2" });
+    }
   });
 
   test("a server with no authMethod and no password connects without logging in, as before", () => {
@@ -454,6 +456,9 @@ describe("a server on the command line", () => {
     makeSelfSignedCert(dir, "goose");
     const external = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", authMethod: "saslExternal", tlsCert: join(dir, "cert.pem"), tlsKey: join(dir, "key.pem") }] });
     expect(load(["--server", "irc.example.org", "--sasl"], external).servers[0]).toMatchObject({ authMethod: "saslExternal" });
+    // --password alone keeps the configured method.
+    expect(load(["--server", "irc.example.org", "--password", "x"], nickserv).servers[0]).toMatchObject({ authMethod: "NickServ", password: "x" });
+    expect(load(["--server", "irc.example.org", "--password", "x"], external).servers[0]).toMatchObject({ authMethod: "saslExternal" });
     // Without a password, --sasl on a configured server is still the --sasl error.
     const bare = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
     expect(() => load(["--server", "irc.example.org", "--sasl"], bare)).toThrow("--sasl needs --password");

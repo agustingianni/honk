@@ -42,7 +42,7 @@ Options:
   --nick nick             your nick
   --channel name          join this channel (repeat for more channels)
   --password password     log in with SASL
-  --sasl                  use SASL (needs --password, or a password in the config)
+  --sasl                  use SASL (needs --password, or a password or saslExternal in the config)
   --no-tls                connect without TLS
   --config path           read this config file
   --theme name            use this color theme, such as nord
