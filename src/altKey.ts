@@ -17,11 +17,6 @@ export function altKey(key: string): string {
   return `${platform.mac ? "Option" : "Alt"}+${key}`;
 }
 
-/** Puts the name in use in text written with "Alt+", such as a command's summary. */
-export function withAltName(text: string): string {
-  return platform.mac ? text.replaceAll("Alt+", "Option+") : text;
-}
-
 /**
  * What a Mac terminal types for the Option keys honk uses, when the terminal does
  * not send Option as Alt. These are the characters of the U.S. and ABC layouts.
@@ -38,13 +33,16 @@ export function withAltName(text: string): string {
  * | ...      |       |                       |
  * | Option+9 | ª     | go to pin 9           |
  */
-const PINS = ["¡", "™", undefined, "¢", "∞", undefined, "¶", "•", "ª"];
 const OPTION_CHARS: Readonly<Record<string, { key: string; does: string }>> = {
   "¬": { key: "L", does: "open the channel list" },
   "∑": { key: "W", does: "close this buffer" },
-  ...Object.fromEntries(
-    PINS.flatMap((char, i) => (char ? [[char, { key: `${i + 1}`, does: `go to pin ${i + 1}` }]] : [])),
-  ),
+  "¡": { key: "1", does: "go to pin 1" },
+  "™": { key: "2", does: "go to pin 2" },
+  "¢": { key: "4", does: "go to pin 4" },
+  "∞": { key: "5", does: "go to pin 5" },
+  "¶": { key: "7", does: "go to pin 7" },
+  "•": { key: "8", does: "go to pin 8" },
+  "ª": { key: "9", does: "go to pin 9" },
 };
 
 /**

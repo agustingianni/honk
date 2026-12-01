@@ -2494,9 +2494,7 @@ export class IrcManager {
       else this.initWelcome();
     }
     // Said where you are: the closed server's *status is gone.
-    if (forgotten && this.active) {
-      this.pushMessage(this.active.serverId, this.active.buffer, makeMessage("system", forgotText(server.config.host)));
-    }
+    if (forgotten) this.addNoticeHere(forgotText(server.config.host));
     this.emit();
     return true;
   }

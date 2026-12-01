@@ -10,7 +10,6 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { withAltName } from "../altKey.ts";
 import { defaultNick, newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
@@ -225,7 +224,7 @@ export class Commands {
         // columns would wrap every line.
         reply("Commands:");
         for (const c of SLASH_COMMANDS) {
-          reply(`${syntax(c)} - ${withAltName(c.summary)}`);
+          reply(`${syntax(c)} - ${c.summary}`);
         }
         reply("Press Ctrl+K for the omnibox, then ? to see what it does. Ctrl+F searches your chat logs.");
         return;

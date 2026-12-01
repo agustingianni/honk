@@ -1,6 +1,6 @@
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { altKey, withAltName } from "../altKey.ts";
+import { altKey } from "../altKey.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
@@ -644,7 +644,7 @@ export function Omnibox({
           // The label starts with "/", so the name's positions move by one.
           highlights: labelHighlights(match, cmd.name.length + 1, 1),
           labelColor: theme.cyan,
-          detail: withAltName(cmd.summary),
+          detail: cmd.summary,
           ...slashAction(cmd),
         }));
       if (matches.length === 0 && word) {

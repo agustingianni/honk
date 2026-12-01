@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { altKey, applyPlatform, optionKeyHint, withAltName } from "./altKey.ts";
+import { altKey, applyPlatform, optionKeyHint } from "./altKey.ts";
+import { SLASH_COMMANDS } from "./irc/commands.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
 import { statusHints } from "./ui/statusHints.ts";
@@ -70,6 +71,6 @@ test("keys are named Option on macOS and Alt elsewhere", () => {
   expect(keys()).toContain("Alt+1-3");
   applyPlatform("darwin");
   expect(altKey("L")).toBe("Option+L");
-  expect(withAltName("List channels (also Alt+L)")).toBe("List channels (also Option+L)");
+  expect(SLASH_COMMANDS.find((c) => c.name === "list")?.summary).toContain("(also Option+L)");
   expect(keys()).toEqual(expect.arrayContaining(["Option+U", "Option+L", "Option+1-3"]));
 });

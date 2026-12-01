@@ -5,7 +5,6 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { optionKeyHint } from "./altKey.ts";
 import { listCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
@@ -275,10 +274,9 @@ export function App({
   );
   // A Mac terminal that types "\u00ac" for Option+L: say why once per run, not at each press.
   const optionHintShown = useRef(false);
-  const firstKey = useCallback(
-    (typed: string) => {
-      const hint = optionHintShown.current ? undefined : optionKeyHint(typed);
-      if (hint && manager.addNoticeHere(hint)) optionHintShown.current = true;
+  const optionHint = useCallback(
+    (hint: string) => {
+      if (!optionHintShown.current && manager.addNoticeHere(hint)) optionHintShown.current = true;
     },
     [manager],
   );
@@ -450,7 +448,7 @@ export function App({
             onJoinChannel={joinChannel}
             onCompleteChannel={completeChannel}
             onLoadOlder={loadOlder}
-            onFirstKey={firstKey}
+            onOptionHint={optionHint}
             nickColumnMax={nickColumnMax}
             nickColumnMemory={nickColumnMemory}
             joinPart={joinPart}

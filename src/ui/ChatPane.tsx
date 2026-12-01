@@ -1,4 +1,5 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
+import { optionKeyHint } from "../altKey.ts";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -59,11 +60,10 @@ interface ChatPaneProps {
    */
   onLoadOlder?: () => number;
   /**
-   * The sequence of any key pressed in the empty input, without Ctrl or Alt: a typed
-   * character such as "\u00ac" from a Mac terminal that sent Option+L as one, but
-   * also Enter, Tab or an arrow key. App decides whether it was meant as an Option key.
+   * A key typed into the empty input was what a Mac terminal types for one of honk's
+   * Option keys, such as "\u00ac" for Option+L: `hint` says so. See optionKeyHint.
    */
-  onFirstKey?: (typed: string) => void;
+  onOptionHint?: (hint: string) => void;
   /** The most cells the nick column takes, from the "nickColumnMax" config key. 16 when left out. */
   nickColumnMax?: number;
   /** Keeps the widest nick column while the pane is unmounted. See useNickColumn. */
@@ -467,7 +467,7 @@ export function ChatPane({
   onCompleteChannel,
   onOpenLink = openLink,
   onLoadOlder,
-  onFirstKey,
+  onOptionHint,
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
   joinPart = "all",
@@ -544,7 +544,10 @@ export function ChatPane({
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
-    if (current === "" && !key.ctrl && !key.meta && key.sequence) onFirstKey?.(key.sequence);
+    if (current === "" && plain) {
+      const hint = optionKeyHint(key.sequence);
+      if (hint) onOptionHint?.(hint);
+    }
 
     // The open list takes Esc, Enter, Tab, Shift+Tab, Up and Down. Other keys edit the
     // input as usual, and the list filters again (see handleInput).
