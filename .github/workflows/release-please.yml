@@ -2,8 +2,8 @@
 # and its CHANGELOG.md section, built from the commit messages (see AGENTS.md).
 #
 # Merging that PR makes the tag and a draft GitHub release. The jobs after it
-# build the binaries, test them on Linux, sign them, attach them to the draft,
-# and publish it. A draft is hidden from install.sh and from honk's update
+# build the binaries and the Docker image, test them on Linux, sign them, attach
+# the binaries to the draft, push the image to ghcr.io, and publish the draft. A draft is hidden from install.sh and from honk's update
 # check, so nobody sees a release before its binaries are there, or one whose
 # tests failed.
 #
@@ -71,11 +71,78 @@ jobs:
           retention-days: 1
           compression-level: 0 # already gzipped
 
+  # Puts the Linux binaries into a Docker image for amd64 and arm64, without
+  # building honk again. It runs BuildKit and cosign, third-party code, so it
+  # gets read access only. The image leaves as an OCI archive, and image-push
+  # pushes exactly those bytes. See docs/research/docker-image.md.
+  image:
+    name: Build the Docker image
+    needs: [release-please, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read # check out the Dockerfile; metadata-action reads the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: binaries
+          path: dist
+      # Docker calls the CPUs amd64 and arm64. The Dockerfile copies
+      # dist/docker/<TARGETARCH>/honk.
+      - run: |
+          mkdir -p dist/docker/amd64 dist/docker/arm64
+          gzip -dc dist/honk-linux-x64.gz > dist/docker/amd64/honk
+          gzip -dc dist/honk-linux-arm64.gz > dist/docker/arm64/honk
+      # The base image must be the one Google's distroless build signed.
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - run: |
+          base=$(sed -n 's/^FROM //p' Dockerfile)
+          cosign verify "$base" \
+            --certificate-oidc-issuer https://accounts.google.com \
+            --certificate-identity keyless@distroless.iam.gserviceaccount.com > /dev/null
+      # The commit time for every timestamp, so the same commit gives the same image.
+      - run: echo "SOURCE_DATE_EPOCH=$(git log -1 --pretty=%ct)" >> "$GITHUB_ENV"
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        env:
+          # GitHub reads the description of a multi-CPU image from the index.
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: type=semver,pattern={{version}},value=${{ needs.release-please.outputs.tag_name }}
+          labels: |
+            org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}
+          annotations: |
+            org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss.SSS[Z]'}}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: . # the checkout and dist/, not the Git URL (the action's default)
+          platforms: linux/amd64,linux/arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          # image-push makes a signed attestation. BuildKit's own is not signed,
+          # and it would change the digest on every run.
+          provenance: false
+          sbom: false
+          outputs: type=oci,dest=honk-image.tar,rewrite-timestamp=true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: honk-image.tar
+          if-no-files-found: error
+          retention-days: 1
+
   # Installs and runs the Linux binaries in Docker on several distros, each CPU
-  # on its own runner. The release is only published if every combination passes.
+  # on its own runner, and runs the Docker image for that CPU. The release is
+  # only published if every combination passes.
   test:
     name: Test on Linux (${{ matrix.platform }})
-    needs: [release-please, build]
+    needs: [release-please, build, image]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     permissions:
@@ -100,12 +167,63 @@ jobs:
       - run: sh scripts/test-linux.sh
         env:
           HONK_TEST_PLATFORMS: ${{ matrix.platform }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      # The image that image-push will push, for this runner's CPU. The arm64
+      # runner image does not list skopeo, so install it if it is missing.
+      - name: Test the Docker image
+        run: |
+          command -v skopeo > /dev/null || { sudo apt-get update && sudo apt-get install -y --no-install-recommends skopeo; }
+          skopeo copy oci-archive:honk-image.tar docker-daemon:honk-test:latest
+          sh scripts/test-docker-image.sh honk-test:latest
+
+  # Runs no third-party build code. It pushes the tested image archive to
+  # ghcr.io unchanged, under each tag, and attests it, so
+  # `gh attestation verify oci://ghcr.io/agustingianni/honk:<version>` works.
+  image-push:
+    name: Push and attest the Docker image
+    needs: [release-please, image, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write # push the image to ghcr.io
+      id-token: write # get the OIDC token that signs the attestation
+      attestations: write # store the attestation
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+      # skopeo is on this runner. --preserve-digests fails rather than change
+      # the bytes, so every tag points at the image the test job ran.
+      - id: push
+        run: |
+          echo "$GH_TOKEN" | skopeo login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          version=${TAG#v}     # v0.3.0 -> 0.3.0
+          minor=${version%.*}  # 0.3.0 -> 0.3
+          for tag in "$version" "$minor" latest; do
+            skopeo copy --all --preserve-digests --retry-times 3 \
+              oci-archive:honk-image.tar "docker://$IMAGE:$tag"
+          done
+          digest=$(tar -xOf honk-image.tar index.json | jq -r '.manifests[0].digest')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false # only for repositories an organization owns
 
   # Runs no third-party build code. It signs the binaries, attaches them to the
   # draft release, and publishes it.
   publish:
     name: Attest and publish
-    needs: [release-please, build, test]
+    needs: [release-please, build, test, image-push]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

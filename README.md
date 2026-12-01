@@ -72,6 +72,55 @@ release workflow from a tagged commit:
 gh attestation verify ~/.local/bin/honk -R agustingianni/honk
 ```
 
+### Run with Docker
+
+From 0.3.0 on, each release is also a Docker image for amd64 and arm64, at
+`ghcr.io/agustingianni/honk`. Nothing is installed, so it is a quick way to try
+honk, and the way to run it on Windows (with Docker Desktop).
+
+Try the demo. It has made-up networks and people, and needs no network at all:
+
+```sh
+docker run -it --rm --network=none --read-only --tmpfs /tmp:exec,size=32m \
+  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=256m \
+  ghcr.io/agustingianni/honk --demo
+```
+
+Connect to a real server. The `honk` volume keeps your config, Log and state
+between runs:
+
+```sh
+docker run -it --rm --read-only --tmpfs /tmp:exec,size=32m \
+  --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=64 --memory=512m \
+  -v honk:/home/nonroot \
+  ghcr.io/agustingianni/honk --nick yournick ircs://irc.libera.chat/#libera
+```
+
+The flags are optional, and honk works with all of them:
+
+- `--read-only` and `--tmpfs /tmp:exec`: honk cannot change any file in the
+  image. `/tmp` must allow `exec`, because Bun unpacks honk's renderer library
+  there and loads it.
+- `--cap-drop=ALL` and `--security-opt=no-new-privileges`: honk gets no Linux
+  capabilities and cannot gain any.
+- `--pids-limit` and `--memory`: a ceiling on processes and memory. honk uses
+  about 55 MB and 16 threads.
+
+The image runs as a user without root (65532), and has no shell and no package
+manager: only honk and the C library, on Google's
+[distroless](https://github.com/GoogleContainerTools/distroless) base. honk's
+update check is off; to upgrade, pull the image again. In Windows Terminal, add
+`-e COLORTERM=truecolor` for full color.
+
+To check that the image was built by this repo's release workflow:
+
+```sh
+gh attestation verify oci://ghcr.io/agustingianni/honk:0.3.0 -R agustingianni/honk
+```
+
+The tags are the version (`0.3.0`), the newest patch of a minor version
+(`0.3`), and `latest`.
+
 ### Upgrade
 
 If you installed honk with the install script, upgrade it with:
