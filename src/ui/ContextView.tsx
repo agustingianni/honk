@@ -8,6 +8,8 @@ import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
 import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
+import type { Frames } from "./wheelScroll.ts";
+import { useWheelScroll } from "./useWheelScroll.ts";
 
 interface ContextViewProps {
   context: LogContext;
@@ -23,6 +25,8 @@ interface ContextViewProps {
    * syntax when the Log keeps none for the hit's Network.
    */
   server: ServerState | undefined;
+  /** For a test: see useWheelScroll. */
+  wheelFrames?: Frames;
 }
 
 
@@ -37,8 +41,10 @@ export function ContextView({
   onBack,
   nickColumnMax,
   server,
+  wheelFrames,
 }: ContextViewProps) {
   const scrollRef = useRef<ScrollBoxRenderable>(null);
+  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
   const matchId = messages[context.match]?.id;
   const nickWidth = useNickColumn(`${context.network}:${context.buffer}`, messages, nickColumnMax, paneWidth);
@@ -83,7 +89,13 @@ export function ContextView({
           Esc: back to the results
         </text>
       </box>
-      <scrollbox ref={scrollRef} flexGrow={1} scrollX={false} style={scrollboxStyle(theme.bgBase)}>
+      <scrollbox
+        ref={scrollRef}
+        {...wheelProps}
+        flexGrow={1}
+        scrollX={false}
+        style={scrollboxStyle(theme.bgBase)}
+      >
         <box flexDirection="column" paddingBottom={1}>
           {messages.map((msg, idx) => {
             return (

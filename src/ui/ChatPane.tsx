@@ -25,6 +25,8 @@ import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoVie
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
+import type { Frames } from "./wheelScroll.ts";
+import { useWheelScroll } from "./useWheelScroll.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
@@ -67,6 +69,8 @@ interface ChatPaneProps {
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
    */
   jump?: { readonly lineId: string; readonly onBack: () => void };
+  /** For a test: see useWheelScroll. */
+  wheelFrames?: Frames;
 }
 
 /** Undefined over SSH and on platforms honk cannot open a browser on. */
@@ -77,9 +81,6 @@ const NO_MESSAGES: ChatMessage[] = [];
 /** The renderable id of the box that shows a Line, to scroll to it. */
 const rowId = (messageId: string) => `row-${messageId}`;
 const GROUP_WINDOW_MS = 5 * 60_000;
-/** Lines per mouse wheel notch. */
-const WHEEL_LINES = 3;
-const WHEEL_ACCEL = { tick: () => WHEEL_LINES, reset: () => {} };
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
 /** The rows of the input bar at the bottom of the pane. */
@@ -464,6 +465,7 @@ export function ChatPane({
   nickColumnMemory,
   joinPart = "all",
   jump,
+  wheelFrames,
 }: ChatPaneProps) {
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
@@ -667,6 +669,8 @@ export function ChatPane({
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
+  // The wheel slides the view a few rows per frame.
+  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -898,12 +902,15 @@ export function ChatPane({
         key={bufferKey}
         ref={scrollRef}
         flexGrow={1}
-        scrollAcceleration={WHEEL_ACCEL}
+        {...wheelProps}
         stickyScroll
         stickyStart="bottom"
         scrollX={false}
         onMouseScroll={(event: { scroll?: { direction?: string } }) => {
+          // Scrolling up at the top loads older Lines, also in a Buffer that fits on
+          // the screen, whose scroll position never moves.
           if (event.scroll?.direction === "up") loadOlderAtTop();
+          wheelProps.onMouseScroll(event);
         }}
         style={scrollboxStyle(theme.bgBase)}
       >
