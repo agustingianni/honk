@@ -3,7 +3,16 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { server as testServer } from "../testFixtures.ts";
-import { askOlder, History, type HistoryEdge, type HistoryHost, type HistoryRequest, takeFailedHistoryRequest, takeHistoryRequest } from "./history.ts";
+import {
+  askOlder,
+  History,
+  HISTORY_REPLY_MS,
+  type HistoryEdge,
+  type HistoryHost,
+  type HistoryRequest,
+  takeFailedHistoryRequest,
+  takeHistoryRequest,
+} from "./history.ts";
 import { makeMessage } from "./buffers.ts";
 import type { LatestReply } from "./offlineTimes.ts";
 import { Isupport } from "./protocol/isupport.ts";
@@ -83,6 +92,23 @@ describe("History requests", () => {
     expect(pending).toEqual([]);
   });
 
+  test("an unlabeled batch skips a /history it is too new for, and drops a request that got no reply in time (#194)", () => {
+    const old = Date.now() - HISTORY_REPLY_MS - 1;
+    const pending: HistoryRequest[] = [
+      { target: "#a", askedAt: old },
+      { target: "#a", label: "h1", askedAt: old },
+      { target: "#b", history: { asked: 50, before: 1_000 } },
+      { target: "#b", fill: { after: 500, until: 5_000, pages: 1 } },
+    ];
+    // A batch with a Line newer than where the /history asked from answers the fill.
+    expect(takeHistoryRequest(pending, undefined, "#b", 2_000)?.fill).toBeDefined();
+    // The #a request without a label waited too long; the labeled one still waits.
+    expect(takeHistoryRequest(pending, undefined, "#a")).toBeUndefined();
+    expect(pending.map((r) => r.label ?? r.target)).toEqual(["h1", "#b"]);
+    // A batch of older Lines answers the /history.
+    expect(takeHistoryRequest(pending, undefined, "#b", 900)?.history).toBeDefined();
+  });
+
   test("an unlabeled FAIL that names no target ends every unlabeled request", () => {
     const pending: HistoryRequest[] = [{ target: "#a" }, { target: "#b", label: "h2" }, { target: "#c" }];
     expect(takeFailedHistoryRequest(pending, undefined, undefined)).toBeUndefined();
@@ -109,7 +135,9 @@ describe("History requests", () => {
     const pending: HistoryRequest[] = [];
     askOlder(session, pending, "#rust", "#rust", [], 50);
     expect(sent).toEqual(["CHATHISTORY LATEST #rust * 50"]);
-    expect(pending).toEqual([{ target: "#rust", label: undefined, history: { asked: 50, beforeLineId: undefined } }]);
+    expect(pending).toEqual([
+      { target: "#rust", label: undefined, askedAt: expect.any(Number), history: { asked: 50, beforeLineId: undefined } },
+    ]);
   });
 
   test("/history anchors on the oldest line of the last batch, an Event too, when it is older than the screen (#150)", () => {
