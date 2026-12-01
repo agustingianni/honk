@@ -255,17 +255,10 @@ export function schemeToTheme(scheme: Scheme): Theme {
   };
 }
 
-/** Every background color of `t`. Text is drawn on all of them. */
-export function textSurfaces(t: Theme): string[] {
-  return Object.entries(t)
-    .filter(([key]) => key.startsWith("bg"))
-    .map(([, value]) => value as string);
-}
-
 /**
  * `color` moved toward `bright` until it is readable on every one of
  * `surfaces`. The theme's accents and nick colors get this, and so does an
- * IRC color sent without a background.
+ * IRC color sent without a background, checked on the chat and mention backgrounds only.
  */
 export function readableOn(color: string, bright: string, surfaces: readonly string[]): string {
   return stepUntil(color, bright, surfaces, MIN_ACCENT_CONTRAST);

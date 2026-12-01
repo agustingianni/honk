@@ -4,7 +4,7 @@ import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { applyTheme, theme } from "../theme.ts";
 import { builtinThemes, DEFAULT_THEME_ID } from "../themes/index.ts";
-import { contrast, MIN_ACCENT_CONTRAST, textSurfaces } from "../themes/scheme.ts";
+import { contrast, MIN_ACCENT_CONTRAST } from "../themes/scheme.ts";
 import { applyGlyphs } from "./glyphs.ts";
 import { FormattedText, parseIrcText, plainSegments, truncateSegments, underlineRange } from "./format.tsx";
 
@@ -66,7 +66,7 @@ describe("colors without a background", () => {
   const themeById = (id: string) => themes.find((t) => t.id === id)!.theme;
   afterEach(() => applyTheme(themeById(DEFAULT_THEME_ID)));
 
-  test("every IRC color is readable on every background of every bundled theme", () => {
+  test("every IRC color is readable on the chat and mention backgrounds of every bundled theme", () => {
     const failures: string[] = [];
     for (const { id, theme: t } of themes) {
       applyTheme(t);
@@ -74,7 +74,7 @@ describe("colors without a background", () => {
         for (const text of [`\x03${code}hi`, `\x16\x03${code}hi`]) {
           const { fg, bg } = parseIrcText(text)[0]!;
           // In reverse video the color is the background, under text in bgBase.
-          const pairs: [string, string][] = bg ? [[fg!, bg]] : textSurfaces(t).map((s) => [fg!, s]);
+          const pairs: [string, string][] = bg ? [[fg!, bg]] : [t.bgBase, t.bgMention].map((s) => [fg!, s]);
           for (const [a, b] of pairs) {
             if (contrast(a, b) < MIN_ACCENT_CONTRAST) failures.push(`${id} ${JSON.stringify(text)} ${a} on ${b}`);
           }

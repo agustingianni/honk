@@ -1,7 +1,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useMemo, type ReactNode } from "react";
 import { theme, themeGeneration, useThemeVersion } from "../theme.ts";
-import { readableOn, textSurfaces } from "../themes/scheme.ts";
+import { readableOn } from "../themes/scheme.ts";
 import { safeLinkUrl } from "../openUrl.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
@@ -52,9 +52,12 @@ let readableCacheGeneration = -1;
 
 /**
  * `color` as honk shows it when the sender set no background: made readable
- * on every background of the theme, like the theme's own accents. The
- * palette above is made for dark backgrounds, so on a light theme white text
- * (color 0) would vanish, and on a dark theme the near blacks (88 to 91) would.
+ * on the chat and on a line that mentions you, like the theme's own accents.
+ * The palette above is made for dark backgrounds, so on a light theme white
+ * text (color 0) would vanish, and on a dark theme the near blacks (88 to 91)
+ * would. Only these two backgrounds count: checking the darkest of all the
+ * theme's backgrounds moves colors further than needed, and orange and
+ * yellow both turn brown.
  */
 function readableColor(color: string): string {
   // readableOn tries up to 100 colors, so remember the answers for this
@@ -65,7 +68,7 @@ function readableColor(color: string): string {
   }
   let readable = readableCache.get(color);
   if (readable === undefined) {
-    readable = readableOn(color, theme.fgBright, textSurfaces(theme));
+    readable = readableOn(color, theme.fgBright, [theme.bgBase, theme.bgMention]);
     readableCache.set(color, readable);
   }
   return readable;
