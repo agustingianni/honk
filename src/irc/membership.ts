@@ -72,10 +72,14 @@ export class Membership {
     const { nick, channel, reason } = v;
     this.host.log(serverId, channel, tags, v);
     const self = same(server, nick, server.nick);
-    if (self) users.forget(channel);
-    else users.leave(channel, nick);
     // Your PART closes the buffer, but not the PART of a /cycle, whose JOIN comes next.
-    if (self && !this.host.cycling(serverId, channel)) return this.host.closeBuffer(serverId, channel);
+    // Its user list, with the hosts /ban uses, stays until the NAMES of that JOIN.
+    const cycling = self && this.host.cycling(serverId, channel);
+    if (!self) users.leave(channel, nick);
+    else if (!cycling) {
+      users.forget(channel);
+      return this.host.closeBuffer(serverId, channel);
+    }
     this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason), { tags, event: { nick, move: "part" } }));
   }
 

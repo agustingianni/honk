@@ -143,3 +143,32 @@ test("/cycle parts and joins again with the key, and the buffer stays with its L
   await until(() => irc.received.slice(before).some((l) => l.command === "JOIN"));
   expect(irc.received.slice(before).filter((l) => l.command === "JOIN").map((l) => l.raw)).toEqual(["JOIN #locked,#rust sekrit"]);
 });
+
+test("a /cycle whose JOIN is refused leaves the buffer open and marked as left, with its key kept", async () => {
+  m.handleInput("/join #locked");
+  const locked = () => server().buffers["#locked"];
+  await until(() => locked()?.messages.some((x) => x.text === "You joined #locked") === true);
+  m.setActive("alpha", "#locked");
+  // The key changes while you are in: the JOIN after the PART is refused with 475.
+  irc.setKey("#locked", "newkey");
+  m.handleInput("/cycle");
+  await until(() => locked()?.kicked === true);
+  expect(locked()!.users).toEqual([]);
+  // A later /part closes it, as always.
+  m.handleInput("/join #locked newkey");
+  await until(() => locked()?.kicked === false);
+  m.handleInput("/part");
+  await until(() => locked() === undefined);
+});
+
+test("/cycle keeps the hosts honk knew, for a /ban right after it", async () => {
+  irc.op("#rust", "goose");
+  irc.say("carol", "#rust", "hello");
+  await until(() => texts().includes("hello"));
+  m.handleInput("/cycle");
+  await until(() => texts().filter((t) => t === "You joined #rust").length === 2);
+  irc.op("#rust", "goose");
+  await until(() => users().includes("@goose"));
+  await run("/ban carol", "MODE");
+  expect(irc.received.filter((l) => l.command === "MODE").at(-1)!.raw).toBe("MODE #rust +b *!*@fake.host");
+});
