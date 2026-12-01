@@ -270,7 +270,6 @@ export class Membership {
   }
 }
 
-/** True when this server sees two names as one: "#Rust" and "#rust". */
 /**
  * The netsplit or netjoin batch a QUIT or JOIN came in, as the folded line names it
  * (#177). The batch parameters are the two servers that split or joined again:
@@ -282,6 +281,7 @@ export function splitOf(line: Line): string | undefined {
   return batch && [batch.type, batch.params.join(" <-> ")].join(" ").trim();
 }
 
+/** True when this server sees two names as one: "#Rust" and "#rust". */
 function same(server: ServerState, a: string, b: string): boolean {
   return sameNick(a, b, casemappingOf(server));
 }

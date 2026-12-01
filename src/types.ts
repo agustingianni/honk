@@ -129,7 +129,8 @@ export interface ChatMessage {
    * Who came or went, in a join, part, or quit Event of someone else. A quit is a
    * "part" Line, so only this tells it apart. Runs of these fold into one line (#251).
    * `split`: the netsplit or netjoin batch it came in, such as "netsplit irc.a <-> irc.b"
-   * (#177). The folded line says it, and only Events of one split fold together.
+   * (#177). The folded line says it, and only Events of one split fold together. The
+   * Log does not keep it: Events loaded from the Log fold as plain ones.
    */
   event?: { nick: string; move: Move; split?: string };
   /**
