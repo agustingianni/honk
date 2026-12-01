@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
 import { decodeImage, fitInside, flatten, PREVIEW_MAX_WIDTH, type Rgb } from "./decodeImage.ts";
-
-const WHITE: Rgb = [255, 255, 255];
 import { PreviewError } from "./fetchImage.ts";
 import { pngHeader, pngImage } from "./testImages.ts";
+
+const WHITE: Rgb = [255, 255, 255];
 
 test("a PNG decodes into a new image built from its pixels", () => {
   for (const opaque of [false, true]) {
@@ -40,7 +40,7 @@ test("damaged bytes give a plain sentence, not a crash", () => {
 
 test("transparent pixels are painted over the background color, so none stays transparent", () => {
   const pixels = new Uint8Array([255, 0, 0, 128, 10, 20, 30, 0, 1, 2, 3, 255]);
-  flatten(pixels, [255, 255, 255]);
+  flatten(pixels, WHITE);
   expect([...pixels]).toEqual([255, 127, 127, 255, 255, 255, 255, 255, 1, 2, 3, 255]);
   // A fully transparent pixel takes the box color, such as a dark theme's background.
   const clear = new Uint8Array([0, 0, 0, 0]);

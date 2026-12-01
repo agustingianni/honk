@@ -81,7 +81,8 @@ export function decodeImage(bytes: Uint8Array, background: Rgb): NativeImage {
     const raw = image.raw("rgba8");
     // A copy: `raw` may point into memory the decoded image owns.
     const pixels = raw.data.slice();
-    flatten(pixels, background);
+    // A JPEG, or a PNG without transparent pixels, needs no painting.
+    if (image.info().hasAlpha) flatten(pixels, background);
     return NativeImage.fromRgba(pixels, raw.width, raw.height, raw.stride);
   } catch (err) {
     throw new PreviewError(decodeErrorText(err));

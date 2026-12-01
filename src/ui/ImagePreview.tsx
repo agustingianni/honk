@@ -181,9 +181,10 @@ export function overlayCaption(
     name,
   ];
   for (const text of texts) {
+    const cells = cellWidth(text);
     // The hint needs one space before it.
-    if (cellWidth(text) + 1 + HINT.length <= width) return { text, hint: HINT };
-    if (cellWidth(text) <= width) return { text, hint: "" };
+    if (cells + 1 + HINT.length <= width) return { text, hint: HINT };
+    if (cells <= width) return { text, hint: "" };
   }
   return { text: truncate(name, width), hint: "" };
 }
@@ -219,8 +220,6 @@ export function ImageOverlay({
   useKeyboard(() => onClose());
   const guarded = useGuardedClick();
   const renderer = useRenderer();
-  // The box's own color shows through the transparent parts of the image.
-  const background = theme.bgOverlay;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -229,7 +228,8 @@ export function ImageOverlay({
     load(href, controller.signal)
       .then((fetched) => {
         if (controller.signal.aborted) return;
-        image = decodeImage(fetched.bytes, rgbOf(background));
+        // The box's own color shows through the transparent parts of the image.
+        image = decodeImage(fetched.bytes, rgbOf(theme.bgOverlay));
         setState({ kind: "ready", image, header: fetched.header, bytes: fetched.bytes.length });
       })
       .catch((err: unknown) => {
@@ -241,7 +241,7 @@ export function ImageOverlay({
       controller.abort();
       image?.dispose();
     };
-  }, [href, load, background]);
+  }, [href, load]);
 
   const width = Math.max(20, Math.floor(screenWidth * 0.75));
   const height = Math.max(8, Math.floor(screenHeight * 0.75));
@@ -255,12 +255,10 @@ export function ImageOverlay({
   const caption = overlayCaption(name, details, host, width - 4);
   // The terminal's cell size in pixels, from its pixel size when it reports one.
   const resolution = renderer.resolution;
-  const cell =
-    resolution && renderer.terminalWidth > 0 && renderer.terminalHeight > 0
-      ? { width: resolution.width / renderer.terminalWidth, height: resolution.height / renderer.terminalHeight }
-      : DEFAULT_CELL;
-  const cells =
-    state.kind === "ready" ? imageCells(state.header, { width: width - 2, height: height - 3 }, cell) : undefined;
+  const cell = resolution
+    ? { width: resolution.width / screenWidth, height: resolution.height / screenHeight }
+    : DEFAULT_CELL;
+  const room = { width: width - 2, height: height - 3 };
 
   return (
     <box
@@ -271,7 +269,7 @@ export function ImageOverlay({
       height={height}
       zIndex={200}
       flexDirection="column"
-      backgroundColor={background}
+      backgroundColor={theme.bgOverlay}
       border
       borderStyle="rounded"
       customBorderChars={glyphs.border}
@@ -280,7 +278,7 @@ export function ImageOverlay({
     >
       <box flexGrow={1} alignItems="center" justifyContent="center">
         {state.kind === "ready" ? (
-          <image source={state.image} fit="fit" protocol={protocol} width={cells!.width} height={cells!.height} />
+          <image source={state.image} fit="fit" protocol={protocol} {...imageCells(state.header, room, cell)} />
         ) : state.kind === "error" ? (
           <text fg={theme.red} paddingLeft={1} paddingRight={1}>
             {state.text}
