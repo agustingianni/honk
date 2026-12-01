@@ -30,7 +30,7 @@ COPY --chmod=0555 dist/docker/${TARGETARCH}/libopentui.so /usr/local/lib/honk/li
 ENV HOME=/home/nonroot \
     OPENTUI_LIB_PATH=/usr/local/lib/honk/libopentui.so \
     HONK_NO_UPDATE_CHECK=1 \
-    HONK_UPGRADE_HINT="docker pull ghcr.io/agustingianni/honk" \
+    HONK_UPGRADE_HINT="docker pull ghcr.io/agustingianni/honk:latest" \
     TERM=xterm-256color
 USER 65532:65532
 WORKDIR /home/nonroot

@@ -43,7 +43,7 @@ export interface UpgradeOptions {
   /** The path of the running binary. It may be a symlink. */
   execPath: string;
   receiptPath: string;
-  /** How this copy is upgraded instead, from HONK_UPGRADE_HINT. See upgradeHint. */
+  /** The command that upgrades this copy instead, from HONK_UPGRADE_HINT. See upgradeHint. */
   upgradeHint: string | undefined;
   /** "https://github.com". Tests pass a local server. */
   githubUrl: string;
@@ -57,12 +57,18 @@ export interface UpgradeOptions {
 }
 
 /**
- * HONK_UPGRADE_HINT: the command that upgrades a copy honk cannot replace
- * itself. The Docker image sets it to `docker pull ...`, so `honk upgrade` and
- * the update notice say that instead of the install script. Empty is unset.
+ * HONK_UPGRADE_HINT: the command that upgrades this copy, for a copy `honk
+ * upgrade` must not replace. The Docker image sets it to `docker pull ...`.
+ * When it is set, `honk upgrade` refuses and names it, and so does the update
+ * notice. Empty is unset.
  */
 export function upgradeHint(env: NodeJS.ProcessEnv = process.env): string | undefined {
   return env.HONK_UPGRADE_HINT?.trim() || undefined;
+}
+
+/** The sentence that names the HONK_UPGRADE_HINT command. */
+export function hintSentence(hint: string): string {
+  return `To upgrade, run: ${hint}`;
 }
 
 /** Where install.sh writes its receipt. Matches write_receipt in site/install.sh. */
@@ -348,17 +354,17 @@ export async function upgrade(o: UpgradeOptions): Promise<void> {
         "If you run it from source, use git pull.",
     );
   }
+  if (o.upgradeHint) {
+    throw new UpgradeError(`honk upgrade cannot replace this copy. ${hintSentence(o.upgradeHint)}`);
+  }
 
   // Compare real paths, with symlinks resolved, as install.sh records them.
   const self = realpathSync(o.execPath);
   const installed = readReceipt(o.receiptPath);
   if (installed === undefined) {
     throw new UpgradeError(
-      o.upgradeHint
-        ? `honk upgrade cannot replace this copy: install.sh did not install it. ` +
-            `To upgrade, run this on your computer: ${o.upgradeHint}`
-        : `honk upgrade only replaces a copy that install.sh installed, and there is no install receipt at ${o.receiptPath}. ` +
-            `If a package manager installed honk, upgrade it there. To install with the script instead, run: ${INSTALL_COMMAND}`,
+      `honk upgrade only replaces a copy that install.sh installed, and there is no install receipt at ${o.receiptPath}. ` +
+        `If a package manager installed honk, upgrade it there. To install with the script instead, run: ${INSTALL_COMMAND}`,
     );
   }
   if (installed !== self) {

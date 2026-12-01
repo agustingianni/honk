@@ -7,7 +7,15 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { UpdateNotice } from "./types.ts";
-import { compareVersions, defaultReceiptPath, latestRelease, readReceipt, REPO, upgradeHint } from "./upgrade.ts";
+import {
+  compareVersions,
+  defaultReceiptPath,
+  hintSentence,
+  latestRelease,
+  readReceipt,
+  REPO,
+  upgradeHint,
+} from "./upgrade.ts";
 import { VERSION } from "./version.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 
@@ -31,7 +39,7 @@ export interface UpdateCheckOptions {
   timeoutMs: number;
   /** True when `honk upgrade` can replace this copy, so the notice can suggest it. */
   upgradeable: () => boolean;
-  /** What else to suggest, from HONK_UPGRADE_HINT. See upgradeHint in upgrade.ts. */
+  /** The command to suggest when upgradeable is false, from HONK_UPGRADE_HINT. */
   upgradeHint: string | undefined;
   /** Gets the notice for the status bar, and the lines for *status. */
   notify: (update: UpdateNotice, lines: string[]) => void;
@@ -90,17 +98,18 @@ export function noticeLines(
   current: string,
   latest: string,
   upgradeable: boolean,
-  hint?: string,
+  hint: string | undefined,
 ): string[] {
-  const how = upgradeable
-    ? "Run: honk upgrade"
-    : hint
-      ? `To upgrade, run this on your computer: ${hint}`
-      : "Update it the way you installed it.";
   return [
-    `honk ${latest} is available (you have ${current}). ${how}`,
+    `honk ${latest} is available (you have ${current}). ${howToUpgrade(upgradeable, hint)}`,
     `What's new in ${latest}: ${releaseNotesUrl(latest)}`,
   ];
+}
+
+function howToUpgrade(upgradeable: boolean, hint: string | undefined): string {
+  if (upgradeable) return "Run: honk upgrade";
+  if (hint) return hintSentence(hint);
+  return "Update it the way you installed it.";
 }
 
 /**
@@ -144,14 +153,16 @@ function installedByScript(): boolean {
 /** Starts the check in the background for this binary. It never blocks or throws. */
 export function startUpdateCheck(notify: UpdateCheckOptions["notify"]): void {
   if (updateCheckDisabled(process.env, VERSION, process.argv.slice(2))) return;
+  const hint = upgradeHint();
   void checkForUpdate({
     version: VERSION,
     cachePath: defaultCachePath(),
     githubUrl: "https://github.com",
     now: Date.now,
     timeoutMs: TIMEOUT_MS,
-    upgradeable: installedByScript,
-    upgradeHint: upgradeHint(),
+    // With a hint, honk upgrade refuses, so the notice must not suggest it.
+    upgradeable: () => hint === undefined && installedByScript(),
+    upgradeHint: hint,
     notify,
   });
 }

@@ -160,18 +160,13 @@ describe("checkForUpdate", () => {
     expect(updates).toEqual([{ latest: "v0.3.0", upgradeable: false }]);
   });
 
-  test("names the HONK_UPGRADE_HINT command for a copy it cannot replace, such as the Docker image", async () => {
+  test("names the HONK_UPGRADE_HINT command for a copy honk upgrade cannot replace", async () => {
     await checkForUpdate(
-      options({ upgradeable: () => false, upgradeHint: "docker pull ghcr.io/agustingianni/honk" }),
+      options({ upgradeable: () => false, upgradeHint: "docker pull ghcr.io/agustingianni/honk:latest" }),
     );
     expect(notices).toEqual([
-      "honk v0.3.0 is available (you have v0.2.0). To upgrade, run this on your computer: docker pull ghcr.io/agustingianni/honk",
+      "honk v0.3.0 is available (you have v0.2.0). To upgrade, run: docker pull ghcr.io/agustingianni/honk:latest",
     ]);
-  });
-
-  test("a copy honk upgrade can replace still suggests honk upgrade, with a hint set", async () => {
-    await checkForUpdate(options({ upgradeHint: "docker pull ghcr.io/agustingianni/honk" }));
-    expect(notices).toEqual([NOTICE]);
   });
 
   test("a cache it cannot write does not stop the notice", async () => {
@@ -202,7 +197,7 @@ describe("paths and text", () => {
     expect(defaultCachePath({ XDG_CACHE_HOME: "" })).toMatch(/\.cache\/honk\/update-check\.json$/);
   });
   test("noticeLines: the sentence, then the release notes link on its own line", () => {
-    expect(noticeLines("v0.2.0", "v0.3.0", true)).toEqual([
+    expect(noticeLines("v0.2.0", "v0.3.0", true, undefined)).toEqual([
       NOTICE,
       "What's new in v0.3.0: https://github.com/agustingianni/honk/releases/tag/v0.3.0",
     ]);
