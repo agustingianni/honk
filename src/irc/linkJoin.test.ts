@@ -95,3 +95,29 @@ test("in honk, Enter on the empty input of the link's channel joins it", async (
     await app.destroy();
   }
 });
+
+/** A second honk that had `saved` on screen when it quit, started with a link to `linked`. */
+async function restart(saved: string, linked: string): Promise<IrcManager> {
+  m.disconnectAll();
+  m = new IrcManager();
+  m.restoreActive({ serverId: ID, buffer: saved });
+  m.addServer(
+    { id: ID, name: "Libera", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk", "#go"] },
+    [],
+    undefined,
+    "new",
+  );
+  m.waitToJoin(ID, [linked]);
+  await until(() => joined("#honk") && joined("#go"));
+  return m;
+}
+
+test("the link's channel is on screen, not the buffer you had when honk quit", async () => {
+  await restart("#honk", "#secret");
+  expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#secret" });
+});
+
+test("a link to a channel the config joins anyway shows that channel once it joins", async () => {
+  await restart("#honk", "#go");
+  expect(m.getSnapshot().active).toEqual({ serverId: ID, buffer: "#go" });
+});

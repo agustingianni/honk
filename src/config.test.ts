@@ -410,9 +410,8 @@ describe("a server on the command line", () => {
 
     test("with no port: the config server, not a new plain-text one", () => {
       const config = load(["irc://irc.libera.chat/#honk"], file);
-      expect(config.servers).toEqual([
-        expect.objectContaining({ id: "libera", port: 6697, tls: true, nick: "alex", channels: ["#honk"] }),
-      ]);
+      expect(config.servers).toEqual([expect.objectContaining({ id: "libera", port: 6697, tls: true, nick: "alex" })]);
+      expect(config.link).toEqual({ serverId: "libera", channels: ["#honk"] });
       expect(config.addedServer).toBeUndefined();
     });
 
@@ -433,7 +432,7 @@ describe("a server on the command line", () => {
           { id: "plain", host: "irc.libera.chat", port: 6667 },
         ],
       });
-      expect(load(["irc://irc.libera.chat/#honk"], two).servers[0]).toMatchObject({ id: "plain", channels: ["#honk"] });
+      expect(load(["irc://irc.libera.chat/#honk"], two).link).toEqual({ serverId: "plain", channels: ["#honk"] });
     });
 
     test("a link to a host not in the config says so, so that a remembered server keeps its TLS too", () => {

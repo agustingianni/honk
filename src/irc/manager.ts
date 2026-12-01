@@ -96,6 +96,7 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
+  channelNames,
   dmNames,
   hasBadge,
   hasBuffer,
@@ -2425,6 +2426,8 @@ export class IrcManager {
       this.pushMessage(serverId, name, makeMessage("system", joinOnEnterText(name, server.name)));
     }
     if (waiting[0]) this.setActive(serverId, waiting[0]);
+    // The config joins it anyway: it shows once it joins, not the buffer of the last run.
+    else if (channels[0]) this.reopen = { serverId, buffer: channels[0] };
   }
 
   /**
