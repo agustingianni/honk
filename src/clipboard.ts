@@ -5,14 +5,7 @@ import {
   type ClipboardService,
   type RendererClipboardBoundary,
 } from "@opentui/core";
-import { withoutBidiControls } from "./bidi.ts";
-
-/**
- * C0 controls but tab and newline, and DEL. Some lines are drawn from raw text, such
- * as a quit reason, and OpenTUI draws these as nothing, but a copy would keep them:
- * an ESC in a paste can end a shell's bracketed paste early.
- */
-const C0_AND_DEL = /[\x00-\x08\x0b-\x1f\x7f]/g;
+import { withoutControls } from "./bidi.ts";
 
 /**
  * `text` as it may leave honk for the clipboard: without control characters (but tabs
@@ -20,7 +13,7 @@ const C0_AND_DEL = /[\x00-\x08\x0b-\x1f\x7f]/g;
  * text with it before createCopyText.
  */
 export function clipboardText(text: string): string {
-  return withoutBidiControls(text.replace(C0_AND_DEL, ""));
+  return withoutControls(text);
 }
 
 /**

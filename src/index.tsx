@@ -30,6 +30,7 @@ import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { versionLine } from "./version.ts";
+import { withoutControls } from "./bidi.ts";
 import type { JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
@@ -45,7 +46,8 @@ switch (action.kind) {
     process.exit(await runUpgrade());
   case "unknown":
     // A typo such as "honk upgarde" would otherwise start the client.
-    console.error(unknownCommandText(action.word));
+    // The word may be a link a web page wrote: see withoutControls.
+    console.error(withoutControls(unknownCommandText(action.word)));
     process.exit(2);
   case "run":
     break;
@@ -85,7 +87,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
     return loadConfig();
   } catch (err) {
     if (!(err instanceof ConfigError)) throw err;
-    console.error(`honk: ${err.message}`);
+    console.error(withoutControls(`honk: ${err.message}`));
     process.exit(1);
   }
 }

@@ -74,6 +74,12 @@ describe("bidi controls", () => {
     expect(sent[0]!.message).toBe("2 mentions while you were away, in #honk and #bird");
   });
 
+  test("ESC and BEL are removed from the nick and the channel: a notification is itself an escape sequence", () => {
+    const { notifier, sent } = setup();
+    notifier.notify(event({ from: "al\x1b]52;c;aGk=\x07ice", bufferName: "#ho\x1b\\nk" }));
+    expect(sent[0]!.title).toBe("al]52;c;aGk=ice in #ho\\nk");
+  });
+
   test("leave right-to-left text alone", () => {
     const { notifier, sent } = setup();
     const text = "goose: \u05E9\u05DC\u05D5\u05DD \u0645\u0631\u062D\u0628\u0627";
