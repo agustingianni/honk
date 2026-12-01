@@ -10,7 +10,7 @@
 import { hostPort } from "../connectTarget.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
-import { isCertErrorCode, PIN_MISMATCH, TLS_HELLO_UNANSWERED, type CertError } from "./protocol/certErrors.ts";
+import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
@@ -374,8 +374,8 @@ function describeSocketError(code: string, at: Endpoint): string | null {
     case "ECONNRESET":
     case "EPIPE":
       return `${where} closed the connection.`;
-    case TLS_HELLO_UNANSWERED:
-      return `${where} took the connection but did not answer the TLS hello.`;
+    case TLS_HANDSHAKE_TIMEOUT:
+      return `${where} took the connection but did not finish the TLS handshake. Check the port, and that the server uses TLS on it.`;
     default:
       return null;
   }

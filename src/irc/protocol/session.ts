@@ -698,7 +698,8 @@ export class Session implements Disposable {
       after(
         this.clock,
         this.t.connect,
-        () => timeout.abort(new Error(`connect timed out after ${this.t.connect / 1000} s`)),
+        // The name TimeoutError, as AbortSignal.timeout() uses, tells the transport this is no stop.
+        () => timeout.abort(Object.assign(new Error(`connect timed out after ${this.t.connect / 1000} s`), { name: "TimeoutError" })),
         AbortSignal.any([signal, connected.signal]),
       );
       try {

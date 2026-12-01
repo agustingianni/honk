@@ -1,30 +1,53 @@
 import { expect, test } from "bun:test";
-import { TLS_HELLO_UNANSWERED } from "./certErrors.ts";
+import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
 
-/** A port that takes TCP connections and never sends a byte, as a plain-text ircd that waits for NICK. */
+/**
+ * A port that takes TCP connections and never sends a byte, as a plain-text ircd that
+ * waits for NICK. `accepted` resolves when it took one.
+ */
 function silentServer() {
-  return Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
+  let took!: () => void;
+  const accepted = new Promise<void>((r) => (took = r));
+  const server = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { open: () => took(), data() {} } });
+  return { server, accepted };
 }
 
-test("a TLS hello that a server took but never answered times out with its own code (#321)", async () => {
-  const server = silentServer();
+const timeoutError = () => Object.assign(new Error("connect timed out after 30 s"), { name: "TimeoutError" });
+
+/** Opens TLS to a silent server, aborts with `reason` once TCP is up, and gives the error. */
+async function abortedHandshake(reason: Error): Promise<unknown> {
+  const { server, accepted } = silentServer();
   try {
-    const signal = AbortSignal.timeout(300);
-    const e = await tcpTransport.open({ host: "127.0.0.1", port: server.port, tls: true }, signal).catch((err: unknown) => err);
-    expect(errorCode(e)).toBe(TLS_HELLO_UNANSWERED);
-    expect(mayBePlainText(e)).toBe(true);
+    const ac = new AbortController();
+    const opening = tcpTransport.open({ host: "127.0.0.1", port: server.port, tls: true }, ac.signal).catch((e: unknown) => e);
+    await accepted;
+    await Bun.sleep(20); // lets the client's "connect" event run
+    ac.abort(reason);
+    return await opening;
   } finally {
     server.stop(true);
   }
+}
+
+test("a timeout after the server took the connection, before the TLS handshake ended, has its own code (#321)", async () => {
+  const e = await abortedHandshake(timeoutError());
+  expect(errorCode(e)).toBe(TLS_HANDSHAKE_TIMEOUT);
+  expect(mayBePlainText(e)).toBe(true);
 });
 
-test("an abort before the TCP connection is up keeps its own error, with no code (#321)", async () => {
-  const server = silentServer();
+test("a stop during the TLS handshake is no timeout: no code (#321)", async () => {
+  const e = await abortedHandshake(new Error("stopped by user"));
+  expect(errorCode(e)).toBeUndefined();
+  expect(mayBePlainText(e)).toBe(false);
+});
+
+test("a timeout before the TCP connection is up keeps its own error, with no code (#321)", async () => {
+  const { server } = silentServer();
   try {
     const ac = new AbortController();
     const opening = tcpTransport.open({ host: "127.0.0.1", port: server.port, tls: true }, ac.signal);
-    ac.abort(new Error("connect timed out after 30 s"));
+    ac.abort(timeoutError());
     const e = await opening.catch((err: unknown) => err);
     expect(errorCode(e)).toBeUndefined();
     expect(mayBePlainText(e)).toBe(false);

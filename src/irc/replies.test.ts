@@ -114,8 +114,8 @@ describe("describeEnd", () => {
     ],
     [{ why: "x", code: "ENETUNREACH" }, "Can't reach irc.example.org:6697. Check your network."],
     [
-      { why: "connect timed out after 30 s", code: "ERR_TLS_HELLO_UNANSWERED" },
-      "irc.example.org:6697 took the connection but did not answer the TLS hello.",
+      { why: "connect timed out after 30 s", code: "ERR_TLS_HANDSHAKE_TIMEOUT" },
+      "irc.example.org:6697 took the connection but did not finish the TLS handshake. Check the port, and that the server uses TLS on it.",
     ],
     [{ why: "odd socket error.", code: "EODD" }, "Connection problem with irc.example.org:6697: odd socket error."],
     [{ why: "ping timeout after 120 s" }, "The server stopped answering (ping timeout)."],

@@ -9,10 +9,10 @@ export const PIN_MISMATCH = "ERR_TLS_CERT_PIN_MISMATCH";
 
 /**
  * honk's own code: the connect timed out after the server took the TCP connection but
- * before it answered the TLS hello (#321). A host that is down never takes the
+ * before the TLS handshake ended (#321). A host that is down never takes the
  * connection, so its timeout has no code.
  */
-export const TLS_HELLO_UNANSWERED = "ERR_TLS_HELLO_UNANSWERED";
+export const TLS_HANDSHAKE_TIMEOUT = "ERR_TLS_HANDSHAKE_TIMEOUT";
 
 /**
  * The errors of a certificate nobody vouches for, as a bouncer's own one. For these

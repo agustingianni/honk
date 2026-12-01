@@ -1151,7 +1151,7 @@ describe("Session: what the switch-over needs", () => {
 
   test("a server that took the connection but never answered the TLS hello gets the plain probe too (#321)", async () => {
     const { s, srv, start } = setup({ tls: true, port: 7000 });
-    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HELLO_UNANSWERED" }));
+    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HANDSHAKE_TIMEOUT" }));
     await start();
     expect(srv.written).toEqual(["CAP LS 302"]);
     srv.send(":irc.example.org NOTICE * :*** Looking up your hostname");
@@ -1161,11 +1161,11 @@ describe("Session: what the switch-over needs", () => {
 
   test("silent to the TLS hello and to the plain probe: backs off and retries, as before (#321)", async () => {
     const { s, srv, start, advance } = setup({ tls: true, port: 7000 });
-    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HELLO_UNANSWERED" }));
+    srv.failNext(Object.assign(new Error("connect timed out after 30 s"), { code: "ERR_TLS_HANDSHAKE_TIMEOUT" }));
     await start();
     await advance(5_000);
     await flush();
-    expect(s.state).toMatchObject({ kind: "waiting", code: "ERR_TLS_HELLO_UNANSWERED" });
+    expect(s.state).toMatchObject({ kind: "waiting", code: "ERR_TLS_HANDSHAKE_TIMEOUT" });
   });
 
   test("a probe that gets no IRC line backs off and retries TLS, as before", async () => {
