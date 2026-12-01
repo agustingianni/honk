@@ -346,7 +346,7 @@ describe("a server set to log in without a password", () => {
       const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect(String(err)).toContain(
-        `server "libera" uses authMethod "${method}" but has no password. Add "password", or remove "authMethod" to connect without logging in.`,
+        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --password), or remove "authMethod" to connect without logging in.`,
       );
     }
   });
