@@ -13,7 +13,6 @@
  */
 
 import { isIPv6 } from "node:net";
-import { hasControlChars } from "./bidi.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 
 export interface ConnectTarget {
@@ -86,6 +85,16 @@ function notBracketedIPv6(word: string): string {
   return `${word} is not an IPv6 address in brackets, such as [2001:db8::1]:6697.`;
 }
 
+/**
+ * Control characters (C0, DEL, C1) and characters that draw as nothing: zero-width ones,
+ * bidi controls, U+3164 HANGUL FILLER, and the tag characters that hide ASCII text
+ * (Unicode's Default_Ignorable_Code_Point, which UTS #39 keeps out of identifiers). A web
+ * page writes the link, so a name with one is a terminal escape such as "%1B]52;c;..." or
+ * a look-alike of another name. An emoji with U+FE0F or a ZWJ is refused too: rare in a
+ * channel name, and a link can name the channel without it.
+ */
+const NOT_IN_A_LINK = /[\p{Cc}\p{Default_Ignorable_Code_Point}]/u;
+
 /** `text` with its %XX escapes decoded, or as it is if it has a stray "%". */
 function decodeUrlPart(text: string): string {
   try {
@@ -125,11 +134,10 @@ function readUrl(word: string): ConnectTarget | string {
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
   const key = decodeUrlPart(m[5] ?? "");
-  // A web page writes the link, so refuse a name with a control character, such as the
-  // terminal escape "%1B]52;c;...", before it becomes a buffer or a JOIN.
+  // Before a name becomes a buffer or a JOIN (see NOT_IN_A_LINK).
   const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
   for (const [part, text] of Object.entries(checked)) {
-    if (hasControlChars(text)) return `The link's ${part} has a control character.`;
+    if (NOT_IN_A_LINK.test(text)) return `The link's ${part} has a control or invisible character.`;
   }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
   return { host, ...(port ? { port } : {}), tls, ...(nick ? { nick } : {}), channels, ...keys };
