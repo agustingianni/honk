@@ -12,7 +12,7 @@
  * arrive, so a picture inside a scrolling log would flicker and tear.
  */
 
-import { type NativeImage, RGBA } from "@opentui/core";
+import { type NativeImage, resolveImageRenderProtocol, RGBA } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
@@ -135,12 +135,46 @@ function hostName(href: string): string {
 
 /** The size of a cell in pixels, when the terminal does not say. Most fonts are about 1 by 2. */
 const DEFAULT_CELL = { width: 8, height: 16 };
+/** Half blocks draw 1 x 2 image pixels in a cell. */
+const BLOCK_CELL = { width: 1, height: 2 };
+/**
+ * A cell this many pixels tall or more is on a HiDPI screen, where one image pixel takes
+ * 2 x 2 screen pixels, as in a browser. At 1x, cells are about 14 to 24 pixels tall.
+ */
+const HIDPI_CELL_HEIGHT = 28;
+
+/** The last cell size the terminal reported. It survives a resize, when the terminal is asked again. */
+let knownCell: { width: number; height: number } | undefined;
 
 /**
- * How many cells an image of `width` x `height` pixels takes: its own size at the
- * terminal's cell size, but never more than the room in the box. So a small image is
- * not stretched up and blurred, and a large one shrinks to fit. OpenTUI then keeps its
- * shape inside these cells.
+ * The size, in image pixels, of one cell as `protocol` draws it. For Kitty and Sixel it
+ * is the terminal's cell size in screen pixels (halved on a HiDPI screen), from the
+ * pixel size the terminal reports, or the last one it reported, or DEFAULT_CELL.
+ *
+ *   cellPixels("blocks", null, 100, 30) -> { width: 1, height: 2 }
+ *   cellPixels("kitty", { width: 1600, height: 1020 }, 100, 30) -> { width: 8, height: 17 }
+ *     (cells of 16 x 34 screen pixels: a HiDPI screen, so halved)
+ */
+export function cellPixels(
+  protocol: "kitty" | "sixel" | "blocks",
+  resolution: { width: number; height: number } | null,
+  columns: number,
+  rows: number,
+): { width: number; height: number } {
+  if (protocol === "blocks") return BLOCK_CELL;
+  if (resolution && columns > 0 && rows > 0) {
+    knownCell = { width: resolution.width / columns, height: resolution.height / rows };
+  }
+  const cell = knownCell ?? DEFAULT_CELL;
+  const scale = cell.height >= HIDPI_CELL_HEIGHT ? 2 : 1;
+  return { width: cell.width / scale, height: cell.height / scale };
+}
+
+/**
+ * How many cells an image of `width` x `height` pixels takes: its own size at `cell`
+ * pixels a cell, but never more than the room in the box. Both sides scale by one
+ * factor, so the cells keep the image's shape. A small image is not stretched up and
+ * blurred, and a large one shrinks to fit.
  *
  *   imageCells({ width: 240, height: 160 }, { width: 70, height: 20 }, { width: 8, height: 16 })
  *     -> { width: 30, height: 10 }
@@ -150,9 +184,12 @@ export function imageCells(
   room: { width: number; height: number },
   cell: { width: number; height: number },
 ): { width: number; height: number } {
+  const columns = image.width / cell.width;
+  const rows = image.height / cell.height;
+  const scale = Math.min(1, room.width / columns, room.height / rows);
   return {
-    width: Math.max(1, Math.min(room.width, Math.round(image.width / cell.width))),
-    height: Math.max(1, Math.min(room.height, Math.round(image.height / cell.height))),
+    width: Math.max(1, Math.min(room.width, Math.round(columns * scale))),
+    height: Math.max(1, Math.min(room.height, Math.round(rows * scale))),
   };
 }
 
@@ -189,6 +226,12 @@ export function overlayCaption(
   return { text: truncate(name, width), hint: "" };
 }
 
+/** What the box says while the image loads, fit into `width` cells without cutting a word. */
+function loadingText(name: string, host: string, width: number): string {
+  const texts = [`Loading ${name} from ${host}...`, `Loading ${name}...`, "Loading..."];
+  return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts[2]!, width);
+}
+
 /** A theme color, such as "#1e1e2e", as 0 to 255 for red, green and blue. */
 function rgbOf(hex: string): Rgb {
   const [r, g, b] = RGBA.fromHex(hex).toInts();
@@ -220,6 +263,14 @@ export function ImageOverlay({
   useKeyboard(() => onClose());
   const guarded = useGuardedClick();
   const renderer = useRenderer();
+  // The terminal reports its pixel size after a start or a resize, without a React
+  // render. Look again a few times while it has not answered.
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (renderer.resolution || tries >= 8) return;
+    const timer = setTimeout(() => setTries((n) => n + 1), 250);
+    return () => clearTimeout(timer);
+  }, [renderer, tries]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -253,11 +304,10 @@ export function ImageOverlay({
       : undefined;
   // Inside the border and the padding.
   const caption = overlayCaption(name, details, host, width - 4);
-  // The terminal's cell size in pixels, from its pixel size when it reports one.
+  // The protocol OpenTUI will really use: "auto" becomes one of the three.
   const resolution = renderer.resolution;
-  const cell = resolution
-    ? { width: resolution.width / screenWidth, height: resolution.height / screenHeight }
-    : DEFAULT_CELL;
+  const drawn = resolveImageRenderProtocol(protocol, renderer.capabilities, resolution !== null);
+  const cell = cellPixels(drawn, resolution, screenWidth, screenHeight);
   const room = { width: width - 2, height: height - 3 };
 
   return (
@@ -284,7 +334,7 @@ export function ImageOverlay({
             {state.text}
           </text>
         ) : (
-          <text fg={theme.fgMuted}>{`Loading ${name} from ${host}...`}</text>
+          <text fg={theme.fgMuted}>{loadingText(name, host, width - 4)}</text>
         )}
       </box>
       <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1} paddingRight={1}>

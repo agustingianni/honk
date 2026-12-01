@@ -46,4 +46,8 @@ test("transparent pixels are painted over the background color, so none stays tr
   const clear = new Uint8Array([0, 0, 0, 0]);
   flatten(clear, [30, 30, 46]);
   expect([...clear]).toEqual([30, 30, 46, 255]);
+  // Padding at the end of each row is left alone.
+  const padded = new Uint8Array([0, 0, 0, 0, 9, 9, 0, 0, 0, 0, 9, 9]);
+  flatten(padded, WHITE, 1, 2, 6);
+  expect([...padded]).toEqual([255, 255, 255, 255, 9, 9, 255, 255, 255, 255, 9, 9]);
 });

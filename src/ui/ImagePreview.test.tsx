@@ -14,6 +14,7 @@ import {
   ImageOverlay,
   type ImagePreviewActions,
   ImagePreviewContext,
+  cellPixels,
   imageCells,
   NO_IMAGE_LINK_TEXT,
   overlayCaption,
@@ -219,23 +220,33 @@ test("Ctrl+O in a buffer with no image link says so", async () => {
   }
 });
 
-test("a small image keeps its own size in cells, and a large one shrinks to the room", () => {
+test("a small image keeps its own size in cells, and a large one shrinks to the room in its shape", () => {
   const cell = { width: 8, height: 16 };
   const room = { width: 70, height: 20 };
   expect(imageCells({ width: 240, height: 160 }, room, cell)).toEqual({ width: 30, height: 10 });
-  expect(imageCells({ width: 4000, height: 3000 }, room, cell)).toEqual(room);
   expect(imageCells({ width: 4, height: 3 }, room, cell)).toEqual({ width: 1, height: 1 });
-  // A terminal with bigger cells (a Retina screen reports more pixels per cell).
-  expect(imageCells({ width: 240, height: 160 }, room, { width: 16, height: 32 })).toEqual({ width: 15, height: 5 });
+  // Too large: both sides shrink by one factor, so the shape stays.
+  expect(imageCells({ width: 4000, height: 3000 }, room, cell)).toEqual({ width: 53, height: 20 });
+  expect(imageCells({ width: 4000, height: 100 }, room, cell)).toEqual({ width: 70, height: 1 });
+});
+
+test("the cell size follows the protocol and the terminal's pixel size", () => {
+  // Half blocks draw 1 x 2 pixels in a cell, whatever the terminal.
+  expect(cellPixels("blocks", { width: 1600, height: 1020 }, 100, 30)).toEqual({ width: 1, height: 2 });
+  // 16 x 34 screen pixels a cell is a HiDPI screen: an image pixel takes 2 x 2 of them.
+  expect(cellPixels("kitty", { width: 1600, height: 1020 }, 100, 30)).toEqual({ width: 8, height: 17 });
+  // During a resize the terminal is asked again: the last answer still holds.
+  expect(cellPixels("kitty", null, 120, 40)).toEqual({ width: 8, height: 17 });
+  expect(cellPixels("sixel", { width: 900, height: 600 }, 100, 30)).toEqual({ width: 9, height: 20 });
 });
 
 test("the overlay draws a small image at its own size, not stretched to the box", async () => {
-  const overlay = await renderOverlay(loadPng(240, 160));
+  // 6 x 4 pixels in half blocks: 6 cells by 2 rows, in a box of about 75 by 18.
+  const overlay = await renderOverlay(loadPng(6, 4));
   try {
     const rows = (await overlay.screen()).split("\n").filter((row) => row.includes("\u2588"));
-    // 240 x 160 pixels at 8 x 16 pixels a cell: 30 cells by 10 rows, in a box of about 75 by 18.
-    expect(rows).toHaveLength(10);
-    for (const row of rows) expect(row.match(/\u2588+/)![0]).toHaveLength(30);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.match(/\u2588+/)![0]).toHaveLength(6);
   } finally {
     await overlay.destroy();
   }

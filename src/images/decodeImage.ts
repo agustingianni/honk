@@ -51,15 +51,25 @@ export type Rgb = readonly [number, number, number];
  *
  *   a half-transparent red pixel [255, 0, 0, 128] over white -> [255, 127, 127, 255]
  */
-export function flatten(pixels: Uint8Array, [r, g, b]: Rgb): void {
-  for (let i = 0; i + 3 < pixels.length; i += 4) {
-    const alpha = pixels[i + 3]!;
-    if (alpha === 255) continue;
-    const keep = 255 - alpha;
-    pixels[i] = Math.round((pixels[i]! * alpha + r * keep) / 255);
-    pixels[i + 1] = Math.round((pixels[i + 1]! * alpha + g * keep) / 255);
-    pixels[i + 2] = Math.round((pixels[i + 2]! * alpha + b * keep) / 255);
-    pixels[i + 3] = 255;
+export function flatten(
+  pixels: Uint8Array,
+  [r, g, b]: Rgb,
+  width = pixels.length / 4,
+  height = 1,
+  stride = width * 4,
+): void {
+  // Row by row: a row may end with padding bytes, up to `stride`.
+  for (let row = 0; row < height; row++) {
+    const end = row * stride + width * 4;
+    for (let i = row * stride; i < end; i += 4) {
+      const alpha = pixels[i + 3]!;
+      if (alpha === 255) continue;
+      const keep = 255 - alpha;
+      pixels[i] = Math.round((pixels[i]! * alpha + r * keep) / 255);
+      pixels[i + 1] = Math.round((pixels[i + 1]! * alpha + g * keep) / 255);
+      pixels[i + 2] = Math.round((pixels[i + 2]! * alpha + b * keep) / 255);
+      pixels[i + 3] = 255;
+    }
   }
 }
 
@@ -82,7 +92,7 @@ export function decodeImage(bytes: Uint8Array, background: Rgb): NativeImage {
     // A copy: `raw` may point into memory the decoded image owns.
     const pixels = raw.data.slice();
     // A JPEG, or a PNG without transparent pixels, needs no painting.
-    if (image.info().hasAlpha) flatten(pixels, background);
+    if (image.info().hasAlpha) flatten(pixels, background, raw.width, raw.height, raw.stride);
     return NativeImage.fromRgba(pixels, raw.width, raw.height, raw.stride);
   } catch (err) {
     throw new PreviewError(decodeErrorText(err));
