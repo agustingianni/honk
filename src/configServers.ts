@@ -119,7 +119,9 @@ export function existingServer(
   entry: SavedServer,
 ): { found: "same-host"; file: Record<string, unknown> } | { found: "same-id" } | undefined {
   const others = servers.filter(isRecord);
-  const file = others.find(isSameHost(entry));
+  // Two entries may share a host and port, with two accounts: this server's id first.
+  const sameHost = isSameHost(entry);
+  const file = others.find((s) => sameHost(s) && configEntryId(s) === entry.id) ?? others.find(sameHost);
   if (file) return { found: "same-host", file };
   if (others.some((s) => configEntryId(s) === entry.id)) return { found: "same-id" };
   return undefined;
@@ -266,8 +268,10 @@ export function saveServerToConfig(configPath: string, entry: SavedServer): Save
     const existing = existingServer(parseConfigText(before).servers ?? [], entry);
     if (existing?.found === "same-id") return "same-id";
     if (existing?.found === "same-host") {
-      // The first entry with this host and port, as existingServer found it.
-      const after = setKeysInConfigText(before, isSameHost(entry), loginKeys(existing.file, entry));
+      // The entry existingServer found: the first with its host, port and id.
+      const id = configEntryId(existing.file);
+      const sameHost = isSameHost(entry);
+      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry));
       if (after === before) return "up-to-date";
       writeFileAtomic(path, after!, secret);
       return "updated";

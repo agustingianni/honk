@@ -3557,17 +3557,14 @@ export class IrcManager {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
     if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
-    // The config file holds its pin now: a command no longer changes it.
-    this.pinnedByCommand.delete(serverId);
-    if (result === "updated") {
-      this.emit();
-      return [{ text: `Updated ${server.name} in ${path}.`, kind: "system" }];
-    }
+    // The config file owns the server now, and holds its pin: a command no longer
+    // changes it. A remembered server it updated is no longer kept in state.json.
     const ctrl = this.getControl(serverId);
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
+    this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [{ text: `Saved ${server.name} to ${path}.`, kind: "system" }];
+    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
   }
 
   /**

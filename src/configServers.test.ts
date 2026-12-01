@@ -310,6 +310,12 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   expect(saveServerToConfig(path, entry)).toBe("up-to-date");
   expect(statSync(path).mtimeMs).toBe(mtime);
   expect(modeOf(path)).toBe("644");
+  // Two entries with the same host and port: the one with this server's id gets the login.
+  const two = `{ "servers": [ { "id": "a", "host": "h.example" }, { "id": "b", "host": "h.example" } ] }\n`;
+  writeFileSync(path, two);
+  expect(saveServerToConfig(path, { id: "b", host: "h.example", nick: "bob", password: "pw" })).toBe("updated");
+  expect(readFileSync(path, "utf-8")).toBe(two.replace('{ "id": "b", "host": "h.example" }', '{ "id": "b", "host": "h.example", "password": "pw" }'));
+  writeFileSync(path, text);
   // Another server with the same id is still not touched.
   expect(saveServerToConfig(path, { ...entry, id: "otw", host: "other.example" })).toBe("same-id");
 });

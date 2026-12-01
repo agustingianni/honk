@@ -262,8 +262,9 @@ After `/disconnect`, it comes back disconnected. Typing `/close` in its
 `~/.local/state/honk/state.json`, not in your config, with one list for each
 config file: `honk --config test.json` does not connect to the servers you use
 every day. honk never saves a password there, so a server you first add with
-`--password` is not remembered: type `/save` to keep it. If you later add the same host and port to
-your config, the config's entry replaces the remembered one.
+`--password` is not kept in state.json: type `/save` to keep it in your config
+file. If you later add the same host and port to your config, the config's
+entry replaces the remembered one.
 
 A server you open with a link, such as `honk ircs://irc.example.org/#rust`,
 is for this run only, because a web page can make that link. honk does not
