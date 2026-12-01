@@ -145,11 +145,40 @@ export function normalizeNick(name?: string): string {
  */
 export function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
   if (!nick) return false;
-  const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escapeRegExp(nameKey(nick, mapping));
   const word = new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`);
   if (word.test(nameKey(text, mapping))) return true;
   const plain = stripIrcFormatting(text);
   return plain !== text && word.test(nameKey(plain, mapping));
+}
+
+/** `text` with each character that means something in a RegExp escaped, so it matches as it is. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** A letter, digit or "_" in any script: what a highlight word must not touch. */
+const WORD_CHAR = "[\\p{L}\\p{N}_]";
+
+/**
+ * True if `text` contains one of your highlight words (#362) as a whole word, in any
+ * case. Unlike a nick, a word ends at any character that is not a letter, digit or
+ * "_", so brackets and "-" next to it do not hide it. A word may hold spaces, and
+ * characters such as "+" and "." match as they are. As in mentionsNick, the text with
+ * its formatting codes stripped counts too.
+ *
+ *   mentionsHighlight("Deploy failed on web1", ["deploy failed"]) -> true
+ *   mentionsHighlight("try [Honk] or c++.", ["honk"])            -> true
+ *   mentionsHighlight("I like c++.", ["c++"])                    -> true
+ *   mentionsHighlight("honking geese", ["honk"])                 -> false
+ */
+export function mentionsHighlight(text: string, words: readonly string[]): boolean {
+  if (words.length === 0) return false;
+  const any = words.map((w) => escapeRegExp(w.toLowerCase())).join("|");
+  const word = new RegExp(`(?<!${WORD_CHAR})(?:${any})(?!${WORD_CHAR})`, "u");
+  if (word.test(text.toLowerCase())) return true;
+  const plain = stripIrcFormatting(text);
+  return plain !== text && word.test(plain.toLowerCase());
 }
 
 /**
