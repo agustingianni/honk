@@ -1497,7 +1497,8 @@ export class IrcManager {
     if (batchOf(line, MULTILINE_BATCH)?.closed === false) return;
     if (!this.servers.has(serverId)) return;
     // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
-    conn.users.seen(msg.source);
+    // A Bouncer's playback may carry a host the nick no longer has.
+    if (!ev.replayed) conn.users.seen(msg.source);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1517,7 +1518,8 @@ export class IrcManager {
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
-        return conn.users.seen(msg.source);
+        if (!ev.replayed) conn.users.seen(msg.source);
+        return;
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit": {
@@ -1814,9 +1816,10 @@ export class IrcManager {
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
       }
       case "341": {
-        // "bob #honk": the server sent your /invite.
+        // "bob #honk": the server sent your /invite. It shows in that channel, if open.
         const [nick = "", channel = ""] = args;
-        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", `Invited ${nick} to ${channel}.`));
+        const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
+        return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
       case "353":
         // "= #honk :@alice +bob"

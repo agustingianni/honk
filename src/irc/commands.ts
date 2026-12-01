@@ -1,4 +1,5 @@
 import { isChannelName } from "./names.ts";
+import { byteLength } from "./protocol/splitter.ts";
 
 /** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
@@ -117,6 +118,18 @@ export function channelOnly(name: string): string {
 }
 
 /**
+ * The masks that /unban removes for `word`: both that /ban may have set for a nick,
+ * since honk may have learned its host only after the ban.
+ *
+ *   unbanMasks("bob", "example.org") -> ["*!*@example.org", "bob!*@*"]
+ */
+export function unbanMasks(word: string, host: string | undefined): string[] {
+  const mask = banMask(word, host);
+  const byNick = banMask(word, undefined);
+  return mask === byNick ? [mask] : [mask, byNick];
+}
+
+/**
  * The mask that /ban and /unban use for `word`. A word with "!" or "@" is a mask already
  * and stays as typed. A nick becomes *!*@host when honk knows its host, else nick!*@*:
  *
@@ -130,18 +143,30 @@ export function banMask(word: string, host: string | undefined): string {
 }
 
 /**
- * The MODE params that give `change`, such as "+o", to each of `args`, at most `limit`
- * (ISUPPORT MODES) in one line:
+ * The MODE params that give `change`, such as "+o", to each of `args`: at most `limit`
+ * (ISUPPORT MODES) in one line, and at most `room` bytes for "+ooo a b c", so that a
+ * long list of masks never makes a line the server would refuse:
  *
  *   modeLines("+o", ["a", "b", "c", "d"], 3) -> [["+ooo", "a", "b", "c"], ["+o", "d"]]
  */
-export function modeLines(change: string, args: readonly string[], limit: number): string[][] {
+export function modeLines(change: string, args: readonly string[], limit: number, room = Infinity): string[][] {
   const [sign = "+", letter = ""] = change;
   const lines: string[][] = [];
-  for (let i = 0; i < args.length; i += limit) {
-    const some = args.slice(i, i + limit);
-    lines.push([sign + letter.repeat(some.length), ...some]);
+  let some: string[] = [];
+  // The bytes of "+" and of one letter and " arg" for each arg.
+  let size = 1;
+  const flush = () => {
+    if (some.length > 0) lines.push([sign + letter.repeat(some.length), ...some]);
+    some = [];
+    size = 1;
+  };
+  for (const arg of args) {
+    const more = 2 + byteLength(arg);
+    if (some.length === limit || size + more > room) flush();
+    some.push(arg);
+    size += more;
   }
+  flush();
   return lines;
 }
 

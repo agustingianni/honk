@@ -1318,7 +1318,8 @@ export class FakeIrcd {
     let next = 0;
     for (const letter of change) {
       if (letter === "+" || letter === "-") add = letter === "+";
-      else if ("bkl".includes(letter)) next++;
+      // -l takes no parameter.
+      else if ("bk".includes(letter) || (letter === "l" && add)) next++;
       else if (letter === "o" || letter === "v") {
         const m = ch.members.get(this.lower(args[next++] ?? ""));
         const symbol = letter === "o" ? "@" : "+";

@@ -214,14 +214,31 @@ describe("Commands", () => {
       commands.run("ban dave");
       commands.run("ban *!*@spam.net");
       commands.run("ban troll!*@*");
-      commands.run("unban bob dave");
+      commands.run("unban dave *!*@spam.net");
       expect(sent).toEqual([
         "MODE #rust +b *!*@bob.example.org",
         "MODE #rust +b dave!*@*",
         "MODE #rust +b *!*@spam.net",
         "MODE #rust +b troll!*@*",
-        "MODE #rust -bb *!*@bob.example.org dave!*@*",
+        "MODE #rust -bb dave!*@* *!*@spam.net",
       ]);
+    });
+
+    test("/unban of a nick removes both masks /ban may have set: honk may have learned the host since", () => {
+      const { sent, commands } = setup();
+      commands.run("unban bob");
+      expect(sent).toEqual(["MODE #rust -bb *!*@bob.example.org bob!*@*"]);
+    });
+
+    test("with no MODES limit, a long list still goes out in lines of at most 510 bytes", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "MODES", "are supported"]);
+      const masks = Array.from({ length: 40 }, (_, i) => `*!*@host${i}.${"x".repeat(20)}.example.org`);
+      commands.run(`ban ${masks.join(" ")}`);
+      expect(replies).toEqual([]);
+      expect(sent.length).toBeGreaterThan(1);
+      expect(sent.every((l) => Buffer.byteLength(l) <= 510)).toBe(true);
+      expect(sent.flatMap((l) => l.split(" ").slice(3))).toEqual(masks);
     });
 
     test("/kick sends the reason as typed, or none, and says when it cut a long one", () => {
@@ -241,6 +258,7 @@ describe("Commands", () => {
       const { sent, commands } = setup();
       commands.run("invite dave");
       commands.run("invite dave #go");
+      commands.run("invite #go");
       expect(sent).toEqual(["INVITE dave #rust", "INVITE dave #go"]);
       const status = setup(STATUS_BUFFER);
       status.commands.run("invite dave #go");

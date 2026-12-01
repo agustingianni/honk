@@ -16,11 +16,12 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { banMask, channelOnly, insideOnly, modeLines, SLASH_COMMANDS, syntax, topicToDelete, usage } from "./commands.ts";
+import { banMask, channelOnly, insideOnly, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
+import { MAX_SEND_BYTES } from "./protocol/splitter.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -506,10 +507,13 @@ export class Commands {
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
         if (args.length === 0) return reply(usage(cmd), "error");
-        const ban = cmd === "ban" || cmd === "unban";
-        const targets = ban ? args.map((a) => banMask(a, this.host.hostOf(server.id, a))) : args;
-        // "/op a b c" is one line, "MODE #rust +ooo a b c", up to the server's MODES limit.
-        for (const params of modeLines(MODE_COMMANDS[cmd]!, targets, session.isupport.modesLimit)) {
+        const host = (nick: string) => this.host.hostOf(server.id, nick);
+        const targets =
+          cmd === "ban" ? args.map((a) => banMask(a, host(a))) : cmd === "unban" ? args.flatMap((a) => unbanMasks(a, host(a))) : args;
+        // "/op a b c" is one line, "MODE #rust +ooo a b c", up to the server's MODES limit
+        // and the line's 510 bytes.
+        const room = MAX_SEND_BYTES - byteLength(`MODE ${activeBuffer} `);
+        for (const params of modeLines(MODE_COMMANDS[cmd]!, targets, session.isupport.modesLimit, room)) {
           session.send("MODE", [activeBuffer, ...params]);
         }
         return;
@@ -533,7 +537,8 @@ export class Commands {
         if (!session || !server) return reply(notConnectedText(server), "error");
         const [nick, named] = args;
         const channel = named ?? activeBuffer;
-        if (!nick) return reply(usage("invite"), "error");
+        // "/invite #help" has the channel where the nick goes.
+        if (!nick || isChannelName(nick)) return reply(usage("invite"), "error");
         if (!isChannelName(channel)) return reply("Use /invite inside a channel, or name the channel: /invite <nick> <#channel>.", "error");
         session.send("INVITE", [nick, channel]);
         return;
