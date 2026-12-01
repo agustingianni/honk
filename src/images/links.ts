@@ -25,14 +25,14 @@ function isImageLink(href: string): boolean {
 
 /**
  * The image links among the segments of a chat line (see parseIrcText), in order, each
- * once, at most MAX_IMAGE_LINKS. Only links the chat shows as links count: safeLinkUrl
- * has checked their `href`.
+ * once, at most `max` (MAX_IMAGE_LINKS, for the placeholder lines). Only links the chat
+ * shows as links count: safeLinkUrl has checked their `href`.
  */
-export function imageLinks(segments: readonly { href?: string }[]): string[] {
+export function imageLinks(segments: readonly { href?: string }[], max = MAX_IMAGE_LINKS): string[] {
   const found: string[] = [];
   for (const { href } of segments) {
     if (href && isImageLink(href) && !found.includes(href)) found.push(href);
-    if (found.length === MAX_IMAGE_LINKS) break;
+    if (found.length === max) break;
   }
   return found;
 }

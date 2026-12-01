@@ -40,6 +40,9 @@ test("the newest image link is the last one of the newest chat line that has one
   ];
   expect(newestImageLink(messages)).toBe("https://a.example/2.png");
   expect(newestImageLink([])).toBeUndefined();
+  // Past the three placeholder lines: still the last link.
+  const many = ["a", "b", "c", "d", "e"].map((n) => `https://a.example/${n}.png`).join(" ");
+  expect(newestImageLink([line("message", many)])).toBe("https://a.example/e.png");
 });
 
 test("the quick test before parsing passes every line with an image link", () => {

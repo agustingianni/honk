@@ -64,6 +64,18 @@ const routes: Record<string, Route> = {
   "/to-private-ip": (s) => answer(s, "302 Found", { Location: "http://10.0.0.1/cat.png" }),
   "/to-private-name": (s) => answer(s, "301 Moved", { Location: `http://private.test:${port}/cat.png` }),
   "/to-file": (s) => answer(s, "302 Found", { Location: "file:///etc/passwd" }),
+  // A redirect whose body never ends: honk must hang up once it has the Location.
+  "/to-cat-endless": (s) => {
+    s.write("HTTP/1.1 302 Found\r\nLocation: /cat.png\r\nConnection: close\r\n\r\n");
+    const chunk = Buffer.alloc(64 * 1024, 1);
+    const timer = setInterval(() => {
+      if (s.destroyed) return clearInterval(timer);
+      s.write(chunk, (err) => {
+        if (!err) streamed += chunk.length;
+      });
+    }, 1);
+    s.on("close", () => clearInterval(timer));
+  },
   "/loop": (s) => answer(s, "302 Found", { Location: "/loop" }),
   "/to-plain-http": (s) => answer(s, "302 Found", { Location: `http://img.test:${port}/cat.png` }),
 };
@@ -175,6 +187,15 @@ describe("fetchImage", () => {
   describe("redirects", () => {
     test("a redirect is followed and checked again", async () => {
       expect((await fetchImage(url("/to-cat"), opts())).url).toBe(url("/cat.png"));
+    });
+
+    test("honk hangs up on a redirect and does not read its body", async () => {
+      expect((await fetchImage(url("/to-cat-endless"), opts())).header.format).toBe("png");
+      const after = streamed;
+      await Bun.sleep(200);
+      // Nothing more could be sent once honk closed the socket.
+      expect(streamed - after).toBeLessThan(2 * 1024 * 1024);
+      expect(streamed).toBeLessThan(8 * 1024 * 1024);
     });
 
     test("a redirect to an internal address is refused before any request to it", async () => {

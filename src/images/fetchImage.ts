@@ -181,10 +181,12 @@ function exchange({ url, maxBytes, resolve, isAllowed, ca, onRequest }: Exchange
 
         const status = res.statusCode ?? 0;
         if ([301, 302, 303, 307, 308].includes(status)) {
-          res.resume();
           const location = res.headers.location;
           if (!location) return stop(req, new PreviewError(`${hostOf(url)} sent a redirect without a target.`));
-          return done({ kind: "redirect", location });
+          done({ kind: "redirect", location });
+          // Hang up: the body of a redirect is never read, and it could be endless.
+          req.destroy();
+          return;
         }
         if (status !== 200) {
           return stop(req, new PreviewError(`${hostOf(url)} answered with HTTP status ${status}.`));

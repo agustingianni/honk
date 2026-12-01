@@ -948,7 +948,8 @@ otherwise. `"blocks"` always draws half blocks and never sends a graphics
 sequence to the terminal, for a terminal whose graphics code you do not trust.
 Inside tmux, `"auto"` uses Kitty graphics or Sixel only when tmux has
 `allow-passthrough` on and honk knows the outer terminal; otherwise it draws
-half blocks.
+half blocks. `"kitty"` and `"sixel"` force that protocol, also inside tmux,
+where they need `allow-passthrough` to reach the terminal.
 
 A link comes from anyone in the channel, so honk checks every download:
 

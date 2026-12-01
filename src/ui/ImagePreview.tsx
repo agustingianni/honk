@@ -56,7 +56,8 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
     const { kind, text } = messages[i]!;
     // The cheap test first: most lines have no image link, and a buffer holds thousands.
     if (!isTalkKind(kind) || !mayHaveImageLink(text)) continue;
-    const links = imageLinks(plainSegments(text));
+    // Every link of the line, not only the ones with a placeholder.
+    const links = imageLinks(plainSegments(text), Infinity);
     if (links.length > 0) return links.at(-1);
   }
   return undefined;
@@ -73,7 +74,8 @@ export function ImageLinkLines({ links, lineId }: { links: readonly string[]; li
       {links.map((href) => (
         <Clickable key={href} {...guarded(LEFT_BUTTON, `${lineId} ${href}`, () => preview.open(href))}>
           {(hovered) => (
-            <text fg={theme.fgMuted} wrapMode="none">
+            // Not selectable: a copy of the chat holds only what people wrote.
+            <text fg={theme.fgMuted} wrapMode="none" selectable={false}>
               {hovered ? <u>[image] {truncate(imageName(href), 40)}</u> : `[image] ${truncate(imageName(href), 40)}`}
               {`  (${how})`}
             </text>
@@ -154,6 +156,7 @@ export function ImageOverlay({
 }) {
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
   useKeyboard(() => onClose());
+  const guarded = useGuardedClick();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -199,7 +202,7 @@ export function ImageOverlay({
       borderStyle="rounded"
       customBorderChars={glyphs.border}
       borderColor={theme.borderOverlay}
-      onMouseUp={onClose}
+      {...guarded(LEFT_BUTTON, "image overlay", onClose)}
     >
       <box flexGrow={1} alignItems="center" justifyContent="center">
         {state.kind === "ready" ? (
