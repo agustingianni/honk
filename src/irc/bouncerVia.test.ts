@@ -54,6 +54,16 @@ test("the via stays after a disconnect, so the row does not change while honk re
   expect(alpha()?.via).toBe("soju");
 });
 
+test("a new host in the config forgets the Bouncer: the next connection says", async () => {
+  irc.bouncerNetId = "1";
+  await connect();
+  await until(() => alpha()?.via === "soju");
+  m.disconnectServer("alpha");
+  m.addServer({ id: "alpha", host: "irc.example.net", nick: "goose", autoConnect: false });
+  await until(() => alpha()?.config.host === "irc.example.net");
+  expect(alpha()?.via).toBeUndefined();
+});
+
 test("the config's via, then a soju username's host, win over the Bouncer found", () => {
   const config: ServerConfig = { id: "a", host: "bnc.example.net", nick: "goose" };
   expect(viaOf(config, undefined)).toBeUndefined();

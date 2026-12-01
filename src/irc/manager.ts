@@ -402,10 +402,6 @@ function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined 
 }
 
 /**
- * A server you added is remembered at its first login unless it has a password: honk
- * never saves one (docs/adr/0006), so it could not log in the same way next time.
- */
-/**
  * What shows after a server's name: the config's "via", else the host when the
  * username names a soju network ("goose/libera"), else the Bouncer the last
  * connection found ("soju", "ZNC"). Undefined: a direct connection.
@@ -414,6 +410,10 @@ export function viaOf(config: ServerConfig, bouncer: string | undefined): string
   return config.via || (config.username?.includes("/") ? config.host : undefined) || bouncer;
 }
 
+/**
+ * A server you added is remembered at its first login unless it has a password: honk
+ * never saves one (docs/adr/0006), so it could not log in the same way next time.
+ */
 function rememberable(config: ServerConfig): boolean {
   return !config.password && !config.serverPassword;
 }
@@ -945,6 +945,8 @@ export class IrcManager {
 
     const existing = this.servers.get(config.id);
     if (existing) {
+      // Another host or port may be no Bouncer at all: the next connection says.
+      if (existing.config.host !== config.host || existing.config.port !== config.port) existing.bouncer = undefined;
       existing.config = config;
       existing.name = existing.networkName || config.name || config.host;
       existing.via = viaOf(config, existing.bouncer);
@@ -1347,9 +1349,6 @@ export class IrcManager {
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
     this.settleCasemapping(serverId);
-    // soju's BOUNCER_NETID comes in a 005 after 001: now all of them are in.
-    const server = this.servers.get(serverId);
-    if (server) this.noteBouncer(server, conn.session);
     this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
     if (restored.length > 0) {
@@ -2018,6 +2017,8 @@ export class IrcManager {
         // soju's id for the network behind this connection. Part of the Log's key for
         // the Network (ADR 0002).
         this.logRecorder?.setNetwork(serverId, { bouncerNetId: session.isupport.get("BOUNCER_NETID")?.trim() ?? "" });
+        // It comes after 001, so a soju without its cap is only known as one now.
+        this.noteBouncer(server, session);
       } else if (key === "CASEMAPPING") {
         // Which names the server sees as the same (see nameKey). 005 comes right after
         // 001, before any JOIN or message. onRegistered set the default first.
