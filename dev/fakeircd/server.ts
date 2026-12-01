@@ -76,6 +76,8 @@ interface Client {
   /** The mechanism of the SASL exchange going on: "PLAIN" or "EXTERNAL". */
   saslPending: "PLAIN" | "EXTERNAL" | null;
   account: string | null;
+  /** The nicks this client MONITORs: folded nick -> nick as sent. */
+  monitors: Map<string, string>;
 }
 
 interface Member {
@@ -229,6 +231,12 @@ export class FakeIrcd {
   sendIsupport = true;
   /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
   chathistoryLimit = 200;
+  /**
+   * MONITOR in 005: the most nicks one client may monitor. Infinity sends "MONITOR" with
+   * no value (no limit). null: no MONITOR, and the command gets 421. Set it before a
+   * client connects.
+   */
+  monitorLimit: number | null = null;
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
   rejectCap = false;
   /**
@@ -270,6 +278,12 @@ export class FakeIrcd {
   private held = new Set<string>();
   /** Away messages by folded nick (see lower). */
   private away = new Map<string, string>();
+  /**
+   * The fake users online, by folded nick. A fake user is online from the time it first
+   * shows up (in a channel, or as the sender of a line) until it quits. A client is
+   * online while it is connected. MONITOR reports both.
+   */
+  private present = new Set<string>();
   /**
    * Read markers (draft/read-marker) in ms, by folded target. Shared by every client,
    * like one bouncer user's clients: one reads #honk, the others hear about it.
@@ -384,6 +398,7 @@ export class FakeIrcd {
     opts: { notice?: boolean; ctcp?: string } = {},
   ): void {
     const command = opts.notice ? "NOTICE" : "PRIVMSG";
+    if (!this.clientByNick(from)) this.setPresent(from, true);
     const body = opts.ctcp ? `\x01${opts.ctcp}${text ? ` ${text}` : ""}\x01` : text;
     if (isChannel(target)) {
       const ch = this.ensureChannel(target);
@@ -500,6 +515,12 @@ export class FakeIrcd {
     }
     const event = `QUIT :${reason}`;
     this.leaveAll(nick, `:${hostmask(nick)} ${event}`, undefined, this.storeEvent(nick, this.channelsOf(nick), event));
+    this.setPresent(nick, false);
+  }
+
+  /** A fake user that quit comes back online, in no channel. Clients that MONITOR it hear so. */
+  back(nick: string): void {
+    this.setPresent(nick, true);
   }
 
   /** The names of the channels `nick` is in. */
@@ -523,6 +544,8 @@ export class FakeIrcd {
       for (const other of ch.members.values()) if (other.client) told.add(other.client);
     }
     for (const c of told) this.send(c, line, tags);
+    this.setPresent(from, false);
+    this.setPresent(to, true);
   }
 
   kick(by: string, channel: string, nick: string, reason = ""): void {
@@ -733,6 +756,7 @@ export class FakeIrcd {
       caps: new Set(),
       saslPending: null,
       account: null,
+      monitors: new Map(),
     };
     this.clients.add(c);
     this.log(`[${c.id}] -- connected`);
@@ -747,7 +771,10 @@ export class FakeIrcd {
   private forget(c: Client, reason: string): void {
     if (!this.clients.delete(c)) return;
     this.log(`[${c.id}] -- gone (${c.nick ?? "no nick"}): ${reason}`);
-    if (c.nick && c.registered) this.leaveAll(c.nick, `:${hostmask(c.nick)} QUIT :${reason}`, c);
+    if (c.nick && c.registered) {
+      this.leaveAll(c.nick, `:${hostmask(c.nick)} QUIT :${reason}`, c);
+      this.tellMonitors(c.nick);
+    }
   }
 
   /**
@@ -816,6 +843,7 @@ export class FakeIrcd {
 
   private addMember(ch: Channel, nick: string, prefix: string, client?: Client): void {
     ch.members.set(this.lower(nick), { nick, prefix, client });
+    if (!client) this.setPresent(nick, true);
   }
 
   private names(ch: Channel): string[] {
@@ -965,6 +993,8 @@ export class FakeIrcd {
         return this.onMarkRead(c, params);
       case "LIST":
         return this.onList(c, params);
+      case "MONITOR":
+        return this.onMonitor(c, params);
       default:
         return this.unknownCommand(c, command);
     }
@@ -1011,6 +1041,72 @@ export class FakeIrcd {
       else if (failure !== "stall") this.reply(c, "323", ":End of /LIST");
     };
     tick();
+  }
+
+  /** Online: a client uses the nick, or a fake user by that name has not quit. */
+  private isOnline(nick: string): boolean {
+    return this.clientByNick(nick) !== undefined || this.present.has(this.lower(nick));
+  }
+
+  /** A fake user comes online or goes offline. Clients that MONITOR it hear of a change. */
+  private setPresent(nick: string, online: boolean): void {
+    const key = this.lower(nick);
+    if (this.present.has(key) === online) return;
+    if (online) this.present.add(key);
+    else this.present.delete(key);
+    this.tellMonitors(nick);
+  }
+
+  /** Sends 730 or 731 for `nick`, as it is now, to each client that MONITORs it. */
+  private tellMonitors(nick: string): void {
+    const key = this.lower(nick);
+    for (const c of this.clients) {
+      if (c.monitors.has(key)) this.sendMonitorStatus(c, [nick]);
+    }
+  }
+
+  /** 730 (online) for the nicks that are online, 731 (offline) for the rest. */
+  private sendMonitorStatus(c: Client, nicks: readonly string[]): void {
+    const online = nicks.filter((n) => this.isOnline(n));
+    const offline = nicks.filter((n) => !this.isOnline(n));
+    if (online.length > 0) this.reply(c, "730", `:${online.map(hostmask).join(",")}`);
+    if (offline.length > 0) this.reply(c, "731", `:${offline.join(",")}`);
+  }
+
+  /**
+   * IRCv3 MONITOR: "+ a,b" adds and answers with each one's status, "- a" removes, "C"
+   * clears, "L" lists, "S" sends every status. Past `monitorLimit`, 734 names the nicks
+   * not added.
+   */
+  private onMonitor(c: Client, params: string[]): void {
+    if (this.monitorLimit === null) return this.unknownCommand(c, "MONITOR");
+    const targets = (params[1] ?? "").split(",").filter(Boolean);
+    switch (params[0]) {
+      case "+": {
+        const added: string[] = [];
+        for (const [i, nick] of targets.entries()) {
+          const key = this.lower(nick);
+          if (!c.monitors.has(key) && c.monitors.size >= this.monitorLimit) {
+            this.reply(c, "734", `${this.monitorLimit} ${targets.slice(i).join(",")} :Monitor list is full.`);
+            break;
+          }
+          c.monitors.set(key, nick);
+          added.push(nick);
+        }
+        return this.sendMonitorStatus(c, added);
+      }
+      case "-":
+        for (const nick of targets) c.monitors.delete(this.lower(nick));
+        return;
+      case "C":
+        c.monitors.clear();
+        return;
+      case "L":
+        if (c.monitors.size > 0) this.reply(c, "732", `:${[...c.monitors.values()].join(",")}`);
+        return this.reply(c, "733", ":End of MONITOR list");
+      case "S":
+        return this.sendMonitorStatus(c, [...c.monitors.values()]);
+    }
   }
 
   private unknownCommand(c: Client, command: string): void {
@@ -1109,6 +1205,8 @@ export class FakeIrcd {
     const old = c.nick;
     const line = `:${hostmask(old)} NICK :${nick}`;
     c.nick = nick;
+    this.tellMonitors(old);
+    this.tellMonitors(nick);
     const told = new Set<Client>([c]);
     for (const ch of this.channels.values()) {
       const m = ch.members.get(this.lower(old));
@@ -1127,6 +1225,7 @@ export class FakeIrcd {
   private tryRegister(c: Client): void {
     if (c.registered || !c.nick || !c.user || c.capNegotiating) return;
     c.registered = true;
+    this.tellMonitors(c.nick);
     this.reply(c, "001", `:Welcome to ${this.network}, ${c.nick}`);
     this.reply(c, "002", `:Your host is ${SERVER_NAME}, running fakeircd`);
     this.reply(c, "003", ":This server was created just now");
@@ -1140,6 +1239,7 @@ export class FakeIrcd {
         ...(this.safeRate ? ["SAFERATE"] : []),
         ...(this.bouncerNetId ? [`BOUNCER_NETID=${this.bouncerNetId}`] : []),
         ...(this.chanmodes ? [`CHANMODES=${this.chanmodes}`] : []),
+        ...(this.monitorLimit === null ? [] : [this.monitorLimit === Infinity ? "MONITOR" : `MONITOR=${this.monitorLimit}`]),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );

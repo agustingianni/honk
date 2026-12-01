@@ -20,6 +20,9 @@ export const partText = (who: string, channel: string, why?: string) =>
   `${who} left ${channel}${reason(why)}`;
 export const quitText = (who: string, why?: string) => `${who} quit${reason(why)}`;
 export const nickText = (oldNick: string, newNick: string) => `${oldNick} is now known as ${newNick}`;
+/** In a DM, when MONITOR says its nick went offline or came back. See monitor.ts. */
+export const offlineText = (nick: string) => `${nick} is offline`;
+export const backOnlineText = (nick: string) => `${nick} is back online`;
 export const renameText = (by: string, oldName: string, newName: string, why?: string) =>
   `${by} renamed ${oldName} to ${newName}${reason(why)}`;
 /** In *status, when a channel your config names was renamed. honk never edits the config. */

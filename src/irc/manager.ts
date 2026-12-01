@@ -29,7 +29,8 @@ import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
-import { configRenameHint, selfJoinText } from "./eventText.ts";
+import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./eventText.ts";
+import { DmMonitor, type Presence } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
@@ -320,6 +321,8 @@ interface Connection {
   how?: string;
   /** This connection's 005 named its Network, and *status said so. */
   networkSaid?: boolean;
+  /** MONITOR for the nicks of open DMs. See monitor.ts. */
+  readonly monitor: DmMonitor;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -1037,6 +1040,10 @@ export class IrcManager {
       joined: false,
       reported: new Set(),
       reportedTooLong: false,
+      monitor: new DmMonitor(
+        (sign, list) => session.send("MONITOR", [sign, list]),
+        (nick) => this.key(serverId, nick),
+      ),
       unsubscribe: session.subscribe((ev) => this.onEvent(serverId, conn, ev)),
     };
     this.conns.set(serverId, conn);
@@ -1156,6 +1163,8 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
     if (!server) return;
+    // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
+    if (st.kind !== "registered") conn.monitor.stop();
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
@@ -1319,6 +1328,36 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
+    conn.monitor.start(conn.session.isupport.get("MONITOR"), this.openDmNicks(serverId));
+  }
+
+  /**
+   * The nicks of the server's open DMs, in sidebar order, for MONITOR. A Bouncer's own
+   * users, such as ZNC's *status, are not on the Network, so they are left out.
+   */
+  private openDmNicks(serverId: string): string[] {
+    const server = this.servers.get(serverId);
+    if (!server) return [];
+    return server.bufferOrder.flatMap((key) => {
+      const buf = server.buffers[key];
+      return buf?.kind === "dm" && !buf.name.startsWith("*") ? [buf.name] : [];
+    });
+  }
+
+  /** The open DMs changed: MONITOR follows them. */
+  private syncMonitor(serverId: string): void {
+    this.conns.get(serverId)?.monitor.sync(this.openDmNicks(serverId));
+  }
+
+  /**
+   * 730 or 731: a monitored nick came online or went offline. Its DM shows it, if it is
+   * still open. See monitor.ts for which answers show nothing.
+   */
+  private onMonitorStatus(serverId: string, conn: Connection, presence: Presence, targets: string): void {
+    for (const { nick, presence: now } of conn.monitor.status(presence, targets)) {
+      if (!this.hasBuffer(serverId, nick)) continue;
+      this.pushMessage(serverId, nick, makeMessage("system", now === "online" ? backOnlineText(nick) : offlineText(nick)));
+    }
   }
 
   /**
@@ -1665,6 +1704,12 @@ export class IrcManager {
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
+      // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]).
+      case "730":
+      case "731":
+        return this.onMonitorStatus(serverId, conn, code === "730" ? "online" : "offline", args[0] ?? "");
+      case "734":
+        return conn.monitor.listFull(args[1] ?? "");
       // The answer to LIST goes to the Channel list, never to a Buffer.
       case "321":
         return this.channelLists.start(serverId);
@@ -2103,6 +2148,7 @@ export class IrcManager {
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
     addBuffer(server, buf);
+    if (kind === "dm") this.syncMonitor(serverId);
     return buf;
   }
 
@@ -2240,6 +2286,7 @@ export class IrcManager {
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
     this.getControl(serverId).historyEdges.delete(this.key(serverId, from));
+    this.syncMonitor(serverId);
   }
 
   /**

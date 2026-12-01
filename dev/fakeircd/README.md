@@ -50,6 +50,10 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - CHATHISTORY LATEST, BEFORE, AFTER and TARGETS, served from the messages it really saw,
   plus made-up older lines that you add with `/history`.
 - WHOIS, NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
+- MONITOR (`+`, `-`, `C`, `L`, `S`), with 730, 731 and 734. A client is online while
+  it is connected; a fake user from the time it first shows up until it quits. The
+  command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before
+  connecting: `null` (the default) sends no MONITOR, and `Infinity` sends it with no limit.
 - LIST, as Solanum answers it: 321, one 322 per channel with users (count and topic),
   323. `ELIST=U` and `SAFELIST` are in 005, so `LIST >2` and `LIST <5` filter by user
   count. Masks and other conditions are ignored, and the whole list is sent, as ergo
@@ -72,6 +76,8 @@ message with status 400.
 C=localhost:16668
 curl -d '{"from":"alice","target":"#honk","text":"hi goose"}' $C/say
 curl -d '{"from":"alice","target":"goose","text":"psst"}' $C/say        # a DM
+curl -d '{"nick":"alice"}' $C/quit                                      # alice goes offline
+curl -d '{"nick":"alice"}' $C/back                                      # and comes back
 curl -d '{"from":"alice","target":"goose","ctcp":"VERSION"}' $C/say    # a CTCP request
 curl -d '{"channel":"#honk","count":100}' $C/history                   # older lines
 curl -d '{"channel":"#secret"}' $C/ban                                 # JOIN gets 474
@@ -86,6 +92,7 @@ curl $C/clients
 | `say` | `from`, `target`, `text`, `notice?`, `ctcp?` | A message from anyone, to a channel or a nick |
 | `join` / `part` | `nick`, `channel`, `prefix?` / `reason?` | A fake user joins or leaves |
 | `quit` | `nick`, `reason?` | A fake user quits, or a client's link is closed |
+| `back` | `nick` | A fake user that quit comes back online, in no channel |
 | `nick` | `from`, `to` | A fake user changes nick |
 | `kick` | `channel`, `nick`, `by?`, `reason?` | Kicks anyone, you too |
 | `topic` | `channel`, `text`, `by?` | Sets the topic |
