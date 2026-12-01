@@ -351,7 +351,9 @@ describe("a server on the command line", () => {
   test("a server the config file does not have is marked as added, and whether a link added it", () => {
     expect(load(["--server", "irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false, link: false });
     expect(load(["ircs://irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: false, link: true });
-    expect(load(["ircs://alex@irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true, link: true });
+    expect(load(["ircs://alex@irc.example.org"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true, link: true, linkNick: true });
+    // A --nick you type is yours, not the link's.
+    expect(load(["ircs://alex@irc.example.org", "--nick", "bob"]).addedServer).toEqual({ id: "irc.example.org", nickGiven: true, link: true });
     const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
     expect(load(["ircs://irc.example.org/#more"], file).addedServer).toBeUndefined();
     expect(load([], file).addedServer).toBeUndefined();

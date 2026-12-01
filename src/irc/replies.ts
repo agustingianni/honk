@@ -415,7 +415,7 @@ export function rememberText(host: string): string {
 }
 
 /**
- * After the first login to a server a link on the command line added (honk ircs://host).
+ * When a link on the command line adds a server (honk ircs://host).
  * A web page can make that link, so honk does not remember it (docs/adr/0006):
  *
  *   -> "honk will not open ircs.overthewire.org at the next start: it came from a link. To keep it in your config file, type /save."

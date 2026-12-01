@@ -256,7 +256,7 @@ test("--server for a remembered server keeps what honk remembered, and adds its 
 
 describe("a server a link opened, which honk never remembers", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
-  const link = (nickGiven: boolean) => ({ id: "x.example", nickGiven, link: true });
+  const link = (nickGiven: boolean, linkNick = nickGiven) => ({ id: "x.example", nickGiven, link: true, linkNick });
 
   test("a new one is added for this run only", () => {
     expect(startServers([url], link(false), [])).toEqual([{ config: url, added: "link" }]);
@@ -271,6 +271,8 @@ describe("a server a link opened, which honk never remembers", () => {
         link: { savedNick: "alex", savedConnect: false },
       },
     ]);
+    // honk ircs://x.example --nick bob: the nick you typed is saved.
+    expect(startServers([{ ...url, nick: "bob" }], link(true, false), saved)[0]?.link?.savedNick).toBe("bob");
   });
 
   test("on another port of a remembered host, it gets its own id and is not remembered", () => {

@@ -147,6 +147,23 @@ describe("a server a link opened (honk irc://host), which honk never remembers",
     expect(remembered()[0]?.connect).toBe(false);
   });
 
+  test("a reconnect after sleep does not save the server as on", async () => {
+    m.addServer({ ...config, port: irc.port }, [], {}, "remembered", { savedNick: "goose", savedConnect: false });
+    await until(() => connected(ID));
+    // What handleSystemWake does.
+    await m.connectServer(ID);
+    await until(() => connected(ID));
+    expect(remembered()[0]?.connect).toBe(false);
+  });
+
+  test("a typed /connect with a nick makes the server yours again: that nick is saved", async () => {
+    m.addServer({ ...config, port: irc.port, nick: "evil" }, [], {}, "remembered", { savedNick: "goose", savedConnect: false });
+    await until(() => connected(ID));
+    m.handleInput(`/connect -notls 127.0.0.1 ${irc.port} wren`);
+    await until(() => server(ID)?.nick === "wren");
+    expect(remembered()[0]).toMatchObject({ nick: "wren", connect: true });
+  });
+
   test("Enter in the link's channel joins it, and then it is saved, as after a /join", async () => {
     m.addServer({ ...config, port: irc.port, channels: ["#honk"] }, [], {}, "remembered", { savedNick: "goose", savedConnect: true });
     m.waitToJoin(ID, ["#rust"]);

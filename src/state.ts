@@ -272,7 +272,7 @@ export function startServers(
       const where = plain ? { port: same.port, tls: same.tls } : {};
       const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...pin };
       if (!added?.link) return { config: back, added: "remembered" };
-      return { config: back, added: "remembered", link: { savedNick: same.nick, savedConnect: same.connect } };
+      return { config: back, added: "remembered", link: { savedNick: added.linkNick ? same.nick : nick, savedConnect: same.connect } };
     }
     const taken = (id: string) => rest.some((r) => r.id === id) || fromFile.some((c) => c.id === id);
     const id = taken(config.id) ? newServerId(config.host, resolvePort(config).port, taken) : config.id;

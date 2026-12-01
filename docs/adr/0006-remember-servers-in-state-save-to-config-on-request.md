@@ -45,14 +45,16 @@ never remembered. honk is the handler for irc:// links, so a web page
 chooses that link. If honk remembered its server, every later start would
 connect to the web page's server.
 
-- A new server from a link lives for this run only. After its first login,
-  honk says so: "honk will not open evil.example at the next start: it came
+- A new server from a link lives for this run only. When it opens, honk
+  says so: "honk will not open evil.example at the next start: it came
   from a link. To keep it in your config file, type /save."
 - `/save` still copies it into the config, because the user asks for it.
 - A link to a server that honk remembers, or that the config has, uses that
   server, with its TLS. The link changes nothing that honk saves: its nick
   is for this run. honk saves the remembered nick, and a server saved as off
-  stays saved as off.
+  stays saved as off, also after a reconnect when the computer wakes. A
+  typed `/connect` or `/disconnect` makes the server yours again: what you do
+  then is saved. A `--nick` you type next to the link is saved too.
 - The link's channels open but wait for Enter before honk joins them. A
   channel you join that way, or with `/join`, is saved, as after any `/join`.
 - A typed `/connect`, also `/connect ircs://host`, is remembered as before:

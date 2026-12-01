@@ -989,8 +989,6 @@ export class IrcManager {
     if (config.autoConnect !== false && config.host) {
       void this.connectServer(config.id);
     }
-    // After the connect, which clears stayOff: the link connects it for this run only.
-    if (linkOnly) this.getControl(config.id).stayOff = !linkOnly.savedConnect;
   }
 
   /**
@@ -2377,7 +2375,8 @@ export class IrcManager {
     if (!server || isWelcome(server)) return false;
     // Kept, so a /connect to its host brings it back as it was (see reopenServer), and
     // with the channels it should be in, which rememberedServers saves.
-    const { added, stayOff } = this.getControl(serverId);
+    const { added } = this.getControl(serverId);
+    const stayOff = this.savedStayOff(serverId);
     const forgotten = forget && added === "remembered";
     // A link's nick goes with it: what comes back is what honk saves.
     const config = { ...server.config, nick: this.savedNick(serverId, server), channels: this.wantedChannels(serverId, server, true) };
@@ -2402,6 +2401,15 @@ export class IrcManager {
     }
     this.emit();
     return true;
+  }
+
+  /**
+   * Whether a remembered server is saved as off. While a link is in charge (see addServer),
+   * what was saved: the link, or a reconnect after sleep, connects it for this run only.
+   */
+  private savedStayOff(serverId: string): boolean {
+    const ctrl = this.getControl(serverId);
+    return ctrl.linkOnly ? !ctrl.linkOnly.savedConnect : ctrl.stayOff;
   }
 
   /** The nick to save for a remembered server: not the one a link named. */
@@ -3012,7 +3020,7 @@ export class IrcManager {
       const ctrl = this.controls.get(id);
       if (!server || ctrl?.added !== "remembered") return [];
       const config = { ...server.config, nick: this.savedNick(id, server) };
-      return [entry(id, config, server.name, this.wantedChannels(id, server, true), ctrl.stayOff)];
+      return [entry(id, config, server.name, this.wantedChannels(id, server, true), this.savedStayOff(id))];
     });
     // Closed for this run with Alt+W or a click: it comes back at the next start.
     const closed = [...this.closedServers].flatMap(([id, c]) =>
@@ -3056,7 +3064,9 @@ export class IrcManager {
         ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
         : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
-    this.getControl(serverId).added = undefined;
+    const ctrl = this.getControl(serverId);
+    ctrl.added = undefined;
+    ctrl.linkOnly = undefined;
     // The config file holds its pin now: a command no longer changes it.
     this.pinnedByCommand.delete(serverId);
     this.emit();
@@ -3250,11 +3260,17 @@ export class IrcManager {
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
-    connect: (serverId) => void this.connectServer(serverId),
+    // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
+    connect: (serverId) => {
+      this.getControl(serverId).linkOnly = undefined;
+      void this.connectServer(serverId);
+    },
     addServer: (config) => this.addServer(config, [], {}, "new"),
     // Only /disconnect: quitting honk leaves each server as it was, for the next start.
     disconnect: (serverId, reason) => {
-      this.getControl(serverId).stayOff = true;
+      const ctrl = this.getControl(serverId);
+      ctrl.stayOff = true;
+      ctrl.linkOnly = undefined;
       this.disconnectServer(serverId, reason);
     },
     disconnectAll: () => this.disconnectAll(),
