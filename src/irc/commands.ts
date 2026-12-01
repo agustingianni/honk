@@ -119,6 +119,11 @@ export function channelOnly(name: string): string {
   return `Use /${name} inside a channel.`;
 }
 
+/** True for a ban mask such as "*!*@spam.net", false for a nick. */
+export function isMask(word: string): boolean {
+  return word.includes("!") || word.includes("@");
+}
+
 /**
  * The masks that /unban removes for `word`: both that /ban may have set for a nick,
  * since honk may have learned its host only after the ban.
@@ -140,7 +145,7 @@ export function unbanMasks(word: string, host: string | undefined): string[] {
  *   banMask("*!*@spam.net", ...)  -> "*!*@spam.net"
  */
 export function banMask(word: string, host: string | undefined): string {
-  if (word.includes("!") || word.includes("@")) return word;
+  if (isMask(word)) return word;
   return host ? `*!*@${host}` : `${word}!*@*`;
 }
 

@@ -169,6 +169,8 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
  * errors and forwards end the request early; this limit covers a server that never answers.
  */
 const REQUESTED_JOIN_TTL_MS = 30_000;
+/** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
+const FRESH_HOST_MS = 60_000;
 /**
  * Numerics that the protocol layer answers during login: a nick it retries or gives up
  * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
@@ -180,9 +182,6 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
  * your ID, your user and server notice modes, the user counts, your shown host, a SASL
  * login that worked), or a JOIN does (the channel's web page).
  */
-/** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
-const FRESH_HOST_MS = 60_000;
-
 const QUIET_NUMERICS: ReadonlySet<string> = new Set([
   "001", "002", "003", "004", "008", "042", "221",
   "250", "251", "252", "253", "254", "255", "265", "266",
@@ -226,10 +225,10 @@ interface ServerControl {
   /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
   /**
-   * Channels (by nameKey) you /cycle, with their key, until the server answers the
-   * JOIN: their PART keeps the buffer open, and a refused JOIN marks it as left.
+   * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
+   * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
    */
-  cycling: Map<string, string | undefined>;
+  cycling: Set<string>;
   /**
    * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
    * topic that comes with the JOIN shows. A Bouncer's or a reconnect's join keeps it
@@ -307,7 +306,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
-    cycling: new Map(),
+    cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
     historyEdges: new Map(),
@@ -2097,10 +2096,13 @@ export class IrcManager {
     const joining = isErrorKind(name, "join") ? subject[0] : undefined;
     const requested = joining ? this.takeRequestedJoin(serverId, joining) : false;
     // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
-    const { cycling } = this.getControl(serverId);
-    if (joining !== undefined && cycling.has(this.key(serverId, joining))) {
-      this.conns.get(serverId)?.users.forget(joining);
-      this.onKicked(serverId, joining, cycling.get(this.key(serverId, joining)));
+    if (joining) {
+      const ctrl = this.getControl(serverId);
+      const channelKey = this.key(serverId, joining);
+      if (ctrl.cycling.has(channelKey)) {
+        this.conns.get(serverId)?.users.forget(joining);
+        this.onKicked(serverId, joining, ctrl.joinKeys.get(channelKey)?.key);
+      }
     }
     if (joining && this.isReopen(serverId, joining)) this.reopenFailed(serverId);
     // A message the server refused: mark that line "not sent" instead of letting the
@@ -2637,9 +2639,10 @@ export class IrcManager {
     if (!session) return reason;
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
-    const key = session.channels.find((c) => this.key(serverId, c.name) === channelKey)?.key ?? ctrl.joinKeys.get(channelKey)?.key;
+    const key = session.keyOf(channel) ?? ctrl.joinKeys.get(channelKey)?.key;
     const sent = session.isIn(channel) ? session.part(channel, reason) : reason;
-    ctrl.cycling.set(channelKey, key);
+    ctrl.cycling.add(channelKey);
+    if (key !== undefined) ctrl.joinKeys.set(channelKey, { name: channel, key });
     session.join([key === undefined ? { name: channel } : { name: channel, key }]);
     return sent;
   }

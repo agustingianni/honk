@@ -446,6 +446,11 @@ export class Session implements Disposable {
     return this.channelState.wantsIn(channel);
   }
 
+  /** The key of `channel`, a channel you are in, if it has one. */
+  keyOf(channel: string): string | undefined {
+    return this.channelState.keyOf(channel);
+  }
+
   /** True when you are in `channel` on this connection and have not sent PART for it. */
   isIn(channel: string): boolean {
     return this.channelState.isIn(channel);

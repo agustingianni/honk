@@ -16,7 +16,7 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { banMask, channelOnly, insideOnly, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
+import { banMask, channelOnly, insideOnly, isMask, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -528,22 +528,21 @@ export class Commands {
         if (!nick) return reply(usage(cmd), "error");
         if (cmd === "kickban") {
           // A mask names nobody to kick: /ban takes masks.
-          if (nick.includes("!") || nick.includes("@")) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
+          if (isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
           // The ban first, so they can't join again before it.
           session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
         }
         // The reason as typed, with its inner spaces. None: the server uses your nick.
         const reason = rest.slice(nick.length).trim();
-        if (!reason) return void session.send("KICK", [activeBuffer, nick]);
-        const cut = session.fit("KICK", `${activeBuffer} ${nick}`, reason);
-        session.send("KICK", [activeBuffer, nick, cut]);
+        const cut = reason && session.fit("KICK", `${activeBuffer} ${nick}`, reason);
+        session.send("KICK", cut ? [activeBuffer, nick, cut] : [activeBuffer, nick]);
         if (cut !== reason) reply(cutNote("reason", cut));
         return;
       }
 
       case "cycle": {
         if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!isChannelName(activeBuffer)) return reply(channelOnly("cycle"), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
         const sent = this.host.cycle(server.id, activeBuffer, rest);
         if (sent !== rest) reply(cutNote("reason", sent));
         return;

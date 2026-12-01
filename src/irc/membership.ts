@@ -28,7 +28,7 @@ export interface MembershipHost {
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
-  /** True once for your PART of a channel you /cycle: its buffer stays open. */
+  /** True while you /cycle `channel`, until its JOIN is answered: your PART keeps its buffer open. */
   cycling(serverId: string, channel: string): boolean;
   /** You were kicked from `channel` (whose key was `key`): its buffer stays open, marked kicked. */
   kicked(serverId: string, channel: string, key: string | undefined): void;
@@ -74,9 +74,8 @@ export class Membership {
     const self = same(server, nick, server.nick);
     // Your PART closes the buffer, but not the PART of a /cycle, whose JOIN comes next.
     // Its user list, with the hosts /ban uses, stays until the NAMES of that JOIN.
-    const cycling = self && this.host.cycling(serverId, channel);
     if (!self) users.leave(channel, nick);
-    else if (!cycling) {
+    else if (!this.host.cycling(serverId, channel)) {
       users.forget(channel);
       return this.host.closeBuffer(serverId, channel);
     }

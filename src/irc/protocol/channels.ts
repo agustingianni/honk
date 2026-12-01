@@ -174,6 +174,11 @@ export class Channels {
     }
   }
 
+  /** The key of `name`, a channel we are in, if it has one. */
+  keyOf(name: string): string | undefined {
+    return this.joined.get(this.fold(name))?.key;
+  }
+
   /** True when we are in `name` on this connection, and have not sent PART for it. */
   isIn(name: string): boolean {
     return this.joined.has(this.fold(name));

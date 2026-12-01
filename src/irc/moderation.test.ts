@@ -11,6 +11,8 @@ let m: IrcManager;
 const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
 const texts = () => server().buffers["#rust"]?.messages.map((x) => x.text) ?? [];
 const users = () => server().buffers["#rust"]?.users.map((u) => u.prefix + u.nick) ?? [];
+/** The lines honk sent with one of `commands`, as typed on the wire. */
+const sentLines = (...commands: string[]) => irc.received.filter((l) => commands.includes(l.command)).map((l) => l.raw);
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "alpha" });
@@ -58,7 +60,7 @@ test("/op and /voice show as mode Events, and the user list follows", async () =
   await run("/deop carol", "MODE");
   await run("/voice carol", "MODE");
   await until(() => users().includes("+carol"));
-  expect(irc.received.filter((l) => l.command === "MODE").map((l) => l.raw)).toEqual([
+  expect(sentLines("MODE")).toEqual([
     "MODE #rust +oo bob carol",
     "MODE #rust -o carol",
     "MODE #rust +v carol",
@@ -72,7 +74,7 @@ test("/ban uses the host from a line the nick sent, and nick!*@* before honk saw
   await until(() => texts().includes("hello"));
   await run("/ban carol", "MODE");
   await until(() => texts().includes("goose sets +b *!*@fake.host"));
-  expect(irc.received.filter((l) => l.command === "MODE").map((l) => l.raw)).toEqual([
+  expect(sentLines("MODE")).toEqual([
     "MODE #rust +b carol!*@*",
     "MODE #rust +b *!*@fake.host",
   ]);
@@ -106,12 +108,10 @@ test("/mode shows the 324 reply it asked for, once; one nobody asked for stays h
 
 test("/kickban sends the ban, then the kick, and both show as Events", async () => {
   irc.op("#rust", "goose");
-  const kick = irc.waitFor((l) => l.command === "KICK");
-  m.handleInput("/kickban bob flooding");
-  await kick;
+  await run("/kickban bob flooding", "KICK");
   await until(() => texts().includes("bob was kicked by goose (flooding)"));
   expect(texts()).toContain("goose sets +b bob!*@*");
-  expect(irc.received.filter((l) => l.command === "MODE" || l.command === "KICK").map((l) => l.raw)).toEqual([
+  expect(sentLines("MODE", "KICK")).toEqual([
     "MODE #rust +b bob!*@*",
     "KICK #rust bob flooding",
   ]);
@@ -132,7 +132,7 @@ test("/cycle parts and joins again with the key, and the buffer stays with its L
   await until(() => lines().filter((t) => t === "You joined #locked").length === 2);
   expect(lines()).toContain("before the cycle");
   expect(lines()).toContain("goose left #locked (brb)");
-  expect(irc.received.filter((l) => l.command === "PART").map((l) => l.raw)).toEqual(["PART #locked brb"]);
+  expect(sentLines("PART")).toEqual(["PART #locked brb"]);
   expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#locked" });
   await until(() => (locked()?.users.length ?? 0) > 1);
   // The key stays after the cycle: a reconnect joins with it.
