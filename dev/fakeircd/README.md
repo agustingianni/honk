@@ -84,6 +84,7 @@ curl -d '{"from":"alice","target":"#honk","text":"hi goose"}' $C/say
 curl -d '{"from":"alice","target":"goose","text":"psst"}' $C/say        # a DM
 curl -d '{"nick":"alice"}' $C/quit                                      # alice goes offline
 curl -d '{"nick":"alice"}' $C/back                                      # and comes back
+curl -d '{"nick":"alice","lines":["671 :is using a secure connection"]}' $C/whois  # more WHOIS lines
 curl -d '{"from":"alice","target":"goose","ctcp":"VERSION"}' $C/say    # a CTCP request
 curl -d '{"channel":"#honk","count":100}' $C/history                   # older lines
 curl -d '{"channel":"#secret"}' $C/ban                                 # JOIN gets 474
@@ -112,6 +113,7 @@ curl $C/clients
 | `raw` | `line`, `client?` | Sends a raw line; `$NICK` becomes the client's nick |
 | `drop` | `client?` | Closes links without a QUIT, like a network failure |
 | `away` | `nick`, `text` (leave it out to come back) | Messages to `nick` get 301, and WHOIS shows it |
+| `whois` | `nick`, `lines` (a list like `["671 :is using a secure connection"]`; leave it out to remove them) | WHOIS `nick` also sends these numerics before its 318; each line is a numeric and its params after the nick |
 | `sasl` | `reject` | `{"reject":true}` makes SASL logins fail with 904 |
 | `failhistory` | `fail` | `{"fail":true}` makes CHATHISTORY answer with FAIL and no batch |
 | `failmarkread` | `fail` | `{"fail":true}` makes MARKREAD answer with `FAIL MARKREAD INTERNAL_ERROR` |

@@ -166,6 +166,31 @@ test("WHOIS shows one fact per line, with the away text once", async () => {
   ]);
 });
 
+test("/whois shows the account, TLS, bot and real host lines an UnrealIRCd sends (#368)", async () => {
+  await inHonk();
+  irc.setWhoisLines("alice", [
+    "378 :is connecting from *@172.18.0.1 172.18.0.1",
+    "671 :is using a Secure Connection [TLSv1.3/X25519/TLS_CHACHA20_POLY1305_SHA256]",
+    "276 :has client certificate fingerprint 340b8a7331e7ac7f",
+    "335 :is a \x02Bot\x02 on Unreal Lab",
+    "307 :is identified for this nick",
+    "320 :is a Network Service",
+  ]);
+  m.handleInput("/whois alice");
+  await until(() => texts("#honk").includes("alice is a Network Service"));
+  expect(texts("#honk").filter((t) => t.startsWith("alice"))).toEqual([
+    "alice is ~alice@fake.host (alice the fake user)",
+    "alice is in @#honk",
+    "alice is on fake.irc (alpha)",
+    "alice connects from 172.18.0.1",
+    "alice uses a secure connection",
+    "alice's certificate fingerprint: 340b8a7331e7ac7f",
+    "alice is a bot",
+    "alice has identified for this nick",
+    "alice is a Network Service",
+  ]);
+});
+
 test("/topic shows the topic and who set it, even when the topic did not change", async () => {
   await inHonk();
   irc.setTopic("#honk", "Rust talk", "alice");
@@ -880,19 +905,43 @@ test("a reply honk already shows in its own words does not also show as the serv
   expect(allTexts().some((t) => t.includes("Server load"))).toBe(false);
 });
 
-test("the replies every login and JOIN send, and WHOIS details honk has no words for, stay hidden", async () => {
+test("the replies every login and JOIN send stay hidden", async () => {
   await inHonk();
   irc.sendRaw(":irc.lab 251 $NICK :There are 3 users and 0 invisible on 1 servers");
   irc.sendRaw(":irc.lab 396 $NICK cloaked.host :is now your displayed host");
   irc.sendRaw(":irc.lab 221 $NICK +Zi");
   irc.sendRaw(":irc.lab 328 $NICK #honk :https://honk.example");
-  irc.sendRaw(":irc.lab 311 $NICK alice a host * :Alice");
-  irc.sendRaw(":irc.lab 671 $NICK alice :is using a secure connection");
-  irc.sendRaw(":irc.lab 318 $NICK alice :End of /WHOIS list.");
-  await until(() => texts("#honk").includes("alice is a@host (Alice)"));
   await readUpToHere();
   const shown = allTexts().join("\n");
-  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "+Zi", "https://", "secure"]) {
+  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "+Zi", "https://"]) {
     expect(shown).not.toContain(hidden);
   }
+});
+
+test("every WHOIS line shows once in the WHOIS block, in the order it came (#368)", async () => {
+  await inHonk();
+  // A Solanum WHOIS, with an unknown 379 and a 338 that InspIRCd would send as 378 too.
+  for (const line of [
+    "311 $NICK alice ~alice 172.18.0.1 * :Alice",
+    "312 $NICK alice irc.solanum.lab :honk lab solanum",
+    "671 $NICK alice :is using a secure connection [TLSv1.3, TLS_AES_256_GCM_SHA384]",
+    "338 $NICK alice 172.18.0.1 :actually using host",
+    "379 $NICK alice :is using modes +Zi",
+    "378 $NICK alice :is connecting from *@172.18.0.1 172.18.0.1",
+    "330 $NICK alice aliceacct :is logged in as",
+    "318 $NICK alice :End of /WHOIS list.",
+  ]) {
+    irc.sendRaw(`:irc.solanum.lab ${line}`);
+  }
+  await until(() => texts("#honk").includes("alice is logged in as aliceacct"));
+  await readUpToHere();
+  expect(texts("#honk").filter((t) => t.startsWith("alice "))).toEqual([
+    "alice is ~alice@172.18.0.1 (Alice)",
+    "alice is on irc.solanum.lab (honk lab solanum)",
+    "alice uses a secure connection",
+    "alice connects from 172.18.0.1",
+    "alice is using modes +Zi",
+    "alice is logged in as aliceacct",
+  ]);
+  expect(allTexts().filter((t) => t.includes("+Zi"))).toHaveLength(1);
 });

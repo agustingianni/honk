@@ -285,6 +285,8 @@ export class FakeIrcd {
   private held = new Set<string>();
   /** Away messages by folded nick (see lower). */
   private away = new Map<string, string>();
+  /** More WHOIS lines per nick, such as "671 :is using a secure connection" (see setWhoisLines). */
+  private whoisLines = new Map<string, string[]>();
   /**
    * The fake users online, by folded nick. A fake user is online from the time it first
    * shows up (in a channel, or as the sender of a line) until it quits. A client is
@@ -593,6 +595,16 @@ export class FakeIrcd {
   setAway(nick: string, text: string | null): void {
     if (text) this.away.set(this.lower(nick), text);
     else this.away.delete(this.lower(nick));
+  }
+
+  /**
+   * WHOIS `nick` also sends these lines before its 318, in this order. Each is a numeric
+   * and its params after the nick, as "330 aliceacct :is logged in as". An empty list
+   * takes them away.
+   */
+  setWhoisLines(nick: string, lines: string[]): void {
+    if (lines.length) this.whoisLines.set(this.lower(nick), lines);
+    else this.whoisLines.delete(this.lower(nick));
   }
 
   /** A nick's away text, or undefined when it is not away. */
@@ -1497,6 +1509,10 @@ export class FakeIrcd {
     const away = this.away.get(this.lower(nick));
     if (away) this.reply(c, "301", `${shown} :${away}`);
     if (client?.account) this.reply(c, "330", `${shown} ${client.account} :is logged in as`);
+    for (const line of this.whoisLines.get(this.lower(nick)) ?? []) {
+      const [code = "", ...rest] = line.split(" ");
+      this.reply(c, code, [shown, ...rest].join(" "));
+    }
     this.reply(c, "318", `${shown} :End of /WHOIS list.`);
   }
 
