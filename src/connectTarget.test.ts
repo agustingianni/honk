@@ -112,6 +112,26 @@ describe("parseConnectArgs", () => {
     expect(parse("irc.example.org:6697:x")).toBe("Invalid port: 6697:x");
     expect(parse("irc.example.org alex bob")).toBe("Did not expect bob.");
   });
+
+  test("a link with a control or invisible character in its channel, key, nick or host is refused", () => {
+    // ESC (an OSC 52 clipboard write), CR LF, DEL, a C1 control, U+202E RIGHT-TO-LEFT
+    // OVERRIDE, and invisible ones that make a look-alike name: U+200B ZERO WIDTH SPACE,
+    // U+2060 WORD JOINER, U+00AD SOFT HYPHEN, U+3164 HANGUL FILLER, and U+E0041, a tag
+    // character that hides ASCII text.
+    const bad = ["%1B%5D52%3Bc%3BaGk%3D%07x", "#ok,%23bad%0D%0AQUIT", "#a%7F", "#a%C2%9B", "#gpj%E2%80%AEexe"];
+    bad.push("#li%E2%80%8Bbera", "#a%E2%81%A0b", "#a%C2%ADb", "#%E3%85%A4", "#a%F3%A0%81%81");
+    for (const channels of bad) {
+      expect(parse(`ircs://irc.libera.chat/${channels}`)).toBe("The link's channel has a control or invisible character.");
+    }
+    expect(parse("ircs://irc.libera.chat/#honk?k%1Bey")).toBe("The link's key has a control or invisible character.");
+    expect(parse("ircs://al\x1bex@irc.libera.chat/#honk")).toBe("The link's nick has a control or invisible character.");
+    expect(parse("ircs://irc.libera\u202e.chat/#honk")).toBe("The link's host has a control or invisible character.");
+    // Other Unicode is fine.
+    expect(parse("ircs://irc.libera.chat/#caf%C3%A9?cl%C3%A9")).toMatchObject({
+      channels: ["#caf\u00e9"],
+      keys: { "#caf\u00e9": "cl\u00e9" },
+    });
+  });
 });
 
 describe("parseConnectArgs: IPv6 hosts (#320)", () => {
