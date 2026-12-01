@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { defaultStsPath } from "../state.ts";
 import { parseLine } from "./ircLine.ts";
+import { TLS_HANDSHAKE_TIMEOUT } from "./protocol/certErrors.ts";
 import {
   describeEnd,
   describeErrorReply,
@@ -115,6 +116,10 @@ describe("describeEnd", () => {
       "Could not find the host irc.example.org. Check the name and your network.",
     ],
     [{ why: "x", code: "ENETUNREACH" }, "Can't reach irc.example.org:6697. Check your network."],
+    [
+      { why: "connect timed out after 30 s", code: TLS_HANDSHAKE_TIMEOUT },
+      "irc.example.org:6697 took the connection but did not finish the TLS handshake. Check the port, and that the server uses TLS on it.",
+    ],
     [{ why: "odd socket error.", code: "EODD" }, "Connection problem with irc.example.org:6697: odd socket error."],
     [{ why: "ping timeout after 120 s" }, "The server stopped answering (ping timeout)."],
     [
