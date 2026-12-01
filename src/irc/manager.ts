@@ -222,6 +222,8 @@ interface ServerControl {
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
+  /** Channels (by nameKey) you /cycle, until their PART: the buffer stays open. */
+  cycling: Set<string>;
   /**
    * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
    * topic that comes with the JOIN shows. A Bouncer's or a reconnect's join keeps it
@@ -299,6 +301,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
+    cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
     historyEdges: new Map(),
@@ -453,6 +456,7 @@ export class IrcManager {
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
     closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    cycling: (serverId, channel) => this.getControl(serverId).cycling.delete(this.key(serverId, channel)),
     kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
@@ -725,6 +729,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
+    ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
@@ -2606,6 +2611,26 @@ export class IrcManager {
   }
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
+  /**
+   * /cycle: PART `channel` and JOIN it again at once, with its key, as one would with
+   * /part and /join, but its buffer stays open with its Lines. Not in it (kicked): only
+   * the JOIN. Returns the reason as sent, which may be cut.
+   */
+  private cycle(serverId: string, channel: string, reason: string): string {
+    const session = this.liveSession(serverId);
+    if (!session) return reason;
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    const key = session.channels.find((c) => this.key(serverId, c.name) === channelKey)?.key ?? ctrl.joinKeys.get(channelKey)?.key;
+    let sent = reason;
+    if (session.isIn(channel)) {
+      ctrl.cycling.add(channelKey);
+      sent = session.part(channel, reason);
+    }
+    session.join([key === undefined ? { name: channel } : { name: channel, key }]);
+    return sent;
+  }
+
   private leave(serverId: string, channel: string, reason: string): void {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
@@ -3318,6 +3343,7 @@ export class IrcManager {
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
     hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+    cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),

@@ -83,6 +83,10 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
     hostOf: (_id, nick) => hosts[nick],
+    cycle: (_id, channel, reason) => {
+      sent.push(`cycle ${channel}${reason ? ` ${reason}` : ""}`);
+      return reason.slice(0, 5);
+    },
     askingMotd: () => void asked.push("motd"),
     askingAway: (_id, text) => void asked.push(text ? `away ${text}` : "away"),
     split: (_session, _target, _kind, text) => [text],
@@ -279,12 +283,35 @@ describe("Commands", () => {
       expect(asked).toEqual(["modes #rust", "modes #go"]);
     });
 
+    test("/kickban bans first, then kicks, with the reason; a mask is refused: it names nobody to kick", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("kickban bob");
+      commands.run("kickban dave spam");
+      commands.run("kickban *!*@spam.net");
+      expect(sent).toEqual([
+        "MODE #rust +b *!*@bob.example.org",
+        "KICK #rust bob",
+        "MODE #rust +b dave!*@*",
+        "KICK #rust dave spam",
+      ]);
+      expect(replies).toEqual(["error: /kickban takes a nick, not a mask. Usage: /kickban <nick> [reason]"]);
+    });
+
+    test("/cycle leaves and joins this channel, and says when it cut the reason", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("cycle");
+      commands.run("cycle back soon");
+      expect(sent).toEqual(["cycle #rust", "cycle #rust back soon"]);
+      expect(replies).toEqual(["system: The reason was too long for one line, so honk cut it to 5 bytes."]);
+    });
+
     test("each command with no nick shows its usage, and sends nothing", () => {
       const { sent, replies, commands } = setup();
-      for (const cmd of ["kick", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
+      for (const cmd of ["kick", "kickban", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
       expect(sent).toEqual([]);
       expect(replies).toEqual([
         "error: Usage: /kick <nick> [reason]",
+        "error: Usage: /kickban <nick> [reason]",
         "error: Usage: /op <nick>...",
         "error: Usage: /deop <nick>...",
         "error: Usage: /voice <nick>...",
@@ -298,13 +325,15 @@ describe("Commands", () => {
     test("outside a channel, each says that it needs one", () => {
       for (const buffer of [STATUS_BUFFER, "alice"]) {
         const { sent, replies, commands } = setup(buffer);
-        for (const cmd of ["kick bob", "op bob", "deop bob", "voice bob", "devoice bob", "ban bob", "unban bob", "mode +m", "mode"]) {
+        for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "deop bob", "voice bob", "devoice bob", "ban bob", "unban bob", "mode +m", "mode"]) {
           commands.run(cmd);
         }
         commands.run("invite bob");
         expect(sent).toEqual([]);
         expect(replies).toEqual([
           "error: Use /kick inside a channel.",
+          "error: Use /kickban inside a channel.",
+          "error: Use /cycle inside a channel.",
           "error: Use /op inside a channel.",
           "error: Use /deop inside a channel.",
           "error: Use /voice inside a channel.",
@@ -321,7 +350,7 @@ describe("Commands", () => {
     test("not connected: each says so, and sends nothing", () => {
       const { sent, replies, link, commands } = setup();
       link.up = false;
-      for (const cmd of ["kick bob", "op bob", "ban bob", "mode", "invite bob"]) commands.run(cmd);
+      for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "ban bob", "mode", "invite bob"]) commands.run(cmd);
       expect(sent).toEqual([]);
       expect(replies.every((r) => r.startsWith("error: Not connected"))).toBe(true);
     });
@@ -329,7 +358,7 @@ describe("Commands", () => {
     test("they are all in /help, which completion and the omnibox read too", () => {
       const { replies, commands } = setup();
       commands.run("help");
-      for (const name of ["kick", "mode", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) {
+      for (const name of ["kick", "kickban", "cycle", "mode", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) {
         expect(replies.some((r) => r.startsWith(`system: /${name} `))).toBe(true);
       }
     });

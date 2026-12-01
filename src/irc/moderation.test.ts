@@ -103,3 +103,43 @@ test("/mode shows the 324 reply it asked for, once; one nobody asked for stays h
   await until(() => texts().includes("marker"));
   expect(texts().filter((t) => t.startsWith("Modes of #rust"))).toEqual(["Modes of #rust: +nt"]);
 });
+
+test("/kickban sends the ban, then the kick, and both show as Events", async () => {
+  irc.op("#rust", "goose");
+  const kick = irc.waitFor((l) => l.command === "KICK");
+  m.handleInput("/kickban bob flooding");
+  await kick;
+  await until(() => texts().includes("bob was kicked by goose (flooding)"));
+  expect(texts()).toContain("goose sets +b bob!*@*");
+  expect(irc.received.filter((l) => l.command === "MODE" || l.command === "KICK").map((l) => l.raw)).toEqual([
+    "MODE #rust +b bob!*@*",
+    "KICK #rust bob flooding",
+  ]);
+});
+
+test("/cycle parts and joins again with the key, and the buffer stays with its Lines", async () => {
+  irc.setKey("#locked", "sekrit");
+  m.handleInput("/join #locked sekrit");
+  const locked = () => server().buffers["#locked"];
+  const lines = () => locked()?.messages.map((x) => x.text) ?? [];
+  await until(() => lines().includes("You joined #locked"));
+  irc.say("alice", "#locked", "before the cycle");
+  await until(() => lines().includes("before the cycle"));
+  m.setActive("alpha", "#locked");
+  const rejoin = irc.waitFor((l) => l.command === "JOIN");
+  m.handleInput("/cycle brb");
+  expect((await rejoin).raw).toBe("JOIN #locked sekrit");
+  await until(() => lines().filter((t) => t === "You joined #locked").length === 2);
+  expect(lines()).toContain("before the cycle");
+  expect(lines()).toContain("goose left #locked (brb)");
+  expect(irc.received.filter((l) => l.command === "PART").map((l) => l.raw)).toEqual(["PART #locked brb"]);
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#locked" });
+  await until(() => (locked()?.users.length ?? 0) > 1);
+  // The key stays after the cycle: a reconnect joins with it.
+  irc.drop();
+  await until(() => server().status === "reconnecting");
+  const before = irc.received.length;
+  await m.connectServer("alpha");
+  await until(() => irc.received.slice(before).some((l) => l.command === "JOIN"));
+  expect(irc.received.slice(before).filter((l) => l.command === "JOIN").map((l) => l.raw)).toEqual(["JOIN #locked,#rust sekrit"]);
+});

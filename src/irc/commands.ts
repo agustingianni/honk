@@ -30,6 +30,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "devoice", args: "<nick>...", summary: "Take voice away" },
   { name: "ban", args: "<nick|mask>...", summary: "Ban from this channel: *!*@host when honk knows the host, else nick!*@*" },
   { name: "unban", args: "<nick|mask>...", summary: "Remove a ban from this channel" },
+  { name: "kickban", args: "<nick> [reason]", summary: "Ban someone as /ban does, then kick them" },
+  { name: "cycle", args: "[reason]", summary: "Leave this channel and join it again, keeping its buffer" },
   { name: "invite", args: "<nick> [#channel]", summary: "Invite someone to this channel, or to the one you name" },
   { name: "whois", args: "<nick>", summary: "Look up a user" },
   { name: "motd", summary: "Show the server's message of the day" },

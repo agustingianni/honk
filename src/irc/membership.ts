@@ -28,6 +28,8 @@ export interface MembershipHost {
   /** The Buffer called `name`, opened if there is none yet. */
   openBuffer(serverId: string, name: string, kind: BufferKind): BufferState | null;
   closeBuffer(serverId: string, name: string): void;
+  /** True once for your PART of a channel you /cycle: its buffer stays open. */
+  cycling(serverId: string, channel: string): boolean;
   /** You were kicked from `channel` (whose key was `key`): its buffer stays open, marked kicked. */
   kicked(serverId: string, channel: string, key: string | undefined): void;
   renameBuffer(serverId: string, from: string, to: string): void;
@@ -69,13 +71,12 @@ export class Membership {
     if (!server) return;
     const { nick, channel, reason } = v;
     this.host.log(serverId, channel, tags, v);
-    if (same(server, nick, server.nick)) {
-      users.forget(channel);
-      this.host.closeBuffer(serverId, channel);
-      return;
-    }
-    users.leave(channel, nick);
-    this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason), { event: { nick, move: "part" } }));
+    const self = same(server, nick, server.nick);
+    if (self) users.forget(channel);
+    else users.leave(channel, nick);
+    // Your PART closes the buffer, but not the PART of a /cycle, whose JOIN comes next.
+    if (self && !this.host.cycling(serverId, channel)) return this.host.closeBuffer(serverId, channel);
+    this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason), { tags, event: { nick, move: "part" } }));
   }
 
   /** A QUIT shows in each channel that person was in. `split`: the netsplit it came in (see splitOf). */
