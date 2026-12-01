@@ -961,8 +961,8 @@ export class FakeIrcd {
 
     const before = ["CAP", "NICK", "USER", "PASS", "AUTHENTICATE", "PING", "PONG", "QUIT"];
     // draft/pre-away: AWAY before registration is kept, and applied by tryRegister.
-    const preAway = command === "AWAY" && c.caps.has("draft/pre-away");
-    if (!c.registered && !before.includes(command) && !preAway) {
+    const earlyAway = command === "AWAY" && c.caps.has("draft/pre-away");
+    if (!c.registered && !before.includes(command) && !earlyAway) {
       return this.reply(c, "451", ":You have not registered");
     }
     switch (command) {

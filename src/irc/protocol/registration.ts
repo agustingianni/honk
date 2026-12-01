@@ -179,6 +179,7 @@ export class Registration {
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
+  private sentAway = false;
   /** For ignoredCap: a line other than CAP or ERROR came, and a CAP line came. */
   private heard = false;
   private heardCap = false;
@@ -195,7 +196,9 @@ export class Registration {
   }
 
   /** The away text went out before CAP END (draft/pre-away), so no AWAY is needed after 001. */
-  awaySent = false;
+  get awaySent(): boolean {
+    return this.sentAway;
+  }
 
   /** True from "AUTHENTICATE <mechanism>" until the SASL result. The session times this. */
   get saslWaiting(): boolean {
@@ -403,7 +406,7 @@ export class Registration {
     this.phase = "end";
     const away = this.cfg.away;
     if (!away || !this.caps.has(PRE_AWAY_CAP)) return [send("CAP END")];
-    this.awaySent = true;
+    this.sentAway = true;
     return [send(formatMessage("AWAY", [away])), send("CAP END")];
   }
 

@@ -87,7 +87,7 @@ test("/away sets you away with one short line and the server's state, and /away 
 
 /** The lines the newest client sent, as "AWAY lunch" or "CAP END". */
 const lastClientLines = () => {
-  const id = Math.max(...irc.received.map((l) => l.client));
+  const id = irc.received.at(-1)?.client;
   return irc.received.filter((l) => l.client === id).map((l) => [l.command, ...l.params].join(" "));
 };
 
