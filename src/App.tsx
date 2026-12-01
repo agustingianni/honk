@@ -278,9 +278,7 @@ export function App({
   const firstKey = useCallback(
     (typed: string) => {
       const hint = optionHintShown.current ? undefined : optionKeyHint(typed);
-      if (!hint) return;
-      optionHintShown.current = true;
-      manager.addNoticeHere(hint);
+      if (hint && manager.addNoticeHere(hint)) optionHintShown.current = true;
     },
     [manager],
   );

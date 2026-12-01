@@ -59,8 +59,9 @@ interface ChatPaneProps {
    */
   onLoadOlder?: () => number;
   /**
-   * A key typed into the empty input, such as "\u00ac" from a Mac terminal that sent
-   * Option+L as a character. App decides whether it was meant as an Option key.
+   * The sequence of any key pressed in the empty input, without Ctrl or Alt: a typed
+   * character such as "\u00ac" from a Mac terminal that sent Option+L as one, but
+   * also Enter, Tab or an arrow key. App decides whether it was meant as an Option key.
    */
   onFirstKey?: (typed: string) => void;
   /** The most cells the nick column takes, from the "nickColumnMax" config key. 16 when left out. */

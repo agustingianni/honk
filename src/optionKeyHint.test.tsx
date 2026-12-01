@@ -9,10 +9,11 @@ let destroy: (() => void) | undefined;
 
 afterEach(() => {
   destroy?.();
+  destroy = undefined;
   applyPlatform("linux");
 });
 
-const HINT = 'Option+L typed "¬"';
+const HINT = '"¬" is what Option+L types';
 
 /** honk with one server it does not connect to, rendered, on `platform`. */
 async function honk(platform: NodeJS.Platform) {
@@ -28,7 +29,7 @@ test("on macOS, the Option+L character in an empty input says why, once, and sta
   const app = await honk("darwin");
   await act(async () => app.mockInput.typeText("¬"));
   let s = await app.screenUntil((x) => x.includes(HINT));
-  expect(s).toContain("so honk did not open the channel list");
+  expect(s).toContain("To open the channel list with Option+L");
   await act(async () => app.mockInput.pressBackspace());
   await act(async () => app.mockInput.typeText("¬"));
   s = await app.screen();
@@ -52,11 +53,14 @@ test("off macOS, the character is only a character", async () => {
 
 test("each Option key honk uses has its character", () => {
   applyPlatform("darwin");
-  expect(optionKeyHint("∑")).toStartWith('Option+W typed "∑", so honk did not close this buffer.');
+  expect(optionKeyHint("∑")).toContain("To close this buffer with Option+W");
   expect(optionKeyHint("¡")).toContain("Option+1");
   expect(optionKeyHint("™")).toContain("go to pin 2");
   expect(optionKeyHint("ª")).toContain("Option+9");
   expect(optionKeyHint("é")).toBeUndefined();
+  // A UK Mac types "£" with Shift+3, and ISO keyboards have a "§" key.
+  expect(optionKeyHint("£")).toBeUndefined();
+  expect(optionKeyHint("§")).toBeUndefined();
 });
 
 test("keys are named Option on macOS and Alt elsewhere", () => {

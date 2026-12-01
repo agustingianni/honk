@@ -24,9 +24,10 @@ export function withAltName(text: string): string {
 
 /**
  * What a Mac terminal types for the Option keys honk uses, when the terminal does
- * not send Option as Alt. These are the characters of the U.S. and ABC layouts;
- * other layouts type other ones and get no hint. Option+U is not here: it is a
- * dead key, which types nothing until the next key.
+ * not send Option as Alt. These are the characters of the U.S. and ABC layouts.
+ * Left out: Option+U, a dead key that types nothing until the next key, and
+ * Option+3 and Option+6, whose "£" and "§" other layouts type without Option
+ * (Shift+3 on a UK Mac, a key of its own on ISO keyboards).
  *
  * | Key      | Types | Does in honk          |
  * |----------|-------|-----------------------|
@@ -37,11 +38,12 @@ export function withAltName(text: string): string {
  * | ...      |       |                       |
  * | Option+9 | ª     | go to pin 9           |
  */
+const PINS = ["¡", "™", undefined, "¢", "∞", undefined, "¶", "•", "ª"];
 const OPTION_CHARS: Readonly<Record<string, { key: string; does: string }>> = {
   "¬": { key: "L", does: "open the channel list" },
   "∑": { key: "W", does: "close this buffer" },
   ...Object.fromEntries(
-    ["¡", "™", "£", "¢", "∞", "§", "¶", "•", "ª"].map((char, i) => [char, { key: `${i + 1}`, does: `go to pin ${i + 1}` }]),
+    PINS.flatMap((char, i) => (char ? [[char, { key: `${i + 1}`, does: `go to pin ${i + 1}` }]] : [])),
   ),
 };
 
@@ -52,8 +54,9 @@ const OPTION_CHARS: Readonly<Record<string, { key: string; does: string }>> = {
 export function optionKeyHint(typed: string): string | undefined {
   const option = platform.mac ? OPTION_CHARS[typed] : undefined;
   if (!option) return undefined;
+  // The user may have typed it on purpose, so this says what the key does, not that
+  // something is wrong.
   return (
-    `Option+${option.key} typed "${typed}", so honk did not ${option.does}. ` +
-    'Set your terminal to send Option as Alt (README: "Option on macOS"), or use the omnibox (Ctrl+K).'
-  );
-}
+    `"${typed}" is what Option+${option.key} types when the terminal does not send Option as Alt. ` +
+    `To ${option.does} with Option+${option.key}, see "Option on macOS" in the README, or use the omnibox (Ctrl+K).`
+  );}

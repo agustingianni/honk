@@ -271,7 +271,8 @@ works as it is.
 By default, a Mac terminal makes Option type characters instead of acting as
 Alt, so these keys never reach honk. Instead, you see a character in the input
 line. When honk sees one of these in an empty input line, it says once what
-happened:
+happened. It stays quiet for `£` and `§`, which other layouts type without
+Option:
 
 | Key | Types instead (U.S. layout) |
 |---|---|

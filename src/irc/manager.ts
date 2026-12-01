@@ -894,11 +894,15 @@ export class IrcManager {
     this.pushMessage(id, STATUS_BUFFER, makeMessage("system", text));
   }
 
-  /** Shows a line from honk itself in the buffer on screen, such as a hint about a key. */
-  addNoticeHere(text: string): void {
+  /**
+   * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
+   * False when no buffer is on screen.
+   */
+  addNoticeHere(text: string): boolean {
     const active = this.active;
-    if (!active) return;
+    if (!active) return false;
     this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+    return true;
   }
 
   /**
