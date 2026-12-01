@@ -1,0 +1,277 @@
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import net from "node:net";
+import tls from "node:tls";
+import { gzipSync } from "node:zlib";
+import { isPublicAddress } from "./address.ts";
+import { fetchImage, type FetchImageOptions, PreviewError } from "./fetchImage.ts";
+import { TEST_CERT, TEST_KEY } from "./testCert.ts";
+import { gifHeader, pngHeader, pngImage } from "./testImages.ts";
+
+/**
+ * A fake image host that writes raw HTTP, so a test can send what a real server would
+ * not: a wrong Content-Length, no answer, a body that never ends.
+ */
+type Route = (socket: net.Socket, path: string) => void;
+
+const PNG = Buffer.from(pngImage(4, 3));
+let requests: string[] = [];
+/** Bytes the slow route got out before honk hung up. */
+let streamed = 0;
+
+function answer(socket: net.Socket, status: string, headers: Record<string, string | number>, body: Uint8Array | string = "") {
+  const head = Object.entries(headers).map(([k, v]) => `${k}: ${v}\r\n`).join("");
+  socket.end(Buffer.concat([Buffer.from(`HTTP/1.1 ${status}\r\n${head}Connection: close\r\n\r\n`), Buffer.from(body)]));
+}
+
+const routes: Record<string, Route> = {
+  "/cat.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png", "Content-Length": PNG.length }, PNG),
+  "/typed.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png; charset=binary" }, PNG),
+  "/page.png": (s) => answer(s, "200 OK", { "Content-Type": "text/html" }, "<html>hi</html>"),
+  "/svg.png": (s) => answer(s, "200 OK", { "Content-Type": "image/svg+xml" }, "<svg/>"),
+  "/untyped.png": (s) => answer(s, "200 OK", {}, PNG),
+  "/html-as-png.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png" }, "<!doctype html><html></html>"),
+  "/gif-as-png.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png" }, gifHeader(10, 10)),
+  "/huge.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png" }, pngHeader(50000, 50000)),
+  // A gzip bomb: 64 KB on the wire, 64 MB once inflated.
+  "/gzip.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png", "Content-Encoding": "gzip" }, gzipSync(Buffer.alloc(64 * 1024 * 1024))),
+  "/declares-2gb.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png", "Content-Length": 2 ** 31 }, PNG),
+  // No Content-Length, and the body goes on: honk must stop at its cap.
+  "/endless.png": (s) => {
+    s.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nConnection: close\r\n\r\n");
+    s.write(PNG);
+    const chunk = Buffer.alloc(64 * 1024, 1);
+    const timer = setInterval(() => {
+      if (s.destroyed) return clearInterval(timer);
+      s.write(chunk, (err) => {
+        if (!err) streamed += chunk.length;
+      });
+    }, 1);
+    s.on("close", () => clearInterval(timer));
+  },
+  // Chunked, and the chunks add up to more than the cap.
+  "/chunked.png": (s) => {
+    s.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+    const chunk = Buffer.alloc(300 * 1024, 1);
+    for (let i = 0; i < 8; i++) s.write(`${chunk.length.toString(16)}\r\n`), s.write(chunk), s.write("\r\n");
+    s.end("0\r\n\r\n");
+  },
+  // Headers, then nothing.
+  "/stalls.png": (s) => s.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n"),
+  // Nothing at all.
+  "/silent.png": () => {},
+  "/missing.png": (s) => answer(s, "404 Not \x1b]0;evil\x07Found", {}),
+  "/to-cat": (s) => answer(s, "302 Found", { Location: "/cat.png" }),
+  "/to-private-ip": (s) => answer(s, "302 Found", { Location: "http://10.0.0.1/cat.png" }),
+  "/to-private-name": (s) => answer(s, "301 Moved", { Location: `http://private.test:${port}/cat.png` }),
+  "/to-file": (s) => answer(s, "302 Found", { Location: "file:///etc/passwd" }),
+  "/loop": (s) => answer(s, "302 Found", { Location: "/loop" }),
+  "/to-plain-http": (s) => answer(s, "302 Found", { Location: `http://img.test:${port}/cat.png` }),
+};
+
+function serve(socket: net.Socket) {
+  let head = "";
+  socket.on("error", () => {});
+  socket.on("data", (data) => {
+    if (head.includes("\r\n\r\n")) return;
+    head += data.toString("latin1");
+    if (!head.includes("\r\n\r\n")) return;
+    const [, path = "/"] = /^GET (\S+) HTTP/.exec(head) ?? [];
+    requests.push(head);
+    (routes[path] ?? ((s) => answer(s, "404 Not Found", {})))(socket, path);
+  });
+}
+
+const server = net.createServer(serve);
+const tlsServer = tls.createServer({ cert: TEST_CERT, key: TEST_KEY }, serve);
+await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+await new Promise<void>((done) => tlsServer.listen(0, "127.0.0.1", done));
+const port = (server.address() as net.AddressInfo).port;
+const tlsPort = (tlsServer.address() as net.AddressInfo).port;
+
+afterAll(() => {
+  server.close();
+  tlsServer.close();
+});
+
+beforeEach(() => {
+  requests = [];
+  streamed = 0;
+});
+
+/** A fake DNS: img.test is the test server, the others are internal. */
+const DNS: Record<string, string[]> = {
+  "img.test": ["127.0.0.1"],
+  "other.test": ["127.0.0.1"],
+  "private.test": ["10.0.0.1"],
+  "metadata.test": ["169.254.169.254"],
+  // Two answers, one internal: as in DNS rebinding with several records.
+  "rebind.test": ["127.0.0.1", "192.168.0.10"],
+  "ipv6-mapped.test": ["::ffff:127.0.0.1"],
+};
+
+/** Treats the test server's 127.0.0.1 as a public host; every other rule stays. */
+const opts = (more: FetchImageOptions = {}): FetchImageOptions => ({
+  resolve: async (host) => DNS[host] ?? [],
+  isAllowed: (ip) => ip === "127.0.0.1" || isPublicAddress(ip),
+  ca: TEST_CERT,
+  ...more,
+});
+const url = (path: string, host = "img.test") => `http://${host}:${port}${path}`;
+
+async function failure(promise: Promise<unknown>): Promise<string> {
+  try {
+    await promise;
+  } catch (err) {
+    expect(err).toBeInstanceOf(PreviewError);
+    return (err as Error).message;
+  }
+  throw new Error("expected a PreviewError");
+}
+
+describe("fetchImage", () => {
+  test("loads a PNG and checks its real type and size", async () => {
+    const image = await fetchImage(url("/cat.png"), opts());
+    expect(image.header).toEqual({ format: "png", width: 4, height: 3 });
+    expect(Buffer.from(image.bytes).equals(PNG)).toBe(true);
+    expect((await fetchImage(url("/typed.png"), opts())).header.format).toBe("png");
+  });
+
+  test("sends no cookies, no Referer, a generic User-Agent, and asks for no compression", async () => {
+    await fetchImage(url("/cat.png"), opts());
+    const head = requests[0]!.toLowerCase();
+    expect(head).toContain("user-agent: mozilla/5.0\r\n");
+    expect(head).toContain("accept-encoding: identity");
+    expect(head).not.toContain("cookie");
+    expect(head).not.toContain("referer");
+    expect(head).not.toContain("honk");
+  });
+
+  describe("addresses", () => {
+    test("a private or loopback address in the URL is refused without a request", async () => {
+      for (const host of ["127.0.0.1", "10.0.0.1", "192.168.1.1", "169.254.169.254", "[::1]", "[::ffff:127.0.0.1]", "2130706433", "0x7f.1"]) {
+        const text = await failure(fetchImage(`http://${host}:${port}/cat.png`));
+        expect(text, host).toContain("a private, local or reserved address");
+      }
+      expect(requests).toHaveLength(0);
+    });
+
+    test("a name that resolves to an internal address is refused, checked on every address it has", async () => {
+      for (const host of ["private.test", "metadata.test", "rebind.test", "ipv6-mapped.test"]) {
+        expect(await failure(fetchImage(url("/cat.png", host), opts())), host).toContain("private, local or reserved");
+      }
+      expect(requests).toHaveLength(0);
+    });
+
+    test("with the real rules, localhost is refused too", async () => {
+      expect(await failure(fetchImage(`http://localhost:${port}/cat.png`))).toContain("private, local or reserved");
+      expect(requests).toHaveLength(0);
+    });
+
+    test("a name with no address says so", async () => {
+      expect(await failure(fetchImage(url("/cat.png", "nowhere.test"), opts()))).toBe("nowhere.test has no address.");
+    });
+  });
+
+  describe("redirects", () => {
+    test("a redirect is followed and checked again", async () => {
+      expect((await fetchImage(url("/to-cat"), opts())).url).toBe(url("/cat.png"));
+    });
+
+    test("a redirect to an internal address is refused before any request to it", async () => {
+      expect(await failure(fetchImage(url("/to-private-ip"), opts()))).toContain("10.0.0.1, a private");
+      expect(await failure(fetchImage(url("/to-private-name"), opts()))).toContain("private.test");
+      // Only the first hop reached the server.
+      expect(requests).toHaveLength(2);
+    });
+
+    test("a redirect to another scheme is refused", async () => {
+      expect(await failure(fetchImage(url("/to-file"), opts()))).toContain("only from http and https links");
+    });
+
+    test("too many redirects stop", async () => {
+      expect(await failure(fetchImage(url("/loop"), opts()))).toContain("redirects more than 3 times");
+      expect(requests).toHaveLength(4);
+    });
+  });
+
+  describe("https", () => {
+    test("loads over https, checking the certificate against the host name", async () => {
+      const image = await fetchImage(`https://img.test:${tlsPort}/cat.png`, opts());
+      expect(image.header.format).toBe("png");
+      // other.test reaches the same server, whose certificate is for img.test only.
+      expect(await failure(fetchImage(`https://other.test:${tlsPort}/cat.png`, opts()))).toContain("could not load the image from other.test");
+    });
+
+    test("a redirect from https to plain http is refused", async () => {
+      expect(await failure(fetchImage(`https://img.test:${tlsPort}/to-plain-http`, opts()))).toContain("from https to plain http");
+    });
+  });
+
+  describe("size", () => {
+    test("a body over the cap stops at the cap, without a Content-Length", async () => {
+      const text = await failure(fetchImage(url("/endless.png"), opts({ maxBytes: 1024 * 1024 })));
+      expect(text).toBe("The image is larger than 1 MB, so honk stopped loading it.");
+      // The server could not send much more than the cap before honk hung up.
+      await Bun.sleep(50);
+      expect(streamed).toBeLessThan(8 * 1024 * 1024);
+    });
+
+    test("a chunked body over the cap stops at the cap", async () => {
+      expect(await failure(fetchImage(url("/chunked.png"), opts({ maxBytes: 1024 * 1024 })))).toContain("larger than 1 MB");
+    });
+
+    test("a Content-Length over the cap is refused before the body", async () => {
+      expect(await failure(fetchImage(url("/declares-2gb.png"), opts()))).toContain("larger than 10 MB");
+    });
+
+    test("an image whose header says 50000 x 50000 is refused before decoding", async () => {
+      expect(await failure(fetchImage(url("/huge.png"), opts()))).toContain("50000 x 50000 pixels, which is too large");
+    });
+
+    test("a compressed answer is refused, so a gzip bomb never inflates", async () => {
+      expect(await failure(fetchImage(url("/gzip.png"), opts()))).toContain("compressed (gzip)");
+    });
+  });
+
+  describe("type", () => {
+    test("a declared type other than PNG, JPEG, GIF or WebP is refused", async () => {
+      expect(await failure(fetchImage(url("/page.png"), opts()))).toBe("The link is a file of type text/html, not a PNG, JPEG, GIF or WebP image.");
+      expect(await failure(fetchImage(url("/svg.png"), opts()))).toContain("image/svg+xml");
+      expect(await failure(fetchImage(url("/untyped.png"), opts()))).toContain("a file without a type");
+    });
+
+    test("bytes that are not the declared image are refused", async () => {
+      expect(await failure(fetchImage(url("/html-as-png.png"), opts()))).toContain("not a PNG, JPEG, GIF or WebP image");
+      expect(await failure(fetchImage(url("/gif-as-png.png"), opts()))).toBe("The server says the file is a PNG image, but it is a GIF image.");
+    });
+  });
+
+  describe("time", () => {
+    test("a server that stops sending, or never answers, hits the time limit", async () => {
+      for (const path of ["/stalls.png", "/silent.png"]) {
+        const started = performance.now();
+        expect(await failure(fetchImage(url(path), opts({ timeoutMs: 300 })))).toBe("The image did not load within 0.3 seconds.");
+        expect(performance.now() - started).toBeLessThan(2000);
+      }
+    });
+
+    test("closing the preview cancels the download", async () => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 50);
+      expect(await failure(fetchImage(url("/silent.png"), opts({ signal: controller.signal })))).toBe("Loading the image was cancelled.");
+    });
+  });
+
+  test("an error status shows only its number, never the server's text", async () => {
+    const text = await failure(fetchImage(url("/missing.png"), opts()));
+    expect(text).toBe("img.test answered with HTTP status 404.");
+  });
+
+  test("only http and https links, with no user name", async () => {
+    expect(await failure(fetchImage("file:///etc/passwd"))).toContain("only from http and https links");
+    expect(await failure(fetchImage("javascript:alert(1)"))).toContain("only from http and https links");
+    expect(await failure(fetchImage(`http://user:pw@img.test:${port}/cat.png`, opts()))).toContain("user name or password");
+    expect(await failure(fetchImage("not a link"))).toContain("is not a link");
+    expect(requests).toHaveLength(0);
+  });
+});

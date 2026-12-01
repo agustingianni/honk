@@ -286,6 +286,29 @@ describe("the joinPart setting", () => {
   });
 });
 
+describe("the images settings", () => {
+  test("missing keys take the defaults: a placeholder, nothing loaded until you ask", () => {
+    expect(load('{ "servers": [] }').images).toEqual({ preview: "click", protocol: "auto" });
+    expect(load(null).images).toEqual({ preview: "click", protocol: "auto" });
+    expect(load('{ "images": { "preview": "off" }, "servers": [] }').images).toEqual({ preview: "off", protocol: "auto" });
+    expect(load('{ "images": { "protocol": "blocks" }, "servers": [] }').images).toEqual({ preview: "click", protocol: "blocks" });
+  });
+
+  test("any other value is a ConfigError", () => {
+    const cases: [string, string][] = [
+      ['{ "images": "off" }', '"images" must be an object, such as {"preview": "off"}'],
+      ['{ "images": { "preview": "auto" } }', '"images.preview" must be one of "click", "off", not "auto"'],
+      ['{ "images": { "preview": false } }', '"images.preview" must be one of "click", "off", not false'],
+      ['{ "images": { "protocol": "iterm2" } }', '"images.protocol" must be one of "auto", "kitty", "sixel", "blocks", not "iterm2"'],
+    ];
+    for (const [json, message] of cases) {
+      const err = loadError(json);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: ${message}`);
+    }
+  });
+});
+
 describe("the logs settings", () => {
   test("missing keys take the defaults", () => {
     expect(load('{ "servers": [] }').logs).toEqual({

@@ -7,7 +7,7 @@
  */
 
 import { testRender } from "@opentui/react/test-utils";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
@@ -23,7 +23,7 @@ export function welcome(): IrcManager {
 }
 
 /** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
-export async function renderApp(logSearch: LogSearch, manager = welcome()) {
+export async function renderApp(logSearch: LogSearch, manager = welcome(), props: Partial<ComponentProps<typeof App>> = {}) {
   const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer } = await testRender(
     <App
       manager={manager}
@@ -36,6 +36,7 @@ export async function renderApp(logSearch: LogSearch, manager = welcome()) {
       copyText={async () => "copied"}
       nickColumnMax={16}
       joinPart="all"
+      {...props}
     />,
     { width: 100, height: 30 },
   );

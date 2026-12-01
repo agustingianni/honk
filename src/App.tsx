@@ -5,7 +5,8 @@ import {
   useTerminalDimensions,
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { listCommand, searchCommand } from "./irc/commands.ts";
+import { listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
+import { newestImageLink } from "./images/links.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -25,7 +26,8 @@ import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
-import type { JoinPartMode } from "./types.ts";
+import type { ImagePreviewMode, ImageProtocol, JoinPartMode } from "./types.ts";
+import { ImageOverlay, ImagePreviewContext, type ImagePreviewActions } from "./ui/ImagePreview.tsx";
 
 interface AppProps {
   manager: IrcManager;
@@ -47,7 +49,18 @@ interface AppProps {
   joinPart: JoinPartMode;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
+  /**
+   * Image previews, from the "images" config key. `protocol` is the one to draw with,
+   * already chosen for tmux (see imageProtocolFor). Left out: previews are off.
+   */
+  images?: { preview: ImagePreviewMode; protocol: ImageProtocol };
 }
+
+/** What /preview and Ctrl+O say when "images.preview" is "off". */
+export const PREVIEWS_OFF_TEXT =
+  'Image previews are off. To turn them on, set "images": {"preview": "click"} in the config.';
+/** What /preview alone and Ctrl+O say when the buffer has no image link. */
+export const NO_IMAGE_LINK_TEXT = "No image link in this buffer. Type /preview <url> to show one.";
 
 /**
  * The open omnibox. `key` changes each time it opens, so it starts fresh. `search` opens
@@ -82,9 +95,10 @@ export function App({
   nickColumnMax,
   joinPart,
   copyText,
+  images,
 }: AppProps) {
   const renderer = useRenderer();
-  const { width } = useTerminalDimensions();
+  const { width, height } = useTerminalDimensions();
   const snapshot = useSyncExternalStore(manager.subscribe, manager.getSnapshot);
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -97,6 +111,34 @@ export function App({
     setOmnibox({ key: omniboxCount.current, ...how });
   }, []);
   const [hit, setHit] = useState<HitOpen | null>(null);
+  // The image link shown in the preview overlay. Nothing is downloaded until this is set.
+  const [previewHref, setPreviewHref] = useState<string | null>(null);
+  const previewsOn = images !== undefined && images.preview !== "off";
+  /** /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link here. */
+  const openPreview = useCallback(
+    (href?: string) => {
+      if (!previewsOn) {
+        manager.addNoticeHere(PREVIEWS_OFF_TEXT);
+        return;
+      }
+      const snap = manager.getSnapshot();
+      const active = snap.active;
+      const buffer = active && snap.servers.find((s) => s.id === active.serverId)?.buffers[active.buffer];
+      const shown = href ?? newestImageLink(buffer?.messages ?? []);
+      if (!shown) {
+        manager.addNoticeHere(NO_IMAGE_LINK_TEXT);
+        return;
+      }
+      setPreviewHref(shown);
+    },
+    [manager, previewsOn],
+  );
+  const closePreview = useCallback(() => setPreviewHref(null), []);
+  const mouse = renderer.useMouse;
+  const previewActions = useMemo<ImagePreviewActions | null>(
+    () => (previewsOn ? { open: openPreview, mouse } : null),
+    [previewsOn, openPreview, mouse],
+  );
   const context = hit?.kind === "context" ? hit : null;
   const jump = hit?.kind === "jump" ? hit : null;
   // The Context view unmounts the chat pane; this keeps its nick column for when it comes back.
@@ -205,6 +247,8 @@ export function App({
     (value: string) => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
+      const previewWords = previewCommand(value);
+      if (previewWords !== undefined) return openPreview(previewWords.split(/\s+/)[0] || undefined);
       const listWords = listCommand(value);
       const serverId = manager.getSnapshot().active?.serverId;
       if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
@@ -212,7 +256,7 @@ export function App({
       setHit(null);
       if (manager.handleInput(value) === "quit") quit();
     },
-    [manager, quit, openSearch, openChannels],
+    [manager, quit, openSearch, openChannels, openPreview],
   );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
@@ -289,6 +333,11 @@ export function App({
       quit();
       return;
     }
+    // Any other key closes the image preview, and does nothing else.
+    if (previewHref !== null) {
+      setPreviewHref(null);
+      return;
+    }
     if (key.ctrl && key.name === "k") {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
@@ -301,6 +350,10 @@ export function App({
     // The Context view takes its own keys (Esc, scrolling).
     if (omniboxOpen || context) return;
 
+    if (key.ctrl && key.name === "o") {
+      openPreview();
+      return;
+    }
     if (key.ctrl && key.name === "b") {
       setSidebarOpen((v) => !v);
       return;
@@ -405,6 +458,7 @@ export function App({
 
   return (
     <ThemeVersion.Provider value={themeVersion}>
+      <ImagePreviewContext.Provider value={previewActions}>
       <box
         flexDirection="column"
         width="100%"
@@ -430,7 +484,7 @@ export function App({
           {context ? (
             <ContextView
               context={context.view}
-              focused={!omniboxOpen}
+              focused={!omniboxOpen && previewHref === null}
               paneWidth={chatWidth}
               onBack={closeHit}
               nickColumnMax={nickColumnMax}
@@ -440,7 +494,7 @@ export function App({
           <ChatPane
             server={activeServer}
             buffer={activeBuffer}
-            inputFocused={!omniboxOpen}
+            inputFocused={!omniboxOpen && previewHref === null}
             paneWidth={chatWidth}
             onSubmit={submit}
             onPasteLines={pasteLines}
@@ -509,7 +563,18 @@ export function App({
             onActionUsed={actionUsed}
           />
         )}
+
+        {previewHref !== null && images && (
+          <ImageOverlay
+            href={previewHref}
+            protocol={images.protocol}
+            screenWidth={width}
+            screenHeight={height}
+            onClose={closePreview}
+          />
+        )}
       </box>
+      </ImagePreviewContext.Provider>
     </ThemeVersion.Provider>
   );
 }

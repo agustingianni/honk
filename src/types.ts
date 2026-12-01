@@ -98,6 +98,12 @@ export interface AppConfig {
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
+   * Previews of image links in messages. See src/images/ and ImageSettings. Left out,
+   * honk shows a placeholder line under an image link and loads nothing until you
+   * click it or type /preview.
+   */
+  images?: Partial<ImageSettings>;
+  /**
    * The config file: the one honk read, or the --config path even if that file
    * does not exist yet. Settings saved from the UI go there. Set by loadConfig,
    * never read from the file.
@@ -124,6 +130,29 @@ export type MessageKind =
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
+
+/**
+ * The values of "images.preview": "click" (the default) shows a placeholder line under
+ * an image link and loads the image only when you click it or type /preview. "off"
+ * shows no placeholder, and /preview refuses: honk makes no request for an image at all.
+ */
+export const IMAGE_PREVIEW_MODES = ["click", "off"] as const;
+export type ImagePreviewMode = (typeof IMAGE_PREVIEW_MODES)[number];
+
+/**
+ * The values of "images.protocol": how the preview draws pixels. "auto" (the default)
+ * lets OpenTUI pick Kitty graphics, then Sixel, then half blocks; inside tmux honk picks
+ * itself (see imageProtocolFor). "blocks" draws with Unicode half blocks and never sends
+ * a Kitty or Sixel sequence, for a terminal whose graphics code you do not trust.
+ */
+export const IMAGE_PROTOCOLS = ["auto", "kitty", "sixel", "blocks"] as const;
+export type ImageProtocol = (typeof IMAGE_PROTOCOLS)[number];
+
+/** The "images" config key. */
+export interface ImageSettings {
+  preview: ImagePreviewMode;
+  protocol: ImageProtocol;
+}
 
 /** The values of the "ctcpTime" setting. */
 export const CTCP_TIMES = ["utc", "local"] as const;

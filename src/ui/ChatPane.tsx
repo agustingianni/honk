@@ -27,6 +27,7 @@ import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoVie
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
+import { ImageLinkLines } from "./ImagePreview.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
@@ -415,6 +416,7 @@ export const MessageRow = memo(function MessageRow({
             {notSent}
           </text>
         )}
+        {segments && <ImageLinkLines text={msg.text} lineId={msg.id} />}
       </box>
     </box>
   );

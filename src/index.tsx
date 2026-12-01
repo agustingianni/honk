@@ -10,6 +10,7 @@ import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
+import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import { applyPlatform } from "./altKey.ts";
@@ -33,7 +34,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { JoinPartMode } from "./types.ts";
+import type { ImagePreviewMode, ImageProtocol, JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -78,6 +79,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "images" config key, with the protocol chosen for tmux. */
+  images: { preview: ImagePreviewMode; protocol: ImageProtocol };
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -299,6 +302,14 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    images: {
+      preview: config.images.preview,
+      // Inside tmux this asks tmux about the outer terminal: only when previews are on.
+      protocol:
+        config.images.preview === "off"
+          ? "blocks"
+          : imageProtocolFor(config.images.protocol, process.env, readTmuxInfo),
+    },
   };
   g.__ircHot = hot;
 }
@@ -321,6 +332,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
     joinPart={hot.joinPart}
+    images={hot.images}
     copyText={hot.copyText}
   />,
 );

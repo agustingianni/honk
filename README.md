@@ -324,6 +324,7 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U | Show or hide the user list |
 | Alt+L | List and search the channels on this server (see [Channel list](#channel-list)) |
+| Ctrl+O | Show the newest image link in this buffer (see [Image previews](#image-previews)) |
 | Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
 | Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
@@ -917,6 +918,50 @@ you are in:
 
 A CTCP reply that you did not ask for shows in *status, at most one every 2
 seconds on each server.
+
+### Image previews
+
+Under a message with an image link, honk shows one dim line. Nothing is
+downloaded yet:
+
+```
+12:04 olaf | look at this https://i.example.com/cat.png
+           | [image] cat.png  (click to view)
+```
+
+A click on that line, `/preview <url>`, or Ctrl+O (the newest image link in the
+buffer) downloads the image and shows it in a box over the chat. Any key closes
+the box. A link counts as an image when its path ends in `.png`, `.jpg`,
+`.jpeg`, `.gif` or `.webp`.
+
+Loading an image tells its host your IP address and when you looked, so honk
+loads one only when you ask. To turn previews off, with no placeholder line and
+no request at all, add this to the top level of the config file:
+
+```json
+{ "images": { "preview": "off" }, "servers": [] }
+```
+
+`"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
+graphics or Sixel when the terminal has them, and Unicode half blocks
+otherwise. `"blocks"` always draws half blocks and never sends a graphics
+sequence to the terminal, for a terminal whose graphics code you do not trust.
+Inside tmux, `"auto"` uses Kitty graphics or Sixel only when tmux has
+`allow-passthrough` on and honk knows the outer terminal; otherwise it draws
+half blocks.
+
+A link comes from anyone in the channel, so honk checks every download:
+
+- Only http and https, and never to a private, loopback or link-local address
+  such as `192.168.1.1`, `127.0.0.1` or `169.254.169.254`. honk checks the
+  address it connects to, after DNS, and again after each redirect.
+- At most 3 redirects, 10 MB and 10 seconds. A redirect from https to http is
+  refused.
+- Only PNG, JPEG, GIF and WebP, by the type the server declares and by the
+  file's first bytes. A compressed answer (gzip) is refused.
+- At most 8000 pixels on a side and 16 million pixels in all, read from the
+  file's header before anything decodes it.
+- No cookies, no Referer, and a generic User-Agent.
 
 ### Symbols that show as boxes or break the layout
 
