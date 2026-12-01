@@ -9,7 +9,7 @@
  *   /connect irc.libera.chat   -> "/connect does not work in the offline demo..."
  */
 
-import { insideOnly, topicToDelete, usage } from "./commands.ts";
+import { channelOnly, insideOnly, topicToDelete, usage } from "./commands.ts";
 import { addBuffer, bufferKey, createBuffer, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import {
   DEMO_AMBIENT,
@@ -287,7 +287,7 @@ export class Demo {
           return true;
         }
         if (buf?.kind !== "channel") {
-          reply("Use /topic inside a channel.", "error");
+          reply(channelOnly("topic"), "error");
           return true;
         }
         if (!rest) {

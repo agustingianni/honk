@@ -50,6 +50,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
 - CHATHISTORY LATEST, BEFORE, AFTER and TARGETS, served from the messages it really saw,
   plus made-up older lines that you add with `/history`.
 - WHOIS, NAMES, TOPIC, MOTD, PING. Nick in use gets 433.
+- MODE, KICK and INVITE from a client. A mode change and a KICK need ops (482 without),
+  and go to the members; +o and +v change the prefix. INVITE answers 341. In a test,
+  `irc.op("#honk", "goose")` makes ChanServ op a nick.
 - MONITOR (`+`, `-`, `C`, `L`, `S`), with 730, 731 and 734. A client is online while
   it is connected; a fake user from the time it first shows up until it quits. The
   command line sends `MONITOR=100` in 005. In a test, set `irc.monitorLimit` before

@@ -169,6 +169,8 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
  * errors and forwards end the request early; this limit covers a server that never answers.
  */
 const REQUESTED_JOIN_TTL_MS = 30_000;
+/** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
+const FRESH_HOST_MS = 60_000;
 /**
  * Numerics that the protocol layer answers during login: a nick it retries or gives up
  * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
@@ -222,6 +224,11 @@ interface ServerControl {
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
+  /**
+   * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
+   * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
+   */
+  cycling: Set<string>;
   /**
    * Channels (by nameKey) you joined with /join, from their JOIN to their 366, so the
    * topic that comes with the JOIN shows. A Bouncer's or a reconnect's join keeps it
@@ -299,6 +306,7 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
+    cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
     historyEdges: new Map(),
@@ -453,6 +461,7 @@ export class IrcManager {
     log: (serverId, buffer, tags, v) => this.logRecorder?.event(serverId, buffer, tags, v),
     openBuffer: (serverId, name, kind) => this.ensureBuffer(serverId, name, kind),
     closeBuffer: (serverId, name) => this.removeBuffer(serverId, name),
+    cycling: (serverId, channel) => this.getControl(serverId).cycling.has(this.key(serverId, channel)),
     kicked: (serverId, channel, key) => this.onKicked(serverId, channel, key),
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     mergeBuffer: (serverId, from, into) => this.mergeBuffer(serverId, from, into),
@@ -725,6 +734,7 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
+    ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
     ctrl.topicOnJoin.clear();
@@ -1496,6 +1506,10 @@ export class IrcManager {
     // line after honk cut its batch short shows on its own.
     if (batchOf(line, MULTILINE_BATCH)?.closed === false) return;
     if (!this.servers.has(serverId)) return;
+    // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
+    // An old line, such as ZNC's playback, may carry a host the nick no longer has.
+    const fresh = !ev.replayed && !(line.timeFromServer && now - line.time > FRESH_HOST_MS);
+    if (fresh && msg.command !== "JOIN") conn.users.seen(msg.source);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1514,7 +1528,9 @@ export class IrcManager {
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
+        this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
+        if (fresh) conn.users.seen(msg.source);
+        return;
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit": {
@@ -1547,6 +1563,7 @@ export class IrcManager {
         if (ev.answersPart) return;
         return this.onNumericLine(serverId, conn, v.code, v.args);
       case "chghost":
+        return conn.users.setHost(v.nick, v.host);
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;
@@ -1568,6 +1585,7 @@ export class IrcManager {
     if (!conn.session.isIn(channel)) return;
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
+    ctrl.cycling.delete(channelKey);
     if (ctrl.left.has(channelKey)) {
       // A Bouncer kept you in a channel you closed while it was down: leave it now.
       if (replayed) {
@@ -1808,6 +1826,14 @@ export class IrcManager {
         const [channel = "", createdAt = ""] = args;
         if (!ctrl.asked.isNext("modes", this.key(serverId, channel))) return;
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
+      }
+      case "341": {
+        // "bob #honk" (RFC 2812 has "#honk bob"): the server sent your /invite. It shows
+        // in that channel, if open.
+        const [first = "", second = ""] = args;
+        const [channel, nick] = isChannelName(first) ? [first, second] : [second, first];
+        const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
+        return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
       case "353":
         // "= #honk :@alice +bob"
@@ -2069,6 +2095,15 @@ export class IrcManager {
     // The bookkeeping runs even for an error that shows nothing.
     const joining = isErrorKind(name, "join") ? subject[0] : undefined;
     const requested = joining ? this.takeRequestedJoin(serverId, joining) : false;
+    // The JOIN of a /cycle was refused (+i, +b, a new key): you are out, as after a kick.
+    if (joining) {
+      const ctrl = this.getControl(serverId);
+      const channelKey = this.key(serverId, joining);
+      if (ctrl.cycling.has(channelKey)) {
+        this.conns.get(serverId)?.users.forget(joining);
+        this.onKicked(serverId, joining, ctrl.joinKeys.get(channelKey)?.key);
+      }
+    }
     if (joining && this.isReopen(serverId, joining)) this.reopenFailed(serverId);
     // A message the server refused: mark that line "not sent" instead of letting the
     // next PONG mark it delivered.
@@ -2375,6 +2410,7 @@ export class IrcManager {
   private onKicked(serverId: string, channel: string, joinKeyword: string | undefined): void {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
+    ctrl.cycling.delete(channelKey);
     // Kept here, not in the Session: a new Session (a changed config) starts empty.
     if (joinKeyword !== undefined) ctrl.joinKeys.set(channelKey, { name: channel, key: joinKeyword });
     else ctrl.joinKeys.delete(channelKey);
@@ -2591,6 +2627,24 @@ export class IrcManager {
     const state = server.status === "connected" ? "connected" : "connecting";
     const text = `${server.name} is ${state}. Type /close to disconnect and close it.`;
     this.pushMessage(server.id, STATUS_BUFFER, makeMessage("system", text));
+  }
+
+  /**
+   * /cycle: PART `channel` and JOIN it again at once, with its key, as one would with
+   * /part and /join, but its buffer stays open with its Lines. Not in it (kicked): only
+   * the JOIN. Returns the reason as sent, which may be cut.
+   */
+  private cycle(serverId: string, channel: string, reason: string): string {
+    const session = this.liveSession(serverId);
+    if (!session) return reason;
+    const ctrl = this.getControl(serverId);
+    const channelKey = this.key(serverId, channel);
+    const key = session.keyOf(channel) ?? ctrl.joinKeys.get(channelKey)?.key;
+    const sent = session.isIn(channel) ? session.part(channel, reason) : reason;
+    ctrl.cycling.add(channelKey);
+    if (key !== undefined) ctrl.joinKeys.set(channelKey, { name: channel, key });
+    session.join([key === undefined ? { name: channel } : { name: channel, key }]);
+    return sent;
   }
 
   /** Leaves `channel` for this run: sends PART if connected, and stops any rejoin. */
@@ -3305,6 +3359,8 @@ export class IrcManager {
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
+    hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+    cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),

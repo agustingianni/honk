@@ -26,6 +26,17 @@ describe("Isupport", () => {
     expect(i.monitorLimit).toBe(Infinity);
   });
 
+  test("MODES: 3 without it, Infinity with no value, the number otherwise", () => {
+    const i = new Isupport();
+    expect(i.modesLimit).toBe(3);
+    i.apply(["me", "MODES=4", "are supported"]);
+    expect(i.modesLimit).toBe(4);
+    i.apply(["me", "MODES", "are supported"]);
+    expect(i.modesLimit).toBe(Infinity);
+    i.apply(["me", "MODES=x", "are supported"]);
+    expect(i.modesLimit).toBe(3);
+  });
+
   test("names fold with CASEMAPPING, as names.ts does", () => {
     const i = new Isupport();
     expect(i.fold("Nick[A]^")).toBe("nick{a}~");

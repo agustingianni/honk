@@ -1,4 +1,5 @@
 import { isChannelName } from "./names.ts";
+import { byteLength } from "./protocol/splitter.ts";
 
 /** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
@@ -21,6 +22,17 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "nick", args: "<newnick>", summary: "Change your nick" },
   { name: "away", args: "[text]", summary: "Set yourself away with a text, or come back with none" },
   { name: "topic", args: "[text | -delete [#channel]]", summary: "Show or set this channel's topic; -delete clears it" },
+  { name: "mode", args: "[#channel|nick] [modes]", summary: "Show or change this channel's modes, or your own with your nick" },
+  { name: "kick", args: "<nick> [reason]", summary: "Remove someone from this channel" },
+  { name: "op", args: "<nick>...", summary: "Make people operators of this channel" },
+  { name: "deop", args: "<nick>...", summary: "Take operator status away" },
+  { name: "voice", args: "<nick>...", summary: "Let people talk in this moderated channel" },
+  { name: "devoice", args: "<nick>...", summary: "Take voice away" },
+  { name: "ban", args: "<nick|mask>...", summary: "Ban from this channel: *!*@host when honk knows the host, else nick!*@*" },
+  { name: "unban", args: "<nick|mask>...", summary: "Remove a ban from this channel" },
+  { name: "kickban", args: "<nick> [reason]", summary: "Ban someone as /ban does, then kick them" },
+  { name: "cycle", args: "[reason]", summary: "Leave this channel and join it again, keeping its buffer" },
+  { name: "invite", args: "<nick> [#channel]", summary: "Invite someone to this channel, or to the one you name" },
   { name: "whois", args: "<nick>", summary: "Look up a user" },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: "[count]", summary: "Load older messages" },
@@ -100,6 +112,69 @@ export function joinOnEnterText(channel: string, network?: string, end = "."): s
 /** The error for a command that needs a channel or DM, used from *status. */
 export function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;
+}
+
+/** The error for a command that works on the channel you are in, typed elsewhere. */
+export function channelOnly(name: string): string {
+  return `Use /${name} inside a channel.`;
+}
+
+/** True for a ban mask such as "*!*@spam.net", false for a nick. */
+export function isMask(word: string): boolean {
+  return word.includes("!") || word.includes("@");
+}
+
+/**
+ * The masks that /unban removes for `word`: both that /ban may have set for a nick,
+ * since honk may have learned its host only after the ban.
+ *
+ *   unbanMasks("bob", "example.org") -> ["*!*@example.org", "bob!*@*"]
+ */
+export function unbanMasks(word: string, host: string | undefined): string[] {
+  const mask = banMask(word, host);
+  const byNick = banMask(word, undefined);
+  return mask === byNick ? [mask] : [mask, byNick];
+}
+
+/**
+ * The mask that /ban and /unban use for `word`. A word with "!" or "@" is a mask already
+ * and stays as typed. A nick becomes *!*@host when honk knows its host, else nick!*@*:
+ *
+ *   banMask("bob", "example.org") -> "*!*@example.org"
+ *   banMask("bob", undefined)     -> "bob!*@*"
+ *   banMask("*!*@spam.net", ...)  -> "*!*@spam.net"
+ */
+export function banMask(word: string, host: string | undefined): string {
+  if (isMask(word)) return word;
+  return host ? `*!*@${host}` : `${word}!*@*`;
+}
+
+/**
+ * The MODE params that give `change`, such as "+o", to each of `args`: at most `limit`
+ * (ISUPPORT MODES) in one line, and at most `room` bytes for "+ooo a b c" (see
+ * Session.room), so that a long list of masks never makes a line the server would refuse:
+ *
+ *   modeLines("+o", ["a", "b", "c", "d"], 3, 400) -> [["+ooo", "a", "b", "c"], ["+o", "d"]]
+ */
+export function modeLines(change: string, args: readonly string[], limit: number, room: number): string[][] {
+  const [sign = "+", letter = ""] = change;
+  const lines: string[][] = [];
+  let some: string[] = [];
+  // The bytes of "+" and of one letter and " arg" for each arg.
+  let size = 1;
+  const flush = () => {
+    if (some.length > 0) lines.push([sign + letter.repeat(some.length), ...some]);
+    some = [];
+    size = 1;
+  };
+  for (const arg of args) {
+    const more = 2 + byteLength(arg);
+    if (some.length === limit || size + more > room) flush();
+    some.push(arg);
+    size += more;
+  }
+  flush();
+  return lines;
 }
 
 /**

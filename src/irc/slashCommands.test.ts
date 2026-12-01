@@ -5,6 +5,7 @@ import { pinByCommand } from "./trust.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
 import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
+import { Isupport } from "./protocol/isupport.ts";
 import type { ServerConfig } from "../types.ts";
 
 /**
@@ -26,13 +27,19 @@ function setup(buffer = "#rust", caps: string[] = []) {
   const link = { up: true };
   const trusted: string[] = [];
   let pinnedByCommand = false;
+  const isupport = new Isupport();
+  // The hosts honk saw, by nick, for /ban.
+  const hosts: Record<string, string> = { bob: "bob.example.org" };
   const session = {
     caps: new Set(caps),
+    isupport,
     send: (command: string, params: string[]) => void sent.push([command, ...params].join(" ")),
     sendRaw: (line: string) => {
       if (line.includes("\n")) throw new InvalidLineError("a line can't hold a line break");
       sent.push(line);
     },
+    // Room for a MODE line's "+bb mask mask", as with a 60-byte prefix.
+    room: (command: string, target: string) => 510 - 60 - `${command} ${target} :`.length,
     // Cuts every text to 5 bytes, so a cut is easy to see.
     fit: (_command: string, _target: string, text: string) => text.slice(0, 5),
     // In every channel: /join alone has nothing to rejoin.
@@ -75,6 +82,11 @@ function setup(buffer = "#rust", caps: string[] = []) {
     joining: (_id, channel) => void joining.push(channel),
     askingTopic: (_id, channel) => void asked.push(channel),
     askingModes: (_id, channel) => void asked.push(`modes ${channel}`),
+    hostOf: (_id, nick) => hosts[nick],
+    cycle: (_id, channel, reason) => {
+      sent.push(`cycle ${channel}${reason ? ` ${reason}` : ""}`);
+      return reason.slice(0, 5);
+    },
     askingMotd: () => void asked.push("motd"),
     askingAway: (_id, text) => void asked.push(text ? `away ${text}` : "away"),
     split: (_session, _target, _kind, text) => [text],
@@ -90,7 +102,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     emit: () => {},
     cleared: (serverId: string, name: string) => void cleared.push(`${serverId}/${name}`),
   };
-  return { server, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, commands: new Commands(host) };
+  return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, commands: new Commands(host) };
 }
 
 describe("Commands", () => {
@@ -172,6 +184,184 @@ describe("Commands", () => {
     commands.run("raw MODE #a,#b");
     expect(asked).toEqual(["modes #rust", "modes #go"]);
     expect(sent.length).toBe(5);
+  });
+
+  describe("channel moderation (#175)", () => {
+    test("/op, /deop, /voice and /devoice send one MODE line for all the nicks", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("op alice bob carol");
+      commands.run("deop alice");
+      commands.run("voice alice bob");
+      commands.run("devoice carol");
+      expect(sent).toEqual(["MODE #rust +ooo alice bob carol", "MODE #rust -o alice", "MODE #rust +vv alice bob", "MODE #rust -v carol"]);
+      // The mode Event, or the server's error, shows the result.
+      expect(replies).toEqual([]);
+    });
+
+    test("more nicks than MODES allows go out in several lines; 3 without MODES, all with MODES alone", () => {
+      const { isupport, sent, commands } = setup();
+      commands.run("op a b c d e");
+      isupport.apply(["goose", "MODES=4", "are supported"]);
+      commands.run("voice a b c d e");
+      isupport.apply(["goose", "MODES", "are supported"]);
+      commands.run("deop a b c d e");
+      expect(sent).toEqual([
+        "MODE #rust +ooo a b c",
+        "MODE #rust +oo d e",
+        "MODE #rust +vvvv a b c d",
+        "MODE #rust +v e",
+        "MODE #rust -ooooo a b c d e",
+      ]);
+    });
+
+    test("/ban bans *!*@host when honk knows the host, else nick!*@*, and a mask as typed", () => {
+      const { sent, commands } = setup();
+      commands.run("ban bob");
+      commands.run("ban dave");
+      commands.run("ban *!*@spam.net");
+      commands.run("ban troll!*@*");
+      commands.run("unban dave *!*@spam.net");
+      expect(sent).toEqual([
+        "MODE #rust +b *!*@bob.example.org",
+        "MODE #rust +b dave!*@*",
+        "MODE #rust +b *!*@spam.net",
+        "MODE #rust +b troll!*@*",
+        "MODE #rust -bb dave!*@* *!*@spam.net",
+      ]);
+    });
+
+    test("/unban of a nick removes both masks /ban may have set: honk may have learned the host since", () => {
+      const { sent, commands } = setup();
+      commands.run("unban bob");
+      expect(sent).toEqual(["MODE #rust -bb *!*@bob.example.org bob!*@*"]);
+    });
+
+    test("with no MODES limit, a long list still goes out in lines of at most 510 bytes", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "MODES", "are supported"]);
+      const masks = Array.from({ length: 40 }, (_, i) => `*!*@host${i}.${"x".repeat(20)}.example.org`);
+      commands.run(`ban ${masks.join(" ")}`);
+      expect(replies).toEqual([]);
+      expect(sent.length).toBeGreaterThan(1);
+      expect(sent.every((l) => Buffer.byteLength(l) <= 510)).toBe(true);
+      expect(sent.flatMap((l) => l.split(" ").slice(3))).toEqual(masks);
+    });
+
+    test("/kick sends the reason as typed, or none, and says when it cut a long one", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("kick bob");
+      commands.run("kick bob no spam");
+      // fit cuts every text to 5 bytes in this setup.
+      commands.run("kick bob  stop  it now");
+      expect(sent).toEqual(["KICK #rust bob", "KICK #rust bob no sp", "KICK #rust bob stop "]);
+      expect(replies).toEqual([
+        "system: The reason was too long for one line, so honk cut it to 5 bytes.",
+        "system: The reason was too long for one line, so honk cut it to 5 bytes.",
+      ]);
+    });
+
+    test("/invite asks to the channel you are in, or the one you name, from anywhere", () => {
+      const { sent, commands } = setup();
+      commands.run("invite dave");
+      commands.run("invite dave #go");
+      commands.run("invite #go");
+      expect(sent).toEqual(["INVITE dave #rust", "INVITE dave #go"]);
+      const status = setup(STATUS_BUFFER);
+      status.commands.run("invite dave #go");
+      expect(status.sent).toEqual(["INVITE dave #go"]);
+    });
+
+    test("/mode alone asks for the modes; /mode with modes changes them, here or on a target", () => {
+      const { server, sent, asked, commands } = setup();
+      commands.run("mode");
+      commands.run("mode +m");
+      commands.run("mode b");
+      commands.run("mode #go");
+      commands.run("mode #go +k secret");
+      commands.run(`mode ${server.nick} +i`);
+      expect(sent).toEqual(["MODE #rust", "MODE #rust +m", "MODE #rust b", "MODE #go", "MODE #go +k secret", `MODE ${server.nick} +i`]);
+      expect(asked).toEqual(["modes #rust", "modes #go"]);
+    });
+
+    test("/kickban bans first, then kicks, with the reason; a mask is refused: it names nobody to kick", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("kickban bob");
+      commands.run("kickban dave spam");
+      commands.run("kickban *!*@spam.net");
+      expect(sent).toEqual([
+        "MODE #rust +b *!*@bob.example.org",
+        "KICK #rust bob",
+        "MODE #rust +b dave!*@*",
+        "KICK #rust dave spam",
+      ]);
+      expect(replies).toEqual(["error: /kickban takes a nick, not a mask. Usage: /kickban <nick> [reason]"]);
+    });
+
+    test("/cycle leaves and joins this channel, and says when it cut the reason", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("cycle");
+      commands.run("cycle back soon");
+      expect(sent).toEqual(["cycle #rust", "cycle #rust back soon"]);
+      expect(replies).toEqual(["system: The reason was too long for one line, so honk cut it to 5 bytes."]);
+    });
+
+    test("each command with no nick shows its usage, and sends nothing", () => {
+      const { sent, replies, commands } = setup();
+      for (const cmd of ["kick", "kickban", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
+      expect(sent).toEqual([]);
+      expect(replies).toEqual([
+        "error: Usage: /kick <nick> [reason]",
+        "error: Usage: /kickban <nick> [reason]",
+        "error: Usage: /op <nick>...",
+        "error: Usage: /deop <nick>...",
+        "error: Usage: /voice <nick>...",
+        "error: Usage: /devoice <nick>...",
+        "error: Usage: /ban <nick|mask>...",
+        "error: Usage: /unban <nick|mask>...",
+        "error: Usage: /invite <nick> [#channel]",
+      ]);
+    });
+
+    test("outside a channel, each says that it needs one", () => {
+      for (const buffer of [STATUS_BUFFER, "alice"]) {
+        const { sent, replies, commands } = setup(buffer);
+        for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "deop bob", "voice bob", "devoice bob", "ban bob", "unban bob", "mode +m", "mode"]) {
+          commands.run(cmd);
+        }
+        commands.run("invite bob");
+        expect(sent).toEqual([]);
+        expect(replies).toEqual([
+          "error: Use /kick inside a channel.",
+          "error: Use /kickban inside a channel.",
+          "error: Use /cycle inside a channel.",
+          "error: Use /op inside a channel.",
+          "error: Use /deop inside a channel.",
+          "error: Use /voice inside a channel.",
+          "error: Use /devoice inside a channel.",
+          "error: Use /ban inside a channel.",
+          "error: Use /unban inside a channel.",
+          "error: Use /mode inside a channel. Usage: /mode [#channel|nick] [modes]",
+          "error: Use /mode inside a channel. Usage: /mode [#channel|nick] [modes]",
+          "error: Use /invite inside a channel. Usage: /invite <nick> [#channel]",
+        ]);
+      }
+    });
+
+    test("not connected: each says so, and sends nothing", () => {
+      const { sent, replies, link, commands } = setup();
+      link.up = false;
+      for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "ban bob", "mode", "invite bob"]) commands.run(cmd);
+      expect(sent).toEqual([]);
+      expect(replies.every((r) => r.startsWith("error: Not connected"))).toBe(true);
+    });
+
+    test("they are all in /help, which completion and the omnibox read too", () => {
+      const { replies, commands } = setup();
+      commands.run("help");
+      for (const name of ["kick", "kickban", "cycle", "mode", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) {
+        expect(replies.some((r) => r.startsWith(`system: /${name} `))).toBe(true);
+      }
+    });
   });
 
   test("/me in *status says to use it inside a channel or DM", () => {

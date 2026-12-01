@@ -160,7 +160,7 @@ export function Clickable({ hoverColor, children, ...props }: ClickableProps) {
 /** A click this soon after the terminal window got focus may be the click that focused it. */
 const FOCUS_CLICK_MS = 500;
 /** How long a click on a link waits for a second click, which makes it a double-click. */
-const DOUBLE_CLICK_MS = 250;
+export const DOUBLE_CLICK_MS = 250;
 
 // When each renderer's window last got focus. One listener per renderer, not
 // one per message row: a long scrollback has thousands of rows.

@@ -41,6 +41,9 @@ function unescapeIsupportValue(raw: string): string {
   return utf8.decode(new Uint8Array(out));
 }
 
+/** MODES when the server sends none, as RFC 2812 says. */
+const DEFAULT_MODES = 3;
+
 /** The RFC's PREFIX and CHANMODES, for a server that sends none. */
 export const DEFAULT_PREFIX = "(ov)@+";
 export const DEFAULT_CHANMODES = "beI,k,l,imnpst";
@@ -127,7 +130,15 @@ export class Isupport {
     return v === undefined ? undefined : v === "" ? Infinity : Number(v);
   }
 
-    get casemapping(): Casemapping {
+  /**
+   * MODES: the most mode changes that take a parameter, such as the "+o alice" of /op,
+   * in one MODE line. 3 without the token (RFC 2812), Infinity for "MODES" with no value.
+   */
+  get modesLimit(): number {
+    return this.get("MODES") === "" ? Infinity : (this.length("MODES") ?? DEFAULT_MODES);
+  }
+
+  get casemapping(): Casemapping {
     return this.mapping;
   }
 

@@ -13,6 +13,12 @@ export async function until(check: () => boolean, timeoutMs = 3000): Promise<voi
 }
 
 /**
+ * Session options for a test that drops the connection: reconnect after about 200 ms,
+ * not the real 2 s. Pass as `new IrcManager({ protocol: FAST_RECONNECT })`.
+ */
+export const FAST_RECONNECT = { timeouts: { backoff: 200 } } as const;
+
+/**
  * Makes a self-signed certificate for `cn`, as `cert.pem` and `key.pem` in `dir`. Needs
  * openssl. As a client certificate, FakeIrcd's SASL EXTERNAL logs in to the account `cn`.
  */

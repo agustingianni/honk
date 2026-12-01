@@ -102,6 +102,8 @@ export interface Timeouts {
   readonly pongWait: number;
   /** Registered this long: the backoff starts over. */
   readonly stable: number;
+  /** The first wait before a reconnect, before jitter. Each failure in a row doubles it. */
+  readonly backoff: number;
   /** No answer during SASL this long: the services are hung. Solanum closes the link after 38 s with no reason. */
   readonly sasl: number;
   /** The NickServ method: the longest wait for 900 before `ready`. A wrong password gets only a NOTICE. */
@@ -155,6 +157,7 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
   pingAfter: 60_000,
   pongWait: 30_000,
   stable: 60_000,
+  backoff: 2_000,
   sasl: 20_000,
   identify: 10_000,
   replay: 30_000,
@@ -446,6 +449,11 @@ export class Session implements Disposable {
     return this.channelState.wantsIn(channel);
   }
 
+  /** The key of `channel`, a channel you are in, if it has one. */
+  keyOf(channel: string): string | undefined {
+    return this.channelState.keyOf(channel);
+  }
+
   /** True when you are in `channel` on this connection and have not sent PART for it. */
   isIn(channel: string): boolean {
     return this.channelState.isIn(channel);
@@ -549,7 +557,15 @@ export class Session implements Disposable {
    *   fit("TOPIC", "#honk", "a".repeat(520)) -> the first 465 or so "a"s
    */
   fit(command: string, target: string, text: string): string {
-    return cutText(text, textBudget(this.self, command, target));
+    return cutText(text, this.room(command, target));
+  }
+
+  /**
+   * The bytes left after "COMMAND target " in one line, as the server relays it to
+   * others with your prefix. For the "+ooo a b c" of a MODE line, see modeLines.
+   */
+  room(command: string, target: string): number {
+    return textBudget(this.self, command, target);
   }
 
   /**
@@ -1185,9 +1201,9 @@ export class Session implements Disposable {
     this.stream.reset();
   }
 
-  /** 2 s x 2^(n-1), at most 60 s, +-25%. */
+  /** 2 s (timeouts.backoff) x 2^(n-1), at most 60 s, +-25%. */
   private backoff(n: number): number {
-    const base = Math.min(60_000, 2_000 * 2 ** (n - 1));
+    const base = Math.min(60_000, this.t.backoff * 2 ** (n - 1));
     return Math.round(base * (0.75 + 0.5 * (this.o.random ?? Math.random)()));
   }
 

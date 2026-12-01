@@ -26,7 +26,9 @@ jobs:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      - run: bun run test
+      # The test files spend most of their time waiting on sockets and timers, not
+      # on the CPU, so 8 workers on this 4-core runner finish sooner than 4.
+      - run: bun run test --parallel=8
       - run: bun run build
 
   install-script:

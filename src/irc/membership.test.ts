@@ -25,6 +25,7 @@ function setup(...buffers: string[]) {
   const kicked: string[] = [];
   const host: MembershipHost = {
     server: () => server,
+    cycling: () => false,
     show: (_id, buffer, m) => {
       shown.push(`${bufferKey(server, buffer)}: ${m.text}`);
       moves.push(m.event ? `${m.event.nick} ${m.event.move}` : "-");
