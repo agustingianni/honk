@@ -22,6 +22,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { say, sayError } from "./safeText.ts";
 import { TARGET, VERSION, WEBSITE } from "./version.ts";
 
 export const REPO = "agustingianni/honk";
@@ -422,12 +423,12 @@ export async function runUpgrade(): Promise<number> {
       githubUrl: "https://github.com",
       idleTimeoutMs: IDLE_TIMEOUT_MS,
       verifyAttestation: verifyAttestationWithGh,
-      log: (line) => console.log(`honk: ${line}`),
+      log: (line) => say(`honk: ${line}`),
     });
     return 0;
   } catch (err) {
     const message = err instanceof UpgradeError ? err.message : String(err);
-    console.error(`honk: error: ${message}`);
+    sayError(`honk: error: ${message}`);
     return 1;
   }
 }

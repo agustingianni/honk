@@ -30,6 +30,7 @@ import {
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
+import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
 import type { JoinPartMode } from "./types.ts";
 
@@ -37,16 +38,16 @@ import type { JoinPartMode } from "./types.ts";
 const action = cliAction(process.argv.slice(2));
 switch (action.kind) {
   case "help":
-    console.log(HELP);
+    say(HELP);
     process.exit(0);
   case "version":
-    console.log(versionLine());
+    say(versionLine());
     process.exit(0);
   case "upgrade":
     process.exit(await runUpgrade());
   case "unknown":
     // A typo such as "honk upgarde" would otherwise start the client.
-    console.error(unknownCommandText(action.word));
+    sayError(unknownCommandText(action.word));
     process.exit(2);
   case "run":
     break;
@@ -80,13 +81,17 @@ interface HotState {
 
 const g = globalThis as unknown as { __ircHot?: HotState };
 
-/** The config, or a one-line error and exit 1 for a file honk can't use. */
+/**
+ * The config, or an error and exit 1: one line for a file honk can't use, the stack for
+ * anything else. Both go through sayError, since the command line may be a link a web
+ * page wrote, and an error such as EISDIR names the --config path.
+ */
 function loadConfigOrExit(): ReturnType<typeof loadConfig> {
   try {
     return loadConfig();
   } catch (err) {
-    if (!(err instanceof ConfigError)) throw err;
-    console.error(`honk: ${err.message}`);
+    const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
+    sayError(`honk: ${text}`);
     process.exit(1);
   }
 }
