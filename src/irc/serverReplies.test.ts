@@ -764,3 +764,84 @@ test("a channel's modes and creation time show only when you asked for them", as
   expect(shown).toHaveLength(2);
   expect(shown[0]).toBe("Modes of #honk: +nt");
 });
+
+const kindOf = (buffer: string, text: string) => server().buffers[buffer]?.messages.find((x) => x.text === text)?.kind;
+
+/** Lines come in order: once this one shows, honk has read every line sent before it. */
+async function readUpToHere(): Promise<void> {
+  irc.sendRaw(":alice!a@h PRIVMSG #honk :read up to here");
+  await until(() => texts("#honk").includes("read up to here"));
+}
+
+test("an error honk has no words for (417) shows the server's text as an error where you are", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 417 $NICK :Input line was too long");
+  await until(() => texts("#honk").includes("Input line was too long"));
+  expect(kindOf("#honk", "Input line was too long")).toBe("error");
+});
+
+test("an error honk has no words for (435) goes to the channel it names", async () => {
+  await inHonk();
+  m.setActive("alpha", STATUS_BUFFER);
+  irc.sendRaw(":irc.lab 435 $NICK gander #honk :Cannot change nickname while banned on channel");
+  const line = "gander #honk: Cannot change nickname while banned on channel";
+  await until(() => texts("#honk").includes(line));
+  expect(kindOf("#honk", line)).toBe("error");
+  expect(texts(STATUS_BUFFER)).not.toContain(line);
+});
+
+test("an error honk has no words for (480) about a channel with no buffer shows where you are", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 480 $NICK #busy :Cannot join channel (throttled), try again later");
+  await until(() => texts("#honk").includes("#busy: Cannot join channel (throttled), try again later"));
+});
+
+test("the 306 and 305 of a /raw AWAY show once each", async () => {
+  await inHonk();
+  m.handleInput("/raw AWAY :lunch");
+  await until(() => server().away !== undefined);
+  m.handleInput("/raw AWAY");
+  await until(() => server().away === undefined);
+  await readUpToHere();
+  const away = texts("#honk").filter((t) => /away|back/i.test(t));
+  expect(away).toEqual(["You are away.", "You are back."]);
+});
+
+test("a reply honk has no words for shows its text as a normal line where you are (/raw WHO)", async () => {
+  await inHonk();
+  m.handleInput("/raw WHO #honk");
+  await until(() => texts("#honk").includes("#honk: End of /WHO list."));
+  expect(kindOf("#honk", "#honk: End of /WHO list.")).toBe("system");
+});
+
+test("a reply honk has no words for, with no channel or DM open, shows in *status", async () => {
+  await inHonk();
+  m.setActive("alpha", STATUS_BUFFER);
+  irc.sendRaw(":irc.lab 391 $NICK irc.lab :Tuesday December 1 2026 -- 12:00:00 +00:00");
+  await until(() => texts(STATUS_BUFFER).includes("irc.lab: Tuesday December 1 2026 -- 12:00:00 +00:00"));
+});
+
+test("a reply honk already shows in its own words does not also show as the server's text", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 717 $NICK alice :has been informed that you messaged them");
+  irc.sendRaw(":irc.lab 263 $NICK LIST :Server load is temporarily too heavy");
+  await readUpToHere();
+  expect(texts("#honk").filter((t) => t.includes("alice"))).toEqual(["alice was told that you wrote."]);
+  expect(allTexts().some((t) => t.includes("Server load"))).toBe(false);
+});
+
+test("the replies every login and JOIN send, and WHOIS details honk has no words for, stay hidden", async () => {
+  await inHonk();
+  irc.sendRaw(":irc.lab 251 $NICK :There are 3 users and 0 invisible on 1 servers");
+  irc.sendRaw(":irc.lab 396 $NICK cloaked.host :is now your displayed host");
+  irc.sendRaw(":irc.lab 328 $NICK #honk :https://honk.example");
+  irc.sendRaw(":irc.lab 311 $NICK alice a host * :Alice");
+  irc.sendRaw(":irc.lab 671 $NICK alice :is using a secure connection");
+  irc.sendRaw(":irc.lab 318 $NICK alice :End of /WHOIS list.");
+  await until(() => texts("#honk").includes("alice is a@host (Alice)"));
+  await readUpToHere();
+  const shown = allTexts().join("\n");
+  for (const hidden of ["Welcome to", "Your host is", "created", "fakeircd", "3 users", "cloaked", "https://", "secure"]) {
+    expect(shown).not.toContain(hidden);
+  }
+});

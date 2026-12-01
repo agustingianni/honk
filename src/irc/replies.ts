@@ -14,10 +14,10 @@ import { isCertErrorCode, PIN_MISMATCH, type CertError } from "./protocol/certEr
 import type { Fatal } from "./protocol/registration.ts";
 
 /**
- * The error numerics honk shows, by number, with the usual ircd source names that the
- * texts below are keyed by. It is the error list honk showed before it had its own
- * protocol layer, so no new kind of line shows up. A numeric not listed here shows
- * nothing, unless the manager handles it on its own (WHOIS, NAMES, MOTD, ...).
+ * The error numerics honk has words for, by number, with the usual ircd source names that
+ * the texts below are keyed by. Another 4xx or 5xx shows as an error with the server's
+ * text, and another reply shows its text as a normal line, unless the manager handles it
+ * on its own (WHOIS, NAMES, MOTD, ...) or it is in QUIET_NUMERICS.
  */
 export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "400": "err_unknownerror",
@@ -130,6 +130,20 @@ export const ERROR_NUMERICS: Readonly<Record<string, string>> = {
   "907": "err_saslalready",
   "908": "rpl_saslmechs",
 };
+
+/**
+ * Replies honk has no words for and shows nothing for: every login sends them (001 to
+ * 004, your ID, the user counts, your shown host, a SASL login that worked), or a JOIN
+ * does (the channel's web page).
+ */
+export const QUIET_NUMERICS: ReadonlySet<string> = new Set([
+  "001", "002", "003", "004", "042",
+  "250", "251", "252", "253", "254", "255", "265", "266",
+  "328", "396", "903",
+]);
+
+/** A 4xx or 5xx numeric: the server refused something. */
+export const isErrorNumeric = (code: string): boolean => /^[45]\d\d$/.test(code);
 
 /**
  * What an error numeric answers, which decides where honk shows it:
