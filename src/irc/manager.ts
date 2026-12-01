@@ -80,6 +80,7 @@ import {
   rememberText,
   linkText,
   replyKind,
+  whoisDetail,
   whoisLines,
   type Endpoint,
   type WhoisInfo,
@@ -1885,8 +1886,15 @@ export class IrcManager {
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
-    // A WHOIS detail honk has no words for, such as 671 (uses TLS), between 311 and 318.
-    if (ctrl.pendingWhois.has(this.key(serverId, args[0] ?? ""))) return;
+    // Any other reply between 311 and 318, such as 330 (logged in as) or 671 (uses TLS),
+    // is one more WHOIS line.
+    const whoisKey = this.key(serverId, args[0] ?? "");
+    if (ctrl.pendingWhois.has(whoisKey)) {
+      const details = ctrl.whois.get(whoisKey)?.details ?? [];
+      const line = whoisDetail(code, args);
+      if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
+      return;
+    }
     // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));

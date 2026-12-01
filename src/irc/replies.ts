@@ -531,6 +531,8 @@ export interface WhoisInfo {
   idle?: number;
   away?: string;
   operator?: string;
+  /** The other lines, such as "alice is logged in as alice", in the order they came. */
+  details?: string[];
 }
 
 /**
@@ -555,11 +557,61 @@ export function whoisLines(p: WhoisInfo): string[] {
     lines.push(`${who} is on ${p.server}${p.serverInfo ? ` (${p.serverInfo})` : ""}`);
   }
   if (p.operator) lines.push(`${who} ${p.operator}`);
+  if (p.details) lines.push(...p.details);
   if (p.idle !== undefined && p.idle > 0)
     lines.push(`${who} has been idle ${formatDuration(p.idle)}`);
   if (p.away) lines.push(`${who} is away: ${p.away}`);
   if (lines.length === 0) lines.push(`No details about ${who}.`);
   return lines;
+}
+
+/**
+ * One more WHOIS line, from a numeric between 311 and 318 that has no field above.
+ * `args` are its params after your nick, so `args[0]` is the nick:
+ *
+ *   330 alice alice :is logged in as               -> alice is logged in as alice
+ *   671 alice :is using a secure connection        -> alice uses a secure connection
+ *   338 alice ~a@192.0.2.1 192.0.2.1 :Actual ...   -> alice connects from ~a@192.0.2.1
+ *   379 alice :is using modes +iwx                 -> alice is using modes +iwx
+ */
+export function whoisDetail(code: string, args: readonly string[]): string {
+  const who = args[0] ?? "";
+  const text = args.length > 1 ? (args.at(-1) ?? "") : "";
+  switch (code) {
+    case "330":
+      if (args.length > 2) return `${who} is logged in as ${args[1]}`;
+      break;
+    case "671":
+      return `${who} uses a secure connection`;
+    case "276":
+      return `${who}'s certificate fingerprint: ${text.split(" ").at(-1)}`;
+    case "335":
+      return `${who} is a bot`;
+    case "307":
+      return `${who} has identified for this nick`;
+    case "338": {
+      // Solanum: "338 alice 192.0.2.1 :actually using host". InspIRCd and Ergo give
+      // user@host and the IP. Some servers put the address in the text.
+      const middle = args.slice(1, -1);
+      return `${who} connects from ${realHost(middle.length ? middle : text.split(" "))}`;
+    }
+    case "378": {
+      // UnrealIRCd and InspIRCd: "378 alice :is connecting from *@host.example 192.0.2.1".
+      const m = /^is connecting from (.+)$/i.exec(text.trim());
+      if (m) return `${who} connects from ${realHost(m[1]!.split(" "))}`;
+      break;
+    }
+  }
+  return `${who} ${text}`;
+}
+
+/** "*@192.0.2.1 192.0.2.1" -> "192.0.2.1": no unknown user, no address twice. */
+function realHost(words: string[]): string {
+  const kept: string[] = [];
+  for (const word of words.filter(Boolean).map((w) => w.replace(/^\*@/, ""))) {
+    if (!kept.some((k) => k === word || k.endsWith(`@${word}`))) kept.push(word);
+  }
+  return kept.join(" ");
 }
 
 /** What a FAIL for each command means, in front of the server's reason. */
