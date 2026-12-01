@@ -25,8 +25,8 @@ import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoVie
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
-import type { Frames } from "./wheelScroll.ts";
-import { useWheelScroll } from "./useWheelScroll.ts";
+import type { Frames } from "./smoothScroll.ts";
+import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
@@ -69,8 +69,8 @@ interface ChatPaneProps {
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
    */
   jump?: { readonly lineId: string; readonly onBack: () => void };
-  /** For a test: see useWheelScroll. */
-  wheelFrames?: Frames;
+  /** For a test: see useSmoothScroll. */
+  scrollFrames?: Frames;
 }
 
 /** Undefined over SSH and on platforms honk cannot open a browser on. */
@@ -465,7 +465,7 @@ export function ChatPane({
   nickColumnMemory,
   joinPart = "all",
   jump,
-  wheelFrames,
+  scrollFrames,
 }: ChatPaneProps) {
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
@@ -586,16 +586,15 @@ export function ChatPane({
       return;
     }
 
-    const sb = scrollRef.current;
     // Scrolling up at the top loads older Lines, also in a Buffer that fits on the
     // screen, whose scroll position never moves.
     if (key.name === "pageup" || key.name === "pagedown") {
-      sb?.scrollBy(key.name === "pageup" ? -0.5 : 0.5, "viewport");
+      slidePage(key.name === "pageup" ? -1 : 1);
       if (key.name === "pageup") loadOlderAtTop();
       return;
     }
     if (key.shift && (key.name === "up" || key.name === "down")) {
-      sb?.scrollBy(key.name === "up" ? -SHIFT_SCROLL_LINES : SHIFT_SCROLL_LINES);
+      slide(key.name === "up" ? -SHIFT_SCROLL_LINES : SHIFT_SCROLL_LINES);
       if (key.name === "up") loadOlderAtTop();
       return;
     }
@@ -669,8 +668,8 @@ export function ChatPane({
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
-  // The wheel slides the view a few rows per frame.
-  const wheelProps = useWheelScroll(scrollRef, wheelFrames);
+  // The wheel and the scroll keys slide the view a few rows per frame.
+  const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -902,7 +901,7 @@ export function ChatPane({
         key={bufferKey}
         ref={scrollRef}
         flexGrow={1}
-        {...wheelProps}
+        {...scrollboxProps}
         stickyScroll
         stickyStart="bottom"
         scrollX={false}
@@ -910,7 +909,7 @@ export function ChatPane({
           // Scrolling up at the top loads older Lines, also in a Buffer that fits on
           // the screen, whose scroll position never moves.
           if (event.scroll?.direction === "up") loadOlderAtTop();
-          wheelProps.onMouseScroll(event);
+          scrollboxProps.onMouseScroll(event);
         }}
         style={scrollboxStyle(theme.bgBase)}
       >

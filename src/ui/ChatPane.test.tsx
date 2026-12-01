@@ -5,14 +5,14 @@ import { TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
-import { buffer, cellOf, nicks, server as testServer, storedLine } from "../testFixtures.ts";
+import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
-import { manualFrames } from "./wheelScroll.ts";
+import { manualFrames } from "./smoothScroll.ts";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 
 /** Noon today, so the buffer starts on today and gets no day divider. */
@@ -54,9 +54,6 @@ function paneProps(props: Partial<PaneProps> = {}): PaneProps {
   };
 }
 
-/** The most frames one turn of the wheel takes, with room to spare. */
-const MAX_WHEEL_FRAMES = 10;
-
 /** Turns the wheel once over the pane at (10, 10), then runs `frames` until the slide ends. */
 async function turnWheel(
   pane: { mockMouse: { scroll(x: number, y: number, direction: "up" | "down"): unknown } },
@@ -66,7 +63,7 @@ async function turnWheel(
   await act(async () => {
     await pane.mockMouse.scroll(10, 10, direction);
   });
-  for (let i = 0; i < MAX_WHEEL_FRAMES && frames.waiting() > 0; i++) await act(async () => frames.run());
+  await frames.runAll((run) => act(async () => run()));
 }
 
 /**
@@ -184,6 +181,38 @@ for (const count of [3, 60]) {
     });
   }
 }
+
+test.each([
+  // Half the rows of the feed: 9.
+  ["PageUp", "\x1b[5~", {}, [3, 5, 7, 8, 9]],
+  ["Shift+Up", "\x1b[A", { shift: true }, [1, 2, 3]],
+] as const)("%s slides the chat up a few rows per frame", async (_name, key, modifiers, steps) => {
+  const scrollFrames = manualFrames();
+  const pane = await renderPane({ messages: Array.from({ length: 60 }, (_, i) => message(i)) }, 60, {
+    inputFocused: true,
+    scrollFrames,
+  });
+  /** The number in the first "line N" on screen. */
+  const top = async () => {
+    await act(async () => {
+      await pane.renderOnce();
+    });
+    return firstLineNumber(pane.captureCharFrame());
+  };
+  try {
+    const start = await top();
+    await act(async () => pane.mockInput.pressKey(key, modifiers));
+    const tops = [await top()];
+    await scrollFrames.runAll(async (run) => {
+      await act(async () => run());
+      tops.push(await top());
+    });
+    // How far up the view is after the key and after each frame.
+    expect(tops.map((t) => start - t)).toEqual([...steps]);
+  } finally {
+    await pane.destroy();
+  }
+});
 
 test("a day divider goes above the first line of each day, and above the new divider", async () => {
   const today = noonToday();
@@ -697,13 +726,13 @@ describe("the header while scrolled up", () => {
 
   /** Renders `buffer`, by default with Lines from 2 days ago, yesterday, and today, at the bottom. */
   async function renderDays(buffer: Partial<BufferState>, width = 60) {
-    const wheelFrames = manualFrames();
-    const pane = await renderPane({ topic: "be nice", messages: linesOn([2, 1, 0]), ...buffer }, width, { wheelFrames });
+    const scrollFrames = manualFrames();
+    const pane = await renderPane({ topic: "be nice", messages: linesOn([2, 1, 0]), ...buffer }, width, { scrollFrames });
     /** The text row of the header, under its top padding, with each run of spaces cut to two. */
     const header = () => pane.captureCharFrame().split("\n")[1]!.trim().replace(/ {2,}/g, "  ");
     /** Turns the wheel `notches` times over the feed, 3 rows each. */
     const wheel = async (direction: "up" | "down", notches: number) => {
-      for (let i = 0; i < notches; i++) await turnWheel(pane, wheelFrames, direction);
+      for (let i = 0; i < notches; i++) await turnWheel(pane, scrollFrames, direction);
       // A frame can set the day too, after its layout.
       await act(() => pane.renderOnce());
     };
@@ -908,12 +937,12 @@ describe("a run of joins, parts and quits", () => {
       event(9, "w", "join"),
     ];
     let loaded = false;
-    const wheelFrames = manualFrames();
+    const scrollFrames = manualFrames();
     const pane = await statefulPane(
       { messages: newer },
       {
         paneWidth: 80,
-        wheelFrames,
+        scrollFrames,
         onLoadOlder: () => {
           if (loaded) return 0;
           loaded = true;
@@ -929,7 +958,7 @@ describe("a run of joins, parts and quits", () => {
       // Up to the load, and no further: a turn of the wheel after it scrolls the older
       // Lines into view. How far one turn goes depends on timing, so the old fixed 15
       // turns failed most runs on their own.
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, wheelFrames, "up");
+      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
       // The first chat row under the header is the run, now with v and w in it.
@@ -946,12 +975,12 @@ describe("a run of joins, parts and quits", () => {
     const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
     const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
     let loaded = false;
-    const wheelFrames = manualFrames();
+    const scrollFrames = manualFrames();
     const pane = await statefulPane(
       { messages: newer },
       {
         paneWidth: 80,
-        wheelFrames,
+        scrollFrames,
         joinPart: "none",
         onLoadOlder: () => {
           if (loaded) return 0;
@@ -964,7 +993,7 @@ describe("a run of joins, parts and quits", () => {
     );
     try {
       await pane.renderOnce();
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, wheelFrames, "up");
+      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
       const rows = dividerRows(pane.captureCharFrame().split("\n"));
