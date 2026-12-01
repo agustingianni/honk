@@ -296,15 +296,6 @@ interface Attempt {
 }
 
 /**
- * A length from ISUPPORT, such as HOSTLEN, as a whole number in 1..max. A missing or bad
- * value gives `fallback`. The caps keep room for text in a line, so a server cannot make
- * the splitter throw or build a huge string (#386).
- */
-function lengthOf(value: string | undefined, fallback: number, max: number): number {
-  return value !== undefined && /^\d+$/.test(value) && Number(value) >= 1 ? Math.min(Number(value), max) : fallback;
-}
-
-/**
  * Implements Disposable for tests and short scopes: `using session = new Session(...)`
  * inside a test stops it at the end of the block. Never declare a long-lived Session
  * with `using` at the top level of a module: it would be stopped as soon as the module
@@ -392,12 +383,16 @@ export class Session implements Disposable {
     return this.me.nick;
   }
 
-  /** Our prefix as others see it. Until honk learns it, guesses as long as USERLEN and HOSTLEN allow. */
+  /**
+   * Our prefix as others see it. Until honk learns it, guesses as long as USERLEN and
+   * HOSTLEN allow. The guess is capped at 18 and 64, more than real servers use, so a
+   * hostile value still leaves room for text in a line (#386).
+   */
   get self(): SelfPrefix {
     return {
       nick: this.me.nick,
-      user: this.me.user ?? "~".padEnd(lengthOf(this.isupport.get("USERLEN"), 10, 18) + 1, "u"),
-      host: this.me.host ?? "h".repeat(lengthOf(this.isupport.get("HOSTLEN"), 63, 64)),
+      user: this.me.user ?? "~".padEnd(Math.min(this.isupport.length("USERLEN") ?? 10, 18) + 1, "u"),
+      host: this.me.host ?? "h".repeat(Math.min(this.isupport.length("HOSTLEN") ?? 63, 64)),
     };
   }
 

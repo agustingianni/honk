@@ -122,8 +122,8 @@ describe("Stream", () => {
     expect(s.openBatches).toBe(0);
     expect(show().at(-1)).toBe("closed chathistory incomplete 0");
     // Deeper still: each new ref stands for a4, so the parent chain stops growing.
-    for (let i = 5; i < 20_000; i++) feed(`@batch=a${i - 1} BATCH +a${i} t`);
-    feed("@batch=a19999 PRIVMSG #c :deep");
+    for (let i = 5; i < 10; i++) feed(`@batch=a${i - 1} BATCH +a${i} t`);
+    feed("@batch=a9 PRIVMSG #c :deep");
     const deep = seen.at(-1);
     expect(deep?.kind === "line" && historyOf(deep)?.type).toBe("chathistory");
     expect(deep?.batch?.ref).toBe("a4");

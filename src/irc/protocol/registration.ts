@@ -16,7 +16,7 @@
  */
 
 import { formatMessage, type Message } from "./message.ts";
-import { Caps, parseCapList } from "./isupport.ts";
+import { Caps, parseCapList, wholeNumber } from "./isupport.ts";
 import { authenticateLines, type Mechanism } from "./sasl.ts";
 
 export interface RegConfig {
@@ -127,11 +127,6 @@ export function stsOut(value: string, tls: boolean): RegOut | undefined {
 
 /** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
 export const MAX_STS_DURATION = 31_536_000;
-
-/** "300" -> 300. Only digits: "", "1.5", "-5", "0x10", " 300" and "1e400" are not one. */
-function wholeNumber(text: string | undefined): number | undefined {
-  return text !== undefined && /^\d+$/.test(text) ? Number(text) : undefined;
-}
 
 /** "port=6697,duration=300" -> a map. */
 function parseKv(value: string): ReadonlyMap<string, string> {

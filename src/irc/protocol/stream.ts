@@ -173,7 +173,7 @@ export class Stream {
     const line: Line = { kind: "line", msg, batch: parent ?? early, ...time, encoding };
 
     let closing: OpenBatch | undefined;
-    let tooDeep = false;
+    let started: OpenBatch | undefined;
     if (msg.command === "BATCH") {
       const sign = msg.params[0]?.charAt(0);
       const name = msg.params[0]?.slice(1) ?? "";
@@ -185,9 +185,9 @@ export class Stream {
         // A batch inside one honk closed early is closed too, so its lines stay marked.
         // Past maxDepth its ref stands for the outer batch, so the chain stops growing.
         const batchTime = tagged === undefined ? undefined : time;
-        if (early && early.depth >= this.limits.maxDepth) this.remember(early, name);
-        else if (early) this.remember({ ...this.batch(name, msg, batchTime, early), closed: true, incomplete: true });
-        else tooDeep = this.start(name, msg, batchTime, parent).depth > this.limits.maxDepth;
+        if (!early) started = this.start(name, msg, batchTime, parent);
+        else if (early.depth >= this.limits.maxDepth) this.remember(early, name);
+        else this.remember({ ...this.batch(name, msg, batchTime, early), closed: true, incomplete: true });
       }
     } else if (parent) {
       parent.items.push(line);
@@ -200,7 +200,7 @@ export class Stream {
 
     this.deliver(line);
     if (closing) this.close(closing, false);
-    if (root && !root.closed && (root.lines > this.limits.maxLines || tooDeep)) this.close(root, true);
+    if (root && !root.closed && (root.lines > this.limits.maxLines || (started && started.depth > this.limits.maxDepth))) this.close(root, true);
   }
 
   /** Closes roots that were idle too long. The session calls it from a timer. */
