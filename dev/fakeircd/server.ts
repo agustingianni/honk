@@ -513,9 +513,10 @@ export class FakeIrcd {
       this.dropClient(client, reason);
       return;
     }
+    // Like Solanum, MONITOR hears of it before the channels do.
+    this.setPresent(nick, false);
     const event = `QUIT :${reason}`;
     this.leaveAll(nick, `:${hostmask(nick)} ${event}`, undefined, this.storeEvent(nick, this.channelsOf(nick), event));
-    this.setPresent(nick, false);
   }
 
   /** A fake user that quit comes back online, in no channel. Clients that MONITOR it hear so. */
@@ -532,6 +533,10 @@ export class FakeIrcd {
   renick(from: string, to: string): void {
     if (this.clientByNick(from))
       throw new Error(`fakeircd: ${from} is a client; it changes its own nick`);
+    // Like Solanum: MONITOR hears "from" went offline before the channels hear the NICK.
+    // A change of case only is the same nick: it stays online.
+    const recased = this.lower(from) === this.lower(to);
+    if (!recased) this.setPresent(from, false);
     const event = `NICK :${to}`;
     const line = `:${hostmask(from)} ${event}`;
     const tags = this.storeEvent(from, this.channelsOf(from), event);
@@ -544,8 +549,7 @@ export class FakeIrcd {
       for (const other of ch.members.values()) if (other.client) told.add(other.client);
     }
     for (const c of told) this.send(c, line, tags);
-    this.setPresent(from, false);
-    this.setPresent(to, true);
+    if (!recased) this.setPresent(to, true);
   }
 
   kick(by: string, channel: string, nick: string, reason = ""): void {

@@ -9,13 +9,20 @@
  *   :srv 731 goose :dave               "dave is offline"
  *
  * The first answer for a nick only says how things are, so it shows nothing, except
- * "dave is offline" for a DM you opened while connected: you are about to write to
- * someone who is not there. A DM restored at startup, or sent again after a reconnect,
- * shows nothing for its first answer.
+ * "dave is offline" for a DM that opened while connected: you opened it to write to
+ * someone who is not there, or missed History opened it and the sender has left since.
+ * A DM restored at startup, or sent again after a reconnect, shows nothing for its
+ * first answer.
  *
- * Without MONITOR in 005, honk sends nothing. With MONITOR=N, the first N open DMs are
- * monitored and the rest are not; closing one makes room for the next. Each connection
- * starts with an empty list on the server, so `start` sends the whole list again.
+ * When dave is in one of your channels, his QUIT or NICK there says what happened, and
+ * a server may send the 731 before it. A nick change is no "offline", so the 731 waits
+ * for the QUIT (see `quit`); a NICK renames the DM, and the old nick leaves the list.
+ *
+ * Without MONITOR in 005 (or with MONITOR=0), honk sends nothing. With MONITOR=N, the
+ * first N open DMs are monitored and the rest are not; closing one makes room for the
+ * next. Each connection starts with an empty list on the server, so `start` sends the
+ * whole list again. A Bouncer such as ZNC may keep the list of an earlier connection, so
+ * there `start` clears it first.
  */
 
 export type Presence = "online" | "offline";
@@ -54,21 +61,31 @@ export class DmMonitor {
   private open = new Set<string>();
   /** DMs opened since `start`, whose first answer shows when it is "offline". */
   private readonly opened = new Set<string>();
+  /** Nicks whose 731 waits for their QUIT in a channel you share. */
+  private readonly quitting = new Set<string>();
 
+  /**
+   * `send` sends one MONITOR line with these params. `shared` is true when a channel you
+   * are in has the nick, so its QUIT or NICK will come there too.
+   */
   constructor(
-    private readonly send: (sign: "+" | "-", list: string) => void,
+    private readonly send: (params: readonly string[]) => void,
     private readonly fold: (nick: string) => string,
+    private readonly shared: (nick: string) => boolean,
   ) {}
 
   /**
    * Registration is over. `token` is the MONITOR value of 005: undefined when the
    * server has none, "" for no limit. `nicks` are the open DMs, in sidebar order.
+   * `clear`: the server may still hold an earlier list (a Bouncer).
    */
-  start(token: string | undefined, nicks: readonly string[]): void {
+  start(token: string | undefined, nicks: readonly string[], clear = false): void {
     this.stop();
     if (token === undefined) return;
-    const n = Number.parseInt(token, 10);
-    this.limit = n > 0 ? n : Infinity;
+    const limit = token === "" ? Infinity : Number.parseInt(token, 10);
+    if (!(limit > 0)) return;
+    this.limit = limit;
+    if (clear) this.send(["C"]);
     this.open = new Set(nicks.map(this.fold));
     this.update(nicks);
   }
@@ -80,6 +97,7 @@ export class DmMonitor {
     this.presence.clear();
     this.open.clear();
     this.opened.clear();
+    this.quitting.clear();
   }
 
   /** The open DMs changed: one opened, closed, or renamed. */
@@ -106,14 +124,23 @@ export class DmMonitor {
       this.presence.set(key, presence);
       const show = before === undefined ? presence === "offline" && this.opened.has(key) : before !== presence;
       this.opened.delete(key);
-      if (show) changes.push({ nick, presence });
+      this.quitting.delete(key);
+      if (!show) continue;
+      if (presence === "offline" && this.shared(nick)) this.quitting.add(key);
+      else changes.push({ nick, presence });
     }
     return changes;
   }
 
+  /** `nick` quit in a channel you share. Returns the change to show, if its 731 came first. */
+  quit(nick: string): PresenceChange | undefined {
+    return this.quitting.delete(this.fold(nick)) ? { nick, presence: "offline" } : undefined;
+  }
+
   /**
-   * 734: the server's list is full, and `targets` were not added. They stay out, and so
-   * does every DM after them, until the next connection.
+   * 734: the server's list is full, and `targets` were not added. Until the next
+   * connection, honk monitors no more nicks than the server took: a DM that closes makes
+   * room for the next one.
    */
   listFull(targets: string): void {
     if (this.limit === undefined) return;
@@ -137,9 +164,10 @@ export class DmMonitor {
     for (const [key] of removed) {
       this.sent.delete(key);
       this.presence.delete(key);
+      this.quitting.delete(key);
     }
     for (const [key, nick] of added) this.sent.set(key, nick);
-    for (const list of monitorLists(removed.map(([, nick]) => nick))) this.send("-", list);
-    for (const list of monitorLists(added.map(([, nick]) => nick))) this.send("+", list);
+    for (const list of monitorLists(removed.map(([, nick]) => nick))) this.send(["-", list]);
+    for (const list of monitorLists(added.map(([, nick]) => nick))) this.send(["+", list]);
   }
 }

@@ -30,7 +30,7 @@ import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
 import { pinByCommand, type PinKeep, type Pinning } from "./trust.ts";
 import { joinOnEnterText, kickedText } from "./commands.ts";
 import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./eventText.ts";
-import { DmMonitor, type Presence } from "./monitor.ts";
+import { DmMonitor, type Presence, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
@@ -1041,8 +1041,9 @@ export class IrcManager {
       reported: new Set(),
       reportedTooLong: false,
       monitor: new DmMonitor(
-        (sign, list) => session.send("MONITOR", [sign, list]),
+        (params) => session.send("MONITOR", params),
         (nick) => this.key(serverId, nick),
+        (nick) => users.channelsOf(nick).length > 0,
       ),
       unsubscribe: session.subscribe((ev) => this.onEvent(serverId, conn, ev)),
     };
@@ -1328,7 +1329,8 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
-    conn.monitor.start(conn.session.isupport.get("MONITOR"), this.openDmNicks(serverId));
+    const session = conn.session;
+    conn.monitor.start(session.isupport.get("MONITOR"), this.openDmNicks(serverId), session.isBouncer);
   }
 
   /**
@@ -1354,10 +1356,13 @@ export class IrcManager {
    * still open. See monitor.ts for which answers show nothing.
    */
   private onMonitorStatus(serverId: string, conn: Connection, presence: Presence, targets: string): void {
-    for (const { nick, presence: now } of conn.monitor.status(presence, targets)) {
-      if (!this.hasBuffer(serverId, nick)) continue;
-      this.pushMessage(serverId, nick, makeMessage("system", now === "online" ? backOnlineText(nick) : offlineText(nick)));
-    }
+    for (const change of conn.monitor.status(presence, targets)) this.showPresence(serverId, change);
+  }
+
+  /** "dave is offline" or "dave is back online" in the dave DM, if it is still open. */
+  private showPresence(serverId: string, { nick, presence }: PresenceChange): void {
+    if (!this.hasBuffer(serverId, nick)) return;
+    this.pushMessage(serverId, nick, makeMessage("system", presence === "online" ? backOnlineText(nick) : offlineText(nick)));
   }
 
   /**
@@ -1508,8 +1513,13 @@ export class IrcManager {
         return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
-      case "quit":
-        return this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
+      case "quit": {
+        this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
+        // A 731 that came before this QUIT waited for it. See monitor.ts.
+        const offline = conn.monitor.quit(v.nick);
+        if (offline) this.showPresence(serverId, offline);
+        return;
+      }
       case "kick":
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick":
@@ -1698,18 +1708,18 @@ export class IrcManager {
 
   /** A numeric reply. `args` are its params after your nick. */
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
+    // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]). The
+    // server sends these at any time, so they come before an asked reply's follow-up check.
+    if (code === "730" || code === "731") {
+      return this.onMonitorStatus(serverId, conn, code === "730" ? "online" : "offline", args[0] ?? "");
+    }
+    if (code === "734") return conn.monitor.listFull(args[1] ?? "");
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
     switch (code) {
       case "005":
         return this.onIsupport(serverId, session, args);
-      // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]).
-      case "730":
-      case "731":
-        return this.onMonitorStatus(serverId, conn, code === "730" ? "online" : "offline", args[0] ?? "");
-      case "734":
-        return conn.monitor.listFull(args[1] ?? "");
       // The answer to LIST goes to the Channel list, never to a Buffer.
       case "321":
         return this.channelLists.start(serverId);
