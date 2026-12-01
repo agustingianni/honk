@@ -494,6 +494,26 @@ test("an unlabeled FAIL for a DM with a nick like a subcommand goes to that DM",
   expect(texts("after").some((t) => t.startsWith("Could not load history"))).toBe(true);
 });
 
+test("without labeled-response, a /history with no reply does not put the History of a rejoin above older Lines (#194)", async () => {
+  irc.labeledResponse = false;
+  await inHonk();
+  const chat = () =>
+    server().buffers["#honk"]!.messages.filter((x) => x.kind === "message").map((x) => x.text);
+  irc.say("alice", "#honk", "before you left");
+  await until(() => chat().includes("before you left"));
+  // The server never answers this /history, so its request stays.
+  irc.ignoreHistory.add("BEFORE");
+  m.handleInput("/history 5");
+  await until(() => irc.received.some((l) => l.command === "CHATHISTORY" && l.params[0] === "BEFORE"));
+  // A kick keeps the Buffer, so its Lines stay on screen for the rejoin.
+  irc.kick("alice", "#honk", "goose");
+  await until(() => server().buffers["#honk"]!.messages.some((x) => x.text.includes("kicked you")));
+  irc.say("alice", "#honk", "while you were out");
+  m.handleInput("/join #honk");
+  await until(() => chat().includes("while you were out"));
+  expect(chat()).toEqual(["before you left", "while you were out"]);
+});
+
 test("history plays back without HistServ lines (draft/event-playback)", async () => {
   irc.join("dave", "#honk"); // a JOIN in the history, as Ergo keeps it
   irc.say("dave", "#honk", "hello from before");

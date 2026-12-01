@@ -438,6 +438,43 @@ test("after a reconnect, honk asks for the History the Log misses and stores and
   checkIndex();
 });
 
+test("without labeled-response, a /history with no reply during a fill leaves the fill to page on (#194)", async () => {
+  // Pages of 20 lines: the 60 Lines while away take a LATEST and several fill pages.
+  const { fake, manager, server } = await connect({
+    serverSetup: (f) => {
+      f.labeledResponse = false;
+      f.chathistoryLimit = 20;
+    },
+  });
+  const onScreen = () => shown(server().buffers["#honk"]!.messages);
+  fake.say("alice", "#honk", "before");
+  await until(() => onScreen().includes("before"));
+  log!.setSyncMarker("net", Date.now());
+  await whileAway(manager, async () => {
+    // Each in its own millisecond, so each fill page starts after the last one.
+    for (let i = 1; i <= 60; i++) {
+      fake.say("alice", "#honk", `away ${i}`);
+      await Bun.sleep(2);
+    }
+    fake.holdHistoryIn.add("#honk");
+  });
+  const asked = (sub: string) => fake.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === sub).length;
+  // The first LATEST was on the first connect. The first fill page waits.
+  await until(() => asked("LATEST") === 2, HISTORY_WAIT_MS);
+  fake.releaseHistory();
+  fake.holdHistoryIn.add("#honk");
+  await until(() => asked("AFTER") === 1, HISTORY_WAIT_MS);
+  // A /history while the fill runs. The server never answers it, so its request stays
+  // in front of the next fill page.
+  manager.handleInput("/history 5");
+  await until(() => asked("BEFORE") === 1);
+  fake.ignoreHistory.add("BEFORE");
+  fake.releaseHistory();
+  await until(() => onScreen().filter((t) => t.startsWith("away ")).length === 60, HISTORY_WAIT_MS);
+  expect(asked("AFTER")).toBeGreaterThan(1);
+  expect(onScreen()[0]).toBe("before");
+});
+
 test("a History batch honk cut short on a limit still gets its gap filled", async () => {
   // Every History batch is closed after 21 lines, as if the server sent too many.
   const limits = { idleMs: 60_000, maxLines: 20, maxOpen: 64 };
