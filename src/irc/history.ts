@@ -56,7 +56,7 @@ export interface HistoryRequest {
   backfill?: BackfillPage;
   /** Set for the backfill's CHATHISTORY TARGETS. Its `target` is "". */
   backfillTargets?: true;
-  /** When it was sent (Date.now). Without a label it waits HISTORY_REPLY_MS for its reply. */
+  /** When honk queued it (Date.now). Without a label it waits HISTORY_REPLY_MS for its reply. */
   askedAt?: number;
   /** Set for a /history. */
   history?: {
@@ -70,12 +70,15 @@ export interface HistoryRequest {
 }
 
 /**
- * How long a History request without a label waits for its reply. A server answers in
- * well under a second. A request whose reply never comes must not stay until the
- * connection ends, or it takes the reply to a later request for its Buffer (#194). A
- * labeled request can't take another's reply, so it waits until the connection ends.
+ * How long a History request without a label waits for its reply, from when honk
+ * queued it. A request whose reply never comes must not stay until the connection
+ * ends, or it takes the reply to a later request for its Buffer (#194). A server
+ * answers in well under a second, but the request may first wait in honk's background
+ * lane: without SAFERATE that lane sends about one line a second, and a join of many
+ * channels queues a LATEST and a WHO for each. A labeled request can't take another's
+ * reply, so it waits until the connection ends.
  */
-export const HISTORY_REPLY_MS = 60_000;
+export const HISTORY_REPLY_MS = 5 * 60_000;
 
 /**
  * CHATHISTORY, on the background lane, with a label when there is one. `limit` must be
