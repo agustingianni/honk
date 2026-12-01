@@ -6,7 +6,8 @@ import { safeLinkUrl } from "../openUrl.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
-// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds)
+// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds).
+// A color sent without a background is made readable on the theme first (readableColor).
 const IRC_COLORS_16: readonly string[] = [
   "#e2e8ff", // 0  white
   "#565f89", // 1  black (readable slate on dark bg)

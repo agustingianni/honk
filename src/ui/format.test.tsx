@@ -90,8 +90,12 @@ describe("colors without a background", () => {
 
   test("white is darkened on a light theme, and a readable color stays as sent", () => {
     applyTheme(themeById("atelier-forest-light"));
-    expect(parseIrcText("\x030hello")[0]!.fg).not.toBe("#e2e8ff");
-    expect(parseIrcText("\x04abcdefhello")[0]!.fg).not.toBe("#abcdef");
+    for (const text of ["\x030hello", "\x04abcdefhello"]) {
+      const fg = parseIrcText(text)[0]!.fg!;
+      expect(contrast(fg, theme.bgBase)).toBeGreaterThanOrEqual(MIN_ACCENT_CONTRAST);
+      // Toward the text color, which is dark here, not toward white.
+      expect(contrast(fg, "#000000")).toBeLessThan(contrast("#abcdef", "#000000"));
+    }
     applyTheme(themeById(DEFAULT_THEME_ID));
     expect(parseIrcText("\x0304red")[0]!.fg).toBe("#f7768e");
   });
