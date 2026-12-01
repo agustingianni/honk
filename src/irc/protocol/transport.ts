@@ -65,8 +65,9 @@ export function errorCode(e: unknown): string | undefined {
  * How a TLS hello to a plain-text IRC port fails, measured on libera, oftc and
  * overthewire port 6667 and on fake servers: the server's first bytes are text, not a
  * TLS record (WRONG_VERSION_NUMBER), it hangs up (ECONNRESET), or it waits for the
- * client to speak first and says nothing until the connect timeout (TLS_HANDSHAKE_TIMEOUT). Each may also be
- * something else, so Session asks the port in plain text before it says "no TLS".
+ * client to speak first and says nothing until the connect timeout
+ * (TLS_HANDSHAKE_TIMEOUT). Each may also be something else, so Session asks the port in
+ * plain text before it says "no TLS".
  */
 export function mayBePlainText(e: unknown): boolean {
   const code = errorCode(e);
@@ -137,14 +138,12 @@ function tlsAddress(t: Target): { host: string; port: number; servername?: strin
   return { host: t.host, port: t.port, ...(servername ? { servername } : {}) };
 }
 
-/** The connect timeout `e`, with a code that says the server took the TCP connection. */
-function handshakeTimedOut(e: Error): Error {
-  return Object.assign(new Error(e.message), { code: TLS_HANDSHAKE_TIMEOUT });
-}
-
-/** An abort reason that is a timeout, as AbortSignal.timeout() gives: not a stop or a reconnect. */
-function isTimeout(reason: unknown): boolean {
-  return reason instanceof Error && reason.name === "TimeoutError";
+/**
+ * The abort reason of Session's connect timeout. open() tells it from a stop or a
+ * reconnect, to say when a TLS server took the connection but never ended the handshake.
+ */
+export class ConnectTimeoutError extends Error {
+  override name = "ConnectTimeoutError";
 }
 
 /** Destroys `sock` when `signal` aborts. Returns the function that stops that. */
@@ -173,10 +172,10 @@ export const tcpTransport: Transport = {
       // For a TLS socket, "connect" ends the TCP part and "secureConnect" the handshake.
       // A timeout between the two gets TLS_HANDSHAKE_TIMEOUT, so Session can probe (#321).
       let tcpUp = false;
-      if (t.tls) sock.once("connect", () => (tcpUp = true));
+      sock.once("connect", () => (tcpUp = true));
       const fail = (e: Error) => {
         unhook();
-        reject(tcpUp && signal.aborted && isTimeout(signal.reason) ? handshakeTimedOut(e) : e);
+        reject(tcpUp && e instanceof ConnectTimeoutError ? Object.assign(e, { code: TLS_HANDSHAKE_TIMEOUT }) : e);
       };
       sock.once("error", fail);
       sock.once(t.tls ? "secureConnect" : "connect", () => {

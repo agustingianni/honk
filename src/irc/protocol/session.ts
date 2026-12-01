@@ -53,7 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import { certNames, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 
@@ -698,8 +698,7 @@ export class Session implements Disposable {
       after(
         this.clock,
         this.t.connect,
-        // The name TimeoutError, as AbortSignal.timeout() uses, tells the transport this is no stop.
-        () => timeout.abort(Object.assign(new Error(`connect timed out after ${this.t.connect / 1000} s`), { name: "TimeoutError" })),
+        () => timeout.abort(new ConnectTimeoutError(`connect timed out after ${this.t.connect / 1000} s`)),
         AbortSignal.any([signal, connected.signal]),
       );
       try {
