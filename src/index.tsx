@@ -12,6 +12,7 @@ import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
+import { applyPlatform } from "./altKey.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
@@ -304,6 +305,7 @@ const hot = g.__ircHot;
 hot.version += 1;
 applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
 applyGlyphs(hot.ascii);
+applyPlatform(process.platform);
 applyTimeFormat(hot.timeFormat);
 hot.root.render(
   <App

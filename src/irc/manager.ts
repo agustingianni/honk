@@ -896,6 +896,17 @@ export class IrcManager {
   }
 
   /**
+   * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
+   * False when no buffer is on screen.
+   */
+  addNoticeHere(text: string): boolean {
+    const active = this.active;
+    if (!active) return false;
+    this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+    return true;
+  }
+
+  /**
    * Shows that a newer release exists: a short label in the status bar, which
    * stays visible in every buffer, and the full lines in *status.
    */
@@ -2494,9 +2505,7 @@ export class IrcManager {
       else this.initWelcome();
     }
     // Said where you are: the closed server's *status is gone.
-    if (forgotten && this.active) {
-      this.pushMessage(this.active.serverId, this.active.buffer, makeMessage("system", forgotText(server.config.host)));
-    }
+    if (forgotten) this.addNoticeHere(forgotText(server.config.host));
     this.emit();
     return true;
   }

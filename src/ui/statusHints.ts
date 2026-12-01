@@ -1,4 +1,5 @@
 import type { UpdateNotice } from "../types.ts";
+import { altKey } from "../altKey.ts";
 import { glyphs } from "./glyphs.ts";
 
 export interface Hint {
@@ -40,7 +41,7 @@ export interface StatusHintOptions {
 function pinHint(pinCount: number): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
-  return [{ key: last === 1 ? "Alt+1" : `Alt+1-${last}`, label: last === 1 ? "pin" : "pins", priority: 5 }];
+  return [{ key: altKey(last === 1 ? "1" : `1-${last}`), label: last === 1 ? "pin" : "pins", priority: 5 }];
 }
 
 /**
@@ -54,9 +55,9 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     ...(update ? [update] : []),
     { key: "^K", label: "omnibox", priority: 0 },
     ...(o.sidebarFits ? [{ key: "^B", label: "sidebar", priority: 3 }] : []),
-    ...(o.nicklistFits ? [{ key: "Alt+U", label: "users", priority: 4 }] : []),
-    ...(o.canListChannels ? [{ key: "Alt+L", label: "channels", priority: 4.5 }] : []),
-    { key: `Alt+${glyphs.upDown}`, label: "switch", priority: 2 },
+    ...(o.nicklistFits ? [{ key: altKey("U"), label: "users", priority: 4 }] : []),
+    ...(o.canListChannels ? [{ key: altKey("L"), label: "channels", priority: 4.5 }] : []),
+    { key: altKey(glyphs.upDown), label: "switch", priority: 2 },
     ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
   ];
