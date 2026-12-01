@@ -18,13 +18,8 @@
 export type AskedKind = "topic" | "modes" | "who" | "whowas" | "names";
 
 export class AskedReplies {
-  private readonly asked: Record<AskedKind, Set<string>> = {
-    topic: new Set(),
-    modes: new Set(),
-    who: new Set(),
-    whowas: new Set(),
-    names: new Set(),
-  };
+  /** Each ask, as "kind channel". */
+  private readonly asked = new Set<string>();
   /** The follow-up the next numeric may be, as "kind channel". */
   private next?: string;
   /** The follow-up the current numeric may be. */
@@ -32,12 +27,12 @@ export class AskedReplies {
 
   /** You asked for the `kind` reply of `channel`. */
   ask(kind: AskedKind, channel: string): void {
-    this.asked[kind].add(channel);
+    this.asked.add(`${kind} ${channel}`);
   }
 
   /** True if you asked for this reply. It ends the ask, so it is true once. */
   answered(kind: AskedKind, channel: string): boolean {
-    return this.asked[kind].delete(channel);
+    return this.asked.delete(`${kind} ${channel}`);
   }
 
   /** The reply that answered the ask may have a follow-up for `channel` next. */
@@ -58,12 +53,12 @@ export class AskedReplies {
 
   /** An error that names `channel` ends every ask for it. */
   failed(channel: string): void {
-    for (const channels of Object.values(this.asked)) channels.delete(channel);
+    for (const ask of this.asked) if (ask.slice(ask.indexOf(" ") + 1) === channel) this.asked.delete(ask);
   }
 
   /** Forgets every ask: the connection that would answer is gone. */
   clear(): void {
-    for (const channels of Object.values(this.asked)) channels.clear();
+    this.asked.clear();
     this.next = undefined;
     this.current = undefined;
   }

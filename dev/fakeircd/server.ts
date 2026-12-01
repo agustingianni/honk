@@ -1529,11 +1529,7 @@ export class FakeIrcd {
     const chans = [...this.channels.values()]
       .filter((ch) => ch.members.has(this.lower(nick)))
       .map((ch) => ch.members.get(this.lower(nick))!.prefix + ch.name);
-    this.reply(
-      c,
-      "311",
-      `${shown} ~${this.lower(shown)} fake.host * :${shown} the ${client ? "client" : "fake user"}`,
-    );
+    this.reply(c, "311", `${shown} ${this.userhost(shown)} * :${this.realname(shown)}`);
     if (chans.length) this.reply(c, "319", `${shown} :${chans.join(" ")}`);
     this.reply(c, "312", `${shown} ${SERVER_NAME} :${this.network}`);
     const away = this.away.get(this.lower(nick));
@@ -1555,15 +1551,23 @@ export class FakeIrcd {
   private onWho(c: Client, mask: string): void {
     const ch = this.channels.get(this.lower(mask));
     const row = (channel: string, nick: string, prefix: string) => {
-      const client = this.clientByNick(nick);
-      const shown = client?.nick ?? nick;
+      const shown = this.clientByNick(nick)?.nick ?? nick;
       const here = this.away.has(this.lower(nick)) ? "G" : "H";
-      const real = `${shown} the ${client ? "client" : "fake user"}`;
-      this.reply(c, "352", `${channel} ~${this.lower(shown)} fake.host ${SERVER_NAME} ${shown} ${here}${prefix} :0 ${real}`);
+      this.reply(c, "352", `${channel} ${this.userhost(shown)} ${SERVER_NAME} ${shown} ${here}${prefix} :0 ${this.realname(shown)}`);
     };
     if (ch) for (const m of ch.members.values()) row(ch.name, m.nick, m.prefix);
     else if (this.clientByNick(mask) || this.isFakeUser(mask)) row("*", mask, "");
     this.reply(c, "315", `${mask} :End of /WHO list.`);
+  }
+
+  /** "~alice fake.host": the user and host that WHOIS, WHO and WHOWAS give for `nick`. */
+  private userhost(nick: string): string {
+    return `~${this.lower(nick)} fake.host`;
+  }
+
+  /** "alice the fake user", or "goose the client". */
+  private realname(nick: string): string {
+    return `${nick} the ${this.clientByNick(nick) ? "client" : "fake user"}`;
   }
 
   /** WHOWAS `nick`: a 314 and a 312 for each time a fake user of that nick quit, else 406. */
@@ -1571,7 +1575,7 @@ export class FakeIrcd {
     const gone = this.gone.get(this.lower(nick)) ?? [];
     if (gone.length === 0) this.reply(c, "406", `${nick} :There was no such nickname`);
     for (const g of gone) {
-      this.reply(c, "314", `${g.nick} ~${this.lower(g.nick)} fake.host * :${g.nick} the fake user`);
+      this.reply(c, "314", `${g.nick} ${this.userhost(g.nick)} * :${this.realname(g.nick)}`);
       this.reply(c, "312", `${g.nick} ${SERVER_NAME} :${new Date(g.at).toUTCString()}`);
     }
     this.reply(c, "369", `${nick} :End of WHOWAS`);

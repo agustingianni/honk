@@ -1870,9 +1870,7 @@ export class IrcManager {
         ctrl.pendingWhois.delete(key);
         const info = ctrl.whois.get(key);
         ctrl.whois.delete(key);
-        if (!info) return;
-        const target = this.replyTarget(serverId);
-        for (const text of whoisLines(info)) this.pushMessage(serverId, target, makeMessage("system", text));
+        if (info) this.showReply(serverId, whoisLines(info));
         return;
       }
       case "331":
@@ -1931,7 +1929,7 @@ export class IrcManager {
         // The NAMES of a JOIN only fills the user list. One you asked for (/names) also shows.
         const asked = ctrl.asked.answered("names", key);
         const reply = this.membership.endOfNames(conn.users, channel, asked);
-        if (asked) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", namesLine(channel, reply)));
+        if (asked) this.showReply(serverId, [namesLine(channel, reply)]);
         return;
       }
       // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
@@ -1942,27 +1940,27 @@ export class IrcManager {
         const mask = args[0] ?? "";
         const rows = ctrl.whoRows;
         ctrl.whoRows = [];
-        if (!ctrl.asked.answered("who", this.key(serverId, mask))) return;
-        const target = this.replyTarget(serverId);
-        for (const text of whoLines(mask, rows)) this.pushMessage(serverId, target, makeMessage("system", text));
+        if (ctrl.asked.answered("who", this.key(serverId, mask))) this.showReply(serverId, whoLines(mask, rows));
         return;
       }
       // A WHOWAS reply: a 314 per time the nick was seen, each with a 312, then 369.
       case "314": {
         const [nick = "", username = "", host = "", , realname = ""] = args;
         const key = this.key(serverId, nick);
-        ctrl.whowas.set(key, [...(ctrl.whowas.get(key) ?? []), { nick, username, host, realname }]);
+        let entries = ctrl.whowas.get(key);
+        if (!entries) ctrl.whowas.set(key, (entries = []));
+        entries.push({ nick, username, host, realname });
         return;
       }
       case "369": {
         const nick = args[0] ?? "";
         const key = this.key(serverId, nick);
         const entries = ctrl.whowas.get(key) ?? [];
-        ctrl.whowas.delete(key);
+        // All of them: a 314 whose nick is not the 369's ("WHOWAS bob,alice") would stay,
+        // and take the 312 of a later WHOIS of that nick.
+        ctrl.whowas.clear();
         // After a 406 (no record of the nick), the ask has ended and the error said it.
-        if (!ctrl.asked.answered("whowas", key)) return;
-        const target = this.replyTarget(serverId);
-        for (const text of whowasLines(nick, entries)) this.pushMessage(serverId, target, makeMessage("system", text));
+        if (ctrl.asked.answered("whowas", key)) this.showReply(serverId, whowasLines(nick, entries));
         return;
       }
       case "375":
@@ -2016,7 +2014,10 @@ export class IrcManager {
       if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
       return;
     }
-    // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
+    // Any other reply inside a WHOWAS reply, such as 338 (the real host): honk words only
+    // the 312 and the 330, and a line on its own would split the block.
+    if (ctrl.whowas.has(whoisKey)) return;
+    // Any other reply, such as "391 irc.lab :Tuesday December 1 2026" to a /raw TIME.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
   }
@@ -2062,16 +2063,20 @@ export class IrcManager {
     this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", text));
   }
 
+  /** Shows the lines of a reply to a command, one after the other, where you are. */
+  private showReply(serverId: string, texts: readonly string[]): void {
+    const target = this.replyTarget(serverId);
+    for (const text of texts) this.pushMessage(serverId, target, makeMessage("system", text));
+  }
+
   /**
    * Adds `fields` to the last entry of the WHOWAS reply arriving for `nick`. False if
    * none is arriving: the reply is a WHOIS one.
    */
   private addWhowas(serverId: string, nick: string | undefined, fields: Partial<WhowasEntry>): boolean {
-    const entries = this.getControl(serverId).whowas.get(this.key(serverId, nick ?? ""));
-    const last = entries?.at(-1);
-    if (!entries || !last) return false;
-    entries[entries.length - 1] = { ...last, ...fields };
-    return true;
+    const last = this.getControl(serverId).whowas.get(this.key(serverId, nick ?? ""))?.at(-1);
+    if (last) Object.assign(last, fields);
+    return last !== undefined;
   }
 
   private addWhois(serverId: string, nick: string | undefined, fields: Partial<WhoisInfo>): void {

@@ -663,14 +663,15 @@ export class Commands {
         session.sendRaw(rest);
         const sent = parseMessage(rest);
         const target = sent?.params[0];
-        if (!activeServerId || !sent || target === undefined || target.includes(",")) return;
+        if (!activeServerId || !sent || target === undefined) return;
         const alone = sent.params.length === 1;
-        if (sent.command === "MODE" && alone && isChannelName(target)) this.host.asking(activeServerId, "modes", target);
-        // Their replies show as they do for /who, /whowas and /names. Not a WHOX "WHO #honk %nuh":
-        // its rows are 354, not 352.
-        if (sent.command === "WHO" && alone) this.host.asking(activeServerId, "who", target);
+        const oneChannel = isChannelName(target) && !target.includes(",");
+        if (sent.command === "MODE" && alone && oneChannel) this.host.asking(activeServerId, "modes", target);
+        // Their replies show as they do for /who, /whowas and /names, also "WHO #honk o"
+        // (the operators). Not a WHOX "WHO #honk %nuh": its rows are 354, not 352.
+        if (sent.command === "WHO" && !sent.params[1]?.startsWith("%")) this.host.asking(activeServerId, "who", target);
         if (sent.command === "WHOWAS") this.host.asking(activeServerId, "whowas", target);
-        if (sent.command === "NAMES" && alone) this.host.asking(activeServerId, "names", target);
+        if (sent.command === "NAMES" && alone && oneChannel) this.host.asking(activeServerId, "names", target);
         return;
       }
 

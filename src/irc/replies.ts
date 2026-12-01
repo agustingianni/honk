@@ -537,6 +537,17 @@ export interface WhoisInfo {
   details?: string[];
 }
 
+/** "~alice@example.org (Alice Liddell)": a real name the same as the nick is left out. */
+function userText(p: { nick: string; username?: string; host?: string; realname?: string }): string {
+  const mask = [p.username, p.host].filter(Boolean).join("@");
+  return p.realname && p.realname !== p.nick ? `${mask} (${p.realname})` : mask;
+}
+
+/** "irc.example.org (Example network)". */
+function serverText(p: { server?: string; serverInfo?: string }): string {
+  return p.serverInfo ? `${p.server} (${p.serverInfo})` : `${p.server}`;
+}
+
 /**
  * WHOIS as a few short lines:
  *
@@ -549,15 +560,9 @@ export interface WhoisInfo {
 export function whoisLines(p: WhoisInfo): string[] {
   const lines: string[] = [];
   const who = p.nick;
-  if (p.username || p.host) {
-    const mask = [p.username, p.host].filter(Boolean).join("@");
-    const real = p.realname && p.realname !== who ? ` (${p.realname})` : "";
-    lines.push(`${who} is ${mask}${real}`);
-  }
+  if (p.username || p.host) lines.push(`${who} is ${userText(p)}`);
   if (p.channels?.length) lines.push(`${who} is in ${p.channels.join(" ")}`);
-  if (p.server) {
-    lines.push(`${who} is on ${p.server}${p.serverInfo ? ` (${p.serverInfo})` : ""}`);
-  }
+  if (p.server) lines.push(`${who} is on ${serverText(p)}`);
   if (p.operator) lines.push(`${who} ${p.operator}`);
   if (p.details) lines.push(...p.details);
   if (p.idle !== undefined && p.idle > 0)
@@ -620,6 +625,8 @@ function realHost(words: string[]): string {
 
 /** One row of a WHO reply (352). */
 export interface WhoRow {
+  /** The channel the row is about, "*" for none. Its mode is in `prefix`. */
+  channel: string;
   nick: string;
   username: string;
   host: string;
@@ -638,13 +645,14 @@ export interface WhoRow {
  *   * ~b b.host fake.irc bob G* :2 Bob             -> bob, away, an IRC operator
  */
 export function whoRow(args: readonly string[], symbols: string): WhoRow {
-  const [, username = "", host = "", , nick = "", flags = "", last = ""] = args;
-  // The flags: H (here) or G (gone), then "*" for an IRC operator, then the channel modes.
-  const prefix = [...flags.slice(1)].find((c) => symbols.includes(c)) ?? "";
+  const [channel = "", username = "", host = "", , nick = "", flags = "", last = ""] = args;
+  // The flags: H (here) or G (gone), then "*" for an IRC operator, then the channel
+  // modes, all of them with multi-prefix. The highest shows, as in the user list.
+  const prefix = [...symbols].find((c) => flags.includes(c)) ?? "";
   // The last param is "<hopcount> <realname>".
   const space = last.indexOf(" ");
   const realname = space === -1 ? "" : last.slice(space + 1);
-  return { nick, username, host, realname, prefix, away: flags.startsWith("G"), operator: flags.includes("*") };
+  return { channel, nick, username, host, realname, prefix, away: flags.startsWith("G"), operator: flags.includes("*") };
 }
 
 /**
@@ -658,25 +666,22 @@ export function whoLines(mask: string, rows: readonly WhoRow[]): string[] {
   if (rows.length === 0) return [`No one matches ${mask}.`];
   const lines = [`${mask}: ${rows.length} ${rows.length === 1 ? "person" : "people"}`];
   for (const r of rows) {
-    const real = r.realname && r.realname !== r.nick ? ` (${r.realname})` : "";
     const notes = [r.away && "away", r.operator && "an IRC operator"].filter(Boolean);
-    lines.push(`${r.prefix}${r.nick} is ${r.username}@${r.host}${real}${notes.map((n) => `, ${n}`).join("")}`);
+    // "/who alice": the server picks one of her channels for the row. Her mode there
+    // would read as if she were an operator everywhere.
+    const prefix = r.channel.toLowerCase() === mask.toLowerCase() ? r.prefix : "";
+    lines.push([`${prefix}${r.nick} is ${userText(r)}`, ...notes].join(", "));
   }
   return lines;
 }
 
-/** One person a WHOWAS reply names: a 314, with the 312 and 330 after it. */
-export interface WhowasEntry {
-  nick: string;
-  username: string;
-  host: string;
-  realname: string;
-  /** The server they were on (312), and what it says about it, often the time they left. */
-  server?: string;
-  serverInfo?: string;
-  /** The account they were logged in to (330). */
+/**
+ * One time a WHOWAS reply names: a 314, with the 312 (the server, and often the time
+ * they left as its info) and the 330 (the account they were logged in to) after it.
+ */
+export type WhowasEntry = Pick<WhoisInfo, "nick" | "username" | "host" | "realname" | "server" | "serverInfo"> & {
   account?: string;
-}
+};
 
 /**
  * A WHOWAS reply as a line per entry, the newest first, as the server sends it:
@@ -689,9 +694,7 @@ export function whowasLines(nick: string, entries: readonly WhowasEntry[]): stri
   if (entries.length === 0) return [`The server has no record of ${nick}.`];
   const lines: string[] = [];
   for (const e of entries) {
-    const real = e.realname && e.realname !== e.nick ? ` (${e.realname})` : "";
-    const on = e.server ? ` on ${e.server}${e.serverInfo ? ` (${e.serverInfo})` : ""}` : "";
-    lines.push(`${e.nick} was ${e.username}@${e.host}${real}${on}`);
+    lines.push(`${e.nick} was ${userText(e)}${e.server ? ` on ${serverText(e)}` : ""}`);
     if (e.account) lines.push(`${e.nick} was logged in as ${e.account}`);
   }
   return lines;

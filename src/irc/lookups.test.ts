@@ -37,11 +37,10 @@ afterEach(async () => {
   await irc.stop();
 });
 
-/** Sends a PING and waits a moment after the server has it, so the replies before it have arrived. */
+/** Waits for a line the server sends now, so every line it sent before has arrived. */
 async function settle(): Promise<void> {
-  m.handleInput("/raw PING settle");
-  await until(() => irc.received.some((l) => l.command === "PING" && l.params[0] === "settle"));
-  await Bun.sleep(50);
+  irc.say("alice", "#honk", "settled");
+  await until(() => texts("#honk").includes("settled"));
 }
 
 test("/who lists the people of the channel you are in, with who is away", async () => {

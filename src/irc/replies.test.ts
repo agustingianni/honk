@@ -286,6 +286,7 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
     const row = (flags: string, last = "0 Alice Liddell") =>
       whoRow(["#honk", "~a", "a.example.org", "irc.example.org", "alice", flags, last], "~&@%+");
     expect(row("H@")).toEqual({
+      channel: "#honk",
       nick: "alice",
       username: "~a",
       host: "a.example.org",
@@ -295,6 +296,8 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
       operator: false,
     });
     expect(row("G*+")).toMatchObject({ prefix: "+", away: true, operator: true });
+    // multi-prefix gives all the modes: the highest shows, as in the user list.
+    expect(row("H+@")).toMatchObject({ prefix: "@" });
     // "B" (a bot, on some servers) is not a channel mode.
     expect(row("HB")).toMatchObject({ prefix: "", away: false });
     expect(row("H", "0")).toMatchObject({ realname: "" });
@@ -311,6 +314,8 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
       "bob is bob@b.host, away, an IRC operator",
     ]);
     expect(whoLines("bob", rows.slice(1))[0]).toBe("bob: 1 person");
+    // "/who alice": the row names one of her channels, so her mode there does not show.
+    expect(whoLines("alice", rows.slice(0, 1))[1]).toBe("alice is ~a@a.host (Alice)");
     expect(whoLines("*.example.org", [])).toEqual(["No one matches *.example.org."]);
   });
 

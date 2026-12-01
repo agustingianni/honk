@@ -83,7 +83,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     useKeys: () => {},
     focus: () => {},
     joining: (_id, channel) => void joining.push(channel),
-    asking: (_id, kind, name) => void asked.push(kind === "topic" ? name : `${kind} ${name}`),
+    asking: (_id, kind, name) => void asked.push(`${kind} ${name}`),
     hostOf: (_id, nick) => hosts[nick],
     // The real CtcpQueries, on a clock that says 42.
     askingCtcp: (id, nick, command, text) => {
@@ -150,7 +150,7 @@ describe("Commands", () => {
     const { sent, asked, commands } = setup();
     commands.run("topic");
     expect(sent).toEqual(["TOPIC #rust"]);
-    expect(asked).toEqual(["#rust"]);
+    expect(asked).toEqual(["topic #rust"]);
   });
 
   test("/topic -delete clears this channel's topic (#183)", () => {
@@ -767,14 +767,16 @@ describe("/who, /whowas and /names (#365)", () => {
     expect(asked).toEqual([]);
   });
 
-  test("/raw WHO, WHOWAS and NAMES ask as the commands do; a WHOX WHO does not", () => {
+  test("/raw WHO, WHOWAS and NAMES ask as the commands do; a WHOX WHO and a NAMES of several channels do not", () => {
     const { sent, asked, commands } = setup();
     commands.run("raw WHO #rust");
     commands.run("raw WHO #rust %nuh");
+    commands.run("raw WHO #go o");
     commands.run("raw WHOWAS bob 5");
     commands.run("raw NAMES #go");
     commands.run("raw NAMES #a,#b");
-    expect(asked).toEqual(["who #rust", "whowas bob", "names #go"]);
-    expect(sent.length).toBe(5);
+    commands.run("raw NAMES bob");
+    expect(asked).toEqual(["who #rust", "who #go", "whowas bob", "names #go"]);
+    expect(sent.length).toBe(7);
   });
 });
