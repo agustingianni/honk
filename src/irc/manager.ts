@@ -47,7 +47,7 @@ import {
   takeFailedHistoryRequest,
   takeHistoryRequest,
 } from "./history.ts";
-import { Membership } from "./membership.ts";
+import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
@@ -1465,11 +1465,11 @@ export class IrcManager {
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer);
+        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit":
-        return this.membership.quit(serverId, conn.users, v, tags);
+        return this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
       case "kick":
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick":

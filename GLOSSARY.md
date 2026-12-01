@@ -51,8 +51,10 @@ _Avoid_: status line, system message
 **Folded run**:
 Three or more joins, parts, and quits in a row, shown as one **Event** line, such
 as "carol, dave joined  <- frank quit". A **Chat line**, a nick change, a kick, or
-a divider ends a run. Only the display folds: the **Buffer** and the **Log** keep
-each **Event**.
+a divider ends a run. The quits of a netsplit, or the joins of a netjoin, fold
+apart from other Events and name the two servers, such as
+"ann, ben +298 quit (netsplit irc.a <-> irc.b)". Only the display folds: the
+**Buffer** and the **Log** keep each **Event**.
 _Avoid_: collapsed events, batch, group (a group is a nick's **Chat lines** shown
 under one name)
 
