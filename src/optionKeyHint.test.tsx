@@ -71,6 +71,6 @@ test("keys are named Option on macOS and Alt elsewhere", () => {
   expect(keys()).toContain("Alt+1-3");
   applyPlatform("darwin");
   expect(altKey("L")).toBe("Option+L");
-  expect(SLASH_COMMANDS.find((c) => c.name === "list")?.summary).toContain("(also Option+L)");
+  expect(SLASH_COMMANDS.find((c) => c.name === "list")?.more).toBe("Also Option+L");
   expect(keys()).toEqual(expect.arrayContaining(["Option+U", "Option+L", "Option+1-3"]));
 });

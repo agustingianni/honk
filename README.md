@@ -301,7 +301,19 @@ honk --demo
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
 `--password` (uses SASL), `--sasl` (needs `--password`, or a `password` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
 `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
-TLS is on by default. Type `/help` inside the client for the commands.
+TLS is on by default. Type `/help` inside the client for the commands, and
+`/help connect` for one of them.
+
+While you type a command, honk shows dimmed after the cursor the arguments
+still to type, what the command does and, before any argument, an example:
+
+```
+❯ /join   <#channel>[,#more] [key]  - Join channels  e.g. /join #rust
+❯ /connect irc.libera.chat   [port] [nick] [#channel...]  - Connect to a server
+```
+
+On a narrow screen it shows what fits, the arguments first. Flags such as
+`-notls` show while you type a `-`.
 
 ### Keys
 

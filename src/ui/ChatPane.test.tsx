@@ -1172,7 +1172,8 @@ describe("the Tab completion list", () => {
       expect(rows.find((row) => row.includes(`${glyphs.selectedRow} #rust`))).toMatch(/#rust +1,051 /);
       expect(rows.find((row) => row.includes("#ruby"))).toMatch(/#ruby +412 /);
       await pane.press("RETURN");
-      expect(pane.input()).toBe("/join #rust");
+      // The command hint follows: the argument still to type, and what /join does.
+      expect(pane.input()).toBe("/join #rust [key]  - Join channels");
     } finally {
       pane.destroy();
     }
@@ -1255,4 +1256,59 @@ test("Tab on a # word waits for the channel list, then shows its matches", async
   } finally {
     await pane.destroy();
   }
+});
+
+describe("the command hint", () => {
+  /** The input row of a focused #honk, after the prompt, once `typed` is typed. */
+  async function hinted(typed: string, width = 120) {
+    const pane = await renderPane({ users: nicks("me") }, width, { inputFocused: true });
+    await act(async () => pane.mockInput.typeText(typed));
+    await pane.renderOnce();
+    const row = () =>
+      pane
+        .captureCharFrame()
+        .split("\n")
+        .find((r) => r.includes("test/#honk"))!
+        .split(glyphs.prompt)
+        .at(-1)!
+        .trimEnd();
+    return { ...pane, row };
+  }
+
+  test("after a command, its arguments, what it does and an example follow the text", async () => {
+    const pane = await hinted("/join ");
+    expect(pane.row()).toBe(" /join <#channel>[,#more] [key]  - Join channels  e.g. /join #rust");
+  });
+
+  test("while you type an argument, the ones after it follow, one cell after the word", async () => {
+    const pane = await hinted("/connect irc.libera.chat");
+    expect(pane.row()).toBe(" /connect irc.libera.chat [port] [nick] [#channel...]  - Connect to a server");
+  });
+
+  test("it goes away when the cursor leaves the end of the text", async () => {
+    const pane = await hinted("/join ");
+    await act(async () => pane.mockInput.pressArrow("left"));
+    await pane.renderOnce();
+    expect(pane.row()).toBe(" /join");
+  });
+
+  test("a wide character in the line does not hide it", async () => {
+    const pane = await hinted("/msg 日本 ");
+    expect(pane.row()).toBe(" /msg 日本 [text]  - Open a DM");
+  });
+
+  test("a line from the history gets its hint, at its own end", async () => {
+    const pane = await hinted("/kick bob ");
+    await act(async () => pane.mockInput.pressEnter());
+    await act(async () => pane.mockInput.typeText("/invite annabel "));
+    await act(async () => pane.mockInput.pressArrow("up"));
+    await pane.renderOnce();
+    expect(pane.row()).toBe(" /kick bob [reason]  - Remove someone from this channel");
+  });
+
+  test("on a narrow input only what fits shows: the arguments, cut if they must be", async () => {
+    const pane = await hinted("/join ", 40);
+    expect(pane.row()).toMatch(/^ \/join <#channel>/);
+    expect(pane.row()).not.toContain("Join channels");
+  });
 });

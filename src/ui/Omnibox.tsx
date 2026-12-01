@@ -5,6 +5,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
 import {
+  description,
   findSlashCommand,
   listCommand,
   needsArgs,
@@ -633,20 +634,22 @@ export function Omnibox({
           },
         ]);
       }
+      const commandRow = (cmd: SlashCommand, highlights: number[]): OmniboxItem => ({
+        id: `slash-${cmd.name}`,
+        label: syntax(cmd),
+        highlights,
+        labelColor: theme.cyan,
+        detail: description(cmd),
+        ...slashAction(cmd),
+      });
       const matches = rankMatches(
         word,
         SLASH_COMMANDS,
-        (cmd) => [cmd.name],
+        // An alias such as /exit finds its command, after the names that match.
+        (cmd) => [cmd.name, cmd.aliases?.join(" ")],
         shorterFirst((cmd) => cmd.name),
-      ).map(({ item: cmd, match }): OmniboxItem => ({
-          id: `slash-${cmd.name}`,
-          label: syntax(cmd),
-          // The label starts with "/", so the name's positions move by one.
-          highlights: labelHighlights(match, cmd.name.length + 1, 1),
-          labelColor: theme.cyan,
-          detail: cmd.summary,
-          ...slashAction(cmd),
-        }));
+        // The label starts with "/", so the name's positions move by one.
+      ).map(({ item: cmd, match }) => commandRow(cmd, labelHighlights(match, cmd.name.length + 1, 1)));
       if (matches.length === 0 && word) {
         matches.push({
           id: "slash-run",

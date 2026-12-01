@@ -1,84 +1,261 @@
 import { altKey } from "../altKey.ts";
+import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
 import { byteLength } from "./protocol/splitter.ts";
+
+/** One argument of a slash command. */
+export interface CommandArg {
+  /** As the syntax shows it: "<nick>" is required, "[reason]" is not. */
+  syntax: string;
+  /**
+   * It takes the rest of the line: free text such as "[reason]", or a list such as
+   * "<nick>...". Always the last argument.
+   */
+  rest?: boolean;
+  /**
+   * For an optional argument the command tells apart by its look: whether `word` is it.
+   * A word that is not goes to the next argument: "/part bye" has no channel.
+   */
+  fits?: (word: string) => boolean;
+}
+
+/** An option of a slash command, such as /connect's "-notls". It may come anywhere. */
+export interface CommandFlag {
+  name: string;
+  /** The word after it, as the syntax shows it: "<sha256>". None for a flag alone. */
+  value?: string;
+}
 
 /** The slash commands that Commands.run runs (slashCommands.ts), for completion, /help and the omnibox. */
 export interface SlashCommand {
   name: string;
-  /** Argument syntax. An argument in <angle brackets> is required. */
-  args?: string;
+  /** Other names that run it: /j for /join. */
+  aliases?: readonly string[];
+  flags?: readonly CommandFlag[];
+  args?: readonly CommandArg[];
+  /** What it does, short: the command hint shows it after the arguments. */
   summary: string;
+  /** More about it, for /help. */
+  more?: string;
+  /** A short line to type, shown by the command hint before any argument and by /help. */
+  example?: string;
 }
 
+const arg = (syntax: string): CommandArg => ({ syntax });
+const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
+/** An optional argument the command tells apart by its look: see CommandArg.fits. */
+const optional = (syntax: string, fits: (word: string) => boolean): CommandArg => ({ syntax, fits });
+
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
-  { name: "join", args: "<#channel>[,#more] [key]", summary: "Join channels" },
+  { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
   {
     name: "close",
-    args: "[#channel|nick]",
+    args: [arg("[#channel|nick]")],
+    summary: "Close a channel or DM",
     // A getter: the key's name is "Option+W" on macOS, known only after applyPlatform.
-    get summary() {
-      return `Close a channel or DM (also ${altKey("W")}); in *status, close the server, and forget one you added`;
+    get more() {
+      return `Also ${altKey("W")}. In *status, close the server, and forget one you added`;
     },
+    example: "/close #rust",
   },
-  { name: "part", args: "[#channel] [reason]", summary: "Leave a channel with a reason, or close this DM" },
+  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", isChannelName), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
-  { name: "msg", args: "<nick|#channel> [text]", summary: "Open a DM, and send text if given" },
-  { name: "query", args: "<nick|#channel> [text]", summary: "Same as /msg" },
-  { name: "me", args: "<action>", summary: "Send an action" },
-  { name: "notice", args: "<nick|#channel> <text>", summary: "Send a notice" },
-  { name: "nick", args: "<newnick>", summary: "Change your nick" },
-  { name: "away", args: "[text]", summary: "Set yourself away with a text, or come back with none" },
-  { name: "topic", args: "[text | -delete [#channel]]", summary: "Show or set this channel's topic; -delete clears it" },
-  { name: "mode", args: "[#channel|nick] [modes]", summary: "Show or change this channel's modes, or your own with your nick" },
-  { name: "kick", args: "<nick> [reason]", summary: "Remove someone from this channel" },
-  { name: "op", args: "<nick>...", summary: "Make people operators of this channel" },
-  { name: "deop", args: "<nick>...", summary: "Take operator status away" },
-  { name: "voice", args: "<nick>...", summary: "Let people talk in this moderated channel" },
-  { name: "devoice", args: "<nick>...", summary: "Take voice away" },
-  { name: "ban", args: "<nick|mask>...", summary: "Ban from this channel: *!*@host when honk knows the host, else nick!*@*" },
-  { name: "unban", args: "<nick|mask>...", summary: "Remove a ban from this channel" },
-  { name: "kickban", args: "<nick> [reason]", summary: "Ban someone as /ban does, then kick them" },
-  { name: "cycle", args: "[reason]", summary: "Leave this channel and join it again, keeping its buffer" },
-  { name: "invite", args: "<nick> [#channel]", summary: "Invite someone to this channel, or to the one you name" },
-  { name: "whois", args: "<nick>", summary: "Look up a user" },
+  { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
+  { name: "query", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Same as /msg", example: "/query alice" },
+  { name: "me", args: [rest("<action>")], summary: "Send an action", example: "/me waves" },
+  { name: "notice", args: [arg("<nick|#channel>"), rest("<text>")], summary: "Send a notice", example: "/notice alice hi" },
+  { name: "nick", args: [arg("<newnick>")], summary: "Change your nick", example: "/nick goose_" },
+  { name: "away", args: [rest("[text]")], summary: "Set yourself away", more: "With no text, come back", example: "/away lunch" },
+  {
+    name: "topic",
+    args: [rest("[text | -delete [#channel]]")],
+    summary: "Show or set this channel's topic",
+    more: "-delete clears it",
+    example: "/topic Release on Friday",
+  },
+  {
+    name: "mode",
+    // Modes start with + or -, a channel or nick does not.
+    args: [optional("[#channel|nick]", (w) => !/^[+-]/.test(w)), rest("[modes]")],
+    summary: "Show or change modes",
+    more: "This channel's, or your own with your nick",
+    example: "/mode +m",
+  },
+  { name: "kick", args: [arg("<nick>"), rest("[reason]")], summary: "Remove someone from this channel", example: "/kick troll spam" },
+  { name: "op", args: [rest("<nick>...")], summary: "Make people operators of this channel", example: "/op alice bob" },
+  { name: "deop", args: [rest("<nick>...")], summary: "Take operator status away", example: "/deop alice" },
+  { name: "voice", args: [rest("<nick>...")], summary: "Let people talk in this moderated channel", example: "/voice alice" },
+  { name: "devoice", args: [rest("<nick>...")], summary: "Take voice away", example: "/devoice alice" },
+  {
+    name: "ban",
+    args: [rest("<nick|mask>...")],
+    summary: "Ban from this channel",
+    more: "*!*@host when honk knows the host, else nick!*@*",
+    example: "/ban troll",
+  },
+  { name: "unban", args: [rest("<nick|mask>...")], summary: "Remove a ban from this channel", example: "/unban troll" },
+  { name: "kickban", args: [arg("<nick>"), rest("[reason]")], summary: "Ban someone as /ban does, then kick them", example: "/kickban troll spam" },
+  { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
+  { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },
+  { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
   { name: "motd", summary: "Show the server's message of the day" },
-  { name: "history", args: "[count]", summary: "Load older messages" },
+  { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {
     name: "connect",
-    args: "[-notls] [-fingerprint <sha256>] <host|ircs://url> [port] [nick] [#channel...]",
-    summary: "Connect to a server. The word after the port is the nick, not a password. No host: reconnect this one",
+    flags: [{ name: "-notls" }, { name: "-fingerprint", value: "<sha256>" }],
+    // Told apart as parseConnectArgs does: a port by its digits, a channel by # or &.
+    args: [
+      arg("<host|ircs://url>"),
+      optional("[port]", isPortWord),
+      optional("[nick]", (w) => !isConnectChannel(w)),
+      { ...rest("[#channel...]"), fits: isConnectChannel },
+    ],
+    summary: "Connect to a server",
+    more: "The word after the port is the nick, not a password. No host: reconnect this one",
+    example: "/connect irc.libera.chat",
   },
-  { name: "disconnect", args: "[reason]", summary: "Disconnect from this server" },
+  { name: "disconnect", args: [rest("[reason]")], summary: "Disconnect from this server" },
   { name: "save", summary: "Save this server to your config file, to connect at every start" },
   {
     name: "trust",
-    args: "<sha256-fingerprint>",
-    summary: "Trust this server's own certificate by its fingerprint, until honk quits",
+    args: [arg("<sha256-fingerprint>")],
+    summary: "Trust this server's own certificate by its fingerprint",
+    more: "Until honk quits",
   },
-  { name: "raw", args: "<COMMAND ...>", summary: "Send a raw IRC line" },
+  { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
-  { name: "search", args: "[words]", summary: "Search your chat logs (also Ctrl+F)" },
+  { name: "search", args: [rest("[words]")], summary: "Search your chat logs", more: "Also Ctrl+F", example: "/search borrow checker" },
   {
     name: "list",
-    args: "[words]",
-    get summary() {
-      return `List and search this server's channels (also ${altKey("L")})`;
+    args: [rest("[words]")],
+    summary: "List and search this server's channels",
+    get more() {
+      return `Also ${altKey("L")}`;
     },
+    example: "/list rust",
   },
   { name: "demo", summary: "Open the offline demo" },
-  { name: "help", summary: "List the commands" },
-  { name: "quit", summary: "Quit the app" },
+  { name: "help", args: [arg("[command]")], summary: "List the commands, or explain one", example: "/help connect" },
+  { name: "quit", aliases: ["exit"], summary: "Quit the app" },
 ];
 
-/** True if the command can't run without arguments ("/whois" alone only prints its usage). */
-export function needsArgs(cmd: SlashCommand): boolean {
-  return cmd.args?.startsWith("<") ?? false;
-}
+/** A flag as the syntax shows it: "[-notls]", "[-fingerprint <sha256>]". */
+const flagSyntax = (f: CommandFlag): string => `[${f.value ? `${f.name} ${f.value}` : f.name}]`;
 
 /** How to type it, as /help and the omnibox show it: "/whois <nick>", "/clear". */
 export function syntax(cmd: SlashCommand): string {
-  return cmd.args ? `/${cmd.name} ${cmd.args}` : `/${cmd.name}`;
+  return [`/${cmd.name}`, ...(cmd.flags ?? []).map(flagSyntax), ...(cmd.args ?? []).map((a) => a.syntax)].join(" ");
+}
+
+/** True if the command can't run without arguments ("/whois" alone only prints its usage). */
+export function needsArgs(cmd: SlashCommand): boolean {
+  return !cmd.flags?.length && (cmd.args?.[0]?.syntax.startsWith("<") ?? false);
+}
+
+/** The summary and the rest of what /help says about it, as one text. */
+export function description(cmd: SlashCommand): string {
+  return cmd.more ? `${cmd.summary}. ${cmd.more}` : cmd.summary;
+}
+
+/** What the command hint shows after the text of a command line. See commandHint. */
+export interface CommandHint {
+  /** The arguments still to type, as the syntax shows them: "[port] [nick]". May be "". */
+  args: string;
+  /** What the command does: its summary. */
+  does: string;
+  /** Only before any argument is typed. */
+  example?: string;
+}
+
+/** Where the cursor is in a command line: see cursorArg. */
+export type CursorSlot =
+  /** Typing argument `index`, or about to; `args.length` when past the last one. */
+  | { kind: "arg"; index: number }
+  /** Typing a flag's name: the word starts with "-". */
+  | { kind: "flag" }
+  /** After a flag that takes a value; `index` is the next argument after the value. */
+  | { kind: "flagValue"; flag: CommandFlag; index: number };
+
+export interface CursorArg {
+  cmd: SlashCommand;
+  slot: CursorSlot;
+  /** The words before the one under the cursor. */
+  done: string[];
+  /** The word under the cursor: "" right after a space. */
+  typing: string;
+}
+
+/**
+ * Which part of `cmd`'s syntax the cursor is on, at the end of `line`, the way the
+ * command reads its words: flags anywhere, an optional argument skipped when a word does
+ * not fit it. Undefined when `line` is not a known command followed by a space.
+ *
+ *   "/connect "              -> arg 0, the host
+ *   "/connect irc.libera.chat 6697 #r" -> arg 3, the channels: "#r" fits no port or nick
+ *   "/connect -fingerprint " -> the value of -fingerprint
+ */
+export function cursorArg(line: string): CursorArg | undefined {
+  const m = /^\/(\S+)\s+/.exec(line);
+  const cmd = m && findSlashCommand(m[1]!);
+  if (!m || !cmd) return undefined;
+  const flags = cmd.flags ?? [];
+  const args = cmd.args ?? [];
+  const done = line.slice(m[0].length).split(/\s+/);
+  const typing = done.pop()!;
+  const isFlag = (w: string) => flags.length > 0 && w.startsWith("-");
+  // The argument `word` is, at or after `i`: past the optional ones it does not fit.
+  const argFor = (word: string, i: number) => {
+    while (args[i]?.fits && !args[i]!.fits!(word)) i++;
+    return i;
+  };
+
+  let next = 0;
+  let pendingValue: CommandFlag | undefined;
+  for (const w of done) {
+    if (pendingValue) pendingValue = undefined;
+    else if (isFlag(w)) pendingValue = flags.find((f) => f.name === w && f.value);
+    else next = argFor(w, next) + 1;
+  }
+  const slot: CursorSlot = pendingValue
+    ? { kind: "flagValue", flag: pendingValue, index: next }
+    : isFlag(typing)
+      ? { kind: "flag" }
+      : { kind: "arg", index: typing === "" ? next : argFor(typing, next) };
+  return { cmd, slot, done, typing };
+}
+
+/**
+ * What to show, dimmed, after `line` while you type a command: the arguments still to
+ * type, what the command does, and an example. Undefined when `line` is not a known
+ * command followed by a space, or nothing is left to say.
+ *
+ *   "/connect "                -> args "<host|ircs://url> [port] [nick] [#channel...]", example
+ *   "/connect irc.libera.chat" -> args "[port] [nick] [#channel...]" (the host is being typed)
+ *   "/connect -no"             -> args "[-notls]"
+ *   "/msg alice hi"            -> undefined: the text takes the rest of the line
+ *
+ * Flags show only while you type one. An argument that takes the rest of the line ends
+ * the hint once you start it.
+ */
+export function commandHint(line: string): CommandHint | undefined {
+  const at = cursorArg(line);
+  if (!at) return undefined;
+  const { cmd, slot, done, typing } = at;
+  const args = cmd.args ?? [];
+  const after = (i: number) => (args.slice(0, i).some((a) => a.rest) ? [] : args.slice(i).map((a) => a.syntax));
+
+  const shown =
+    slot.kind === "flag"
+      ? (cmd.flags ?? []).filter((f) => f.name.startsWith(typing) && !done.includes(f.name)).map(flagSyntax)
+      : slot.kind === "flagValue"
+        ? [...(typing === "" ? [slot.flag.value!] : []), ...after(slot.index)]
+        : // The argument being typed is not shown again, only the ones after it.
+          after(slot.index + (typing === "" ? 0 : 1));
+
+  const fresh = done.length === 0 && typing === "";
+  if (shown.length === 0 && !fresh) return undefined;
+  return { args: shown.join(" "), does: cmd.summary, ...(fresh && cmd.example ? { example: cmd.example } : {}) };
 }
 
 /**
@@ -98,7 +275,7 @@ export const listCommand = (line: string): string | undefined => commandWords("l
 
 export function findSlashCommand(name: string): SlashCommand | undefined {
   const lower = name.toLowerCase();
-  return SLASH_COMMANDS.find((c) => c.name === lower);
+  return SLASH_COMMANDS.find((c) => c.name === lower || c.aliases?.includes(lower));
 }
 
 /** "Usage: /whois <nick>", from the command table, so it matches /help and the omnibox. */

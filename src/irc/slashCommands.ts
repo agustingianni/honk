@@ -16,7 +16,20 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { banMask, channelOnly, insideOnly, isMask, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
+import {
+  banMask,
+  channelOnly,
+  description,
+  findSlashCommand,
+  insideOnly,
+  isMask,
+  modeLines,
+  SLASH_COMMANDS,
+  syntax,
+  topicToDelete,
+  unbanMasks,
+  usage,
+} from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -196,7 +209,9 @@ export class Commands {
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
-    const cmd = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
+    const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
+    // An alias such as /j runs as its command: the table in commands.ts lists them.
+    const cmd = findSlashCommand(typed)?.name ?? typed;
     const rest = spaceIdx === -1 ? "" : line.slice(spaceIdx + 1).trim();
     const args = rest ? rest.split(/\s+/) : [];
 
@@ -220,11 +235,21 @@ export class Commands {
 
     switch (cmd) {
       case "help": {
+        if (args[0]) {
+          const name = args[0].replace(/^\//, "");
+          const c = findSlashCommand(name);
+          if (!c) return reply(`No command /${name}. Type /help for the list.`, "error");
+          reply(syntax(c));
+          reply(`${description(c)}.`);
+          if (c.aliases) reply(`Also: ${c.aliases.map((a) => `/${a}`).join(", ")}`);
+          if (c.example) reply(`Example: ${c.example}`);
+          return;
+        }
         // One line per command. No padding: the chat column can be narrow, and padded
         // columns would wrap every line.
         reply("Commands:");
         for (const c of SLASH_COMMANDS) {
-          reply(`${syntax(c)} - ${c.summary}`);
+          reply(`${syntax(c)} - ${description(c)}`);
         }
         reply("Press Ctrl+K for the omnibox, then ? to see what it does. Ctrl+F searches your chat logs.");
         return;
@@ -325,7 +350,6 @@ export class Commands {
         return;
       }
 
-      case "j":
       case "join": {
         if (!session || !server) return reply(notConnectedText(server), "error");
         // "/join" alone in a channel you are not in (kicked, or its join refused) joins it.
@@ -362,9 +386,7 @@ export class Commands {
         return;
       }
 
-      case "p":
-      case "part":
-      case "leave": {
+      case "part": {
         const named = args[0] !== undefined && isChannelName(args[0]);
         const target = named ? args[0]! : activeBuffer;
         const reason = named ? args.slice(1).join(" ") : rest;
@@ -636,8 +658,7 @@ export class Commands {
         return;
       }
 
-      case "quit":
-      case "exit": {
+      case "quit": {
         this.host.disconnectAll();
         return "quit";
       }
