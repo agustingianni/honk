@@ -35,6 +35,11 @@ A channel or **DM** that you chose to keep in the Pinned section at the top of
 the sidebar, apart from its **Server**'s group. `*status` is never pinned.
 _Avoid_: starred, favorite
 
+**Command hint**:
+The dimmed text after the cursor while you type a slash command: the arguments
+still to type, what the command does, and an example.
+_Avoid_: ghost text, autosuggestion, placeholder
+
 **Line**:
 One entry in a **Buffer**: a **Chat line** or an **Event**.
 _Avoid_: message (except for the "message" kind of Chat line), entry, row

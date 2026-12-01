@@ -16,7 +16,20 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts"
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
-import { banMask, channelOnly, insideOnly, isMask, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
+import {
+  banMask,
+  channelOnly,
+  description,
+  findSlashCommand,
+  insideOnly,
+  isMask,
+  modeLines,
+  SLASH_COMMANDS,
+  syntax,
+  topicToDelete,
+  unbanMasks,
+  usage,
+} from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -220,11 +233,20 @@ export class Commands {
 
     switch (cmd) {
       case "help": {
+        if (args[0]) {
+          const c = findSlashCommand(args[0].replace(/^\//, ""));
+          if (!c) return reply(`No command /${args[0].replace(/^\//, "")}. Type /help for the list.`, "error");
+          reply(syntax(c));
+          reply(`${description(c)}.`);
+          if (c.aliases) reply(`Also: ${c.aliases.map((a) => `/${a}`).join(", ")}`);
+          if (c.example) reply(`Example: ${c.example}`);
+          return;
+        }
         // One line per command. No padding: the chat column can be narrow, and padded
         // columns would wrap every line.
         reply("Commands:");
         for (const c of SLASH_COMMANDS) {
-          reply(`${syntax(c)} - ${c.summary}`);
+          reply(`${syntax(c)} - ${description(c)}`);
         }
         reply("Press Ctrl+K for the omnibox, then ? to see what it does. Ctrl+F searches your chat logs.");
         return;

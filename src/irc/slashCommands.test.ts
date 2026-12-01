@@ -456,8 +456,25 @@ describe("Commands", () => {
   test("/away and /notice are in the command table, for /help, completion and the omnibox", () => {
     const { replies, commands } = setup();
     commands.run("help");
-    expect(replies).toContain("system: /away [text] - Set yourself away with a text, or come back with none");
+    expect(replies).toContain("system: /away [text] - Set yourself away. With no text, come back");
     expect(replies).toContain("system: /notice <nick|#channel> <text> - Send a notice");
+  });
+
+  test("/help with a command shows its syntax, all it does, its aliases and an example", () => {
+    const { replies, commands } = setup();
+    commands.run("help part");
+    expect(replies).toEqual([
+      "system: /part [#channel] [reason]",
+      "system: Leave a channel, or close this DM.",
+      "system: Also: /p, /leave",
+      "system: Example: /part #rust bye",
+    ]);
+    replies.length = 0;
+    commands.run("help /j");
+    expect(replies[0]).toBe("system: /join <#channel>[,#more] [key]");
+    replies.length = 0;
+    commands.run("help frobnicate");
+    expect(replies).toEqual(["error: No command /frobnicate. Type /help for the list."]);
   });
 
   test("an unknown command points to /help, and /quit returns quit", () => {

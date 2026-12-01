@@ -5,6 +5,7 @@ import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
 import {
+  description,
   findSlashCommand,
   listCommand,
   needsArgs,
@@ -644,7 +645,7 @@ export function Omnibox({
           // The label starts with "/", so the name's positions move by one.
           highlights: labelHighlights(match, cmd.name.length + 1, 1),
           labelColor: theme.cyan,
-          detail: cmd.summary,
+          detail: description(cmd),
           ...slashAction(cmd),
         }));
       if (matches.length === 0 && word) {
