@@ -69,7 +69,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
       }
       return pinning;
     },
-    kickedKey: () => undefined,
+    joinKey: () => undefined,
+    useKeys: () => {},
     focus: () => {},
     joining: (_id, channel) => void joining.push(channel),
     askingTopic: (_id, channel) => void asked.push(channel),

@@ -242,6 +242,8 @@ export type LoadedConfig = AppConfig & {
    * whether the command line named its nick (see startServers).
    */
   addedServer?: AddedServer;
+  /** The channel keys in a URL on the command line, for this run only: never in a config (#319). */
+  joinKeys?: { serverId: string; keys: Record<string, string> };
 };
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
@@ -257,7 +259,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & { addedServer?: AddedServer } = {
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "joinKeys"> = {
     servers: [],
     path: typeof flags.config === "string" ? candidates[0] : undefined,
   };
@@ -337,6 +339,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
       // Not in the config file: honk remembers it after its first login (docs/adr/0006).
       ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined } }),
+      ...(target.keys ? { joinKeys: { serverId: merged.id, keys: target.keys } } : {}),
     };
   }
 

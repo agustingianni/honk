@@ -6,6 +6,8 @@
  * 512 bytes.
  */
 
+import { InvalidLineError } from "./message.ts";
+
 /** UTF-8 bytes of `s`, without encoding it. */
 export const byteLength = (s: string): number => Buffer.byteLength(s, "utf8");
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -114,10 +116,20 @@ export interface ChannelJoin {
  * With one long line, ergo refuses it all (417), InspIRCd cuts it and joins a wrong
  * channel name, and Solanum stops at its CHANLIMIT.
  */
+/** What can't be in a JOIN's channel name or key: "JOIN #a,#b k1,k2" is split on these. */
+const BREAKS_JOIN = /[ ,\r\n\0]/;
+
+/** False when the channel's name or key would split the JOIN line, or add a command to it. */
+export function fitsJoin(c: ChannelJoin): boolean {
+  return !BREAKS_JOIN.test(c.name) && (c.key === undefined || !BREAKS_JOIN.test(c.key));
+}
+
 export function packJoin(
   channels: readonly ChannelJoin[],
   o: { maxBytes?: number; targmax?: number } = {},
 ): string[] {
+  const bad = channels.find((c) => !fitsJoin(c));
+  if (bad) throw new InvalidLineError(`JOIN of ${JSON.stringify(bad.name)}: a name or key with a space, comma or line break`);
   const max = o.maxBytes ?? MAX_SEND_BYTES;
   const targmax = o.targmax ?? Infinity;
   const ordered = [...channels.filter((c) => c.key !== undefined), ...channels.filter((c) => c.key === undefined)];

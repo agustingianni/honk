@@ -71,6 +71,7 @@ describe("parseConnectArgs", () => {
       host: "irc.example.org",
       tls: false,
       channels: ["#honk"],
+      keys: { "#honk": "secret" },
     });
     expect(parse("ircs://irc.libera.chat:6697")).toEqual({
       host: "irc.libera.chat",
@@ -80,6 +81,23 @@ describe("parseConnectArgs", () => {
     });
     expect(parse("irc://irc.example.org/alice,isnick")).toMatchObject({ channels: [] });
     expect(parse("IRCS://irc.libera.chat/ alex #more")).toMatchObject({ nick: "alex", channels: ["#more"] });
+  });
+
+  test("the text after ? in a URL is the key of its first channel, as in JOIN #a,#b key", () => {
+    expect(parse("irc://irc.example.org/#secret?key123")).toEqual({
+      host: "irc.example.org",
+      tls: false,
+      channels: ["#secret"],
+      keys: { "#secret": "key123" },
+    });
+    expect(parse("ircs://irc.example.org/secret,#open?k%40y")).toMatchObject({
+      channels: ["#secret", "#open"],
+      keys: { "#secret": "k@y" },
+    });
+    // No channel, or an empty key: no key.
+    expect(parse("ircs://irc.example.org/?key123")).not.toHaveProperty("keys");
+    expect(parse("ircs://irc.example.org/#honk?")).not.toHaveProperty("keys");
+    expect(parse("irc://irc.example.org/alice,isnick?key123")).not.toHaveProperty("keys");
   });
 
   test("says what is wrong, never takes a flag or a bad port as the host", () => {

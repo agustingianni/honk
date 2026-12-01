@@ -350,6 +350,18 @@ describe("a server on the command line", () => {
     expect(load([], file).addedServer).toBeUndefined();
   });
 
+  test("the key in a URL is for this run only, not in the server's config (#319)", () => {
+    const config = load(["ircs://irc.example.org/#secret?key123"]);
+    expect(config.joinKeys).toEqual({ serverId: "irc.example.org", keys: { "#secret": "key123" } });
+    expect(JSON.stringify(config.servers)).not.toContain("key123");
+    const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
+    expect(load(["ircs://irc.example.org/#secret?key123"], file).joinKeys).toEqual({
+      serverId: "ex",
+      keys: { "#secret": "key123" },
+    });
+    expect(load(["ircs://irc.example.org/#secret"]).joinKeys).toBeUndefined();
+  });
+
   test("a URL after a flag that takes no value is still the server", () => {
     const config = load(["--ascii", "irc://irc.example.org/honk", "--channel", "#more"]);
     expect(config.ascii).toBe(true);

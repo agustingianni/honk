@@ -9,7 +9,7 @@
 
 import type { Isupport } from "./isupport.ts";
 import { nickOf } from "./message.ts";
-import type { ChannelJoin } from "./splitter.ts";
+import { fitsJoin, type ChannelJoin } from "./splitter.ts";
 import { historyOf, type Incoming, type Line } from "./stream.ts";
 
 export interface ModeChange {
@@ -61,12 +61,13 @@ interface ChannelsContext {
   replaying(): boolean;
 }
 
+
 /** A channel join() did not send, and why. */
 export interface RefusedJoin {
   readonly name: string;
-  /** CHANLIMIT for channels that start with one of `prefixes`. */
-  readonly limit: number;
-  readonly prefixes: string;
+  /** For a channel past CHANLIMIT: the limit for channels that start with one of `prefixes`. */
+  readonly limit?: number;
+  readonly prefixes?: string;
   /** For the user: "You are in 15 channels that start with #, the most this server allows." */
   readonly reason: string;
 }
@@ -118,6 +119,11 @@ export class Channels {
     const refused: RefusedJoin[] = [];
     const counts = new Map<string, number>();
     for (const c of channels) {
+      // A space, comma or line break would split the JOIN line, or add a command to it.
+      if (!fitsJoin(c)) {
+        refused.push({ name: c.name, reason: "A channel name or key can't hold a space, a comma or a line break." });
+        continue;
+      }
       const cap = this.isIn(c.name) ? undefined : this.ctx.isupport.chanlimit(c.name.charAt(0));
       if (cap && Number.isFinite(cap.limit)) {
         const n = counts.get(cap.prefixes) ?? this.countWith(cap.prefixes);
@@ -283,7 +289,8 @@ export class Channels {
     for (const c of parseModes(args, this.ctx.isupport.chanmodes, this.ctx.isupport.prefixModes)) {
       if (c.mode !== "k") continue;
       // Some servers show the key to non-ops as "*": keep the one we know then.
-      if (c.add && c.arg && c.arg !== "*") j.key = c.arg;
+      // Nor one a JOIN can't carry (MODE #c +k :a,b): the rejoin goes without it.
+      if (c.add && c.arg && c.arg !== "*" && fitsJoin({ name: j.name, key: c.arg })) j.key = c.arg;
       if (!c.add) j.key = undefined;
     }
   }

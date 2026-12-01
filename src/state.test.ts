@@ -5,6 +5,7 @@ import {
   defaultStatePath,
   defaultStsPath,
   pinsOfServers,
+  startedId,
   startServers,
   emptyState,
   loadState,
@@ -229,6 +230,18 @@ test("a config server with no port still replaces the remembered one on 6697", (
   expect(startServers([libera], undefined, [remembered("irc.libera.chat", "irc.libera.chat", 6697)])).toEqual([
     { config: libera },
   ]);
+});
+
+test("startedId: the id the command line's server got at startup, which can differ from the config's", () => {
+  const url = { id: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
+  const added = { id: "x.example", nickGiven: false };
+  // Another remembered server took the id: this one gets its own.
+  const taken = startServers([url], added, [remembered("x.example", "x.example", 6697)]);
+  expect(startedId([url], taken, "x.example")).toBe("x.example:7000");
+  // The remembered server on the same port: its id.
+  const back = startServers([url], added, [remembered("xnet", "x.example", 7000)]);
+  expect(startedId([url], back, "x.example")).toBe("xnet");
+  expect(startedId([url], back, "nope")).toBeUndefined();
 });
 
 test("a URL to a remembered server keeps what honk remembered, and adds its channels", () => {

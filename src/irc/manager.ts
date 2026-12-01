@@ -265,8 +265,13 @@ interface ServerControl {
    * parted. A /join of one, or a JOIN the server makes for you, ends that.
    */
   left: Map<string, string>;
-  /** The keys of channels you were kicked from (by nameKey), for a /join back. */
-  kickedKeys: Map<string, string>;
+  /**
+   * Keys honk joins with, by nameKey, for channels it is not in yet: the key of a
+   * channel you were kicked from, for a /join back, or the key in an irc:// link
+   * (#319), with the channel's name, to key it again when the casemapping changes.
+   * Only for this run: a key is never saved. Once in, the Session keeps it.
+   */
+  joinKeys: Map<string, { name: string; key: string }>;
 }
 
 /** A server closed in this run (see closeServer): what reopenServer and the next start need. */
@@ -304,7 +309,7 @@ function createControl(): ServerControl {
     motd: [],
     motdAsked: false,
     left: new Map(),
-    kickedKeys: new Map(),
+    joinKeys: new Map(),
   };
 }
 
@@ -684,6 +689,7 @@ export class IrcManager {
     if (!server || server.casemapping === ctrl.keyCasemapping) return;
     ctrl.keyCasemapping = server.casemapping;
     ctrl.left = new Map([...ctrl.left.values()].map((name) => [this.key(serverId, name), name]));
+    ctrl.joinKeys = new Map([...ctrl.joinKeys.values()].map((k) => [this.key(serverId, k.name), k]));
     this.readMarkerTracker.forget(serverId);
     this.forgetPendingRequests(serverId);
     this.outbox.casemappingChanged(serverId);
@@ -1352,13 +1358,15 @@ export class IrcManager {
     const pending = new Set(
       [...session.channels, ...session.rejoining].map((c) => this.key(serverId, c.name)),
     );
-    const want: { name: string }[] = [];
+    const want: { name: string; key?: string }[] = [];
+    const joinKeys = this.getControl(serverId).joinKeys;
     for (const name of this.wantedChannels(serverId, server, first)) {
       const key = this.key(serverId, name);
       // A channel you were kicked from waits for your /join.
       if (pending.has(key) || isKicked(server, name)) continue;
       pending.add(key);
-      want.push({ name });
+      const joinKey = joinKeys.get(key)?.key;
+      want.push(joinKey ? { name, key: joinKey } : { name });
     }
     if (want.length === 0) return;
     for (const r of session.join(want).refused) {
@@ -1518,7 +1526,7 @@ export class IrcManager {
     // Back in a channel you were kicked from, however you got there.
     const server = this.servers.get(serverId);
     if (server && buf?.kicked) putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false });
-    ctrl.kickedKeys.delete(channelKey);
+    ctrl.joinKeys.delete(channelKey);
     // Switch for a /join, or from this server's *status (auto-join at startup).
     // Auto-joins and reconnect re-joins never take focus from another buffer.
     const requested = this.takeRequestedJoin(serverId, channel);
@@ -2296,8 +2304,8 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     const channelKey = this.key(serverId, channel);
     // Kept here, not in the Session: a new Session (a changed config) starts empty.
-    if (joinKeyword !== undefined) ctrl.kickedKeys.set(channelKey, joinKeyword);
-    else ctrl.kickedKeys.delete(channelKey);
+    if (joinKeyword !== undefined) ctrl.joinKeys.set(channelKey, { name: channel, key: joinKeyword });
+    else ctrl.joinKeys.delete(channelKey);
     const server = this.servers.get(serverId);
     const key = this.bufferKey(serverId, channel);
     const buf = server?.buffers[key];
@@ -2370,6 +2378,16 @@ export class IrcManager {
     }
     this.emit();
     return true;
+  }
+
+  /** Joins these channels with these keys, by name, until honk is in them (#319). */
+  useKeys(serverId: string, keys: Readonly<Record<string, string>> = {}): void {
+    const joinKeys = this.getControl(serverId).joinKeys;
+    const session = this.liveSession(serverId);
+    for (const [name, key] of Object.entries(keys)) {
+      // Already in it: no JOIN comes to clear the key, and the Session has its own.
+      if (!session?.isIn(name)) joinKeys.set(this.key(serverId, name), { name, key });
+    }
   }
 
   /**
@@ -2446,7 +2464,7 @@ export class IrcManager {
     ctrl.left.set(channelKey, channel);
     // A /join that is still waiting for its JOIN no longer moves the view there.
     this.requestedJoins.delete(joinKey(serverId, channelKey));
-    ctrl.kickedKeys.delete(channelKey);
+    ctrl.joinKeys.delete(channelKey);
     const session = this.liveSession(serverId);
     // Not in it and no JOIN on the way (kicked, or a /msg #x buffer): nothing to PART.
     if (!session?.wantsIn(channel)) {
@@ -3140,7 +3158,8 @@ export class IrcManager {
     saveServer: (serverId) => this.saveServer(serverId),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
-    kickedKey: (serverId, channel) => this.getControl(serverId).kickedKeys.get(this.key(serverId, channel)),
+    joinKey: (serverId, channel) => this.getControl(serverId).joinKeys.get(this.key(serverId, channel))?.key,
+    useKeys: (serverId, keys) => this.useKeys(serverId, keys),
     reopenServer: (target) => this.reopenServer(target),
     trust: (serverId, fingerprint) => this.trust(serverId, fingerprint),
     focus: (serverId, name) => this.setActive(serverId, name),

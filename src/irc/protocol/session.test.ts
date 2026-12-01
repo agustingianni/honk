@@ -533,6 +533,21 @@ describe("Session", () => {
     expect(s.channels).toEqual([{ name: "#locked", key: "sekrit" }]);
   });
 
+  test("a key from MODE +k that a JOIN can't carry is not used for the rejoin, so the other keys stay in place", async () => {
+    const { s, srv, welcome, advance, start } = setup({ rate: false });
+    await start();
+    await welcome();
+    s.join([{ name: "#locked", key: "sekrit" }, { name: "#open" }]);
+    srv.send(":goose!~g@h JOIN #locked");
+    srv.send(":goose!~g@h JOIN #open");
+    srv.send(":op!o@h MODE #open +k :a,b");
+    await flush();
+    srv.close();
+    await advance(3_000);
+    await welcome();
+    expect(srv.written.filter((l) => l.startsWith("JOIN")).at(-1)).toBe("JOIN #locked,#open sekrit");
+  });
+
   test("a PART echo that comes between a /join and its JOIN keeps the key of that /join", async () => {
     const { s, srv, welcome, start } = setup({ rate: false });
     await start();
@@ -1020,6 +1035,23 @@ describe("Session: join() and CHANLIMIT", () => {
       { name: "#d", limit: 2, prefixes: "#&", reason: "You are in 2 channels that start with # or &, the most this server allows." },
     ]);
     expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual(["JOIN #a,&b"]);
+  });
+
+  test("a name or key that would break the JOIN line is not sent; the result says why", async () => {
+    const { s, srv, start, welcome } = setup();
+    await start();
+    await welcome();
+    const reason = "A channel name or key can't hold a space, a comma or a line break.";
+    const r = s.join([
+      { name: "#ok", key: "k" },
+      { name: "#x", key: "k\r\nPRIVMSG NickServ :SET PASSWORD evil" },
+      { name: "#y", key: "a,b" },
+      { name: "#a b" },
+      { name: "#nul\0" },
+    ]);
+    expect(r.lines).toEqual(["JOIN #ok k"]);
+    expect(r.refused).toEqual(["#x", "#y", "#a b", "#nul\0"].map((name) => ({ name, reason })));
+    expect(srv.written.filter((l) => l.startsWith("JOIN"))).toEqual(["JOIN #ok k"]);
   });
 
   test("without CHANLIMIT every channel is sent", async () => {

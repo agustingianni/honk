@@ -76,8 +76,10 @@ export interface CommandHost {
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
-  /** The key of a channel you were kicked from, for a /join back. */
-  kickedKey(serverId: string, channel: string): string | undefined;
+  /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
+  joinKey(serverId: string, channel: string): string | undefined;
+  /** Joins these channels with these keys, by name, until honk is in them. */
+  useKeys(serverId: string, keys: Readonly<Record<string, string>> | undefined): void;
   /** Brings back a server closed in this run, by host, without connecting. Its id, if there was one. See IrcManager.reopenServer. */
   reopenServer(target: ConnectTarget): string | undefined;
   /** Pins a server's certificate for this run, by the rule in trust.ts, without connecting. See IrcManager.trust. */
@@ -225,7 +227,7 @@ export class Commands {
         }
         const target = parseConnectArgs(args);
         if (typeof target === "string") return reply(`${target} ${usage("connect")}`, "error");
-        const { host, nick: nickArg, channels, fingerprint } = target;
+        const { host, nick: nickArg, channels, fingerprint, keys } = target;
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
         // The one you are on first: two ZNC networks can share a host and port.
@@ -238,6 +240,7 @@ export class Commands {
           const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
           this.host.focus(known.id, STATUS_BUFFER);
+          this.host.useKeys(known.id, keys);
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
@@ -253,6 +256,7 @@ export class Commands {
         }
         const reopened = this.host.reopenServer(target);
         if (reopened) {
+          this.host.useKeys(reopened, keys);
           if (!fingerprint || this.trust(reopened, fingerprint, reply) !== "refused") this.host.connect(reopened);
           return;
         }
@@ -270,6 +274,8 @@ export class Commands {
           // With a pin: connect once it is set.
           autoConnect: !fingerprint,
         });
+        // Before the login, which joins the channels.
+        this.host.useKeys(id, keys);
         if (fingerprint) {
           this.trust(id, fingerprint, reply);
           this.host.connect(id);
@@ -320,9 +326,10 @@ export class Commands {
           .split(",")
           .filter(Boolean)
           .map((c) => (isChannelName(c) ? c : `#${c}`));
-        // A channel you were kicked from rejoins with its key, unless you give another.
+        // A channel you were kicked from, or one from an irc:// link, joins with its key,
+        // unless you give another.
         const descriptions = targets.map((name, i) => {
-          const key = keys[i] || this.host.kickedKey(server.id, name);
+          const key = keys[i] || this.host.joinKey(server.id, name);
           return key ? { name, key } : { name };
         });
         if (descriptions.length === 0) return reply(usage("join"), "error");
