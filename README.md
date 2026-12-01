@@ -302,8 +302,10 @@ The entry then has `"password"` and `"authMethod": "sasl"`, and after
 gets a password, honk makes it mode 0600, so only you can read it.
 
 When the server is in your config file already, `/save` updates its entry. It
-writes only the login and a `tlsFingerprint` you set with `/trust`, and leaves
-your other keys as you wrote them, also `"nick"`:
+writes only what you changed with a command since honk started: the login from
+`/register` or `/verify`, and a `tlsFingerprint` from `/trust`. Your other keys
+stay as you wrote them, also `"nick"`, and also a password you changed in the
+file while honk ran:
 
 ```
 /save

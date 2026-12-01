@@ -128,26 +128,37 @@ export function existingServer(
 }
 
 /**
- * The keys /save writes in an entry the file already has: only those honk knows better
- * than the file, the login and the pin. The rest, such as "nick", stays as you wrote it:
- * the nick honk runs with may be a fallback such as "goose_". A key honk has no value
- * for is left out, so the file keeps its own. So is a value the file already says in
- * its own words: no "authMethod" is "sasl" next to a password, and a pin may be written
- * in lower case or without colons.
+ * What a command changed on a server in this run, which /save then writes in an entry
+ * the file already has: "login" after /register or /verify, "pin" after /trust or
+ * /connect -fingerprint.
+ */
+export interface ChangedThisRun {
+  login?: boolean;
+  pin?: boolean;
+}
+
+/**
+ * The keys /save writes in an entry the file already has: only the login and the pin,
+ * and only those a command changed in this run (see ChangedThisRun). The login honk
+ * loaded at start may be old: you may have changed the file since, and that stays. The
+ * rest, such as "nick", stays as you wrote it too: the nick honk runs with may be a
+ * fallback such as "goose_". A key honk has no value for is left out, so the file
+ * keeps its own. So is a value the file already says in its own words: no
+ * "authMethod" is "sasl" next to a password, and a pin may be written in lower case or
+ * without colons.
  *
  *   file { "id": "lab", "host": "lab.example", "nick": "goose" }
  *   honk { ..., "nick": "goose_", "username": "goose", "password": "pw", "authMethod": "sasl" }
- *     -> { "username": "goose", "password": "pw", "authMethod": "sasl" }
+ *     -> after /register: { "username": "goose", "password": "pw" }
+ *     -> without:         {}
  */
-export function loginKeys(file: Record<string, unknown>, entry: SavedServer): Record<string, unknown> {
+export function loginKeys(file: Record<string, unknown>, entry: SavedServer, changed: ChangedThisRun): Record<string, unknown> {
   const password = entry.password ?? (typeof file.password === "string" ? file.password : undefined);
   const sameMethod = file.authMethod === undefined && authMethodOf({ password }) === entry.authMethod;
   const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
   const values = {
-    username: entry.username,
-    password: entry.password,
-    authMethod: sameMethod ? undefined : entry.authMethod,
-    tlsFingerprint: samePin ? undefined : entry.tlsFingerprint,
+    ...(changed.login ? { username: entry.username, password: entry.password, authMethod: sameMethod ? undefined : entry.authMethod } : {}),
+    ...(changed.pin && !samePin ? { tlsFingerprint: entry.tlsFingerprint } : {}),
   };
   return Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
 }
@@ -254,13 +265,14 @@ function serversArray(text: string): { open: number; close: number } {
 
 /**
  * Adds `entry` to the config file at `configPath`, or creates the file. When the file
- * has the server already (the same host and port), it updates that entry's login and
- * pin instead (see loginKeys), and writes nothing when they are up to date. It reads the
+ * has the server already (the same host and port), it updates the login and pin that
+ * `changed` names in that entry instead (see loginKeys), and writes nothing when they
+ * are up to date. It reads the
  * file now, not the copy honk read at start, so edits made while honk runs are kept.
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
  * When the entry holds a password, the file becomes 0600: only you can read it.
  */
-export function saveServerToConfig(configPath: string, entry: SavedServer): SaveResult {
+export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun = {}): SaveResult {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
   const secret = { secret: entry.password !== undefined };
@@ -271,7 +283,7 @@ export function saveServerToConfig(configPath: string, entry: SavedServer): Save
       // The entry existingServer found: the first with its host, port and id.
       const id = configEntryId(existing.file);
       const sameHost = isSameHost(entry);
-      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry));
+      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry, changed));
       if (after === before) return "up-to-date";
       writeFileAtomic(path, after!, secret);
       return "updated";

@@ -170,3 +170,36 @@ test("/save after /register on a server from the config updates its entry in pla
   await settle();
   expect(texts("lab").at(-1)).toBe(`Wargames in ${path} is already up to date.`);
 });
+
+test("/save does not write back the password honk loaded at start, which the file may have changed since (#413)", async () => {
+  const text = (password: string) =>
+    `{\n  "servers": [\n    { "id": "lab", "host": "127.0.0.1", "port": ${irc.port}, "tls": false, "nick": "goose", "password": "${password}" }\n  ]\n}\n`;
+  writeFileSync(path, text("old-pw"));
+  for (const s of loadConfig(["--config", path]).servers) m.addServer({ ...s, autoConnect: false });
+  // You change the password in the file while honk runs.
+  writeFileSync(path, text("new-pw"));
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(readFileSync(path, "utf-8")).toBe(text("new-pw"));
+  expect(texts("lab").at(-1)).toBe(`lab in ${path} is already up to date.`);
+});
+
+test("/save writes a pin set with /trust in this run to the server's entry (#413)", async () => {
+  const secure = await FakeIrcd.start({ network: "Wargames", tls: true });
+  try {
+    const pin = secure.certFingerprint!;
+    const text = `{ "servers": [ { "id": "lab", "host": "127.0.0.1", "port": ${secure.port}, "nick": "goose" } ] }\n`;
+    writeFileSync(path, text);
+    for (const s of loadConfig(["--config", path]).servers) m.addServer({ ...s, autoConnect: false });
+    m.runCommandOn("lab", "/save");
+    await settle();
+    expect(readFileSync(path, "utf-8")).toBe(text);
+    m.runCommandOn("lab", `/trust ${pin}`);
+    m.runCommandOn("lab", "/save");
+    await settle();
+    expect(readFileSync(path, "utf-8")).toBe(text.replace('"nick": "goose"', `"nick": "goose", "tlsFingerprint": "${pin}"`));
+    expect(texts("lab").at(-1)).toBe(`Updated lab in ${path}.`);
+  } finally {
+    await secure.stop();
+  }
+});

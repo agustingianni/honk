@@ -75,9 +75,11 @@ and both happen when the user asks:
   the file gets a password, honk makes it mode 0600, so only you can read it
   (not on Windows).
 - When the config already has that server (the same host and port), `/save`
-  updates its entry instead: only the keys honk knows better than the file,
-  `username`, `password`, `authMethod` and a `tlsFingerprint` set with
-  `/trust`. It never rewrites `nick`, `channels` or any other key, because
+  updates its entry instead: only the keys a command changed in this run.
+  That is `username`, `password` and `authMethod` after `/register` or
+  `/verify`, and `tlsFingerprint` after `/trust` or `/connect -fingerprint`.
+  The login honk loaded at start may be old, because you may have edited the
+  file since, so `/save` does not write it back. It never rewrites `nick`, `channels` or any other key, because
   the nick honk runs with may be a fallback such as `goose_`, and it never
   deletes a key. It prints "Updated HonkLab in ...", or "HonkLab in ... is
   already up to date." and writes nothing. A different server with the same

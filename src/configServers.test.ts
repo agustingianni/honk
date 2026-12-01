@@ -275,17 +275,22 @@ test("setKeysInConfigText replaces the keys that are there, adds the others, and
   expect(setKeysInConfigText('{ "servers": [ {} ] }', () => true, { a: 1, b: ["x"] })).toBe('{ "servers": [ { "a": 1, "b": ["x"] } ] }');
 });
 
-test("loginKeys takes only the login and the pin, and leaves out what the file already says (#413)", () => {
+test("loginKeys takes only the login and the pin a command changed, and leaves out what the file already says (#413)", () => {
   const entry = savedServer({ ...otw, nick: "goose_", name: otw.host, port: 6697, tls: true, channels: ["#a"], username: "goose", password: "pw", authMethod: "sasl", tlsFingerprint: PIN });
   // Not the running nick, which may be a fallback, nor the channels.
-  expect(loginKeys({ host: otw.host, nick: "goose" }, entry)).toEqual({ username: "goose", password: "pw", tlsFingerprint: PIN });
-  expect(loginKeys({ host: otw.host, authMethod: "nickserv", tlsFingerprint: PIN.replace(/:/g, "").toLowerCase() }, entry)).toEqual({
+  const both = { login: true, pin: true };
+  expect(loginKeys({ host: otw.host, nick: "goose" }, entry, both)).toEqual({ username: "goose", password: "pw", tlsFingerprint: PIN });
+  // Only what a command changed in this run: the login honk loaded at start may be old.
+  expect(loginKeys({ host: otw.host, password: "newer" }, entry, {})).toEqual({});
+  expect(loginKeys({ host: otw.host, password: "newer" }, entry, { pin: true })).toEqual({ tlsFingerprint: PIN });
+  expect(loginKeys({ host: otw.host }, entry, { login: true })).toEqual({ username: "goose", password: "pw" });
+  expect(loginKeys({ host: otw.host, authMethod: "nickserv", tlsFingerprint: PIN.replace(/:/g, "").toLowerCase() }, entry, both)).toEqual({
     username: "goose",
     password: "pw",
     authMethod: "sasl",
   });
   // Nothing known: nothing to write, and the file keeps its own keys.
-  expect(loginKeys({ host: otw.host, password: "mine" }, savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [] }))).toEqual({});
+  expect(loginKeys({ host: otw.host, password: "mine" }, savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [] }), both)).toEqual({});
 });
 
 test("/save on a server the file has updates its login in place, writes 0600, and nothing when up to date (#413)", () => {
@@ -300,20 +305,23 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   writeFileSync(path, text);
   chmodSync(path, 0o644);
   const entry = savedServer({ ...otw, nick: "goose_", name: "OverTheWire", port: 6697, tls: true, channels: [], username: "goose", password: "new", authMethod: "sasl" });
-  expect(saveServerToConfig(path, entry)).toBe("updated");
+  // Without a /register in this run, the file's password stays: it may be newer.
+  expect(saveServerToConfig(path, entry)).toBe("up-to-date");
+  expect(readFileSync(path, "utf-8")).toBe(text);
+  expect(saveServerToConfig(path, entry, { login: true })).toBe("updated");
   // Only the login changed: the nick, the channels and the layout stay as written.
   expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('["#wargames"]', '["#wargames"], "username": "goose"'));
   expect(modeOf(path)).toBe("600");
 
   chmodSync(path, 0o644);
   const mtime = statSync(path).mtimeMs;
-  expect(saveServerToConfig(path, entry)).toBe("up-to-date");
+  expect(saveServerToConfig(path, entry, { login: true })).toBe("up-to-date");
   expect(statSync(path).mtimeMs).toBe(mtime);
   expect(modeOf(path)).toBe("644");
   // Two entries with the same host and port: the one with this server's id gets the login.
   const two = `{ "servers": [ { "id": "a", "host": "h.example" }, { "id": "b", "host": "h.example" } ] }\n`;
   writeFileSync(path, two);
-  expect(saveServerToConfig(path, { id: "b", host: "h.example", nick: "bob", password: "pw" })).toBe("updated");
+  expect(saveServerToConfig(path, { id: "b", host: "h.example", nick: "bob", password: "pw" }, { login: true })).toBe("updated");
   expect(readFileSync(path, "utf-8")).toBe(two.replace('{ "id": "b", "host": "h.example" }', '{ "id": "b", "host": "h.example", "password": "pw" }'));
   writeFileSync(path, text);
   // Another server with the same id is still not touched.

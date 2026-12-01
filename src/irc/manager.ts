@@ -142,7 +142,7 @@ import {
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { type ChangedThisRun, saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -222,6 +222,8 @@ interface ServerControl {
   added?: "new" | "remembered" | "link";
   /** A link opened this remembered server: what it changed, which honk does not save (see addServer). */
   linkOnly?: LinkOnly;
+  /** The login or pin a command set in this run, which /save writes (see ChangedThisRun). */
+  changedThisRun: ChangedThisRun;
   /** Turned off with /disconnect, so it comes back disconnected. Quitting honk does not set it. */
   stayOff: boolean;
   /** The nick this login asked for, once the server refused it and honk tried another. */
@@ -328,6 +330,7 @@ interface ClosedServer {
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
+    changedThisRun: {},
     stayOff: false,
     fatalError: false,
     registered: false,
@@ -2930,6 +2933,7 @@ export class IrcManager {
     if (pinning.kind === "set") {
       server.config = pinning.config;
       this.pinnedByCommand.add(serverId);
+      this.getControl(serverId).changedThisRun.pin = true;
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", pinning.text));
     }
     return pinning;
@@ -3501,6 +3505,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.config = { ...server.config, username: account, password, authMethod: "sasl" };
+    this.getControl(serverId).changedThisRun.login = true;
     const conn = this.conns.get(serverId);
     if (conn) {
       conn.config = server.config;
@@ -3516,8 +3521,8 @@ export class IrcManager {
    * /save: copies the server into the config file's "servers" (see configServers.ts),
    * with the channels it should be in and the login honk uses on it: the one from
    * --password, or from /register and /verify. From then on the config owns it, so honk
-   * no longer remembers it in state.json. A server the file has already gets only its
-   * login and pin updated (see loginKeys). Returns the one line to show, which never
+   * no longer remembers it in state.json. A server the file has already gets only the
+   * login and pin a command set in this run (see loginKeys). Returns the one line to show, which never
    * holds the password:
    *
    *   Saved HonkLab to /home/goose/.config/honk/config.json.
@@ -3549,17 +3554,19 @@ export class IrcManager {
     });
     let result: SaveResult;
     try {
-      result = saveServerToConfig(path, entry);
+      result = saveServerToConfig(path, entry, this.getControl(serverId).changedThisRun);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
+    // The file holds what the commands changed now.
+    const ctrl = this.getControl(serverId);
+    ctrl.changedThisRun = {};
     if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
-    const ctrl = this.getControl(serverId);
     ctrl.added = undefined;
     ctrl.linkOnly = undefined;
     this.pinnedByCommand.delete(serverId);
