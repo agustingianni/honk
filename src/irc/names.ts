@@ -153,6 +153,18 @@ export function mentionsNick(text: string, nick: string, mapping: Casemapping): 
 }
 
 /**
+ * True if `text` names any of `words` as a whole word, as mentionsNick checks a nick:
+ * your nick and your highlight words (#362). A word may hold spaces or "+" and ".":
+ *
+ *   mentionsAny("Deploy failed on web1", ["goose", "deploy failed"], "rfc1459") -> true
+ *   mentionsAny("I like c++.", ["c++"], "rfc1459")                             -> true
+ *   mentionsAny("honking geese", ["honk"], "rfc1459")                          -> false
+ */
+export function mentionsAny(text: string, words: readonly (string | undefined)[], mapping: Casemapping): boolean {
+  return words.some((word) => word !== undefined && mentionsNick(text, word, mapping));
+}
+
+/**
  * A target that sends a message to some members of a channel only: one or more
  * STATUSMSG characters, then the channel. Undefined for any other target.
  *

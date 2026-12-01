@@ -9,7 +9,7 @@ import type { LineTags } from "./ircLine.ts";
 const TAGS: LineTags = { time: 0, timeFromServer: false };
 
 /** A Chat whose host records each Line as "buffer: from text" and each Log row as "buffer: kind from". */
-function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+") {
+function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highlights: string[] = []) {
   const server = testServer("lab", [], { nick });
   const shown: string[] = [];
   const mentions: string[] = [];
@@ -31,6 +31,7 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+") {
       return echoes.includes(part.text);
     },
     statusmsg: () => statusmsg,
+    highlights: () => highlights,
   };
   return { shown, mentions, logged, renamed, echoTargets, chat: new Chat(host) };
 }
@@ -47,6 +48,29 @@ describe("Chat", () => {
     chat.privmsg("lab", line("privmsg", "alice", "#rust", "GOOSE{M}: hi"), TAGS);
     chat.privmsg("lab", line("privmsg", "alice", "#rust", "goose: hi"), TAGS);
     expect(mentions).toEqual(["GOOSE{M}: hi"]);
+  });
+
+  test("a line with a highlight word is a Mention: whole words, any case, spaces and regex characters", () => {
+    const { mentions, chat } = setup([], "goose", "@+", ["honk", "deploy failed", "c++", "honk.js"]);
+    const texts = [
+      "anyone tried Honk?",
+      "honking geese",
+      "DEPLOY FAILED on web1",
+      "deploy is failed",
+      "I write c++.",
+      "I write c+",
+      "see honk.js",
+      "see honkXjs",
+    ];
+    for (const text of texts) chat.privmsg("lab", line("privmsg", "alice", "#rust", text), TAGS);
+    expect(mentions).toEqual(["anyone tried Honk?", "DEPLOY FAILED on web1", "I write c++.", "see honk.js"]);
+  });
+
+  test("your own line with a highlight word is no Mention; a DM still is one without it", () => {
+    const { mentions, chat } = setup([], "goose", "@+", ["honk"]);
+    chat.privmsg("lab", line("privmsg", "goose", "#rust", "honk is my client"), TAGS);
+    chat.privmsg("lab", line("privmsg", "dave", "goose", "hi"), TAGS);
+    expect(mentions).toEqual(["hi"]);
   });
 
   test("a DM goes to the Buffer of the sender, and takes their casing", () => {

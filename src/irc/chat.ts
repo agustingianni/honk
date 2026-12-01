@@ -19,7 +19,7 @@ import {
   casemappingOf,
   isChannelName,
   isUserSender,
-  mentionsNick,
+  mentionsAny,
   routeLine,
   sameNick,
   statusLine,
@@ -49,6 +49,8 @@ export interface ChatHost {
   takeEcho(serverId: string, target: string, part: SentPart, tags: LineTags): boolean;
   /** The server's STATUSMSG characters, such as "@+". See statusLine. */
   statusmsg(serverId: string): string;
+  /** Your highlight words on this server: the top-level ones and the server's own. */
+  highlights(serverId: string): readonly string[];
 }
 
 export class Chat {
@@ -107,7 +109,7 @@ export class Chat {
     if (!isSelf && !isChannelName(target)) this.host.renameBuffer(serverId, target, target);
     // Someone who writes is back, so their next "is away" shows again, even with the same text.
     if (!isSelf) this.host.spoke(serverId, from);
-    const isMention = !isSelf && isMentionIn(server, target, text);
+    const isMention = !isSelf && isMentionIn(server, target, text, this.host.highlights(serverId));
 
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split
@@ -144,12 +146,20 @@ export function isShown(type: "privmsg" | "notice", ctcp: Ctcp | undefined): boo
 }
 
 /**
- * True if a line with `text` in `target` is a Mention: it names your nick, or it is
- * in a DM. Your own lines never are; the callers check that.
+ * True if a line with `text` in `target` is a Mention: it is in a DM, or it names your
+ * nick or one of your `highlights` as a whole word (#362). Your own lines never are; the
+ * callers check that.
+ *
+ *   highlights ["deploy failed"]: "#ops", "Deploy failed on web1" -> true
+ *   highlights ["honk"]:          "#ops", "honking geese"         -> false
  */
-export function isMentionIn(server: ServerState | undefined, target: string, text: string): boolean {
-  const nick = server?.nick;
-  return !isChannelName(target) || (nick !== undefined && mentionsNick(text, nick, casemappingOf(server)));
+export function isMentionIn(
+  server: ServerState | undefined,
+  target: string,
+  text: string,
+  highlights: readonly string[],
+): boolean {
+  return !isChannelName(target) || mentionsAny(text, [server?.nick, ...highlights], casemappingOf(server));
 }
 
 /**

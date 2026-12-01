@@ -388,7 +388,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -560,9 +560,29 @@ To back the log up, copy `logs.db` together with `logs.db-wal` and
 `logs.db-shm` when they exist, or run
 `sqlite3 ~/.local/share/honk/logs.db "VACUUM INTO 'backup.db'"`.
 
+### Highlight words
+
+A channel line that names your nick is a mention: honk colors the line, marks
+the channel in the sidebar, and sends a notification. To get the same for
+other words, list them in `highlights` at the top level of the config file. A
+server's own `highlights` add words for that server only:
+
+```json
+{ "highlights": ["honk", "c++"],
+  "servers": [{ "id": "work", "host": "irc.example.org", "nick": "goose",
+                "highlights": ["deploy failed"] }] }
+```
+
+With this config, `<alice> anyone tried Honk?` is a mention on every server,
+and `<bob> Deploy failed on web1` is one on `work`. A word matches only as a
+whole word, in any case: `honk` matches `Honk!` but not `honking`. A word can
+hold spaces, and characters such as `+` and `.` match as they are. Your own
+lines are never mentions. An empty word is a config error.
+
 ### Notifications
 
-When someone mentions your nick or sends you a DM, honk shows a desktop
+When someone mentions your nick or one of your [highlight
+words](#highlight-words), or sends you a DM, honk shows a desktop
 notification. It does not notify for the buffer on screen while you are at the
 terminal: its window has focus, and in the last 2 minutes you pressed a key,
 clicked, scrolled, or came back to the window. In a terminal that does not report focus, such as tmux
