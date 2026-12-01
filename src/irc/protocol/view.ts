@@ -48,6 +48,10 @@ export type Known =
    */
   | { readonly type: "markread"; readonly target: string; readonly time: number | undefined }
   | { readonly type: "error"; readonly text: string }
+  /** `from`, an IRC operator or a server, wrote `text` to every user with +w. */
+  | { readonly type: "wallops"; readonly from: string; readonly text: string }
+  /** `by`, an IRC operator or a server, cut `nick` off the network. */
+  | { readonly type: "kill"; readonly by: string; readonly nick: string; readonly reason: string }
   | {
       readonly type: "standard-reply";
       readonly level: "FAIL" | "WARN" | "NOTE";
@@ -109,6 +113,10 @@ export function view(m: Message): Known | undefined {
       return { type: "markread", target: param(m, 0), time: parseTimestampParam(m.params[1]) };
     case "ERROR":
       return { type: "error", text: param(m, 0) };
+    case "WALLOPS":
+      return { type: "wallops", from: nick, text: param(m, 0) };
+    case "KILL":
+      return { type: "kill", by: nick, nick: param(m, 0), reason: param(m, 1) };
     case "FAIL":
     case "WARN":
     case "NOTE":

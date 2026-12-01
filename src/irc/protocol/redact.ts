@@ -8,11 +8,15 @@ import type { Mechanism } from "./sasl.ts";
 
 /**
  * A line for the trace, sent or received (an echo), with passwords hidden: PASS, OPER,
- * NickServ IDENTIFY (all after our account name: a password may have spaces) and the
- * SASL payload. `sasl` is the mechanism in use: its name in "AUTHENTICATE PLAIN" stays.
+ * NickServ IDENTIFY (all after our account name: a password may have spaces), the
+ * SASL payload, and the password of REGISTER and the code of VERIFY
+ * (draft/account-registration). `sasl` is the mechanism in use: its name in
+ * "AUTHENTICATE PLAIN" stays.
  *
  *   redact("PRIVMSG NickServ :IDENTIFY goose correct horse", "goose", undefined)
  *   -> "PRIVMSG NickServ :IDENTIFY goose <hidden>"
+ *   redact("REGISTER * goose@example.org :correct horse", "goose", undefined)
+ *   -> "REGISTER * goose@example.org <hidden>"
  */
 export function redact(line: string, account: string, sasl: Mechanism | undefined): string {
   const prefix = /^(@\S+ )?(:\S+ )?/.exec(line)?.[0] ?? "";
@@ -21,6 +25,14 @@ export function redact(line: string, account: string, sasl: Mechanism | undefine
   if (/^PASS /i.test(body)) return hide(body.slice(0, 5));
   const oper = /^OPER \S+ /i.exec(body);
   if (oper) return hide(oper[0]);
+  // All after the account (and the email) is the secret. The server's replies, such as
+  // ":srv REGISTER SUCCESS goose :Account created", have a source and hold none. Ours
+  // have none, so "VERIFY success 39281" for the account "success" is hidden too.
+  const fromServer = /(?:^| ):\S+ $/.test(prefix);
+  if (!(fromServer && /^(?:REGISTER|VERIFY) (?:SUCCESS|VERIFICATION_REQUIRED) /.test(body))) {
+    const kept = /^(?:REGISTER \S+ \S+ |VERIFY \S+ )/i.exec(body)?.[0];
+    if (kept) return hide(kept);
+  }
   const identify = /^(?:PRIVMSG NickServ :|NS |NICKSERV )IDENTIFY /i.exec(body);
   if (identify) {
     const rest = body.slice(identify[0].length);

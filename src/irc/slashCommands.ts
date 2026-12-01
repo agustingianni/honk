@@ -12,6 +12,7 @@
 
 import { defaultNick, newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
@@ -30,8 +31,10 @@ import {
   unbanMasks,
   usage,
 } from "./commands.ts";
+import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
+import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -114,19 +117,34 @@ export interface CommandHost {
   focus(serverId: string, name: string): void;
   /** You asked to join `channel`, so its JOIN puts it on screen. */
   joining(serverId: string, channel: string): void;
-  /** You typed /topic in `channel`, so its topic reply always shows, with who set it. */
-  askingTopic(serverId: string, channel: string): void;
+  /**
+   * You asked for a reply that shows only when asked, by channel, nick or WHO mask. See
+   * AskedReplies.
+   *
+   * - "topic": /topic, whose reply always shows, with who set it.
+   * - "modes": the modes of a channel or of your nick (/mode, /umode, /raw MODE #honk):
+   *   its 324 and 329, or the 221, show where you typed it.
+   * - "bans", "excepts", "invex", "quiets": a list of a channel (/banlist, /mode b),
+   *   which shows when it ends.
+   * - "who", "whowas", "names": the commands of those names.
+   */
+  asking(serverId: string, kind: AskedKind, name: string): void;
   /** You typed /motd, so the whole MOTD shows, even one honk has seen. */
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
-  /** You asked for a channel's modes (/mode, /raw MODE #honk), so its 324 and 329 replies show. */
-  askingModes(serverId: string, channel: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
+  /** You sent REGISTER with `password`: on success, a reconnect logs in with it. See AccountRegistrations. */
+  registering(serverId: string, password: string): void;
+  /**
+   * /join 0, confirmed: sends JOIN 0, which leaves every channel, and marks each one left
+   * as /part does, so a reconnect does not join it again. See IrcManager.leaveAll.
+   */
+  leaveAll(serverId: string): void;
   /** The host of `nick`, if honk saw it in a channel. See UserLists.hostOf. */
   hostOf(serverId: string, nick: string): string | undefined;
   /** /cycle: PART and JOIN `channel` again, keeping its buffer. The reason as sent. See IrcManager.cycle. */
@@ -169,8 +187,18 @@ export interface CommandHost {
 export class Commands {
   /** Per server, the masks /ignore -server sent SILENCE for, so /unignore takes them back. */
   private readonly silenced = new Map<string, Set<string>>();
+  /**
+   * The server where "/join 0" asked "Leave all N channels?". Only the very next
+   * command can confirm it, with "/join 0" again on the same server.
+   */
+  private leaveAllAsked: string | undefined;
 
   constructor(private readonly host: CommandHost) {}
+
+  /** You sent a chat line: like any other command, it drops the question of "/join 0". */
+  textSent(): void {
+    this.leaveAllAsked = undefined;
+  }
 
   /**
    * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
@@ -224,6 +252,49 @@ export class Commands {
     if (session && this.silenced.get(server.id)?.delete(nameKey(full, casemappingOf(server)))) session.send("SILENCE", [`-${full}`]);
   }
 
+  /**
+   * A MODE that asks for something: no modes asks for the modes of a channel (324) or of
+   * your nick (221), and list letters alone ask for those lists. Their replies then show.
+   *
+   *   MODE #honk  -> "modes"    MODE goose  -> "modes"    MODE #honk b  -> "bans"
+   */
+  private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
+    if (target.includes(",")) return;
+    const channel = isChannelName(target);
+    if (modes.length === 0) {
+      // Not someone else's nick: no 221 answers it.
+      if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.asking(server.id, "modes", target);
+      return;
+    }
+    if (channel) for (const kind of modeListsAsked(modes, session.isupport)) this.host.asking(server.id, kind, target);
+  }
+
+  /**
+   * A line typed with /raw that asks for a reply: it then shows as it does for the
+   * command of that name. A bouncer also sends some unasked, such as the modes when it
+   * joins a channel again, and those do not show.
+   *
+   *   MODE #honk -> see askingMode    WHO #honk o -> "who"    WHOWAS bob -> "whowas"    NAMES #honk -> "names"
+   */
+  private askingRaw(server: ServerState, session: Session, line: string): void {
+    const sent = parseMessage(line);
+    const [target, ...more] = sent?.params ?? [];
+    if (!sent || target === undefined) return;
+    switch (sent.command) {
+      case "MODE":
+        return this.askingMode(server, session, target, more);
+      case "WHO":
+        // Also "WHO #honk o" (the operators). Not a WHOX "WHO #honk %nuh": its rows are 354, not 352.
+        if (!more[0]?.startsWith("%")) this.host.asking(server.id, "who", target);
+        return;
+      case "WHOWAS":
+        return this.host.asking(server.id, "whowas", target);
+      case "NAMES":
+        if (more.length === 0 && isChannelName(target) && !target.includes(",")) this.host.asking(server.id, "names", target);
+        return;
+    }
+  }
+
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
     const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
@@ -247,6 +318,10 @@ export class Commands {
       if (elsewhere) this.host.showFrom(activeServerId, kind, text);
       else this.host.show(activeServerId, activeBuffer, makeMessage(kind, text));
     };
+
+    // Any other command, even one that fails, drops the question of "/join 0".
+    const leaveAllAsked = this.leaveAllAsked;
+    this.leaveAllAsked = undefined;
 
     if (server && this.host.demoCommand(cmd, args, rest, server, activeBuffer, reply)) return;
 
@@ -374,6 +449,15 @@ export class Commands {
         const rejoinHere = here?.kind === "channel" && !session.isIn(here.name);
         const words = args[0] ? args : rejoinHere ? [here.name] : [];
         if (!words[0]) return reply(usage("join"), "error");
+        // "JOIN 0" leaves every channel, as in irssi and HexChat, so honk asks first.
+        if (words[0] === "0") {
+          const count = session.channels.length;
+          if (count === 0) return reply(`You are in no channel on ${server.name}.`);
+          if (leaveAllAsked === server.id) return this.host.leaveAll(server.id);
+          this.leaveAllAsked = server.id;
+          const channels = count === 1 ? session.channels[0]!.name : `all ${count} channels`;
+          return reply(`Leave ${channels} on ${server.name}? Type /join 0 again to leave.`);
+        }
         // "/join #a,#b keyA": the server sends one JOIN per channel.
         const keys = words[1]?.split(",") ?? [];
 
@@ -507,7 +591,7 @@ export class Commands {
           return;
         }
         if (!rest) {
-          this.host.askingTopic(activeServerId, activeBuffer);
+          this.host.asking(activeServerId, "topic", activeBuffer);
           session.send("TOPIC", [activeBuffer]);
           return;
         }
@@ -532,9 +616,28 @@ export class Commands {
         const target = named ? first : activeBuffer;
         if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
         const modes = named ? args.slice(1) : args;
-        // No modes: the server answers with the channel's modes (324), which then show.
-        if (modes.length === 0 && isChannelName(target) && !target.includes(",")) this.host.askingModes(server.id, target);
+        this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
+        return;
+      }
+
+      case "banlist": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
+        if (!kind) return reply(usage(cmd), "error");
+        const letter = modeListLetter(kind, session.isupport);
+        if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
+        this.host.asking(server.id, kind, activeBuffer);
+        session.send("MODE", [activeBuffer, `+${letter}`]);
+        return;
+      }
+
+      case "umode": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        // "/umode -i+w" changes them; "/umode" alone asks, and the 221 reply shows here.
+        if (args.length === 0) this.host.asking(server.id, "modes", server.nick);
+        session.send("MODE", [server.nick, ...args]);
         return;
       }
 
@@ -655,6 +758,73 @@ export class Commands {
         return;
       }
 
+      case "knock": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const channel = args[0];
+        if (!channel || !isChannelName(channel)) return reply(usage("knock"), "error");
+        if (!session.isupport.has("KNOCK")) {
+          return reply(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`, "error");
+        }
+        // The message as typed, with its inner spaces.
+        const message = rest.slice(channel.length).trim();
+        const cut = message && session.fit("KNOCK", channel, message);
+        session.send("KNOCK", cut ? [channel, cut] : [channel]);
+        if (cut !== message) reply(cutNote("message", cut));
+        return;
+      }
+
+      case "oper": {
+        if (!session) return reply(notConnectedText(server), "error");
+        const name = args[0];
+        // The password as typed: it may hold spaces. The trace hides it (see redact).
+        const password = name ? rest.slice(name.length).trim() : "";
+        if (!name || !password) return reply(usage("oper"), "error");
+        session.send("OPER", [name, password]);
+        return;
+      }
+
+      case "setname": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!rest) return reply(usage("setname"), "error");
+        if (!session.caps.has("setname")) {
+          return reply(`${server.name} does not let you change your real name: it has no setname capability.`, "error");
+        }
+        // The server echoes SETNAME back, and honk shows it then; a refusal comes as FAIL SETNAME.
+        session.send("SETNAME", [rest]);
+        return;
+      }
+
+      case "who": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const mask = args[0] ?? (isChannelName(activeBuffer) ? activeBuffer : undefined);
+        if (!mask) return reply(`Use /who inside a channel, or name a channel or a mask. ${usage("who")}`, "error");
+        this.host.asking(server.id, "who", mask);
+        session.send("WHO", [mask]);
+        return;
+      }
+
+      case "whowas": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const nick = args[0];
+        if (!nick) return reply(usage("whowas"), "error");
+        if (nick.includes(",")) return reply(`/whowas looks up one nick. ${usage("whowas")}`, "error");
+        this.host.asking(server.id, "whowas", nick);
+        session.send("WHOWAS", [nick]);
+        return;
+      }
+
+      case "names": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        const channel = args[0] ?? activeBuffer;
+        // NAMES with no channel lists every channel on the network, and "#a,#b" a reply per channel.
+        if (!isChannelName(channel) || channel.includes(",")) {
+          return reply(`Use /names inside a channel, or name one channel. ${usage("names")}`, "error");
+        }
+        this.host.asking(server.id, "names", channel);
+        session.send("NAMES", [channel]);
+        return;
+      }
+
       case "whois": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!args[0]) return reply(usage("whois"), "error");
@@ -680,20 +850,35 @@ export class Commands {
         return;
       }
 
+      // draft/account-registration. Neither line, nor any reply, holds the password.
+      case "register":
+      case "verify": {
+        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session.caps.has(ACCOUNT_REGISTRATION_CAP)) {
+          return reply(`${server.name} does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER`, "error");
+        }
+        if (cmd === "verify") {
+          if (args.length !== 2) return reply(usage("verify"), "error");
+          session.send("VERIFY", args);
+          return;
+        }
+        if (!session.passwordSafe) {
+          return reply(`The connection to ${server.name} has no TLS, so honk will not send a password on it. Connect with TLS first.`, "error");
+        }
+        const params = registerParams(rest, session.caps.offered.get(ACCOUNT_REGISTRATION_CAP) ?? "");
+        if (typeof params === "string") return reply(params, "error");
+        // Only a line that went out gets an answer that may use its password.
+        if (session.send("REGISTER", params)) this.host.registering(server.id, params[2]!);
+        return;
+      }
+
       case "raw": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!rest) return reply(usage("raw"), "error");
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
-        // "MODE #honk" alone asks for the modes: their reply shows. A bouncer also sends
-        // one unasked, when it joins the channel again, and that one does not.
         session.sendRaw(rest);
-        const sent = parseMessage(rest);
-        const target = sent?.params[0];
-        const oneChannel = target !== undefined && isChannelName(target) && !target.includes(",");
-        if (activeServerId && sent?.command === "MODE" && oneChannel && sent.params.length === 1) {
-          this.host.askingModes(activeServerId, target);
-        }
+        if (server) this.askingRaw(server, session, rest);
         return;
       }
 

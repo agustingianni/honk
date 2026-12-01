@@ -72,7 +72,9 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
           : undefined;
   // You set /away: said after the nick, so you don't forget to come back.
   const away = server?.away !== undefined;
-  const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}${away ? "  away" : ""}` : "");
+  // Your user modes, after the nick: "nick: goose +iw".
+  const modes = server?.userModes ? ` +${server.userModes}` : "";
+  const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}${modes}${away ? "  away" : ""}` : "");
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
@@ -109,6 +111,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
           server?.nick && (
             <span fg={theme.fgMuted}>
               {"  "}nick: <span fg={theme.fgSecondary}>{server.nick}</span>
+              {modes}
               {away && <span fg={theme.yellow}>{"  "}away</span>}
             </span>
           )
