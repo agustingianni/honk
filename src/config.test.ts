@@ -446,6 +446,19 @@ describe("a server on the command line", () => {
     expect(load(["--server", "irc.example.org", "--sasl"], file).servers[0]).toMatchObject({ id: "ex", password: "p" });
   });
 
+  test("--sasl switches a configured NickServ server to SASL PLAIN, and keeps saslExternal", () => {
+    const nickserv = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p", authMethod: "NickServ" }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "p" });
+    expect(load(["--server", "irc.example.org", "--sasl", "--password", "x"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "x" });
+    const dir = tempDir("config");
+    makeSelfSignedCert(dir, "goose");
+    const external = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", authMethod: "saslExternal", tlsCert: join(dir, "cert.pem"), tlsKey: join(dir, "key.pem") }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], external).servers[0]).toMatchObject({ authMethod: "saslExternal" });
+    // Without a password, --sasl on a configured server is still the --sasl error.
+    const bare = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org" }] });
+    expect(() => load(["--server", "irc.example.org", "--sasl"], bare)).toThrow("--sasl needs --password");
+  });
+
   test("a link does not add its channels to a configured server's, which join as before", () => {
     const file = JSON.stringify({ servers: [{ id: "libera", host: "irc.libera.chat", channels: ["#honk"] }] });
     const config = load(["ircs://irc.libera.chat/#trap,#honk"], file);

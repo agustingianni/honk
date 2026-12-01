@@ -404,7 +404,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
           ...(wanted.port !== undefined ? { port } : {}),
           ...(wanted.tls !== undefined ? { tls } : {}),
           ...(wanted.nick ? { nick: wanted.nick } : {}),
-          ...(password ? { password, authMethod } : {}),
+          ...(password ? { password } : {}),
+          // --sasl or --password switch the server to SASL PLAIN. --sasl alone keeps saslExternal, also a SASL login.
+          ...(authMethod && (password || existing.authMethod !== "saslExternal") ? { authMethod } : {}),
           channels: mergeChannels(existing.channels, wanted.channels),
           autoConnect: true,
         }
@@ -440,7 +442,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
     }
     // Without a password, honk would connect without logging in, and say nothing.
-    if ((s.authMethod === "sasl" || s.authMethod === "NickServ") && !s.password) {
+    // saslExternal is the one method without a password: it needs tlsCert, checked above.
+    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
       throw new ConfigError(
         `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password", or remove "authMethod" to connect without logging in.`,
       );
