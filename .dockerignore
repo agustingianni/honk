@@ -1,0 +1,4 @@
+# The image needs only the binaries. Sending nothing else keeps the build fast
+# and keeps files such as a local honk.json or .env out of it.
+*
+!dist/docker/
