@@ -181,14 +181,29 @@ export function leaks(out: string): Leak[] {
   return report(out).leaks;
 }
 
+/**
+ * The text an OSC that carries text holds. OSC 99 with "e=1" holds it in base64: the
+ * terminal decodes it and shows it in the desktop notification, so it must be clean too.
+ *
+ *   "\x1b]99;i=1:p=body:e=1:d=1;aGk=\x1b\\" -> "...;hi"
+ */
+function carried(seq: string): string {
+  const body = seq.slice(2, seq.endsWith("\x1b\\") ? -2 : seq.endsWith("\x07") ? -1 : undefined);
+  const m = /^99;([^;]*:)?e=1(:[^;]*)?;(.*)$/s.exec(body);
+  return m ? `${body.slice(0, body.length - m[3]!.length)}${Buffer.from(m[3]!, "base64").toString("utf8")}` : body;
+}
+
 function report(out: string): FuzzResult {
   const { sequences, text } = scan(out);
   const found: Leak[] = [];
+  let notifications = 0;
   for (const seq of sequences) {
     if (!isOwn(seq)) found.push({ what: "an escape honk never writes", sequence: seq });
     else if (CARRIES_TEXT.test(seq)) {
-      const body = seq.slice(2, seq.endsWith("\x1b\\") ? -2 : seq.endsWith("\x07") ? -1 : undefined);
-      if (/[\x00-\x1f\x7f-\x9f]/.test(body)) found.push({ what: "a control inside a notification or link", sequence: seq });
+      const body = carried(seq);
+      if (/[\x00-\x1f\x7f-\x9f]/.test(body)) found.push({ what: "a control inside a notification or link", sequence: body });
+      // With hostile text: OpenTUI also sends an OSC 99 query of its own at start.
+      if (/^(?:9|99|777);/.test(body) && body.includes(MARKER)) notifications++;
     } else if (seq.includes(MARKER)) found.push({ what: "hostile text inside an escape sequence", sequence: seq });
   }
   // Tab and newline, and CR only before a newline: the pty turns "\n" into "\r\n".
@@ -198,8 +213,7 @@ function report(out: string): FuzzResult {
   return {
     leaks: found,
     shown: text.split(MARKER).length - 1,
-    // With hostile text: OpenTUI also sends an OSC 99 query of its own at start.
-    notifications: sequences.filter((s) => /^\x1b\](?:9|99|777);/.test(s) && s.includes(MARKER)).length,
+    notifications,
   };
 }
 

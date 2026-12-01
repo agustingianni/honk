@@ -17,6 +17,8 @@ test("the leak check finds each kind of leak, and passes honk's own output", () 
   expect(leaks("c1\u009bhere")).toHaveLength(1);
   expect(leaks("back\x08space")).toHaveLength(1);
   expect(leaks("bare\rcr")).toHaveLength(1);
+  // OSC 99 in base64: "body ZQX" ESC "]52;c;x" BEL, which the terminal decodes for the desktop.
+  expect(leaks("\x1b]99;i=1:p=body:e=1:d=1;Ym9keSBaUVgbXTUyO2M7eAc=\x1b\\")).toHaveLength(1);
   expect(leaks("\x1b[31mhi\x1b[0m\r\n\x1b]9;ZQX said hi\x07\x1bP+q4d\x1b\\")).toEqual([]);
 });
 
