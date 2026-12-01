@@ -7,14 +7,20 @@
  * This is an allow list, as the OWASP SSRF cheat sheet advises: an address is public
  * only when it is plain unicast on the internet. IPv4 leaves out the special ranges of
  * RFC 6890. IPv6 allows only global unicast (2000::/3) and leaves out the ranges in it
- * that are not plain internet hosts. So every IPv6 form that carries an IPv4 address
- * (::ffff:127.0.0.1, ::127.0.0.1, NAT64 64:ff9b::7f00:1) is refused, since it sits
- * outside 2000::/3, and 6to4 (2002::/16) and Teredo (2001::/32) are refused inside it.
+ * that are not plain internet hosts.
  *
- *   isPublicAddress("93.184.215.14")     -> true
- *   isPublicAddress("10.0.0.1")          -> false
- *   isPublicAddress("::ffff:10.0.0.1")   -> false
- *   isPublicAddress("2606:4700::1111")   -> true
+ * Two IPv6 forms carry an IPv4 address, and honk checks that IPv4 address by the IPv4
+ * rules, as OWASP advises: IPv4-mapped (::ffff:0:0/96) and the well-known NAT64 prefix
+ * (64:ff9b::/96). On an IPv6-only network with DNS64, every IPv4-only host resolves to
+ * 64:ff9b::a.b.c.d, so refusing them all would break previews there. Other forms stay
+ * refused: IPv4-compatible (::a.b.c.d, deprecated), local-use NAT64 (64:ff9b:1::/48,
+ * which a site sets up for its own network), 6to4 (2002::/16) and Teredo (2001::/32).
+ *
+ *   isPublicAddress("93.184.215.14")      -> true
+ *   isPublicAddress("10.0.0.1")           -> false
+ *   isPublicAddress("::ffff:10.0.0.1")    -> false (the IPv4 address is private)
+ *   isPublicAddress("64:ff9b::8.8.8.8")   -> true  (NAT64 of a public address)
+ *   isPublicAddress("2606:4700::1111")    -> true
  */
 
 import { BlockList, isIPv4, isIPv6 } from "node:net";
@@ -56,10 +62,29 @@ for (const [net, bits] of [
   IPV6_BLOCKED.addSubnet(net, bits, "ipv6");
 }
 
+/** IPv6 prefixes whose last 32 bits are an IPv4 address that honk checks instead. */
+const IPV4_IN_IPV6 = new BlockList();
+IPV4_IN_IPV6.addSubnet("::ffff:0:0", 96, "ipv6"); // IPv4-mapped
+IPV4_IN_IPV6.addSubnet("64:ff9b::", 96, "ipv6"); // well-known NAT64 prefix (RFC 6052)
+
+/** The IPv4 address in the last 32 bits of an IPv6 address: "64:ff9b::7f00:1" -> "127.0.0.1". */
+function lastIpv4(ip: string): string {
+  // The URL parser writes the address in one short form, with no IPv4 tail.
+  const short = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
+  const [head = "", tail] = short.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  // "::" stands for as many zero groups as it takes to make 8.
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill("0"), ...right];
+  const n = (parseInt(groups[6]!, 16) << 16) | parseInt(groups[7]!, 16);
+  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+}
+
 /** True only for a public unicast address. Anything that is not an IP address is false. */
 export function isPublicAddress(ip: string): boolean {
   if (isIPv4(ip)) return !IPV4_BLOCKED.check(ip, "ipv4");
   // A zone ("fe80::1%en0") is link-local anyway.
   if (!isIPv6(ip) || ip.includes("%")) return false;
+  if (IPV4_IN_IPV6.check(ip, "ipv6")) return isPublicAddress(lastIpv4(ip));
   return IPV6_GLOBAL.check(ip, "ipv6") && !IPV6_BLOCKED.check(ip, "ipv6");
 }

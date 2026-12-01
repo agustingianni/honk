@@ -14,7 +14,7 @@
 
 import { type NativeImage, resolveImageRenderProtocol, RGBA } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
 import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
 import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
@@ -23,7 +23,7 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
-import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, DOUBLE_CLICK_MS, LEFT_BUTTON, useGuardedClick, useOpenAfterClick } from "./Clickable.tsx";
 import { cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -67,12 +67,25 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
 export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
   const guarded = useGuardedClick();
+  // As for links: a click waits DOUBLE_CLICK_MS, and a second press cancels it. A
+  // double-click selects text; it should not load an image.
+  const later = useOpenAfterClick(DOUBLE_CLICK_MS);
   if (!preview) return null;
+  const handlers = (href: string) => {
+    const h = guarded(LEFT_BUTTON, `${lineId} ${href}`, () => later.later(() => preview.open(href)));
+    return {
+      ...h,
+      onMouseDown: (event: Parameters<typeof h.onMouseDown>[0]) => {
+        later.cancel();
+        h.onMouseDown(event);
+      },
+    };
+  };
   const how = preview.mouse ? "click to view" : "Ctrl+O shows the newest";
   return (
     <>
       {links.map((href) => (
-        <Clickable key={href} {...guarded(LEFT_BUTTON, `${lineId} ${href}`, () => preview.open(href))}>
+        <Clickable key={href} {...handlers(href)}>
           {(hovered) => (
             // Not selectable: a copy of the chat holds only what people wrote.
             <text fg={theme.fgMuted} wrapMode="none" selectable={false}>
@@ -118,7 +131,8 @@ async function loadImage(href: string, signal: AbortSignal): Promise<FetchedImag
 type OverlayState =
   | { kind: "loading" }
   | { kind: "error"; text: string }
-  | { kind: "ready"; image: NativeImage; header: ImageHeader; bytes: number };
+  /** `url`: where the image came from, after redirects. */
+  | { kind: "ready"; image: NativeImage; header: ImageHeader; bytes: number; url: string };
 
 function sizeText(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -194,6 +208,7 @@ export function imageCells(
 }
 
 const HINT = "any key closes";
+const ASK_HINT = "Enter loads it, any other key closes";
 
 /**
  * The caption under the image, fit into `width` cells. When it does not fit, parts go in
@@ -211,6 +226,7 @@ export function overlayCaption(
   details: string | undefined,
   host: string,
   width: number,
+  hint = HINT,
 ): { text: string; hint: string } {
   const texts = [
     ...(details ? [`${name}  ${details}, from ${host}`] : []),
@@ -220,7 +236,7 @@ export function overlayCaption(
   for (const text of texts) {
     const cells = cellWidth(text);
     // The hint needs one space before it.
-    if (cells + 1 + HINT.length <= width) return { text, hint: HINT };
+    if (cells + 1 + hint.length <= width) return { text, hint };
     if (cells <= width) return { text, hint: "" };
   }
   return { text: truncate(name, width), hint: "" };
@@ -232,19 +248,34 @@ function loadingText(name: string, host: string, width: number): string {
   return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts[2]!, width);
 }
 
+/** What the box asks before it loads a link honk picked, fit into `width` cells. */
+function askText(name: string, host: string, width: number): string {
+  const texts = [`Load ${name} from ${host}?`, `Load ${name}?`, "Load it?"];
+  return texts.find((text) => cellWidth(text) <= width) ?? truncate(texts[2]!, width);
+}
+
 /** A theme color, such as "#1e1e2e", as 0 to 255 for red, green and blue. */
 function rgbOf(hex: string): Rgb {
   const [r, g, b] = RGBA.fromHex(hex).toInts();
   return [r, g, b];
 }
 
+/** The host the image came from, and the link's host when a redirect led elsewhere. */
+export function hostsText(href: string, servedFrom: string | undefined): string {
+  const link = hostName(href);
+  const served = servedFrom === undefined ? link : hostName(servedFrom);
+  return served === link ? link : `${served} via ${link}`;
+}
+
 /**
  * The image of `href` in a box over the chat, about 75% of the screen. It loads when it
- * opens, and stops loading when it closes. Any key closes it, and so does a click on it.
- * App stops its own keys while it is open.
+ * opens, and stops loading when it closes. With `ask`, it first shows the name and host
+ * and loads only after Enter. Any other key closes it, and so does a click anywhere: a
+ * backdrop over the whole screen takes the clicks, so nothing under the box reacts.
  */
 export function ImageOverlay({
   href,
+  ask = false,
   protocol,
   screenWidth,
   screenHeight,
@@ -252,6 +283,8 @@ export function ImageOverlay({
   load = loadImage,
 }: {
   href: string;
+  /** honk picked the link, not you (Ctrl+O, /preview alone): ask before loading it. */
+  ask?: boolean;
   protocol: ImageProtocol;
   screenWidth: number;
   screenHeight: number;
@@ -259,9 +292,18 @@ export function ImageOverlay({
   /** For tests. */
   load?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
 }) {
+  const [asking, setAsking] = useState(ask);
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
-  useKeyboard(() => onClose());
+  useKeyboard((key) => {
+    if (asking && (key.name === "return" || key.name === "enter")) setAsking(false);
+    else onClose();
+  });
   const guarded = useGuardedClick();
+  // The second click of a double-click that opened the box must not close it.
+  const openedAt = useRef(performance.now());
+  const clickClose = () => {
+    if (performance.now() - openedAt.current >= DOUBLE_CLICK_MS) onClose();
+  };
   const renderer = useRenderer();
   // The terminal reports its pixel size after a start or a resize, without a React
   // render. Look again a few times while it has not answered.
@@ -273,15 +315,15 @@ export function ImageOverlay({
   }, [renderer, tries]);
 
   useEffect(() => {
+    if (asking) return;
     const controller = new AbortController();
     let image: NativeImage | undefined;
-    setState({ kind: "loading" });
     load(href, controller.signal)
       .then((fetched) => {
         if (controller.signal.aborted) return;
         // The box's own color shows through the transparent parts of the image.
         image = decodeImage(fetched.bytes, rgbOf(theme.bgOverlay));
-        setState({ kind: "ready", image, header: fetched.header, bytes: fetched.bytes.length });
+        setState({ kind: "ready", image, header: fetched.header, bytes: fetched.bytes.length, url: fetched.url });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -292,18 +334,19 @@ export function ImageOverlay({
       controller.abort();
       image?.dispose();
     };
-  }, [href, load]);
+  }, [href, load, asking]);
 
   const width = Math.max(20, Math.floor(screenWidth * 0.75));
   const height = Math.max(8, Math.floor(screenHeight * 0.75));
   const name = truncate(imageName(href), 40);
-  const host = hostName(href);
+  const host = hostsText(href, state.kind === "ready" ? state.url : undefined);
   const details =
     state.kind === "ready"
       ? `${state.header.width} x ${state.header.height} ${FORMAT_NAMES[state.header.format]}, ${sizeText(state.bytes)}`
       : undefined;
   // Inside the border and the padding.
-  const caption = overlayCaption(name, details, host, width - 4);
+  const inner = width - 4;
+  const caption = overlayCaption(name, details, host, inner, asking ? ASK_HINT : HINT);
   // The protocol OpenTUI will really use: "auto" becomes one of the three.
   const resolution = renderer.resolution;
   const drawn = resolveImageRenderProtocol(protocol, renderer.capabilities, resolution !== null);
@@ -313,39 +356,46 @@ export function ImageOverlay({
   return (
     <box
       position="absolute"
-      top={Math.floor((screenHeight - height) / 2)}
-      left={Math.floor((screenWidth - width) / 2)}
-      width={width}
-      height={height}
+      top={0}
+      left={0}
+      width={screenWidth}
+      height={screenHeight}
       zIndex={200}
-      flexDirection="column"
-      backgroundColor={theme.bgOverlay}
-      border
-      borderStyle="rounded"
-      customBorderChars={glyphs.border}
-      borderColor={theme.borderOverlay}
-      {...guarded(LEFT_BUTTON, "image overlay", onClose)}
+      alignItems="center"
+      justifyContent="center"
+      {...guarded(LEFT_BUTTON, "image overlay", clickClose)}
     >
-      <box flexGrow={1} alignItems="center" justifyContent="center">
-        {state.kind === "ready" ? (
-          <image source={state.image} fit="fit" protocol={protocol} {...imageCells(state.header, room, cell)} />
-        ) : state.kind === "error" ? (
-          <text fg={theme.red} paddingLeft={1} paddingRight={1}>
-            {state.text}
+      <box
+        width={width}
+        height={height}
+        flexDirection="column"
+        backgroundColor={theme.bgOverlay}
+        border
+        borderStyle="rounded"
+        customBorderChars={glyphs.border}
+        borderColor={theme.borderOverlay}
+      >
+        <box flexGrow={1} alignItems="center" justifyContent="center">
+          {state.kind === "ready" ? (
+            <image source={state.image} fit="fit" protocol={protocol} {...imageCells(state.header, room, cell)} />
+          ) : state.kind === "error" ? (
+            <text fg={theme.red} paddingLeft={1} paddingRight={1}>
+              {state.text}
+            </text>
+          ) : (
+            <text fg={theme.fgMuted}>{(asking ? askText : loadingText)(name, host, inner)}</text>
+          )}
+        </box>
+        <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1} paddingRight={1}>
+          <text fg={theme.fgSecondary} wrapMode="none" flexShrink={1}>
+            {caption.text}
           </text>
-        ) : (
-          <text fg={theme.fgMuted}>{loadingText(name, host, width - 4)}</text>
-        )}
-      </box>
-      <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1} paddingRight={1}>
-        <text fg={theme.fgSecondary} wrapMode="none" flexShrink={1}>
-          {caption.text}
-        </text>
-        {caption.hint && (
-          <text fg={theme.fgMuted} flexShrink={0}>
-            {caption.hint}
-          </text>
-        )}
+          {caption.hint && (
+            <text fg={theme.fgMuted} flexShrink={0}>
+              {caption.hint}
+            </text>
+          )}
+        </box>
       </box>
     </box>
   );

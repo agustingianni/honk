@@ -196,7 +196,7 @@ function justFocused(renderer: CliRenderer): boolean {
  * select a word, often to look at it before they trust it. Nothing runs after
  * the component is gone.
  */
-function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void; cancel: () => void } {
+export function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void; cancel: () => void } {
   const pending = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const cancel = useCallback(() => {
     clearTimeout(pending.current);

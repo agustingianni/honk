@@ -181,7 +181,7 @@ interface SidebarProps {
 /** The first character of a buffer name that says its kind: a channel, a DM, *status. */
 const SIGILS = "#&+!@*";
 
-/** MouseEvent.button of the left and the middle button (the wheel). */
+/** MouseEvent.button of the middle button (the wheel). */
 const MIDDLE_BUTTON = 1;
 
 /**

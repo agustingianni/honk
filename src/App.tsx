@@ -116,11 +116,17 @@ export function App({
   }, []);
   const [hit, setHit] = useState<HitOpen | null>(null);
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
-  const [previewHref, setPreviewHref] = useState<string | null>(null);
+  // `ask`: honk picked the link (Ctrl+O, /preview alone), so the box asks before it loads.
+  const [preview, setPreview] = useState<{ href: string; ask: boolean } | null>(null);
+  const previewHref = preview?.href ?? null;
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
   const activeMessages = useRef<readonly ChatMessage[]>([]);
-  /** /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link here. */
+  /**
+   * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
+   * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
+   * name and host and loads it only after Enter.
+   */
   const openPreview = useCallback(
     (href?: string) => {
       if (!previewsOn) {
@@ -132,11 +138,13 @@ export function App({
         manager.addNoticeHere(NO_IMAGE_LINK_TEXT);
         return;
       }
-      setPreviewHref(shown);
+      // The omnibox would still take keys under the box.
+      setOmnibox(null);
+      setPreview({ href: shown, ask: href === undefined });
     },
     [manager, previewsOn],
   );
-  const closePreview = useCallback(() => setPreviewHref(null), []);
+  const closePreview = useCallback(() => setPreview(null), []);
   const mouse = renderer.useMouse;
   const previewActions = useMemo<ImagePreviewActions | null>(
     () => (previewsOn ? { open: openPreview, mouse } : null),
@@ -565,9 +573,11 @@ export function App({
           />
         )}
 
-        {previewHref !== null && imageProtocol && (
+        {preview && imageProtocol && (
           <ImageOverlay
-            href={previewHref}
+            key={preview.href}
+            href={preview.href}
+            ask={preview.ask}
             protocol={imageProtocol}
             load={loadImage}
             screenWidth={width}

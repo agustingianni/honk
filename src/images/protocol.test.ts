@@ -19,6 +19,9 @@ test("inside tmux with passthrough, honk names the outer terminal's protocol", (
   expect(imageProtocolFor("auto", env, tmux("WezTerm 20240203", "on"))).toBe("kitty");
   expect(imageProtocolFor("auto", env, tmux("foot(1.20.0)", "on"))).toBe("sixel");
   expect(imageProtocolFor("auto", env, tmux("iTerm2 3.5", "on"))).toBe("blocks");
+  // XTerm has Sixel off unless started with it, and xterm.js (VS Code) has none.
+  expect(imageProtocolFor("auto", env, tmux("XTerm(397)", "on"))).toBe("blocks");
+  expect(imageProtocolFor("auto", env, tmux("xterm.js(5.5.0)", "on"))).toBe("blocks");
 });
 
 test("inside tmux without passthrough, or when tmux can't be asked, honk draws half blocks", () => {

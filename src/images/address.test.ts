@@ -33,9 +33,11 @@ test("IPv6 forms of internal addresses, and IPv6 outside global unicast, are ref
     "::",
     "::ffff:127.0.0.1", // IPv4-mapped
     "::ffff:7f00:1",
-    "::ffff:8.8.8.8", // mapped, even when public: honk does not unwrap
     "::127.0.0.1", // IPv4-compatible
     "64:ff9b::a9fe:a9fe", // NAT64 of 169.254.169.254
+    "64:ff9b::7f00:1", // NAT64 of 127.0.0.1
+    "64:ff9b::10.0.0.1",
+    "64:ff9b:1::808:808", // local-use NAT64: set up by a site for its own network
     "fe80::1",
     "fe80::1%en0",
     "fc00::1",
@@ -52,5 +54,15 @@ test("IPv6 forms of internal addresses, and IPv6 outside global unicast, are ref
 test("anything that is not an IP address is refused", () => {
   for (const text of ["", "localhost", "example.com", "127.1", "0x7f.0.0.1", "2130706433"]) {
     expect(isPublicAddress(text), text).toBe(false);
+  }
+});
+
+test("IPv4-mapped and NAT64 addresses are checked by the IPv4 address they carry", () => {
+  // On an IPv6-only network with DNS64, an IPv4-only host resolves to 64:ff9b::a.b.c.d.
+  for (const ip of ["64:ff9b::8.8.8.8", "64:ff9b::5db8:d70e", "::ffff:8.8.8.8", "::ffff:5db8:d70e"]) {
+    expect(isPublicAddress(ip), ip).toBe(true);
+  }
+  for (const ip of ["64:ff9b::", "::ffff:0:0", "::ffff:192.168.1.1", "64:ff9b::c0a8:101"]) {
+    expect(isPublicAddress(ip), ip).toBe(false);
   }
 });

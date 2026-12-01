@@ -28,6 +28,8 @@ const routes: Record<string, Route> = {
   "/typed.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png; charset=binary" }, PNG),
   "/page.png": (s) => answer(s, "200 OK", { "Content-Type": "text/html" }, "<html>hi</html>"),
   "/svg.png": (s) => answer(s, "200 OK", { "Content-Type": "image/svg+xml" }, "<svg/>"),
+  "/constructor.png": (s) => answer(s, "200 OK", { "Content-Type": "constructor" }, PNG),
+  "/proto.png": (s) => answer(s, "200 OK", { "Content-Type": "__proto__" }, PNG),
   "/untyped.png": (s) => answer(s, "200 OK", {}, PNG),
   "/html-as-png.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png" }, "<!doctype html><html></html>"),
   "/gif-as-png.png": (s) => answer(s, "200 OK", { "Content-Type": "image/png" }, gifHeader(10, 10)),
@@ -262,6 +264,9 @@ describe("fetchImage", () => {
       expect(await failure(fetchImage(url("/page.png"), opts()))).toBe("The link is a file of type text/html, not a PNG, JPEG, GIF or WebP image.");
       expect(await failure(fetchImage(url("/svg.png"), opts()))).toContain("image/svg+xml");
       expect(await failure(fetchImage(url("/untyped.png"), opts()))).toContain("a file without a type");
+      // Names of Object's own properties are not types either.
+      expect(await failure(fetchImage(url("/constructor.png"), opts()))).toBe("The link is a file of type constructor, not a PNG, JPEG, GIF or WebP image.");
+      expect(await failure(fetchImage(url("/proto.png"), opts()))).toContain("of type __proto__, not a PNG");
     });
 
     test("bytes that are not the declared image are refused", async () => {

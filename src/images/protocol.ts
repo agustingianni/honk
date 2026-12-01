@@ -19,8 +19,12 @@ import type { ImageProtocol } from "../types.ts";
 
 /** Terminals with Kitty graphics, by the start of their XTVERSION answer. */
 const KITTY_TERMINALS = ["kitty", "ghostty", "wezterm", "rio"];
-/** Terminals with Sixel, by the start of their XTVERSION answer. */
-const SIXEL_TERMINALS = ["foot", "contour", "mlterm", "xterm", "konsole"];
+/**
+ * Terminals with Sixel, by the start of their XTVERSION answer. Not "xterm": XTerm has
+ * Sixel off unless it was started with it, and xterm.js (VS Code) answers "xterm.js".
+ * Both then get half blocks.
+ */
+const SIXEL_TERMINALS = ["foot", "contour", "mlterm", "konsole"];
 
 export function imageProtocolFor(
   setting: ImageProtocol,

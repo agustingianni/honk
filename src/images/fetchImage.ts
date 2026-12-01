@@ -68,15 +68,16 @@ export interface FetchedImage {
 }
 
 /** The media types honk accepts, and the format each one must really be. */
-const DECLARED_TYPES: Readonly<Record<string, ImageFormat>> = {
-  "image/png": "png",
-  "image/apng": "png",
-  "image/jpeg": "jpeg",
-  "image/jpg": "jpeg",
-  "image/pjpeg": "jpeg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-};
+// A Map, not an object: a type such as "constructor" must find nothing.
+const DECLARED_TYPES: ReadonlyMap<string, ImageFormat> = new Map([
+  ["image/png", "png"],
+  ["image/apng", "png"],
+  ["image/jpeg", "jpeg"],
+  ["image/jpg", "jpeg"],
+  ["image/pjpeg", "jpeg"],
+  ["image/gif", "gif"],
+  ["image/webp", "webp"],
+]);
 
 const REQUEST_HEADERS = {
   // Generic: no honk version for the image host to log.
@@ -197,7 +198,7 @@ function exchange({ url, maxBytes, resolve, isAllowed, ca, onRequest }: Exchange
           return stop(req, new PreviewError(`${hostOf(url)} sent the image compressed (${shown(encoding, 20)}), which honk does not accept.`));
         }
         const type = (res.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
-        const format = DECLARED_TYPES[type];
+        const format = DECLARED_TYPES.get(type);
         if (!format) {
           const what = type ? `a file of type ${shown(type, 40)}` : "a file without a type";
           return stop(req, new PreviewError(`The link is ${what}, not a PNG, JPEG, GIF or WebP image.`));
