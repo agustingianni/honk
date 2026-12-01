@@ -296,20 +296,20 @@ interface Attempt {
 }
 
 /**
+ * A length from ISUPPORT, such as HOSTLEN, as a whole number in 1..max. A missing or bad
+ * value gives `fallback`. The caps keep room for text in a line, so a server cannot make
+ * the splitter throw or build a huge string (#386).
+ */
+function lengthOf(value: string | undefined, fallback: number, max: number): number {
+  return value !== undefined && /^\d+$/.test(value) && Number(value) >= 1 ? Math.min(Number(value), max) : fallback;
+}
+
+/**
  * Implements Disposable for tests and short scopes: `using session = new Session(...)`
  * inside a test stops it at the end of the block. Never declare a long-lived Session
  * with `using` at the top level of a module: it would be stopped as soon as the module
  * body ends.
  */
-/**
- * A length from ISUPPORT, such as HOSTLEN, as a whole number in 1..max. A missing or bad
- * value gives `fallback`, so a server cannot make honk build a huge or impossible string (#386).
- */
-function lengthOf(value: string | undefined, fallback: number, max: number): number {
-  const n = Number(value);
-  return Number.isInteger(n) && n >= 1 ? Math.min(n, max) : fallback;
-}
-
 export class Session implements Disposable {
   private st: SessionState = { kind: "idle" };
   private readonly subscribers = new Set<(ev: ProtocolEvent) => void>();
@@ -396,8 +396,8 @@ export class Session implements Disposable {
   get self(): SelfPrefix {
     return {
       nick: this.me.nick,
-      user: this.me.user ?? "~".padEnd(lengthOf(this.isupport.get("USERLEN"), 10, 64) + 1, "u"),
-      host: this.me.host ?? "h".repeat(lengthOf(this.isupport.get("HOSTLEN"), 63, 255)),
+      user: this.me.user ?? "~".padEnd(lengthOf(this.isupport.get("USERLEN"), 10, 18) + 1, "u"),
+      host: this.me.host ?? "h".repeat(lengthOf(this.isupport.get("HOSTLEN"), 63, 64)),
     };
   }
 

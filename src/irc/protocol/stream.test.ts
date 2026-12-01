@@ -145,6 +145,12 @@ describe("Stream", () => {
     expect(s.openBatches).toBe(0);
   });
 
+  test("a root closed by its own tagged BATCH -ref at the line limit closes once", () => {
+    const { feed, show } = setup({ ...DEFAULT_LIMITS, maxLines: 3 });
+    feed("BATCH +r chathistory #c", ...[1, 2, 3].map((i) => `@batch=r PRIVMSG #c :${i}`), "@batch=r BATCH -r");
+    expect(show().filter((x) => x.startsWith("closed"))).toEqual(["closed chathistory 3"]);
+  });
+
   test("more than 64 open: the oldest root is closed", () => {
     const { feed, seen, clock, s } = setup();
     for (let i = 0; i < 65; i++) {

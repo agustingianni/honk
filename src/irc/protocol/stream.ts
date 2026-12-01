@@ -200,7 +200,7 @@ export class Stream {
 
     this.deliver(line);
     if (closing) this.close(closing, false);
-    if (root && (root.lines > this.limits.maxLines || tooDeep)) this.close(root, true);
+    if (root && !root.closed && (root.lines > this.limits.maxLines || tooDeep)) this.close(root, true);
   }
 
   /** Closes roots that were idle too long. The session calls it from a timer. */
