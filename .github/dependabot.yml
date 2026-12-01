@@ -33,3 +33,15 @@ updates:
     commit-message:
       prefix: ci
       include: scope
+  # The base image digest in the Dockerfile. CI checks Google's signature on the
+  # new digest and runs the image before the pull request can merge.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    # "build(deps): bump ...", as AGENTS.md asks. No changelog line.
+    commit-message:
+      prefix: build
+      include: scope

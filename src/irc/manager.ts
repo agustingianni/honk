@@ -16,6 +16,7 @@ import {
   bufferKindFor,
   casemappingOf,
   DEFAULT_CASEMAPPING,
+  mentionsHighlight,
   mentionsNick,
   nameKey,
   isChannelName,
@@ -59,7 +60,6 @@ import {
   dmTargets,
   targetsOf,
   isMissedLine,
-  isMissedMention,
   MISSED_MARGIN_MS,
   type MissedWindow,
   TARGETS_BATCH_TYPES,
@@ -80,6 +80,7 @@ import {
   rememberText,
   linkText,
   replyKind,
+  whoisDetail,
   whoisLines,
   type Endpoint,
   type WhoisInfo,
@@ -478,7 +479,11 @@ export class IrcManager {
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
+    isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
+
+  /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
+  private readonly highlights: readonly string[];
 
   /** Answers CTCP VERSION and CLIENTINFO; none with "ctcpReplies": false. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies | undefined;
@@ -556,11 +561,14 @@ export class IrcManager {
       motds?: MotdStore;
       protocol?: Partial<SessionOptions>;
       ctcpReplies?: boolean;
+      /** The top-level "highlights" of the config. */
+      highlights?: readonly string[];
       /** The config file /save writes: the one honk read, or the default path. */
       configPath?: string;
     } = {},
   ) {
     this.configPath = options.configPath;
+    this.highlights = options.highlights ?? [];
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -673,6 +681,17 @@ export class IrcManager {
   /** The server's casemapping, which decides which names are the same. See nameKey. */
   private casemapping(serverId: string): Casemapping {
     return casemappingOf(this.servers.get(serverId));
+  }
+
+  /** Your highlight words on a server: the top-level ones, then the server's own (#362). */
+  private highlightsOf(serverId: string): readonly string[] {
+    const own = this.servers.get(serverId)?.config.highlights;
+    return own ? [...this.highlights, ...own] : this.highlights;
+  }
+
+  /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
+  private isMentionIn(serverId: string, target: string, text: string): boolean {
+    return isMentionIn(this.servers.get(serverId), target, text, this.highlightsOf(serverId));
   }
 
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
@@ -895,6 +914,17 @@ export class IrcManager {
   }
 
   /**
+   * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
+   * False when no buffer is on screen.
+   */
+  addNoticeHere(text: string): boolean {
+    const active = this.active;
+    if (!active) return false;
+    this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+    return true;
+  }
+
+  /**
    * Shows that a newer release exists: a short label in the status bar, which
    * stays visible in every buffer, and the full lines in *status.
    */
@@ -1044,6 +1074,7 @@ export class IrcManager {
       ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
       ...cfg.clientCert,
       ...(this.sts ? { sts: this.sts } : {}),
+      away: () => this.servers.get(serverId)?.away || undefined,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -1394,7 +1425,8 @@ export class IrcManager {
   /**
    * You were away when the last connection ended: a new connection starts not away, so
    * honk sends your /away text again. A Bouncer that kept you away answers 306 too.
-   * An away state with no text (an unasked 306) is not sent: it is dropped.
+   * An away state with no text (an unasked 306) is not sent: it is dropped. With
+   * draft/pre-away the text already went before CAP END (#381), so nothing is sent.
    */
   private restoreAway(serverId: string, session: Session): void {
     const server = this.servers.get(serverId);
@@ -1403,6 +1435,7 @@ export class IrcManager {
       server.away = undefined;
       return;
     }
+    if (session.awaySentEarly) return;
     this.getControl(serverId).awayAsked = server.away;
     session.send("AWAY", [server.away]);
   }
@@ -1897,8 +1930,15 @@ export class IrcManager {
       return this.onNumeric(serverId, name, subject, text);
     }
     if (!ctrl.registered || QUIET_NUMERICS.has(code)) return;
-    // A WHOIS detail honk has no words for, such as 671 (uses TLS), between 311 and 318.
-    if (ctrl.pendingWhois.has(this.key(serverId, args[0] ?? ""))) return;
+    // Any other reply between 311 and 318, such as 330 (logged in as) or 671 (uses TLS),
+    // is one more WHOIS line.
+    const whoisKey = this.key(serverId, args[0] ?? "");
+    if (ctrl.pendingWhois.has(whoisKey)) {
+      const details = ctrl.whois.get(whoisKey)?.details ?? [];
+      const line = whoisDetail(code, args);
+      if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
+      return;
+    }
     // Any other reply, such as "315 #honk :End of /WHO list" to a /raw WHO.
     const described = describeErrorReply(code, subject, text);
     if (described !== null) this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", described));
@@ -2497,9 +2537,7 @@ export class IrcManager {
       else this.initWelcome();
     }
     // Said where you are: the closed server's *status is gone.
-    if (forgotten && this.active) {
-      this.pushMessage(this.active.serverId, this.active.buffer, makeMessage("system", forgotText(server.config.host)));
-    }
+    if (forgotten) this.addNoticeHere(forgotText(server.config.host));
     this.emit();
     return true;
   }
@@ -2689,7 +2727,7 @@ export class IrcManager {
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
       nick: (serverId) => this.servers.get(serverId)?.nick,
-      isMentionIn: (serverId, target, text) => isMentionIn(this.servers.get(serverId), target, text),
+      isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
       shownLine: (serverId, bufferName, messageId) =>
         this.servers
           .get(serverId)
@@ -2752,9 +2790,7 @@ export class IrcManager {
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
       isMissedLine(ctrl?.missed, bufferName, message) && !isMarkedRead(marker, message);
-    const mapping = this.casemapping(serverId);
-    const mentions = (text: string, nick: string) => mentionsNick(text, nick, mapping);
-    if (missed && isMissedMention(ctrl!.missed!, buf.kind, message, server.nick, mentions)) {
+    if (missed && this.isForYou(serverId, buf.kind, message)) {
       message = { ...message, isMention: true };
     }
 
@@ -2850,14 +2886,18 @@ export class IrcManager {
 
   /**
    * True if an unread line is for you: a mention, any DM line, or a line that names
-   * you. That is your nick now, or the one you had when the connection dropped ("goose"
-   * while you are back as "goose_"), as missed.ts checks.
+   * you or one of your highlight words. Your nick is the one now, or the one you had
+   * when the connection dropped ("goose" while you are back as "goose_"). A missed
+   * History line that is for you is a Mention; see missed.ts.
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || kind === "dm") return true;
     const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick];
     const mapping = this.casemapping(serverId);
-    return nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping));
+    return (
+      nicks.some((nick) => nick !== undefined && mentionsNick(message.text, nick, mapping)) ||
+      mentionsHighlight(message.text, this.highlightsOf(serverId))
+    );
   }
 
   /** Tells honk whether the terminal window has focus. See ReadMarkerTracker.isReading. */

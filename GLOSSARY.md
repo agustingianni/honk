@@ -63,8 +63,15 @@ The **Network**'s copy of a **Line** you sent, which confirms that it arrived.
 _Avoid_: ack, receipt
 
 **Mention**:
-A **Chat line** that names your nick, or any **Chat line** in a **DM**.
+A **Chat line** that names your nick or one of your **Highlight words**, or any
+**Chat line** in a **DM**.
 _Avoid_: highlight, ping
+
+**Highlight word**:
+A word or phrase from the `highlights` config, such as "deploy failed". A
+**Chat line** from someone else that contains it as a whole word, in any case,
+is a **Mention**, as one with your nick is.
+_Avoid_: keyword, trigger
 
 **Offline time**:
 The time from honk losing a registered connection to a **Server** until it

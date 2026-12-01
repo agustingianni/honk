@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_CASEMAPPING,
   isUserSender,
+  mentionsHighlight,
   mentionsNick,
   nameKey,
   parseCasemapping,
@@ -106,6 +107,28 @@ describe("mentionsNick", () => {
   test("a nick inside a longer word is no mention", () => {
     expect(mentionsNick("gooseberry pie", "goose", "rfc1459")).toBe(false);
     expect(mentionsNick("\x0304gooseberry\x03 pie", "goose", "rfc1459")).toBe(false);
+  });
+});
+
+describe("mentionsHighlight", () => {
+  test("brackets, quotes and - next to a word do not hide it", () => {
+    for (const text of ["try [honk]", "try `honk`", "honk-js is out", "<honk>", "\x02honk\x02!"]) {
+      expect(mentionsHighlight(text, ["honk"])).toBe(true);
+    }
+  });
+
+  test("a word inside a longer word, in any script, is no match", () => {
+    for (const text of ["honking", "rehonk", "honk_bot", "\u00e4honk\u00f6", "honk2"]) {
+      expect(mentionsHighlight(text, ["honk"])).toBe(false);
+    }
+  });
+
+  test("case is ignored beyond ASCII too", () => {
+    expect(mentionsHighlight("\u00c4RGER im deploy", ["\u00e4rger"])).toBe(true);
+  });
+
+  test("no words match nothing", () => {
+    expect(mentionsHighlight("honk", [])).toBe(false);
   });
 });
 

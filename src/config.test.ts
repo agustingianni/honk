@@ -296,6 +296,29 @@ describe("the logs settings", () => {
   });
 });
 
+describe("the highlights setting", () => {
+  test("the top level and each server keep their words", () => {
+    const config = load(
+      '{ "highlights": ["honk"], "servers": [ { "id": "work", "host": "h", "highlights": ["deploy failed"] }, { "host": "g" } ] }',
+    );
+    expect(config.highlights).toEqual(["honk"]);
+    expect(config.servers.map((s) => s.highlights)).toEqual([["deploy failed"], undefined]);
+  });
+
+  test("spaces at the ends of a word are dropped", () => {
+    expect(load('{ "highlights": [" honk "], "servers": [] }').highlights).toEqual(["honk"]);
+  });
+
+  test("an empty word, a word that is not text, or no list is an error", () => {
+    for (const highlights of ['[""]', '["honk", "  "]', "[1]", '"honk"']) {
+      expect(String(loadError(`{ "highlights": ${highlights}, "servers": [] }`))).toContain('"highlights" must be a list of words');
+      expect(String(loadError(`{ "servers": [ { "host": "h", "highlights": ${highlights} } ] }`))).toContain(
+        '"highlights" must be a list of words',
+      );
+    }
+  });
+});
+
 describe("tlsFingerprint", () => {
   const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
   const server = (value: unknown) =>
