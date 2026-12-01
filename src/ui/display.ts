@@ -1,6 +1,6 @@
 import { measureEditText, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
 import { theme } from "../theme.ts";
-import type { BufferState, ConnectionStatus } from "../types.ts";
+import type { BufferState, ConnectionStatus, ServerState } from "../types.ts";
 import { glyphs } from "./glyphs.ts";
 
 /**
@@ -183,4 +183,14 @@ export function scrollboxStyle(bg: string) {
       trackOptions: { foregroundColor: theme.gutter, backgroundColor: bg },
     },
   };
+}
+
+/**
+ * What shows after a server's name: the config's "via", else the host when the
+ * username names a soju network ("goose/libera"), else the Bouncer the last
+ * connection went through ("soju", "ZNC"). Undefined: a direct connection.
+ */
+export function serverVia(server: Pick<ServerState, "config" | "bouncer">): string | undefined {
+  const { config } = server;
+  return config.via || (config.username?.includes("/") ? config.host : undefined) || server.bouncer;
 }

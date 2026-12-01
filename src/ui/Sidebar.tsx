@@ -7,6 +7,7 @@ import {
   bufferDisplayName,
   cellWidth,
   scrollboxStyle,
+  serverVia,
   statusIndicator,
   truncate,
   bufferBadge,
@@ -100,13 +101,34 @@ export function pinnedLabel(
   withServer: boolean,
   room: number,
 ): { name: string; suffix: string } {
-  const name = bufferDisplayName(buf);
-  if (!withServer) return { name: truncate(name, room), suffix: "" };
-  const suffix = ` ${serverId}`;
+  return withSuffix(bufferDisplayName(buf), withServer ? ` ${serverId}` : "", room);
+}
+
+/**
+ * `name` and `suffix` in `room` cells: the name is cut first, so the suffix stays
+ * whole. Too narrow for a letter of the name and the ellipsis: the name alone.
+ */
+function withSuffix(name: string, suffix: string, room: number): { name: string; suffix: string } {
   const nameRoom = room - cellWidth(suffix);
-  // Too narrow for a letter of the name and the ellipsis: the name alone.
-  if (nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(name, room), suffix: "" };
+  if (!suffix || nameRoom <= cellWidth(glyphs.ellipsis)) return { name: truncate(name, room), suffix: "" };
   return { name: truncate(name, nameRoom), suffix };
+}
+
+/** The most cells the "via" tag of a server row takes: "soju" and "ZNC" fit, a long host is cut. */
+const VIA_MAX = 10;
+
+/**
+ * A server row's text in `room` cells, in two parts: the server's name, and " via"
+ * when it goes through a Bouncer (see serverVia), muted after it. The name is cut
+ * first, so the via stays whole, as a pinned row keeps its server:
+ *
+ *   OverTheWire through soju, 20 cells  -> "OverTheWire" + " soju"
+ *   OverTheWire through soju, 12 cells  -> "OverTh..." + " soju"
+ *   OverTheWire, direct                 -> "OverTheWire" + ""
+ */
+export function serverLabel(server: ServerState, room: number): { name: string; suffix: string } {
+  const via = serverVia(server);
+  return withSuffix(server.name, via ? ` ${truncate(via, VIA_MAX)}` : "", room);
 }
 
 /** The key of a buffer row: its server's id and the buffer's key. */
@@ -115,15 +137,16 @@ function rowKey(serverId: string, buffer: string): string {
 }
 
 /**
- * The cells of the sidebar: the longest server or buffer name (a pinned one with its
- * server), and room for a badge beside every buffer, so the width does not change
- * when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
+ * The cells of the sidebar: the longest server name with its "via" tag, or buffer name
+ * (a pinned one with its server), and room for a badge beside every buffer, so the
+ * width does not change when one comes in. Between SIDEBAR_MIN and SIDEBAR_MAX.
  */
 export function sidebarWidth(servers: readonly ServerState[], pins: readonly ActiveBuffer[] = []): number {
   let server = 0;
   let buffer = 0;
   for (const s of servers) {
-    server = Math.max(server, cellWidth(s.name));
+    const { name, suffix } = serverLabel(s, Number.POSITIVE_INFINITY);
+    server = Math.max(server, cellWidth(name + suffix));
     for (const name of s.bufferOrder) {
       const buf = s.buffers[name];
       if (buf) buffer = Math.max(buffer, cellWidth(bufferDisplayName(buf)));
@@ -386,10 +409,14 @@ export function Sidebar({
                     buffer row's close mark does. */}
                 {(hovered) => {
                   const mark = hovered && reconnects;
+                  const { name, suffix } = serverLabel(server, serverNameRoom(width));
                   return (
                     <>
-                      <text fg={theme.fgBright}>
-                        <strong>{truncate(server.name, serverNameRoom(width))}</strong>
+                      <text>
+                        <span fg={theme.fgBright}>
+                          <strong>{name}</strong>
+                        </span>
+                        {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
                       </text>
                       <text fg={mark ? theme.accent : st.color}>{mark ? glyphs.reconnect : st.glyph}</text>
                     </>

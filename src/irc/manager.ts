@@ -1,4 +1,4 @@
-import { defaultNick, serversFor } from "../config.ts";
+import { defaultNick, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -965,12 +965,11 @@ export class IrcManager {
     }
 
     const existing = this.servers.get(config.id);
-    const via =
-      config.via || (config.username?.includes("/") ? config.host : undefined);
     if (existing) {
+      // Another host or port may be no Bouncer at all: the next connection says.
+      if (!sameHost(existing.config.host, config.host) || existing.config.port !== config.port) existing.bouncer = undefined;
       existing.config = config;
       existing.name = existing.networkName || config.name || config.host;
-      existing.via = via;
       existing.nick = config.nick;
       existing.tls = resolvePort(config).tls;
     } else {
@@ -978,7 +977,6 @@ export class IrcManager {
       const server: ServerState = {
         id: config.id,
         name: config.name || config.host,
-        via,
         config,
         status: "disconnected",
         nick: config.nick,
@@ -1341,10 +1339,11 @@ export class IrcManager {
     server.status = "connected";
     server.reconnectInfo = undefined;
     server.nick = nick || server.nick;
-    // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
-    // Lines back by itself, and that playback fills the offline time.
     const conn = this.conns.get(serverId);
     const session = conn?.session;
+    this.noteBouncer(server, session);
+    // Without chathistory, honk asks for nothing. A Bouncer such as ZNC plays its
+    // Lines back by itself, and that playback fills the offline time.
     endOffline(server, session?.caps.has("draft/chathistory") === true || session?.isBouncer === true);
     const at = this.endpoint(serverId);
     const text = connectedText({
@@ -1383,6 +1382,19 @@ export class IrcManager {
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+  }
+
+  /**
+   * Which Bouncer, if any, this connection goes through, for the sidebar and the
+   * status bar. It stays after a disconnect, so the row does not change while honk
+   * reconnects.
+   */
+  private noteBouncer(server: ServerState, session: Session | undefined): void {
+    if (!session) return;
+    const bouncer = session.bouncer;
+    if (server.bouncer === bouncer) return;
+    server.bouncer = bouncer;
+    this.emit();
   }
 
   /**
@@ -2033,6 +2045,8 @@ export class IrcManager {
         // soju's id for the network behind this connection. Part of the Log's key for
         // the Network (ADR 0002).
         this.logRecorder?.setNetwork(serverId, { bouncerNetId: session.isupport.get("BOUNCER_NETID")?.trim() ?? "" });
+        // It comes after 001, so a soju without its cap is only known as one now.
+        this.noteBouncer(server, session);
       } else if (key === "CASEMAPPING") {
         // Which names the server sees as the same (see nameKey). 005 comes right after
         // 001, before any JOIN or message. onRegistered set the default first.

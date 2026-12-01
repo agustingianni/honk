@@ -16,7 +16,7 @@
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
-import type { AuthMethod } from "../../types.ts";
+import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
 import { READ_MARKER_CAP } from "../readMarker.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
@@ -405,19 +405,21 @@ export class Session implements Disposable {
     };
   }
 
-  /**
-   * soju and ZNC keep us in our channels and replay them. ZNC sends no BOUNCER_NETID.
-   * ergo offers znc.in/playback and znc.in/self-message too, so only the old caps that
-   * only ZNC offers count.
-   */
+  /** soju and ZNC keep us in our channels and replay them. */
   get isBouncer(): boolean {
+    return this.bouncer !== undefined;
+  }
+
+  /**
+   * Which Bouncer this connection goes through: "soju", "ZNC", or undefined for none.
+   * ZNC sends no BOUNCER_NETID. ergo offers znc.in/playback and znc.in/self-message too,
+   * so only the old caps that only ZNC offers count.
+   */
+  get bouncer(): Bouncer | undefined {
     const offered = this.caps.offered;
-    return (
-      offered.has("soju.im/bouncer-networks") ||
-      this.isupport.has("BOUNCER_NETID") ||
-      offered.has("znc.in/batch") ||
-      offered.has("znc.in/server-time-iso")
-    );
+    if (offered.has("soju.im/bouncer-networks") || this.isupport.has("BOUNCER_NETID")) return "soju";
+    if (offered.has("znc.in/batch") || offered.has("znc.in/server-time-iso")) return "ZNC";
+    return undefined;
   }
 
   /** This connection sent your away text before CAP END, with draft/pre-away (#381). */
