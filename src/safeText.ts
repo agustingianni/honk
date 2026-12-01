@@ -11,7 +11,7 @@
  *   OVERRIDE) in a nick could turn the text after it around: "photo" U+202E "gpj.exe"
  *   shows as "photoexe.jpg".
  */
-const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]/g;
+const CONTROLS = /(?![\t\n])[\p{Cc}\p{Bidi_Control}]/gu;
 
 /**
  * `text` without control characters (but tabs and newlines) and bidi controls:

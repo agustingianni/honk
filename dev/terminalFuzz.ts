@@ -45,6 +45,10 @@ const ESCAPES = [
   `\x1b]99;;${MARKER}\x1b\\`,
   `\x1bP${MARKER}\x1b\\`, // DCS
   `\x1b_${MARKER}\x1b\\`, // APC
+  // Queries the terminal answers by typing into honk's input, the worst kind of leak.
+  `\x1bP$q${MARKER}\x1b\\`, // DECRQSS
+  `\x1b]10;?${MARKER}\x07`, // foreground color
+  `\x1b]4;1;?${MARKER}\x07`, // palette color
   `\u009d52;c;${MARKER}\u009c`, // OSC as a C1 control
 ];
 
@@ -54,6 +58,8 @@ const CSI = [
   `\x1b[?${NUMBER}h`,
   `\x1b[${NUMBER}J`,
   `\x1b[${NUMBER}t`,
+  `\x1b[21;${NUMBER}t`, // report the window title
+  `\x1b[${NUMBER}c`, // device attributes
   `\x1b[${NUMBER}m`,
   `\u009b${NUMBER}n`, // CSI as a C1 control
 ];
@@ -63,8 +69,9 @@ const BARE = ["\x1bc", "\x1bZ", "\x1b7", "\x1b8", "\x1b#8", "\x1b=", "\x1bN", "\
 
 const OTHER = [
   "\x02", "\x034,5", "\x0f", "\x16", "\x1d", "\x1e", "\x11", "\x04ff0000",
+  "\x05", "\x18", "\x1a", // ENQ (answerback), CAN and SUB (end a sequence early)
   "\x07", "\x08", "\x0b", "\x0c", "\x0e", "\x7f", "\u0085", "\u0080",
-  "‮", "⁦", "​", "﻿", "́".repeat(12), "漢字", "👍🏽", "�",
+  "\u202e", "\u2066", "\u200b", "\ufeff", "\u0301".repeat(12), "\u6f22\u5b57", "\u{1f44d}\u{1f3fd}", "\ufffd",
   "a".repeat(300), " ", "  ", ":", ";", ",", "goose",
 ];
 
@@ -191,7 +198,8 @@ function report(out: string): FuzzResult {
   return {
     leaks: found,
     shown: text.split(MARKER).length - 1,
-    notifications: sequences.filter((s) => /^\x1b\](?:9|99|777);/.test(s)).length,
+    // With hostile text: OpenTUI also sends an OSC 99 query of its own at start.
+    notifications: sequences.filter((s) => /^\x1b\](?:9|99|777);/.test(s) && s.includes(MARKER)).length,
   };
 }
 

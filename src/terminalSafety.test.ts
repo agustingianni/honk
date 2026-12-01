@@ -47,3 +47,15 @@ test("honk prints only through say and sayError, which remove control characters
   }
   expect(found).toEqual([]);
 });
+
+test("no source file holds a raw control or bidi character: write them as escapes (Trojan Source)", () => {
+  const raw = /(?![\t\n\r])[\p{Cc}\p{Bidi_Control}]/u;
+  const root = join(import.meta.dir, "..");
+  const found: string[] = [];
+  for (const path of new Bun.Glob("{src,dev,scripts}/**/*.{ts,tsx}").scanSync(root)) {
+    readFileSync(join(root, path), "utf8")
+      .split("\n")
+      .forEach((line, i) => raw.test(line) && found.push(`${path}:${i + 1}`));
+  }
+  expect(found).toEqual([]);
+});
