@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { imageLinks, imageName, newestImageLink } from "./links.ts";
+import { parseIrcText } from "../ui/format.tsx";
+import { newestImageLink } from "../ui/ImagePreview.tsx";
+import type { ChatMessage, MessageKind } from "../types.ts";
+import { imageLinks as linksIn, imageName, mayHaveImageLink } from "./links.ts";
+
+const imageLinks = (text: string) => linksIn(parseIrcText(text));
 
 test("image links are those whose path ends like an image file", () => {
   expect(
@@ -22,16 +27,23 @@ test("the name of an image link is decoded, and control characters never come th
   // A right-to-left override would turn "gpj.exe" around.
   expect(imageName("https://i.example.com/photo%E2%80%AEgpj.exe.png")).toBe("photogpj.exe.png");
   expect(imageName("https://i.example.com/bad%E0.png")).toBe("bad%E0.png");
-  expect(imageName(`https://i.example.com/${"a".repeat(80)}.png`)).toHaveLength(40);
+  expect(imageName("https://i.example.com/")).toBe("image");
 });
 
 test("the newest image link is the last one of the newest chat line that has one", () => {
+  const line = (kind: MessageKind, text: string): ChatMessage => ({ id: text, timestamp: new Date(0), kind, text });
   const messages = [
-    { kind: "message", text: "https://a.example/old.png" },
-    { kind: "message", text: "https://a.example/1.png https://a.example/2.png" },
-    { kind: "system", text: "https://a.example/server.png" },
-    { kind: "message", text: "no links here" },
+    line("message", "https://a.example/old.png"),
+    line("message", "https://a.example/1.png https://a.example/2.png"),
+    line("system", "https://a.example/server.png"),
+    line("message", "no links here"),
   ];
   expect(newestImageLink(messages)).toBe("https://a.example/2.png");
   expect(newestImageLink([])).toBeUndefined();
+});
+
+test("the quick test before parsing passes every line with an image link", () => {
+  expect(mayHaveImageLink("see https://a.example/cat.PNG?x=1")).toBe(true);
+  expect(mayHaveImageLink("see https://a.example/cat.jpeg).")).toBe(true);
+  expect(mayHaveImageLink("hello there")).toBe(false);
 });

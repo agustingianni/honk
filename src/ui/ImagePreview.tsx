@@ -13,15 +13,19 @@
  */
 
 import type { NativeImage } from "@opentui/core";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useKeyboard } from "@opentui/react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { decodeImage } from "../images/decodeImage.ts";
 import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
-import { imageLinks, imageName } from "../images/links.ts";
-import type { ImageFormat } from "../images/sniff.ts";
+import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
+import { FORMAT_NAMES, type ImageHeader } from "../images/sniff.ts";
+import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
-import type { ImageProtocol } from "../types.ts";
-import { Clickable, useGuardedClick } from "./Clickable.tsx";
+import type { ChatMessage, ImageProtocol } from "../types.ts";
+import { Clickable, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { truncate } from "./display.ts";
+import { plainSegments } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 
 /** What the chat needs to offer previews. No provider: previews are off, and no placeholder shows. */
@@ -34,17 +38,35 @@ export interface ImagePreviewActions {
 
 export const ImagePreviewContext = createContext<ImagePreviewActions | null>(null);
 
-const LEFT_BUTTON = 0;
+/** What /preview and Ctrl+O say when "images.preview" is "off". */
+export const PREVIEWS_OFF_TEXT =
+  'Image previews are off. To turn them on, set "images": {"preview": "click"} in the config.';
+/** What /preview alone and Ctrl+O say when the buffer has no image link. */
+export const NO_IMAGE_LINK_TEXT = "No image link in this buffer. Type /preview <url> to show one.";
 
-/**
- * The placeholder lines under a chat line with image links, one per link. Nothing
- * when previews are off.
- */
-export function ImageLinkLines({ text, lineId }: { text: string; lineId: string }) {
+/** The image links a chat line gets placeholders for, from its parsed `segments`. None when previews are off. */
+export function useImageLinks(text: string, segments: readonly { href?: string }[] | undefined): string[] {
+  const previewsOn = useContext(ImagePreviewContext) !== null;
+  return previewsOn && segments && mayHaveImageLink(text) ? imageLinks(segments) : [];
+}
+
+/** The last image link in these chat lines, newest first, or undefined. For Ctrl+O and /preview alone. */
+export function newestImageLink(messages: readonly ChatMessage[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const { kind, text } = messages[i]!;
+    // The cheap test first: most lines have no image link, and a buffer holds thousands.
+    if (!isTalkKind(kind) || !mayHaveImageLink(text)) continue;
+    const links = imageLinks(plainSegments(text));
+    if (links.length > 0) return links.at(-1);
+  }
+  return undefined;
+}
+
+/** The placeholder lines under a chat line, one per image link in `links`. */
+export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
-  const links = useMemo(() => (preview ? imageLinks(text) : []), [preview !== null, text]);
   const guarded = useGuardedClick();
-  if (!preview || links.length === 0) return null;
+  if (!preview) return null;
   const how = preview.mouse ? "click to view" : "Ctrl+O shows the newest";
   return (
     <>
@@ -52,7 +74,7 @@ export function ImageLinkLines({ text, lineId }: { text: string; lineId: string 
         <Clickable key={href} {...guarded(LEFT_BUTTON, `${lineId} ${href}`, () => preview.open(href))}>
           {(hovered) => (
             <text fg={theme.fgMuted} wrapMode="none">
-              {hovered ? <u>[image] {imageName(href)}</u> : `[image] ${imageName(href)}`}
+              {hovered ? <u>[image] {truncate(imageName(href), 40)}</u> : `[image] ${truncate(imageName(href), 40)}`}
               {`  (${how})`}
             </text>
           )}
@@ -63,14 +85,15 @@ export function ImageLinkLines({ text, lineId }: { text: string; lineId: string 
 }
 
 /**
- * Downloaded images, by URL, so opening the same one again makes no new request. Only
- * the last few: each may be up to 10 MB.
+ * Downloaded images, by URL, so opening the same one again makes no new request. At
+ * most CACHE_BYTES in all, so closed previews do not keep much memory.
  */
-const CACHE_SIZE = 4;
+const CACHE_BYTES = 16 * 1024 * 1024;
 const cache = new Map<string, FetchedImage>();
+let cachedBytes = 0;
 
 /** fetchImage, through the cache. */
-export async function loadImage(href: string, signal: AbortSignal): Promise<FetchedImage> {
+async function loadImage(href: string, signal: AbortSignal): Promise<FetchedImage> {
   const hit = cache.get(href);
   if (hit) {
     // Most recent last.
@@ -80,21 +103,20 @@ export async function loadImage(href: string, signal: AbortSignal): Promise<Fetc
   }
   const fetched = await fetchImage(href, { signal });
   cache.set(href, fetched);
-  while (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value!);
+  cachedBytes += fetched.bytes.length;
+  // The oldest go first; the newest stays even when it alone is over the limit.
+  for (const [key, old] of cache) {
+    if (cachedBytes <= CACHE_BYTES || key === href) break;
+    cache.delete(key);
+    cachedBytes -= old.bytes.length;
+  }
   return fetched;
-}
-
-/** Empties the cache. For tests. */
-export function clearImageCache(): void {
-  cache.clear();
 }
 
 type OverlayState =
   | { kind: "loading" }
   | { kind: "error"; text: string }
-  | { kind: "ready"; image: NativeImage; format: ImageFormat; width: number; height: number; bytes: number };
-
-const FORMAT_NAMES: Readonly<Record<ImageFormat, string>> = { png: "PNG", jpeg: "JPEG", gif: "GIF", webp: "WebP" };
+  | { kind: "ready"; image: NativeImage; header: ImageHeader; bytes: number };
 
 function sizeText(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -111,8 +133,8 @@ function hostName(href: string): string {
 
 /**
  * The image of `href` in a box over the chat, about 75% of the screen. It loads when it
- * opens, and stops loading when it closes. Any key closes it (App handles the keys), and
- * so does a click on it.
+ * opens, and stops loading when it closes. Any key closes it, and so does a click on it.
+ * App stops its own keys while it is open.
  */
 export function ImageOverlay({
   href,
@@ -131,6 +153,7 @@ export function ImageOverlay({
   load?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
 }) {
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
+  useKeyboard(() => onClose());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -140,7 +163,7 @@ export function ImageOverlay({
       .then((fetched) => {
         if (controller.signal.aborted) return;
         image = decodeImage(fetched.bytes);
-        setState({ kind: "ready", image, format: fetched.header.format, width: fetched.header.width, height: fetched.header.height, bytes: fetched.bytes.length });
+        setState({ kind: "ready", image, header: fetched.header, bytes: fetched.bytes.length });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -155,11 +178,11 @@ export function ImageOverlay({
 
   const width = Math.max(20, Math.floor(screenWidth * 0.75));
   const height = Math.max(8, Math.floor(screenHeight * 0.75));
-  const name = imageName(href);
+  const name = truncate(imageName(href), 40);
   const host = hostName(href);
   const caption =
     state.kind === "ready"
-      ? `${name}  ${state.width} x ${state.height} ${FORMAT_NAMES[state.format]}, ${sizeText(state.bytes)}, from ${host}`
+      ? `${name}  ${state.header.width} x ${state.header.height} ${FORMAT_NAMES[state.header.format]}, ${sizeText(state.bytes)}, from ${host}`
       : name;
 
   return (

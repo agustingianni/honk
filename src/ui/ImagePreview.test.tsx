@@ -1,14 +1,19 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
-import { NO_IMAGE_LINK_TEXT, PREVIEWS_OFF_TEXT } from "../App.tsx";
 import { PreviewError } from "../images/fetchImage.ts";
 import { pngImage } from "../images/testImages.ts";
 import { renderApp } from "../testApp.tsx";
 import { buffer, cellOf } from "../testFixtures.ts";
 import type { ChatMessage } from "../types.ts";
 import { ChatPane } from "./ChatPane.tsx";
-import { ImageOverlay, ImagePreviewContext, type ImagePreviewActions } from "./ImagePreview.tsx";
+import {
+  ImageOverlay,
+  type ImagePreviewActions,
+  ImagePreviewContext,
+  NO_IMAGE_LINK_TEXT,
+  PREVIEWS_OFF_TEXT,
+} from "./ImagePreview.tsx";
 
 // Counts every request, so a test can show that nothing was fetched.
 let requests = 0;
@@ -163,7 +168,7 @@ test("bytes that do not decode show as an error, not a crash", async () => {
 const noLog = { off: "no log in this test" } as never;
 
 test('with "preview": "off", /preview and Ctrl+O make no request and say how to turn previews on', async () => {
-  const app = await renderApp(noLog, undefined, { images: { preview: "off", protocol: "auto" } });
+  const app = await renderApp(noLog, undefined, { imageProtocol: undefined });
   try {
     await act(async () => app.mockInput.typeText(`/preview ${link()}`));
     await act(async () => app.mockInput.pressEnter());
@@ -180,7 +185,7 @@ test('with "preview": "off", /preview and Ctrl+O make no request and say how to 
 });
 
 test("/preview of a loopback link opens the overlay, refuses it, and makes no request; a key closes it", async () => {
-  const app = await renderApp(noLog, undefined, { images: { preview: "click", protocol: "blocks" } });
+  const app = await renderApp(noLog, undefined, { imageProtocol: "blocks" });
   try {
     await act(async () => app.mockInput.typeText(`/preview ${link()}`));
     await act(async () => app.mockInput.pressEnter());
@@ -195,7 +200,7 @@ test("/preview of a loopback link opens the overlay, refuses it, and makes no re
 });
 
 test("Ctrl+O in a buffer with no image link says so", async () => {
-  const app = await renderApp(noLog, undefined, { images: { preview: "click", protocol: "auto" } });
+  const app = await renderApp(noLog, undefined, { imageProtocol: "auto" });
   try {
     await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
     expect(await app.screen()).toContain(NO_IMAGE_LINK_TEXT.slice(0, 30));

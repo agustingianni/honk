@@ -6,7 +6,6 @@ import {
 } from "@opentui/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
-import { newestImageLink } from "./images/links.ts";
 import type { IrcManager } from "./irc/manager.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
@@ -26,8 +25,15 @@ import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
-import type { ImagePreviewMode, ImageProtocol, JoinPartMode } from "./types.ts";
-import { ImageOverlay, ImagePreviewContext, type ImagePreviewActions } from "./ui/ImagePreview.tsx";
+import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
+import {
+  ImageOverlay,
+  type ImagePreviewActions,
+  ImagePreviewContext,
+  newestImageLink,
+  NO_IMAGE_LINK_TEXT,
+  PREVIEWS_OFF_TEXT,
+} from "./ui/ImagePreview.tsx";
 
 interface AppProps {
   manager: IrcManager;
@@ -50,17 +56,11 @@ interface AppProps {
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
-   * Image previews, from the "images" config key. `protocol` is the one to draw with,
-   * already chosen for tmux (see imageProtocolFor). Left out: previews are off.
+   * The protocol image previews draw with, already chosen for tmux (see
+   * imageProtocolFor). Left out: previews are off ("images.preview": "off").
    */
-  images?: { preview: ImagePreviewMode; protocol: ImageProtocol };
+  imageProtocol?: ImageProtocol;
 }
-
-/** What /preview and Ctrl+O say when "images.preview" is "off". */
-export const PREVIEWS_OFF_TEXT =
-  'Image previews are off. To turn them on, set "images": {"preview": "click"} in the config.';
-/** What /preview alone and Ctrl+O say when the buffer has no image link. */
-export const NO_IMAGE_LINK_TEXT = "No image link in this buffer. Type /preview <url> to show one.";
 
 /**
  * The open omnibox. `key` changes each time it opens, so it starts fresh. `search` opens
@@ -95,7 +95,7 @@ export function App({
   nickColumnMax,
   joinPart,
   copyText,
-  images,
+  imageProtocol,
 }: AppProps) {
   const renderer = useRenderer();
   const { width, height } = useTerminalDimensions();
@@ -113,7 +113,9 @@ export function App({
   const [hit, setHit] = useState<HitOpen | null>(null);
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
   const [previewHref, setPreviewHref] = useState<string | null>(null);
-  const previewsOn = images !== undefined && images.preview !== "off";
+  const previewsOn = imageProtocol !== undefined;
+  // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
+  const activeMessages = useRef<readonly ChatMessage[]>([]);
   /** /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link here. */
   const openPreview = useCallback(
     (href?: string) => {
@@ -121,10 +123,7 @@ export function App({
         manager.addNoticeHere(PREVIEWS_OFF_TEXT);
         return;
       }
-      const snap = manager.getSnapshot();
-      const active = snap.active;
-      const buffer = active && snap.servers.find((s) => s.id === active.serverId)?.buffers[active.buffer];
-      const shown = href ?? newestImageLink(buffer?.messages ?? []);
+      const shown = href ?? newestImageLink(activeMessages.current);
       if (!shown) {
         manager.addNoticeHere(NO_IMAGE_LINK_TEXT);
         return;
@@ -247,8 +246,8 @@ export function App({
     (value: string) => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
-      const previewWords = previewCommand(value);
-      if (previewWords !== undefined) return openPreview(previewWords.split(/\s+/)[0] || undefined);
+      const previewUrl = previewCommand(value);
+      if (previewUrl !== undefined) return openPreview(previewUrl || undefined);
       const listWords = listCommand(value);
       const serverId = manager.getSnapshot().active?.serverId;
       if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
@@ -333,11 +332,8 @@ export function App({
       quit();
       return;
     }
-    // Any other key closes the image preview, and does nothing else.
-    if (previewHref !== null) {
-      setPreviewHref(null);
-      return;
-    }
+    // The image preview takes every other key: any key closes it.
+    if (previewHref !== null) return;
     if (key.ctrl && key.name === "k") {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
@@ -394,6 +390,7 @@ export function App({
 
   const activeBuffer =
     activeServer?.buffers[snapshot.active?.buffer ?? STATUS_BUFFER];
+  activeMessages.current = activeBuffer?.messages ?? [];
   const activeId = snapshot.active?.serverId;
   const activeName = snapshot.active?.buffer;
   const onActive = (b: { serverId: string; buffer: string }) => b.serverId === activeId && b.buffer === activeName;
@@ -564,10 +561,10 @@ export function App({
           />
         )}
 
-        {previewHref !== null && images && (
+        {previewHref !== null && imageProtocol && (
           <ImageOverlay
             href={previewHref}
-            protocol={images.protocol}
+            protocol={imageProtocol}
             screenWidth={width}
             screenHeight={height}
             onClose={closePreview}

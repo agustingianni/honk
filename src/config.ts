@@ -170,15 +170,15 @@ function readLogSettings(path: string, value: unknown): LogSettings {
 }
 
 /** The "images" settings when the config leaves them out. */
-export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
+const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
 
-function readImageSettings(path: string, value: unknown): ImageSettings {
-  if (value === undefined || value === null) return DEFAULT_IMAGE_SETTINGS;
+/** The "images" keys the file sets, checked. loadConfig fills in the rest. */
+function readImageSettings(path: string, value: unknown): Partial<ImageSettings> {
+  if (value === undefined || value === null) return {};
   if (typeof value !== "object" || Array.isArray(value)) {
     throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
   }
   const images = value as Record<string, unknown>;
-  const settings = { ...DEFAULT_IMAGE_SETTINGS };
   const pick = <T extends string>(key: "preview" | "protocol", values: readonly T[]): T | undefined => {
     const v = images[key];
     if (v === undefined || v === null) return undefined;
@@ -189,9 +189,9 @@ function readImageSettings(path: string, value: unknown): ImageSettings {
     }
     return v as T;
   };
-  settings.preview = pick("preview", IMAGE_PREVIEW_MODES) ?? settings.preview;
-  settings.protocol = pick("protocol", IMAGE_PROTOCOLS) ?? settings.protocol;
-  return settings;
+  const preview = pick("preview", IMAGE_PREVIEW_MODES);
+  const protocol = pick("protocol", IMAGE_PROTOCOLS);
+  return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
 /** `file` from the config: "~/" is the home folder, and a relative path starts at the config file's folder. */

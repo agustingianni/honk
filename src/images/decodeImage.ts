@@ -17,7 +17,7 @@ import { PreviewError } from "./fetchImage.ts";
 
 /** The largest image honk keeps for a preview, in pixels. A bigger one is scaled down first. */
 export const PREVIEW_MAX_WIDTH = 1600;
-export const PREVIEW_MAX_HEIGHT = 1200;
+const PREVIEW_MAX_HEIGHT = 1200;
 
 /** The size that fits `width` x `height` inside the box, keeping its shape. Never larger. */
 export function fitInside(width: number, height: number, maxWidth: number, maxHeight: number) {
@@ -36,7 +36,7 @@ const DECODE_ERRORS: Partial<Record<ImageError["code"], string>> = {
 };
 
 /** Why decoding failed, as a plain sentence. */
-export function decodeErrorText(err: unknown): string {
+function decodeErrorText(err: unknown): string {
   if (err instanceof ImageError) return DECODE_ERRORS[err.code] ?? "honk could not read the image.";
   return "honk could not read the image.";
 }

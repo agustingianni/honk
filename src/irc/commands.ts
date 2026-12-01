@@ -280,8 +280,11 @@ function commandWords(name: string, line: string): string | undefined {
 /** The words after "/search", or undefined if `line` is not a /search command. */
 export const searchCommand = (line: string): string | undefined => commandWords("search", line);
 
-/** The words after "/preview", or undefined if `line` is not a /preview command. */
-export const previewCommand = (line: string): string | undefined => commandWords("preview", line);
+/**
+ * The link after "/preview", "" for "/preview" alone, or undefined if `line` is not a
+ * /preview command: previewCommand("/preview https://a.example/cat.png") -> "https://a.example/cat.png".
+ */
+export const previewCommand = (line: string): string | undefined => commandWords("preview", line)?.split(/\s+/)[0];
 
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);

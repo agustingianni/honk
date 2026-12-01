@@ -1,7 +1,7 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { theme } from "../theme.ts";
-import { Clickable, type GuardedHandlers, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
@@ -182,7 +182,6 @@ interface SidebarProps {
 const SIGILS = "#&+!@*";
 
 /** MouseEvent.button of the left and the middle button (the wheel). */
-const LEFT_BUTTON = 0;
 const MIDDLE_BUTTON = 1;
 
 /**

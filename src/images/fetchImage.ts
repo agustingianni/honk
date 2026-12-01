@@ -32,14 +32,14 @@ import https from "node:https";
 import { isIP } from "node:net";
 import { withoutControls } from "../safeText.ts";
 import { isPublicAddress } from "./address.ts";
-import { type ImageFormat, type ImageHeader, sizeProblem, sniffImage } from "./sniff.ts";
+import { FORMAT_NAMES, type ImageFormat, type ImageHeader, sizeProblem, sniffImage } from "./sniff.ts";
 
 /** The most bytes honk downloads for one image: 10 MB, as Halloy, kokoIRC and Synapse use. */
-export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** The time limit for one image, redirects included. */
-export const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 10_000;
 /** The most redirects honk follows for one image. */
-export const MAX_REDIRECTS = 3;
+const MAX_REDIRECTS = 3;
 
 /** A failed preview, from the download or the decoder, with a plain sentence for the user. */
 export class PreviewError extends Error {
@@ -78,8 +78,6 @@ const DECLARED_TYPES: Readonly<Record<string, ImageFormat>> = {
   "image/webp": "webp",
 };
 
-const FORMAT_NAMES: Readonly<Record<ImageFormat, string>> = { png: "PNG", jpeg: "JPEG", gif: "GIF", webp: "WebP" };
-
 const REQUEST_HEADERS = {
   // Generic: no honk version for the image host to log.
   "User-Agent": "Mozilla/5.0",
@@ -94,11 +92,15 @@ function shown(text: string, max = 80): string {
   return clean.length > max ? `${clean.slice(0, max - 3)}...` : clean;
 }
 
-/** "img.example.com", or "[::1]" for an IPv6 address. */
-const hostOf = (url: URL) => shown(url.hostname);
+/** "img.example.com", or "::1" for an IPv6 address: the host without the brackets of a URL. */
+const bareHost = (url: URL) => url.hostname.replace(/^\[(.*)\]$/, "$1");
+const hostOf = (url: URL) => shown(bareHost(url));
 
-/** The URL to fetch, checked: http or https, no user name or password. */
-export function checkImageUrl(text: string): URL {
+/**
+ * The URL to fetch, checked: http or https, no user name or password. The same rules as
+ * safeLinkUrl (openUrl.ts), with a sentence for each refusal.
+ */
+function checkImageUrl(text: string): URL {
   let url: URL;
   try {
     url = new URL(text);
@@ -115,7 +117,7 @@ export function checkImageUrl(text: string): URL {
 }
 
 function refused(url: URL, address: string): PreviewError {
-  const host = hostOf(url).replace(/^\[(.*)\]$/, "$1");
+  const host = hostOf(url);
   const where = host === address ? shown(address) : `${host}: it is at ${shown(address)}`;
   return new PreviewError(`honk does not load images from ${where}, a private, local or reserved address.`);
 }
@@ -217,7 +219,8 @@ function exchange({ url, maxBytes, resolve, isAllowed, ca, onRequest }: Exchange
           if (Number.isFinite(declared) && total < declared) {
             return fail(new PreviewError(`${hostOf(url)} stopped sending the image before its end.`));
           }
-          done({ kind: "image", bytes: new Uint8Array(Buffer.concat(chunks, total)), format });
+          // A Buffer is a Uint8Array already: no second copy.
+          done({ kind: "image", bytes: Buffer.concat(chunks, total), format });
         });
         res.on("error", (err) => fail(reason ?? err));
       },
@@ -266,7 +269,7 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
       if (stopped) throw stopped;
       if (signal?.aborted) throw new PreviewError("Loading the image was cancelled.");
       // An address in the URL skips `lookup`, so it is checked here.
-      const literal = url.hostname.replace(/^\[(.*)\]$/, "$1");
+      const literal = bareHost(url);
       if (isIP(literal) && !isAllowed(literal)) throw refused(url, literal);
 
       const answer = await exchange({

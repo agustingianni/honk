@@ -213,6 +213,9 @@ function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void
   return { later, cancel };
 }
 
+/** The left mouse button, as OpenTUI numbers it. */
+export const LEFT_BUTTON = 0;
+
 /** The mouse handlers of a guarded click. See useGuardedClick. */
 export interface GuardedHandlers {
   onMouseDown: (event: MouseEvent) => void;

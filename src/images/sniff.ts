@@ -8,8 +8,10 @@
  *   sniffImage(htmlBytes) -> undefined
  */
 
-export const IMAGE_FORMATS = ["png", "jpeg", "gif", "webp"] as const;
-export type ImageFormat = (typeof IMAGE_FORMATS)[number];
+export type ImageFormat = "png" | "jpeg" | "gif" | "webp";
+
+/** How honk names each format in a sentence. */
+export const FORMAT_NAMES: Readonly<Record<ImageFormat, string>> = { png: "PNG", jpeg: "JPEG", gif: "GIF", webp: "WebP" };
 
 export interface ImageHeader {
   format: ImageFormat;

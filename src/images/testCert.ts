@@ -5,7 +5,9 @@
  *   openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 \
  *     -subj "/CN=img.test" -addext "subjectAltName=DNS:img.test"
  *
- * Only tests use it, and nothing trusts it but a test that passes it as `ca`.
+ * Only tests use it, and nothing trusts it but a test that passes it as `ca`. It is
+ * kept here, not made with makeSelfSignedCert (dev/fakeircd/testing.ts), so these tests
+ * do not need openssl.
  */
 
 export const TEST_CERT = `-----BEGIN CERTIFICATE-----
