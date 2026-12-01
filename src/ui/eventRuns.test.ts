@@ -14,6 +14,10 @@ const event = (kind: "join" | "part" | "system" | "error", text: string, moved?:
 const joined = (nick: string) => event("join", joinText(nick, "#rust"), { nick, move: "join" });
 const left = (nick: string) => event("part", partText(nick, "#rust", "bye"), { nick, move: "part" });
 const quit = (nick: string) => event("part", quitText(nick, "Ping timeout"), { nick, move: "quit" });
+const SPLIT = "netsplit irc.a <-> irc.b";
+const JOIN = "netjoin irc.a <-> irc.b";
+/** A quit or join Event that came in a netsplit or netjoin batch. */
+const inSplit = (line: ChatMessage, split: string): ChatMessage => ({ ...line, event: { ...line.event!, split } });
 const chat = (text: string): ChatMessage => ({ ...event("join", text), kind: "message", from: "bob" });
 const voiced = (nick: string): ChatMessage => ({ ...event("system", `ChanServ sets +v ${nick}`), modeChange: { by: "ChanServ", args: ["+v", nick] } });
 
@@ -82,6 +86,31 @@ describe("feedRows", () => {
   test("each row knows the index of its first Line", () => {
     const lines = [chat("hi"), joined("a"), joined("b"), joined("c"), chat("yo")];
     expect(feedRows(lines, () => false, () => false, () => false).map((row) => row.index)).toEqual([0, 1, 4]);
+  });
+});
+
+describe("feedRows with netsplits (#177)", () => {
+  test("the Events of a netsplit fold apart from plain ones before and after it", () => {
+    const lines = [quit("a"), quit("b"), quit("c"), ...["d", "e", "f"].map((n) => inSplit(quit(n), SPLIT)), quit("g"), quit("h"), quit("i")];
+    const ids = lines.map((l) => l.id);
+    expect(shape(lines)).toEqual([ids.slice(0, 3).join("+"), ids.slice(3, 6).join("+"), ids.slice(6).join("+")]);
+  });
+
+  test("a netsplit and the netjoin right after it fold into two rows", () => {
+    const lines = [...["a", "b", "c"].map((n) => inSplit(quit(n), SPLIT)), ...["a", "b", "c"].map((n) => inSplit(joined(n), JOIN))];
+    const ids = lines.map((l) => l.id);
+    expect(shape(lines)).toEqual([ids.slice(0, 3).join("+"), ids.slice(3).join("+")]);
+  });
+
+  test("two quits of a netsplit next to a plain one fold with neither", () => {
+    const lines = [quit("a"), inSplit(quit("b"), SPLIT), inSplit(quit("c"), SPLIT)];
+    expect(shape(lines)).toEqual(lines.map((l) => l.id));
+  });
+
+  test("a hidden plain quit inside a netsplit does not split it", () => {
+    const lines = [inSplit(quit("a"), SPLIT), quit("x"), inSplit(quit("b"), SPLIT), inSplit(quit("c"), SPLIT)];
+    const [a, , b, c] = lines.map((l) => l.id);
+    expect(shape(lines, undefined, undefined, (i) => i === 1)).toEqual([`${a}+${b}+${c}`]);
   });
 });
 
@@ -204,6 +233,19 @@ describe("runText", () => {
     expect(runText(run, 60).text).toBe("lou, mallory, nina, pat +4 joined  ← oscar, rosa, uma quit");
     expect(runText(run, 30).text).toBe("lou +7 joined  ← oscar +2 quit");
     expect(runText(run, 22).text).toBe("8 joined  ← 3 quit");
+  });
+
+  test("a netsplit or netjoin names its two servers (#177)", () => {
+    const quits = ["lou", "nina", "pat", "quinn"].map((n) => inSplit(quit(n), SPLIT));
+    expect(runText(quits, 200)).toEqual({ first: "quit", text: "lou, nina, pat, quinn quit (netsplit irc.a <-> irc.b)" });
+    const joins = ["lou", "nina", "pat"].map((n) => inSplit(joined(n), JOIN));
+    expect(runText(joins, 200)).toEqual({ first: "join", text: "lou, nina, pat joined (netjoin irc.a <-> irc.b)" });
+  });
+
+  test("a narrow netsplit line counts names before it cuts the servers (#177)", () => {
+    const quits = ["lou", "nina", "pat", "quinn"].map((n) => inSplit(quit(n), SPLIT));
+    expect(runText(quits, 40).text).toBe("lou +3 quit (netsplit irc.a <-> irc.b)");
+    expect(runText(quits, 20).text).toBe("4 quit (netsplit ir…");
   });
 
   test("with no room at all, the line is empty", () => {

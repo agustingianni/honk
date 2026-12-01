@@ -13,7 +13,7 @@ import { bufferKey, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import { joinText, kickText, modeText, nickText, partText, quitText, renameText, selfKickText, topicText, userModeText } from "./eventText.ts";
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
-import type { ViewOf } from "./protocol/index.ts";
+import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
 import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import type { BufferKind, BufferState, ChatMessage, ServerState } from "../types.ts";
@@ -47,8 +47,11 @@ export interface MembershipHost {
 export class Membership {
   constructor(private readonly host: MembershipHost) {}
 
-  /** A JOIN. `replayed`: a Bouncer replays our JOINs on connect, and nobody saw them (#51). */
-  join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: LineTags, replayed: boolean): void {
+  /**
+   * A JOIN. `replayed`: a Bouncer replays our JOINs on connect, and nobody saw them (#51).
+   * `split`: the netjoin it came in (see splitOf).
+   */
+  join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: LineTags, replayed: boolean, split?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
     users.join(v.channel, v.nick);
@@ -58,7 +61,7 @@ export class Membership {
       this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }
-    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags, event: { nick: v.nick, move: "join" } }));
+    this.host.show(serverId, v.channel, makeMessage("join", joinText(v.nick, v.channel), { tags, event: { nick: v.nick, move: "join", ...(split && { split }) } }));
   }
 
   part(serverId: string, users: UserLists, v: ViewOf<"part">, tags: LineTags): void {
@@ -75,12 +78,12 @@ export class Membership {
     this.host.show(serverId, channel, makeMessage("part", partText(nick, channel, reason), { event: { nick, move: "part" } }));
   }
 
-  /** A QUIT shows in each channel that person was in. */
-  quit(serverId: string, users: UserLists, v: ViewOf<"quit">, tags: LineTags): void {
+  /** A QUIT shows in each channel that person was in. `split`: the netsplit it came in (see splitOf). */
+  quit(serverId: string, users: UserLists, v: ViewOf<"quit">, tags: LineTags, split?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
     for (const name of channelBuffers(server, users.quit(v.nick))) {
-      this.host.show(serverId, name, makeMessage("part", quitText(v.nick, v.reason), { event: { nick: v.nick, move: "quit" } }));
+      this.host.show(serverId, name, makeMessage("part", quitText(v.nick, v.reason), { event: { nick: v.nick, move: "quit", ...(split && { split }) } }));
       this.host.log(serverId, name, tags, v);
     }
   }
@@ -268,6 +271,17 @@ export class Membership {
 }
 
 /** True when this server sees two names as one: "#Rust" and "#rust". */
+/**
+ * The netsplit or netjoin batch a QUIT or JOIN came in, as the folded line names it
+ * (#177). The batch parameters are the two servers that split or joined again:
+ *
+ *   BATCH +ns netsplit irc.a irc.b  ->  "netsplit irc.a <-> irc.b"
+ */
+export function splitOf(line: Line): string | undefined {
+  const batch = batchOf(line, "netsplit") ?? batchOf(line, "netjoin");
+  return batch && [batch.type, batch.params.join(" <-> ")].join(" ").trim();
+}
+
 function same(server: ServerState, a: string, b: string): boolean {
   return sameNick(a, b, casemappingOf(server));
 }
