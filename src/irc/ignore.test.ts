@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { ignoreEntryText, isIgnored, parseIgnoreEntry, parseIgnoreList, silenceMask, withEntry, withoutMask } from "./ignore.ts";
+import { compileIgnoreList, type IgnoreType, ignoreTypeOf, isIgnored, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
+import type { Casemapping } from "./names.ts";
 
-const ignored = (list: string[], source: string, type: Parameters<typeof isIgnored>[2], mapping: Parameters<typeof isIgnored>[3] = "rfc1459") =>
-  isIgnored(parseIgnoreList(list), source, type, mapping);
+const ignored = (list: string[], source: string, type: IgnoreType, mapping: Casemapping = "rfc1459") =>
+  isIgnored(compileIgnoreList(list, mapping), source, type, mapping);
 
 describe("parseIgnoreEntry", () => {
   test("reads the mask and its types, in any case, once each", () => {
@@ -16,8 +17,14 @@ describe("parseIgnoreEntry", () => {
     expect(parseIgnoreEntry("")).toBe("An entry needs a nick or a mask.");
   });
 
-  test("ignoreEntryText writes it back as the config keeps it", () => {
-    expect(ignoreEntryText({ mask: "*!*@h", types: ["ctcp", "joins"] })).toBe("*!*@h ctcp joins");
+  test("ignoreTypeOf gives the type of a line or a Log row", () => {
+    expect(ignoreTypeOf("privmsg")).toBe("msgs");
+    expect(ignoreTypeOf("privmsg", { command: "ACTION" })).toBe("msgs");
+    expect(ignoreTypeOf("privmsg", { command: "VERSION" })).toBe("ctcp");
+    expect(ignoreTypeOf("notice", { command: "VERSION" })).toBe("ctcp");
+    expect(ignoreTypeOf("action")).toBe("msgs");
+    expect(ignoreTypeOf("quit")).toBe("joins");
+    expect(ignoreTypeOf("kick")).toBeUndefined();
   });
 });
 
@@ -67,7 +74,7 @@ describe("isIgnored", () => {
 describe("the list", () => {
   test("withEntry replaces an entry with the same mask, by casemapping", () => {
     expect(withEntry(["bob ctcp", "eve"], { mask: "BOB", types: [] }, "rfc1459")).toEqual(["eve", "BOB"]);
-    expect(withEntry(["foo{"], { mask: "Foo[", types: ["joins"] }, "rfc1459")).toEqual(["Foo[ joins"]);
+    expect(withEntry(["foo{"], { mask: "Foo[", types: ["joins", "ctcp"] }, "rfc1459")).toEqual(["Foo[ joins ctcp"]);
   });
 
   test("withoutMask removes the entry for a mask", () => {

@@ -218,6 +218,12 @@ export class Commands {
     return pinning.kind;
   }
 
+  /** Sends SILENCE -mask if /ignore -server sent SILENCE +mask on this server. */
+  private unsilence(server: ServerState, session: Session | undefined, mask: string): void {
+    const full = silenceMask(mask);
+    if (session && this.silenced.get(server.id)?.delete(nameKey(full, casemappingOf(server)))) session.send("SILENCE", [`-${full}`]);
+  }
+
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
     const spaceIdx = line.indexOf(" ");
     const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
@@ -592,11 +598,28 @@ export class Commands {
         return;
       }
 
-      case "ignore": {
+      case "ignore":
+      case "unignore": {
         if (!server?.config.host) return reply("Connect to a server first: the ignore list is per server.", "error");
+        const list = server.config.ignore ?? [];
+        const mapping = casemappingOf(server);
+        const save = (next: string[]) => {
+          for (const line of this.host.setIgnoreList(server.id, next)) reply(line.text, line.kind);
+        };
+        if (cmd === "unignore") {
+          const mask = args[0];
+          if (!mask || args.length > 1) return reply(usage("unignore"), "error");
+          const next = withoutMask(list, mask, mapping);
+          if (next.length === list.length) {
+            return reply(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`, "error");
+          }
+          reply(`No longer ignoring ${mask} on ${server.name}.`);
+          save(next);
+          this.unsilence(server, session, mask);
+          return;
+        }
         const toServer = args.some((a) => a.toLowerCase() === "-server");
         const words = args.filter((a) => a.toLowerCase() !== "-server");
-        const list = server.config.ignore ?? [];
         if (words.length === 0) {
           if (toServer) return reply(usage("ignore"), "error");
           if (list.length === 0) return reply(`You ignore nobody on ${server.name}.`);
@@ -606,35 +629,22 @@ export class Commands {
         }
         const entry = parseIgnoreEntry(words.join(" "));
         if (typeof entry === "string") return reply(`${entry} ${usage("ignore")}`, "error");
+        // SILENCE knows no types: the server would drop all their messages, notices and invites.
+        if (toServer && entry.types.length > 0) {
+          return reply("-server drops all their messages, notices and invites, so give it no types.", "error");
+        }
         const what = entry.types.length > 0 ? entry.types.join(", ") : "all their lines";
         reply(`Ignoring ${entry.mask} on ${server.name}: ${what}.`);
-        for (const line of this.host.setIgnoreList(server.id, withEntry(list, entry, casemappingOf(server)))) reply(line.text, line.kind);
-        if (!toServer) return;
+        save(withEntry(list, entry, mapping));
+        // The new entry, with types or without -server, replaces one the server drops.
+        if (!toServer) return this.unsilence(server, session, entry.mask);
         if (!session) return reply(notConnectedText(server), "error");
         if (!session.isupport.has("SILENCE")) return reply(`${server.name} has no SILENCE, so only honk hides their lines.`);
-        const mask = silenceMask(entry.mask);
-        session.send("SILENCE", [`+${mask}`]);
-        let masks = this.silenced.get(server.id);
-        if (!masks) this.silenced.set(server.id, (masks = new Set()));
-        masks.add(nameKey(mask, casemappingOf(server)));
-        reply(`Asked ${server.name} to drop their messages too (SILENCE ${mask}), until you disconnect.`);
-        return;
-      }
-
-      case "unignore": {
-        if (!server?.config.host) return reply("Connect to a server first: the ignore list is per server.", "error");
-        const mask = args[0];
-        if (!mask || args.length > 1) return reply(usage("unignore"), "error");
-        const list = server.config.ignore ?? [];
-        const next = withoutMask(list, mask, casemappingOf(server));
-        if (next.length === list.length) {
-          return reply(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`, "error");
-        }
-        reply(`No longer ignoring ${mask} on ${server.name}.`);
-        for (const line of this.host.setIgnoreList(server.id, next)) reply(line.text, line.kind);
-        const silenced = this.silenced.get(server.id);
-        const full = silenceMask(mask);
-        if (session && silenced?.delete(nameKey(full, casemappingOf(server)))) session.send("SILENCE", [`-${full}`]);
+        const full = silenceMask(entry.mask);
+        session.send("SILENCE", [`+${full}`]);
+        const silenced = this.silenced.get(server.id) ?? new Set<string>();
+        this.silenced.set(server.id, silenced.add(nameKey(full, mapping)));
+        reply(`Asked ${server.name} to drop their messages too (SILENCE ${full}), until you disconnect.`);
         return;
       }
 

@@ -125,7 +125,7 @@ import {
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { entryText, saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
-import { type IgnoreEntry, type IgnoreType, ignoreTypeOf, isIgnored, parseIgnoreList, storedIgnoreType } from "./ignore.ts";
+import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
@@ -176,8 +176,6 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
 const REQUESTED_JOIN_TTL_MS = 30_000;
 /** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
 const FRESH_HOST_MS = 60_000;
-/** The most pages of the Log one scrollback reads past Lines of people you ignore. See shownScrollback. */
-const MAX_IGNORED_PAGES = 10;
 /**
  * Numerics that the protocol layer answers during login: a nick it retries or gives up
  * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
@@ -488,8 +486,11 @@ export class IrcManager {
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
 
-  /** The parsed entries of each "ignore" list. See ignoreList. */
-  private readonly ignoreEntries = new WeakMap<readonly string[], IgnoreEntry[]>();
+  /**
+   * Each "ignore" list, compiled for the casemapping it was compiled with. setIgnoreList
+   * always puts in a new list, so a changed list is never found here. See ignoreList.
+   */
+  private readonly ignoreMatchers = new WeakMap<readonly string[], { mapping: Casemapping; matchers: IgnoreMatcher[] }>();
   /**
    * True while Chat or Membership handles a line of someone you ignore (#361): they
    * still write it to the Log, but showUnlessIgnored keeps it off the screen, so it is
@@ -714,14 +715,19 @@ export class IrcManager {
     return own ? [...this.highlights, ...own] : this.highlights;
   }
 
-  /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
-  /** The ignore list of a server, parsed once for each list its config holds. See ignore.ts. */
-  private ignoreList(serverId: string): IgnoreEntry[] {
+  /**
+   * The ignore list of a server, compiled once for each list and casemapping: CASEMAPPING
+   * can come after the list was first used. See ignore.ts.
+   */
+  private ignoreList(serverId: string): IgnoreMatcher[] {
     const list = this.servers.get(serverId)?.config.ignore;
     if (!list?.length) return [];
-    let entries = this.ignoreEntries.get(list);
-    if (!entries) this.ignoreEntries.set(list, (entries = parseIgnoreList(list)));
-    return entries;
+    const mapping = this.casemapping(serverId);
+    const cached = this.ignoreMatchers.get(list);
+    if (cached?.mapping === mapping) return cached.matchers;
+    const matchers = compileIgnoreList(list, mapping);
+    this.ignoreMatchers.set(list, { mapping, matchers });
+    return matchers;
   }
 
   /**
@@ -729,10 +735,20 @@ export class IrcManager {
    * you ignore on this server (#361). Your own lines never are.
    */
   private ignores(serverId: string, source: string | undefined, type: IgnoreType | undefined): boolean {
-    const entries = this.ignoreList(serverId);
-    if (entries.length === 0 || !source || !type) return false;
+    const matchers = this.ignoreList(serverId);
+    if (matchers.length === 0 || !source) return false;
     if (this.same(serverId, parseSource(source).name, this.servers.get(serverId)?.nick)) return false;
-    return isIgnored(entries, source, type, this.casemapping(serverId));
+    return isIgnored(matchers, source, type, this.casemapping(serverId));
+  }
+
+  /** Runs `handle` with hidingLine set to `hidden`: see hidingLine. */
+  private hiding(hidden: boolean, handle: () => void): void {
+    this.hidingLine = hidden;
+    try {
+      handle();
+    } finally {
+      this.hidingLine = false;
+    }
   }
 
   /** Chat's and Membership's way to the screen: nothing while hidingLine is set. */
@@ -740,6 +756,7 @@ export class IrcManager {
     if (!this.hidingLine) this.pushMessage(serverId, buffer, message);
   }
 
+  /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
   private isMentionIn(serverId: string, target: string, text: string): boolean {
     return isMentionIn(this.servers.get(serverId), target, text, this.highlightsOf(serverId));
   }
@@ -1614,16 +1631,12 @@ export class IrcManager {
     if (!v) return;
     const tags = lineTags(line, msg.tags.get("msgid"));
     // A line of someone you ignore goes to the Log, not to the screen (#361).
-    const hidden = this.ignores(serverId, msg.source, ignoreTypeOf(v));
-    this.hidingLine = hidden;
-    try {
-      this.onView(serverId, conn, ev, v, tags, fresh, hidden);
-    } finally {
-      this.hidingLine = false;
-    }
+    const ctcp = v.type === "privmsg" || v.type === "notice" ? v.ctcp : undefined;
+    const hidden = this.ignores(serverId, msg.source, ignoreTypeOf(v.type, ctcp));
+    this.hiding(hidden, () => this.onView(serverId, conn, ev, v, tags, fresh));
   }
 
-  /** A line onMessage read, by its type. `hidden`: from someone you ignore. */
+  /** A line onMessage read, by its type. hidingLine is set for a line of someone you ignore. */
   private onView(
     serverId: string,
     conn: Connection,
@@ -1631,7 +1644,6 @@ export class IrcManager {
     v: Known,
     tags: LineTags,
     fresh: boolean,
-    hidden: boolean,
   ): void {
     const { line } = ev;
     const msg = line.msg;
@@ -1639,12 +1651,12 @@ export class IrcManager {
       case "privmsg":
         // A query a bouncer plays back is old: its asker is not waiting any more. One
         // from someone you ignore gets no answer.
-        if (fresh && !hidden) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
+        if (fresh && !this.hidingLine) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
-          if (fresh && !hidden) this.ctcpQueries.notice(serverId, v, ev.ctx);
+          if (fresh && !this.hidingLine) this.ctcpQueries.notice(serverId, v, ev.ctx);
           return;
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
@@ -2174,13 +2186,10 @@ export class IrcManager {
     const tags = lineTags(message, batch.incomplete ? undefined : message.msgid);
     const v = message.view;
     if (v?.type !== "privmsg" && v?.type !== "notice") return;
-    this.hidingLine = this.ignores(serverId, message.lines[0]?.msg.source, ignoreTypeOf(v));
-    try {
+    this.hiding(this.ignores(serverId, message.lines[0]?.msg.source, ignoreTypeOf(v.type, v.ctcp)), () => {
       if (v.type === "privmsg") this.chat.privmsg(serverId, v, tags);
       else this.chat.notice(serverId, v, tags);
-    } finally {
-      this.hidingLine = false;
-    }
+    });
   }
 
   /** No PONG in time: the connection is dead even though the socket looks open. See Outbox. */
@@ -2329,20 +2338,23 @@ export class IrcManager {
    * Up to `limit` Lines of Buffer `name` from the Log, as Log.scrollback reads them, but
    * without the Lines of people you ignore (#361). The Log keeps only their nick, so an
    * entry for a host hides nothing here. Older pages are read until `limit` Lines are
-   * found, so a page of only ignored Lines does not end the scrollback; at most
-   * MAX_IGNORED_PAGES pages, so a long run of them can't make honk read the whole Log.
+   * found or the Log has no more, so a run of ignored Lines does not end the scrollback.
    */
   private shownScrollback(log: Log, serverId: string, name: string, before?: LineCursor, limit = SCROLLBACK_LINES): StoredLine[] {
     const first = log.scrollback(serverId, name, before, limit);
     if (this.ignoreList(serverId).length === 0) return first;
-    const shown = (rows: StoredLine[]) => rows.filter((r) => r.self || !this.ignores(serverId, r.nick, storedIgnoreType(r.kind)));
+    // A Line of yours under an older nick is still yours.
+    const shown = (rows: StoredLine[]) => rows.filter((r) => r.self || !this.ignores(serverId, r.nick, ignoreTypeOf(r.kind)));
     let rows = first;
-    let kept = shown(rows);
-    for (let page = 1; page < MAX_IGNORED_PAGES && kept.length < limit && rows.length === limit; page++) {
+    // Newest page first; flattened oldest first at the end.
+    const pages = [shown(rows)];
+    let count = pages[0]!.length;
+    while (count < limit && rows.length === limit) {
       rows = log.scrollback(serverId, name, { time: rows[0]!.time, id: rows[0]!.id }, limit);
-      kept = [...shown(rows), ...kept];
+      pages.push(shown(rows));
+      count += pages.at(-1)!.length;
     }
-    return kept.slice(-limit);
+    return pages.reverse().flat().slice(-limit);
   }
 
   /**
@@ -3354,7 +3366,9 @@ export class IrcManager {
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
     if (!server) return [];
-    server.config = { ...server.config, ignore: list };
+    // In place: a new config object would make the next connect build a new Session
+    // (see connectServer), and the Session does not read this list.
+    server.config.ignore = list;
     if (this.demo.has(serverId)) return [{ text: "Until honk quits: the demo's servers are not saved.", kind: "system" }];
     const path = this.configPath;
     if (!path) return [{ text: "Until honk quits: honk has no config file to save it in.", kind: "system" }];

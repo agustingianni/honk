@@ -13,8 +13,7 @@
  * leaves them out.
  */
 
-import { type Casemapping, isUserSender, nameKey } from "./names.ts";
-import type { Known } from "./protocol/index.ts";
+import { type Casemapping, escapeRegExp, isUserSender, nameKey, sameNick } from "./names.ts";
 import { parseSource } from "./protocol/message.ts";
 
 /**
@@ -37,7 +36,7 @@ export interface IgnoreEntry {
 }
 
 /** "msgs, notices, ctcp, joins, invites", for a message about a wrong type. */
-export const IGNORE_TYPES_TEXT = IGNORE_TYPES.join(", ");
+const IGNORE_TYPES_TEXT = IGNORE_TYPES.join(", ");
 
 /**
  * Reads one entry, as the config and /ignore write it: the mask, then its types. A
@@ -59,7 +58,7 @@ export function parseIgnoreEntry(text: string): IgnoreEntry | string {
 }
 
 /** The entry as the config keeps it: ignoreEntryText({ mask: "bob", types: ["ctcp"] }) -> "bob ctcp". */
-export function ignoreEntryText(entry: IgnoreEntry): string {
+function ignoreEntryText(entry: IgnoreEntry): string {
   return [entry.mask, ...entry.types].join(" ");
 }
 
@@ -80,22 +79,40 @@ function maskParts(mask: string): [string, string, string] {
   return at === -1 ? [left, "*", "*"] : ["*", left, host];
 }
 
-/** True if `pattern`, with "*" and "?", matches all of `value`. Both are folded already. */
-function globMatches(pattern: string, value: string): boolean {
-  const source = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
-  return new RegExp(`^${source}$`, "s").test(value);
-}
-
 /**
- * True if masks `a` and `b` name the same entry: /unignore removes it, and /ignore
- * replaces it. The server's casemapping decides: "Foo[" and "foo{" are one under rfc1459.
+ * A part of a mask as a RegExp on folded text, or undefined for a part that allows
+ * anything ("*", "**"). "*" and "?" are wildcards; every other character is itself.
  */
-export function sameMask(a: string, b: string, mapping: Casemapping): boolean {
-  return nameKey(a, mapping) === nameKey(b, mapping);
+function partPattern(part: string): RegExp | undefined {
+  if (/^\*+$/.test(part)) return undefined;
+  const source = part
+    .split(/([*?])/)
+    .map((p) => (p === "*" ? ".*" : p === "?" ? "." : escapeRegExp(p)))
+    .join("");
+  return new RegExp(`^${source}$`, "s");
+}
+
+/** An entry made ready to match many lines: its mask parts, folded and compiled once. See compileIgnoreList. */
+export interface IgnoreMatcher {
+  /** Empty: every type. */
+  types: readonly IgnoreType[];
+  /** Nick, user and host; undefined allows anything, also a user or host honk does not know. */
+  parts: readonly [RegExp | undefined, RegExp | undefined, RegExp | undefined];
 }
 
 /**
- * True if a line of `type` from `source` is hidden by one of `entries`. `source` is
+ * The config's list of entries, folded with the server's casemapping and compiled, so
+ * that isIgnored does no parsing for each line. Throws as parseIgnoreList does.
+ */
+export function compileIgnoreList(list: readonly string[], mapping: Casemapping): IgnoreMatcher[] {
+  return parseIgnoreList(list).map(({ mask, types }) => {
+    const [nick, user, host] = maskParts(nameKey(mask, mapping));
+    return { types, parts: [partPattern(nick), partPattern(user), partPattern(host)] };
+  });
+}
+
+/**
+ * True if a line of `type` from `source` is hidden by one of `matchers`. `source` is
  * "nick!user@host", or only "nick" for a line from the Log: then only a mask that
  * allows any user and host ("bob", "bob!*@*") matches it. A server ("irc.libera.chat")
  * is never ignored.
@@ -105,24 +122,21 @@ export function sameMask(a: string, b: string, mapping: Casemapping): boolean {
  *   ["Foo["], "foo{!f@h", "msgs" (rfc1459)          -> true
  */
 export function isIgnored(
-  entries: readonly IgnoreEntry[],
+  matchers: readonly IgnoreMatcher[],
   source: string | undefined,
-  type: IgnoreType,
+  type: IgnoreType | undefined,
   mapping: Casemapping,
 ): boolean {
-  if (entries.length === 0 || !source) return false;
+  if (matchers.length === 0 || !source || !type) return false;
   const { name, user, host } = parseSource(source);
   if (!isUserSender(name)) return false;
-  const fold = (s: string) => nameKey(s, mapping);
-  const values = [fold(name), user === undefined ? undefined : fold(user), host === undefined ? undefined : fold(host)];
-  return entries.some((entry) => {
-    if (entry.types.length > 0 && !entry.types.includes(type)) return false;
-    return maskParts(fold(entry.mask)).every((pattern, i) => {
-      const value = values[i];
+  const values = [name, user, host].map((v) => (v === undefined ? undefined : nameKey(v, mapping)));
+  return matchers.some(
+    (m) =>
+      (m.types.length === 0 || m.types.includes(type)) &&
       // An unknown user or host matches only a part that allows anything.
-      return value === undefined ? /^\*+$/.test(pattern) : globMatches(pattern, value);
-    });
-  });
+      m.parts.every((pattern, i) => !pattern || (values[i] !== undefined && pattern.test(values[i]))),
+  );
 }
 
 /**
@@ -148,50 +162,35 @@ export function silenceMask(mask: string): string {
   return `${nick}!${user}@${host}`;
 }
 
+/** The type of each kind of line: a PRIVMSG or NOTICE as the protocol reads it, a Log row's kind (LogLine.kind). */
+const KIND_TYPES: Readonly<Record<string, IgnoreType>> = {
+  privmsg: "msgs",
+  message: "msgs",
+  action: "msgs",
+  notice: "notices",
+  join: "joins",
+  part: "joins",
+  quit: "joins",
+  nick: "joins",
+};
+
 /**
  * The type of a line as the ignore list sees it, or undefined for a line no entry hides
- * (a kick, a topic, a mode change):
+ * (a kick, a topic, a mode change). Takes a protocol line's type or a Log row's kind,
+ * and the line's CTCP, if any:
  *
- *   PRIVMSG "hi", "\x01ACTION waves\x01" -> msgs     PRIVMSG "\x01VERSION\x01" -> ctcp
- *   NOTICE "hi" -> notices                          JOIN, PART, QUIT, NICK -> joins
+ *   privmsg "hi", or "\x01ACTION waves\x01" -> msgs     privmsg "\x01VERSION\x01" -> ctcp
+ *   notice "hi" -> notices                             join, part, quit, nick -> joins
  */
-export function ignoreTypeOf(v: Known): IgnoreType | undefined {
-  switch (v.type) {
-    case "privmsg":
-      return v.ctcp && v.ctcp.command !== "ACTION" ? "ctcp" : "msgs";
-    case "notice":
-      return v.ctcp ? "ctcp" : "notices";
-    case "join":
-    case "part":
-    case "quit":
-    case "nick":
-      return "joins";
-    default:
-      return undefined;
-  }
-}
-
-/** The type of a Line kept in the Log (see LogLine.kind), as ignoreTypeOf gives it. */
-export function storedIgnoreType(kind: string): IgnoreType | undefined {
-  switch (kind) {
-    case "message":
-    case "action":
-      return "msgs";
-    case "notice":
-      return "notices";
-    case "join":
-    case "part":
-    case "quit":
-    case "nick":
-      return "joins";
-    default:
-      return undefined;
-  }
+export function ignoreTypeOf(kind: string, ctcp?: { command: string }): IgnoreType | undefined {
+  if (ctcp && (kind === "notice" || ctcp.command !== "ACTION")) return "ctcp";
+  return KIND_TYPES[kind];
 }
 
 /** The mask of an entry as the config keeps it: "*!*@1.2.3.4 ctcp" -> "*!*@1.2.3.4". */
 function maskOf(text: string): string {
-  return text.trim().split(/\s+/)[0] ?? "";
+  const entry = parseIgnoreEntry(text);
+  return typeof entry === "string" ? text : entry.mask;
 }
 
 /**
@@ -206,5 +205,5 @@ export function withEntry(list: readonly string[], entry: IgnoreEntry, mapping: 
 
 /** The list without the entry for `mask`: withoutMask(["bob ctcp", "eve"], "BOB") -> ["eve"]. */
 export function withoutMask(list: readonly string[], mask: string, mapping: Casemapping): string[] {
-  return list.filter((text) => !sameMask(maskOf(text), mask, mapping));
+  return list.filter((text) => !sameNick(maskOf(text), mask, mapping));
 }

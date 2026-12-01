@@ -223,3 +223,32 @@ test("/ignore -server on a server without SILENCE says so, and honk still hides 
   expect(config().servers[0]!.ignore).toEqual(["spambot"]);
   expect(irc.received.some((l) => l.command === "SILENCE")).toBe(false);
 });
+
+test("a buffer loading from the Log reads past a long run of ignored lines", async () => {
+  await start(["spambot"]);
+  const t0 = Date.now() - 3_600_000;
+  const add = (nick: string, text: string, i: number) =>
+    log.add("alpha", { name: "carol", kind: "dm" }, { kind: "message", nick, text, time: t0 + i, timeFromServer: false });
+  add("carol", "first", 0);
+  for (let i = 1; i <= 2500; i++) add("spambot", `spam ${i}`, i);
+  add("carol", "last", 2501);
+  log.flush();
+  m.handleInput("/msg carol");
+  await settle();
+  expect(texts("carol")).toEqual(["first", "last"]);
+});
+
+test("/ignore -server refuses types, and a new entry for a silenced mask takes the SILENCE back", async () => {
+  await start([], { silenceLimit: 15 });
+  m.setActive("alpha", "#honk");
+  m.handleInput("/ignore -server spambot ctcp");
+  await settle();
+  expect(texts("#honk").at(-1)).toBe("-server drops all their messages, notices and invites, so give it no types.");
+  expect(config().servers[0]!.ignore).toEqual([]);
+  m.handleInput("/ignore -server spambot");
+  await irc.waitFor((l) => l.command === "SILENCE");
+  const removed = irc.waitFor((l) => l.command === "SILENCE" && l.params[0]!.startsWith("-"));
+  m.handleInput("/ignore SpamBot ctcp");
+  expect((await removed).params).toEqual(["-SpamBot!*@*"]);
+  expect(config().servers[0]!.ignore).toEqual(["SpamBot ctcp"]);
+});
