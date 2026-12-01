@@ -46,6 +46,15 @@ export function sameHost(a: string | undefined, b: string | undefined): boolean 
   return a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 }
 
+/**
+ * How honk logs in to a config entry: its "authMethod", else SASL PLAIN when it has a
+ * password, else not at all. /save uses it too, to leave out an "authMethod" the file
+ * already means (see loginKeys).
+ */
+export function authMethodOf(s: { authMethod?: AuthMethod; password?: string }): AuthMethod | undefined {
+  return s.authMethod ?? (s.password ? "sasl" : undefined);
+}
+
 /** True if `config` is the server at `host`, and at `port` when one is given. */
 export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: string, port: number | undefined): boolean {
   return sameHost(config.host, host) && (port === undefined || config.port === port);
@@ -363,7 +372,7 @@ function readConfigFile(path: string): AppConfig | null {
       realname: s.realname,
       password: s.password,
       serverPassword: s.serverPassword,
-      authMethod: s.authMethod ?? (s.password ? "sasl" : undefined),
+      authMethod: authMethodOf(s),
       allowPlaintextPassword: s.allowPlaintextPassword === true,
       channels: s.channels ?? [],
       autoConnect: s.autoConnect ?? true,

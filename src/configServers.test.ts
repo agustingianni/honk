@@ -124,14 +124,14 @@ test("a servers key inside another object or a string does not count", () => {
 });
 
 test("a server with the same host and port, or the same id, is already there", () => {
-  expect(existingServer([{ id: "otw", host: "IRCS.overthewire.org" }], otw)).toBe("same-host");
-  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }], otw)).toBe("same-host");
-  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }], otw)).toBeUndefined();
-  expect(existingServer([{ id: "ircs.overthewire.org", host: "other.example" }], otw)).toBe("same-id");
+  expect(existingServer([{ id: "otw", host: "IRCS.overthewire.org" }], otw)?.found).toBe("same-host");
+  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 6697 }], otw)?.found).toBe("same-host");
+  expect(existingServer([{ id: "otw", host: "ircs.overthewire.org", port: 7000 }], otw)?.found).toBeUndefined();
+  expect(existingServer([{ id: "ircs.overthewire.org", host: "other.example" }], otw)?.found).toBe("same-id");
   // An entry without an id gets its name, or else its host, as the loader does.
-  expect(existingServer([{ host: "ircs.overthewire.org", port: 6667 }], otw)).toBe("same-id");
-  expect(existingServer([{ name: "ircs.overthewire.org", host: "x.example" }], otw)).toBe("same-id");
-  expect(existingServer(["x", null], otw)).toBeUndefined();
+  expect(existingServer([{ host: "ircs.overthewire.org", port: 6667 }], otw)?.found).toBe("same-id");
+  expect(existingServer([{ name: "ircs.overthewire.org", host: "x.example" }], otw)?.found).toBe("same-id");
+  expect(existingServer(["x", null], otw)?.found).toBeUndefined();
 });
 
 test("a file with CRLF line ends gets CRLF in the lines honk adds", () => {

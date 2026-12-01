@@ -3544,8 +3544,8 @@ export class IrcManager {
       password: config.password,
       authMethod: config.authMethod,
       channels,
-      ...(config.tlsFingerprint ? { tlsFingerprint: config.tlsFingerprint } : {}),
-      ...(config.ignore ? { ignore: config.ignore } : {}),
+      tlsFingerprint: config.tlsFingerprint,
+      ignore: config.ignore,
     });
     let result: SaveResult;
     try {

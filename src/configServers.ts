@@ -11,7 +11,7 @@
  *     { "id": "ircs.overthewire.org", "host": "ircs.overthewire.org", "nick": "goose" } ] }
  */
 import { existsSync, readFileSync } from "node:fs";
-import { configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
+import { authMethodOf, configEntryId, configFileTarget, jsonErrorReason, matchesHost } from "./config.ts";
 import { resolvePort } from "./connectTarget.ts";
 import { parseFingerprint } from "./irc/protocol/certErrors.ts";
 import type { AuthMethod } from "./types.ts";
@@ -110,13 +110,18 @@ function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean
 }
 
 /**
- * Whether the config's "servers" already has this server: "same-host" for the same host
- * and port, "same-id" for the same id, by the loader's rule (see configEntryId).
+ * Whether the config's "servers" already has this server: "same-host", with that entry,
+ * for the same host and port, "same-id" for the same id, by the loader's rule (see
+ * configEntryId).
  */
-export function existingServer(servers: readonly unknown[], entry: SavedServer): "same-host" | "same-id" | undefined {
+export function existingServer(
+  servers: readonly unknown[],
+  entry: SavedServer,
+): { found: "same-host"; file: Record<string, unknown> } | { found: "same-id" } | undefined {
   const others = servers.filter(isRecord);
-  if (others.some(isSameHost(entry))) return "same-host";
-  if (others.some((s) => configEntryId(s) === entry.id)) return "same-id";
+  const file = others.find(isSameHost(entry));
+  if (file) return { found: "same-host", file };
+  if (others.some((s) => configEntryId(s) === entry.id)) return { found: "same-id" };
   return undefined;
 }
 
@@ -133,7 +138,8 @@ export function existingServer(servers: readonly unknown[], entry: SavedServer):
  *     -> { "username": "goose", "password": "pw", "authMethod": "sasl" }
  */
 export function loginKeys(file: Record<string, unknown>, entry: SavedServer): Record<string, unknown> {
-  const sameMethod = file.authMethod === undefined && entry.authMethod === "sasl";
+  const password = entry.password ?? (typeof file.password === "string" ? file.password : undefined);
+  const sameMethod = file.authMethod === undefined && authMethodOf({ password }) === entry.authMethod;
   const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
   const values = {
     username: entry.username,
@@ -257,15 +263,13 @@ export function saveServerToConfig(configPath: string, entry: SavedServer): Save
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
   const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
-    const servers = parseConfigText(before).servers ?? [];
-    const found = existingServer(servers, entry);
-    if (found === "same-id") return found;
-    if (found === "same-host") {
-      const sameHost = isSameHost(entry);
-      const file = servers.filter(isRecord).find(sameHost)!;
-      const after = setKeysInConfigText(before, sameHost, loginKeys(file, entry));
-      if (after === undefined || after === before) return "up-to-date";
-      writeFileAtomic(path, after, secret);
+    const existing = existingServer(parseConfigText(before).servers ?? [], entry);
+    if (existing?.found === "same-id") return "same-id";
+    if (existing?.found === "same-host") {
+      // The first entry with this host and port, as existingServer found it.
+      const after = setKeysInConfigText(before, isSameHost(entry), loginKeys(existing.file, entry));
+      if (after === before) return "up-to-date";
+      writeFileAtomic(path, after!, secret);
       return "updated";
     }
   }
@@ -350,11 +354,11 @@ export function setKeysInConfigText(
   const { servers } = parseConfigText(text);
   const index = (servers ?? []).findIndex((s) => isRecord(s) && match(s));
   if (index === -1) return undefined;
-  const entry = jsonSpans(text).members?.find((m) => m.key === "servers")?.value.items?.[index];
-  if (!entry?.members) return undefined;
   const current = servers![index] as Record<string, unknown>;
   const changed = Object.entries(values).filter(([k, v]) => JSON.stringify(current[k]) !== JSON.stringify(v));
   if (changed.length === 0) return text;
+  const entry = jsonSpans(text).members?.find((m) => m.key === "servers")?.value.items?.[index];
+  if (!entry?.members) return undefined;
 
   const edits: { start: number; end: number; text: string }[] = [];
   const added: string[] = [];
@@ -365,16 +369,18 @@ export function setKeysInConfigText(
     else added.push(memberText(key, v));
   }
   const last = entry.members.at(-1);
-  if (added.length > 0 && !last) {
-    edits.push({ start: entry.start, end: entry.end, text: `{ ${added.join(", ")} }` });
-  } else if (added.length > 0 && last) {
-    // One key per line: the new ones go on their own lines, indented like the last.
-    const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
-    const ownLine = lineStart > entry.start;
-    const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
-    const newline = text.includes("\r\n") ? "\r\n" : "\n";
-    const before = ownLine ? `,${newline}${indent}` : ", ";
-    edits.push({ start: last.value.end, end: last.value.end, text: added.map((m) => before + m).join("") });
+  if (added.length > 0) {
+    if (!last) {
+      edits.push({ start: entry.start, end: entry.end, text: `{ ${added.join(", ")} }` });
+    } else {
+      // One key per line: the new ones go on their own lines, indented like the last.
+      const lineStart = text.lastIndexOf("\n", last.value.start) + 1;
+      const ownLine = lineStart > entry.start;
+      const indent = /^[^\S\n]*/.exec(text.slice(lineStart))?.[0] ?? "";
+      const newline = text.includes("\r\n") ? "\r\n" : "\n";
+      const before = ownLine ? `,${newline}${indent}` : ", ";
+      edits.push({ start: last.value.end, end: last.value.end, text: added.map((m) => before + m).join("") });
+    }
   }
   // From the end, so each edit's place is still right.
   let result = text;
