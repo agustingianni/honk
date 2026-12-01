@@ -1,11 +1,13 @@
 import { TextAttributes } from "@opentui/core";
 import { useMemo, type ReactNode } from "react";
-import { theme, useThemeVersion } from "../theme.ts";
+import { theme, themeGeneration, useThemeVersion } from "../theme.ts";
+import { readableOn } from "../themes/scheme.ts";
 import { safeLinkUrl } from "../openUrl.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 
-// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds)
+// Standard mIRC 0-15 colors (tuned slightly for dark TrueColor backgrounds;
+// readableColor adjusts them to the theme).
 const IRC_COLORS_16: readonly string[] = [
   "#e2e8ff", // 0  white
   "#565f89", // 1  black (readable slate on dark bg)
@@ -43,6 +45,32 @@ function ircColorToHex(code: number): string | undefined {
     return IRC_COLORS_EXT[code - 16];
   }
   return undefined;
+}
+
+const readableCache = new Map<string, string>();
+let readableCacheGeneration = -1;
+
+/**
+ * `color` as honk shows it when the sender set no background: made readable
+ * on the chat and on a line that mentions you, like the theme's own accents.
+ * The palette above is made for dark backgrounds, so on a light theme white
+ * text (color 0) would vanish, and on a dark theme the near blacks (88 to 91)
+ * would. Only these two count: checking every background of the theme
+ * turned orange and yellow brown on light themes.
+ */
+function readableColor(color: string): string {
+  // readableOn tries up to 100 colors, so remember the answers for this
+  // theme. \x04 can send any of 16 million colors: start over now and then.
+  if (readableCacheGeneration !== themeGeneration || readableCache.size > 1000) {
+    readableCache.clear();
+    readableCacheGeneration = themeGeneration;
+  }
+  let readable = readableCache.get(color);
+  if (readable === undefined) {
+    readable = readableOn(color, theme.fgBright, [theme.bgBase, theme.bgMention]);
+    readableCache.set(color, readable);
+  }
+  return readable;
 }
 
 export interface FormattedSegment {
@@ -143,8 +171,12 @@ export function parseIrcText(input: string): FormattedSegment[] {
 
   const flush = () => {
     if (!buf) return;
-    const effFg = reverse ? (bg ?? theme.bgBase) : fg;
-    const effBg = reverse ? (fg ?? theme.fgPrimary) : bg;
+    // A foreground and background pair stays as sent: people use one color on
+    // itself to hide spoilers. With reverse video, a lone color becomes the
+    // background, under text in bgBase, so it needs the same contrast.
+    const shown = fg !== undefined && bg === undefined ? readableColor(fg) : fg;
+    const effFg = reverse ? (bg ?? theme.bgBase) : shown;
+    const effBg = reverse ? (shown ?? theme.fgPrimary) : bg;
     rawSegments.push({
       text: buf,
       ...(effFg ? { fg: effFg } : {}),
