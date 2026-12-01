@@ -53,12 +53,13 @@ describe("ctcpReply", () => {
     expect(ctcpReply({ command: "CLIENTINFO", text: "" })).toBe("CLIENTINFO ACTION CLIENTINFO PING TIME VERSION");
   });
 
-  test("PING sends back the same text, but not a text too long for a line", () => {
+  test("PING sends back the same text, but not one too long for a line, or with a \\x01 inside", () => {
     expect(ctcpReply({ command: "PING", text: "1733061802123" })).toBe("PING 1733061802123");
     expect(ctcpReply({ command: "PING", text: "a b  c" })).toBe("PING a b  c");
     expect(ctcpReply({ command: "PING", text: "" })).toBe("PING");
-    expect(ctcpReply({ command: "PING", text: "x".repeat(400) })).toBe(`PING ${"x".repeat(400)}`);
-    expect(ctcpReply({ command: "PING", text: "x".repeat(401) })).toBeUndefined();
+    expect(ctcpReply({ command: "PING", text: "x".repeat(300) })).toBe(`PING ${"x".repeat(300)}`);
+    expect(ctcpReply({ command: "PING", text: "x".repeat(301) })).toBeUndefined();
+    expect(ctcpReply({ command: "PING", text: "x\x01VERSION" })).toBeUndefined();
   });
 
   test("TIME gives the time in UTC, or the local time with its offset with \"ctcpTime\": \"local\"", () => {

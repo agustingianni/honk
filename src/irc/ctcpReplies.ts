@@ -20,8 +20,8 @@
  * honk answers only a query sent to you, in a DM. A query to a channel asks everyone
  * in it at once, and gets no answer. It also answers at most one query per server
  * every REPLY_INTERVAL_MS, so a flood of queries can't make the server disconnect
- * honk for flooding. A query a bouncer plays back is in a History batch, and the
- * manager never passes those here.
+ * honk for flooding. The manager never passes a query a bouncer plays back, in a
+ * History batch or not.
  */
 
 import { systemClock, type Clock } from "../clock.ts";
@@ -35,10 +35,11 @@ import type { CtcpTime } from "../types.ts";
 export const REPLY_INTERVAL_MS = 2000;
 
 /**
- * The longest PING text honk sends back. A longer one could make the NOTICE longer
- * than a line may be, and real clients send a number.
+ * The longest PING text honk sends back. With a longer one, the NOTICE and the
+ * prefix the server puts in front could be longer than a line may be, and real
+ * clients send a number.
  */
-export const MAX_PING_BYTES = 400;
+export const MAX_PING_BYTES = 300;
 
 /** What a reply may depend on: the time now (clock ms), and the "ctcpTime" setting. */
 export interface ReplyContext {
@@ -50,7 +51,8 @@ export interface ReplyContext {
 const ANSWERS: Record<string, (text: string, c: ReplyContext) => string | undefined> = {
   VERSION: () => `honk ${VERSION} - ${WEBSITE}`,
   CLIENTINFO: () => ["ACTION", ...Object.keys(ANSWERS)].sort().join(" "),
-  PING: (text) => (byteLength(text) <= MAX_PING_BYTES ? text : undefined),
+  // A \x01 inside would end the reply early.
+  PING: (text) => (byteLength(text) <= MAX_PING_BYTES && !text.includes("\x01") ? text : undefined),
   TIME: (_text, c) => isoTime(c.now, c.time === "local" ? -new Date(c.now).getTimezoneOffset() : undefined),
 };
 

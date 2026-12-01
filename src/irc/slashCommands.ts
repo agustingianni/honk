@@ -18,7 +18,7 @@ import type { ChatKind } from "./echo.ts";
 import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import { banMask, channelOnly, insideOnly, isMask, modeLines, SLASH_COMMANDS, syntax, topicToDelete, unbanMasks, usage } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -584,7 +584,10 @@ export class Commands {
         const nick = args[0];
         const command = cmd === "ping" ? "PING" : args[1]?.toUpperCase();
         if (!nick || !command) return reply(usage(cmd), "error");
-        if (isChannelName(nick)) return reply(`/${cmd} asks one person, not a channel. ${usage(cmd)}`, "error");
+        // Not "#rust", "@#rust" (its ops) or "bob,alice": a reply from each would show as one nobody asked for.
+        if (nick.includes(",") || isChannelName(nick) || statusTarget(nick, session.isupport.statusmsg)) {
+          return reply(`/${cmd} asks one person, not a channel. ${usage(cmd)}`, "error");
+        }
         if (nick.startsWith(":")) return reply(colonTargetText(nick), "error");
         if (command === "ACTION") return reply("Use /me to send an action.", "error");
         // The words after the command as typed, with their inner spaces. /ping sends none.

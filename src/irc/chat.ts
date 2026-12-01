@@ -134,6 +134,7 @@ export class Chat {
  * PRIVMSG ACTION (/me) shows, with or without its closing \x01 (#172). A CTCP query
  * is answered quietly or not at all (ctcpReplies.ts), and a CTCP NOTICE is the reply
  * to one, which ctcpQueries.ts shows live as "bob: VERSION ...", and History never.
+ * A NOTICE ACTION shows nowhere.
  *
  *   privmsg "\x01ACTION waves\x01" -> true
  *   privmsg "\x01VERSION\x01"      -> false

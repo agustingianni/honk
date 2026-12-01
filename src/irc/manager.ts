@@ -1532,11 +1532,12 @@ export class IrcManager {
     const tags = lineTags(line, msg.tags.get("msgid"));
     switch (v.type) {
       case "privmsg":
-        this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
+        // A query a bouncer plays back is old: its asker is not waiting any more.
+        if (!ev.replayed) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
-        // A CTCP reply, such as to /ping. See ctcpQueries.ts.
-        if (v.ctcp) return this.ctcpQueries.notice(serverId, v, ev.ctx);
+        // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
+        if (v.ctcp) return ev.replayed ? undefined : this.ctcpQueries.notice(serverId, v, ev.ctx);
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
         return this.chat.notice(serverId, v, tags);

@@ -700,15 +700,21 @@ describe("/ctcp and /ping (#366)", () => {
     expect(sent).toEqual([]);
   });
 
-  test("a channel, an action, or no connection sends nothing", () => {
+  test("a channel, its ops, several nicks, an action, or no connection sends nothing", () => {
     const { sent, replies, link, commands } = setup();
     commands.run("ping #rust");
+    commands.run("ping @#rust");
+    commands.run("ctcp bob,alice version");
     commands.run("ctcp bob action waves");
     link.up = false;
     commands.run("ping bob");
-    expect(replies[0]).toBe("error: /ping asks one person, not a channel. Usage: /ping <nick>");
-    expect(replies[1]).toBe("error: Use /me to send an action.");
-    expect(replies[2]).toStartWith("error: ");
+    expect(replies.slice(0, 3)).toEqual([
+      "error: /ping asks one person, not a channel. Usage: /ping <nick>",
+      "error: /ping asks one person, not a channel. Usage: /ping <nick>",
+      "error: /ctcp asks one person, not a channel. Usage: /ctcp <nick> <COMMAND> [args]",
+    ]);
+    expect(replies[3]).toBe("error: Use /me to send an action.");
+    expect(replies[4]).toStartWith("error: ");
     expect(sent).toEqual([]);
   });
 });

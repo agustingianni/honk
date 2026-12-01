@@ -12,8 +12,8 @@
  * A reply shows where the replies to your commands go: the Buffer on screen when it
  * is on that server, else *status. A reply nobody asked for, or one that comes after
  * ASK_TIMEOUT_MS, shows in *status, at most one per server every REPLY_INTERVAL_MS,
- * so a flood of them can't fill the screen. A reply a bouncer plays back is in a
- * History batch, and the manager never passes those here.
+ * so a flood of them can't fill the screen. The manager never passes a reply a
+ * bouncer plays back, in a History batch or not.
  */
 
 import { systemClock, type Clock } from "../clock.ts";
