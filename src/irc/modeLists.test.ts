@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { unixDate } from "./eventText.ts";
-import { modeListAsked, modeListLetter, modeListLines, modeListReply, parseModeListEntry } from "./modeLists.ts";
+import { modeListsAsked, modeListLetter, modeListLines, modeListReply, parseModeListEntry } from "./modeLists.ts";
 import { Isupport } from "./protocol/isupport.ts";
 
 /** An Isupport with these 005 tokens. */
@@ -22,14 +22,16 @@ test("the letters come from CHANMODES type A, EXCEPTS and INVEX", () => {
   expect(modeListLetter("excepts", isupport("CHANMODES=b,k,l,mnt"))).toBeUndefined();
 });
 
-test("a MODE asks for a list with one list letter and no mask", () => {
+test("a MODE asks for lists with list letters only and no mask", () => {
   const rfc = new Isupport();
-  expect(modeListAsked(["b"], rfc)).toBe("bans");
-  expect(modeListAsked(["+I"], rfc)).toBe("invex");
-  expect(modeListAsked(["+b", "*!*@spam"], rfc)).toBeUndefined();
-  expect(modeListAsked(["-b"], rfc)).toBeUndefined();
-  expect(modeListAsked(["+m"], rfc)).toBeUndefined();
-  expect(modeListAsked(["+q"], rfc)).toBeUndefined();
+  expect(modeListsAsked(["b"], rfc)).toEqual(["bans"]);
+  expect(modeListsAsked(["+I"], rfc)).toEqual(["invex"]);
+  expect(modeListsAsked(["+bI"], rfc)).toEqual(["bans", "invex"]);
+  expect(modeListsAsked(["+b", "*!*@spam"], rfc)).toEqual([]);
+  expect(modeListsAsked(["-b"], rfc)).toEqual([]);
+  expect(modeListsAsked(["+m"], rfc)).toEqual([]);
+  expect(modeListsAsked(["+bm"], rfc)).toEqual([]);
+  expect(modeListsAsked(["+q"], rfc)).toEqual([]);
 });
 
 test("each numeric names its list, and whether it ends it", () => {
@@ -41,21 +43,23 @@ test("each numeric names its list, and whether it ends it", () => {
 
 test("an entry reads the same with or without the quiet list's extra letter", () => {
   expect(parseModeListEntry("bans", ["#honk", "*!*@bad.host", "alice!a@host", "1764590000"])).toEqual({
-    channel: "#honk",
-    entry: { mask: "*!*@bad.host", setBy: "alice!a@host", setAt: "1764590000" },
+    mask: "*!*@bad.host",
+    setBy: "alice!a@host",
+    setAt: "1764590000",
   });
-  expect(parseModeListEntry("quiets", ["#honk", "q", "*!*@bad.host", "alice", "1764590000"]).entry.mask).toBe("*!*@bad.host");
+  expect(parseModeListEntry("quiets", ["#honk", "q", "*!*@bad.host", "alice", "1764590000"]).mask).toBe("*!*@bad.host");
 });
 
 test("the lines show who set an entry and when, as far as the server says", () => {
   const at = unixDate("1764590000");
   expect(
-    modeListLines("bans", "#honk", "b", [
+    modeListLines("bans", "#honk", new Isupport(), [
       { mask: "*!*@bad.host", setBy: "alice!a@host", setAt: "1764590000" },
       { mask: "*!*@a.host", setBy: "irc.server" },
+      { mask: "*!*@c.host", setBy: "carol@c.host" },
       { mask: "*!*@b.host", setAt: "0" },
     ]),
-  ).toEqual(["Bans on #honk:", `*!*@bad.host, set by alice on ${at}`, "*!*@a.host, set by irc.server", "*!*@b.host", "Remove one with /unban <mask>."]);
-  expect(modeListLines("excepts", "#honk", "X", [{ mask: "m" }]).at(-1)).toBe("Remove one with /mode -X <mask>.");
-  expect(modeListLines("quiets", "#honk", "q", [])).toEqual(["No quiets on #honk."]);
+  ).toEqual(["Bans on #honk:", `*!*@bad.host, set by alice on ${at}`, "*!*@a.host, set by irc.server", "*!*@c.host, set by carol", "*!*@b.host", "Remove one with /unban <mask>."]);
+  expect(modeListLines("excepts", "#honk", isupport("CHANMODES=bX,k,l,mnt", "EXCEPTS=X"), [{ mask: "m" }]).at(-1)).toBe("Remove one with /mode -X <mask>.");
+  expect(modeListLines("quiets", "#honk", new Isupport(), [])).toEqual(["No quiets on #honk."]);
 });

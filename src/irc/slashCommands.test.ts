@@ -192,8 +192,9 @@ describe("Commands", () => {
     commands.run("raw MODE goose +i");
     commands.run("raw MODE #a,#b");
     commands.run("raw MODE #rust +b");
-    expect(asked).toEqual(["modes #rust", "modes #go", "bans #rust"]);
-    expect(sent.length).toBe(6);
+    commands.run("raw MODE #rust +eI");
+    expect(asked).toEqual(["modes #rust", "modes #go", "bans #rust", "excepts #rust", "invex #rust"]);
+    expect(sent.length).toBe(7);
   });
 
   describe("channel moderation (#175)", () => {

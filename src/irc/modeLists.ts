@@ -13,64 +13,73 @@
  * server has a list only when its letter is in the first group of CHANMODES (type A).
  */
 
-import type { Isupport } from "./protocol/isupport.ts";
+import type { AskedKind } from "./askedReplies.ts";
 import { unixDate } from "./eventText.ts";
+import { parseSource } from "./protocol/message.ts";
+import type { Isupport } from "./protocol/isupport.ts";
 
-export type ModeListKind = "bans" | "excepts" | "invex" | "quiets";
+export type ModeListKind = Extract<AskedKind, "bans" | "excepts" | "invex" | "quiets">;
 
 interface ModeListInfo {
-  /** The letter /banlist takes, and the letter the server uses unless 005 names another. */
+  /** The letter /banlist takes, and the letter the server uses unless `token` names another. */
   letter: string;
+  /** The 005 token that may name another letter. Without a value it means `letter`. */
+  token?: "EXCEPTS" | "INVEX";
   /** The numerics of one entry and of the end. */
   entry: string;
   end: string;
+  /** The entries repeat the letter before the mask: "728 goose #honk q mask ...". */
+  repeatsLetter?: true;
   /** "Bans on #honk:", "No bans on #honk." */
   name: string;
+  /** The command that removes an entry, if not "/mode -<letter>". */
+  remove?: string;
 }
 
 export const MODE_LISTS: Readonly<Record<ModeListKind, ModeListInfo>> = {
-  bans: { letter: "b", entry: "367", end: "368", name: "bans" },
-  excepts: { letter: "e", entry: "348", end: "349", name: "ban exceptions" },
-  invex: { letter: "I", entry: "346", end: "347", name: "invite exceptions" },
-  // Solanum and charybdis. The reply has one more param, the letter: "728 goose #honk q mask ...".
-  quiets: { letter: "q", entry: "728", end: "729", name: "quiets" },
+  bans: { letter: "b", entry: "367", end: "368", name: "bans", remove: "/unban" },
+  excepts: { letter: "e", token: "EXCEPTS", entry: "348", end: "349", name: "ban exceptions" },
+  invex: { letter: "I", token: "INVEX", entry: "346", end: "347", name: "invite exceptions" },
+  // Solanum and charybdis.
+  quiets: { letter: "q", entry: "728", end: "729", repeatsLetter: true, name: "quiets" },
 };
 
 const KINDS = Object.keys(MODE_LISTS) as ModeListKind[];
+
+/** Each list numeric, such as "367", -> its list, and whether it is the end. */
+const REPLIES = new Map(
+  KINDS.flatMap((kind) => [
+    [MODE_LISTS[kind].entry, { kind, end: false }],
+    [MODE_LISTS[kind].end, { kind, end: true }],
+  ]),
+);
 
 /** The kind a typed /banlist letter names: "b" -> "bans". Case matters: "I" is not "i". */
 export function modeListOfWord(word: string): ModeListKind | undefined {
   return KINDS.find((kind) => MODE_LISTS[kind].letter === word);
 }
 
-/**
- * The mode letter of `kind` on this server, or undefined if it has no such list.
- * EXCEPTS and INVEX may name another letter; without a value they mean "e" and "I".
- */
+/** The mode letter of `kind` on this server, or undefined if it has no such list. */
 export function modeListLetter(kind: ModeListKind, isupport: Isupport): string | undefined {
-  const named = kind === "excepts" ? isupport.get("EXCEPTS") : kind === "invex" ? isupport.get("INVEX") : undefined;
-  const letter = named || MODE_LISTS[kind].letter;
-  const typeA = isupport.chanmodes.split(",")[0] ?? "";
-  return typeA.includes(letter) ? letter : undefined;
+  const { letter, token } = MODE_LISTS[kind];
+  const named = (token && isupport.get(token)) || letter;
+  return isupport.listModes.includes(named) ? named : undefined;
 }
 
 /**
- * The list a MODE asks for, if it asks for one: one list letter, with or without "+",
- * and no mask. "MODE #honk b" and "MODE #honk +b" ask for the bans; "+b mask" sets one.
+ * The lists a MODE asks for: list letters only, with or without "+", and no mask.
+ * "MODE #honk b" and "MODE #honk +bI" ask for lists; "+b mask" sets a ban, and "+m" asks
+ * for none.
  */
-export function modeListAsked(modes: readonly string[], isupport: Isupport): ModeListKind | undefined {
-  if (modes.length !== 1) return undefined;
-  const letter = /^\+?(\S)$/.exec(modes[0] ?? "")?.[1];
-  return KINDS.find((kind) => letter !== undefined && modeListLetter(kind, isupport) === letter);
+export function modeListsAsked(modes: readonly string[], isupport: Isupport): ModeListKind[] {
+  const letters = modes.length === 1 ? /^\+?(\S+)$/.exec(modes[0] ?? "")?.[1] : undefined;
+  const kinds = [...(letters ?? "")].map((letter) => KINDS.find((kind) => modeListLetter(kind, isupport) === letter));
+  return kinds.every((kind) => kind !== undefined) ? kinds : [];
 }
 
 /** The list and the part of a list reply a numeric is, if it is one. */
-export function modeListReply(code: string): { kind: ModeListKind; end: boolean } | undefined {
-  for (const kind of KINDS) {
-    if (MODE_LISTS[kind].entry === code) return { kind, end: false };
-    if (MODE_LISTS[kind].end === code) return { kind, end: true };
-  }
-  return undefined;
+export function modeListReply(code: string): { readonly kind: ModeListKind; readonly end: boolean } | undefined {
+  return REPLIES.get(code);
 }
 
 /** One entry of a list: the mask, and who set it and when, if the server says. */
@@ -80,12 +89,10 @@ export interface ModeListEntry {
   setAt?: string;
 }
 
-/** The params of an entry numeric after your nick -> the channel and the entry. */
-export function parseModeListEntry(kind: ModeListKind, args: readonly string[]): { channel: string; entry: ModeListEntry } {
-  // "#honk q mask setter time": the quiet list repeats its letter.
-  const [channel = "", ...rest] = args;
-  const [mask = "", setBy, setAt] = kind === "quiets" ? rest.slice(1) : rest;
-  return { channel, entry: { mask, setBy, setAt } };
+/** The params of an entry numeric after your nick, then the channel -> the entry. */
+export function parseModeListEntry(kind: ModeListKind, params: readonly string[]): ModeListEntry {
+  const [mask = "", setBy, setAt] = params.slice(MODE_LISTS[kind].repeatsLetter ? 2 : 1);
+  return { mask, setBy, setAt };
 }
 
 /**
@@ -94,49 +101,18 @@ export function parseModeListEntry(kind: ModeListKind, args: readonly string[]):
  *   "Bans on #honk:"  "*!*@bad.host, set by alice on 2025-12-01 12:53"  "Remove one with /unban <mask>."
  *   "No bans on #honk."
  */
-export function modeListLines(kind: ModeListKind, channel: string, letter: string, entries: readonly ModeListEntry[]): string[] {
-  const { name } = MODE_LISTS[kind];
+export function modeListLines(kind: ModeListKind, channel: string, isupport: Isupport, entries: readonly ModeListEntry[]): string[] {
+  const { name, remove } = MODE_LISTS[kind];
   if (entries.length === 0) return [`No ${name} on ${channel}.`];
-  const remove = kind === "bans" ? "/unban <mask>" : `/mode -${letter} <mask>`;
-  return [
-    `${name[0]!.toUpperCase()}${name.slice(1)} on ${channel}:`,
-    ...entries.map(entryText),
-    `Remove one with ${remove}.`,
-  ];
+  const command = remove ?? `/mode -${modeListLetter(kind, isupport) ?? MODE_LISTS[kind].letter}`;
+  return [`${name[0]!.toUpperCase()}${name.slice(1)} on ${channel}:`, ...entries.map(entryText), `Remove one with ${command} <mask>.`];
 }
 
 /** "*!*@bad.host, set by alice on 2025-12-01 12:53". The setter's nick only, without user and host. */
 function entryText({ mask, setBy, setAt }: ModeListEntry): string {
-  const nick = setBy?.split("!")[0];
+  const nick = setBy === undefined ? undefined : parseSource(setBy).name;
   const date = setAt === undefined ? undefined : unixDate(setAt);
   const by = nick ? ` by ${nick}` : "";
   const when = date ? ` on ${date}` : "";
   return by || when ? `${mask}, set${by}${when}` : mask;
-}
-
-/**
- * The entries of the lists that are still coming, by kind and channel (its nameKey).
- * The end numeric takes them all.
- */
-export class ModeListEntries {
-  private readonly lists = new Map<string, ModeListEntry[]>();
-
-  add(kind: ModeListKind, channel: string, entry: ModeListEntry): void {
-    const key = `${kind} ${channel}`;
-    const list = this.lists.get(key);
-    if (list) list.push(entry);
-    else this.lists.set(key, [entry]);
-  }
-
-  /** The entries of a list that ended, and forgets them. */
-  take(kind: ModeListKind, channel: string): ModeListEntry[] {
-    const key = `${kind} ${channel}`;
-    const list = this.lists.get(key) ?? [];
-    this.lists.delete(key);
-    return list;
-  }
-
-  clear(): void {
-    this.lists.clear();
-  }
 }

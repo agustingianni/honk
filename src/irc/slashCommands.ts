@@ -31,7 +31,7 @@ import {
   usage,
 } from "./commands.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { MODE_LISTS, modeListAsked, modeListLetter, modeListOfWord, type ModeListKind } from "./modeLists.ts";
+import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord, type ModeListKind } from "./modeLists.ts";
 import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
@@ -216,16 +216,15 @@ export class Commands {
   }
 
   /**
-   * A MODE that asks for something: no modes asks for the channel's modes (324), and a
-   * list letter alone asks for that list. Their replies then show.
+   * A MODE that asks for something: no modes asks for the channel's modes (324), and
+   * list letters alone ask for those lists. Their replies then show.
    *
    *   MODE #honk      -> askingModes        MODE #honk b   -> askingModeList("bans")
    */
   private askingMode(serverId: string, session: Session, target: string, modes: readonly string[]): void {
     if (!isChannelName(target) || target.includes(",")) return;
     if (modes.length === 0) return this.host.askingModes(serverId, target);
-    const kind = modeListAsked(modes, session.isupport);
-    if (kind) this.host.askingModeList(serverId, kind, target);
+    for (const kind of modeListsAsked(modes, session.isupport)) this.host.askingModeList(serverId, kind, target);
   }
 
   private runCommand(line: string, on?: ActiveBuffer): "quit" | void {

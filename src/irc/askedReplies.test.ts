@@ -49,12 +49,22 @@ test("clear forgets the asks and the follow-up", () => {
   expect(asked.isNext("modes", "#rust")).toBe(false);
 });
 
-test("the entries of a list you asked for are asked until its end answers it", () => {
+test("a list you asked for keeps its entries until its end takes them; one you did not keeps none", () => {
   const asked = new AskedReplies();
   asked.ask("bans", "#honk");
-  expect(asked.isAsked("bans", "#honk")).toBe(true);
-  expect(asked.isAsked("bans", "#rust")).toBe(false);
-  expect(asked.isAsked("excepts", "#honk")).toBe(false);
-  expect(asked.answered("bans", "#honk")).toBe(true);
-  expect(asked.isAsked("bans", "#honk")).toBe(false);
+  asked.collect("bans", "#honk", ["#honk", "*!*@a.host"]);
+  asked.collect("bans", "#rust", ["#rust", "*!*@b.host"]);
+  asked.collect("excepts", "#honk", ["#honk", "*!*@c.host"]);
+  expect(asked.take("bans", "#honk")).toEqual([["#honk", "*!*@a.host"]]);
+  expect(asked.take("bans", "#honk")).toBeUndefined();
+  expect(asked.take("bans", "#rust")).toBeUndefined();
+});
+
+test("an error that names the channel drops the entries a list kept so far", () => {
+  const asked = new AskedReplies();
+  asked.ask("excepts", "#honk");
+  asked.collect("excepts", "#honk", ["#honk", "*!*@a.host"]);
+  asked.failed("#honk");
+  asked.ask("excepts", "#honk");
+  expect(asked.take("excepts", "#honk")).toEqual([]);
 });

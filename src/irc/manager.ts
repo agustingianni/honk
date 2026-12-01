@@ -35,7 +35,7 @@ import { backOnlineText, configRenameHint, offlineText, selfJoinText } from "./e
 import { DmMonitor, type PresenceChange } from "./monitor.ts";
 import { Chat, isMentionIn } from "./chat.ts";
 import { AskedReplies } from "./askedReplies.ts";
-import { modeListLetter, modeListLines, modeListReply, ModeListEntries, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
+import { modeListLines, modeListReply, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
 import { CtcpReplies } from "./ctcpReplies.ts";
 import {
@@ -228,8 +228,6 @@ interface ServerControl {
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /raw MODE #honk), by channel (nameKey). */
   asked: AskedReplies;
-  /** The entries of the lists you asked for (/banlist), until each list ends. */
-  modeListEntries: ModeListEntries;
   /**
    * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
    * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
@@ -312,7 +310,6 @@ function createControl(): ServerControl {
     targetsAsked: false,
     pendingWhois: new Set(),
     asked: new AskedReplies(),
-    modeListEntries: new ModeListEntries(),
     cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
@@ -768,7 +765,6 @@ export class IrcManager {
     ctrl.historyRequests = [];
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
-    ctrl.modeListEntries.clear();
     ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
@@ -1901,7 +1897,7 @@ export class IrcManager {
         // in that channel, if open.
         const [first = "", second = ""] = args;
         const [channel, nick] = isChannelName(first) ? [first, second] : [second, first];
-        const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
+        const where = this.replyWhere(serverId, channel);
         return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
       case "353":
@@ -1974,20 +1970,15 @@ export class IrcManager {
    * for shows nothing.
    */
   private onModeListReply(serverId: string, session: Session, kind: ModeListKind, end: boolean, args: readonly string[]): void {
-    const ctrl = this.getControl(serverId);
-    if (!end) {
-      const { channel, entry } = parseModeListEntry(kind, args);
-      const key = this.key(serverId, channel);
-      if (ctrl.asked.isAsked(kind, key)) ctrl.modeListEntries.add(kind, key, entry);
-      return;
-    }
+    const asked = this.getControl(serverId).asked;
     const channel = args[0] ?? "";
     const key = this.key(serverId, channel);
-    const entries = ctrl.modeListEntries.take(kind, key);
-    if (!ctrl.asked.answered(kind, key)) return;
-    const letter = modeListLetter(kind, session.isupport) ?? "";
-    const where = this.hasBuffer(serverId, channel) ? channel : this.replyTarget(serverId);
-    for (const text of modeListLines(kind, channel, letter, entries)) this.pushMessage(serverId, where, makeMessage("system", text));
+    if (!end) return asked.collect(kind, key, args);
+    const kept = asked.take(kind, key);
+    if (!kept) return;
+    const entries = kept.map((params) => parseModeListEntry(kind, params));
+    const where = this.replyWhere(serverId, channel);
+    for (const text of modeListLines(kind, channel, session.isupport, entries)) this.pushMessage(serverId, where, makeMessage("system", text));
   }
 
   /**
@@ -2049,7 +2040,7 @@ export class IrcManager {
     const key = this.key(serverId, nick);
     if (ctrl.whois.has(key)) this.addWhois(serverId, nick, { away });
     if (ctrl.pendingWhois.has(key)) return;
-    const where = this.hasBuffer(serverId, nick) ? nick : this.replyTarget(serverId);
+    const where = this.replyWhere(serverId, nick);
     const text = away ?? "";
     let shown = ctrl.awayShown.get(key);
     if (!shown) ctrl.awayShown.set(key, (shown = new Map()));
@@ -2255,6 +2246,11 @@ export class IrcManager {
   /** Where replies to a command (errors, WHOIS) go: the active buffer if it is on this server. */
   private replyTarget(serverId: string): string {
     return this.active?.serverId === serverId ? this.active.buffer : STATUS_BUFFER;
+  }
+
+  /** Where a reply about `name` shows: its buffer if open, else where you are (replyTarget). */
+  private replyWhere(serverId: string, name: string): string {
+    return this.hasBuffer(serverId, name) ? name : this.replyTarget(serverId);
   }
 
   /**

@@ -1,5 +1,3 @@
-import type { ModeListKind } from "./modeLists.ts";
-
 /**
  * The replies you asked for on one connection, by kind and channel (its nameKey), so a
  * reply shows only when you asked for it. A Bouncer such as soju sends some of them
@@ -7,17 +5,17 @@ import type { ModeListKind } from "./modeLists.ts";
  *
  *   /topic #honk          ask("topic", "#honk")   its 331 or 332 is answered("topic", "#honk")
  *   /raw MODE #honk       ask("modes", "#honk")   its 324 is answered("modes", "#honk")
- *   /banlist              ask("bans", "#honk")    each 367 isAsked, its 368 is answered
+ *   /banlist              ask("bans", "#honk")    each 367 goes to collect, its 368 to take
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
  * of any kind ends it, since a server may send none (RFC 2812 has no 333).
  */
-export type AskedKind = "topic" | "modes" | ModeListKind;
+export type AskedKind = "topic" | "modes" | "bans" | "excepts" | "invex" | "quiets";
 
 export class AskedReplies {
-  /** As "kind channel". */
-  private readonly asked = new Set<string>();
+  /** By kind, then channel: the params of the replies gathered so far, for a list. */
+  private readonly asked = new Map<AskedKind, Map<string, string[][]>>();
   /** The follow-up the next numeric may be, as "kind channel". */
   private next?: string;
   /** The follow-up the current numeric may be. */
@@ -25,17 +23,27 @@ export class AskedReplies {
 
   /** You asked for the `kind` reply of `channel`. */
   ask(kind: AskedKind, channel: string): void {
-    this.asked.add(`${kind} ${channel}`);
+    let channels = this.asked.get(kind);
+    if (!channels) this.asked.set(kind, (channels = new Map()));
+    if (!channels.has(channel)) channels.set(channel, []);
   }
 
-  /** True while you wait for this reply: for the entries of a list, before its end. */
-  isAsked(kind: AskedKind, channel: string): boolean {
-    return this.asked.has(`${kind} ${channel}`);
+  /** Keeps the params of one entry of a list you asked for, such as a 367; drops it if you did not ask. */
+  collect(kind: AskedKind, channel: string, params: readonly string[]): void {
+    this.asked.get(kind)?.get(channel)?.push([...params]);
+  }
+
+  /** The params collect() kept, if you asked for this list. It ends the ask, as answered does. */
+  take(kind: AskedKind, channel: string): string[][] | undefined {
+    const channels = this.asked.get(kind);
+    const kept = channels?.get(channel);
+    channels?.delete(channel);
+    return kept;
   }
 
   /** True if you asked for this reply. It ends the ask, so it is true once. */
   answered(kind: AskedKind, channel: string): boolean {
-    return this.asked.delete(`${kind} ${channel}`);
+    return this.asked.get(kind)?.delete(channel) ?? false;
   }
 
   /** The reply that answered the ask may have a follow-up for `channel` next. */
@@ -56,9 +64,7 @@ export class AskedReplies {
 
   /** An error that names `channel` ends every ask for it. */
   failed(channel: string): void {
-    for (const key of this.asked) {
-      if (key.slice(key.indexOf(" ") + 1) === channel) this.asked.delete(key);
-    }
+    for (const channels of this.asked.values()) channels.delete(channel);
   }
 
   /** Forgets every ask: the connection that would answer is gone. */
