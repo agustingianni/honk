@@ -21,6 +21,15 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "nick", args: "<newnick>", summary: "Change your nick" },
   { name: "away", args: "[text]", summary: "Set yourself away with a text, or come back with none" },
   { name: "topic", args: "[text | -delete [#channel]]", summary: "Show or set this channel's topic; -delete clears it" },
+  { name: "mode", args: "[#channel|nick] [modes]", summary: "Show or change this channel's modes, or your own with your nick" },
+  { name: "kick", args: "<nick> [reason]", summary: "Remove someone from this channel" },
+  { name: "op", args: "<nick>...", summary: "Make people operators of this channel" },
+  { name: "deop", args: "<nick>...", summary: "Take operator status away" },
+  { name: "voice", args: "<nick>...", summary: "Let people talk in this moderated channel" },
+  { name: "devoice", args: "<nick>...", summary: "Take voice away" },
+  { name: "ban", args: "<nick|mask>...", summary: "Ban from this channel: *!*@host when honk knows the host, else nick!*@*" },
+  { name: "unban", args: "<nick|mask>...", summary: "Remove a ban from this channel" },
+  { name: "invite", args: "<nick> [#channel]", summary: "Invite someone to this channel, or to the one you name" },
   { name: "whois", args: "<nick>", summary: "Look up a user" },
   { name: "motd", summary: "Show the server's message of the day" },
   { name: "history", args: "[count]", summary: "Load older messages" },
@@ -100,6 +109,40 @@ export function joinOnEnterText(channel: string, network?: string, end = "."): s
 /** The error for a command that needs a channel or DM, used from *status. */
 export function insideOnly(name: string): string {
   return `Use /${name} inside a channel or DM.`;
+}
+
+/** The error for a command that works on the channel you are in, typed elsewhere. */
+export function channelOnly(name: string): string {
+  return `Use /${name} inside a channel.`;
+}
+
+/**
+ * The mask that /ban and /unban use for `word`. A word with "!" or "@" is a mask already
+ * and stays as typed. A nick becomes *!*@host when honk knows its host, else nick!*@*:
+ *
+ *   banMask("bob", "example.org") -> "*!*@example.org"
+ *   banMask("bob", undefined)     -> "bob!*@*"
+ *   banMask("*!*@spam.net", ...)  -> "*!*@spam.net"
+ */
+export function banMask(word: string, host: string | undefined): string {
+  if (word.includes("!") || word.includes("@")) return word;
+  return host ? `*!*@${host}` : `${word}!*@*`;
+}
+
+/**
+ * The MODE params that give `change`, such as "+o", to each of `args`, at most `limit`
+ * (ISUPPORT MODES) in one line:
+ *
+ *   modeLines("+o", ["a", "b", "c", "d"], 3) -> [["+ooo", "a", "b", "c"], ["+o", "d"]]
+ */
+export function modeLines(change: string, args: readonly string[], limit: number): string[][] {
+  const [sign = "+", letter = ""] = change;
+  const lines: string[][] = [];
+  for (let i = 0; i < args.length; i += limit) {
+    const some = args.slice(i, i + limit);
+    lines.push([sign + letter.repeat(some.length), ...some]);
+  }
+  return lines;
 }
 
 /**

@@ -1496,6 +1496,8 @@ export class IrcManager {
     // line after honk cut its batch short shows on its own.
     if (batchOf(line, MULTILINE_BATCH)?.closed === false) return;
     if (!this.servers.has(serverId)) return;
+    // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
+    conn.users.seen(msg.source);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1514,7 +1516,8 @@ export class IrcManager {
         return this.chat.notice(serverId, v, tags);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
-        return this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
+        this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
+        return conn.users.seen(msg.source);
       case "part":
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit": {
@@ -1547,6 +1550,7 @@ export class IrcManager {
         if (ev.answersPart) return;
         return this.onNumericLine(serverId, conn, v.code, v.args);
       case "chghost":
+        return conn.users.seen(`${v.nick}!${v.user}@${v.host}`);
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;
@@ -1808,6 +1812,11 @@ export class IrcManager {
         const [channel = "", createdAt = ""] = args;
         if (!ctrl.asked.isNext("modes", this.key(serverId, channel))) return;
         return this.membership.createdReply(serverId, channel, createdAt, this.replyTarget(serverId));
+      }
+      case "341": {
+        // "bob #honk": the server sent your /invite.
+        const [nick = "", channel = ""] = args;
+        return void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
       case "353":
         // "= #honk :@alice +bob"
@@ -3305,6 +3314,7 @@ export class IrcManager {
     joining: (serverId, channel) => this.noteRequestedJoin(serverId, channel),
     askingTopic: (serverId, channel) => void this.getControl(serverId).asked.ask("topic", this.key(serverId, channel)),
     askingModes: (serverId, channel) => void this.getControl(serverId).asked.ask("modes", this.key(serverId, channel)),
+    hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
