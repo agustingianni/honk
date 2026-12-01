@@ -80,8 +80,6 @@ const routes: Record<string, Route> = {
   "/to-plain-http": (s) => answer(s, "302 Found", { Location: `http://img.test:${port}/cat.png` }),
 };
 
-const ROUTES = new Map(Object.entries(routes));
-
 function serve(socket: net.Socket) {
   let head = "";
   socket.on("error", () => {});
@@ -91,9 +89,10 @@ function serve(socket: net.Socket) {
     if (!head.includes("\r\n\r\n")) return;
     const [, path = "/"] = /^GET (\S+) HTTP/.exec(head) ?? [];
     requests.push(head);
-    // A Map, so a path such as "/constructor" finds no route.
-    const route = ROUTES.get(path) ?? ((s: net.Socket) => answer(s, "404 Not Found", {}));
-    route(socket, path);
+    // Only a route of the table: a path such as "/constructor" gets a 404.
+    const route = Object.hasOwn(routes, path) ? routes[path] : undefined;
+    if (typeof route === "function") route(socket, path);
+    else answer(socket, "404 Not Found", {});
   });
 }
 
