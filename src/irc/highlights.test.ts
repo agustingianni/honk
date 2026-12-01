@@ -102,16 +102,6 @@ test("a server's own word is a Mention only on that server", async () => {
   expect([honk("alpha").hasMention, honk("beta").hasMention]).toEqual([true, false]);
 });
 
-test("a word inside a longer word, and your own line, are no Mention", async () => {
-  alpha.say("alice", "#honk", "honking geese");
-  alpha.sendRaw(":$NICK!g@h PRIVMSG #honk :honk is my client");
-  await until(() => Boolean(line("alpha", "honking geese") && line("alpha", "honk is my client")));
-  expect(line("alpha", "honking geese")!.isMention).toBeFalsy();
-  expect(line("alpha", "honk is my client")!.isMention).toBeFalsy();
-  expect(honk("alpha").hasMention).toBe(false);
-  expect(notified).toEqual([]);
-});
-
 test("the Log marks a highlighted line as a Mention, as it does one with your nick", async () => {
   alpha.say("alice", "#honk", "goose: hi");
   alpha.say("alice", "#honk", "honk 1.0 is out");

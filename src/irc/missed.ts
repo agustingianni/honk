@@ -4,7 +4,8 @@
  * When a registered connection is lost, honk notes when it last heard from the server,
  * your nick, and the buffers you had open. After the reconnect, the server's chat
  * history (CHATHISTORY) fills those buffers again. A history line newer than that time
- * was never shown live, so it counts as unread, and as a mention if it names you or is
+ * was never shown live, so it counts as unread, and as a mention if it is for you (see
+ * IrcManager.isForYou): it names you or one of your highlight words, or it is in
  * a DM.
  *
  * The nick matters because after a reconnect the server often gives you "goose_": the
@@ -12,7 +13,7 @@
  */
 
 import { parseTimestampParam } from "./ircLine.ts";
-import type { BufferKind, ChatMessage } from "../types.ts";
+import type { ChatMessage } from "../types.ts";
 import { type Casemapping, isChannelName, sameNick } from "./names.ts";
 import { isReadableLine } from "./readMarker.ts";
 
@@ -46,21 +47,6 @@ export function isMissedLine(
     window.buffers.has(bufferName) &&
     message.timestamp.getTime() >= window.since - MISSED_MARGIN_MS
   );
-}
-
-/**
- * True if a missed line is for you: any line in a DM, or one that names you in a channel.
- * A line with one of your highlight words is one too; the caller checks those (#362).
- */
-export function isMissedMention(
-  window: MissedWindow,
-  bufferKind: BufferKind,
-  message: ChatMessage,
-  currentNick: string,
-  mentionsNick: (text: string, nick: string) => boolean,
-): boolean {
-  if (bufferKind === "dm") return true;
-  return mentionsNick(message.text, window.nick) || mentionsNick(message.text, currentNick);
 }
 
 /** The batch types a server uses for a CHATHISTORY TARGETS reply. */

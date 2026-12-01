@@ -50,8 +50,8 @@ export interface ChatHost {
   takeEcho(serverId: string, target: string, part: SentPart, tags: LineTags): boolean;
   /** The server's STATUSMSG characters, such as "@+". See statusLine. */
   statusmsg(serverId: string): string;
-  /** Your highlight words on this server: the top-level ones and the server's own. */
-  highlights(serverId: string): readonly string[];
+  /** True if a line from someone else is a Mention: see isMentionIn. */
+  isMentionIn(serverId: string, target: string, text: string): boolean;
 }
 
 export class Chat {
@@ -110,7 +110,7 @@ export class Chat {
     if (!isSelf && !isChannelName(target)) this.host.renameBuffer(serverId, target, target);
     // Someone who writes is back, so their next "is away" shows again, even with the same text.
     if (!isSelf) this.host.spoke(serverId, from);
-    const isMention = !isSelf && isMentionIn(server, target, text, this.host.highlights(serverId));
+    const isMention = !isSelf && this.host.isMentionIn(serverId, target, text);
 
     // The echo of a line you sent here takes over the line already shown, so it
     // shows once, with the server's text and msgid. Only the first part of a split

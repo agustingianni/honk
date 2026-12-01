@@ -60,7 +60,6 @@ import {
   dmTargets,
   targetsOf,
   isMissedLine,
-  isMissedMention,
   MISSED_MARGIN_MS,
   type MissedWindow,
   TARGETS_BATCH_TYPES,
@@ -479,7 +478,7 @@ export class IrcManager {
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
-    highlights: (serverId) => this.highlightsOf(serverId),
+    isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
 
   /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
@@ -687,6 +686,11 @@ export class IrcManager {
   private highlightsOf(serverId: string): readonly string[] {
     const own = this.servers.get(serverId)?.config.highlights;
     return own ? [...this.highlights, ...own] : this.highlights;
+  }
+
+  /** True if a line from someone else, live or for the Log, is a Mention. See isMentionIn. */
+  private isMentionIn(serverId: string, target: string, text: string): boolean {
+    return isMentionIn(this.servers.get(serverId), target, text, this.highlightsOf(serverId));
   }
 
   /** `name` folded with the server's casemapping, for use as a map key. See nameKey. */
@@ -2689,8 +2693,7 @@ export class IrcManager {
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
       nick: (serverId) => this.servers.get(serverId)?.nick,
-      isMentionIn: (serverId, target, text) =>
-        isMentionIn(this.servers.get(serverId), target, text, this.highlightsOf(serverId)),
+      isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
       shownLine: (serverId, bufferName, messageId) =>
         this.servers
           .get(serverId)
@@ -2753,13 +2756,7 @@ export class IrcManager {
     const marker = this.readMarkerTracker.serverMarker(serverId, bufferName);
     const missed =
       isMissedLine(ctrl?.missed, bufferName, message) && !isMarkedRead(marker, message);
-    const mapping = this.casemapping(serverId);
-    const mentions = (text: string, nick: string) => mentionsNick(text, nick, mapping);
-    if (
-      missed &&
-      (isMissedMention(ctrl!.missed!, buf.kind, message, server.nick, mentions) ||
-        mentionsHighlight(message.text, this.highlightsOf(serverId)))
-    ) {
+    if (missed && this.isForYou(serverId, buf.kind, message)) {
       message = { ...message, isMention: true };
     }
 
@@ -2856,8 +2853,8 @@ export class IrcManager {
   /**
    * True if an unread line is for you: a mention, any DM line, or a line that names
    * you or one of your highlight words. Your nick is the one now, or the one you had
-   * when the connection dropped ("goose" while you are back as "goose_"), as missed.ts
-   * checks.
+   * when the connection dropped ("goose" while you are back as "goose_"). A missed
+   * History line that is for you is a Mention; see missed.ts.
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
     if (message.isMention || kind === "dm") return true;

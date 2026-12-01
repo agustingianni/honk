@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { server as testServer } from "../testFixtures.ts";
-import { Chat, type ChatHost, type ChatView } from "./chat.ts";
+import { Chat, type ChatHost, type ChatView, isMentionIn } from "./chat.ts";
 import { parseCtcp } from "./protocol/index.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import type { LineTags } from "./ircLine.ts";
@@ -31,7 +31,7 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highligh
       return echoes.includes(part.text);
     },
     statusmsg: () => statusmsg,
-    highlights: () => highlights,
+    isMentionIn: (_id, target, text) => isMentionIn(server, target, text, highlights),
   };
   return { shown, mentions, logged, renamed, echoTargets, chat: new Chat(host) };
 }

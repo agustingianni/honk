@@ -145,11 +145,16 @@ export function normalizeNick(name?: string): string {
  */
 export function mentionsNick(text: string, nick: string, mapping: Casemapping): boolean {
   if (!nick) return false;
-  const escaped = nameKey(nick, mapping).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const escaped = escapeRegExp(nameKey(nick, mapping));
   const word = new RegExp(`(?<!${NICK_CHAR.source})${escaped}(?!${NICK_CHAR.source})`);
   if (word.test(nameKey(text, mapping))) return true;
   const plain = stripIrcFormatting(text);
   return plain !== text && word.test(nameKey(plain, mapping));
+}
+
+/** `text` with each character that means something in a RegExp escaped, so it matches as it is. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 /** A letter, digit or "_" in any script: what a highlight word must not touch. */
@@ -169,7 +174,7 @@ const WORD_CHAR = "[\\p{L}\\p{N}_]";
  */
 export function mentionsHighlight(text: string, words: readonly string[]): boolean {
   if (words.length === 0) return false;
-  const any = words.map((w) => w.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const any = words.map((w) => escapeRegExp(w.toLowerCase())).join("|");
   const word = new RegExp(`(?<!${WORD_CHAR})(?:${any})(?!${WORD_CHAR})`, "u");
   if (word.test(text.toLowerCase())) return true;
   const plain = stripIrcFormatting(text);
