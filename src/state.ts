@@ -6,7 +6,7 @@
  * the channels a server renamed, so the config's old name
  * joins the new one (see src/irc/channelRenames.ts), a hash of each server's last
  * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts),
- * and the servers you added with /connect or a URL, so they come back (docs/adr/0006).
+ * and the servers you added with /connect or --server, so they come back (docs/adr/0006).
  * It lives apart from the config, which you edit by hand:
  *
  *   $XDG_STATE_HOME/honk/state.json, or ~/.local/state/honk/state.json
@@ -54,7 +54,7 @@ export interface HonkState {
   /** Server id -> the hash of the last message of the day it sent (see src/irc/motd.ts). */
   motds: Record<string, string>;
   /**
-   * Config file path -> the servers added with /connect or a URL that logged in once,
+   * Config file path -> the servers added with /connect or --server that logged in once,
    * in sidebar order. Each config has its own, so `honk --config test.json` does not
    * connect to the servers of your usual one.
    */
@@ -62,7 +62,7 @@ export interface HonkState {
 }
 
 /**
- * A server you added while honk ran (/connect, or a URL on the command line), saved
+ * A server you added while honk ran (/connect, or --server on the command line), saved
  * after its first login so it comes back at the next start. Never a password: those
  * belong in the config. See docs/adr/0006.
  */
@@ -227,18 +227,28 @@ function serverListOf(value: unknown): RememberedServer[] {
 /** A server to add at startup, and whether it is one honk remembers (see IrcManager.addServer). */
 export interface StartServer {
   config: ServerConfig;
-  added?: "new" | "remembered";
+  added?: "new" | "remembered" | "link";
+  /** A link opened this remembered server: the nick and the connect honk keeps saving (see IrcManager.addServer).*/
+  link?: LinkOnly;
+}
+
+/** What a link changed on a remembered server, which honk does not save. */
+export interface LinkOnly {
+  savedNick: string;
+  /** Whether it was saved to connect at the start: the link connects it for this run only. */
+  savedConnect: boolean;
 }
 
 /**
  * The servers to add at startup: the config's, then the remembered ones (`saved`). The
  * config wins: a remembered server with the host and port of a config server, or its id,
- * is left out, and the next save drops it. The server a URL or --server added
+ * is left out, and the next save drops it. The server a link or --server added
  * (`added`) takes the place of a remembered one on its host and port, with both lists
  * of channels and the remembered nick unless the command line named one, so it keeps
  * what honk remembered. On another port it gets an id of its own. An "irc://" link
  * (`added.plainLink`) takes a remembered server by the /connect rule (serversFor),
- * and keeps its TLS and port.
+ * and keeps its TLS and port. A link changes nothing that honk saves (docs/adr/0006):
+ * its new server is "link", and on a remembered one its nick is for this run only.
  */
 export function startServers(
   configured: readonly ServerConfig[],
@@ -246,25 +256,27 @@ export function startServers(
   saved: readonly RememberedServer[],
 ): StartServer[] {
   const addedId = added?.id;
-  const link = added?.plainLink;
+  const plain = added?.plainLink;
   let rest = [...saved];
   // A config server without a port uses the default one.
   const at = (r: RememberedServer, c: ServerConfig) => sameHost(c.host, r.host) && resolvePort(c).port === r.port;
   const fromFile = configured.filter((c) => c.id !== addedId);
   const start: StartServer[] = configured.map((config) => {
     if (config.id !== addedId) return { config };
-    const same = link ? serversFor(rest, { host: config.host, plainIfNew: true, ...link }, (r) => r)[0] : rest.find((r) => at(r, config));
+    const same = plain ? serversFor(rest, { host: config.host, plainIfNew: true, ...plain }, (r) => r)[0] : rest.find((r) => at(r, config));
     if (same) {
       rest = rest.filter((r) => r !== same);
       const channels = mergeChannels(same.channels, config.channels ?? []);
       const nick = added?.nickGiven ? config.nick : same.nick;
       const pin = same.tlsFingerprint ? { tlsFingerprint: same.tlsFingerprint } : {};
-      const where = link ? { port: same.port, tls: same.tls } : {};
-      return { config: { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...pin }, added: "remembered" };
+      const where = plain ? { port: same.port, tls: same.tls } : {};
+      const back = { ...config, ...where, id: same.id, name: same.name ?? config.name, nick, channels, ...pin };
+      if (!added?.link) return { config: back, added: "remembered" };
+      return { config: back, added: "remembered", link: { savedNick: added.linkNick ? same.nick : nick, savedConnect: same.connect } };
     }
     const taken = (id: string) => rest.some((r) => r.id === id) || fromFile.some((c) => c.id === id);
     const id = taken(config.id) ? newServerId(config.host, resolvePort(config).port, taken) : config.id;
-    return { config: { ...config, id }, added: "new" };
+    return { config: { ...config, id }, added: added?.link ? "link" : "new" };
   });
   for (const r of rest) {
     if (start.some((s) => s.config.id === r.id || at(r, s.config))) continue;

@@ -148,8 +148,9 @@ if (!g.__ircHot) {
         }),
   });
 
-  // The servers you added with /connect or a URL come back after the config's ones,
-  // unless the config has them now (docs/adr/0006). Each config file has its own.
+  // The servers you added with /connect or --server come back after the config's ones,
+  // unless the config has them now (docs/adr/0006). Each config file has its own. A
+  // server a link added is not saved: a web page can make the link.
   const start = demo ? [] : startServers(config.servers, config.addedServer, state.servers[configPath] ?? []);
   if (demo) {
     manager.startDemo();
@@ -163,8 +164,8 @@ if (!g.__ircHot) {
     // The buffer on screen when honk quit opens again, if its server is still here.
     const [active] = pinsOfServers(state.active ? [state.active] : [], startIds);
     if (active) manager.restoreActive(active);
-    for (const { config: server, added } of start) {
-      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added);
+    for (const { config: server, added, link } of start) {
+      manager.addServer(server, state.openDms[server.id], state.channelRenames[server.id], added, link);
     }
     // The channels of a URL on the command line wait for Enter, unless the config or the
     // remembered server joins them anyway. By the id its server got here, which may be a

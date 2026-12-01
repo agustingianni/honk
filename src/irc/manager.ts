@@ -75,6 +75,7 @@ import {
   forgotText,
   networkText,
   rememberText,
+  linkText,
   replyKind,
   whoisLines,
   type Endpoint,
@@ -116,7 +117,7 @@ import {
   WELCOME_SERVER_ID,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
-import type { RememberedServer } from "../state.ts";
+import type { LinkOnly, RememberedServer } from "../state.ts";
 import { entryText, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -174,10 +175,13 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 interface ServerControl {
   manualDisconnect: boolean;
   /**
-   * A server not from the config: "new" (added with /connect or a URL) until its first
+   * A server not from the config: "new" (added with /connect or --server) until its first
    * login, then "remembered", which honk saves (see rememberedServers, docs/adr/0006).
+   * "link" (a link on the command line) is never saved: a web page can make the link.
    */
-  added?: "new" | "remembered";
+  added?: "new" | "remembered" | "link";
+  /** A link opened this remembered server: what it changed, which honk does not save (see addServer). */
+  linkOnly?: LinkOnly;
   /** Turned off with /disconnect, so it comes back disconnected. Quitting honk does not set it. */
   stayOff: boolean;
   /** The nick this login asked for, once the server refused it and honk tried another. */
@@ -398,9 +402,10 @@ function rememberable(config: ServerConfig): boolean {
 }
 
 /** How a pin set by a command is kept on a server, by whether you added it (see trust.ts). */
-function pinKeep(added: "new" | "remembered" | undefined, config: ServerConfig): PinKeep {
+function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
   if (added === "remembered") return "remembered";
   if (added === "new") return rememberable(config) ? "at-login" : "save";
+  if (added === "link") return "save";
   return "config";
 }
 
@@ -900,14 +905,19 @@ export class IrcManager {
    * Pinned buffers (see restorePins) open too, so its first connection joins the
    * pinned channels, as it joins every open channel. `renames` are its channels the
    * server renamed in an earlier run: the config's old names join the new ones.
-   * `added` is for a server not from the config: "new" (/connect, a URL) is remembered
-   * after its first login, "remembered" (from state.json) is remembered already.
+   * `added` is for a server not from the config: "new" (/connect, --server) is remembered
+   * after its first login, "remembered" (from state.json) is remembered already, and
+   * "link" (a link on the command line) is never remembered. `linkOnly` is for a
+   * remembered server a link opened: the link's nick and connect are for this run only,
+   * and honk saves what it remembered. The link's channels wait for Enter (see
+   * waitToJoin), and one you join is saved, as after any /join.
    */
   addServer(
     config: ServerConfig,
     openDms: readonly string[] = [],
     renames: ChannelRenames = {},
-    added?: "new" | "remembered",
+    added?: ServerControl["added"],
+    linkOnly?: LinkOnly,
   ): void {
     this.dropWelcome();
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
@@ -953,6 +963,8 @@ export class IrcManager {
       const ctrl = this.getControl(config.id);
       ctrl.added = added;
       ctrl.stayOff = added === "remembered" && config.autoConnect === false;
+      if (linkOnly) ctrl.linkOnly = linkOnly;
+      if (added === "link") this.pushMessage(config.id, STATUS_BUFFER, makeMessage("system", linkText(config.host)));
       // Only a command pins a server you added (from state.json, or brought back): another may change it.
       if (config.tlsFingerprint) this.pinnedByCommand.add(config.id);
     }
@@ -2363,9 +2375,11 @@ export class IrcManager {
     if (!server || isWelcome(server)) return false;
     // Kept, so a /connect to its host brings it back as it was (see reopenServer), and
     // with the channels it should be in, which rememberedServers saves.
-    const { added, stayOff } = this.getControl(serverId);
+    const { added } = this.getControl(serverId);
+    const stayOff = this.savedStayOff(serverId);
     const forgotten = forget && added === "remembered";
-    const config = { ...server.config, channels: this.wantedChannels(serverId, server, true) };
+    // A link's nick goes with it: what comes back is what honk saves.
+    const config = { ...server.config, nick: this.savedNick(serverId, server), channels: this.wantedChannels(serverId, server, true) };
     this.closedServers.set(serverId, { config, dms: dmNames(server), added, forgotten, stayOff });
     // What /disconnect does, but quietly: the buffers it would write to are going away.
     this.logRecorder?.connectionLost(serverId);
@@ -2387,6 +2401,20 @@ export class IrcManager {
     }
     this.emit();
     return true;
+  }
+
+  /**
+   * Whether a remembered server is saved as off. While a link is in charge (see addServer),
+   * what was saved: the link, or a reconnect after sleep, connects it for this run only.
+   */
+  private savedStayOff(serverId: string): boolean {
+    const ctrl = this.getControl(serverId);
+    return ctrl.linkOnly ? !ctrl.linkOnly.savedConnect : ctrl.stayOff;
+  }
+
+  /** The nick to save for a remembered server: not the one a link named. */
+  private savedNick(serverId: string, server: ServerState): string {
+    return this.getControl(serverId).linkOnly?.savedNick ?? server.config.nick;
   }
 
   /** Joins these channels with these keys, by name, until honk is in them (#319). */
@@ -2459,9 +2487,10 @@ export class IrcManager {
     this.closedServers.delete(id);
     const { nick, channels } = target;
     const joins = mergeChannels(config.channels, channels);
-    // A server you added, closed (which forgot it), and brought back is remembered again at its login.
+    // A server you added, closed (which forgot it), and brought back is remembered again at
+    // its login. One from a link stays a link's: closing it does not make it yours.
     const back = { ...config, ...(nick ? { nick } : {}), channels: joins, autoConnect: false };
-    this.addServer(back, dms, undefined, added === "remembered" && !forgotten ? "remembered" : added && "new");
+    this.addServer(back, dms, undefined, added === "remembered" && forgotten ? "new" : added);
     for (const c of channels) this.noteRequestedJoin(id, c);
     this.setActive(id, STATUS_BUFFER);
     return id;
@@ -2990,7 +3019,8 @@ export class IrcManager {
       const server = this.servers.get(id);
       const ctrl = this.controls.get(id);
       if (!server || ctrl?.added !== "remembered") return [];
-      return [entry(id, server.config, server.name, this.wantedChannels(id, server, true), ctrl.stayOff)];
+      const config = { ...server.config, nick: this.savedNick(id, server) };
+      return [entry(id, config, server.name, this.wantedChannels(id, server, true), this.savedStayOff(id))];
     });
     // Closed for this run with Alt+W or a click: it comes back at the next start.
     const closed = [...this.closedServers].flatMap(([id, c]) =>
@@ -3034,7 +3064,9 @@ export class IrcManager {
         ? [{ text: `${config.host} is already in ${path}. Edit it there.`, kind: "system" }]
         : [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
-    this.getControl(serverId).added = undefined;
+    const ctrl = this.getControl(serverId);
+    ctrl.added = undefined;
+    ctrl.linkOnly = undefined;
     // The config file holds its pin now: a command no longer changes it.
     this.pinnedByCommand.delete(serverId);
     this.emit();
@@ -3228,11 +3260,17 @@ export class IrcManager {
     send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
-    connect: (serverId) => void this.connectServer(serverId),
+    // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
+    connect: (serverId) => {
+      this.getControl(serverId).linkOnly = undefined;
+      void this.connectServer(serverId);
+    },
     addServer: (config) => this.addServer(config, [], {}, "new"),
     // Only /disconnect: quitting honk leaves each server as it was, for the next start.
     disconnect: (serverId, reason) => {
-      this.getControl(serverId).stayOff = true;
+      const ctrl = this.getControl(serverId);
+      ctrl.stayOff = true;
+      ctrl.linkOnly = undefined;
       this.disconnectServer(serverId, reason);
     },
     disconnectAll: () => this.disconnectAll(),

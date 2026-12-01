@@ -253,6 +253,10 @@ export interface AddedServer {
   nickGiven: boolean;
   /** An "irc://" URL with no --tls or --no-tls (see ConnectTarget.plainIfNew), and the port it named. */
   plainLink?: { port?: number };
+  /** A link (honk ircs://host) added it, not --server: honk never remembers it (docs/adr/0006). */
+  link: boolean;
+  /** The nick came from inside the link (ircs://nick@host), not from --nick: honk does not save it. */
+  linkNick?: boolean;
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
@@ -334,6 +338,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       channels: mergeChannels([], channelFlags),
     };
 
+    const linkNick = nickFlag === undefined && target.nick !== undefined ? { linkNick: true } : {};
     const plainLink = target.plainIfNew && tlsFlag === undefined ? { plainLink: wanted.port !== undefined ? { port } : {} } : {};
 
     // A configured server with the same host keeps its id and settings (SASL, channels,
@@ -366,8 +371,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     config = {
       ...config,
       servers: [merged, ...config.servers.filter((s) => s !== existing)],
-      // Not in the config file: honk remembers it after its first login (docs/adr/0006).
-      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined, ...plainLink } }),
+      // Not in the config file: honk remembers it after its first login, unless a link added it (docs/adr/0006).
+      ...(existing ? {} : { addedServer: { id: merged.id, nickGiven: wanted.nick !== undefined, link: url !== undefined, ...linkNick, ...plainLink } }),
       ...(target.channels.length > 0
         ? { link: { serverId: merged.id, channels: target.channels, ...(target.keys ? { keys: target.keys } : {}) } }
         : {}),

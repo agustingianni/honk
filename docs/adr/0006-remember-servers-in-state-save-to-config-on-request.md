@@ -1,7 +1,7 @@
 # honk remembers the servers you connect to, and writes the config only when you ask
 
-A **Server** you add while honk runs, with `/connect` or a URL on the command
-line, is remembered in honk's state file, `~/.local/state/honk/state.json`,
+A **Server** you add while honk runs, with `/connect` or `--server` on the
+command line, is remembered in honk's state file, `~/.local/state/honk/state.json`,
 under the key `servers`. honk writes it there by itself, the first time the
 server logs you in (001). A typo such as `/connect irc.libera.chta` is never
 saved.
@@ -29,14 +29,37 @@ saved.
   is not a secret, and without it the server fails its TLS check at the next start.
 - Each config file has its own list, keyed by its path. A test run with
   `--config test.json` does not connect to the servers of the usual config.
-- Running `honk ircs://host` again for a remembered server keeps what honk
-  remembered, its nick too unless the URL names one, and adds the channels of
-  the URL.
+- Running `honk --server host` for a remembered server keeps what honk
+  remembered, its nick too unless `--nick` names one, and adds the channels
+  of `--channel`.
 - Two honk processes that share a state file each write the whole file, so
   the one that saves last wins. This was already true for the open DMs and
   the pins.
 - The config wins. A config server with the same host and port replaces the
   remembered one, and the remembered one is dropped.
+
+## A link is for this run only
+
+A link on the command line, such as `honk ircs://evil.example/#chat`, is
+never remembered. honk is the handler for irc:// links, so a web page
+chooses that link. If honk remembered its server, every later start would
+connect to the web page's server.
+
+- A new server from a link lives for this run only. When it opens, honk
+  says so: "honk will not open evil.example at the next start: it came
+  from a link. To keep it in your config file, type /save."
+- `/save` still copies it into the config, because the user asks for it.
+- A link to a server that honk remembers, or that the config has, uses that
+  server, with its TLS. The link changes nothing that honk saves: its nick
+  is for this run. honk saves the remembered nick, and a server saved as off
+  stays saved as off, also after a reconnect when the computer wakes. A
+  typed `/connect` or `/disconnect` makes the server yours again: what you do
+  then is saved. A `--nick` you type next to the link is saved too.
+- The link's channels open but wait for Enter before honk joins them. A
+  channel you join that way, or with `/join`, is saved, as after any `/join`.
+- A typed `/connect`, also `/connect ircs://host`, is remembered as before:
+  the user typed it, a web page did not. But a link's server closed with
+  Alt+W and brought back with `/connect` stays a link's server.
 
 The config file stays the user's file. honk writes it in two cases only,
 and both happen when the user asks:

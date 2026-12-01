@@ -234,7 +234,7 @@ test("a config server with no port still replaces the remembered one on 6697", (
 
 test("startedId: the id the command line's server got at startup, which can differ from the config's", () => {
   const url = { id: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
-  const added = { id: "x.example", nickGiven: false };
+  const added = { id: "x.example", nickGiven: false, link: false };
   // Another remembered server took the id: this one gets its own.
   const taken = startServers([url], added, [remembered("x.example", "x.example", 6697)]);
   expect(startedId([url], taken, "x.example")).toBe("x.example:7000");
@@ -244,20 +244,50 @@ test("startedId: the id the command line's server got at startup, which can diff
   expect(startedId([url], back, "nope")).toBeUndefined();
 });
 
-test("a URL to a remembered server keeps what honk remembered, and adds its channels", () => {
+test("--server for a remembered server keeps what honk remembered, and adds its channels", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
   const saved = [{ ...remembered("x.example", "x.example", 6697, ["#a", "#c"]), name: "Xnet", nick: "alex" }];
-  expect(startServers([url], { id: "x.example", nickGiven: false }, saved)).toEqual([
+  expect(startServers([url], { id: "x.example", nickGiven: false, link: false }, saved)).toEqual([
     { config: { ...url, name: "Xnet", nick: "alex", channels: ["#a", "#c", "#b"] }, added: "remembered" },
   ]);
   // A nick on the command line wins.
-  expect(startServers([url], { id: "x.example", nickGiven: true }, saved)[0]?.config.nick).toBe("goose");
+  expect(startServers([url], { id: "x.example", nickGiven: true, link: false }, saved)[0]?.config.nick).toBe("goose");
+});
+
+describe("a server a link opened, which honk never remembers", () => {
+  const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: ["#b"], autoConnect: true };
+  const link = (nickGiven: boolean, linkNick = nickGiven) => ({ id: "x.example", nickGiven, link: true, linkNick });
+
+  test("a new one is added for this run only", () => {
+    expect(startServers([url], link(false), [])).toEqual([{ config: url, added: "link" }]);
+  });
+
+  test("on a remembered server, the link's nick is for this run: honk saves the remembered one", () => {
+    const saved = [{ ...remembered("xnet", "x.example", 6697, ["#a"]), name: "Xnet", nick: "alex" }];
+    expect(startServers([{ ...url, nick: "evil" }], link(true), saved)).toEqual([
+      {
+        config: { ...url, id: "xnet", name: "Xnet", nick: "evil", channels: ["#a", "#b"] },
+        added: "remembered",
+        link: { savedNick: "alex", savedConnect: false },
+      },
+    ]);
+    // honk ircs://x.example --nick bob: the nick you typed is saved.
+    expect(startServers([{ ...url, nick: "bob" }], link(true, false), saved)[0]?.link?.savedNick).toBe("bob");
+  });
+
+  test("on another port of a remembered host, it gets its own id and is not remembered", () => {
+    const start = startServers([url], link(false), [remembered("x.example", "x.example", 7000)]);
+    expect(start.map((s) => [s.config.id, s.config.port, s.added])).toEqual([
+      ["x.example:6697", 6697, "link"],
+      ["x.example", 7000, "remembered"],
+    ]);
+  });
 });
 
 test("a URL to another port of a remembered host gets its own id, and both start", () => {
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 7000, tls: true, nick: "goose", channels: [] };
   const saved = [remembered("x.example", "x.example", 6697)];
-  const start = startServers([url], { id: "x.example", nickGiven: false }, saved);
+  const start = startServers([url], { id: "x.example", nickGiven: false, link: false }, saved);
   expect(start.map((s) => [s.config.id, s.config.port, s.added])).toEqual([
     ["x.example:7000", 7000, "new"],
     ["x.example", 6697, "remembered"],
@@ -270,7 +300,7 @@ test("an irc:// link to a remembered TLS server keeps its TLS and port", () => {
   const noPort = { id: "x.example", name: "x.example", host: "x.example", port: 6667, tls: false, nick: "goose", channels: [] };
   const withPort = { ...noPort, port: 7000 };
   for (const [url, link] of [[noPort, {}], [withPort, { port: 7000 }]] as const) {
-    const start = startServers([url], { id: "x.example", nickGiven: false, plainLink: link }, saved);
+    const start = startServers([url], { id: "x.example", nickGiven: false, link: true, plainLink: link }, saved);
     expect(start.map((s) => [s.config.id, s.config.port, s.config.tls, s.added])).toEqual([["x.example", 7000, true, "remembered"]]);
   }
 });
@@ -278,7 +308,7 @@ test("an irc:// link to a remembered TLS server keeps its TLS and port", () => {
 test("an irc:// link with no port prefers the remembered plain-text server on 6667", () => {
   const saved = [remembered("tls", "x.example", 7000), { ...remembered("plain", "x.example", 6667), tls: false }];
   const url = { id: "x.example", name: "x.example", host: "x.example", port: 6667, tls: false, nick: "goose", channels: [] };
-  const start = startServers([url], { id: "x.example", nickGiven: false, plainLink: {} }, saved);
+  const start = startServers([url], { id: "x.example", nickGiven: false, link: true, plainLink: {} }, saved);
   expect(start.map((s) => [s.config.id, s.config.port, s.config.tls])).toEqual([
     ["plain", 6667, false],
     ["tls", 7000, true],
@@ -307,6 +337,6 @@ describe("a remembered server's certificate pin (#180)", () => {
     const saved = [{ ...remembered("x.example", "x.example", 6697), tlsFingerprint: PIN }];
     expect(startServers([], undefined, saved)[0]?.config.tlsFingerprint).toBe(PIN);
     const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: [] };
-    expect(startServers([url], { id: "x.example", nickGiven: false }, saved)[0]?.config.tlsFingerprint).toBe(PIN);
+    expect(startServers([url], { id: "x.example", nickGiven: false, link: false }, saved)[0]?.config.tlsFingerprint).toBe(PIN);
   });
 });

@@ -405,13 +405,23 @@ export function connectedText(c: { host: string; port: number; how: string; nick
 }
 
 /**
- * After the first login to a server you added with /connect or a URL. honk saves it in
+ * After the first login to a server you added with /connect or --server. honk saves it in
  * its state file, not the config (docs/adr/0006):
  *
  *   -> "honk will remember ircs.overthewire.org and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here."
  */
 export function rememberText(host: string): string {
   return `honk will remember ${host} and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here.`;
+}
+
+/**
+ * When a link on the command line adds a server (honk ircs://host).
+ * A web page can make that link, so honk does not remember it (docs/adr/0006):
+ *
+ *   -> "honk will not open ircs.overthewire.org at the next start: it came from a link. To keep it in your config file, type /save."
+ */
+export function linkText(host: string): string {
+  return `honk will not open ${host} at the next start: it came from a link. To keep it in your config file, type /save.`;
 }
 
 /**
