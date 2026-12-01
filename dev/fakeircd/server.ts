@@ -10,7 +10,6 @@
  *
  * dev/fakeircd/cli.ts runs it from the command line, with an HTTP control port.
  */
-import { execFileSync } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { connect as netConnect, createServer, type Server, type Socket } from "node:net";
@@ -18,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer as createTlsServer, type Server as TlsServer, TLSSocket } from "node:tls";
 import { type Clock, systemClock } from "../../src/clock.ts";
+import { makeSelfSignedCert } from "./testing.ts";
 import {
   LineSplitter,
   parseLine,
@@ -74,7 +74,7 @@ interface Client {
   capNegotiating: boolean;
   caps: Set<string>;
   /** The mechanism of the SASL exchange going on: "PLAIN" or "EXTERNAL". */
-  saslPending: string | null;
+  saslPending: "PLAIN" | "EXTERNAL" | null;
   account: string | null;
 }
 
@@ -129,31 +129,7 @@ const hostmask = (nick: string) => `${nick}!${nick.toLowerCase()}@fake.host`;
 /** Makes a self-signed cert for localhost and 127.0.0.1. Needs openssl on the PATH. */
 function makeCert(): { cert: string; key: string; certPath: string; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), "fakeircd-"));
-  const certPath = join(dir, "cert.pem");
-  const keyPath = join(dir, "key.pem");
-  execFileSync(
-    "openssl",
-    [
-      "req",
-      "-x509",
-      "-newkey",
-      "ec",
-      "-pkeyopt",
-      "ec_paramgen_curve:prime256v1",
-      "-nodes",
-      "-days",
-      "2",
-      "-subj",
-      "/CN=localhost",
-      "-addext",
-      "subjectAltName=DNS:localhost,IP:127.0.0.1",
-      "-keyout",
-      keyPath,
-      "-out",
-      certPath,
-    ],
-    { stdio: "ignore" },
-  );
+  const { certPath, keyPath } = makeSelfSignedCert(dir, "localhost", ["-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"]);
   return {
     cert: readFileSync(certPath, "utf-8"),
     key: readFileSync(keyPath, "utf-8"),

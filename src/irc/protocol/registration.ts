@@ -42,10 +42,14 @@ export interface RegConfig {
   readonly plaintextHold?: { readonly address: string };
 }
 
+/** A SASL mechanism list, "PLAIN,EXTERNAL", from CAP LS or 908. An empty list gives []. */
+const mechList = (v: string): string[] => v.split(",").filter(Boolean);
+
 /** Why honk stops for good. A retry would get the same answer. */
 export type Fatal =
   | { readonly code: "sasl-unavailable" }
-  | { readonly code: "sasl-mech-unavailable"; readonly offered: readonly string[] }
+  /** `wanted` is the mechanism honk asked for; `offered` is the server's list, maybe empty. */
+  | { readonly code: "sasl-mech-unavailable"; readonly wanted: string; readonly offered: readonly string[] }
   | { readonly code: "sasl-failed"; readonly numeric: string; readonly text: string }
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
@@ -226,7 +230,7 @@ export class Registration {
       case "905":
         return [fatal({ code: "sasl-failed", numeric: m.command, text: last(m) })];
       case "908":
-        return [fatal({ code: "sasl-mech-unavailable", offered: (m.params[1] ?? "").split(",") })];
+        return [fatal({ code: "sasl-mech-unavailable", wanted: this.cfg.sasl?.name ?? "", offered: mechList(m.params[1] ?? "") })];
       case "432":
         return this.onNickInvalid(m);
       case "433":
@@ -334,7 +338,7 @@ export class Registration {
       const v = this.caps.offered.get("sasl");
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
       if (v !== "" && !v.split(",").includes(mech.name)) {
-        return [...out, fatal({ code: "sasl-mech-unavailable", offered: v.split(",") })];
+        return [...out, fatal({ code: "sasl-mech-unavailable", wanted: mech.name, offered: mechList(v) })];
       }
     }
     const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.caps.offered.has(c));

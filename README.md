@@ -237,7 +237,7 @@ honk --demo
 ```
 
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
-`--password` (uses SASL), `--sasl` (needs `--password`), `--no-tls`, `--config path`, `--theme`,
+`--password` (uses SASL), `--sasl` (needs `--password`, or a `password` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
 `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
 TLS is on by default. Type `/help` inside the client for the commands.
 
