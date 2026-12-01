@@ -314,9 +314,24 @@ TLS is on by default. Type `/help` inside the client for the commands.
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
 
-On macOS, the Option key types characters by default (Option+2 types `™`)
-instead of acting as Alt, so Alt+L, Alt+U, Alt+W and Alt+1 to Alt+9 may not reach
-honk. On Linux and Windows, Alt works as it is.
+#### Option on macOS
+
+Mac keyboards have Option where other keyboards have Alt, so on macOS honk
+names these keys Option+L, Option+U, and so on. On Linux and Windows, Alt
+works as it is.
+
+By default, a Mac terminal makes Option type characters instead of acting as
+Alt, so these keys never reach honk. Instead, you see a character in the input
+line. When honk sees one of these in an empty input line, it says once what
+happened. It stays quiet for `£` and `§`, which other layouts type without
+Option:
+
+| Key | Types instead (U.S. layout) |
+|---|---|
+| Option+L | `¬` |
+| Option+W | `∑` |
+| Option+1 to Option+9 | `¡ ™ £ ¢ ∞ § ¶ • ª` |
+| Option+U | nothing yet: it waits for a letter to put an umlaut on |
 
 The fix is to make the left Option key act as Alt in your terminal. The right
 Option key keeps typing characters, which matters on layouts that need Option
@@ -330,13 +345,26 @@ for `@` or brackets:
 | Alacritty | `option_as_alt = "OnlyLeft"` in the `[window]` table |
 | WezTerm | Nothing to do: the left Option key is Alt by default |
 | Terminal.app | Settings > Profiles > Keyboard: "Use Option as Meta key" (both Option keys) |
+| Rex | Bind the keys in `init.lua`, as shown below. This covers both Option keys |
+
+Rex has no Option-as-Alt setting, so bind each key honk uses to send it as
+Alt. Add this to `~/.config/rex/init.lua`, then run `rex config reload`:
+
+```lua
+for _, k in ipairs({ "L", "U", "W" }) do
+  rex.bind("alt+[Key" .. k .. "]", "pane.send_key", { key = "alt+" .. k:lower() })
+end
+for d = 1, 9 do
+  rex.bind("alt+[Digit" .. d .. "]", "pane.send_key", { key = "alt+" .. d })
+end
+```
 
 Without the setting, use the omnibox instead: pick "Server: List Channels",
 "View: Toggle User List" or "Close", type `/list`, or type part of a pinned
 buffer's name to go to it.
 
-In Ghostty, Alt+Up and Alt+Down work without this, because Option with an
-arrow key types no character.
+In Ghostty, Option+Up and Option+Down work without this, because Option with
+an arrow key types no character.
 
 ### Pinned buffers
 
@@ -441,7 +469,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -613,9 +641,30 @@ To back the log up, copy `logs.db` together with `logs.db-wal` and
 `logs.db-shm` when they exist, or run
 `sqlite3 ~/.local/share/honk/logs.db "VACUUM INTO 'backup.db'"`.
 
+### Highlight words
+
+A channel line that names your nick is a mention: honk colors the line, marks
+the channel in the sidebar, and sends a notification. To get the same for
+other words, list them in `highlights` at the top level of the config file. A
+server's own `highlights` add words for that server only:
+
+```json
+{ "highlights": ["honk", "c++"],
+  "servers": [{ "id": "work", "host": "irc.example.org", "nick": "goose",
+                "highlights": ["deploy failed"] }] }
+```
+
+With this config, `<alice> anyone tried Honk?` is a mention on every server,
+and `<bob> Deploy failed on web1` is one on `work`. A word matches only as a
+whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
+`honking`. A word can
+hold spaces, and characters such as `+` and `.` match as they are. Your own
+lines are never mentions. An empty word is a config error.
+
 ### Notifications
 
-When someone mentions your nick or sends you a DM, honk shows a desktop
+When someone mentions your nick or one of your [highlight
+words](#highlight-words), or sends you a DM, honk shows a desktop
 notification. It does not notify for the buffer on screen while you are at the
 terminal: its window has focus, and in the last 2 minutes you pressed a key,
 clicked, scrolled, or came back to the window. In a terminal that does not report focus, such as tmux

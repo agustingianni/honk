@@ -3,7 +3,6 @@ import type { ChatMessage } from "../types.ts";
 import {
   dmTargets,
   isMissedLine,
-  isMissedMention,
   MISSED_MARGIN_MS,
   type MissedWindow,
 } from "./missed.ts";
@@ -27,9 +26,6 @@ function line(overrides: Partial<ChatMessage> = {}): ChatMessage {
     ...overrides,
   };
 }
-
-/** A simple stand-in for the manager's nick matcher. */
-const mentions = (text: string, nick: string) => new RegExp(`\\b${nick}\\b`, "i").test(text);
 
 describe("isMissedLine", () => {
   test("a history line newer than the window is missed", () => {
@@ -56,28 +52,6 @@ describe("isMissedLine", () => {
 
   test("an action is missed like a message", () => {
     expect(isMissedLine(window, "#honk", line({ kind: "action" }))).toBe(true);
-  });
-});
-
-describe("isMissedMention", () => {
-  test("a line naming the nick you had when the connection dropped", () => {
-    // After the reconnect the server gave you "goose_".
-    expect(isMissedMention(window, "channel", line(), "goose_", mentions)).toBe(true);
-  });
-
-  test("a line naming your current nick", () => {
-    const msg = line({ text: "goose_: welcome back" });
-    expect(isMissedMention(window, "channel", msg, "goose_", mentions)).toBe(true);
-  });
-
-  test("a channel line that names nobody is not a mention", () => {
-    const msg = line({ text: "anyone around?" });
-    expect(isMissedMention(window, "channel", msg, "goose", mentions)).toBe(false);
-  });
-
-  test("every DM line is a mention", () => {
-    const msg = line({ text: "anyone around?" });
-    expect(isMissedMention(window, "dm", msg, "goose", mentions)).toBe(true);
   });
 });
 

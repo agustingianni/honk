@@ -26,6 +26,11 @@ export interface ServerConfig {
   /** Buffer names this Server never writes to the Log, such as "#secret". */
   logExclude?: string[];
   /**
+   * Words that make a channel line a Mention on this Server, like your nick does. They
+   * add to the top-level `highlights` (#362).
+   */
+  highlights?: string[];
+  /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
    */
@@ -77,6 +82,11 @@ export interface AppConfig {
   timestamps?: string;
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
+  /**
+   * Words that make a channel line a Mention on every Server, like your nick does, such
+   * as ["honk", "deploy failed"]. Matched as whole words, ignoring case (#362).
+   */
+  highlights?: string[];
   /**
    * Answer the CTCP queries VERSION and CLIENTINFO sent to you. On unless set to
    * false. See src/irc/ctcpReplies.ts.
