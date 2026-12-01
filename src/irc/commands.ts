@@ -47,7 +47,14 @@ const rest = (syntax: string): CommandArg => ({ syntax, rest: true });
 const optional = (syntax: string, fits: (word: string) => boolean): CommandArg => ({ syntax, fits });
 
 export const SLASH_COMMANDS: readonly SlashCommand[] = [
-  { name: "join", aliases: ["j"], args: [arg("<#channel>[,#more]"), arg("[key]")], summary: "Join channels", example: "/join #rust" },
+  {
+    name: "join",
+    aliases: ["j"],
+    args: [arg("<#channel>[,#more]"), arg("[key]")],
+    summary: "Join channels",
+    more: "/join 0 leaves every channel on this server, after it asks you",
+    example: "/join #rust",
+  },
   {
     name: "close",
     args: [arg("[#channel|nick]")],
@@ -98,6 +105,13 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "kickban", args: [arg("<nick>"), rest("[reason]")], summary: "Ban someone as /ban does, then kick them", example: "/kickban troll spam" },
   { name: "cycle", args: [rest("[reason]")], summary: "Leave this channel and join it again", more: "Its buffer stays" },
   { name: "invite", args: [arg("<nick>"), arg("[#channel]")], summary: "Invite someone to this channel, or to the one you name", example: "/invite alice" },
+  {
+    name: "knock",
+    args: [arg("<#channel>"), rest("[message]")],
+    summary: "Ask the operators of a closed channel to invite you",
+    more: "Only on a server that offers KNOCK",
+    example: "/knock #secret",
+  },
   { name: "whois", args: [arg("<nick>")], summary: "Look up a user", example: "/whois alice" },
   { name: "ctcp", args: [arg("<nick>"), arg("<COMMAND>"), rest("[args]")], summary: "Send a CTCP query", more: "Such as VERSION; the reply shows here", example: "/ctcp alice VERSION" },
   { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
@@ -124,6 +138,20 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     args: [arg("<sha256-fingerprint>")],
     summary: "Trust this server's own certificate by its fingerprint",
     more: "Until honk quits",
+  },
+  {
+    name: "setname",
+    args: [rest("<real name>")],
+    summary: "Change your real name",
+    more: "Only on a server with the setname capability. It lasts until honk reconnects: set realname in your config to keep it",
+    example: "/setname Goose the Bird",
+  },
+  {
+    name: "oper",
+    args: [arg("<name>"), rest("<password>")],
+    summary: "Log in as an IRC operator",
+    more: "honk keeps this line out of the Log and the input history",
+    example: "/oper goose hunter2",
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
@@ -267,6 +295,17 @@ export function commandHint(line: string): CommandHint | undefined {
 function commandWords(name: string, line: string): string | undefined {
   const m = new RegExp(`^/${name}(?:\\s+(.*))?$`, "i").exec(line.trim());
   return m ? (m[1] ?? "") : undefined;
+}
+
+/**
+ * True for a typed line that holds a password, which the input history must not keep:
+ * "/oper goose hunter2", and the same OPER sent with /raw.
+ *
+ *   holdsPassword("/oper goose hunter2") -> true
+ *   holdsPassword("/operators are here") -> false
+ */
+export function holdsPassword(line: string): boolean {
+  return /^\/(?:oper|raw\s+oper)(?:\s|$)/i.test(line.trim());
 }
 
 /** The words after "/search", or undefined if `line` is not a /search command. */

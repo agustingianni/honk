@@ -1571,6 +1571,8 @@ export class IrcManager {
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
       case "INVITE":
         return this.onInvite(serverId, msg);
+      case "SETNAME":
+        return this.onSetname(serverId, msg, ev.replayed);
     }
     if (!v) return;
     const tags = lineTags(line, msg.tags.get("msgid"));
@@ -1720,6 +1722,18 @@ export class IrcManager {
       this.replyTarget(serverId),
       makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`),
     );
+  }
+
+  /**
+   * SETNAME (the setname capability): someone's real name changed. Yours, after a
+   * /setname, shows where you are. Another user's shows nothing.
+   *
+   *   :goose!u@h SETNAME :Goose the Bird -> "Your real name is now Goose the Bird."
+   */
+  private onSetname(serverId: string, msg: Message, replayed: boolean): void {
+    const realname = msg.params.at(-1);
+    if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), this.servers.get(serverId)?.nick)) return;
+    this.pushMessage(serverId, this.replyTarget(serverId), makeMessage("system", `Your real name is now ${realname}.`));
   }
 
   /**
@@ -2736,6 +2750,23 @@ export class IrcManager {
     }
   }
 
+  /**
+   * /join 0, confirmed: one JOIN 0 leaves every channel, and the server's PART for each
+   * closes its buffer and tells the Session. Each channel is marked left first, as /part
+   * does, so a later reconnect does not join a channel of the config again.
+   */
+  private leaveAll(serverId: string): void {
+    const session = this.liveSession(serverId);
+    if (!session) return;
+    const ctrl = this.getControl(serverId);
+    for (const { name } of session.channels) {
+      const channelKey = this.key(serverId, name);
+      ctrl.left.set(channelKey, name);
+      ctrl.joinKeys.delete(channelKey);
+    }
+    session.send("JOIN", ["0"]);
+  }
+
   /** The LogRecorder for `log`, with what it needs to know about each server. */
   private createLogRecorder(log: Log, backfillAfterMs: number | undefined): LogRecorder {
     return new LogRecorder(log, {
@@ -3434,6 +3465,7 @@ export class IrcManager {
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
+    leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
