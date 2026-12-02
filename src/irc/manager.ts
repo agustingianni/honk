@@ -1068,23 +1068,9 @@ export class IrcManager {
   initWelcome(): void {
     if (this.serverOrder.length > 0) return;
     const id = WELCOME_SERVER_ID;
+    // The welcome screen (src/ui/Welcome.tsx) draws itself. Its *status holds only the
+    // Lines honk has for it, such as the update notice or a /connect error.
     const status = createBuffer(STATUS_BUFFER, "status");
-    status.messages.push(
-      makeMessage("system", "Welcome to honk, a terminal IRC client."),
-      makeMessage(
-        "system",
-        "Connect to a server with: /connect irc.libera.chat #libera",
-      ),
-      makeMessage(
-        "system",
-        `honk uses TLS on port 6697 and the nick ${defaultNick()}. To choose another nick: /connect irc.libera.chat #libera alex`,
-      ),
-      makeMessage(
-        "system",
-        "Or list your servers in honk.json (see honk.example.json) to connect at startup. Type /help to list the commands.",
-      ),
-      makeMessage("system", "To look around without connecting anywhere, type /demo."),
-    );
     const server: ServerState = {
       id,
       name: "local",

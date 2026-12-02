@@ -24,6 +24,8 @@ import type { LogSearch } from "./ui/logSearch.ts";
 import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
+import { Welcome } from "./ui/Welcome.tsx";
+import { isWelcome } from "./irc/buffers.ts";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { matches, pinFor } from "./keys.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
@@ -67,11 +69,14 @@ interface AppProps {
 
 /**
  * The open omnibox. `key` changes each time it opens, so it starts fresh. `search` opens
- * it in search mode with that text; `hitId` selects that hit.
+ * it in search mode with that text; `hitId` selects that hit. `query` opens it in its
+ * main mode with that text typed.
  */
 interface OmniboxOpen {
   key: number;
   search?: string;
+  /** Opens it with this text typed, such as "/" from the welcome screen. */
+  query?: string;
   hitId?: number;
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
@@ -265,6 +270,22 @@ export function App({
     },
     [manager, quit, openSearch, openChannels, openPreview],
   );
+  // A server you picked on the welcome screen: its channel list opens once it logs in.
+  const [listAfterLogin, setListAfterLogin] = useState<string | null>(null);
+  const runFromWelcome = useCallback(
+    (line: string, what: "connect" | "demo") => {
+      submit(line);
+      if (what !== "connect") return;
+      // /connect puts its server on screen; an error leaves the welcome screen there. The
+      // snapshot comes in a microtask, queued already, so this one runs after it.
+      queueMicrotask(() => {
+        const { active, servers } = manager.getSnapshot();
+        const server = servers.find((s) => s.id === active?.serverId);
+        if (server && !isWelcome(server)) setListAfterLogin(server.id);
+      });
+    },
+    [manager, submit],
+  );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
       if (manager.runCommandOn(serverId, command) === "quit") quit();
@@ -393,6 +414,14 @@ export function App({
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
   });
 
+  useEffect(() => {
+    if (listAfterLogin === null) return;
+    const server = snapshot.servers.find((s) => s.id === listAfterLogin);
+    if (server?.status === "connected" && !omniboxOpen) openChannels(server.id, "");
+    // Once: a server you closed, or one that logged in while the omnibox was open, does not wait.
+    if (!server || server.status === "connected") setListAfterLogin(null);
+  }, [listAfterLogin, snapshot.servers, omniboxOpen, openChannels]);
+
   const activeServer = snapshot.active
     ? snapshot.servers.find((s) => s.id === snapshot.active!.serverId)
     : snapshot.servers[0];
@@ -462,6 +491,9 @@ export function App({
   const nicklistFits =
     users !== undefined && panelsFit(width, NICKLIST_MIN, showSidebar ? SIDEBAR_MIN : 0);
 
+  // With no servers, the welcome screen takes the window: no sidebar, no status bar.
+  const welcomeShown = activeServer !== undefined && isWelcome(activeServer) && !context;
+
   return (
     <ThemeVersion.Provider value={themeVersion}>
       <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse}>
@@ -471,6 +503,18 @@ export function App({
         height="100%"
         backgroundColor={theme.bgBase}
       >
+        {welcomeShown ? (
+          <Welcome
+            nick={activeServer!.nick}
+            width={width}
+            height={height}
+            focused={!omniboxOpen && !previewOpen}
+            notices={activeBuffer?.messages.map((m) => m.text) ?? []}
+            onRun={runFromWelcome}
+            onSlash={() => openOmnibox({ query: "/" })}
+          />
+        ) : (
+        <>
         <box flexDirection="row" flexGrow={1} width="100%">
           {showSidebar && (
             <Sidebar
@@ -536,11 +580,14 @@ export function App({
           update={snapshot.update}
           copied={copied}
         />
+        </>
+        )}
 
         {omnibox && (
           <Omnibox
             key={omnibox.key}
             initialSearch={omnibox.search}
+            initialQuery={omnibox.query}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
             onRequestChannels={requestChannels}

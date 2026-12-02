@@ -279,7 +279,9 @@ const noLog = { off: "no log in this test" } as never;
 test('with "preview": "off", /preview and Ctrl+O make no request and say how to turn previews on', async () => {
   const app = await renderApp(noLog, undefined, { imageProtocol: undefined });
   try {
-    await act(async () => app.mockInput.typeText(`/preview ${link()}`));
+    // On the welcome screen, "/" opens the omnibox, and the rest goes into its input.
+    await act(async () => app.mockInput.typeText("/"));
+    await act(async () => app.mockInput.typeText(`preview ${link()}`));
     await act(async () => app.mockInput.pressEnter());
     await act(async () => app.mockInput.pressKey("o", { ctrl: true }));
     await Bun.sleep(100);
@@ -296,7 +298,9 @@ test('with "preview": "off", /preview and Ctrl+O make no request and say how to 
 test("/preview of a loopback link opens the overlay, refuses it, and makes no request; a key closes it", async () => {
   const app = await renderApp(noLog, undefined, { imageProtocol: "blocks" });
   try {
-    await act(async () => app.mockInput.typeText(`/preview ${link()}`));
+    // On the welcome screen, "/" opens the omnibox, and the rest goes into its input.
+    await act(async () => app.mockInput.typeText("/"));
+    await act(async () => app.mockInput.typeText(`preview ${link()}`));
     await act(async () => app.mockInput.pressEnter());
     const screen = await app.screenUntil((s) => s.includes("private, local or reserved"));
     expect(screen).toContain("honk does not load images from 127.0.0.1");

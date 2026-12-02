@@ -86,6 +86,8 @@ interface OmniboxProps {
   onActionUsed: (key: string) => void;
   /** Open in search mode, with this text typed. */
   initialSearch?: string;
+  /** Text typed when it opens, in the main mode. */
+  initialQuery?: string;
   /** The hit selected when the omnibox opens: the one a Context view came from. */
   initialHitId?: number;
   /** Searches the Log, or says why there is no search. */
@@ -382,6 +384,7 @@ export function Omnibox({
   recentActions,
   onActionUsed,
   initialSearch,
+  initialQuery,
   initialHitId,
   logSearch,
   onOpenHit,
@@ -392,7 +395,7 @@ export function Omnibox({
   const [mode, setMode] = useState<OmniboxMode>(
     initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
   );
-  const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? "");
+  const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
   const [channelServerId, setChannelServerId] = useState(initialChannels?.serverId);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
