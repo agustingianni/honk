@@ -4,6 +4,7 @@
  * terminal has it. Ctrl+C quits and prints every key, ready to paste into an issue.
  *
  *   bun dev/keyprobe.ts
+ *   KEYPROBE_SAVE=keys.txt bun dev/keyprobe.ts   (also saves them to keys.txt)
  *
  * One line per key, such as:
  *
@@ -65,7 +66,9 @@ renderer.keyInput.on("keypress", async (key: KeyEvent) => {
     renderer.destroy();
     // After the terminal leaves the alternate screen, or it would hide the text.
     await renderer.closed;
-    process.stdout.write(`${[...header(), ...lines].join("\n")}\n`);
+    const all = `${[...header(), ...lines].join("\n")}\n`;
+    process.stdout.write(all);
+    if (process.env.KEYPROBE_SAVE) await Bun.write(process.env.KEYPROBE_SAVE, all);
     process.exit(0);
   }
   key.preventDefault();
