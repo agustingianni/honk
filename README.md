@@ -1207,6 +1207,25 @@ So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
 
+### Pasting
+
+A paste with line breaks goes out at once if it has 5 lines or fewer. A bigger
+paste asks first, in the input line, because everyone in the channel sees it and
+it can't be taken back:
+
+```text
+Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {
+```
+
+The first line is there so you notice a wrong clipboard. On a server with
+draft/multiline, a paste goes out as one message, or as several when it is
+bigger than the server allows in one. Without it, each line is its own message.
+To ask from another number of lines, or never (`0`):
+
+```json
+{ "pasteConfirmLines": 20, "servers": [] }
+```
+
 ### Lag
 
 Every 30 seconds honk sends the server a PING and times how long the PONG takes

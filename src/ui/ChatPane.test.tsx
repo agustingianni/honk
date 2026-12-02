@@ -1325,3 +1325,108 @@ describe("the command hint", () => {
     expect(pane.row()).not.toContain("Join channels");
   });
 });
+
+describe("asking before a big paste", () => {
+  /** A focused pane that records the pastes it sends. `messages`: how many messages a paste would make. */
+  async function pastePane(props: Partial<PaneProps> = {}) {
+    const sent: string[][] = [];
+    const pane = await renderPane({}, props.paneWidth ?? 100, {
+      inputFocused: true,
+      pasteConfirmLines: 5,
+      pasteMessages: (lines) => Math.ceil(lines.length / 15),
+      onPasteLines: (lines) => sent.push(lines),
+      ...props,
+    });
+    const paste = async (text: string) => {
+      await act(async () => pane.mockInput.pasteBracketedText(text));
+      await pane.renderOnce();
+    };
+    const press = async (key: KeyInput) => {
+      await act(async () => pane.mockInput.pressKey(key));
+      if (key === "ESCAPE") await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      await pane.renderOnce();
+    };
+    /** The input bar row: the prompt and what follows it. */
+    const bar = () => pane.captureCharFrame().split("\n").find((row) => row.includes("test/#honk"))!.trim();
+    return { ...pane, sent, paste, press, bar };
+  }
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
+
+  test("a paste of more than pasteConfirmLines lines asks first, with its first line and its messages; Enter sends it", async () => {
+    const pane = await pastePane();
+    try {
+      await pane.paste(lines(20).join("\n"));
+      expect(pane.sent).toEqual([]);
+      expect(pane.bar()).toContain("Paste 20 lines as 2 messages? Enter: yes, Esc: no. First: line 1");
+      // Other keys do nothing while it asks.
+      await pane.press("a");
+      expect(pane.sent).toEqual([]);
+      await pane.press("RETURN");
+      expect(pane.sent).toEqual([lines(20)]);
+      expect(pane.bar()).not.toContain("Paste 20 lines");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc drops the paste, and the input comes back empty", async () => {
+    const pane = await pastePane();
+    try {
+      await pane.paste(lines(6).join("\n"));
+      expect(pane.bar()).toContain("Paste 6 lines");
+      await pane.press("ESCAPE");
+      expect(pane.sent).toEqual([]);
+      expect(pane.bar()).toContain("Message or /help...");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("on a narrow screen the first line is cut, not the keys", async () => {
+    const pane = await pastePane({ paneWidth: 70 });
+    try {
+      await pane.paste(["a long first line of the paste, too long to fit", ...lines(9)].join("\n"));
+      expect(pane.bar()).toContain("Enter: yes, Esc: no");
+      expect(pane.bar()).not.toContain("too long to fit");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("one message is said as such", async () => {
+    const pane = await pastePane();
+    try {
+      await pane.paste(lines(6).join("\n"));
+      expect(pane.bar()).toContain("Paste 6 lines as one message?");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a paste of pasteConfirmLines lines or fewer goes at once; 0 never asks", async () => {
+    const pane = await pastePane();
+    try {
+      await pane.paste(lines(5).join("\n"));
+      expect(pane.sent).toEqual([lines(5)]);
+    } finally {
+      pane.destroy();
+    }
+    const off = await pastePane({ pasteConfirmLines: 0 });
+    try {
+      await off.paste(lines(50).join("\n"));
+      expect(off.sent).toEqual([lines(50)]);
+    } finally {
+      off.destroy();
+    }
+  });
+
+  test("a paste that would be refused goes on at once, so its error shows", async () => {
+    const pane = await pastePane({ pasteMessages: () => undefined });
+    try {
+      await pane.paste(lines(150).join("\n"));
+      expect(pane.sent).toEqual([lines(150)]);
+    } finally {
+      pane.destroy();
+    }
+  });
+});

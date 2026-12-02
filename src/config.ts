@@ -35,6 +35,8 @@ import { addressScope, unmapped } from "./net/addressScope.ts";
 export const NICK_COL_MIN = 8;
 /** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
 export const DEFAULT_LAG_THRESHOLD = 1;
+/** The default for the "pasteConfirmLines" config key: a paste of 6 lines or more asks first. */
+export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
@@ -430,6 +432,15 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
+  const pasteConfirmLines = parsed.pasteConfirmLines ?? undefined;
+  if (
+    pasteConfirmLines !== undefined &&
+    (typeof pasteConfirmLines !== "number" || !Number.isInteger(pasteConfirmLines) || pasteConfirmLines < 0)
+  ) {
+    throw new ConfigError(
+      `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
+    );
+  }
   const joinPart = parsed.joinPart ?? undefined;
   if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
     throw new ConfigError(
@@ -494,6 +505,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpTime,
     timestamps,
     nickColumnMax,
+    pasteConfirmLines,
     joinPart,
     density,
     lagThreshold,
@@ -543,6 +555,7 @@ export interface AddedServer {
 /** The config, with the defaults filled in for the keys the UI needs. */
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
+  pasteConfirmLines: number;
   joinPart: JoinPartMode;
   density: Density;
   lagThreshold: number | false;
@@ -677,6 +690,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
   return {
     ...config,
     nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
+    pasteConfirmLines: config.pasteConfirmLines ?? DEFAULT_PASTE_CONFIRM_LINES,
     joinPart: config.joinPart ?? "all",
     density: config.density ?? "auto",
     lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,

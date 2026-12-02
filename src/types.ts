@@ -82,6 +82,11 @@ export interface AppConfig {
    */
   nickColumnMax?: number;
   /**
+   * A paste of more lines than this asks first: "Paste 40 lines as 3 messages? Enter:
+   * yes, Esc: no". 5 when unset; 0 never asks.
+   */
+  pasteConfirmLines?: number;
+  /**
    * Which join, part and quit lines a channel shows: "all" (the default), "smart"
    * (only those of people who talked within 10 minutes of the line), or "none".
    * See quietEvents in src/ui/eventRuns.ts.

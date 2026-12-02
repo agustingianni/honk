@@ -192,3 +192,22 @@ test("text with a line break and no draft/multiline sends no batch", async () =>
   await until(() => errors().length > 0);
   expect(wire()).toEqual([]);
 });
+
+test("pasteMessages says how many messages a paste goes out as, or undefined when it would be refused", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 15 }));
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`);
+  expect(m.pasteMessages(lines(15))).toBe(1);
+  expect(m.pasteMessages(lines(40))).toBe(3);
+  expect(m.pasteMessages(lines(100))).toBe(7);
+  expect(m.pasteMessages(lines(101))).toBeUndefined();
+  // It sends nothing.
+  expect(wire()).toEqual([]);
+});
+
+test("pasteMessages without draft/multiline: one message per line, a long line more; over 10 lines undefined", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  expect(m.pasteMessages(["one", "two", "three"])).toBe(3);
+  expect(m.pasteMessages(["one", long])).toBe(3);
+  expect(m.pasteMessages(Array.from({ length: 11 }, (_, i) => `l${i}`))).toBeUndefined();
+});

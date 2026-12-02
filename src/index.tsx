@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, DEFAULT_PASTE_CONFIRM_LINES, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -84,6 +84,8 @@ interface HotState {
   logSearch: LogSearch;
   /** The most cells the nick column takes, from the config. */
   nickColumnMax: number;
+  /** The "pasteConfirmLines" config key. */
+  pasteConfirmLines: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
   /** The "density" config key. */
@@ -329,6 +331,7 @@ if (!g.__ircHot) {
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
+    pasteConfirmLines: config.pasteConfirmLines,
     joinPart: config.joinPart,
     density: config.density,
     lagThreshold: config.lagThreshold,
@@ -347,7 +350,7 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// "?? DEFAULT_LAG_THRESHOLD" and "?? \"auto\"" below: a hot reload may keep a HotState from before "lagThreshold" or "density" was in it.
+// The "??" defaults below: a hot reload may keep a HotState from before "lagThreshold", "density" or "pasteConfirmLines" was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -359,6 +362,7 @@ hot.root.render(
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
+    pasteConfirmLines={hot.pasteConfirmLines ?? DEFAULT_PASTE_CONFIRM_LINES}
     joinPart={hot.joinPart}
     density={hot.density ?? "auto"}
     lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}

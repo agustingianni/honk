@@ -47,6 +47,13 @@ interface ChatPaneProps {
   onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
+  /**
+   * A paste of more lines than this asks first (the "pasteConfirmLines" config key).
+   * 0, or left out, never asks.
+   */
+  pasteConfirmLines?: number;
+  /** How many messages a paste goes out as, or undefined when honk would refuse it. */
+  pasteMessages?: (lines: string[]) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
@@ -468,6 +475,18 @@ function NickLabel({
   );
 }
 
+/**
+ * The question for a big paste, with its first line at the end, so a wrong clipboard
+ * shows. A narrow screen cuts the first line, not the keys.
+ *
+ *   pasteQuestion(["fn main() {", ...39 more], 3)
+ *   -> 'Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {'
+ */
+export function pasteQuestion(lines: readonly string[], messages: number): string {
+  const as = messages === 1 ? "one message" : `${messages} messages`;
+  return `Paste ${lines.length} lines as ${as}? Enter: yes, Esc: no. First: ${lines[0]!.trim()}`;
+}
+
 export function ChatPane({
   server,
   buffer,
@@ -475,6 +494,8 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
+  pasteConfirmLines = 0,
+  pasteMessages,
   onSelectUser,
   onJoinChannel,
   onCompleteChannel,
@@ -491,6 +512,8 @@ export function ChatPane({
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
+  // A big paste that waits for Enter (send) or Esc (drop); see usePaste.
+  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
@@ -555,6 +578,12 @@ export function ChatPane({
 
   useKeys((key) => {
     if (!inputFocused) return false;
+    // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
+    if (pendingPaste) {
+      if (key.name === "return" || key.name === "enter") onPasteLines(pendingPaste.lines);
+      if (key.name === "return" || key.name === "enter" || key.name === "escape") setPendingPaste(null);
+      return true;
+    }
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
@@ -665,7 +694,11 @@ export function ChatPane({
     const typed = inputRef.current?.value ?? inputValue;
     const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
     setInputText("");
-    if (lines.length > 0) onPasteLines(lines);
+    // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
+    // paste honk would refuse goes on, so its error shows.
+    const messages = pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? pasteMessages?.(lines) : undefined;
+    if (messages !== undefined) setPendingPaste({ lines, messages });
+    else if (lines.length > 0) onPasteLines(lines);
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   });
 
@@ -1051,6 +1084,11 @@ export function ChatPane({
             left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
           />
         ) : null}
+        {pendingPaste ? (
+          <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="none" fg={theme.yellow}>
+            {pasteQuestion(pendingPaste.lines, pendingPaste.messages)}
+          </text>
+        ) : (
         <input
           ref={inputRef}
           flexGrow={1}
@@ -1067,6 +1105,7 @@ export function ChatPane({
           onInput={handleInput}
           onSubmit={handleSubmit}
         />
+        )}
       </box>
     </LinkArea>
   );

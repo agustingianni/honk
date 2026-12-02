@@ -4344,6 +4344,32 @@ export class IrcManager {
   }
 
   /**
+   * How many messages sendLines(lines) sends to the active buffer: batches with
+   * draft/multiline, one or more per line without it. Undefined when sendLines would
+   * send nothing and say why (too many lines, not connected). Sends nothing itself.
+   */
+  pasteMessages(lines: string[]): number | undefined {
+    if (!this.active) return undefined;
+    const { serverId, buffer } = this.active;
+    const session = this.liveSession(serverId);
+    if (!session) return undefined;
+    const limits = this.multilineTo(serverId, buffer);
+    if (limits) {
+      if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
+      const parts = splitForMultiline(session, buffer, lines.join("\n"), limits.maxBytes);
+      return typeof parts === "string" ? undefined : multilineBatches(parts, limits).length;
+    }
+    if (lines.length > MAX_PASTE_LINES) return undefined;
+    let n = 0;
+    for (const line of lines) {
+      const parts = splitForSend(session, buffer, "message", line);
+      if (typeof parts === "string") return undefined;
+      n += parts.length;
+    }
+    return n;
+  }
+
+  /**
    * The draft/multiline limits for a message to `buffer`, or undefined when it can't
    * go as a batch: no cap or no connection, a DCC chat, or the demo.
    */
