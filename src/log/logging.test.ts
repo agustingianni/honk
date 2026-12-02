@@ -310,6 +310,53 @@ test("your IDENTIFY to NickServ enters the Log with its password hidden, and sea
   expect(search("hunter2")).toEqual([]);
 });
 
+/**
+ * Connects, types each of `inputs`, and waits until a Line of the NickServ DM is in the
+ * Log. `mine` is your Lines in that Buffer, `logged` the texts the Log has for it.
+ */
+async function nickServ(inputs: string[], withhold: string[] = []) {
+  const ctx = await connect({ withhold });
+  ctx.fake.join("NickServ", "#honk");
+  for (const input of inputs) ctx.manager.handleInput(input);
+  await until(() => ctx.rows().some((r) => r.buffer === "NickServ"));
+  const mine = () => ctx.server().buffers["NickServ"]!.messages.filter((x) => x.isSelf);
+  const logged = () => ctx.rows().filter((r) => r.buffer === "NickServ").map((r) => r.text);
+  return { ...ctx, mine, logged };
+}
+
+test.each([
+  ["with its Echo", []],
+  ["with no Echo", ["echo-message"]],
+])("your IDENTIFY to NickServ shows with its password hidden, as the Log keeps it, %s (#427)", async (_, withhold) => {
+  const { mine, logged } = await nickServ(["/msg NickServ IDENTIFY goose hunter2"], withhold);
+  expect(mine().map((x) => x.text)).toEqual(["IDENTIFY (hidden)"]);
+  expect(logged()).toEqual(["IDENTIFY (hidden)"]);
+});
+
+test("your REGISTER typed in the NickServ DM shows with its password hidden (#427)", async () => {
+  const { mine, logged } = await nickServ(["/query NickServ", "REGISTER s3cretpassword you@example.com"]);
+  expect(mine().map((x) => x.text)).toEqual(["REGISTER (hidden)"]);
+  expect(logged()).toEqual(["REGISTER (hidden)"]);
+});
+
+test("your IDENTIFY sent from your other IRC client shows with its password hidden (#427)", async () => {
+  const { fake, server, rows } = await connect();
+  fake.sendRaw(":goose!g@h PRIVMSG NickServ :IDENTIFY goose hunter2");
+  await until(() => rows().some((r) => r.buffer === "NickServ"));
+  expect(server().buffers["NickServ"]!.messages.map((x) => x.text)).toEqual(["IDENTIFY (hidden)"]);
+});
+
+test("the History copy of your hidden IDENTIFY is a Replay, and gives it its msgid (#427)", async () => {
+  const { fake, server, mine } = await nickServ(["/msg NickServ IDENTIFY goose hunter2"], ["echo-message"]);
+  const time = mine()[0]!.timestamp.toISOString();
+  fake.sendRaw(":fake.irc BATCH +h chathistory NickServ");
+  fake.sendRaw(`@batch=h;msgid=id1;time=${time} :goose!g@h PRIVMSG NickServ :IDENTIFY goose hunter2`);
+  fake.sendRaw(":fake.irc BATCH -h");
+  fake.say("NickServ", "goose", "after");
+  await until(() => server().buffers["NickServ"]!.messages.some((x) => x.text === "after"));
+  expect(mine().map((x) => [x.text, x.msgid])).toEqual([["IDENTIFY (hidden)", "id1"]]);
+});
+
 test("two identical lines in one second stay two after a Replay without msgids", async () => {
   const { fake, texts, checkIndex } = await connect({ withhold: ["message-tags"] });
   fake.sendRaw(`@time=${at(7, 100)} :alice!a@h PRIVMSG #honk :lol`);
