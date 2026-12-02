@@ -256,8 +256,9 @@ describe("user themes", () => {
   });
 
   test("#75: warns once when no accent color is readable on the selected row", () => {
-    // A light theme with a black selection: the selected row is a mid gray
-    // that even the gray text color cannot reach 3:1 on.
+    // A light theme with a black selection: the selected row (also the new
+    // messages bar) is a mid gray that even the gray text cannot reach 3:1
+    // on. It is worst under the mouse.
     const palette = {
       ...PALETTE16,
       base00: "#ffffff", base02: "#000000", base03: "#909090", base04: "#707070",
@@ -268,13 +269,25 @@ describe("user themes", () => {
 
     const { entries, warnings } = loadUserThemes(dir);
     expect(warnings).toEqual([
-      'theme "gray": accents are hard to read on the selected row under the mouse (2.3:1); try a softer base02',
+      'theme "gray": accents are hard to read on the new messages bar under the mouse (2.3:1); try a softer base02',
     ]);
     // The theme still loads, with the same colors as before the warning.
     const t = entries[0]!.theme;
     expect(t.accent).toBe("#595959");
     expect(t.red).toBe("#595959");
     expect(t.fgMuted).toBe("#636363");
+  });
+
+  test("#75: the warning names the text slot that accents or muted text move toward", () => {
+    const t = builtinThemes()[0]!.theme;
+    // Accents move toward the brightest of base05..base07.
+    expect(readabilityProblem({ ...t, red: t.bgBase })).toBe(
+      "accents are hard to read on the chat (1.0:1); try text colors (base05 to base07) with more contrast",
+    );
+    // Muted text moves toward base05.
+    expect(readabilityProblem({ ...t, fgMuted: t.bgBase })).toBe(
+      "muted text is hard to read on the chat (1.0:1); try a base05 with more contrast",
+    );
   });
 
   test("a missing folder gives no themes and no warnings", () => {

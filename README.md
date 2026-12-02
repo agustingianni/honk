@@ -830,7 +830,9 @@ To add a theme, put any Base16 or Base24 scheme file from that collection in
 `~/.config/honk/themes/`. The file name is the theme's name, so
 `~/.config/honk/themes/kanagawa.yaml` is `"theme": "kanagawa"`. honk skips a
 file whose text would be hard to read on its background, and says why in
-`*status`.
+`*status`. A theme whose accent colors or muted text stay hard to read on some
+background still loads, with one warning in `*status` that names that
+background and the slot to change.
 
 ### Timestamps
 

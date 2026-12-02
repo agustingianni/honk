@@ -280,7 +280,7 @@ const SURFACES: Record<Extract<keyof Theme, `bg${string}`>, [name: string, slot:
   bgOverlay: ["the omnibox", "base05"],
   bgOverlaySel: ["the selected omnibox row", "base02"],
   bgRowHover: ["a row under the mouse", "base02"],
-  bgActiveRowHover: ["the selected row under the mouse", "base02"],
+  bgActiveRowHover: ["the new messages bar under the mouse", "base02"],
   bgOverlayHover: ["an omnibox row under the mouse", "base02"],
 };
 
@@ -293,18 +293,23 @@ const SURFACES: Record<Extract<keyof Theme, `bg${string}`>, [name: string, slot:
  */
 export function readabilityProblem(t: Theme): string | undefined {
   const accents = [t.accent, t.accentAlt, t.green, t.yellow, t.red, t.cyan, t.orange, ...t.nickPalette];
-  const texts: [what: string, colors: string[], min: number][] = [
-    ["accents", accents, MIN_ACCENT_CONTRAST],
-    ["muted text", [t.fgMuted], MIN_MUTED_CONTRAST],
+  // The last field is the text slot each one is moved toward: accents toward
+  // the brightest gray of base05..base07, muted text toward base05.
+  const texts: [what: string, colors: string[], min: number, text: string][] = [
+    ["accents are", accents, MIN_ACCENT_CONTRAST, "text colors (base05 to base07)"],
+    ["muted text is", [t.fgMuted], MIN_MUTED_CONTRAST, "a base05"],
   ];
-  let worst: { what: string; key: keyof typeof SURFACES; ratio: number; shortfall: number } | undefined;
-  for (const [what, colors, min] of texts) {
+  let worst:
+    | { what: string; text: string; key: keyof typeof SURFACES; ratio: number; score: number }
+    | undefined;
+  for (const [what, colors, min, text] of texts) {
     for (const color of colors) {
       for (const key of Object.keys(SURFACES) as (keyof typeof SURFACES)[]) {
         const ratio = contrast(color, t[key]);
-        const shortfall = ratio / min;
-        if (shortfall < 1 && (worst === undefined || shortfall < worst.shortfall)) {
-          worst = { what, key, ratio, shortfall };
+        // Below 1 means below the minimum; the lowest is the furthest below.
+        const score = ratio / min;
+        if (score < 1 && (worst === undefined || score < worst.score)) {
+          worst = { what, text, key, ratio, score };
         }
       }
     }
@@ -313,8 +318,8 @@ export function readabilityProblem(t: Theme): string | undefined {
   const [name, slot] = SURFACES[worst.key];
   // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
   const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
-  const advice = slot === "base05" ? "try a base05 with more contrast" : `try a softer ${slot}`;
-  return `${worst.what} are hard to read on ${name} (${ratio}:1); ${advice}`;
+  const advice = slot === "base05" ? `try ${worst.text} with more contrast` : `try a softer ${slot}`;
+  return `${worst.what} hard to read on ${name} (${ratio}:1); ${advice}`;
 }
 
 // --- color math -------------------------------------------------------------
