@@ -1740,7 +1740,7 @@ export class IrcManager {
         // A DCC offer is a CTCP: one a bouncer plays back is old and never one you can
         // accept, and one from someone you ignore for "ctcp" shows nothing.
         if (v.ctcp?.command === "DCC") {
-          if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, v.from, v.ctcp.text);
+          if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, v.from, v.ctcp.text, msg.source);
           return;
         }
         return this.chat.privmsg(serverId, v, tags);

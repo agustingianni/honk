@@ -1010,12 +1010,17 @@ is needed; the other keys show their defaults:
 Even then, honk asks for each offer, and nothing connects until you accept it:
 
 ```
-bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1 to save it in ~/Downloads/honk, or /dcc decline 1.
+bob (b@93.184.216.34) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1 to save it in ~/Downloads/honk, or /dcc decline 1.
 /dcc accept 1              -> saves ~/Downloads/honk/notes.txt
 /dcc accept 1 todo.txt     -> saves it as todo.txt
 /dcc                       -> lists the offers, and how far each file is
 /dcc close 2               -> stops a transfer or a chat
 ```
+
+The user and host in parentheses come from the server, so they tell you who
+sent the offer, while anyone can take the nick bob. When the host is an IP
+address other than the one in the offer, the line adds ", not bob's host".
+That is common behind NAT or a bouncer, so honk does not refuse the offer.
 
 A chat opens a buffer named `=bob`. What you type there goes straight to bob.
 It is not in the log, and it ends when either of you closes it.

@@ -56,7 +56,7 @@ describe("DCC between two clients through fakeircd", () => {
     const data = new Uint8Array(300_000).map((_, i) => (i * 7) % 256);
     const sender = await DccFileSender.start(data);
     bob.handleInput(`/ctcp goose ${sender.offer("notes.bin")}`);
-    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers the file notes.bin")));
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers the file notes.bin \(.+\) from 127.0.0.1\. /.test(t)));
     expect(sender.connections).toBe(0);
     goose.handleInput("/dcc accept 1");
     await until(() => texts(goose, "*status").some((t) => t.startsWith("Saved notes.bin from bob")));
@@ -68,7 +68,7 @@ describe("DCC between two clients through fakeircd", () => {
   test("a chat opens =bob, shows bob's lines and sends goose's", async () => {
     const peer = await DccChatPeer.start();
     bob.handleInput(`/ctcp goose ${peer.offer()}`);
-    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers a DCC chat")));
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers a DCC chat/.test(t)));
     goose.handleInput("/dcc accept 1");
     await peer.connected;
     expect(goose.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "=bob" });
@@ -130,7 +130,7 @@ describe("DCC between two clients through fakeircd", () => {
     // With "msgs" only, the offer (a CTCP) still shows.
     goose.handleInput("/ignore bob msgs");
     bob.handleInput(`/ctcp goose ${sender.offer("notes.txt")}`);
-    await until(() => texts(goose, "*status").some((t) => t.startsWith("bob offers the file notes.txt")));
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers the file notes.txt/.test(t)));
     expect(sender.connections).toBe(0);
     sender.stop();
   });

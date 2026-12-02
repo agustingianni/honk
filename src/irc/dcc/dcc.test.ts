@@ -59,6 +59,26 @@ describe("DCC on: the offer", () => {
     expect(run()).toEqual(["1: bob offers the file notes.txt (1.2 KB). /dcc accept 1 or /dcc decline 1"]);
   });
 
+  test("the line shows who sent it, as the server says, and when the host is another address", () => {
+    const { dcc, shown, run } = setup(ON);
+    const offer = "SEND notes.txt 1572395042 5000 1200"; // 93.184.216.34
+    dcc.offer("lab", "bob", offer, "bob!b@93.184.216.34");
+    expect(shown.at(-1)).toStartWith("bob (b@93.184.216.34) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting");
+    dcc.offer("lab", "bob", offer, "bob!~bob@user/bob");
+    expect(shown.at(-1)).toStartWith("bob (~bob@user/bob) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting");
+    dcc.offer("lab", "bob", offer, "bob!b@203.0.113.50");
+    expect(shown.at(-1)).toStartWith("bob (b@203.0.113.50) offers the file notes.txt (1.2 KB) from 93.184.216.34, not bob's host. Accepting");
+    expect(run()[2]).toBe("3: bob (b@203.0.113.50) offers the file notes.txt (1.2 KB). /dcc accept 3 or /dcc decline 3");
+  });
+
+  test("the same address written another way is the sender's host, and a hostile host shows clean", () => {
+    const { dcc, shown } = setup(ON);
+    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200", "bob!b@::ffff:93.184.216.34");
+    expect(shown.at(-1)).not.toContain("not bob's host");
+    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200", "bob!b\x1b[31m@evil\u202Ehost");
+    expect(shown.at(-1)).toStartWith("bob (b[31m@evilhost) offers");
+  });
+
   test("an offer to a private address is refused, and allowLan allows it", () => {
     const off = setup(ON);
     off.dcc.offer("lab", "bob", "SEND notes.txt 3232235777 5000 1200");

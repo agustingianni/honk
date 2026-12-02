@@ -11,7 +11,7 @@
  * With "dcc": { "enabled": true }, the offer waits for you, and nothing connects and
  * nothing is written until you accept that one offer:
  *
- *   -> "bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob,
+ *   -> "bob (b@93.184.216.34) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob,
  *       who then sees your IP address. Type /dcc accept 1 to save it in
  *       ~/Downloads/honk, or /dcc decline 1."
  *   /dcc accept 1           -> connects, writes ~/Downloads/honk/notes.txt
@@ -33,11 +33,13 @@
  */
 
 import { renameSync, rmSync } from "node:fs";
+import { BlockList, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import { systemClock, type Clock } from "../../clock.ts";
 import { withoutControls } from "../../safeText.ts";
 import type { DccSettings } from "../../types.ts";
+import { parseSource } from "../protocol/message.ts";
 import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
 import { type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
@@ -85,6 +87,8 @@ interface Waiting {
   id: number;
   serverId: string;
   from: string;
+  /** " (e@93.184.216.34)": who sent it, as the server says, for the lines. "" when unknown. */
+  mask: string;
   offer: DccOffer;
   at: number;
 }
@@ -98,6 +102,38 @@ type Running =
 function shownPath(path: string): string {
   const home = homedir();
   return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+/**
+ * The user and host of a source such as "eve!e@93.184.216.34", as a line shows them
+ * after the nick. The server sets the host, so it tells you who sent an offer when
+ * anyone can take a nick:
+ *
+ *   senderMask("eve!e@93.184.216.34") -> " (e@93.184.216.34)"
+ *   senderMask("eve!~eve@user/eve")   -> " (~eve@user/eve)"
+ *   senderMask("eve")                 -> ""
+ */
+function senderMask(source: string | undefined): string {
+  const { user, host } = parseSource(source ?? "");
+  if (!host) return "";
+  return ` (${user ? `${shown(user)}@` : ""}${shown(host)})`;
+}
+
+/**
+ * True when the sender's host is an IP address other than `address`, the one the offer
+ * names. Not a refusal: NAT, a bouncer, or IPv6 next to IPv4 make that normal. A cloak
+ * such as user/eve is no address, so it is never a mismatch.
+ *
+ *   otherHost("eve!e@203.0.113.50", "93.184.216.34") -> true
+ *   otherHost("eve!e@::ffff:93.184.216.34", "93.184.216.34") -> false
+ */
+function otherHost(source: string | undefined, address: string): boolean {
+  const host = parseSource(source ?? "").host ?? "";
+  const family = isIP(host);
+  if (family === 0) return false;
+  const same = new BlockList();
+  same.addAddress(host, family === 6 ? "ipv6" : "ipv4");
+  return !same.check(address, isIP(address) === 6 ? "ipv6" : "ipv4");
 }
 
 /** Text from an offer, as a line may show it: no control characters, and not too long. */
@@ -121,11 +157,11 @@ export class Dcc {
   ) {}
 
   /**
-   * A live CTCP DCC from `from` to you alone, with its text after "DCC ". The manager
-   * never passes one from a History batch or a playback: those are old, and never
-   * acceptable.
+   * A live CTCP DCC from `from` to you alone, with its text after "DCC ". `source` is
+   * the whole "nick!user@host", for the lines. The manager never passes one from a
+   * History batch or a playback: those are old, and never acceptable.
    */
-  offer(serverId: string, from: string, text: string): void {
+  offer(serverId: string, from: string, text: string, source?: string): void {
     const parsed = parseDccOffer(text);
     // RESUME and ACCEPT answer an offer of yours, and honk sends none: nothing to show.
     if (!parsed.ok && parsed.type !== "SEND" && parsed.type !== "CHAT") return;
@@ -149,14 +185,15 @@ export class Dcc {
     this.prune();
     if (this.waiting.length >= MAX_PENDING) this.waiting.shift();
     const id = this.nextId++;
-    this.waiting.push({ id, serverId, from, offer, at: this.clock.now() });
+    const mask = senderMask(source);
+    this.waiting.push({ id, serverId, from, mask, offer, at: this.clock.now() });
     const accept =
       offer.type === "SEND"
         ? `Type /dcc accept ${id} to save it in ${shownPath(this.settings.downloads)}, or /dcc decline ${id}.`
         : `Type /dcc accept ${id} to chat, or /dcc decline ${id}.`;
     this.host.show(
       serverId,
-      `${nick} offers ${describe(offer)} from ${offer.address}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
+      `${nick}${mask} offers ${describe(offer)} from ${offer.address}${otherHost(source, offer.address) ? `, not ${nick}'s host` : ""}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
       "system",
     );
   }
@@ -224,7 +261,7 @@ export class Dcc {
     const lines: string[] = [];
     for (const w of this.waiting) {
       if (w.serverId !== serverId) continue;
-      lines.push(`${w.id}: ${shown(w.from)} offers ${describe(w.offer)}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
+      lines.push(`${w.id}: ${shown(w.from)}${w.mask} offers ${describe(w.offer)}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
     }
     for (const [id, r] of this.running) {
       if (r.serverId !== serverId) continue;
