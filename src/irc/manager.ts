@@ -1,4 +1,4 @@
-import { defaultNick, sameHost, serversFor } from "../config.ts";
+import { ConfigError, defaultNick, readConfigServers, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -6,6 +6,7 @@ import type {
   BufferState,
   ChatMessage,
   CtcpTime,
+  DccSettings,
   MessageKind,
   ServerConfig,
   ServerState,
@@ -16,6 +17,8 @@ import {
   type Casemapping,
   bufferKindFor,
   casemappingOf,
+  isPersonal,
+  viaServer,
   DEFAULT_CASEMAPPING,
   mentionsHighlight,
   mentionsNick,
@@ -48,7 +51,9 @@ import { AskedReplies } from "./askedReplies.ts";
 import { AccountRegistrations } from "./accountRegistration.ts";
 import { modeListLines, modeListReply, parseModeListEntry, type ModeListKind } from "./modeLists.ts";
 import { CtcpQueries } from "./ctcpQueries.ts";
-import { CtcpReplies } from "./ctcpReplies.ts";
+import { CtcpReplies, isCtcpToMe } from "./ctcpReplies.ts";
+import { Dcc } from "./dcc/dcc.ts";
+import type { DccTimeouts } from "./dcc/transfer.ts";
 import {
   askBackfill,
   askBackfillTargets,
@@ -76,6 +81,10 @@ import {
   isMissedLine,
   MISSED_MARGIN_MS,
   type MissedWindow,
+  MISSED_TARGETS,
+  type MissedTargetsPaging,
+  type TargetsLine,
+  nextTargetsFrom,
   TARGETS_BATCH_TYPES,
 } from "./missed.ts";
 import { NetworkWatcher } from "./netwatch.ts";
@@ -139,6 +148,7 @@ import {
   renameBuffer,
   updateLines,
   WELCOME_SERVER_ID,
+  canPin,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
@@ -241,6 +251,8 @@ interface ServerControl {
   missed?: MissedWindow;
   /** True once this connection asked who wrote to you while it was down (TARGETS). */
   targetsAsked: boolean;
+  /** The TARGETS pages for the DMs you missed, while their reply is coming. */
+  missedTargets?: MissedTargetsPaging;
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
@@ -451,6 +463,46 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
   return "config";
 }
 
+/**
+ * Gives a server a new config, and what the sidebar shows from it. The Session keeps the
+ * old one until the next connect (see connectServer). Not the nick: a connected server's
+ * is the one the network knows, such as goose_.
+ */
+function setConfig(server: ServerState, config: ServerConfig): void {
+  // Another host or port may be no Bouncer at all: the next connection says.
+  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
+  server.config = config;
+  server.name = server.networkName || config.name || config.host;
+  server.tls = resolvePort(config).tls;
+}
+
+/**
+ * What a Session takes from a server's config, but the port and TLS, which may come from
+ * an STS policy (see endpoint). A change in it needs a new connection; the rest of the
+ * config (name, channels, ignore...) honk reads as it goes.
+ */
+function sessionLogin(cfg: ServerConfig) {
+  return {
+    host: cfg.host,
+    nick: cfg.nick,
+    username: cfg.username ?? cfg.nick,
+    // An empty realname would make USER fail with 461 (#183).
+    realname: cfg.realname || cfg.nick,
+    ...(cfg.password !== undefined ? { password: cfg.password } : {}),
+    ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+    ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
+    ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
+    ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
+    ...cfg.clientCert,
+  };
+}
+
+/** Whether a server with config `b` needs a new Session, after `a`. Hosts in any case, ports by their defaults. */
+export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
+  const view = (c: ServerConfig) => ({ ...sessionLogin(c), host: c.host.toLowerCase(), ...resolvePort(c) });
+  return !Bun.deepEquals(view(a), view(b));
+}
+
 export class IrcManager {
   /** The Session of each Server that has connected, with what honk keeps beside it. */
   private conns = new Map<string, Connection>();
@@ -547,6 +599,8 @@ export class IrcManager {
     login: (serverId, account, password) => this.useLogin(serverId, account, password),
     fold: (serverId, name) => this.key(serverId, name),
   });
+  /** DCC offers, and the files and chats you accept. Off by default. See dcc/dcc.ts. */
+  private readonly dcc: Dcc;
 
   /** History batches: their Lines go to the screen and the Log. See history.ts. */
   private history = new History({
@@ -576,6 +630,7 @@ export class IrcManager {
   private pins: Pin[] = [];
   /** The config file /save writes (see saveServer). */
   private readonly configPath: string | undefined;
+  private readonly startArgs: readonly string[];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
   /**
@@ -630,11 +685,18 @@ export class IrcManager {
       ctcpTime?: CtcpTime;
       /** The top-level "highlights" of the config. */
       highlights?: readonly string[];
+      /** The "dcc" settings of the config; none keeps DCC off. */
+      dcc?: DccSettings;
+      /** Shorter DCC timeouts, for tests. */
+      dccTimeouts?: DccTimeouts;
       /** The config file /save writes: the one honk read, or the default path. */
       configPath?: string;
+      /** honk's command line, which /reload applies to the file again, as the start did. */
+      startArgs?: readonly string[];
     } = {},
   ) {
     this.configPath = options.configPath;
+    this.startArgs = options.startArgs ?? [];
     this.highlights = options.highlights ?? [];
     this.channelLists = new ChannelLists(
       {
@@ -657,6 +719,23 @@ export class IrcManager {
             },
             options.ctcpTime,
           );
+    this.dcc = new Dcc(
+      {
+        show: (serverId, text, kind) =>
+          kind === "system"
+            ? this.showReply(serverId, [text])
+            : void this.pushMessage(serverId, this.replyTarget(serverId), makeMessage(kind, text)),
+        openChat: (serverId, nick) => this.openDccChat(serverId, nick),
+        chatLine: (serverId, buffer, from, text, action) =>
+          // Every line of the peer is for you, as in a DM: it notifies. An ignore does not
+          // hide it: /ignore is about lines through the server, and you accepted this
+          // connection yourself. An offer from someone you ignore never gets this far.
+          void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
+        chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
+      },
+      options.dcc,
+      options.dccTimeouts,
+    );
     this.log = options.log;
     this.sts = options.sts;
     this.motds = options.motds;
@@ -1080,12 +1159,8 @@ export class IrcManager {
 
     const existing = this.servers.get(config.id);
     if (existing) {
-      // Another host or port may be no Bouncer at all: the next connection says.
-      if (!sameHost(existing.config.host, config.host) || existing.config.port !== config.port) existing.bouncer = undefined;
-      existing.config = config;
-      existing.name = existing.networkName || config.name || config.host;
+      setConfig(existing, config);
       existing.nick = config.nick;
-      existing.tls = resolvePort(config).tls;
     } else {
       const statusBuf = createBuffer(STATUS_BUFFER, "status");
       const server: ServerState = {
@@ -1158,11 +1233,13 @@ export class IrcManager {
     this.outbox.drop(serverId);
 
     let conn = this.conns.get(serverId);
-    // A Session keeps its config. A /connect with another nick needs a new one.
-    if (conn && conn.config !== server.config) {
+    // A Session keeps its login. A /connect with another nick needs a new one. Else the
+    // Session stays, with the channels to rejoin and their keys.
+    if (conn && needsReconnect(conn.config, server.config)) {
       this.closeConnection(serverId, "Reconnecting");
       conn = undefined;
     }
+    if (conn) conn.config = server.config;
     conn ??= this.openConnection(serverId, server);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
@@ -1174,19 +1251,9 @@ export class IrcManager {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
     const session = new Session({
-      host: cfg.host,
+      ...sessionLogin(cfg),
       port,
       tls,
-      nick: cfg.nick,
-      username: cfg.username ?? cfg.nick,
-      // An empty realname would make USER fail with 461 (#183).
-      realname: cfg.realname || cfg.nick,
-      ...(cfg.password !== undefined ? { password: cfg.password } : {}),
-      ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
-      ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
-      ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
-      ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
-      ...cfg.clientCert,
       ...(this.sts ? { sts: this.sts } : {}),
       away: () => this.servers.get(serverId)?.away || undefined,
       // A listener of the layer threw, or the layer dropped a line.
@@ -1272,6 +1339,7 @@ export class IrcManager {
       this.wakeInterval = null;
     }
     this.netWatcher.stop();
+    this.dcc.closeServer();
     for (const id of [...this.serverOrder]) {
       if (this.isTrying(id)) this.disconnectServer(id);
     }
@@ -1444,6 +1512,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
     ctrl.targetsAsked = false;
+    ctrl.missedTargets = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     // The mode syntax stays: the Lines on screen were read with it, and the Network
@@ -1707,6 +1776,12 @@ export class IrcManager {
         // A query a bouncer plays back is old: its asker is not waiting any more. One
         // from someone you ignore gets no answer.
         if (fresh && !this.hidingLine) this.ctcpReplies?.privmsg(serverId, v, ev.ctx);
+        // A DCC offer is a CTCP: one a bouncer plays back is old and never one you can
+        // accept, and one from someone you ignore for "ctcp" shows nothing.
+        if (v.ctcp?.command === "DCC") {
+          if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, msg.source ?? v.from, v.ctcp.text);
+          return;
+        }
         return this.chat.privmsg(serverId, v, tags);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
@@ -1930,9 +2005,11 @@ export class IrcManager {
         return this.logRecorder?.backfillFailed(serverId, failed.backfill);
       }
       if (params[2]?.toUpperCase() === "TARGETS") {
-        // No list comes. The DMs open on screen still ask.
+        // No more pages come. The DMs the earlier pages named, and the ones open on
+        // screen, still ask.
         const session = this.liveSession(serverId);
-        if (session) this.loadMissedDms(serverId, session, []);
+        const lines = this.getControl(serverId).missedTargets?.lines ?? [];
+        if (session) this.loadMissedDms(serverId, session, lines);
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
@@ -2332,7 +2409,7 @@ export class IrcManager {
       const label = labelOf(batch.tags, batch.parent);
       const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
       if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
-      return this.loadMissedDms(serverId, conn.session, lines);
+      return this.missedTargetsCame(serverId, conn.session, lines);
     }
     this.history.batchEnd(serverId, conn.session, batch);
   }
@@ -2543,10 +2620,12 @@ export class IrcManager {
     if (existing) return existing;
     const session = this.conns.get(serverId)?.session;
     if (kind === "channel" && !asked && session && !session.isIn(name)) return null;
+    // Only an accepted DCC chat opens one (openDccChat), never a line from the server.
+    if (kind === "dcc" && !asked) return null;
 
     const buf = createBuffer(name, kind);
     // A new Buffer starts with its last Lines from the Log, from before this run.
-    if (this.log && kind !== "status") {
+    if (this.log && viaServer(kind)) {
       buf.messages = this.logScrollback(serverId, name);
       const ctrl = this.getControl(serverId);
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
@@ -2626,7 +2705,7 @@ export class IrcManager {
     const server = this.servers.get(serverId);
     const name = this.bufferKey(serverId, bufferName);
     const buf = server?.buffers[name];
-    if (!this.log || !server || !buf || buf.kind === "status") return undefined;
+    if (!this.log || !server || !buf || !viaServer(buf.kind)) return undefined;
     return { log: this.log, server, name, buf };
   }
 
@@ -2722,6 +2801,8 @@ export class IrcManager {
    * A pin follows it and keeps its place.
    */
   private renameBuffer(serverId: string, from: string, to: string): void {
+    // A nick can't become a DCC chat's name ("=bob"), nor a DCC chat a DM.
+    if (bufferKindFor(from) === "dcc" || bufferKindFor(to) === "dcc") return;
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
@@ -2731,6 +2812,7 @@ export class IrcManager {
 
   /** Merges Buffer `from` into Buffer `into` and removes `from`. See mergeBuffers. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
+    if (bufferKindFor(from) === "dcc" || bufferKindFor(into) === "dcc") return;
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
@@ -2779,6 +2861,7 @@ export class IrcManager {
     const buf = server?.buffers[key];
     if (!server || !buf || buf.kind === "status") return;
     if (buf.kind === "channel") this.leave(serverId, buf.name, reason);
+    if (buf.kind === "dcc") this.dcc.chatIn(serverId, key)?.close();
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
     if (this.active?.serverId === serverId && this.active.buffer === key) {
       const order = this.screenOrder();
@@ -2809,6 +2892,7 @@ export class IrcManager {
     // A link's nick goes with it: what comes back is what honk saves.
     const config = { ...server.config, nick: this.savedNick(serverId, server), channels: this.wantedChannels(serverId, server, true) };
     this.closedServers.set(serverId, { config, dms: dmNames(server), added, forgotten, stayOff });
+    this.dcc.closeServer(serverId);
     // What /disconnect does, but quietly: the buffers it would write to are going away.
     this.logRecorder?.connectionLost(serverId);
     this.forgetPendingRequests(serverId);
@@ -3075,6 +3159,9 @@ export class IrcManager {
     const bufferName = this.bufferKey(serverId, targetName);
     const buf = this.ensureBuffer(serverId, bufferName);
     if (!server || !buf) return false;
+    // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
+    // server: a server could send one "from =bob" to fake the chat.
+    if (buf.kind === "dcc" && !message.dcc && message.kind !== "system" && message.kind !== "error") return false;
 
     // A Replay of a line the buffer already has is dropped. See replay.ts.
     const verdict = checkReplay(buf.messages, message, batch);
@@ -3196,7 +3283,7 @@ export class IrcManager {
    * History line that is for you is a Mention; see missed.ts.
    */
   private isForYou(serverId: string, kind: BufferKind, message: ChatMessage): boolean {
-    if (message.isMention || kind === "dm") return true;
+    if (message.isMention || isPersonal(kind)) return true;
     const nicks = [this.servers.get(serverId)?.nick, this.controls.get(serverId)?.missed?.nick];
     const mapping = this.casemapping(serverId);
     return (
@@ -3223,7 +3310,7 @@ export class IrcManager {
     const session = this.liveSession(serverId);
     const ctrl = this.getControl(serverId);
     const buf = this.servers.get(serverId)?.buffers[bufferName];
-    if (!session || !ctrl.registered || !buf || buf.kind === "status") return undefined;
+    if (!session || !ctrl.registered || !buf || !viaServer(buf.kind)) return undefined;
     if (!session.caps.has(READ_MARKER_CAP)) return undefined;
     return newestServerTime(buf.messages);
   }
@@ -3248,22 +3335,41 @@ export class IrcManager {
     if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    requestTargets(session, from, Date.now(), 50);
+    const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
+    ctrl.missedTargets = { from, to: Date.now(), limit, pages: 1, lines: [] };
+    requestTargets(session, from, ctrl.missedTargets.to, limit);
     this.logRecorder?.askedTargets(serverId);
   }
 
   /**
-   * The reply to TARGETS came (`lines`), or a FAIL (no lines). Loads each DM that wrote
+   * A page of the reply to TARGETS came. A full page may have left the newest targets
+   * out, and those are most often the DMs you missed, so honk asks for the next page
+   * (see nextTargetsFrom). The DMs of every page load once the last one came.
+   */
+  private missedTargetsCame(serverId: string, session: Session, lines: readonly Message[]): void {
+    const paging = this.getControl(serverId).missedTargets;
+    // Not a reply to askMissedDms, or one that came after its last page.
+    if (!paging) return;
+    paging.lines.push(...lines);
+    const next = nextTargetsFrom(targetsOf(lines), paging);
+    if (next === undefined) return this.loadMissedDms(serverId, session, paging.lines);
+    paging.from = next;
+    paging.pages++;
+    requestTargets(session, next, paging.to, paging.limit);
+    // The Sync marker waits SETTLE_MS for each page, not for all of them.
+    this.logRecorder?.askedTargets(serverId);
+  }
+
+  /**
+   * The reply to TARGETS came (`lines`, of every page), or a FAIL (the lines of the
+   * pages before it). Loads each DM that wrote
    * to you since the missed window began: the missed-line checks in pushMessage then
    * badge and notify it. See missed.ts.
    */
-  private loadMissedDms(
-    serverId: string,
-    session: Session,
-    lines: readonly Message[],
-  ): void {
+  private loadMissedDms(serverId: string, session: Session, lines: readonly TargetsLine[]): void {
     const server = this.servers.get(serverId);
     const ctrl = this.controls.get(serverId);
+    if (ctrl) ctrl.missedTargets = undefined;
     if (!server || !ctrl?.missed) return;
     const missed = ctrl.missed;
     const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId));
@@ -3572,12 +3678,112 @@ export class IrcManager {
     if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
-    const ctrl = this.getControl(serverId);
-    ctrl.added = undefined;
-    ctrl.linkOnly = undefined;
+    this.ownedByFile(serverId);
     this.pinnedByCommand.delete(serverId);
     this.emit();
     return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
+  }
+
+  /**
+   * /reload: reads the config file's servers again, and makes honk match them, by id:
+   *
+   *   a new entry           -> the server opens, and connects unless "autoConnect": false
+   *   an entry gone         -> its server closes, as Alt+W closes it
+   *   host, port, login...  -> a connected server connects again (see needsReconnect)
+   *   name, channels...     -> taken as they are; a new channel is joined
+   *
+   * Servers added with /connect, and ones closed in this run, stay as they are, unless the
+   * file now has their id: then the file owns them, as after /save. A login from /register
+   * and a pin from /trust are kept over the file's until /save writes them. A file honk
+   * can't read changes nothing. Returns the lines to show:
+   *
+   *   Reloaded /home/goose/.config/honk/config.json: opened lab, reconnected OverTheWire.
+   */
+  reloadConfig(): { text: string; kind: MessageKind }[] {
+    const path = this.configPath;
+    if (!path) return [{ text: "honk has no config file to reload.", kind: "error" }];
+    let entries: ServerConfig[];
+    try {
+      entries = readConfigServers(path, this.startArgs);
+    } catch (err) {
+      // A bug in honk is not the file's fault: it goes on to reportBug.
+      if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
+      // A ConfigError names the file. Some end in a period, some don't.
+      const reason = (err as Error).message.replace(/\.?$/, ".");
+      return [{ text: `${reason} Nothing changed.`, kind: "error" }];
+    }
+    const wanted = new Set(entries.map((e) => e.id));
+    // The names of the servers, by what /reload did to them, in the order it says them.
+    const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
+
+    for (const id of [...this.serverOrder]) {
+      const server = this.servers.get(id);
+      if (!server || isWelcome(server) || this.demo.has(id) || wanted.has(id)) continue;
+      // Only the config's own servers: one you added is not in the file.
+      if (this.getControl(id).added !== undefined) continue;
+      if (this.closeServer(id)) done.closed.push(server.name);
+    }
+
+    for (const entry of entries) {
+      const server = this.servers.get(entry.id);
+      if (!server) {
+        if (this.closedServers.has(entry.id)) continue;
+        this.addServer(entry);
+        done.opened.push(this.servers.get(entry.id)?.name ?? entry.id);
+        continue;
+      }
+      const ctrl = this.getControl(entry.id);
+      const adopted = ctrl.added !== undefined;
+      // The file has its id now: it owns the server, as after /save. Its pin wins over
+      // the one the server came with (state.json, /connect -fingerprint).
+      if (adopted && entry.tlsFingerprint) this.pinnedByCommand.delete(entry.id);
+      const config = this.keepFromCommands(entry.id, server.config, entry);
+      if (!adopted && Bun.deepEquals(config, server.config)) continue;
+      this.ownedByFile(entry.id);
+      const trying = this.isTrying(entry.id);
+      const reconnect = trying && needsReconnect(server.config, config);
+      setConfig(server, config);
+      // A connected server keeps the nick the network knows, such as goose_, until a new login.
+      if (!trying) server.nick = config.nick;
+      this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
+      if (reconnect) {
+        void this.connectServer(entry.id);
+        done.reconnected.push(server.name);
+        continue;
+      }
+      done.updated.push(server.name);
+      // A channel new in the file is joined now, not at the next login.
+      const conn = this.conns.get(entry.id);
+      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
+    }
+    this.emit();
+
+    const parts = Object.entries(done)
+      .filter(([, names]) => names.length > 0)
+      .map(([verb, names]) => `${verb} ${names.join(", ")}`);
+    if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
+    return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
+  }
+
+  /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */
+  private ownedByFile(serverId: string): void {
+    const ctrl = this.getControl(serverId);
+    ctrl.added = undefined;
+    ctrl.linkOnly = undefined;
+  }
+
+  /**
+   * A server's new config from the file, with what a command set in this run and /save has
+   * not written yet: the login of /register or /verify, and the pin of /trust.
+   */
+  private keepFromCommands(serverId: string, current: ServerConfig, next: ServerConfig): ServerConfig {
+    let config = next;
+    if (this.loginByCommand.has(serverId)) {
+      const { username, password, authMethod } = current;
+      config = { ...config, username, password, authMethod };
+    }
+    if (this.pinnedByCommand.has(serverId)) config = { ...config, tlsFingerprint: current.tlsFingerprint };
+    return config;
   }
 
   /**
@@ -3645,7 +3851,8 @@ export class IrcManager {
    */
   pin(serverId: string, name: string): boolean {
     const key = this.bufferKey(serverId, name);
-    if (key === STATUS_BUFFER || !this.hasBuffer(serverId, key) || isPinned(this.pins, serverId, key)) return false;
+    const buf = this.servers.get(serverId)?.buffers[key];
+    if (!buf || !canPin(buf) || isPinned(this.pins, serverId, key)) return false;
     this.pins = withPin(this.pins, { serverId, buffer: key });
     this.emit();
     return true;
@@ -3772,6 +3979,7 @@ export class IrcManager {
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
     saveServer: (serverId) => this.saveServer(serverId),
+    reloadConfig: () => this.reloadConfig(),
     setIgnoreList: (serverId, list) => this.setIgnoreList(serverId, list),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),
@@ -3787,6 +3995,8 @@ export class IrcManager {
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
+    dcc: (serverId, words) => this.dcc.command(serverId, words),
+    dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
@@ -3848,6 +4058,34 @@ export class IrcManager {
     this.serverOrder = this.serverOrder.filter((id) => id !== serverId);
   }
 
+  /**
+   * Opens the Buffer of a DCC chat with `nick`, "=bob" as irssi names it (a nick can't
+   * start with "="), and puts it on screen. Its key.
+   */
+  private openDccChat(serverId: string, nick: string): string {
+    const key = this.bufferKey(serverId, `=${nick}`);
+    this.ensureBuffer(serverId, key, "dcc", true);
+    this.setActive(serverId, key);
+    return key;
+  }
+
+  /**
+   * Sends `text` (an action with `action`) in a DCC chat Buffer, and shows it. Undefined
+   * when `buffer` is not a DCC chat; false, with an error shown, when the chat ended.
+   */
+  private dccSay(serverId: string, buffer: string, text: string, action: boolean): boolean | undefined {
+    const key = this.bufferKey(serverId, buffer);
+    if (this.servers.get(serverId)?.buffers[key]?.kind !== "dcc") return undefined;
+    const chat = this.dcc.chatIn(serverId, key);
+    if (!chat?.say(text, action)) {
+      this.pushMessage(serverId, key, makeMessage("error", "This DCC chat has ended. Accept a new offer to chat again."));
+      return false;
+    }
+    const nick = this.servers.get(serverId)?.nick;
+    this.pushMessage(serverId, key, makeMessage(action ? "action" : "message", text, { from: nick, isSelf: true, dcc: true }));
+    return true;
+  }
+
   handleInput(raw: string): "quit" | void {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
@@ -3886,6 +4124,9 @@ export class IrcManager {
     this.commands.textSent();
     const { serverId, buffer } = this.active;
     const server = this.servers.get(serverId);
+    // A DCC chat goes straight to the peer, with or without the server.
+    const said = this.dccSay(serverId, buffer, raw, false);
+    if (said !== undefined) return said;
     if (server && this.demo.has(serverId) && buffer !== STATUS_BUFFER) {
       this.demo.say(serverId, buffer, raw);
       return true;

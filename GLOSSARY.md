@@ -30,6 +30,12 @@ _Avoid_: window, tab, pane, room
 A **Buffer** for private messages with one nick. A new nick means a new **DM**.
 _Avoid_: query, PM, private chat
 
+**DCC chat**:
+A **Buffer** named after the other person with "=" in front, such as `=bob`,
+for a chat that goes straight between two computers, not through a **Server**.
+It opens only when you accept a DCC offer, and is not kept in the **Log**.
+_Avoid_: direct chat, private chat
+
 **Pinned buffer**:
 A channel or **DM** that you chose to keep in the Pinned section at the top of
 the sidebar, apart from its **Server**'s group. `*status` is never pinned.

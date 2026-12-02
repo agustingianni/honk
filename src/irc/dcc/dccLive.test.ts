@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DccChatPeer, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
+import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
+import { until } from "../../../dev/fakeircd/testing.ts";
+import { tempDir } from "../../testTempDir.ts";
+import type { DccSettings } from "../../types.ts";
+import { IrcManager } from "../manager.ts";
+import { DEFAULT_DCC } from "./settings.ts";
+
+/**
+ * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
+ * which sends the offer with /ctcp). The file and the chat come from a DCC peer on
+ * 127.0.0.1, as bob's client would listen, so goose needs "allowLan".
+ */
+describe("DCC between two clients through fakeircd", () => {
+  let irc: FakeIrcd;
+  let goose: IrcManager;
+  let bob: IrcManager;
+  let downloads: string;
+
+  const server = (m: IrcManager) => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
+  const texts = (m: IrcManager, buffer: string) => server(m).buffers[buffer]?.messages.map((x) => x.text) ?? [];
+  const all = (m: IrcManager) => Object.values(server(m).buffers).flatMap((b) => b.messages.map((x) => x.text));
+
+  async function connect(nick: string, dcc?: Partial<DccSettings>): Promise<IrcManager> {
+    // A scratch config file, which /ignore writes to.
+    const configPath = join(tempDir("dcc-config"), "config.json");
+    writeFileSync(configPath, '{ "servers": [ { "id": "alpha", "host": "127.0.0.1" } ] }\n');
+    const m = new IrcManager({
+      configPath,
+      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { connectMs: 2000, idleMs: 2000 } } : {}),
+    });
+    m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick, channels: [], autoConnect: false });
+    await m.connectServer("alpha");
+    await until(() => server(m).status === "connected" && server(m).nick === nick);
+    m.setActive("alpha", "*status");
+    return m;
+  }
+
+  beforeEach(async () => {
+    downloads = join(tempDir("dcc-live"), "downloads");
+    irc = await FakeIrcd.start({ network: "alpha" });
+    goose = await connect("goose", { enabled: true, allowLan: true });
+    bob = await connect("bob");
+  });
+
+  afterEach(async () => {
+    goose.disconnectAll();
+    bob.disconnectAll();
+    await irc.stop();
+  });
+
+  test("a file goes from bob to goose after goose accepts it", async () => {
+    const data = new Uint8Array(300_000).map((_, i) => (i * 7) % 256);
+    const sender = await DccFileSender.start(data);
+    bob.handleInput(`/ctcp goose ${sender.offer("notes.bin")}`);
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers the file notes.bin \(.+\) from 127.0.0.1\. /.test(t)));
+    expect(sender.connections).toBe(0);
+    goose.handleInput("/dcc accept 1");
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("Saved notes.bin from bob")));
+    expect(new Uint8Array(readFileSync(join(downloads, "notes.bin")))).toEqual(data);
+    expect(sender.connections).toBe(1);
+    sender.stop();
+  });
+
+  test("a chat opens =bob, shows bob's lines and sends goose's", async () => {
+    const peer = await DccChatPeer.start();
+    bob.handleInput(`/ctcp goose ${peer.offer()}`);
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers a DCC chat/.test(t)));
+    goose.handleInput("/dcc accept 1");
+    await peer.connected;
+    expect(goose.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "=bob" });
+    expect(server(goose).buffers["=bob"]?.kind).toBe("dcc");
+    peer.send("hi goose\r\n");
+    await until(() => texts(goose, "=bob").includes("hi goose"));
+    // A line of the peer is for you, as in a DM: it notifies.
+    expect(server(goose).buffers["=bob"]!.messages.find((x) => x.text === "hi goose")?.isMention).toBe(true);
+    goose.handleInput("hello bob");
+    goose.handleInput("/me waves");
+    await until(() => peer.lines.length === 2);
+    expect(peer.lines).toEqual(["hello bob", "\x01ACTION waves\x01"]);
+    // The server can't put a line in the chat, nor did the chat lines go through it.
+    irc.sendRaw(":=bob!x@fake.host PRIVMSG goose :fake line");
+    irc.sendRaw(":carol!c@fake.host PRIVMSG goose :done");
+    await until(() => texts(goose, "carol").includes("done"));
+    expect(texts(goose, "=bob")).not.toContain("fake line");
+    expect(texts(bob, "goose")).toEqual([]);
+    // /msg to a DCC chat name is refused, and /history has nothing to ask.
+    goose.handleInput("/msg =bob hi");
+    goose.handleInput("/history");
+    await until(() => texts(goose, "=bob").at(-1)?.startsWith("A DCC chat goes") === true);
+    expect(texts(goose, "=bob").slice(-2)).toEqual([
+      "=bob is a DCC chat: type in its buffer to talk there.",
+      "A DCC chat goes straight between two people: no server keeps its history.",
+    ]);
+    peer.close();
+    await until(() => texts(goose, "=bob").some((t) => t.startsWith("The DCC chat with bob ended")));
+    goose.handleInput("still there?");
+    await until(() => texts(goose, "=bob").at(-1) === "This DCC chat has ended. Accept a new offer to chat again.");
+    peer.stop();
+  });
+
+  test("an offer in a History batch, or played back with an old time, is never acceptable", async () => {
+    const sender = await DccFileSender.start(Buffer.from("x"));
+    irc.sendRaw("BATCH +h1 chathistory goose");
+    irc.sendRaw(`@batch=h1;time=2026-12-01T14:00:00.000Z :bob!b@fake.host PRIVMSG goose :\x01${sender.offer("old.txt")}\x01`);
+    irc.sendRaw("BATCH -h1");
+    const old = new Date(Date.now() - 3_600_000).toISOString();
+    irc.sendRaw(`@time=${old} :bob!b@fake.host PRIVMSG goose :\x01${sender.offer("old2.txt")}\x01`);
+    irc.sendRaw(":carol!c@fake.host PRIVMSG goose :done");
+    await until(() => texts(goose, "carol").includes("done"));
+    expect(all(goose).some((t) => t.includes("old"))).toBe(false);
+    goose.handleInput("/dcc");
+    await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers on this server.");
+    sender.stop();
+  });
+
+  test("an offer from someone you ignore for ctcp shows nothing, and /dcc does not list it", async () => {
+    const sender = await DccFileSender.start(Buffer.from("x"));
+    goose.handleInput("/ignore bob ctcp");
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("Ignoring bob")));
+    bob.handleInput(`/ctcp goose ${sender.offer("notes.txt")}`);
+    irc.sendRaw(":carol!c@fake.host PRIVMSG goose :done");
+    await until(() => texts(goose, "carol").includes("done"));
+    expect(all(goose).some((t) => t.includes("notes.txt"))).toBe(false);
+    goose.handleInput("/dcc");
+    await until(() => texts(goose, "*status").at(-1) === "No DCC offers or transfers on this server.");
+    // With "msgs" only, the offer (a CTCP) still shows.
+    goose.handleInput("/ignore bob msgs");
+    bob.handleInput(`/ctcp goose ${sender.offer("notes.txt")}`);
+    await until(() => texts(goose, "*status").some((t) => /^bob \(.+@.+\) offers the file notes.txt/.test(t)));
+    expect(sender.connections).toBe(0);
+    sender.stop();
+  });
+
+  test("with DCC off, the offer only says so", async () => {
+    const sender = await DccFileSender.start(Buffer.from("x"));
+    goose.handleInput("/ctcp bob " + sender.offer("notes.txt"));
+    await until(() => texts(bob, "*status").some((t) => t.includes("DCC is off")));
+    expect(texts(bob, "*status").find((t) => t.includes("DCC is off"))).toStartWith("goose offered the file notes.txt (1 byte) over DCC.");
+    bob.handleInput("/dcc accept 1");
+    await until(() => texts(bob, "*status").at(-1)?.startsWith("DCC is off. To allow it") === true);
+    await Bun.sleep(50);
+    expect(sender.connections).toBe(0);
+    sender.stop();
+  });
+});

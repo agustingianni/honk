@@ -1307,6 +1307,9 @@ export function isPrivateAddress(address: string): boolean {
 /** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
 const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
 
+/** This machine's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
+export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
+
 /**
  * True if `address` is private (see isPrivateAddress), or in the subnet of one of this
  * machine's network interfaces: the same LAN. A home network that gives each device a
@@ -1317,7 +1320,7 @@ const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
  */
 export function isLocalAddress(
   address: string,
-  interfaces: NodeJS.Dict<readonly { cidr: string | null; family: string }[]> = networkInterfaces(),
+  interfaces: Interfaces = networkInterfaces(),
 ): boolean {
   if (isPrivateAddress(address)) return true;
   const family = isIP(address);

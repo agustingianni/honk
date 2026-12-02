@@ -20,7 +20,7 @@ import { canPin, isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
-import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
+import { type Casemapping, casemappingOf, nameKey, sameNick, viaServer } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
@@ -748,7 +748,7 @@ export function Omnibox({
           });
         }
       }
-      if (buf && buf.kind !== "status") {
+      if (buf && viaServer(buf.kind)) {
         add({
           id: "cmd-history",
           label: "Chat: Load Older Messages",
