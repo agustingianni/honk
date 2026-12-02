@@ -218,13 +218,13 @@ describe("the ctcpTime setting", () => {
 
 describe("the lagThreshold setting", () => {
   test("is a number of seconds from 0 up, or false; 1 when the key is missing or null", () => {
-    expect(load('{ "lagThreshold": 3 }').lagThreshold).toBe(3);
-    expect(load('{ "lagThreshold": 0.5 }').lagThreshold).toBe(0.5);
-    expect(load('{ "lagThreshold": 0 }').lagThreshold).toBe(0);
-    expect(load('{ "lagThreshold": false }').lagThreshold).toBe(false);
-    expect(load('{ "servers": [] }').lagThreshold).toBe(1);
-    expect(load('{ "lagThreshold": null }').lagThreshold).toBe(1);
-    expect(load(null).lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": 3 }').display.lagThreshold).toBe(3);
+    expect(load('{ "lagThreshold": 0.5 }').display.lagThreshold).toBe(0.5);
+    expect(load('{ "lagThreshold": 0 }').display.lagThreshold).toBe(0);
+    expect(load('{ "lagThreshold": false }').display.lagThreshold).toBe(false);
+    expect(load('{ "servers": [] }').display.lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": null }').display.lagThreshold).toBe(1);
+    expect(load(null).display.lagThreshold).toBe(1);
   });
 
   test("any other value is a ConfigError", () => {
@@ -337,9 +337,9 @@ describe("the timestamps setting", () => {
 
 describe("the nickColumnMax setting", () => {
   test("comes from the file, and is 16 when missing", () => {
-    expect(load('{ "nickColumnMax": 20, "servers": [] }').nickColumnMax).toBe(20);
-    expect(load('{ "servers": [] }').nickColumnMax).toBe(16);
-    expect(load(null).nickColumnMax).toBe(16);
+    expect(load('{ "nickColumnMax": 20, "servers": [] }').display.nickColumnMax).toBe(20);
+    expect(load('{ "servers": [] }').display.nickColumnMax).toBe(16);
+    expect(load(null).display.nickColumnMax).toBe(16);
   });
 
   test("a value that is not a whole number from 8 to 32 is a ConfigError", () => {
@@ -356,10 +356,10 @@ describe("the nickColumnMax setting", () => {
 describe("the joinPart setting", () => {
   test("comes from the file, and is \"all\" when missing", () => {
     for (const mode of JOIN_PART_MODES) {
-      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).joinPart).toBe(mode);
+      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).display.joinPart).toBe(mode);
     }
-    expect(load('{ "servers": [] }').joinPart).toBe("all");
-    expect(load(null).joinPart).toBe("all");
+    expect(load('{ "servers": [] }').display.joinPart).toBe("all");
+    expect(load(null).display.joinPart).toBe("all");
   });
 
   test("any other value is a ConfigError", () => {
@@ -373,12 +373,24 @@ describe("the joinPart setting", () => {
   });
 });
 
+describe("the display settings", () => {
+  test("come together in one object, with the defaults for the keys the file leaves out", () => {
+    expect(load('{ "density": "compact", "servers": [] }').display).toEqual({
+      nickColumnMax: 16,
+      joinPart: "all",
+      lagThreshold: 1,
+      density: "compact",
+    });
+    expect(load(null).display).toEqual({ nickColumnMax: 16, joinPart: "all", lagThreshold: 1, density: "auto" });
+  });
+});
+
 describe("the density setting", () => {
   test("comes from the file, and is \"auto\" when missing", () => {
-    expect(load('{ "density": "compact", "servers": [] }').density).toBe("compact");
-    expect(load('{ "density": "comfortable", "servers": [] }').density).toBe("comfortable");
-    expect(load('{ "servers": [] }').density).toBe("auto");
-    expect(load(null).density).toBe("auto");
+    expect(load('{ "density": "compact", "servers": [] }').display.density).toBe("compact");
+    expect(load('{ "density": "comfortable", "servers": [] }').display.density).toBe("comfortable");
+    expect(load('{ "servers": [] }').display.density).toBe("auto");
+    expect(load(null).display.density).toBe("auto");
   });
 
   test("any other value is a ConfigError", () => {

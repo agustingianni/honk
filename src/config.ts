@@ -15,13 +15,11 @@ import {
   DCC_PASSIVE,
   type DccPassive,
   DENSITIES,
-  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImageSettings,
   JOIN_PART_MODES,
-  type JoinPartMode,
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -39,6 +37,31 @@ export const DEFAULT_LAG_THRESHOLD = 1;
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
 const NICK_COL_MAX_LIMIT = 32;
+
+/**
+ * The config keys that change how one Client shows the chat (docs/adr/0008), with their
+ * values filled in. App takes them as one prop. The file keeps them at the top level,
+ * such as { "density": "compact" }. A new key goes here, in DEFAULT_DISPLAY, in AppConfig
+ * and in readConfig's checks; loadConfig and App's callers pass it on by themselves.
+ */
+export type DisplaySettings = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density">>;
+
+/** The display settings of a config that sets none of them. */
+export const DEFAULT_DISPLAY: DisplaySettings = {
+  nickColumnMax: NICK_COL_MAX_DEFAULT,
+  joinPart: "all",
+  lagThreshold: DEFAULT_LAG_THRESHOLD,
+  density: "auto",
+};
+
+/** The display settings `config` sets, and the defaults for the rest. */
+function displaySettings(config: AppConfig): DisplaySettings {
+  const display: Record<string, unknown> = { ...DEFAULT_DISPLAY };
+  for (const key of Object.keys(DEFAULT_DISPLAY) as (keyof DisplaySettings)[]) {
+    if (config[key] !== undefined) display[key] = config[key];
+  }
+  return display as DisplaySettings;
+}
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -542,10 +565,7 @@ export interface AddedServer {
 
 /** The config, with the defaults filled in for the keys the UI needs. */
 export type LoadedConfig = AppConfig & {
-  nickColumnMax: number;
-  joinPart: JoinPartMode;
-  density: Density;
-  lagThreshold: number | false;
+  display: DisplaySettings;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -676,10 +696,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   return {
     ...config,
-    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
-    joinPart: config.joinPart ?? "all",
-    density: config.density ?? "auto",
-    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
+    display: displaySettings(config),
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }
