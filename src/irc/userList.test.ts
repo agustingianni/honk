@@ -161,5 +161,10 @@ describe("UserLists", () => {
     expect(away("#b")).toEqual(["carol"]);
     lists.setAway("carol", false);
     expect(away("#b")).toEqual([]);
+    // You leave #b, carol's only channel with you: her away state goes with it.
+    lists.setAway("carol", true);
+    lists.forget("#b");
+    lists.join("#b", "carol");
+    expect(away("#b")).toEqual([]);
   });
 });

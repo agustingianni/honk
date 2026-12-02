@@ -192,7 +192,6 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -2358,14 +2357,14 @@ export class IrcManager {
       }
       // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
       case "352": {
-        const row = whoRow(args, parsePrefix(session.isupport.prefix).symbols, session.isupport.get("BOT") ?? "");
+        const row = whoRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
         this.onWhoRow(serverId, conn, row);
         ctrl.whoRows.push(row);
         return;
       }
       // A WHOX reply. Only the WHO honk sends after a join asks for one: see whoQuery.
       case "354": {
-        const row = whoxRow(args, parsePrefix(session.isupport.prefix).symbols, session.isupport.get("BOT") ?? "");
+        const row = whoxRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
         // Another token: someone's /raw WHO. It shows as any other reply.
         if (!row) break;
         return this.onWhoRow(serverId, conn, row);
