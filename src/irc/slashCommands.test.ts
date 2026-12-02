@@ -217,8 +217,22 @@ describe("Commands", () => {
       const long = "x".repeat(500);
       commands.run(`away ${long}`);
       commands.run(`nick ${long}`);
-      expect(sent).toEqual([`AWAY ${long}`, `NICK ${long}`]);
-      expect(replies).toEqual([]);
+      // The test Session's fit cuts every topic and reason to 5 bytes for one line.
+      commands.run(`topic ${long}`);
+      commands.run(`kick bob ${long}`);
+      expect(sent).toEqual([`AWAY ${long}`, `NICK ${long}`, "TOPIC #rust xxxxx", "KICK #rust bob xxxxx"]);
+      expect(replies).toEqual([
+        "system: The topic was too long for one line, so honk cut it to 5 bytes.",
+        "system: The reason was too long for one line, so honk cut it to 5 bytes.",
+      ]);
+    });
+
+    test("/kickban of a mask says so first, even with a reason over KICKLEN", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "KICKLEN=4", "are supported"]);
+      commands.run("kickban *!*@spam.net flooding");
+      expect(sent).toEqual([]);
+      expect(replies).toEqual(["error: /kickban takes a nick, not a mask. Usage: /kickban <nick> [reason]"]);
     });
   });
 

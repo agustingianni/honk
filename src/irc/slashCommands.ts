@@ -686,14 +686,14 @@ export class Commands {
         if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
         const nick = args[0];
         if (!nick) return reply(usage(cmd), "error");
+        // A mask names nobody to kick: /ban takes masks.
+        if (cmd === "kickban" && isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
         // The reason as typed, with its inner spaces. None: the server uses your nick.
         const reason = rest.slice(nick.length).trim();
         // Before the ban of /kickban: a refused kick must not leave a ban behind.
         const refused = tooLong(session, "KICKLEN", "kick reason", reason);
         if (refused) return reply(refused, "error");
         if (cmd === "kickban") {
-          // A mask names nobody to kick: /ban takes masks.
-          if (isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
           // The ban first, so they can't join again before it.
           session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
         }
