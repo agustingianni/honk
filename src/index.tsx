@@ -53,9 +53,14 @@ switch (action.kind) {
     // A typo such as "honk upgarde" would otherwise start the client.
     sayError(unknownCommandText(action.word));
     process.exit(2);
+  case "badOpenLink":
+    sayError(action.text);
+    process.exit(2);
   case "run":
     break;
 }
+/** What the client reads: for "honk open-link <url>", the link alone. */
+const { args } = action;
 
 interface HotState {
   renderer: CliRenderer;
@@ -100,7 +105,7 @@ const g = globalThis as unknown as { __ircHot?: HotState };
  */
 function loadConfigOrExit(): ReturnType<typeof loadConfig> {
   try {
-    return loadConfig();
+    return loadConfig(args);
   } catch (err) {
     const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
     sayError(`honk: ${text}`);
@@ -110,7 +115,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 
 if (!g.__ircHot) {
   const config = loadConfigOrExit();
-  const demo = process.argv.includes("--demo");
+  const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
   const opened: ReturnType<typeof openLog> = demo
     ? { notices: [], off: "the demo keeps no log" }
@@ -149,7 +154,7 @@ if (!g.__ircHot) {
     highlights: config.highlights,
     dcc: config.dcc,
     configPath,
-    startArgs: process.argv.slice(2),
+    startArgs: args,
     onReload: (reloaded) => {
       const hot = g.__ircHot!;
       const keys = reloaded.keys ?? {};
@@ -251,7 +256,7 @@ if (!g.__ircHot) {
   for (const warning of warnings) manager.addAppNotice(warning);
 
   // In the background, at most once a day. See src/updateCheck.ts.
-  startUpdateCheck((update, lines) => manager.showUpdate(update, lines));
+  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines));
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,

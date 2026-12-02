@@ -555,7 +555,8 @@ export type LoadedConfig = AppConfig & {
   link?: { serverId: string; channels: string[]; keys?: Record<string, string> };
 };
 
-export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
+/** `argv` is the command line the client reads (runArgs in cli.ts), not process.argv. */
+export function loadConfig(argv: string[]): LoadedConfig {
   const flags = parseArgs(argv);
 
   // 1. The file given with --config, else the one in your home folder. Never a file in
