@@ -302,7 +302,7 @@ test("a /join of a channel with no topic does not make a later topic look like a
 });
 
 test("/history with nothing older says so", async () => {
-  await inHonk();
+  await inHonkWithHistory();
   m.handleInput("/history 5");
   await until(() => texts("#honk").some((t) => t.includes("no older messages")));
   expect(texts("#honk").at(-1)).toBe("The server has no older messages in #honk.");
@@ -365,7 +365,7 @@ test("/history gets past a second with more Lines on screen than it asks for", a
 });
 
 test("/history says so when the server has only the Lines on screen", async () => {
-  await inHonk();
+  await inHonkWithHistory();
   irc.say("alice", "#honk", "only line");
   await until(() => texts("#honk").includes("only line"));
   m.handleInput("/history 5");
