@@ -1,6 +1,6 @@
 import { type Action, keyName } from "../keys.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
-import { isChannelName } from "./names.ts";
+import { ANY_CHANTYPES, isChannelName } from "./names.ts";
 import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
@@ -66,7 +66,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "In *status, close the server, and forget one you added",
     example: "/close #rust",
   },
-  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", isChannelName), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
+  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", (w) => isChannelName(w, ANY_CHANTYPES)), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
@@ -520,8 +520,8 @@ export function modeLines(change: string, args: readonly string[], limit: number
  * undefined when `args` is a topic to set. topicToDelete(["-delete", "#go"]) -> "#go",
  * and topicToDelete(["-delete", "me"]) -> undefined, so "-delete me" is the new topic.
  */
-export function topicToDelete(args: readonly string[]): string | undefined {
+export function topicToDelete(args: readonly string[], chantypes: string): string | undefined {
   if (args[0]?.toLowerCase() !== "-delete" || args.length > 2) return undefined;
   const channel = args[1] ?? "";
-  return channel === "" || isChannelName(channel) ? channel : undefined;
+  return channel === "" || isChannelName(channel, chantypes) ? channel : undefined;
 }

@@ -14,7 +14,7 @@ import { joinText, kickText, modeText, nickText, partText, quitText, renameText,
 import type { LineTags } from "./ircLine.ts";
 import type { EventView } from "./logRecorder.ts";
 import { batchOf, type Line, type ViewOf } from "./protocol/index.ts";
-import { casemappingOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, chantypesOf, isChannelName, sameNick, STATUS_BUFFER } from "./names.ts";
 import type { UserLists } from "./userList.ts";
 import { applyUserModes } from "./userModes.ts";
 import type { BufferKind, BufferState, ChatMessage, NickEntry, ServerState } from "../types.ts";
@@ -174,14 +174,14 @@ export class Membership {
   mode(serverId: string, users: UserLists, v: ViewOf<"mode">, tags: LineTags): void {
     users.mode(v.target, v.modes);
     const modes = v.modes.join(" ");
-    if (isChannelName(v.target)) {
+    const server = this.host.server(serverId);
+    if (isChannelName(v.target, chantypesOf(server))) {
       // One with no source can't go in the Log, so it does not show either.
       if (!v.nick || !this.host.openBuffer(serverId, v.target, "channel")) return this.host.emit();
       this.host.log(serverId, v.target, tags, v);
       this.host.show(serverId, v.target, makeMessage("system", modeText(v.nick, modes), { tags, modeChange: { by: v.nick, args: v.modes } }));
       return;
     }
-    const server = this.host.server(serverId);
     if (!sameNick(v.target, server?.nick, casemappingOf(server))) return this.host.emit();
     if (server) server.userModes = applyUserModes(server.userModes ?? "", v.modes[0] ?? "");
     const self = !v.nick || sameNick(v.nick, server?.nick, casemappingOf(server));

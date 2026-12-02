@@ -65,18 +65,18 @@ describe("dmTargets", () => {
 
   test("lists the nicks and leaves out channels", () => {
     const lines = [target("alice"), target("#honk"), target("bob")];
-    expect(dmTargets(lines, ["goose"], "rfc1459")).toEqual(["alice", "bob"]);
+    expect(dmTargets(lines, ["goose"], "rfc1459", "#&")).toEqual(["alice", "bob"]);
   });
 
   test("leaves out your own nicks, old and new", () => {
     const lines = [target("Goose"), target("goose_"), target("alice")];
-    expect(dmTargets(lines, ["goose", "goose_"], "rfc1459")).toEqual(["alice"]);
+    expect(dmTargets(lines, ["goose", "goose_"], "rfc1459", "#&")).toEqual(["alice"]);
   });
 
   test("lists a nick once, as the server's casemapping folds it", () => {
-    expect(dmTargets([target("alice"), target("Alice")], ["goose"], "rfc1459")).toEqual(["alice"]);
-    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "rfc1459")).toEqual(["bob^"]);
-    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "ascii")).toEqual([
+    expect(dmTargets([target("alice"), target("Alice")], ["goose"], "rfc1459", "#&")).toEqual(["alice"]);
+    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "rfc1459", "#&")).toEqual(["bob^"]);
+    expect(dmTargets([target("bob^"), target("Bob~")], ["goose"], "ascii", "#&")).toEqual([
       "bob^",
       "Bob~",
     ]);
@@ -92,6 +92,7 @@ describe("dmTargets", () => {
         ],
         ["goose"],
         "rfc1459",
+        "#&",
       ),
     ).toEqual([]);
   });

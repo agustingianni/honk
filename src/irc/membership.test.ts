@@ -3,7 +3,7 @@ import { server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
-import { bufferKindFor, nameKey, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, DEFAULT_CHANTYPES, nameKey, STATUS_BUFFER } from "./names.ts";
 import { UserLists } from "./userList.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -16,7 +16,7 @@ const TAGS: LineTags = { time: 0, timeFromServer: false };
  */
 function setup(...buffers: string[]) {
   const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
   const shown: string[] = [];
   /** The `event` of each Line shown, as "nick move", or "-" for none. */
   const moves: string[] = [];
@@ -32,7 +32,7 @@ function setup(...buffers: string[]) {
     },
     log: (_id, buffer, _tags, v) => {
       // An Event the Log leaves out shows here too, so no test misses it.
-      const e = eventOf(v)?.event;
+      const e = eventOf(v, DEFAULT_CHANTYPES)?.event;
       logged.push(e ? `${buffer}: ${e.kind} ${e.nick}` : `${buffer}: (not logged)`);
     },
     openBuffer: (_id, name, kind) => {

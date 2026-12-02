@@ -12,12 +12,12 @@ import {
   removeBuffer,
   renameBuffer,
 } from "./buffers.ts";
-import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
 function server(...names: string[]): ServerState {
   const s = testServer("lab");
-  for (const name of [STATUS_BUFFER, ...names]) addBuffer(s, createBuffer(name, bufferKindFor(name)));
+  for (const name of [STATUS_BUFFER, ...names]) addBuffer(s, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
   return s;
 }
 

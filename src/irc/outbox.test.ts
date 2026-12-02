@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, putBuffer, renameBuffer } from "./buffers.ts";
 import { Outbox, type OutboxHost } from "./outbox.ts";
-import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
 import { formatMessage, type Session } from "./protocol/index.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -16,7 +16,7 @@ const echoTags = (more: Partial<LineTags> = {}): LineTags => ({ time: Date.now()
  */
 function setup(caps: string[] = []) {
   const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, "#rust", "bob"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  for (const name of [STATUS_BUFFER, "#rust", "bob"]) addBuffer(server, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
   const wire: string[] = [];
   const logged: string[] = [];
   const session = {

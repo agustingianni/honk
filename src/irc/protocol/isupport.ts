@@ -5,7 +5,7 @@
  */
 
 import { parsePrefix } from "./channels.ts";
-import { nameKey, parseCasemapping, type Casemapping } from "../names.ts";
+import { DEFAULT_CHANTYPES, nameKey, parseCasemapping, type Casemapping } from "../names.ts";
 
 /** STATUSMSG when the server sends none. */
 export const DEFAULT_STATUSMSG = "@+";
@@ -168,6 +168,14 @@ export class Isupport {
    */
   get statusmsg(): string {
     return this.get("STATUSMSG") ?? DEFAULT_STATUSMSG;
+  }
+
+  /**
+   * The characters a channel name starts with, such as "#&". "#&" before 005 and when
+   * the server sends none (RFC 2812), "" for "CHANTYPES" with no value: no channels.
+   */
+  get chantypes(): string {
+    return this.get("CHANTYPES") ?? DEFAULT_CHANTYPES;
   }
 
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */

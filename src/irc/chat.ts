@@ -17,6 +17,7 @@ import type { LineTags } from "./ircLine.ts";
 import type { ChatInput } from "./logRecorder.ts";
 import {
   casemappingOf,
+  chantypesOf,
   isChannelName,
   isUserSender,
   mentionsHighlight,
@@ -74,10 +75,11 @@ export class Chat {
     const server = this.host.server(serverId);
     const from = v.from || "server";
     const self = sameNick(from, server?.nick, casemappingOf(server));
-    const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId));
+    const chantypes = chantypesOf(server);
+    const { target: to, text } = statusLine(v.target, v.text, self, this.host.statusmsg(serverId), chantypes);
     // The echo of a /notice you sent here takes over the line already shown (echo.ts).
     if (self && this.host.takeEcho(serverId, to, { kind: "notice", text }, tags)) return;
-    const target = isChannelName(to) ? to : STATUS_BUFFER;
+    const target = isChannelName(to, chantypes) ? to : STATUS_BUFFER;
     const logTarget = noticeLogTarget(server, to, from, self);
     this.host.show(
       serverId,
@@ -105,9 +107,10 @@ export class Chat {
     if (!server) return;
     const from = nick || UNKNOWN_SENDER;
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
-    const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId));
+    const chantypes = chantypesOf(server);
+    const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
     // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
-    if (!isSelf && !isChannelName(target)) this.host.renameBuffer(serverId, target, target);
+    if (!isSelf && !isChannelName(target, chantypes)) this.host.renameBuffer(serverId, target, target);
     // Someone who writes is back, so their next "is away" shows again, even with the same text.
     if (!isSelf) this.host.spoke(serverId, from);
     const isMention = !isSelf && this.host.isMentionIn(serverId, target, text);
@@ -163,7 +166,7 @@ export function isMentionIn(
 ): boolean {
   const nick = server?.nick;
   return (
-    !isChannelName(target) ||
+    !isChannelName(target, chantypesOf(server)) ||
     (nick !== undefined && mentionsNick(text, nick, casemappingOf(server))) ||
     mentionsHighlight(text, highlights)
   );
@@ -175,7 +178,7 @@ export function isMentionIn(
  * sender. A notice from the server itself ("irc.libera.chat") stays out.
  */
 function noticeLogTarget(server: ServerState | undefined, target: string, from: string, self: boolean): string | undefined {
-  if (isChannelName(target) || self) return target;
+  if (isChannelName(target, chantypesOf(server)) || self) return target;
   const toYou = sameNick(target, server?.nick, casemappingOf(server));
   return toYou && isUserSender(from) ? from : undefined;
 }

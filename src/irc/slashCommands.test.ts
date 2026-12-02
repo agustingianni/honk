@@ -6,7 +6,7 @@ import { holdsPassword } from "./commands.ts";
 import { Commands, type CommandHost } from "./slashCommands.ts";
 import { pinByCommand } from "./trust.ts";
 import { addBuffer, createBuffer } from "./buffers.ts";
-import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
 import { InvalidLineError, type Session } from "./protocol/index.ts";
 import { Isupport } from "./protocol/isupport.ts";
 import type { ServerConfig } from "../types.ts";
@@ -17,7 +17,7 @@ import type { ServerConfig } from "../types.ts";
  */
 function setup(buffer = "#rust", caps: string[] = []) {
   const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, "#rust", "alice"]) addBuffer(server, createBuffer(name, bufferKindFor(name)));
+  for (const name of [STATUS_BUFFER, "#rust", "alice"]) addBuffer(server, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
   const sent: string[] = [];
   const replies: string[] = [];
   const closed: string[] = [];
