@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { formatSize, offerAddress, offerText, parseAddress, parseDccOffer, MAX_OFFER_NAME } from "./offer.ts";
+import { formatSize, offerAddress, offerText, parseAddress, parseDccOffer, rejectText, MAX_OFFER_NAME } from "./offer.ts";
 
 describe("parseDccOffer", () => {
   test("reads a SEND with an IPv4 number, a port and a size", () => {
@@ -65,6 +65,10 @@ describe("addresses and the offer text", () => {
     expect(offerAddress("127.0.0.1")).toBe("2130706433");
     expect(offerAddress("255.255.255.255")).toBe("4294967295");
     expect(offerAddress("::1")).toBe("::1");
+  });
+
+  test("rejectText gives the name without quotes, as irssi and mIRC send it", () => {
+    expect(rejectText("my notes.txt")).toBe("DCC REJECT SEND my notes.txt");
   });
 
   test("offerText quotes a name with a space, and parses back to the same offer", () => {

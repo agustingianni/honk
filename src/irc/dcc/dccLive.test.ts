@@ -200,7 +200,7 @@ describe("DCC between two clients through fakeircd", () => {
     // bob's live answer.
     bob.handleInput(`/ctcp sender ${receiver.answer("notes.txt", 5000, token!)}`);
     expect(new Uint8Array(await receiver.finished)).toEqual(data);
-    await until(() => texts(sender, "*status").some((t) => t.startsWith("Sent notes.txt to bob (4.9 KB, ")));
+    await until(() => texts(sender, "*status").some((t) => t === "Sent notes.txt to bob (4.9 KB)."));
     expect(texts(sender, "*status")).toContain(`bob answered: connecting to 127.0.0.1 port ${receiver.port}...`);
     expect(texts(sender, "*status")).toContain("Connected to bob: sending notes.txt.");
     receiver.stop();
@@ -215,6 +215,8 @@ describe("DCC between two clients through fakeircd", () => {
     await until(() => texts(sender, "*status").some((t) => t.startsWith("Offering b.txt")));
     sender.handleInput("/dcc close 2");
     await until(() => texts(sender, "*status").at(-1) === "b.txt was not sent to bob: you closed it.");
+    // bob's client is told, so it stops showing the offer.
+    await until(() => irc.received.some((l) => l.command === "NOTICE" && l.params[0] === "bob" && l.params[1] === "\x01DCC REJECT SEND b.txt\x01"));
     sender.disconnectAll();
   });
 });
