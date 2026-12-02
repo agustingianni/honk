@@ -25,7 +25,7 @@ import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, cellWidth, HEADER_HEIGHT, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, cellWidth, useBarRows, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -481,6 +481,7 @@ export function ChatPane({
   jump,
   scrollFrames,
 }: ChatPaneProps) {
+  const bar = useBarRows();
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
@@ -896,9 +897,7 @@ export function ChatPane({
     >
       {/* Top topic header */}
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={2}
         paddingRight={2}
         backgroundColor={theme.bgBase}

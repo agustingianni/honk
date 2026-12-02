@@ -86,6 +86,12 @@ export interface AppConfig {
    */
   joinPart?: JoinPartMode;
   /**
+   * Whether the headers and the status bar keep a row of padding above and below:
+   * "comfortable" keeps it, "compact" drops it, and "auto" (the default) drops it on a
+   * screen with fewer than 30 rows. See isCompact in src/ui/display.ts.
+   */
+  density?: Density;
+  /**
    * The time on each chat line, such as "HH:mm:ss", in the config file or with
    * --timestamps. An unknown format is kept so startup can warn about it. See
    * src/ui/timeFormat.ts.
@@ -151,6 +157,10 @@ export type MessageKind =
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
+
+/** The values of the "density" config key. */
+export const DENSITIES = ["auto", "comfortable", "compact"] as const;
+export type Density = (typeof DENSITIES)[number];
 
 /**
  * The values of "images.preview": "click" (the default) shows a placeholder line under

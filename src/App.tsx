@@ -14,7 +14,7 @@ import type { LogContext } from "./log/search.ts";
 import { ChatPane } from "./ui/ChatPane.tsx";
 import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
-import { setWidthMethod } from "./ui/display.ts";
+import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
 import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { canListChannels } from "./ui/channelSearch.ts";
@@ -28,7 +28,7 @@ import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
-import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
+import type { ChatMessage, Density, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
@@ -58,6 +58,8 @@ interface AppProps {
   joinPart: JoinPartMode;
   /** The status bar shows the lag above this many seconds; false never. From the config. */
   lagThreshold: number | false;
+  /** The "density" config key: whether the headers and the status bar keep their padding. */
+  density: Density;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -105,6 +107,7 @@ export function App({
   nickColumnMax,
   joinPart,
   lagThreshold,
+  density,
   copyText,
   imageProtocol,
   loadImage,
@@ -511,6 +514,7 @@ export function App({
 
   return (
     <ThemeVersion.Provider value={themeVersion}>
+      <Compact.Provider value={isCompact(density, height)}>
       <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse}>
       <box
         flexDirection="column"
@@ -648,6 +652,7 @@ export function App({
         )}
       </box>
       </ImagePreviewProvider>
+      </Compact.Provider>
     </ThemeVersion.Provider>
   );
 }

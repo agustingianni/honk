@@ -14,6 +14,8 @@ import {
   CTCP_TIMES,
   DCC_PASSIVE,
   type DccPassive,
+  DENSITIES,
+  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
@@ -405,6 +407,12 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
     );
   }
+  const density = parsed.density ?? undefined;
+  if (density !== undefined && !DENSITIES.includes(density)) {
+    throw new ConfigError(
+      `${path}: "density" must be one of ${DENSITIES.map((d) => `"${d}"`).join(", ")}, not ${JSON.stringify(density)}`,
+    );
+  }
   const lagThreshold = parsed.lagThreshold ?? undefined;
   if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
     throw new ConfigError(
@@ -457,6 +465,7 @@ function readConfigFile(path: string): AppConfig | null {
     timestamps,
     nickColumnMax,
     joinPart,
+    density,
     lagThreshold,
     logs,
     highlights,
@@ -504,6 +513,7 @@ export interface AddedServer {
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
   joinPart: JoinPartMode;
+  density: Density;
   lagThreshold: number | false;
   images: ImageSettings;
   /**
@@ -636,6 +646,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     ...config,
     nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
     joinPart: config.joinPart ?? "all",
+    density: config.density ?? "auto",
     lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };

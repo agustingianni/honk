@@ -1,14 +1,35 @@
 import { measureEditText, type BorderSides, type BorderStyle, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
+import { createContext, useContext } from "react";
 import { theme } from "../theme.ts";
-import type { BufferState, ConnectionStatus, ServerState } from "../types.ts";
+import type { BufferState, ConnectionStatus, Density, ServerState } from "../types.ts";
 import { isPersonal } from "../irc/names.ts";
 import { glyphs } from "./glyphs.ts";
 
+/** With "density": "auto", a screen with fewer rows than this is compact. */
+const COMPACT_BELOW_ROWS = 30;
+
+/** Whether the headers and the status bar drop their padding, from the "density" key. */
+export function isCompact(density: Density, rows: number): boolean {
+  return density === "compact" || (density === "auto" && rows < COMPACT_BELOW_ROWS);
+}
+
+/** True when the screen is compact. App sets it from the screen height and the "density" key. */
+export const Compact = createContext(false);
+
+const COMFORTABLE_BAR = { height: 3, paddingTop: 1, paddingBottom: 1 };
+const COMPACT_BAR = { height: 1, paddingTop: 0, paddingBottom: 0 };
+
 /**
- * Rows of the three top headers (sidebar, chat, user list). They must match so the
- * headers line up as one bar: a row of padding, the text, a row of padding.
+ * The size of the three top headers (sidebar, chat, user list) and the status bar. The
+ * headers use the same one, so they line up as one bar: a row of padding, the text, a
+ * row of padding, or only the text on a compact screen (#37).
+ *
+ *   const bar = useBarRows();
+ *   return <box {...bar} paddingLeft={2}>...</box>;
  */
-export const HEADER_HEIGHT = 3;
+export function useBarRows(): typeof COMFORTABLE_BAR {
+  return useContext(Compact) ? COMPACT_BAR : COMFORTABLE_BAR;
+}
 
 /** Scrolls a search hit's row a third of the way down, with the Lines before it above. */
 export function scrollHitIntoView(sb: ScrollBoxRenderable, childId: string): void {
