@@ -16,6 +16,8 @@
 //   below 3:1 on any background that text is drawn on (the chat, the panels,
 //   selected and hovered rows) is moved toward the bright text until it
 //   reaches 3:1 on all of them. Muted text is moved the same way to 2:1.
+//   When even the bright text cannot reach that, the color stops there, and
+//   a user theme gets a warning (see readabilityProblem).
 // There is no hue check: Gruvbox's yellow-green "green" or Rose Pine's teal
 // cannot be told apart from a mistake.
 
@@ -262,6 +264,57 @@ export function schemeToTheme(scheme: Scheme): Theme {
  */
 export function readableOn(color: string, bright: string, surfaces: readonly string[]): string {
   return stepUntil(color, bright, surfaces, MIN_ACCENT_CONTRAST);
+}
+
+// What each background is, and which slot to change when text on it is hard to read.
+// Typed by the Theme's bg keys, so a new background cannot be left out.
+const SURFACES: Record<Extract<keyof Theme, `bg${string}`>, [name: string, slot: string]> = {
+  bgBase: ["the chat", "base05"],
+  bgSidebar: ["the channel list", "base05"],
+  bgNicklist: ["the nick list", "base05"],
+  bgHeader: ["the topic bar", "base05"],
+  bgFooter: ["the status bar", "base05"],
+  bgInput: ["the input bar", "base05"],
+  bgActiveRow: ["the selected row", "base02"],
+  bgMention: ["a mention row", "base08"],
+  bgOverlay: ["the omnibox", "base05"],
+  bgOverlaySel: ["the selected omnibox row", "base02"],
+  bgRowHover: ["a row under the mouse", "base02"],
+  bgActiveRowHover: ["the selected row under the mouse", "base02"],
+  bgOverlayHover: ["an omnibox row under the mouse", "base02"],
+};
+
+/**
+ * Why `t` is hard to read, or undefined when it is not: the accents, nick
+ * colors or muted text that stayed below their minimum contrast because no
+ * step reached it. Names the one background where the contrast is furthest
+ * below its minimum, such as
+ * "accents are hard to read on the selected row (2.4:1); try a softer base02".
+ */
+export function readabilityProblem(t: Theme): string | undefined {
+  const accents = [t.accent, t.accentAlt, t.green, t.yellow, t.red, t.cyan, t.orange, ...t.nickPalette];
+  const texts: [what: string, colors: string[], min: number][] = [
+    ["accents", accents, MIN_ACCENT_CONTRAST],
+    ["muted text", [t.fgMuted], MIN_MUTED_CONTRAST],
+  ];
+  let worst: { what: string; key: keyof typeof SURFACES; ratio: number; shortfall: number } | undefined;
+  for (const [what, colors, min] of texts) {
+    for (const color of colors) {
+      for (const key of Object.keys(SURFACES) as (keyof typeof SURFACES)[]) {
+        const ratio = contrast(color, t[key]);
+        const shortfall = ratio / min;
+        if (shortfall < 1 && (worst === undefined || shortfall < worst.shortfall)) {
+          worst = { what, key, ratio, shortfall };
+        }
+      }
+    }
+  }
+  if (worst === undefined) return undefined;
+  const [name, slot] = SURFACES[worst.key];
+  // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
+  const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
+  const advice = slot === "base05" ? "try a base05 with more contrast" : `try a softer ${slot}`;
+  return `${worst.what} are hard to read on ${name} (${ratio}:1); ${advice}`;
 }
 
 // --- color math -------------------------------------------------------------

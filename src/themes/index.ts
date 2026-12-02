@@ -5,7 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { checkScheme, schemeToTheme, type Theme } from "./scheme.ts";
+import { checkScheme, readabilityProblem, schemeToTheme, type Theme } from "./scheme.ts";
 
 import { BUNDLED } from "./bundled.ts";
 
@@ -110,7 +110,8 @@ export function userThemesDir(): string {
 
 /**
  * Reads every *.yaml and *.yml file in `dir`. A file that cannot be read or
- * fails the checks is skipped, with a warning that says why.
+ * fails the checks is skipped, with a warning that says why. A theme whose
+ * accents or muted text stay hard to read loads, with one warning.
  */
 export function loadUserThemes(dir: string = userThemesDir()): {
   entries: ThemeEntry[];
@@ -136,13 +137,17 @@ export function loadUserThemes(dir: string = userThemesDir()): {
       continue;
     }
     const { scheme } = checked;
+    const theme = schemeToTheme(scheme);
+    // The theme still loads: its colors are as readable as this scheme allows.
+    const problem = readabilityProblem(theme);
+    if (problem) warnings.push(`theme "${id}": ${problem}`);
     entries.push({
       id,
       name: scheme.name,
       author: scheme.author,
       variant: scheme.variant,
       source: "user",
-      theme: schemeToTheme(scheme),
+      theme,
     });
   }
   return { entries, warnings };
