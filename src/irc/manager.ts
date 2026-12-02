@@ -1412,6 +1412,8 @@ export class IrcManager {
           return this.onTooLong(serverId, conn);
         case "sent":
           return this.outbox.sent(serverId, ev.line);
+        case "lag":
+          return this.onLag(serverId, ev.ms, ev.waitingSince);
       }
     } catch (err) {
       this.reportBug(
@@ -1436,6 +1438,15 @@ export class IrcManager {
     })();
   }
 
+  /** A lag probe went, or its PONG came. The status bar shows the lag (#367). */
+  private onLag(serverId: string, ms: number | undefined, waitingSince: number | undefined): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    server.lagMs = ms;
+    server.lagWaitingSince = waitingSince;
+    this.emit();
+  }
+
   private onState(serverId: string, conn: Connection, st: SessionState): void {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
@@ -1445,6 +1456,11 @@ export class IrcManager {
     // Your user modes are gone on any new login, also a second 001 on the same link
     // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
     server.userModes = undefined;
+    // The lag of a link that ended means nothing for the next one.
+    if (st.kind !== "registered") {
+      server.lagMs = undefined;
+      server.lagWaitingSince = undefined;
+    }
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;

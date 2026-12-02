@@ -30,6 +30,8 @@ import { addressScope, unmapped } from "./irc/dcc/address.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;
+/** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
+export const DEFAULT_LAG_THRESHOLD = 1;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
@@ -388,6 +390,12 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
     );
   }
+  const lagThreshold = parsed.lagThreshold ?? undefined;
+  if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
+    throw new ConfigError(
+      `${path}: "lagThreshold" must be a number of seconds, such as 1, or false, not ${JSON.stringify(lagThreshold)}`,
+    );
+  }
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   const highlights = readHighlights(path, parsed.highlights);
@@ -434,6 +442,7 @@ function readConfigFile(path: string): AppConfig | null {
     timestamps,
     nickColumnMax,
     joinPart,
+    lagThreshold,
     logs,
     highlights,
     ...(dcc ? { dcc } : {}),
@@ -479,6 +488,7 @@ export interface AddedServer {
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
   joinPart: JoinPartMode;
+  lagThreshold: number | false;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -610,6 +620,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     ...config,
     nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
     joinPart: config.joinPart ?? "all",
+    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }
