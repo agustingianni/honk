@@ -38,6 +38,7 @@ import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./mo
 import { bufferKindFor, casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
+import { keyName } from "../keys.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
@@ -373,7 +374,7 @@ export class Commands {
         for (const c of SLASH_COMMANDS) {
           reply(`${syntax(c)} - ${description(c)}`);
         }
-        reply("Press Ctrl+K for the omnibox, then ? to see what it does. Ctrl+F searches your chat logs.");
+        reply(helpFooter());
         return;
       }
 
@@ -1000,4 +1001,19 @@ export class Commands {
         );
     }
   }
+}
+
+/**
+ * The last line of /help: "Press Ctrl+K for the omnibox, then ? to see what it does.
+ * Ctrl+F searches your chat logs.", naming the keys in use.
+ */
+function helpFooter(): string {
+  const omnibox = keyName("omnibox");
+  const search = keyName("search");
+  return [
+    omnibox && `Press ${omnibox} for the omnibox, then ? to see what it does.`,
+    search ? `${search} searches your chat logs.` : "/search searches your chat logs.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { altKey, applyPlatform, optionKeyHint } from "./altKey.ts";
+import { altKey, applyPlatform } from "./keys.ts";
+import { optionKeyHint } from "./optionKeyHint.ts";
 import { SLASH_COMMANDS } from "./irc/commands.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";

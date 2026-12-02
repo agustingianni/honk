@@ -1,5 +1,6 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
-import { optionKeyHint } from "../altKey.ts";
+import { optionKeyHint } from "../optionKeyHint.ts";
+import { keyName } from "../keys.ts";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -458,6 +459,12 @@ function NickLabel({
       )}
     </Clickable>
   );
+}
+
+/** " (Ctrl+F)", the key that searches the log, or nothing when it has none. */
+function searchKeyText(): string {
+  const key = keyName("search");
+  return key ? ` (${key})` : "";
 }
 
 export function ChatPane({
@@ -941,7 +948,7 @@ export function ChatPane({
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
           {buffer?.scrollbackFull && (
             <text fg={theme.fgMuted} paddingLeft={2}>
-              {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}
+              {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log${searchKeyText()} for older ones.`}
             </text>
           )}
           {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {

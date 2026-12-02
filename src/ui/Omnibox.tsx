@@ -1,6 +1,6 @@
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { altKey } from "../altKey.ts";
+import { keyName, matches } from "../keys.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
@@ -137,6 +137,16 @@ const SEARCH_HELP = [
   "from:alice  in:#rust  on:libera",
   "after:2026-09-01  before:2026-10-01",
 ];
+
+/**
+ * The keys the channel list names in its placeholder:
+ * "Enter joins, ^R reloads, ^S small ones". A key without a binding is left out.
+ */
+function channelListKeys(canListSmall: boolean): string {
+  const reload = keyName("reloadChannels", "short");
+  const small = canListSmall ? keyName("smallChannels", "short") : undefined;
+  return ["Enter joins", reload && `${reload} reloads`, small && `${small} small ones`].filter(Boolean).join(", ");
+}
 
 /** The matched positions that fall in the first `length` characters: the label's part. */
 function labelHighlights(match: FuzzyMatch, length: number, offset = 0): number[] {
@@ -585,7 +595,7 @@ export function Omnibox({
         mode("help-slash", "/", theme.cyan, "Run a slash command, with its usage shown", "/"),
         mode("help-users", "@", theme.accentAlt, "Find a user and open a DM", "@"),
         mode("help-channels", "#", theme.cyan, "Filter channels or join a new #channel", "#"),
-        { ...searchRow("help-search", "^F"), labelColor: theme.green, detail: "Search your chat logs" },
+        { ...searchRow("help-search", keyName("search", "short") ?? "/search"), labelColor: theme.green, detail: "Search your chat logs" },
       ]);
     }
 
@@ -697,7 +707,7 @@ export function Omnibox({
             id: "cmd-close",
             label: `Channel: Close ${active.buffer}`,
             detail: activeServer?.name,
-            hint: altKey("W"),
+            hint: keyName("closeBuffer", "short"),
             onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
@@ -712,7 +722,7 @@ export function Omnibox({
           {
             id: "cmd-close",
             label: `User: Close DM with ${active.buffer}`,
-            hint: altKey("W"),
+            hint: keyName("closeBuffer", "short"),
             onSelect: () => onRunCommand(`/close ${active.buffer}`),
           },
         );
@@ -756,7 +766,7 @@ export function Omnibox({
           onSelect: () => onRunCommand("/history"),
         });
       }
-      add(searchRow("cmd-search", "Chat: Search the Log...", "^F"));
+      add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
       add({
         id: "cmd-clear",
         label: "Chat: Clear Buffer",
@@ -765,11 +775,11 @@ export function Omnibox({
       });
       add(
         themeAction("cmd-theme"),
-        { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: "^B", onSelect: onToggleSidebar },
+        { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: keyName("toggleSidebar", "short"), onSelect: onToggleSidebar },
         {
           id: "cmd-nicklist",
           label: "View: Toggle User List",
-          hint: altKey("U"),
+          hint: keyName("toggleUserList", "short"),
           onSelect: onToggleNicklist,
         },
       );
@@ -795,7 +805,7 @@ export function Omnibox({
           add({
             id: `cmd-list-${s.id}`,
             label: `Server: List Channels on ${s.name}`,
-            hint: s.id === activeServer?.id ? altKey("L") : undefined,
+            hint: s.id === activeServer?.id ? keyName("listChannels", "short") : undefined,
             historyKey: "cmd-list",
             onSelect: () => openChannels(s.id, ""),
             keepOpen: true,
@@ -1018,11 +1028,11 @@ export function Omnibox({
       moveSelection(-1);
       return;
     }
-    if (channelServer && key.ctrl && key.name === "r") {
+    if (channelServer && matches(key, "reloadChannels")) {
       onRequestChannels(channelServer.id, { includeSmall });
       return;
     }
-    if (channelServer?.canListSmall && key.ctrl && key.name === "s") {
+    if (channelServer?.canListSmall && matches(key, "smallChannels")) {
       onRequestChannels(channelServer.id, { includeSmall: !includeSmall });
       return;
     }
@@ -1076,9 +1086,7 @@ export function Omnibox({
               : mode === "search"
                 ? `Search your chat logs${glyphs.ellipsis}`
                 : mode === "channels"
-                  ? `Search channels${glyphs.ellipsis} (Enter joins, ^R reloads${
-                      channelServer?.canListSmall ? ", ^S small ones" : ""
-                    })`
+                  ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
           backgroundColor={theme.bgInput}

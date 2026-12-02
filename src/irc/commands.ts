@@ -1,4 +1,4 @@
-import { altKey } from "../altKey.ts";
+import { alsoKey, keyName } from "../keys.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
 import { hidePasswords, redact } from "./protocol/redact.ts";
@@ -62,7 +62,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     summary: "Close a channel or DM",
     // A getter: the key's name is "Option+W" on macOS, known only after applyPlatform.
     get more() {
-      return `Also ${altKey("W")}. In *status, close the server, and forget one you added`;
+      const also = alsoKey("closeBuffer");
+      return `${also ? `${also}. ` : ""}In *status, close the server, and forget one you added`;
     },
     example: "/close #rust",
   },
@@ -214,13 +215,25 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
-  { name: "search", args: [rest("[words]")], summary: "Search your chat logs", more: "Also Ctrl+F", example: "/search borrow checker" },
+  {
+    name: "search",
+    args: [rest("[words]")],
+    summary: "Search your chat logs",
+    get more() {
+      return alsoKey("search");
+    },
+    example: "/search borrow checker",
+  },
   {
     name: "preview",
     args: [arg("[url]")],
     summary: "Show the image of a link",
-    more:
-      'With no link, the newest image link in this buffer, as Ctrl+O does. A click on the [image] line under a link shows it too. Nothing is downloaded before you ask. Set "images": {"preview": "off"} in the config to turn previews off',
+    get more() {
+      const key = keyName("preview");
+      return (
+        `With no link, the newest image link in this buffer${key ? `, as ${key} does` : ""}. A click on the [image] line under a link shows it too. Nothing is downloaded before you ask. Set "images": {"preview": "off"} in the config to turn previews off`
+      );
+    },
     example: "/preview https://example.com/cat.png",
   },
   {
@@ -228,7 +241,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     args: [rest("[words]")],
     summary: "List and search this server's channels",
     get more() {
-      return `Also ${altKey("L")}`;
+      return alsoKey("listChannels");
     },
     example: "/list rust",
   },
