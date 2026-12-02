@@ -1,13 +1,39 @@
 /**
- * SASL mechanisms behind one small interface, so SCRAM can be added later. honk's
- * config names the method (`authMethod`): "sasl" is PLAIN, "saslExternal" is EXTERNAL
- * with the TLS client certificate.
+ * SASL mechanisms behind one small interface. honk's config names the method
+ * (`authMethod`): "sasl" is SCRAM-SHA-256 when the server offers it, else PLAIN;
+ * "scram" is SCRAM-SHA-256 only; "saslExternal" is EXTERNAL with the TLS client
+ * certificate.
  */
+
+import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
+import { parseKv } from "./isupport.ts";
+import { saslprep } from "./saslprep.ts";
 
 export interface Mechanism {
   readonly name: string;
-  /** The answer to one server challenge (empty for "AUTHENTICATE +"). */
+  /**
+   * The answer to one server challenge (empty for "AUTHENTICATE +"). It throws a
+   * SaslAbort when the server's message is wrong: honk then sends "AUTHENTICATE *".
+   */
   respond(challenge: Uint8Array): Uint8Array;
+  /**
+   * For a mechanism where the server proves it knows the password (SCRAM): true once it
+   * did. A 903 before that comes from a server that skipped its proof.
+   */
+  done?(): boolean;
+}
+
+/**
+ * Why honk stopped a SASL exchange: a sentence for the user. `refused` is the server
+ * saying no to the account or password (SCRAM's e=), as a 904 would.
+ */
+export class SaslAbort extends Error {
+  constructor(
+    message: string,
+    readonly refused = false,
+  ) {
+    super(message);
+  }
 }
 
 const utf8 = new TextEncoder();
@@ -35,4 +61,85 @@ export function authenticateLines(payload: Uint8Array): string[] {
   for (let i = 0; i < b64.length; i += 400) out.push(`AUTHENTICATE ${b64.slice(i, i + 400)}`);
   if (b64.length % 400 === 0) out.push("AUTHENTICATE +");
   return out;
+}
+
+/** The most PBKDF2 rounds honk runs: they block the UI, about 0.3 s for a million. */
+const MAX_ITERATIONS = 1_000_000;
+/** RFC 7677: fewer rounds make the proof cheap to guess the password from. */
+const MIN_ITERATIONS = 4096;
+
+/**
+ * SCRAM-SHA-256 (RFC 5802, RFC 7677) without channel binding. The client sends its
+ * nonce, the server answers with its nonce, salt and rounds, the client proves it knows
+ * the password, and the server proves it knows it too:
+ *
+ *   C: n,,n=user,r=rOprNGfwEbeRWgbNEkqO
+ *   S: r=rOprNGfwEbeRWgbNEkqO%hvYDp...,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096
+ *   C: c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDp...,p=dHzbZapWIk4jUhN+Ute9...
+ *   S: v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=
+ *   C: (empty)
+ *
+ * A wrong server proof, or a server message honk can't use, throws a SaslAbort.
+ */
+export function scram(account: string, password: string, nonce = randomBytes(18).toString("base64")): Mechanism {
+  const clientFirstBare = `n=${escapeName(normalize(account))},r=${nonce}`;
+  /** After the client proof: `{ verify }`, the server signature honk expects back. */
+  let step: "first" | "final" | { verify: Buffer } | "done" = "first";
+  const hmac = (key: Buffer, text: string) => createHmac("sha256", key).update(text).digest();
+  const text = (b: Uint8Array) => Buffer.from(b).toString("utf8");
+  return {
+    name: "SCRAM-SHA-256",
+    done: () => step === "done",
+    respond(challenge) {
+      if (typeof step === "object") {
+        const f = parseKv(text(challenge));
+        const e = f.get("e");
+        if (e !== undefined) throw new SaslAbort(e, true);
+        const v = Buffer.from(f.get("v") ?? "", "base64");
+        if (v.length !== step.verify.length || !timingSafeEqual(v, step.verify)) {
+          throw new SaslAbort("The server's SCRAM proof is wrong: it does not know your password, so it may not be the real server.");
+        }
+        step = "done";
+        return new Uint8Array(0);
+      }
+      switch (step) {
+        case "first":
+          step = "final";
+          return utf8.encode(`n,,${clientFirstBare}`);
+        case "final": {
+          const serverFirst = text(challenge);
+          const f = parseKv(serverFirst);
+          if (f.has("m")) throw new SaslAbort("The server asked for a SCRAM extension honk does not know.");
+          const r = f.get("r");
+          const s = f.get("s");
+          const i = Number(f.get("i"));
+          if (!r || !r.startsWith(nonce) || r.length === nonce.length || !s || !Number.isInteger(i) || i < 1) {
+            throw new SaslAbort("The server's SCRAM message is broken.");
+          }
+          if (i < MIN_ITERATIONS) throw new SaslAbort(`The server asked for only ${i} SCRAM rounds, fewer than the ${MIN_ITERATIONS} RFC 7677 asks for.`);
+          if (i > MAX_ITERATIONS) throw new SaslAbort(`The server asked for ${i} SCRAM rounds, more than honk runs (${MAX_ITERATIONS}).`);
+          const salted = pbkdf2Sync(normalize(password), Buffer.from(s, "base64"), i, 32, "sha256");
+          const clientKey = hmac(salted, "Client Key");
+          const withoutProof = `c=biws,r=${r}`;
+          const authMessage = `${clientFirstBare},${serverFirst},${withoutProof}`;
+          const signature = hmac(createHash("sha256").update(clientKey).digest(), authMessage);
+          const proof = Buffer.from(clientKey.map((b, k) => b ^ signature[k]!));
+          step = { verify: hmac(hmac(salted, "Server Key"), authMessage) };
+          return utf8.encode(`${withoutProof},p=${proof.toString("base64")}`);
+        }
+        case "done":
+          throw new SaslAbort("The server sent more SCRAM messages after its proof.");
+      }
+    },
+  };
+}
+
+/** RFC 5802: "=" and "," in a name are written "=3D" and "=2C". */
+function escapeName(name: string): string {
+  return name.replaceAll("=", "=3D").replaceAll(",", "=2C");
+}
+
+/** RFC 5802 Normalize(): SASLprep, or the string as it is when SASLprep refuses it. */
+function normalize(s: string): string {
+  return saslprep(s) || s;
 }

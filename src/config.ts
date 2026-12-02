@@ -54,8 +54,11 @@ export function sameHost(a: string | undefined, b: string | undefined): boolean 
   return a !== undefined && b !== undefined && a.toLowerCase() === b.toLowerCase();
 }
 
+/** The methods that log in with SASL, so --sasl keeps them. */
+const isSasl = (m: AuthMethod | undefined): boolean => m === "sasl" || m === "scram" || m === "saslExternal";
+
 /**
- * How honk logs in to a config entry: its "authMethod", else SASL PLAIN when it has a
+ * How honk logs in to a config entry: its "authMethod", else "sasl" when it has a
  * password, else not at all. /save uses it too, to leave out an "authMethod" the file
  * already means (see loginKeys).
  */
@@ -560,9 +563,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
           ...(wanted.tls !== undefined ? { tls } : {}),
           ...(wanted.nick ? { nick: wanted.nick } : {}),
           ...(password ? { password } : {}),
-          // --sasl switches the server to SASL PLAIN, but keeps saslExternal, also a SASL login.
-          // --password alone keeps the configured method, and is PLAIN on a server without one.
-          ...((flags.sasl === true ? existing.authMethod !== "saslExternal" : password && !existing.authMethod) ? { authMethod } : {}),
+          // --sasl switches the server to "sasl", but keeps saslExternal and scram, also SASL logins.
+          // --password alone keeps the configured method, and is "sasl" on a server without one.
+          ...((flags.sasl === true ? !isSasl(existing.authMethod) : password && !existing.authMethod) ? { authMethod } : {}),
           channels: mergeChannels(existing.channels, wanted.channels),
           autoConnect: true,
         }

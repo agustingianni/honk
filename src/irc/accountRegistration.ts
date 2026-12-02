@@ -16,7 +16,7 @@ import { usage } from "./commands.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
 import { wholeNumber } from "./protocol/isupport.ts";
-import { parseKv } from "./protocol/registration.ts";
+import { parseKv } from "./protocol/isupport.ts";
 import { reasonOf } from "./replies.ts";
 
 export { ACCOUNT_REGISTRATION_CAP } from "./protocol/registration.ts";

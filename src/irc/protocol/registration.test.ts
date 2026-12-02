@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseMessage } from "./message.ts";
 import { Registration, stsOut, type Fatal, type RegConfig, type RegOut } from "./registration.ts";
-import { external, plain } from "./sasl.ts";
+import { external, plain, scram } from "./sasl.ts";
 
 const WANT = ["server-time", "batch", "message-tags", "labeled-response", "draft/chathistory"];
 
@@ -171,6 +171,137 @@ describe("Registration", () => {
     expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "PLAIN", offered: ["EXTERNAL"] } });
     const ext = talk({ sasl: external() }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * PLAIN :are available SASL mechanisms"]);
     expect(ext.events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "EXTERNAL", offered: ["PLAIN"] } });
+  });
+
+  describe("SCRAM-SHA-256 (#376)", () => {
+    // RFC 7677, section 3.
+    const NONCE = "rOprNGfwEbeRWgbNEkqO";
+    const FIRST = `r=${NONCE}%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`;
+    const FINAL = "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=";
+    const PROOF = "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=";
+    const both = () => ({ sasl: plain("user", "pencil"), saslFirst: scram("user", "pencil", NONCE) });
+    /** The lines up to the server's first message: honk's next line is its proof. */
+    const toFinal = (mechs = "PLAIN,SCRAM-SHA-256") => [`:s CAP * LS :sasl=${mechs}`, ":s CAP * ACK :sasl", "AUTHENTICATE +", `AUTHENTICATE ${b64(FIRST)}`];
+    const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
+
+    test("offered: SCRAM instead of PLAIN, a full exchange, CAP END after 903", () => {
+      const { sent, r } = talk(both(), [
+        ...toFinal(),
+        `AUTHENTICATE ${b64(PROOF)}`,
+        ":s 903 user :SASL authentication successful",
+      ]);
+      expect(sent.slice(4)).toEqual([
+        "AUTHENTICATE SCRAM-SHA-256",
+        `AUTHENTICATE ${b64(`n,,n=user,r=${NONCE}`)}`,
+        `AUTHENTICATE ${b64(FINAL)}`,
+        "AUTHENTICATE +",
+        "CAP END",
+      ]);
+      expect(r.mechanism?.name).toBe("SCRAM-SHA-256");
+    });
+
+    test("not in the list, or no list: PLAIN as before", () => {
+      for (const ls of [":s CAP * LS :sasl=PLAIN", ":s CAP * LS :sasl"]) {
+        const { sent, r } = talk(both(), [ls, ":s CAP * ACK :sasl"]);
+        expect(sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+        expect(r.mechanism?.name).toBe("PLAIN");
+      }
+    });
+
+    test("a wrong server proof: AUTHENTICATE * and a fatal, no PLAIN retry", () => {
+      const { sent, events } = talk(both(), [
+        ...toFinal(),
+        `AUTHENTICATE ${b64("v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")}`,
+        ":s 906 user :SASL authentication aborted",
+      ]);
+      expect(sent.at(-1)).toBe("AUTHENTICATE *");
+      expect(sent).not.toContain("AUTHENTICATE PLAIN");
+      expect(sent).not.toContain("CAP END");
+      expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-aborted", text: expect.stringContaining("SCRAM proof is wrong") } }]);
+    });
+
+    test("e= in the server's last message: AUTHENTICATE * and sasl-failed, as a 904", () => {
+      const { sent, events } = talk(both(), [
+        ...toFinal("SCRAM-SHA-256"),
+        `AUTHENTICATE ${b64("e=invalid-proof")}`,
+      ]);
+      expect(sent.at(-1)).toBe("AUTHENTICATE *");
+      expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "AUTHENTICATE", text: "invalid-proof" } }]);
+    });
+
+    test("904 to SCRAM under sasl: PLAIN on the same connection, then 903 (no SCRAM key for the account)", () => {
+      const { sent, r, fatalCode } = talk(both(), [
+        ...toFinal(),
+        ":s 904 user :SASL authentication failed",
+        "AUTHENTICATE +",
+        ":s 903 user :SASL authentication successful",
+      ]);
+      expect(fatalCode).toBeUndefined();
+      expect(sent.slice(-4)).toEqual(["AUTHENTICATE " + b64(FINAL), "AUTHENTICATE PLAIN", "AUTHENTICATE " + b64("\0user\0pencil"), "CAP END"]);
+      expect(r.mechanism?.name).toBe("PLAIN");
+    });
+
+    test("a second 904, after the PLAIN retry, is sasl-failed", () => {
+      const { sent, events } = talk(both(), [
+        ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256",
+        ":s CAP * ACK :sasl",
+        ":s 904 user :SASL authentication failed",
+        "AUTHENTICATE +",
+        ":s 904 user :SASL authentication failed",
+      ]);
+      expect(sent.filter((l) => l === "AUTHENTICATE PLAIN").length).toBe(1);
+      expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed" } }]);
+    });
+
+    test("904 with no PLAIN in the list, or with authMethod scram: sasl-failed, no PLAIN; the hint only for scram", () => {
+      const cases: [Partial<RegConfig>, string, object][] = [
+        [both(), ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
+        [{ sasl: scram("user", "pencil", NONCE) }, ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256", { plainMayWork: true }],
+        [{ sasl: scram("user", "pencil", NONCE) }, ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
+      ];
+      for (const [cfg, ls, hint] of cases) {
+        const { sent, events } = talk(cfg, [ls, ":s CAP * ACK :sasl", ":s 904 user :SASL authentication failed"]);
+        expect(sent).not.toContain("AUTHENTICATE PLAIN");
+        expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed", ...hint } }]);
+      }
+    });
+
+    test("903 before the server's proof: a fatal, no CAP END", () => {
+      const { sent, fatalCode } = talk(both(), [
+        ...toFinal("SCRAM-SHA-256"),
+        ":s 903 user :SASL authentication successful",
+      ]);
+      expect(fatalCode).toBe("sasl-aborted");
+      expect(sent).not.toContain("CAP END");
+    });
+
+    test("a server message in 400-byte chunks is put back together", () => {
+      const long = `${FIRST},x=${"a".repeat(500)}`;
+      const chunks = b64(long).match(/.{1,400}/g)!;
+      const { sent } = talk(both(), [
+        ":s CAP * LS :sasl=SCRAM-SHA-256",
+        ":s CAP * ACK :sasl",
+        "AUTHENTICATE +",
+        ...chunks.map((c) => `AUTHENTICATE ${c}`),
+      ]);
+      // The extra attribute is in the signed text, so the proof is not the vector's.
+      expect(chunks.length).toBe(2);
+      expect(unb64(sent.at(-1)!)).toStartWith(FINAL.slice(0, FINAL.indexOf(",p=") + 3));
+    });
+
+    test("a server message of exactly 800 base64 letters ends with AUTHENTICATE +", () => {
+      const long = `${FIRST},x=`.padEnd(600, "a");
+      const chunks = b64(long).match(/.{1,400}/g)!;
+      expect(chunks.map((c) => c.length)).toEqual([400, 400]);
+      const lines = [":s CAP * LS :sasl=SCRAM-SHA-256", ":s CAP * ACK :sasl", "AUTHENTICATE +", ...chunks.map((c) => `AUTHENTICATE ${c}`)];
+      expect(talk(both(), lines).sent.at(-1)).toBe(`AUTHENTICATE ${b64(`n,,n=user,r=${NONCE}`)}`);
+      expect(unb64(talk(both(), [...lines, "AUTHENTICATE +"]).sent.at(-1)!)).toStartWith("c=biws,");
+    });
+
+    test("authMethod scram on a server without it: the fatal names SCRAM-SHA-256", () => {
+      const { events } = talk({ sasl: scram("user", "pencil") }, [":s CAP * LS :sasl=PLAIN"]);
+      expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "SCRAM-SHA-256", offered: ["PLAIN"] } });
+    });
   });
 
   test("433 three times adds _, the fourth is fatal (#166); InspIRCd's overrule (3 params) names the nick", () => {

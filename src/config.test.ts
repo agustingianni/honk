@@ -457,7 +457,11 @@ describe("tlsFingerprint", () => {
 describe("authMethod", () => {
   test("an unknown value is a ConfigError that names the allowed ones (#157)", () => {
     const err = String(loadError('{ "servers": [ { "host": "h", "password": "p", "authMethod": "external" } ] }'));
-    expect(err).toContain('"authMethod" must be one of "sasl", "saslExternal", "NickServ", not "external"');
+    expect(err).toContain('"authMethod" must be one of "sasl", "scram", "saslExternal", "NickServ", not "external"');
+  });
+
+  test("scram with a password is accepted (#376)", () => {
+    expect(load('{ "servers": [ { "host": "h", "password": "p", "authMethod": "scram" } ] }').servers[0]).toMatchObject({ authMethod: "scram", password: "p" });
   });
 
   test("saslExternal without tlsCert is a ConfigError: the server would answer 904", () => {
@@ -468,7 +472,7 @@ describe("authMethod", () => {
 
 describe("a server set to log in without a password", () => {
   test("is a ConfigError for sasl and NickServ, naming the server and both ways out", () => {
-    for (const method of ["sasl", "NickServ"]) {
+    for (const method of ["sasl", "scram", "NickServ"]) {
       const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect(String(err)).toContain(
@@ -574,8 +578,10 @@ describe("a server on the command line", () => {
     expect(load(["--server", "irc.example.org", "--sasl"], file).servers[0]).toMatchObject({ id: "ex", password: "p" });
   });
 
-  test("--sasl switches a configured NickServ server to SASL PLAIN, and keeps saslExternal", () => {
+  test("--sasl switches a configured NickServ server to SASL PLAIN, and keeps saslExternal and scram", () => {
     const nickserv = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p", authMethod: "NickServ" }] });
+    const scram = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p", authMethod: "scram" }] });
+    expect(load(["--server", "irc.example.org", "--sasl"], scram).servers[0]).toMatchObject({ authMethod: "scram" });
     expect(load(["--server", "irc.example.org", "--sasl"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "p" });
     expect(load(["--server", "irc.example.org", "--sasl", "--password", "x"], nickserv).servers[0]).toMatchObject({ authMethod: "sasl", password: "x" });
     const dir = tempDir("config");

@@ -229,3 +229,19 @@ export class Caps {
     this.enabled.clear();
   }
 }
+
+/**
+ * "k=v,k=v" -> a map, for a cap value ("port=6697,duration=300") or a SCRAM message
+ * ("r=abc,s=xyz==,i=4096"): a value may hold "=". "" for a key alone, as "email-required".
+ */
+export function parseKv(value: string): ReadonlyMap<string, string> {
+  return new Map(
+    value
+      .split(",")
+      .filter(Boolean)
+      .map((p) => {
+        const eq = p.indexOf("=");
+        return eq === -1 ? [p, ""] : [p.slice(0, eq), p.slice(eq + 1)];
+      }),
+  );
+}

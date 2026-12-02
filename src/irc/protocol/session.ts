@@ -36,7 +36,7 @@ import {
 import { redact } from "./redact.ts";
 import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
-import { external, plain, type Mechanism } from "./sasl.ts";
+import { external, plain, scram, type Mechanism } from "./sasl.ts";
 import { DEFAULT_RATE, DEFAULT_WINDOW, isMarker, SendQueue, type Lane, type Rate, type Window } from "./sendQueue.ts";
 import {
   byteLength,
@@ -699,7 +699,7 @@ export class Session implements Disposable {
     this.o = { ...this.o, username: account, password, authMethod: "sasl" };
   }
 
-  /** The account for SASL PLAIN and NickServ: the username, as honk uses it today. */
+  /** The account for SASL PLAIN, SCRAM and NickServ: the username, as honk uses it today. */
   private get account(): string {
     return this.o.username ?? this.o.nick;
   }
@@ -707,16 +707,25 @@ export class Session implements Disposable {
   /**
    * True if an attempt sends a password: PASS, SASL PLAIN, or the NickServ IDENTIFY.
    * Only SASL EXTERNAL logs in without one, so a new method counts until it says so.
+   * SCRAM counts too: its proof lets someone who reads it guess the password offline.
    */
   private get sendsPassword(): boolean {
     return this.o.serverPassword !== undefined || (this.o.password !== undefined && this.authMethod !== "saslExternal");
   }
 
-  private mechanism(): Mechanism | undefined {
+  /**
+   * The SASL mechanism for this attempt, and the one to use instead when the server
+   * lists it: "sasl" is PLAIN, or SCRAM-SHA-256 when offered; "scram" is SCRAM only.
+   * A new SCRAM for each attempt, so each has its own nonce.
+   */
+  private mechanisms(): { sasl?: Mechanism; saslFirst?: Mechanism } {
     const method = this.authMethod;
-    if (method === "saslExternal") return external();
-    if (method === "sasl" && this.o.password !== undefined) return plain(this.account, this.o.password);
-    return undefined;
+    const password = this.o.password;
+    if (method === "saslExternal") return { sasl: external() };
+    if (password === undefined) return {};
+    if (method === "scram") return { sasl: scram(this.account, password) };
+    if (method === "sasl") return { sasl: plain(this.account, password), saslFirst: scram(this.account, password) };
+    return {};
   }
 
   /**
@@ -869,7 +878,6 @@ export class Session implements Disposable {
     password: { warn: boolean; hold: { address: string } | undefined },
   ): Promise<void> {
     const signal = ac.signal;
-    const sasl = this.mechanism();
     const away = this.o.away?.();
     const reg = new Registration({
       nick: this.o.nick,
@@ -879,7 +887,7 @@ export class Session implements Disposable {
       wanted: this.wanted,
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
-      ...(sasl ? { sasl } : {}),
+      ...this.mechanisms(),
       ...(away ? { away } : {}),
       ...(password.hold ? { plaintextHold: password.hold } : {}),
     });
@@ -887,7 +895,7 @@ export class Session implements Disposable {
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
     const queue = new SendQueue(
       (l, lane) => {
-        if (this.o.trace) this.trace({ kind: "out", text: redact(l, this.account, sasl) });
+        if (this.o.trace) this.trace({ kind: "out", text: redact(l, this.account, reg.mechanism) });
         link.write(l);
         this.requests.sent(l);
         if (lane !== "immediate" || isMarker(l)) this.emit({ kind: "sent", line: l, lane });
@@ -943,7 +951,7 @@ export class Session implements Disposable {
           }
           const { text, encoding } = decodeLine(ev.bytes);
           // Only with a trace: redact() runs five regexes for each line.
-          if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, sasl), encoding });
+          if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, reg.mechanism), encoding });
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
           if (signal.aborted) break;
