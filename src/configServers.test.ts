@@ -154,9 +154,9 @@ test("saving writes through a symlink, creates a missing file, and reads the fil
   writeFileSync(real, `{ "theme": "nord" }\n`);
   const link = join(dir, "config.json");
   symlinkSync(real, link);
-  expect(saveServerToConfig(link, otw, {})).toBe("saved");
+  expect(saveServerToConfig(link, otw, {}).result).toBe("saved");
   expect(JSON.parse(readFileSync(real, "utf-8"))).toEqual({ servers: [otw], theme: "nord" });
-  expect(saveServerToConfig(link, otw, {})).toBe("up-to-date");
+  expect(saveServerToConfig(link, otw, {}).result).toBe("up-to-date");
 
   // A link whose target is not there yet: the target is created, the link stays.
   const dangling = join(dir, "dangling.json");
@@ -293,6 +293,21 @@ test("loginKeys takes only the login and the pin a command changed, and leaves o
   expect(loginKeys({ host: otw.host, password: "mine" }, savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [] }), both)).toEqual({});
 });
 
+test("/save never writes a login next to a passwordCommand in the file, even one added after honk started (#429)", () => {
+  const path = join(tempDir("update-config"), "config.json");
+  const text = `{ "servers": [ { "id": "otw", "host": "ircs.overthewire.org", "nick": "goose", "passwordCommand": ["pass", "show", "otw"] } ] }\n`;
+  writeFileSync(path, text);
+  chmodSync(path, 0o644);
+  const entry = savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [], username: "goose", password: "new", authMethod: "sasl", tlsFingerprint: PIN });
+  expect(saveServerToConfig(path, entry, { login: true })).toEqual({ result: "up-to-date", passwordLeftOut: true });
+  expect(readFileSync(path, "utf-8")).toBe(text);
+  // The pin is no secret: it is still written.
+  expect(saveServerToConfig(path, entry, { login: true, pin: true })).toEqual({ result: "updated", passwordLeftOut: true });
+  expect(readFileSync(path, "utf-8")).toBe(text.replace('"otw"] }', `"otw"], "tlsFingerprint": "${PIN}" }`));
+  // Without a /register in this run there is nothing to leave out.
+  expect(saveServerToConfig(path, entry, {})).toEqual({ result: "up-to-date" });
+});
+
 test("/save on a server the file has updates its login in place, writes 0600, and nothing when up to date (#413)", () => {
   const path = join(tempDir("update-config"), "config.json");
   const text = `{
@@ -306,26 +321,26 @@ test("/save on a server the file has updates its login in place, writes 0600, an
   chmodSync(path, 0o644);
   const entry = savedServer({ ...otw, nick: "goose_", name: "OverTheWire", port: 6697, tls: true, channels: [], username: "goose", password: "new", authMethod: "sasl" });
   // Without a /register in this run, the file's password stays: it may be newer.
-  expect(saveServerToConfig(path, entry, {})).toBe("up-to-date");
+  expect(saveServerToConfig(path, entry, {}).result).toBe("up-to-date");
   expect(readFileSync(path, "utf-8")).toBe(text);
-  expect(saveServerToConfig(path, entry, { login: true })).toBe("updated");
+  expect(saveServerToConfig(path, entry, { login: true }).result).toBe("updated");
   // Only the login changed: the nick, the channels and the layout stay as written.
   expect(readFileSync(path, "utf-8")).toBe(text.replace('"password": "old"', '"password": "new"').replace('["#wargames"]', '["#wargames"], "username": "goose"'));
   expect(modeOf(path)).toBe("600");
 
   chmodSync(path, 0o644);
   const mtime = statSync(path).mtimeMs;
-  expect(saveServerToConfig(path, entry, { login: true })).toBe("up-to-date");
+  expect(saveServerToConfig(path, entry, { login: true }).result).toBe("up-to-date");
   expect(statSync(path).mtimeMs).toBe(mtime);
   expect(modeOf(path)).toBe("644");
   // Two entries with the same host and port: the one with this server's id gets the login.
   const two = `{ "servers": [ { "id": "a", "host": "h.example" }, { "id": "b", "host": "h.example" } ] }\n`;
   writeFileSync(path, two);
-  expect(saveServerToConfig(path, { id: "b", host: "h.example", nick: "bob", password: "pw" }, { login: true })).toBe("updated");
+  expect(saveServerToConfig(path, { id: "b", host: "h.example", nick: "bob", password: "pw" }, { login: true }).result).toBe("updated");
   expect(readFileSync(path, "utf-8")).toBe(two.replace('{ "id": "b", "host": "h.example" }', '{ "id": "b", "host": "h.example", "password": "pw" }'));
   // With none of this id, honk can't tell which account it is, and writes nothing.
-  expect(saveServerToConfig(path, { id: "c", host: "h.example", nick: "carol", password: "pw" }, { login: true })).toBe("several");
+  expect(saveServerToConfig(path, { id: "c", host: "h.example", nick: "carol", password: "pw" }, { login: true }).result).toBe("several");
   writeFileSync(path, text);
   // Another server with the same id is still not touched.
-  expect(saveServerToConfig(path, { ...entry, id: "otw", host: "other.example" }, {})).toBe("same-id");
+  expect(saveServerToConfig(path, { ...entry, id: "otw", host: "other.example" }, {}).result).toBe("same-id");
 });

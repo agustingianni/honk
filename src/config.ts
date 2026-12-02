@@ -479,7 +479,7 @@ function readConfigFile(path: string): AppConfig | null {
     }
     for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
       const argv: unknown = s[command];
-      if (argv !== undefined && !(Array.isArray(argv) && argv.length > 0 && argv[0] !== "" && argv.every((w) => typeof w === "string"))) {
+      if (argv !== undefined && !(isNameList(argv) && argv.length > 0 && argv[0] !== "")) {
         throw new ConfigError(`${path}: "${command}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(argv)}`);
       }
       if (s[key] !== undefined && s[command] !== undefined) {

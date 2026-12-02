@@ -4,9 +4,6 @@
  * password.
  */
 
-/** Why a password command gave no password. Its message never holds what the command printed. */
-export class PasswordCommandError extends Error {}
-
 /**
  * How long a password command may take. Long enough to type a passphrase in a GUI
  * prompt, such as pinentry-mac, or to touch a fingerprint reader for 1Password.
@@ -15,9 +12,10 @@ export const PASSWORD_COMMAND_TIMEOUT_MS = 60_000;
 
 /**
  * Runs `argv` without a shell, with stdin not the terminal, and returns the first line of
- * its output. Throws a PasswordCommandError when it can't start, fails, prints nothing,
- * or takes longer than `timeoutMs`; its message starts with `key`, the config key that
- * holds the command. `signal` stops it, as when honk stops connecting.
+ * its output. Throws an Error when it can't start, fails, prints nothing, or takes longer
+ * than `timeoutMs`. The message starts with `key`, the config key that holds the command,
+ * and never holds what the command printed. `signal` stops the command, as when honk
+ * stops connecting.
  *
  *   await runPasswordCommand(["pass", "show", "libera"]) -> "correct horse"
  */
@@ -35,7 +33,7 @@ export async function runPasswordCommand(
     proc = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   } catch (e) {
     const why = (e as { code?: string }).code === "ENOENT" ? `${argv[0]} was not found` : (e as Error).message;
-    throw new PasswordCommandError(`${name} could not start: ${why}`);
+    throw new Error(`${name} could not start: ${why}`);
   }
   const done = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
   // After a kill honk stops waiting at once: a child of the command, such as a sleep
@@ -45,7 +43,7 @@ export async function runPasswordCommand(
   const stopped = new Promise<never>((_, reject) => {
     const stop = (why: string) => {
       proc.kill();
-      reject(new PasswordCommandError(`${name} ${why}`));
+      reject(new Error(`${name} ${why}`));
     };
     timer = setTimeout(() => stop(`took longer than ${timeoutMs / 1000} s`), timeoutMs);
     if (signal?.aborted) stop("was stopped");
@@ -58,9 +56,9 @@ export async function runPasswordCommand(
     clearTimeout(timer);
     finished.abort();
   }
-  if (code !== 0) throw new PasswordCommandError(`${name} exited with code ${code}${reason(err, out)}`);
+  if (code !== 0) throw new Error(`${name} exited with code ${code}${reason(err, out)}`);
   const password = out.split(/\r?\n/)[0]!;
-  if (password === "") throw new PasswordCommandError(`${name} printed nothing`);
+  if (password === "") throw new Error(`${name} printed nothing`);
   return password;
 }
 

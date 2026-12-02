@@ -157,7 +157,7 @@ import { defaultConfigPath } from "../config.ts";
 import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { runPasswordCommand } from "../passwordCommand.ts";
-import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -3877,34 +3877,35 @@ export class IrcManager {
       port,
       tls,
       nick: config.nick,
-      // A server with passwordCommand keeps the login of its config entry (#429).
-      ...(config.passwordCommand ? {} : { username: config.username, password: config.password, authMethod: config.authMethod }),
+      username: config.username,
+      password: config.password,
+      authMethod: config.authMethod,
       channels,
       tlsFingerprint: config.tlsFingerprint,
       ignore: config.ignore,
     });
-    // A /register on such a server made a password that honk can't save.
-    const unsaved = config.passwordCommand !== undefined && this.loginByCommand.has(serverId);
-    let result: SaveResult;
+    let outcome: SaveOutcome;
     try {
-      const changed = { login: this.loginByCommand.has(serverId) && !config.passwordCommand, pin: this.pinnedByCommand.has(serverId) };
-      result = saveServerToConfig(path, entry, changed);
+      const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
+      outcome = saveServerToConfig(path, entry, changed);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
+    const { result, passwordLeftOut } = outcome;
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
     if (result === "several") {
       return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
     }
-    const note = unsaved
+    // A /register on a server whose entry has passwordCommand: honk keeps that login
+    // until it quits, also across a /reload (see keepFromCommands), but can't save it.
+    const note = passwordLeftOut
       ? [{ text: `honk did not save the password: ${server.name} reads it with passwordCommand. Store the new password where that command reads it.`, kind: "system" as const }]
       : [];
-    // The file holds the login from the command now. Not a login it did not get: a
-    // /reload keeps using that one (see keepFromCommands).
-    if (!unsaved) this.loginByCommand.delete(serverId);
-    if (result === "up-to-date") return unsaved ? note : [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    // Else the file holds the login from the command now.
+    if (!passwordLeftOut) this.loginByCommand.delete(serverId);
+    if (result === "up-to-date") return note.length ? note : [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
     this.ownedByFile(serverId);
