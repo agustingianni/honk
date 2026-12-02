@@ -488,13 +488,13 @@ function setConfig(server: ServerState, config: ServerConfig): void {
 /**
  * What a Session takes from a server's config, but the port and TLS, which may come from
  * an STS policy (see endpoint). A change in it needs a new connection; the rest of the
- * config (name, channels, ignore...) honk reads as it goes.
+ * config (name, channels, ignore...) honk reads as it goes. altNicks is not here: the
+ * Session reads it at each login (see openConnection), so a new list needs no reconnect (#445).
  */
 function sessionLogin(cfg: ServerConfig) {
   return {
     host: cfg.host,
     nick: cfg.nick,
-    altNicks: cfg.altNicks,
     username: cfg.username ?? cfg.nick,
     // An empty realname would make USER fail with 461 (#183).
     realname: cfg.realname || cfg.nick,
@@ -1300,6 +1300,7 @@ export class IrcManager {
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
       away: () => this.servers.get(serverId)?.away || undefined,
+      altNicks: () => this.servers.get(serverId)?.config.altNicks,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
