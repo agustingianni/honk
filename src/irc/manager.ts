@@ -1065,6 +1065,15 @@ export class IrcManager {
     }
   }
 
+  /**
+   * The server on screen now, before the snapshot shows it, or undefined on the welcome
+   * screen. /connect puts its server on screen at once, on every path.
+   */
+  serverOnScreen(): string | undefined {
+    const server = this.active && this.servers.get(this.active.serverId);
+    return server && !isWelcome(server) ? server.id : undefined;
+  }
+
   initWelcome(): void {
     if (this.serverOrder.length > 0) return;
     const id = WELCOME_SERVER_ID;

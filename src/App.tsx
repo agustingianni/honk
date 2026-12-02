@@ -272,17 +272,16 @@ export function App({
   );
   // A server you picked on the welcome screen: its channel list opens once it logs in.
   const [listAfterLogin, setListAfterLogin] = useState<string | null>(null);
+  // The nick you chose there, for when the welcome screen comes back after /close.
+  const [welcomeNick, setWelcomeNick] = useState<string | undefined>(undefined);
   const runFromWelcome = useCallback(
-    (line: string, what: "connect" | "demo") => {
+    (line: string, what: "connect" | "demo", nick: string) => {
+      setWelcomeNick(nick);
       submit(line);
       if (what !== "connect") return;
-      // /connect puts its server on screen; an error leaves the welcome screen there. The
-      // snapshot comes in a microtask, queued already, so this one runs after it.
-      queueMicrotask(() => {
-        const { active, servers } = manager.getSnapshot();
-        const server = servers.find((s) => s.id === active?.serverId);
-        if (server && !isWelcome(server)) setListAfterLogin(server.id);
-      });
+      // /connect puts its server on screen; an error leaves the welcome screen there.
+      const serverId = manager.serverOnScreen();
+      if (serverId) setListAfterLogin(serverId);
     },
     [manager, submit],
   );
@@ -417,10 +416,14 @@ export function App({
   useEffect(() => {
     if (listAfterLogin === null) return;
     const server = snapshot.servers.find((s) => s.id === listAfterLogin);
-    if (server?.status === "connected" && !omniboxOpen) openChannels(server.id, "");
-    // Once: a server you closed, or one that logged in while the omnibox was open, does not wait.
-    if (!server || server.status === "connected") setListAfterLogin(null);
-  }, [listAfterLogin, snapshot.servers, omniboxOpen, openChannels]);
+    // The snapshot may still show the welcome screen, just after the /connect.
+    const shown = snapshot.servers.find((s) => s.id === snapshot.active?.serverId);
+    const elsewhere = shown !== undefined && shown.id !== listAfterLogin && !isWelcome(shown);
+    if (server?.status === "connected" && !elsewhere && !omniboxOpen) openChannels(server.id, "");
+    // Once, and only while you wait for it: not after you went to another server, or
+    // honk stopped retrying, or it logged in while the omnibox was open.
+    if (!server || elsewhere || server.status === "connected" || server.status === "error") setListAfterLogin(null);
+  }, [listAfterLogin, snapshot.servers, snapshot.active, omniboxOpen, openChannels]);
 
   const activeServer = snapshot.active
     ? snapshot.servers.find((s) => s.id === snapshot.active!.serverId)
@@ -505,13 +508,13 @@ export function App({
       >
         {welcomeShown ? (
           <Welcome
-            nick={activeServer!.nick}
+            nick={welcomeNick ?? activeServer!.nick}
             width={width}
             height={height}
             focused={!omniboxOpen && !previewOpen}
-            notices={activeBuffer?.messages.map((m) => m.text) ?? []}
+            notices={activeBuffer?.messages ?? []}
             onRun={runFromWelcome}
-            onSlash={() => openOmnibox({ query: "/" })}
+            onCommand={(typed) => openOmnibox({ query: typed })}
           />
         ) : (
         <>

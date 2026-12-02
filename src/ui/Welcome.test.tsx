@@ -56,8 +56,8 @@ test("a nick has no spaces and starts with a letter or a special character", () 
 });
 
 test("another server takes the words /connect takes, and the nick unless you typed one", () => {
-  expect(otherServerLine("irc.example.org:6697 #chan", "goose")).toEqual({ line: "/connect irc.example.org:6697 #chan goose" });
-  expect(otherServerLine(" irc.example.org  alex ", "goose")).toEqual({ line: "/connect irc.example.org alex" });
+  expect(otherServerLine("irc.example.org:6697 #chan", "goose")).toEqual({ line: "/connect irc.example.org:6697 #chan goose", addsNick: true });
+  expect(otherServerLine(" irc.example.org  alex ", "goose")).toEqual({ line: "/connect irc.example.org alex", addsNick: false });
   expect(otherServerLine("", "goose")).toEqual({ error: "type a host, such as irc.example.org" });
   expect(otherServerLine("-x irc.example.org", "goose")).toEqual({ error: "Unknown option -x." });
 });
@@ -115,7 +115,7 @@ test("another server connects with the nick, and its channel list opens after th
   irc.setTopic("#honk", "talk about honk");
   const app = await start();
   await act(async () => app.mockInput.pressTab());
-  for (let i = 0; i < 5; i++) await act(async () => app.mockInput.pressBackspace());
+  for (let i = 0; i < 40; i++) await act(async () => app.mockInput.pressBackspace());
   await act(async () => app.mockInput.typeText("alex"));
   await act(async () => app.mockInput.pressTab());
   await app.press("down");
@@ -173,4 +173,65 @@ test("after /close of the last server, the welcome screen comes back", async () 
   expect(await app.screen()).not.toContain("[ honk dev ]");
   manager!.handleInput("/close");
   expect(await app.screenUntil((x) => x.includes("[ honk dev ]"))).toContain("another server");
+});
+
+test("/help on the welcome screen shows its last lines, and the frame stays on an 80x24 screen", async () => {
+  const app = await start({ width: 80, height: 24 });
+  await act(async () => app.mockInput.typeText("/"));
+  await act(async () => app.mockInput.typeText("help"));
+  await act(async () => app.mockInput.pressEnter());
+  const s = await app.screen();
+  expect(s).toContain("[ honk dev ]");
+  expect(s).toContain("try the demo");
+  expect(s).toContain("[ ^C ]");
+});
+
+test("a /command pasted outside a field opens the omnibox with it", async () => {
+  const app = await start();
+  await act(async () => app.mockInput.pasteBracketedText("/connect irc.example.org #chan"));
+  expect(await app.screen()).toContain("/connect irc.example.org #chan");
+  expect(manager!.getSnapshot().servers.map((x) => x.id)).toEqual(["local"]);
+});
+
+test("the error under the frame goes once you type in the field", async () => {
+  const app = await start();
+  await app.press("down");
+  await app.press("down");
+  await act(async () => app.mockInput.typeText("-x"));
+  await act(async () => app.mockInput.pressEnter());
+  expect(await app.screen()).toContain("Unknown option -x.");
+  await act(async () => app.mockInput.pressBackspace());
+  expect(await app.screen()).not.toContain("Unknown option");
+});
+
+test("a nick typed with another server counts, even when the nick row is invalid", async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  const app = await start();
+  await act(async () => app.mockInput.pressTab());
+  await act(async () => app.mockInput.typeText(" x"));
+  await act(async () => app.mockInput.pressTab());
+  await app.press("down");
+  await app.press("down");
+  await act(async () => app.mockInput.typeText(`-notls 127.0.0.1 ${irc!.port} alex`));
+  await act(async () => app.mockInput.pressEnter());
+  await until(() => manager!.getSnapshot().servers[0]?.status === "connected");
+  expect(manager!.getSnapshot().servers[0]?.nick).toBe("alex");
+});
+
+test("after /close, the welcome screen shows the nick you chose there", async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  const app = await start();
+  await act(async () => app.mockInput.pressTab());
+  for (let i = 0; i < 40; i++) await act(async () => app.mockInput.pressBackspace());
+  await act(async () => app.mockInput.typeText("alex"));
+  await act(async () => app.mockInput.pressTab());
+  await app.press("down");
+  await app.press("down");
+  await act(async () => app.mockInput.typeText(`-notls 127.0.0.1 ${irc!.port}`));
+  await act(async () => app.mockInput.pressEnter());
+  await until(() => manager!.getSnapshot().servers[0]?.status === "connected");
+  await app.escape();
+  manager!.handleInput("/close");
+  const s = await app.screenUntil((x) => x.includes("[ honk dev ]"));
+  expect(s).toMatch(/nick \.+ alex /);
 });

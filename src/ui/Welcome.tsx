@@ -11,11 +11,12 @@
 // does not connect by itself: App runs the line, then opens the channel list once the
 // server logs in.
 
-import { useKeyboard } from "@opentui/react";
+import { useKeyboard, usePaste } from "@opentui/react";
 import { useState } from "react";
 import { parseConnectArgs } from "../connectTarget.ts";
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
+import type { ChatMessage } from "../types.ts";
 import { mix } from "../themes/scheme.ts";
 import { VERSION } from "../version.ts";
 import { cellWidth, truncate } from "./display.ts";
@@ -76,6 +77,11 @@ const NICK_FIELD = 16;
 const FRAME_ROWS = 2 + 1 + ROWS.length + 3;
 /** The blank row and the 2 rows of text under the frame. */
 const FOOTER_ROWS = 3;
+/**
+ * The most notices under the frame, the newest. The screen does not scroll, and a
+ * command such as /help writes many lines.
+ */
+const MAX_NOTICES = 3;
 
 /** `label` and dots to `width` cells, with a space on each side of the dots. */
 export function leader(label: string, width: number): string {
@@ -97,14 +103,15 @@ export function nickProblem(nick: string): { hint: string; reason: string } | un
 /**
  * The /connect line for "another server", from what you typed in its field: the same
  * words /connect takes, such as "irc.example.org:6697 #chan". `nick` goes last unless
- * you typed one. An error when the words are not a server.
+ * you typed one; `addsNick` says whether it did. An error when the words are not a server.
  */
-export function otherServerLine(typed: string, nick: string): { line: string } | { error: string } {
+export function otherServerLine(typed: string, nick: string): { line: string; addsNick: boolean } | { error: string } {
   const words = typed.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return { error: "type a host, such as irc.example.org" };
   const target = parseConnectArgs(words);
   if (typeof target === "string") return { error: target };
-  return { line: ["/connect", ...words, ...(target.nick ? [] : [nick])].join(" ") };
+  const addsNick = !target.nick;
+  return { line: ["/connect", ...words, ...(addsNick ? [nick] : [])].join(" "), addsNick };
 }
 
 interface WelcomeProps {
@@ -115,14 +122,14 @@ interface WelcomeProps {
   /** False while the omnibox or another overlay takes the keys. */
   focused: boolean;
   /** Lines from honk for this screen, such as the update notice or a /connect error. */
-  notices: readonly string[];
-  /** Runs a line as if typed: a /connect line, or /demo. */
-  onRun: (line: string, fromWelcome: "connect" | "demo") => void;
-  /** "/" typed outside a field: a command goes to the omnibox, which runs it. */
-  onSlash: () => void;
+  notices: readonly ChatMessage[];
+  /** Runs a line as if typed: a /connect line, or /demo. `nick` is the one on screen. */
+  onRun: (line: string, what: "connect" | "demo", nick: string) => void;
+  /** A command typed or pasted outside a field, such as "/": it goes to the omnibox, which runs it. */
+  onCommand: (typed: string) => void;
 }
 
-export function Welcome({ nick: startNick, width, height, focused, notices, onRun, onSlash }: WelcomeProps) {
+export function Welcome({ nick: startNick, width, height, focused, notices, onRun, onCommand }: WelcomeProps) {
   const [nick, setNick] = useState(startNick);
   const [editNick, setEditNick] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -132,14 +139,16 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
 
   const enter = () => {
     if (editNick) return setEditNick(false);
-    if (selected === DEMO) return onRun("/demo", "demo");
-    if (problem) return setEditNick(true);
+    if (selected === DEMO) return onRun("/demo", "demo", nick);
     if (selected === OTHER) {
       const result = otherServerLine(typed, nick);
       if ("error" in result) return setError(result.error);
-      return onRun(result.line, "connect");
+      // A nick typed in the field is the one that counts.
+      if (problem && result.addsNick) return setEditNick(true);
+      return onRun(result.line, "connect", nick);
     }
-    onRun(`/connect ${NETWORKS[selected]!.host} ${nick}`, "connect");
+    if (problem) return setEditNick(true);
+    onRun(`/connect ${NETWORKS[selected]!.host} ${nick}`, "connect", nick);
   };
 
   useKeyboard((key) => {
@@ -147,7 +156,7 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
     // In a field, "/" is text: a host or a nick may hold one.
     const inField = editNick || selected === OTHER;
     if (key.sequence === "/" && !inField) {
-      onSlash();
+      onCommand("/");
     } else if (key.name === "tab") {
       setEditNick((e) => !e);
     } else if (key.name === "return") {
@@ -158,9 +167,20 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
     }
   });
 
+  // A command pasted outside a field, such as "/connect irc.libera.chat" from the README,
+  // goes to the omnibox as if typed. In a field, the field takes the paste.
+  usePaste((event) => {
+    if (!focused || editNick || selected === OTHER) return;
+    const text = new TextDecoder().decode(event.bytes).trim();
+    if (!text.startsWith("/") || text.includes("\n")) return;
+    event.preventDefault();
+    onCommand(text);
+  });
+
   const inner = Math.max(MARK + LABEL + 8, Math.min(FRAME_MAX, width - 2));
   const valueWidth = inner - MARK - LABEL - 1;
-  const noticeRows = notices.length > 0 ? notices.length + 1 : 0;
+  const shownNotices = notices.slice(-MAX_NOTICES);
+  const noticeRows = shownNotices.length > 0 ? shownNotices.length + 1 : 0;
   const showLogo = width >= LOGO_WIDTH && height >= LOGO_ROWS + 1 + FRAME_ROWS + FOOTER_ROWS + noticeRows;
   const [topLeft, topRight, bottomLeft, bottomRight, across, down] = [...glyphs.frame];
   const logo = logoLines(glyphs.logoShades);
@@ -242,7 +262,14 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
               <text fg={on ? theme.fgBright : theme.fgPrimary}>{label}</text>
               <text fg={theme.fgDim}>{leader(label, LABEL).slice(label.length)}</text>
               {i === OTHER && on ? (
-                <input width={valueWidth} focused={focused} value={typed} onInput={setTyped} placeholder="irc.example.org #channel" {...field} />
+                <input
+                  width={valueWidth}
+                  focused={focused}
+                  value={typed}
+                  onInput={(text: string) => {
+                    setTyped(text);
+                    setError(undefined);
+                  }} placeholder="irc.example.org #channel" {...field} />
               ) : (
                 <text fg={on ? theme.fgSecondary : theme.fgMuted}>{truncate(about, valueWidth)}</text>
               )}
@@ -258,10 +285,10 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
           ) : (
             <text fg={theme.fgDim}>honk remembers the servers you add. To set them up by hand, see honk.example.json.</text>
           )}
-          {notices.length > 0 && <text> </text>}
-          {notices.map((line, i) => (
-            <text key={i} fg={theme.fgSecondary}>
-              {line}
+          {shownNotices.length > 0 && <text> </text>}
+          {shownNotices.map((line) => (
+            <text key={line.id} fg={line.kind === "error" ? theme.red : theme.fgSecondary}>
+              {truncate(line.text, inner)}
             </text>
           ))}
         </box>
