@@ -382,6 +382,19 @@ still to type, what the command does and, before any argument, an example:
 On a narrow screen it shows what fits, the arguments first. Flags such as
 `-notls` show while you type a `-`.
 
+`/topic` works on the channel you are in, or on the one you name first, from any
+buffer of that server:
+
+```
+/topic Release on Friday          sets the topic of this channel
+/topic #rust Release on Friday    sets the topic of #rust
+/topic #rust                      shows the topic of #rust
+/topic -delete #rust              clears the topic of #rust
+```
+
+A topic that starts with a channel name names the channel twice:
+`/topic #rust #rust is the place`.
+
 ### Keys
 
 | Key | What it does |
