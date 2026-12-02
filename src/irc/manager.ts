@@ -4364,17 +4364,21 @@ export class IrcManager {
   pasteMessages(lines: string[]): number | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
-    const server = this.servers.get(serverId);
-    const session = this.liveSession(serverId);
-    if (!session || server?.status !== "connected" || buffer === STATUS_BUFFER || this.whyNotTalk(serverId, buffer)) {
-      return undefined;
+    const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
+    // A DCC chat and the demo take one message per line, with no server.
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return plain;
     }
-    const limits = this.multilineTo(serverId, buffer);
-    if (limits) {
+    const session = this.liveSession(serverId);
+    if (!session || this.whyNotSend(serverId, buffer) || this.whyNotTalk(serverId, buffer)) return undefined;
+    const limits = session.multiline;
+    if (limits && lines.length > 1) {
+      // Cutting only adds lines: a paste over the limit is refused before it is cut.
+      if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
       const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
       return typeof batches === "string" ? undefined : batches.length;
     }
-    if (lines.length > MAX_PASTE_LINES) return undefined;
+    if (plain === undefined) return undefined;
     let n = 0;
     for (const line of lines) {
       const { parts } = messageParts(session, buffer, line);
@@ -4413,27 +4417,9 @@ export class IrcManager {
       return true;
     }
     const session = this.liveSession(serverId);
-    if (!server || !session || server.status !== "connected") {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "error",
-          notConnectedText(server),
-        ),
-      );
-      return false;
-    }
-
-    if (buffer === STATUS_BUFFER) {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "system",
-          "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
-        ),
-      );
+    const why = this.whyNotSend(serverId, buffer);
+    if (why || !session) {
+      if (why) this.pushMessage(serverId, buffer, makeMessage(why.kind, why.text));
       return false;
     }
 
@@ -4476,7 +4462,6 @@ export class IrcManager {
     return multilineBatches(lines, limits);
   }
 
-
   /**
    * Shows a chat line and sends it: every message and action goes through here, typed,
    * pasted, /me or /msg. Not to a channel you were kicked from: that says why instead.
@@ -4499,6 +4484,24 @@ export class IrcManager {
     const why = this.whyNotTalk(serverId, target);
     if (why) this.pushMessage(serverId, target, makeMessage("error", why));
     return !why;
+  }
+
+  /**
+   * Why no message can go from `buffer` (not connected, or *status), as the line to
+   * show, or undefined. A DCC chat and the demo don't ask: they need no server.
+   */
+  private whyNotSend(serverId: string, buffer: string): { kind: "error" | "system"; text: string } | undefined {
+    const server = this.servers.get(serverId);
+    if (!server || !this.liveSession(serverId) || server.status !== "connected") {
+      return { kind: "error", text: notConnectedText(server) };
+    }
+    if (buffer === STATUS_BUFFER) {
+      return {
+        kind: "system",
+        text: "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
+      };
+    }
+    return undefined;
   }
 
   /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */

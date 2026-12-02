@@ -28,7 +28,6 @@ import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
-import { DEFAULT_PASTE_CONFIRM_LINES } from "./config.ts";
 import type { ChatMessage, Density, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
@@ -55,8 +54,8 @@ interface AppProps {
   logSearch: LogSearch;
   /** The most cells the nick column in the chat takes, from the config. */
   nickColumnMax: number;
-  /** A paste of more lines than this asks first; 0 never. From the config, 5 when left out. */
-  pasteConfirmLines?: number;
+  /** A paste of more lines than this asks first; 0 never. From the config. */
+  pasteConfirmLines: number;
   /** Which join, part and quit lines a channel shows, from the config. */
   joinPart: JoinPartMode;
   /** The status bar shows the lag above this many seconds; false never. From the config. */
@@ -108,7 +107,7 @@ export function App({
   onRecentActionsChanged,
   logSearch,
   nickColumnMax,
-  pasteConfirmLines = DEFAULT_PASTE_CONFIRM_LINES,
+  pasteConfirmLines,
   joinPart,
   lagThreshold,
   density,
@@ -351,7 +350,12 @@ export function App({
     },
     [manager],
   );
-  const pasteMessages = useCallback((lines: string[]) => manager.pasteMessages(lines), [manager]);
+  // A paste of more than pasteConfirmLines lines asks first, with the messages it makes.
+  const confirmPaste = useCallback(
+    (lines: string[]) =>
+      pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? manager.pasteMessages(lines) : undefined,
+    [manager, pasteConfirmLines],
+  );
   // A Mac terminal that types "\u00ac" for Option+L: say why once per run, not at each press.
   const optionHintShown = useRef(false);
   const optionHint = useCallback(
@@ -573,8 +577,7 @@ export function App({
                 paneWidth={chatWidth}
                 onSubmit={submit}
                 onPasteLines={pasteLines}
-                pasteConfirmLines={pasteConfirmLines}
-                pasteMessages={pasteMessages}
+                confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}

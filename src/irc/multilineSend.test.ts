@@ -229,3 +229,14 @@ test("pasteMessages counts a line that ends in spaces as sendText cuts it", asyn
   const spaced = "a".repeat(300) + " ".repeat(400);
   expect(m.pasteMessages(["one", spaced])).toBe(2);
 });
+
+test("pasteMessages in the demo: one message per line, as it sends them, over 10 lines undefined", () => {
+  const demo = new IrcManager();
+  try {
+    demo.startDemo();
+    expect(demo.pasteMessages(["one", "two", "three"])).toBe(3);
+    expect(demo.pasteMessages(Array.from({ length: 11 }, (_, i) => `l${i}`))).toBeUndefined();
+  } finally {
+    demo.disconnectAll();
+  }
+});

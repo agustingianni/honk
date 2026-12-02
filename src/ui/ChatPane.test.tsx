@@ -1332,8 +1332,8 @@ describe("asking before a big paste", () => {
     const sent: string[][] = [];
     const pane = await renderPane({}, props.paneWidth ?? 100, {
       inputFocused: true,
-      pasteConfirmLines: 5,
-      pasteMessages: (lines) => Math.ceil(lines.length / 15),
+      // As App does with pasteConfirmLines 5, on a server that takes 15 lines in one message.
+      confirmPaste: (lines) => (lines.length > 5 ? Math.ceil(lines.length / 15) : undefined),
       onPasteLines: (lines) => sent.push(lines),
       ...props,
     });
@@ -1423,37 +1423,19 @@ describe("asking before a big paste", () => {
 
   test("switching to another buffer drops the paste, so Enter can't send it there", async () => {
     const sent: string[][] = [];
-    let show: (name: string) => void = () => {};
-    const srv = testServer("test", [fullBuffer({ name: "alice" }), fullBuffer({ name: "#honk" })], { nick: "me" });
-    function Switching() {
-      const [name, setName] = useState("alice");
-      show = setName;
-      return (
-        <ChatPane
-          {...paneProps({
-            server: srv,
-            buffer: srv.buffers[name]!,
-            inputFocused: true,
-            paneWidth: 100,
-            pasteConfirmLines: 5,
-            pasteMessages: (l) => l.length,
-            onPasteLines: (l) => sent.push(l),
-          })}
-        />
-      );
-    }
-    const r = await testRender(<Switching />, { width: 100, height: 24 });
+    const pane = await statefulPane(
+      { name: "alice" },
+      { inputFocused: true, paneWidth: 100, confirmPaste: (l) => l.length, onPasteLines: (l) => sent.push(l) },
+    );
     try {
-      await act(async () => r.mockInput.pasteBracketedText(lines(8).join("\n")));
-      await r.renderOnce();
-      expect(r.captureCharFrame()).toContain("Paste 8 lines");
-      await act(async () => show("#honk"));
-      await r.renderOnce();
-      expect(r.captureCharFrame()).not.toContain("Paste 8 lines");
-      await act(async () => r.mockInput.pressEnter());
+      await act(async () => pane.mockInput.pasteBracketedText(lines(8).join("\n")));
+      expect((await pane.screen()).join("\n")).toContain("Paste 8 lines");
+      await pane.update({ buffer: { name: "#honk" } });
+      expect((await pane.screen()).join("\n")).not.toContain("Paste 8 lines");
+      await act(async () => pane.mockInput.pressEnter());
       expect(sent).toEqual([]);
     } finally {
-      act(() => r.renderer.destroy());
+      pane.destroy();
     }
   });
 
@@ -1467,7 +1449,7 @@ describe("asking before a big paste", () => {
     }
   });
 
-  test("a paste of pasteConfirmLines lines or fewer goes at once; 0 never asks", async () => {
+  test("a paste that confirmPaste does not ask about goes at once", async () => {
     const pane = await pastePane();
     try {
       await pane.paste(lines(5).join("\n"));
@@ -1475,17 +1457,10 @@ describe("asking before a big paste", () => {
     } finally {
       pane.destroy();
     }
-    const off = await pastePane({ pasteConfirmLines: 0 });
-    try {
-      await off.paste(lines(50).join("\n"));
-      expect(off.sent).toEqual([lines(50)]);
-    } finally {
-      off.destroy();
-    }
   });
 
   test("a paste that would be refused goes on at once, so its error shows", async () => {
-    const pane = await pastePane({ pasteMessages: () => undefined });
+    const pane = await pastePane({ confirmPaste: () => undefined });
     try {
       await pane.paste(lines(150).join("\n"));
       expect(pane.sent).toEqual([lines(150)]);

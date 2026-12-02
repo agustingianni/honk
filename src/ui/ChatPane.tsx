@@ -48,12 +48,10 @@ interface ChatPaneProps {
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
   /**
-   * A paste of more lines than this asks first (the "pasteConfirmLines" config key).
-   * 0, or left out, never asks.
+   * For a paste that asks first: the number of messages it goes out as. Undefined
+   * sends it at once. App asks above the "pasteConfirmLines" config key.
    */
-  pasteConfirmLines?: number;
-  /** How many messages a paste goes out as, or undefined when honk would refuse it. */
-  pasteMessages?: (lines: string[]) => number | undefined;
+  confirmPaste?: (lines: string[]) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
@@ -482,7 +480,7 @@ function NickLabel({
  *   pasteQuestion(["fn main() {", ...39 more], 3)
  *   -> 'Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {'
  */
-export function pasteQuestion(lines: readonly string[], messages: number): string {
+function pasteQuestion(lines: readonly string[], messages: number): string {
   const as = messages === 1 ? "one message" : `${messages} messages`;
   return `Paste ${lines.length} lines as ${as}? Enter: yes, Esc: no. First: ${lines[0]!.trim()}`;
 }
@@ -494,8 +492,7 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
-  pasteConfirmLines = 0,
-  pasteMessages,
+  confirmPaste,
   onSelectUser,
   onJoinChannel,
   onCompleteChannel,
@@ -707,7 +704,7 @@ export function ChatPane({
     setInputText("");
     // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
     // paste honk would refuse goes on, so its error shows.
-    const messages = pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? pasteMessages?.(lines) : undefined;
+    const messages = confirmPaste?.(lines);
     if (messages !== undefined) setPendingPaste({ lines, messages, typed });
     else if (lines.length > 0) onPasteLines(lines);
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);

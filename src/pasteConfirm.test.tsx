@@ -20,7 +20,8 @@ afterEach(async () => {
   await irc?.stop();
 });
 
-test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; Enter sends it", async () => {
+/** fakeircd with max-lines=15, honk connected and in #honk, and the App on screen. */
+async function connected(props: { pasteConfirmLines?: number } = {}) {
   irc = await FakeIrcd.start();
   irc.multiline = { maxBytes: 4096, maxLines: 15 };
   manager = new IrcManager({ protocol: { batchPauseMs: 50 } });
@@ -29,17 +30,29 @@ test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; E
   const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
   await until(() => Boolean(honk()));
   await act(async () => manager.setActive("fake", "#honk"));
-  const app = await renderApp({ off: "no log in this test" }, manager, {}, { width: 120, height: 30 });
+  const app = await renderApp({ off: "no log in this test" }, manager, props, { width: 120, height: 30 });
   destroy = app.destroy;
   await app.screen();
+  const mine = () => honk()!.messages.filter((m) => m.from === "goose" && m.kind === "message");
+  return { app, mine };
+}
 
+test("pasteConfirmLines 0 never asks", async () => {
+  const { app, mine } = await connected({ pasteConfirmLines: 0 });
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  expect(inputLine(await app.screen())).not.toContain("Paste 20 lines");
+  await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
+});
+
+test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; Enter sends it", async () => {
+  const { app, mine } = await connected();
   const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
   await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
   expect(inputLine(await app.screen())).toContain("Paste 20 lines as 2 messages? Enter: yes, Esc: no. First: line 1");
   expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
 
   await act(async () => app.mockInput.pressEnter());
-  const mine = () => honk()!.messages.filter((m) => m.from === "goose" && m.kind === "message");
   await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
   expect(mine().map((m) => m.text.split("\n").length)).toEqual([15, 5]);
 });
