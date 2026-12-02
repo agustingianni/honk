@@ -229,3 +229,12 @@ test("after /close, the welcome screen shows the nick you chose there", async ()
   const s = await app.screenUntil((x) => x.includes("[ honk dev ]"));
   expect(s).toMatch(/nick \.+ alex /);
 });
+
+test("a long notice wraps under the frame and is not cut", async () => {
+  const app = await start();
+  const path = "/home/someone/.local/share/honk/a-long-folder-name/logs.db";
+  await act(async () => manager!.addAppNotice(`honk keeps a log of your chats in ${path}.`));
+  const s = (await app.screen()).replace(/\s+/g, "");
+  expect(s).toContain(`honkkeepsalogofyourchatsin${path}.`);
+  expect(s).toContain("[honkdev]");
+});

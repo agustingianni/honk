@@ -171,7 +171,10 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
   const inner = clamp(width - 2, MARK + LABEL + 8, FRAME_MAX);
   const valueWidth = inner - MARK - LABEL - 1;
   const shownNotices = notices.slice(-MAX_NOTICES);
-  const noticeRows = shownNotices.length > 0 ? shownNotices.length + 1 : 0;
+  // A notice wraps, such as the one that names the Log's path. A little short of the
+  // width, as words wrap whole.
+  const wrappedRows = (text: string) => Math.max(1, Math.ceil(cellWidth(text) / (inner - 4)));
+  const noticeRows = shownNotices.length > 0 ? 1 + shownNotices.reduce((n, line) => n + wrappedRows(line.text), 0) : 0;
   const logo = logoLines(glyphs.logoShades);
   const logoWidth = Math.max(...logo.map(cellWidth));
   const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + FOOTER_ROWS + noticeRows;
@@ -273,7 +276,7 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
           {shownNotices.length > 0 && <text> </text>}
           {shownNotices.map((line) => (
             <text key={line.id} fg={line.kind === "error" ? theme.red : theme.fgSecondary}>
-              {truncate(line.text, inner)}
+              {line.text}
             </text>
           ))}
         </box>
