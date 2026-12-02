@@ -3,7 +3,7 @@ import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
-import { cellWidth, HEADER_HEIGHT, scrollboxStyle, truncate } from "./display.ts";
+import { botMark, cellWidth, useBarRows, nickRoomAfter, scrollboxStyle, truncate } from "./display.ts";
 import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
 
 const NICKLIST_MAX = 24;
@@ -37,7 +37,7 @@ export function nicklistNickRoom(width: number): number {
  */
 export function nicklistWidth(users: readonly NickEntry[]): number {
   let need = HEADER_PAD_LEFT + cellWidth(nicklistHeader(users.length)) + HEADER_PAD_RIGHT;
-  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(u.nick));
+  for (const u of users) need = Math.max(need, NICK_ROW_CHROME + cellWidth(botMark(u)) + cellWidth(u.nick));
   return clamp(need, NICKLIST_MIN, NICKLIST_MAX);
 }
 
@@ -59,6 +59,7 @@ export const Nicklist = memo(function Nicklist({
   casemapping,
   onSelectUser,
 }: NicklistProps) {
+  const bar = useBarRows();
   const themeVersion = useThemeVersion();
   const myKey = nameKey(myNick, casemapping);
   const nickRoom = nicklistNickRoom(width);
@@ -71,9 +72,7 @@ export const Nicklist = memo(function Nicklist({
       backgroundColor={theme.bgNicklist}
     >
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={HEADER_PAD_LEFT}
         paddingRight={HEADER_PAD_RIGHT}
         backgroundColor={theme.bgNicklist}
@@ -99,6 +98,7 @@ export const Nicklist = memo(function Nicklist({
                 key={u.nick}
                 nick={u.nick}
                 room={nickRoom}
+                mark={botMark(u)}
                 prefix={u.prefix}
                 isSelf={nameKey(u.nick, casemapping) === myKey}
                 onSelectUser={onSelectUser}
@@ -114,8 +114,10 @@ export const Nicklist = memo(function Nicklist({
 
 interface NickRowProps {
   nick: string;
-  /** The cells the nick gets: a longer nick is cut. */
+  /** The cells the nick and its mark get: a longer nick is cut. */
   room: number;
+  /** The bot mark before the nick, or "". */
+  mark: string;
   prefix: string;
   isSelf: boolean;
   onSelectUser: (nick: string) => void;
@@ -127,7 +129,8 @@ interface NickRowProps {
  * Memoized: a join or quit in a channel with thousands of users renders only
  * the rows that changed, not every row.
  */
-const NickRow = memo(function NickRow({ nick, room, prefix, isSelf, onSelectUser }: NickRowProps) {
+const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, onSelectUser }: NickRowProps) {
+  const nickRoom = nickRoomAfter(mark, room);
   return (
     <Clickable
       height={1}
@@ -140,8 +143,9 @@ const NickRow = memo(function NickRow({ nick, room, prefix, isSelf, onSelectUser
     >
       <text>
         <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>
+        {mark && <span fg={theme.fgDim}>{mark}</span>}
         <span fg={isSelf ? theme.accent : nickColor(nick)}>
-          {isSelf ? <strong>{truncate(nick, room)}</strong> : truncate(nick, room)}
+          {isSelf ? <strong>{truncate(nick, nickRoom)}</strong> : truncate(nick, nickRoom)}
         </span>
       </text>
     </Clickable>

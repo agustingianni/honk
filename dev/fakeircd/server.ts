@@ -815,7 +815,11 @@ export class FakeIrcd {
     for (const c of [...this.clients]) {
       if (clientId !== undefined && c.id !== clientId) continue;
       this.log(`[${c.id}] -- dropped`);
-      c.sock.destroy();
+      // end() first: it sends the FIN, and destroy() runs once the FIN is out. A bare
+      // destroy() (Bun 1.4.5 on macOS) sometimes sends neither a FIN nor an RST, so the
+      // client never sees the link drop and the test times out (#470).
+      const sock = c.sock;
+      sock.end(() => sock.destroy());
       n++;
     }
     return n;
@@ -916,6 +920,8 @@ export class FakeIrcd {
     if (tags.batch && c.caps.has("batch")) all.batch = tags.batch;
     if (c.caps.has("server-time")) all.time = tags.time ?? new Date(this.now()).toISOString();
     if (tags.msgid && c.caps.has("message-tags")) all.msgid = tags.msgid;
+    // The bot tag of IRCv3 bot-mode, on a line from a bot.
+    if ("bot" in tags && c.caps.has("message-tags")) all.bot = "";
     if (tags.label && c.caps.has("labeled-response")) all.label = tags.label;
     if ("draft/multiline-concat" in tags && c.caps.has("draft/multiline")) all["draft/multiline-concat"] = "";
     const tagStr = Object.entries(all)

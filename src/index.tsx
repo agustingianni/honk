@@ -36,7 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { ImageProtocol, JoinPartMode } from "./types.ts";
+import type { Density, ImageProtocol, JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -53,9 +53,14 @@ switch (action.kind) {
     // A typo such as "honk upgarde" would otherwise start the client.
     sayError(unknownCommandText(action.word));
     process.exit(2);
+  case "badOpenLink":
+    sayError(action.text);
+    process.exit(2);
   case "run":
     break;
 }
+/** What the client reads: for "honk open-link <url>", the link alone. */
+const { args } = action;
 
 interface HotState {
   renderer: CliRenderer;
@@ -81,6 +86,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "density" config key. */
+  density: Density;
   /** The "lagThreshold" config key. */
   lagThreshold: number | false;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
@@ -98,7 +105,7 @@ const g = globalThis as unknown as { __ircHot?: HotState };
  */
 function loadConfigOrExit(): ReturnType<typeof loadConfig> {
   try {
-    return loadConfig();
+    return loadConfig(args);
   } catch (err) {
     const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
     sayError(`honk: ${text}`);
@@ -108,7 +115,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 
 if (!g.__ircHot) {
   const config = loadConfigOrExit();
-  const demo = process.argv.includes("--demo");
+  const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
   const opened: ReturnType<typeof openLog> = demo
     ? { notices: [], off: "the demo keeps no log" }
@@ -145,9 +152,10 @@ if (!g.__ircHot) {
     ctcpReplies: config.ctcpReplies,
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
+    countBotUnread: config.countBotUnread,
     dcc: config.dcc,
     configPath,
-    startArgs: process.argv.slice(2),
+    startArgs: args,
     onReload: (reloaded) => {
       const hot = g.__ircHot!;
       const keys = reloaded.keys ?? {};
@@ -249,7 +257,7 @@ if (!g.__ircHot) {
   for (const warning of warnings) manager.addAppNotice(warning);
 
   // In the background, at most once a day. See src/updateCheck.ts.
-  startUpdateCheck((update, lines) => manager.showUpdate(update, lines));
+  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines));
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,
@@ -322,6 +330,7 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    density: config.density,
     lagThreshold: config.lagThreshold,
     keys: config.keys ?? {},
     imageProtocol:
@@ -338,7 +347,7 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// "?? DEFAULT_LAG_THRESHOLD" below: a hot reload may keep a HotState from before "lagThreshold" was in it.
+// "?? DEFAULT_LAG_THRESHOLD" and "?? \"auto\"" below: a hot reload may keep a HotState from before "lagThreshold" or "density" was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -351,6 +360,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
     joinPart={hot.joinPart}
+    density={hot.density ?? "auto"}
     lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}

@@ -59,6 +59,8 @@ describe("commandHint", () => {
     expect(commandHint("/part b")).toBeUndefined();
     expect(args("/mode #rust ")).toBe("[modes]");
     expect(commandHint("/mode +m ")).toBeUndefined(); // "+m" is the modes
+    expect(args("/topic #rust ")).toBe("[text]");
+    expect(commandHint("/topic Release ")).toBeUndefined(); // "Release" is the topic
   });
 
   test("/connect tells its port, nick and channels apart by their look", () => {

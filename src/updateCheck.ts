@@ -150,9 +150,12 @@ function installedByScript(): boolean {
   }
 }
 
-/** Starts the check in the background for this binary. It never blocks or throws. */
-export function startUpdateCheck(notify: UpdateCheckOptions["notify"]): void {
-  if (updateCheckDisabled(process.env, VERSION, process.argv.slice(2))) return;
+/**
+ * Starts the check in the background for this binary. It never blocks or throws. `args`
+ * is the command line the client reads (runArgs in cli.ts), not process.argv.
+ */
+export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["notify"]): void {
+  if (updateCheckDisabled(process.env, VERSION, args)) return;
   const hint = upgradeHint();
   void checkForUpdate({
     version: VERSION,

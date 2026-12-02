@@ -1,0 +1,79 @@
+/**
+ * The bot mark (#378): a gear before a bot's nick on its Lines and in the user list,
+ * "[b]" in ASCII mode.
+ */
+import { afterEach, expect, test } from "bun:test";
+import { act } from "react";
+import { FakeIrcd } from "../dev/fakeircd/server.ts";
+import { until } from "../dev/fakeircd/testing.ts";
+import { IrcManager } from "./irc/manager.ts";
+import { renderApp } from "./testApp.tsx";
+import { applyGlyphs } from "./ui/glyphs.ts";
+
+let irc: FakeIrcd;
+let manager: IrcManager;
+let destroy: (() => void) | undefined;
+
+afterEach(async () => {
+  destroy?.();
+  destroy = undefined;
+  applyGlyphs(false);
+  manager?.disconnectAll();
+  await irc?.stop();
+});
+
+/**
+ * #honk after a line from the bot ci and one from alice: the two chat rows from their
+ * time on, the time as "hh:mm", and the user list from its header down.
+ */
+async function botScreen(ascii: boolean): Promise<{ chat: string[]; users: string[] }> {
+  applyGlyphs(ascii);
+  irc = await FakeIrcd.start();
+  irc.setUsers("#honk", ["alice", "ci"]);
+  manager = new IrcManager();
+  manager.addServer({
+    id: "fake",
+    name: "fake",
+    host: "127.0.0.1",
+    port: irc.port,
+    tls: false,
+    nick: "goose",
+    channels: ["#honk"],
+    autoConnect: false,
+  });
+  await manager.connectServer("fake");
+  const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
+  await until(() => honk()?.users.length === 3);
+  irc.sendRaw("@bot :ci!c@host PRIVMSG #honk :build passed");
+  irc.sendRaw(":alice!a@host PRIVMSG #honk :nice");
+  await until(() => honk()?.messages.some((m) => m.text === "nice") === true);
+  await act(async () => manager.setActive("fake", "#honk"));
+  const app = await renderApp({ off: "no log in this test" }, manager);
+  destroy = app.destroy;
+  const rows = (await app.screenUntil((s) => s.includes("nice"))).split("\n");
+  const chat = rows
+    .filter((row) => row.includes("build passed") || row.includes("nice"))
+    .map((row) => row.slice(row.search(/\d\d:\d\d/)).replace(/\d\d:\d\d/, "hh:mm").trimEnd());
+  const header = rows.findIndex((row) => row.includes("USERS ("));
+  const column = rows[header]!.indexOf("USERS (");
+  const users = rows
+    .slice(header)
+    .map((row) => row.slice(column).trimEnd())
+    .filter(Boolean)
+    .slice(0, 4);
+  return { chat, users };
+}
+
+test("a bot gets a gear before its nick on its Line and in the user list", async () => {
+  expect(await botScreen(false)).toEqual({
+    chat: ["hh:mm      ⚙ci │ build passed", "hh:mm    alice │ nice"],
+    users: ["USERS (3)", "alice", "⚙ci", "goose"],
+  });
+});
+
+test("in ASCII mode, the mark is [b]", async () => {
+  expect(await botScreen(true)).toEqual({
+    chat: ["hh:mm    [b]ci | build passed", "hh:mm    alice | nice"],
+    users: ["USERS (3)", "alice", "[b]ci", "goose"],
+  });
+});

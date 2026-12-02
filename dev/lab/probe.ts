@@ -88,7 +88,10 @@ export function hideSecrets(text: string): string {
   return text
     .replace(/^((?:@\S+ )?(?::\S+ )?(?:PASS|OPER \S+) :?).*/i, "$1<hidden>")
     .replace(/^((?:@\S+ )?AUTHENTICATE )(?!\+$|PLAIN$|EXTERNAL$|SCRAM-\S+$|\*$)\S+$/i, "$1<hidden>")
-    .replace(/^((?:@\S+ )?(?::\S+ )?PRIVMSG NickServ :(?:IDENTIFY|REGISTER) \S+ ).*/i, "$1<hidden>");
+    // IDENTIFY <account> <password>: keep the account.
+    .replace(/^((?:@\S+ )?(?::\S+ )?PRIVMSG NickServ :IDENTIFY \S+ ).*/i, "$1<hidden>")
+    // REGISTER <password> [email]: the password comes first, so hide all of it.
+    .replace(/^((?:@\S+ )?(?::\S+ )?PRIVMSG NickServ :REGISTER ).*/i, "$1<hidden>");
 }
 
 export class Transcript {

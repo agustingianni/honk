@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { theme } from "../theme.ts";
 import type { ServerState, UpdateNotice } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
-import { cellWidth, serverVia, statusIndicator, truncate } from "./display.ts";
+import { cellWidth, serverVia, statusIndicator, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
 import { leaderHints, statusHints } from "./statusHints.ts";
@@ -70,6 +70,7 @@ export function StatusBar({
   lagThreshold,
 }: StatusBarProps) {
   const leaderWaiting = useLeaderWaiting();
+  const bar = useBarRows();
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -129,10 +130,8 @@ export function StatusBar({
 
   return (
     <box
-      height={3}
+      {...bar}
       width="100%"
-      paddingTop={1}
-      paddingBottom={1}
       paddingLeft={2}
       paddingRight={2}
       backgroundColor={theme.bgFooter}
