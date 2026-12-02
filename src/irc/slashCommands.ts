@@ -251,7 +251,7 @@ export class Commands {
    * `unattended`: nobody typed it, such as a line of a server's "onConnect" (#363). Its
    * replies and errors show in `on`, even when another Buffer is on screen, and it puts
    * no Buffer on screen: "/msg bot hi" opens the bot DM but leaves you where you are. It
-   * leaves your question of "/join 0" as it was, and its own "/join 0" never leaves.
+   * leaves your question of "/join 0" as it was, and refuses its own "/join 0".
    */
   run(line: string, on?: ActiveBuffer, unattended = false): "quit" | "refused" | void {
     try {
@@ -521,10 +521,12 @@ export class Commands {
         if (!words[0]) return refuse(usage("join"));
         // "JOIN 0" leaves every channel, as in irssi and HexChat, so honk asks first.
         if (words[0] === "0") {
+          // Only you can answer its question, so nobody's line leaves every channel.
+          if (unattended) return refuse("/join 0 asks you first, so it does not run from onConnect.");
           const count = session.channels.length;
           if (count === 0) return reply(`You are in no channel on ${server.name}.`);
           if (leaveAllAsked === server.id) return this.host.leaveAll(server.id);
-          if (!unattended) this.leaveAllAsked = server.id;
+          this.leaveAllAsked = server.id;
           const channels = count === 1 ? session.channels[0]!.name : `all ${count} channels`;
           return reply(`Leave ${channels} on ${server.name}? Type /join 0 again to leave.`);
         }

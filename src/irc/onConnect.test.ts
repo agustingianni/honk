@@ -138,3 +138,13 @@ test("the lines leave your question of /join 0 alone: the next /join 0 you type 
   m.handleInput("/join 0");
   await until(() => irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0")));
 });
+
+test("a /join 0 in the lines leaves nothing, and says that it needs you to confirm it", async () => {
+  await connect(["/join 0"]);
+  expect(texts()).toContain("/join 0 asks you first, so it does not run from onConnect.");
+  m.setActive("lab", STATUS_BUFFER);
+  m.handleInput("/join 0");
+  await Bun.sleep(0);
+  expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
+  expect(irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0"))).toBe(false);
+});

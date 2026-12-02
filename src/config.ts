@@ -181,9 +181,8 @@ function readOnConnect(path: string, value: unknown): string[] | undefined {
   }
   const bad = value.findIndex((v) => !v.startsWith("/"));
   if (bad !== -1) {
-    // Only the first word: the rest may be a password, such as "msg NickServ IDENTIFY ...".
-    const shown = value[bad]!.trim().replace(/\s.*$/s, " ...");
-    throw new ConfigError(`${path}: "onConnect" line ${bad + 1}, "${shown}", is not a slash command, such as "/mode goose +x"`);
+    // By its number only: the line may hold a password, or be one.
+    throw new ConfigError(`${path}: "onConnect" line ${bad + 1} is not a slash command: it must start with "/", such as "/mode goose +x"`);
   }
   return value.length > 0 ? value : undefined;
 }
