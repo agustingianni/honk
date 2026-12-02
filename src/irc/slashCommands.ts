@@ -221,9 +221,6 @@ export interface CommandHost {
   cleared(serverId: string, name: string): void;
 }
 
-/** What a running command did so far: see Commands.outcome. */
-type Outcome = "none" | "error" | "acted";
-
 export class Commands {
   /** Per server, the masks /ignore -server sent SILENCE for, so /unignore takes them back. */
   private readonly silenced = new Map<string, Set<string>>();
@@ -232,12 +229,6 @@ export class Commands {
    * command can confirm it, with "/join 0" again on the same server.
    */
   private leaveAllAsked: string | undefined;
-  /**
-   * While a command runs: "error" once it showed an error, "acted" once it sent or
-   * changed something. Only "error" refuses the line (#420): an error after the command
-   * acted, such as a failed save of /ignore, does not.
-   */
-  private outcome: Outcome = "none";
 
   constructor(private readonly host: CommandHost) {}
 
@@ -258,11 +249,8 @@ export class Commands {
    *   /topic Hi all   -> TOPIC sent, and undefined
    */
   run(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
-    this.outcome = "none";
     try {
-      const result = this.runCommand(line, on);
-      // runCommand sets the outcome, which TypeScript can't see here.
-      return result ?? ((this.outcome as Outcome) === "error" ? "refused" : undefined);
+      return this.runCommand(line, on);
     } catch (err) {
       const text =
         err instanceof InvalidLineError
@@ -285,11 +273,6 @@ export class Commands {
     else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
   }
 
-  /** host.send said no, and showed why: nothing went out (#420). */
-  private sent(ok: boolean): void {
-    if (!ok) this.outcome = "error";
-  }
-
   /**
    * /close and /part (`command`). Works offline too: a channel closed then is not rejoined.
    *
@@ -300,11 +283,11 @@ export class Commands {
     server: ServerState | undefined,
     name: string,
     reason: string,
-    reply: (text: string, kind?: MessageKind) => void,
-  ): void {
-    if (name === STATUS_BUFFER) return reply(insideOnly(command), "error");
-    if (!server) return reply(notConnectedText(server), "error");
-    if (!hasBuffer(server, name)) return reply(`No buffer named ${name} on ${server.name}.`, "error");
+    refuse: (text: string) => "refused",
+  ): "refused" | void {
+    if (name === STATUS_BUFFER) return refuse(insideOnly(command));
+    if (!server) return refuse(notConnectedText(server));
+    if (!hasBuffer(server, name)) return refuse(`No buffer named ${name} on ${server.name}.`);
     this.host.close(server.id, name, reason);
   }
 
@@ -364,7 +347,7 @@ export class Commands {
     }
   }
 
-  private runCommand(line: string, on?: ActiveBuffer): "quit" | void {
+  private runCommand(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
     const spaceIdx = line.indexOf(" ");
     const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
     // An alias such as /j runs as its command: the table in commands.ts lists them.
@@ -379,9 +362,12 @@ export class Commands {
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
-    const reply = (text: string, kind: MessageKind = "system") => {
-      if (kind === "error" && this.outcome === "none") this.outcome = "error";
-      this.replyTo(on, text, kind);
+    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
+    // An error that stops the command before it sends or changes anything: the input
+    // keeps the line to fix (#420). An error after the command acted is a plain reply.
+    const refuse = (text: string) => {
+      reply(text, "error");
+      return "refused" as const;
     };
 
     // Any other command, even one that fails, drops the question of "/join 0".
@@ -395,7 +381,7 @@ export class Commands {
         if (args[0]) {
           const name = args[0].replace(/^\//, "");
           const c = findSlashCommand(name);
-          if (!c) return reply(`No command /${name}. Type /help for the list.`, "error");
+          if (!c) return refuse(`No command /${name}. Type /help for the list.`);
           reply(syntax(c));
           reply(`${description(c)}.`);
           if (c.aliases) reply(`Also: ${c.aliases.map((a) => `/${a}`).join(", ")}`);
@@ -417,12 +403,12 @@ export class Commands {
           if (server && server.config.host) {
             this.host.connect(server.id);
           } else {
-            reply(`${usage("connect")} (TLS unless -notls or port 6667)`, "error");
+            return refuse(`${usage("connect")} (TLS unless -notls or port 6667)`);
           }
           return;
         }
         const target = parseConnectArgs(args);
-        if (typeof target === "string") return reply(`${target} ${usage("connect")}`, "error");
+        if (typeof target === "string") return refuse(`${target} ${usage("connect")}`);
         const { host, nick: nickArg, channels, fingerprint, keys } = target;
 
         // Reconnect a known server rather than replace its config (SASL, channels...).
@@ -431,7 +417,7 @@ export class Commands {
         const known = matching.find((s) => s.id === activeServerId) ?? matching[0];
         if (known) {
           const pinned = fingerprint ? this.trust(known.id, fingerprint, reply) : "same";
-          if (pinned === "refused") return;
+          if (pinned === "refused") return "refused";
           // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
           const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
@@ -481,7 +467,7 @@ export class Commands {
       }
 
       case "save": {
-        if (!server) return reply("There is no server to save here.", "error");
+        if (!server) return refuse("There is no server to save here.");
         for (const line of this.host.saveServer(server.id)) reply(line.text, line.kind);
         return;
       }
@@ -493,13 +479,14 @@ export class Commands {
 
       case "trust": {
         if (!server?.config.host) {
-          return reply("Connect to a server first: /trust pins the certificate of the server you are on.", "error");
+          return refuse("Connect to a server first: /trust pins the certificate of the server you are on.");
         }
-        if (!rest) return reply(usage("trust"), "error");
+        if (!rest) return refuse(usage("trust"));
         // The whole rest: some dialogs show a fingerprint split by spaces.
         const fingerprint = parseFingerprint(rest);
-        if (!fingerprint) return reply(`${rest} is not ${FINGERPRINT_EXAMPLE}. ${usage("trust")}`, "error");
+        if (!fingerprint) return refuse(`${rest} is not ${FINGERPRINT_EXAMPLE}. ${usage("trust")}`);
         const pinned = this.trust(server.id, fingerprint, reply);
+        if (pinned === "refused") return "refused";
         // The same pin on a live connection: nothing changed, so no reconnect.
         if (pinned === "set" || (pinned === "same" && !this.host.isTrying(server.id))) this.host.connect(server.id);
         return;
@@ -513,12 +500,12 @@ export class Commands {
       }
 
       case "join": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         // "/join" alone in a channel you are not in (kicked, or its join refused) joins it.
         const here = server.buffers[bufferKey(server, activeBuffer)];
         const rejoinHere = here?.kind === "channel" && !session.isIn(here.name);
         const words = args[0] ? args : rejoinHere ? [here.name] : [];
-        if (!words[0]) return reply(usage("join"), "error");
+        if (!words[0]) return refuse(usage("join"));
         // "JOIN 0" leaves every channel, as in irssi and HexChat, so honk asks first.
         if (words[0] === "0") {
           const count = session.channels.length;
@@ -541,7 +528,7 @@ export class Commands {
           const key = keys[i] || this.host.joinKey(server.id, name);
           return key ? { name, key } : { name };
         });
-        if (descriptions.length === 0) return reply(usage("join"), "error");
+        if (descriptions.length === 0) return refuse(usage("join"));
         for (const target of targets) {
           // Already in it: the server sends no JOIN, so switch now. Else wait for its JOIN,
           // also for a channel whose buffer is open (kicked, or its join refused).
@@ -554,8 +541,9 @@ export class Commands {
         // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
         // keeps the keys, to rejoin after a reconnect (#165).
         const { refused } = session.join(descriptions);
-        if (refused.length < descriptions.length) this.outcome = "acted";
         for (const r of refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
+        // Every channel refused: no JOIN went out.
+        if (refused.length === descriptions.length) return "refused";
         return;
       }
 
@@ -563,26 +551,26 @@ export class Commands {
         const named = args[0] !== undefined && isChannelName(args[0]);
         const target = named ? args[0]! : activeBuffer;
         const reason = named ? args.slice(1).join(" ") : rest;
-        return this.close("part", server, target, reason, reply);
+        return this.close("part", server, target, reason, refuse);
       }
 
       case "close":
         // /close with no name in *status closes the server. "/close *status" does not.
         if (args[0] === undefined && activeBuffer === STATUS_BUFFER) {
-          if (!server || !this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
+          if (!server || !this.host.closeServer(server.id)) return refuse("There is no server to close here.");
           return;
         }
-        return this.close("close", server, args[0] ?? activeBuffer, "", reply);
+        return this.close("close", server, args[0] ?? activeBuffer, "", refuse);
 
       // The Buffer you are in, not one you name: a server id and a channel may both hold "@".
       case "pin":
       case "unpin": {
-        if (!server) return reply(notConnectedText(server), "error");
-        if (args.length > 0) return reply(`/${cmd} takes no name: it acts on the buffer you are in.`, "error");
-        if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
+        if (!server) return refuse(notConnectedText(server));
+        if (args.length > 0) return refuse(`/${cmd} takes no name: it acts on the buffer you are in.`);
+        if (activeBuffer === STATUS_BUFFER) return refuse(`${STATUS_BUFFER} cannot be pinned.`);
         const name = bufferKey(server, activeBuffer);
         const here = server.buffers[name];
-        if (here && !canPin(here)) return reply("A DCC chat cannot be pinned: it ends when its connection does.", "error");
+        if (here && !canPin(here)) return refuse("A DCC chat cannot be pinned: it ends when its connection does.");
         const done = cmd === "pin" ? this.host.pin(server.id, name) : this.host.unpin(server.id, name);
         if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
         return;
@@ -591,61 +579,61 @@ export class Commands {
       case "msg":
       case "query": {
         if (!server || !activeServerId || !this.host.isTrying(activeServerId)) {
-          return reply(notConnectedText(server), "error");
+          return refuse(notConnectedText(server));
         }
         // Before registration nothing can be sent.
         if (!session && args.length > 1) {
-          return reply(notConnectedText(server), "error");
+          return refuse(notConnectedText(server));
         }
         const target = args[0];
         const text = args.slice(1).join(" ");
         if (!target)
-          return reply(usage("msg"), "error");
-        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
-        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
+          return refuse(usage("msg"));
+        if (target.startsWith(":")) return refuse(colonTargetText(target));
+        if (bufferKindFor(target) === "dcc") return refuse(dccTargetText(target));
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
-        if (typeof parts === "string") return reply(parts, "error");
+        if (typeof parts === "string") return refuse(parts);
         this.host.openBuffer(server.id, target);
         this.host.focus(server.id, target);
-        if (text && session) this.sent(this.host.send(server.id, session, target, "message", text, parts));
+        if (text && session && !this.host.send(server.id, session, target, "message", text, parts)) return "refused";
         return;
       }
 
       case "me": {
-        if (!rest) return reply(usage("me"), "error");
+        if (!rest) return refuse(usage("me"));
         // In a DCC chat, the action goes straight to the peer.
         const said = activeServerId ? this.host.dccSay(activeServerId, activeBuffer, rest, true) : undefined;
-        if (said !== undefined) return this.sent(said);
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
+        if (said !== undefined) return said ? undefined : "refused";
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (activeBuffer === STATUS_BUFFER) return refuse(insideOnly("me"));
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);
-        if (typeof parts === "string") return reply(parts, "error");
-        this.sent(this.host.send(server.id, session, activeBuffer, "action", rest, parts));
+        if (typeof parts === "string") return refuse(parts);
+        if (!this.host.send(server.id, session, activeBuffer, "action", rest, parts)) return "refused";
         return;
       }
 
       case "notice": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const target = args[0];
         // The text as typed, with its inner spaces: "/notice #a  two  spaces".
         const text = target ? rest.slice(target.length).trimStart() : "";
-        if (!target || !text) return reply(usage("notice"), "error");
-        if (target.startsWith(":")) return reply(colonTargetText(target), "error");
-        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
+        if (!target || !text) return refuse(usage("notice"));
+        if (target.startsWith(":")) return refuse(colonTargetText(target));
+        if (bufferKindFor(target) === "dcc") return refuse(dccTargetText(target));
         const parts = this.host.split(session, target, "notice", text);
-        if (typeof parts === "string") return reply(parts, "error");
+        if (typeof parts === "string") return refuse(parts);
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
         this.host.openBuffer(server.id, target);
         this.host.focus(server.id, target);
-        this.sent(this.host.send(server.id, session, target, "notice", text, parts));
+        if (!this.host.send(server.id, session, target, "notice", text, parts)) return "refused";
         return;
       }
 
       case "away": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const refused = tooLong(session, "AWAYLEN", "away message", rest);
-        if (refused) return reply(refused, "error");
+        if (refused) return refuse(refused);
         // "AWAY" alone: you are back.
         this.host.askingAway(server.id, rest);
         session.send("AWAY", rest ? [rest] : []);
@@ -653,10 +641,10 @@ export class Commands {
       }
 
       case "nick": {
-        if (!session) return reply(notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("nick"), "error");
+        if (!session) return refuse(notConnectedText(server));
+        if (!args[0]) return refuse(usage("nick"));
         const refused = tooLong(session, "NICKLEN", "nick", args[0]);
-        if (refused) return reply(refused, "error");
+        if (refused) return refuse(refused);
         session.send("NICK", [args[0]]);
         return;
       }
@@ -667,7 +655,7 @@ export class Commands {
         const toDelete = topicToDelete(args);
         const channel = toDelete || activeBuffer;
         if (!activeServerId || !session || !isChannelName(channel)) {
-          return reply(channelOnly("topic"), "error");
+          return refuse(channelOnly("topic"));
         }
         if (toDelete !== undefined) {
           session.send("TOPIC", [channel, ""]);
@@ -679,17 +667,17 @@ export class Commands {
           return;
         }
         const refused = tooLong(session, "TOPICLEN", "topic", rest);
-        if (refused) return reply(refused, "error");
+        if (refused) return refuse(refused);
         const topic = session.fit("TOPIC", activeBuffer, rest);
         // Nothing fits: an empty TOPIC would clear the topic instead.
-        if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
+        if (!topic) return refuse("Can't set that topic: the channel name leaves no room for it.");
         session.send("TOPIC", [activeBuffer, topic]);
         if (topic !== rest) reply(cutNote("topic", topic));
         return;
       }
 
       case "mode": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         // "/mode #rust +m" and "/mode goose +i" name their target. "/mode +m" and
         // "/mode b" (the ban list) are for the channel you are in: a word that starts
         // with + or - is modes, even though "+" also starts a channel name.
@@ -699,7 +687,7 @@ export class Commands {
           !/^[+-]/.test(first) &&
           (isChannelName(first) || sameNick(first, server.nick, casemappingOf(server)));
         const target = named ? first : activeBuffer;
-        if (!isChannelName(target) && !named) return reply(`${channelOnly("mode")} ${usage("mode")}`, "error");
+        if (!isChannelName(target) && !named) return refuse(`${channelOnly("mode")} ${usage("mode")}`);
         const modes = named ? args.slice(1) : args;
         this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
@@ -707,19 +695,19 @@ export class Commands {
       }
 
       case "banlist": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
         const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
-        if (!kind) return reply(usage(cmd), "error");
+        if (!kind) return refuse(usage(cmd));
         const letter = modeListLetter(kind, session.isupport);
-        if (!letter) return reply(`${server.name} has no list of ${MODE_LISTS[kind].name}.`, "error");
+        if (!letter) return refuse(`${server.name} has no list of ${MODE_LISTS[kind].name}.`);
         this.host.asking(server.id, kind, activeBuffer);
         session.send("MODE", [activeBuffer, `+${letter}`]);
         return;
       }
 
       case "umode": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         // "/umode -i+w" changes them; "/umode" alone asks, and the 221 reply shows here.
         if (args.length === 0) this.host.asking(server.id, "modes", server.nick);
         session.send("MODE", [server.nick, ...args]);
@@ -732,9 +720,9 @@ export class Commands {
       case "devoice":
       case "ban":
       case "unban": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
-        if (args.length === 0) return reply(usage(cmd), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
+        if (args.length === 0) return refuse(usage(cmd));
         const host = (nick: string) => this.host.hostOf(server.id, nick);
         const targets =
           cmd === "ban" ? args.map((a) => banMask(a, host(a))) : cmd === "unban" ? args.flatMap((a) => unbanMasks(a, host(a))) : args;
@@ -749,17 +737,17 @@ export class Commands {
 
       case "kick":
       case "kickban": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
         const nick = args[0];
-        if (!nick) return reply(usage(cmd), "error");
+        if (!nick) return refuse(usage(cmd));
         // A mask names nobody to kick: /ban takes masks.
-        if (cmd === "kickban" && isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
+        if (cmd === "kickban" && isMask(nick)) return refuse(`/kickban takes a nick, not a mask. ${usage(cmd)}`);
         // The reason as typed, with its inner spaces. None: the server uses your nick.
         const reason = rest.slice(nick.length).trim();
         // Before the ban of /kickban: a refused kick must not leave a ban behind.
         const refused = tooLong(session, "KICKLEN", "kick reason", reason);
-        if (refused) return reply(refused, "error");
+        if (refused) return refuse(refused);
         if (cmd === "kickban") {
           // The ban first, so they can't join again before it.
           session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
@@ -771,40 +759,38 @@ export class Commands {
       }
 
       case "cycle": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
         const sent = this.host.cycle(server.id, activeBuffer, rest);
         if (sent !== rest) reply(cutNote("reason", sent));
         return;
       }
 
       case "invite": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const [nick, named] = args;
         const channel = named ?? activeBuffer;
         // "/invite #help" has the channel where the nick goes.
-        if (!nick || isChannelName(nick)) return reply(usage("invite"), "error");
-        if (!isChannelName(channel)) return reply(`${channelOnly("invite")} ${usage("invite")}`, "error");
+        if (!nick || isChannelName(nick)) return refuse(usage("invite"));
+        if (!isChannelName(channel)) return refuse(`${channelOnly("invite")} ${usage("invite")}`);
         session.send("INVITE", [nick, channel]);
         return;
       }
 
       case "ignore":
       case "unignore": {
-        if (!server?.config.host) return reply("Connect to a server first: the ignore list is per server.", "error");
+        if (!server?.config.host) return refuse("Connect to a server first: the ignore list is per server.");
         const list = server.config.ignore ?? [];
         const mapping = casemappingOf(server);
         const save = (next: string[]) => {
-          // The list changed, even if the config can't be saved.
-          this.outcome = "acted";
           for (const line of this.host.setIgnoreList(server.id, next)) reply(line.text, line.kind);
         };
         if (cmd === "unignore") {
           const mask = args[0];
-          if (!mask || args.length > 1) return reply(usage("unignore"), "error");
+          if (!mask || args.length > 1) return refuse(usage("unignore"));
           const next = withoutMask(list, mask, mapping);
           if (next.length === list.length) {
-            return reply(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`, "error");
+            return refuse(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`);
           }
           reply(`No longer ignoring ${mask} on ${server.name}.`);
           save(next);
@@ -814,23 +800,24 @@ export class Commands {
         const toServer = args.some((a) => a.toLowerCase() === "-server");
         const words = args.filter((a) => a.toLowerCase() !== "-server");
         if (words.length === 0) {
-          if (toServer) return reply(usage("ignore"), "error");
+          if (toServer) return refuse(usage("ignore"));
           if (list.length === 0) return reply(`You ignore nobody on ${server.name}.`);
           reply(`You ignore on ${server.name}:`);
           for (const entry of list) reply(entry);
           return;
         }
         const entry = parseIgnoreEntry(words.join(" "));
-        if (typeof entry === "string") return reply(`${entry} ${usage("ignore")}`, "error");
+        if (typeof entry === "string") return refuse(`${entry} ${usage("ignore")}`);
         // SILENCE knows no types: the server would drop all their messages, notices and invites.
         if (toServer && entry.types.length > 0) {
-          return reply("-server drops all their messages, notices and invites, so give it no types.", "error");
+          return refuse("-server drops all their messages, notices and invites, so give it no types.");
         }
         const what = entry.types.length > 0 ? entry.types.join(", ") : "all their lines";
         reply(`Ignoring ${entry.mask} on ${server.name}: ${what}.`);
         save(withEntry(list, entry, mapping));
         // The new entry, with types or without -server, replaces one the server drops.
         if (!toServer) return this.unsilence(server, session, entry.mask);
+        // The ignore is set already: this error does not refuse the line.
         if (!session) return reply(notConnectedText(server), "error");
         if (!session.isupport.has("SILENCE")) return reply(`${server.name} has no SILENCE, so only honk hides their lines.`);
         const full = silenceMask(entry.mask);
@@ -842,18 +829,18 @@ export class Commands {
       }
 
       case "motd": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         this.host.askingMotd(server.id);
         session.send("MOTD", []);
         return;
       }
 
       case "knock": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const channel = args[0];
-        if (!channel || !isChannelName(channel)) return reply(usage("knock"), "error");
+        if (!channel || !isChannelName(channel)) return refuse(usage("knock"));
         if (!session.isupport.has("KNOCK")) {
-          return reply(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`, "error");
+          return refuse(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`);
         }
         // The message as typed, with its inner spaces.
         const message = rest.slice(channel.length).trim();
@@ -864,20 +851,20 @@ export class Commands {
       }
 
       case "oper": {
-        if (!session) return reply(notConnectedText(server), "error");
+        if (!session) return refuse(notConnectedText(server));
         const name = args[0];
         // The password as typed: it may hold spaces. The trace hides it (see redact).
         const password = name ? rest.slice(name.length).trim() : "";
-        if (!name || !password) return reply(usage("oper"), "error");
+        if (!name || !password) return refuse(usage("oper"));
         session.send("OPER", [name, password]);
         return;
       }
 
       case "setname": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
-        if (!rest) return reply(usage("setname"), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
+        if (!rest) return refuse(usage("setname"));
         if (!session.caps.has("setname")) {
-          return reply(`${server.name} does not let you change your real name: it has no setname capability.`, "error");
+          return refuse(`${server.name} does not let you change your real name: it has no setname capability.`);
         }
         // The server echoes SETNAME back, and honk shows it then; a refusal comes as FAIL SETNAME.
         this.host.asking(server.id, "realname", rest);
@@ -886,30 +873,30 @@ export class Commands {
       }
 
       case "who": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const mask = args[0] ?? (isChannelName(activeBuffer) ? activeBuffer : undefined);
-        if (!mask) return reply(`Use /who inside a channel, or name a channel or a mask. ${usage("who")}`, "error");
+        if (!mask) return refuse(`Use /who inside a channel, or name a channel or a mask. ${usage("who")}`);
         this.host.asking(server.id, "who", mask);
         session.send("WHO", [mask]);
         return;
       }
 
       case "whowas": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const nick = args[0];
-        if (!nick) return reply(usage("whowas"), "error");
-        if (nick.includes(",")) return reply(`/whowas looks up one nick. ${usage("whowas")}`, "error");
+        if (!nick) return refuse(usage("whowas"));
+        if (nick.includes(",")) return refuse(`/whowas looks up one nick. ${usage("whowas")}`);
         this.host.asking(server.id, "whowas", nick);
         session.send("WHOWAS", [nick]);
         return;
       }
 
       case "names": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const channel = args[0] ?? activeBuffer;
         // NAMES with no channel lists every channel on the network, and "#a,#b" a reply per channel.
         if (!isChannelName(channel) || channel.includes(",")) {
-          return reply(`Use /names inside a channel, or name one channel. ${usage("names")}`, "error");
+          return refuse(`Use /names inside a channel, or name one channel. ${usage("names")}`);
         }
         this.host.asking(server.id, "names", channel);
         session.send("NAMES", [channel]);
@@ -917,24 +904,24 @@ export class Commands {
       }
 
       case "whois": {
-        if (!session) return reply(notConnectedText(server), "error");
-        if (!args[0]) return reply(usage("whois"), "error");
+        if (!session) return refuse(notConnectedText(server));
+        if (!args[0]) return refuse(usage("whois"));
         session.send("WHOIS", [args[0]]);
         return;
       }
 
       case "ctcp":
       case "ping": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         const nick = args[0];
         const command = cmd === "ping" ? "PING" : args[1]?.toUpperCase();
-        if (!nick || !command) return reply(usage(cmd), "error");
+        if (!nick || !command) return refuse(usage(cmd));
         // Not "#rust", "@#rust" (its ops) or "bob,alice": a reply from each would show as one nobody asked for.
         if (nick.includes(",") || isChannelName(nick) || statusTarget(nick, session.isupport.statusmsg)) {
-          return reply(`/${cmd} asks one person, not a channel. ${usage(cmd)}`, "error");
+          return refuse(`/${cmd} asks one person, not a channel. ${usage(cmd)}`);
         }
-        if (nick.startsWith(":")) return reply(colonTargetText(nick), "error");
-        if (command === "ACTION") return reply("Use /me to send an action.", "error");
+        if (nick.startsWith(":")) return refuse(colonTargetText(nick));
+        if (command === "ACTION") return refuse("Use /me to send an action.");
         // The words after the command as typed, with their inner spaces. /ping sends none.
         // Not one regex for all of it: "\s*(.*)" can match the same spaces two ways, which
         // backtracks slowly on a long run of spaces (CodeQL js/polynomial-redos).
@@ -952,28 +939,28 @@ export class Commands {
       // draft/account-registration. Neither line, nor any reply, holds the password.
       case "register":
       case "verify": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         if (!session.caps.has(ACCOUNT_REGISTRATION_CAP)) {
-          return reply(`${server.name} does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER`, "error");
+          return refuse(`${server.name} does not let honk create an account. Its NickServ may: /msg NickServ HELP REGISTER`);
         }
         if (cmd === "verify") {
-          if (args.length !== 2) return reply(usage("verify"), "error");
+          if (args.length !== 2) return refuse(usage("verify"));
           session.send("VERIFY", args);
           return;
         }
         if (!session.passwordSafe) {
-          return reply(`The connection to ${server.name} has no TLS, so honk will not send a password on it. Connect with TLS first.`, "error");
+          return refuse(`The connection to ${server.name} has no TLS, so honk will not send a password on it. Connect with TLS first.`);
         }
         const params = registerParams(rest, session.caps.offered.get(ACCOUNT_REGISTRATION_CAP) ?? "");
-        if (typeof params === "string") return reply(params, "error");
+        if (typeof params === "string") return refuse(params);
         // Only a line that went out gets an answer that may use its password.
         if (session.send("REGISTER", params)) this.host.registering(server.id, params[2]!);
         return;
       }
 
       case "raw": {
-        if (!session) return reply(notConnectedText(server), "error");
-        if (!rest) return reply(usage("raw"), "error");
+        if (!session) return refuse(notConnectedText(server));
+        if (!rest) return refuse(usage("raw"));
         // The line as typed: "/raw PRIVMSG #a :hi there" goes out as it is. A line it
         // can't send is said by Commands.run.
         session.sendRaw(rest);
@@ -982,15 +969,15 @@ export class Commands {
       }
 
       case "history": {
-        if (!session || !server) return reply(notConnectedText(server), "error");
+        if (!session || !server) return refuse(notConnectedText(server));
         if (!session.caps.has("draft/chathistory")) {
-          return reply("This server does not keep history, so /history can't load older messages.", "error");
+          return refuse("This server does not keep history, so /history can't load older messages.");
         }
         if (activeBuffer === STATUS_BUFFER) {
-          return reply(insideOnly("history"), "error");
+          return refuse(insideOnly("history"));
         }
         if (!viaServer(bufferKindFor(activeBuffer))) {
-          return reply("A DCC chat goes straight between two people: no server keeps its history.", "error");
+          return refuse("A DCC chat goes straight between two people: no server keeps its history.");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));
         const buf = server.buffers[activeBuffer];
@@ -999,10 +986,7 @@ export class Commands {
         const room = MAX_MESSAGES_WITH_HISTORY - (buf?.messages.length ?? 0);
         const limit = wanted <= room ? wanted : room - 1;
         if (limit <= 0) {
-          return reply(
-            `Scrollback is full (${MAX_MESSAGES_WITH_HISTORY} lines). Use /clear to start over.`,
-            "error",
-          );
+          return refuse(`Scrollback is full (${MAX_MESSAGES_WITH_HISTORY} lines). Use /clear to start over.`);
         }
         if (limit < wanted) {
           reply(
@@ -1037,10 +1021,7 @@ export class Commands {
       }
 
       default:
-        reply(
-          `/${cmd} is not a command. Type /help to list the commands.`,
-          "error",
-        );
+        return refuse(`/${cmd} is not a command. Type /help to list the commands.`);
     }
   }
 }

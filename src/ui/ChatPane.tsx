@@ -43,7 +43,7 @@ interface ChatPaneProps {
   buffer: BufferState | undefined;
   inputFocused: boolean;
   paneWidth: number;
-  /** Enter on a line. "refused": honk showed an error and sent nothing, so the input keeps the line (#420). */
+  /** Enter on a line. "refused": honk sent nothing and said why, so the input keeps the line (#420). */
   onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
@@ -832,14 +832,15 @@ export function ChatPane({
     }
     const hist = historyRef.current;
     // Up must never bring back a password, such as the one of /oper.
-    if (!holdsPassword(text) && hist[hist.length - 1] !== text) {
+    const password = holdsPassword(text);
+    if (!password && hist[hist.length - 1] !== text) {
       hist.push(text);
       if (hist.length > 100) hist.shift();
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
     // A refused line stays to fix, with the cursor at its end, but never a password.
-    if (onSubmit(text) !== "refused" || holdsPassword(text)) setInputText("");
+    if (onSubmit(text) !== "refused" || password) setInputText("");
     else inputRef.current?.gotoLineEnd();
     // Sending a line means you want to see it, even if you had scrolled up.
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);

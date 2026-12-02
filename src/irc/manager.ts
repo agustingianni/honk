@@ -4149,7 +4149,8 @@ export class IrcManager {
 
   /**
    * Runs a line typed in the input: a slash command, or text for the active buffer.
-   * "refused": honk showed an error and sent nothing, so the input keeps the line (#420).
+   * "refused": honk sent nothing and said why at once, so the input keeps the line (#420).
+   * Text in *status counts too: its note says to join a channel first.
    */
   handleInput(raw: string): "quit" | "refused" | void {
     const trimmed = raw.trim();

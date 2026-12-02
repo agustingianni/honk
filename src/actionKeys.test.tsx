@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { oneServer, renderApp } from "./testApp.tsx";
+import { inputLine, oneServer, renderApp } from "./testApp.tsx";
 import { glyphs } from "./ui/glyphs.ts";
 
 let destroy: (() => void) | undefined;
@@ -9,12 +9,6 @@ afterEach(() => {
   destroy?.();
   destroy = undefined;
 });
-
-/** The input line on screen, from the prompt on. */
-const inputLine = (screen: string) => {
-  const line = screen.split("\n").find((l) => l.includes(` ${glyphs.prompt} `)) ?? "";
-  return line.slice(line.indexOf(glyphs.prompt)).trim();
-};
 
 type Press = (app: Awaited<ReturnType<typeof renderApp>>) => void;
 

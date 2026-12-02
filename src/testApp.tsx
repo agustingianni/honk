@@ -11,9 +11,16 @@ import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
+import { glyphs } from "./ui/glyphs.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 
 const themes = allThemes([]);
+
+/** The input line on screen, from the prompt on, such as "❯ hello". */
+export function inputLine(screen: string): string {
+  const line = screen.split("\n").find((l) => l.includes(` ${glyphs.prompt} `)) ?? "";
+  return line.slice(line.indexOf(glyphs.prompt)).trim();
+}
 
 /** A manager with only the welcome screen: no servers. */
 export function welcome(): IrcManager {

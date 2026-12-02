@@ -756,7 +756,8 @@ describe("Commands", () => {
     test("a pin from the config is never changed by a command", () => {
       const { server, connected, replies, commands } = setup(STATUS_BUFFER);
       server.config = { ...server.config, tlsFingerprint: PIN };
-      for (const line of [`trust ${OTHER}`, `connect 127.0.0.1 -fingerprint ${OTHER}`]) commands.run(line);
+      // Refused, so the input keeps the line (#420).
+      for (const line of [`trust ${OTHER}`, `connect 127.0.0.1 -fingerprint ${OTHER}`]) expect(commands.run(line)).toBe("refused");
       expect(server.config.tlsFingerprint).toBe(PIN);
       expect(connected).toEqual([]);
       const refused =
