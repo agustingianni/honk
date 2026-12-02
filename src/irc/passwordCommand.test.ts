@@ -83,3 +83,16 @@ test("a reconnect runs the command again", async () => {
   irc!.drop();
   await until(() => readFileSync(runs, "utf-8") === "run\nrun\n" && irc!.clientList().some((c) => c.registered && c.account === "goose"));
 });
+
+test("a password next to the command, from --password or /register, wins: the command does not run", async () => {
+  await connect({ password: "correct horse", passwordCommand: ["sh", "-c", "exit 1"] });
+  await until(() => irc!.clientList().some((c) => c.registered));
+  expect(irc!.clientList()).toEqual([expect.objectContaining({ account: "goose" })]);
+});
+
+test("saslExternal needs no password: the command does not run", async () => {
+  await connect({ authMethod: "saslExternal", passwordCommand: ["sh", "-c", "exit 1"] });
+  // fakeircd fails EXTERNAL without a certificate: a Login failed, but not the command's.
+  await until(() => status().some((t) => t.startsWith("Login failed")));
+  expect(status().join("\n")).not.toContain("passwordCommand");
+});

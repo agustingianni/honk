@@ -71,12 +71,6 @@ export function authMethodOf(s: { authMethod?: AuthMethod; password?: string; pa
   return s.authMethod ?? (s.password || s.passwordCommand ? "sasl" : undefined);
 }
 
-/** `o` without `key`. */
-function withoutKey<T extends object, K extends keyof T>(o: T, key: K): Omit<T, K> {
-  const { [key]: _, ...rest } = o;
-  return rest;
-}
-
 /** True if `config` is the server at `host`, and at `port` when one is given. */
 export function matchesHost(config: Pick<ServerConfig, "host" | "port">, host: string, port: number | undefined): boolean {
   return sameHost(config.host, host) && (port === undefined || config.port === port);
@@ -640,8 +634,9 @@ export function loadConfig(argv: string[]): LoadedConfig {
     }
     const merged: ServerConfig = existing
       ? {
-          // A typed --password wins over the config's command for this run.
-          ...(password ? withoutKey(existing, "passwordCommand") : existing),
+          // A typed --password wins over a passwordCommand, which stays so /save
+          // knows the file has one (see sessionLogin in manager.ts).
+          ...existing,
           ...(wanted.port !== undefined ? { port } : {}),
           ...(wanted.tls !== undefined ? { tls } : {}),
           ...(wanted.nick ? { nick: wanted.nick } : {}),

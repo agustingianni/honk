@@ -621,11 +621,10 @@ describe("passwordCommand (#429)", () => {
     expect(String(err)).toContain('h has both "password" and "passwordCommand": keep one');
   });
 
-  test("--password replaces passwordCommand for this run, and --sasl takes passwordCommand as the password", () => {
+  test("--password comes next to passwordCommand, which stays so /save knows the file has it, and --sasl takes passwordCommand as the password", () => {
     const text = '{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "passwordCommand": ["pass", "show", "libera"] } ] }';
     const typed = load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]!;
-    expect(typed.password).toBe("hunter2");
-    expect(typed.passwordCommand).toBeUndefined();
+    expect(typed).toMatchObject({ password: "hunter2", passwordCommand: ["pass", "show", "libera"] });
     expect(load(text, "--server", "irc.libera.chat", "--sasl").servers[0]).toMatchObject({ passwordCommand: ["pass", "show", "libera"], authMethod: "sasl" });
   });
 

@@ -532,8 +532,11 @@ function sessionLogin(cfg: ServerConfig) {
     realname: cfg.realname || cfg.nick,
     ...(cfg.password !== undefined ? { password: cfg.password } : {}),
     ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
-    // A password next to the command came from /register: it is the newer one.
-    ...(cfg.passwordCommand && cfg.password === undefined ? { passwordCommand: cfg.passwordCommand } : {}),
+    // A password next to the command came from --password or /register: it wins.
+    // saslExternal sends no password, so honk does not ask for one.
+    ...(cfg.passwordCommand && cfg.password === undefined && cfg.authMethod !== "saslExternal"
+      ? { passwordCommand: cfg.passwordCommand }
+      : {}),
     ...(cfg.serverPasswordCommand ? { serverPasswordCommand: cfg.serverPasswordCommand } : {}),
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
@@ -3895,12 +3898,13 @@ export class IrcManager {
     if (result === "several") {
       return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
     }
-    // The file holds the login from the command now.
-    this.loginByCommand.delete(serverId);
     const note = unsaved
       ? [{ text: `honk did not save the password: ${server.name} reads it with passwordCommand. Store the new password where that command reads it.`, kind: "system" as const }]
       : [];
-    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }, ...note];
+    // The file holds the login from the command now. Not a login it did not get: a
+    // /reload keeps using that one (see keepFromCommands).
+    if (!unsaved) this.loginByCommand.delete(serverId);
+    if (result === "up-to-date") return unsaved ? note : [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
     this.ownedByFile(serverId);

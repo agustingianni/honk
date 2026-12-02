@@ -183,12 +183,15 @@ test("/save never writes a password to a server with passwordCommand, also after
   m.runCommandOn("lab", "/save");
   await settle();
   expect(readFileSync(path, "utf-8")).toBe(text);
-  expect(texts("lab").slice(-2)).toEqual([
-    `Wargames in ${path} is already up to date.`,
-    "honk did not save the password: Wargames reads it with passwordCommand. Store the new password where that command reads it.",
-  ]);
+  const note = "honk did not save the password: Wargames reads it with passwordCommand. Store the new password where that command reads it.";
+  expect(texts("lab").at(-1)).toBe(note);
   expect(texts("lab").join("\n")).not.toContain(PASSWORD);
+  expect(texts("lab").join("\n")).not.toContain("up to date");
   expect(modeOf(path).toString(8)).toBe("644");
+  // honk still logs in with the new password until it quits, so a second /save says the same.
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(texts("lab").at(-1)).toBe(note);
 });
 
 test("/save does not write back the password honk loaded at start, which the file may have changed since (#413)", async () => {
