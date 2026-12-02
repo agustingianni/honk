@@ -435,7 +435,7 @@ honk refuses a key that would get in the way, and says why:
 - A key without `ctrl` or `alt` that types a character, such as `"w"`.
 - A key honk or the input already uses, such as `"ctrl+w"` (delete a word) or `"ctrl+h"` (Backspace in most terminals).
 - A key most terminals can't send as itself: `ctrl` with a digit or a symbol, `ctrl+shift` with a letter, and `ctrl` or `shift` with `tab`, `enter` or `esc` (but `shift+tab` is fine).
-- `super`, `cmd` and `hyper`: honk can't see them yet.
+- `super`, `cmd` and `hyper`: honk does not take them yet. They reach honk only in a terminal with the kitty keyboard protocol, such as kitty, Ghostty or WezTerm. honk turns the protocol on in each terminal that has it.
 - With `shift` and a digit or symbol, write the character Shift types instead: `"alt+!"`, not `"alt+shift+1"`.
 
 A key you give one action is taken from the keys another action has by default.

@@ -144,7 +144,7 @@ const MODIFIERS = new Map<string, "ctrl" | "alt" | "shift">([
   ["meta", "alt"],
   ["shift", "shift"],
 ]);
-/** Modifiers @opentui/keymap knows that honk can't see without the kitty keyboard protocol. */
+/** Modifiers @opentui/keymap knows that reach honk only through the kitty keyboard protocol. */
 const UNSEEN_MODIFIERS = new Set(["super", "cmd", "command", "hyper"]);
 const NAME_ALIASES = new Map([
   ["enter", "return"],
@@ -210,7 +210,7 @@ const FIXED_SPECS = FIXED_KEYS.map((f) => ({ spec: parseKey(f.key)!, scope: f.sc
 export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { problem: string } {
   const lower = text.toLowerCase();
   if (lower.split("+").some((part) => UNSEEN_MODIFIERS.has(part))) {
-    return { problem: "honk can't see yet: Super, Cmd and Hyper need the kitty keyboard protocol, which honk does not turn on" };
+    return { problem: "honk does not take yet: Super, Cmd and Hyper reach honk only in a terminal with the kitty keyboard protocol" };
   }
   const spec = parseKey(lower);
   const char = spec !== undefined && [...spec.name].length === 1;
