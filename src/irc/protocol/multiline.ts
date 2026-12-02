@@ -40,39 +40,30 @@ export function multilineLimits(value: string | undefined): MultilineLimits | un
 }
 
 /**
- * The parts of `text` in a batch: one per line, and a line longer than `budget` bytes
- * cut into parts that join with draft/multiline-concat.
+ * The lines of `text` for batches, each as its parts: a line longer than `budget` bytes
+ * is cut into parts that join with draft/multiline-concat.
  *
- *   multilineParts("ab cd\nef", 3) -> [{ "ab ", false }, { "cd", true }, { "ef", false }]
+ *   multilineParts("ab cd\nef", 3) -> [[{ "ab ", false }, { "cd", true }], [{ "ef", false }]]
  */
-export function multilineParts(text: string, budget: number): MultilinePart[] {
-  return text.split("\n").flatMap((line) => concatParts(splitText(line, budget)));
-}
-
-/** The parts of one line, cut as splitText cuts it: each one after the first joins it. */
-function concatParts(parts: readonly string[]): MultilinePart[] {
-  return parts.map((text, i) => ({ text, concat: i > 0 }));
+export function multilineParts(text: string, budget: number): MultilinePart[][] {
+  return text.split("\n").map((line) => splitText(line, budget).map((t, i) => ({ text: t, concat: i > 0 })));
 }
 
 /**
- * `parts` cut into batches that each fit `limits`, as WeeChat cuts them. A batch is
- * filled line by line. A line that doesn't fit the rest of a batch starts the next one,
- * if it fits an empty batch. A line bigger than a batch fills the current one and goes
- * on in the next. The first part of a batch never joins with draft/multiline-concat,
- * so a client sees where the line was cut. Bytes count the "\n" between lines too.
+ * `lines` (from multilineParts) cut into batches that each fit `limits`, as WeeChat
+ * cuts them. A batch is filled line by line. A line that doesn't fit the rest of a batch
+ * starts the next one, if it fits an empty batch. A line bigger than a batch fills the
+ * current one and goes on in the next. The first part of a batch never joins with
+ * draft/multiline-concat, so a client sees where the line was cut. Bytes count the "\n"
+ * between lines too.
  *
  *   max-lines 2: "a", "b", "c" -> [["a", "b"], ["c"]]
  *   max-lines 2: "a", then "b1"+"b2"+"b3" (one line in 3 parts) -> [["a", "b1"], ["b2", +"b3"]]
  *
  * Each part must fit max-bytes on its own (multilineParts with a budget of at most max-bytes).
  */
-export function multilineBatches(parts: readonly MultilinePart[], limits: MultilineLimits): MultilinePart[][] {
+export function multilineBatches(lines: readonly (readonly MultilinePart[])[], limits: MultilineLimits): MultilinePart[][] {
   const maxLines = limits.maxLines ?? Infinity;
-  const lines: MultilinePart[][] = [];
-  for (const p of parts) {
-    if (p.concat && lines.length > 0) lines.at(-1)!.push(p);
-    else lines.push([p]);
-  }
   const batches: MultilinePart[][] = [];
   let batch: MultilinePart[] = [];
   let bytes = 0;
@@ -82,23 +73,20 @@ export function multilineBatches(parts: readonly MultilinePart[], limits: Multil
     bytes = 0;
   };
   for (const line of lines) {
-    const size = line.reduce((n, p) => n + byteLength(p.text), 0);
+    const sizes = line.map((p) => byteLength(p.text));
+    const size = sizes.reduce((a, b) => a + b, 0);
     const fitsEmpty = line.length <= maxLines && size <= limits.maxBytes;
     if (batch.length > 0 && fitsEmpty && (batch.length + line.length > maxLines || bytes + 1 + size > limits.maxBytes)) next();
-    for (const p of line) {
-      const cost = byteLength(p.text) + (batch.length > 0 && !p.concat ? 1 : 0);
-      if (batch.length > 0 && (batch.length + 1 > maxLines || bytes + cost > limits.maxBytes)) next();
+    line.forEach((p, i) => {
+      // The "\n" before a new line; nothing before a concat part or the first of a batch.
+      const sep = p.concat ? 0 : 1;
+      if (batch.length > 0 && (batch.length >= maxLines || bytes + sep + sizes[i]! > limits.maxBytes)) next();
+      bytes += (batch.length > 0 ? sep : 0) + sizes[i]!;
       batch.push(batch.length > 0 ? p : { text: p.text, concat: false });
-      bytes += batch.length > 1 ? cost : byteLength(p.text);
-    }
+    });
   }
   next();
   return batches;
-}
-
-/** The text of one batch, as a client with draft/multiline joins it. */
-export function batchText(parts: readonly MultilinePart[]): string {
-  return parts.map((p, i) => (i === 0 || p.concat ? p.text : `\n${p.text}`)).join("");
 }
 
 /** The wire lines of one batch with reference `ref`, as in the example at the top. */

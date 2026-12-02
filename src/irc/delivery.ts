@@ -17,7 +17,10 @@
 import { systemClock, type Clock } from "../clock.ts";
 import { type Casemapping, sameNick } from "./names.ts";
 
-/** How long to wait for the PONG. Long enough for a slow link, short enough to notice a dead one. */
+/**
+ * How long to wait for the PONG. Long enough for a slow link, short enough to notice a
+ * dead one. BATCH_PAUSE_MS (sendQueue.ts) is chosen against it: change both together.
+ */
 export const DELIVERY_TIMEOUT_MS = 15_000;
 
 /** One line the user sent, as shown in a buffer. */

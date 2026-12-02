@@ -20,7 +20,7 @@ import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
-import { formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
+import { batchText, formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
@@ -55,10 +55,10 @@ export function splitForSend(
 }
 
 /**
- * The parts of a message with "\n" to `target` in a draft/multiline batch, as
- * multilineParts cuts them. Or why it can't go out, as splitForSend says it.
+ * The lines of a message to `target` for draft/multiline batches, each as its parts,
+ * as multilineParts cuts them. Or why it can't go out, as splitForSend says it.
  */
-export function splitForMultiline(session: Session, target: string, text: string, maxBytes: number): MultilinePart[] | string {
+export function splitForMultiline(session: Session, target: string, text: string, maxBytes: number): MultilinePart[][] | string {
   return fitting(target, () => multilineParts(text, Math.min(session.room("PRIVMSG", target), maxBytes)));
 }
 
@@ -156,12 +156,13 @@ export class Outbox {
   }
 
   /**
-   * Sends one of your messages as a draft/multiline batch (#178): its lines, and the
-   * parts of a long line joined with draft/multiline-concat. It shows as one Line, and
-   * its Echo comes back as one message with the same text. The batch goes out whole
-   * (see Session.sendGroup).
+   * Sends one draft/multiline batch of your message (#178): its lines, and the parts of
+   * a long line joined with draft/multiline-concat. A big paste is several batches,
+   * each a call. It shows as one Line, and its Echo comes back as one message with the
+   * same text. The batch goes out whole (see Session.sendGroup).
    */
-  sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): void {
+  sendMultiline(serverId: string, session: Session, target: string, parts: readonly MultilinePart[]): void {
+    const text = batchText(parts);
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
     const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires, true);

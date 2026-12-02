@@ -3,7 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 
-// #178: a paste goes out as one draft/multiline batch when the server offers the cap.
+// #178: a paste goes out in draft/multiline batches when the server offers the cap.
 
 let irc: FakeIrcd;
 let m: IrcManager;

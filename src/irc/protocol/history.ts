@@ -76,6 +76,17 @@ export function historyMessages(b: Batch): HistoryMessage[] {
 }
 
 /**
+ * The text of one draft/multiline batch, as a client with the cap joins it: a "\n"
+ * between lines, nothing before a draft/multiline-concat part. honk sends with the same
+ * rule (multiline.ts), so its Echo matches the Line it shows.
+ *
+ *   [{ "one", false }, { "two", false }, { "more", true }] -> "one\ntwomore"
+ */
+export function batchText(parts: readonly { readonly text: string; readonly concat: boolean }[]): string {
+  return parts.map((p, i) => (i === 0 || p.concat ? p.text : `\n${p.text}`)).join("");
+}
+
+/**
  * A draft/multiline batch as one message, live or in History. Undefined for an empty one.
  *
  *   @msgid=ml BATCH +m draft/multiline #c
@@ -86,11 +97,7 @@ export function multilineMessage(b: Batch): HistoryMessage | undefined {
   const lines = [...linesOf(b)];
   const first = lines[0];
   if (!first) return undefined;
-  let text = "";
-  lines.forEach((l, i) => {
-    const part = l.msg.params[1] ?? "";
-    text += i === 0 || l.msg.tags.has("draft/multiline-concat") ? part : "\n" + part;
-  });
+  const text = batchText(lines.map((l) => ({ text: l.msg.params[1] ?? "", concat: l.msg.tags.has("draft/multiline-concat") })));
   const m = first.msg;
   const type = m.command === "NOTICE" ? "notice" : "privmsg";
   // The msgid and time of a multiline message are on its BATCH line (ergo).

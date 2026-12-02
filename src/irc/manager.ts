@@ -169,7 +169,6 @@ import {
   batchOf,
   clampLimit,
   DEFAULT_CAPS,
-  batchText,
   formatMessage,
   multilineBatches,
   type MultilineLimits,
@@ -4263,7 +4262,7 @@ export class IrcManager {
   }
 
   /**
-   * Sends one message to the active buffer. False (with an error shown) if it can't.
+   * Sends a message to the active buffer. False (with an error shown) if it can't.
    * Text with "\n" (a paste, see sendLines) goes as draft/multiline batches; so does a
    * long line, as parts joined with draft/multiline-concat, when the server allows it.
    */
@@ -4307,7 +4306,7 @@ export class IrcManager {
     this.clearReadDivider(serverId, buffer);
     // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
     const limits = session.multiline;
-    if (raw.includes("\n") && limits) return this.sendPaste(serverId, session, buffer, raw, limits);
+    if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
     // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
     // end that would go out as a message of their own are dropped.
     let text = raw;
@@ -4321,7 +4320,7 @@ export class IrcManager {
       return false;
     }
     // A long line goes as parts joined with draft/multiline-concat.
-    if (limits && parts.length > 1) return this.sendPaste(serverId, session, buffer, text, limits);
+    if (limits && parts.length > 1) return this.sendBatches(serverId, session, buffer, text, limits);
     return this.send(serverId, session, buffer, "message", text, parts);
   }
 
@@ -4331,15 +4330,17 @@ export class IrcManager {
    * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
-  private sendPaste(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
-    const lines = text.split("\n").length;
-    const parts = lines > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines, MAX_MULTILINE_PASTE_LINES) : splitForMultiline(session, buffer, text, limits.maxBytes);
-    if (typeof parts === "string") {
-      this.pushMessage(serverId, buffer, makeMessage("error", parts));
+  private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
+    const why = typeof lines === "string" ? lines
+      : lines.length > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES)
+      : undefined;
+    if (why !== undefined || typeof lines === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
-    for (const batch of multilineBatches(parts, limits)) this.outbox.sendMultiline(serverId, session, buffer, batchText(batch), batch);
+    for (const batch of multilineBatches(lines, limits)) this.outbox.sendMultiline(serverId, session, buffer, batch);
     return true;
   }
 

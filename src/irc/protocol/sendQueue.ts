@@ -71,11 +71,12 @@ export class SendQueue {
   private readonly background: Group[] = [];
   private tokens: number;
   private last: number;
-  private timerSet = false;
-  private pauseSet = false;
-  /** A batch went out, and the server has not confirmed it yet. */
-  private batchOpen = false;
-  /** When the server confirmed the last batch (with no window: when it left). */
+  /** When the drain timer fires (see wakeIn); Infinity when none is set. */
+  private wakeAt = Infinity;
+  /**
+   * When the server confirmed the last batch (with no window: when it left). Infinity
+   * while a batch is out and not confirmed.
+   */
   private batchDoneAt = -Infinity;
   private markSet = false;
   /** Lines sent since the last marker. */
@@ -138,8 +139,7 @@ export class SendQueue {
     if (!m) return false;
     const seq = Number(m[1]);
     while ((this.unconfirmed[0]?.seq ?? Infinity) <= seq) this.unconfirmed.shift();
-    if (this.batchOpen && this.inFlight.lines === 0) {
-      this.batchOpen = false;
+    if (this.batchDoneAt === Infinity && this.unconfirmed.length === 0 && this.open.lines === 0) {
       this.batchDoneAt = this.clock.now();
     }
     this.drain();
@@ -203,32 +203,40 @@ export class SendQueue {
       this.open.bytes += size;
       this.open.lines += group.length;
       for (const line of group) this.write(line, lane);
-      if (entry.batch && this.window) this.batchOpen = true;
-      if (entry.batch && !this.window) this.batchDoneAt = this.clock.now();
+      if (entry.batch) this.batchDoneAt = this.window ? Infinity : this.clock.now();
     }
     // The queue is empty: one marker after this burst. A paste pushes many lines in one
     // tick, so the marker waits for a microtask. It also says when the server has
     // handled them all.
-    if (this.queued === 0 && this.open.lines > 0 && !this.markSet) {
+    if (this.idle && this.open.lines > 0 && !this.markSet) {
       this.markSet = true;
       queueMicrotask(() => {
         this.markSet = false;
-        if (!this.signal.aborted && this.queued === 0) this.mark();
+        if (!this.signal.aborted && this.idle) this.mark();
       });
     }
-    if (rate && this.queued > 0 && this.tokens < 1 && !this.timerSet) {
-      this.timerSet = true;
-      const wait = Math.ceil(((1 - this.tokens) / rate.perSecond) * 1000);
-      after(
-        this.clock,
-        wait,
-        () => {
-          this.timerSet = false;
-          this.drain();
-        },
-        this.signal,
-      );
-    }
+    if (rate && !this.idle && this.tokens < 1) this.wakeIn(Math.ceil(((1 - this.tokens) / rate.perSecond) * 1000));
+  }
+
+  /** Nothing is queued. */
+  private get idle(): boolean {
+    return this.user.length === 0 && this.background.length === 0;
+  }
+
+  /** Drains again in `ms`, unless a drain is already set to come sooner. */
+  private wakeIn(ms: number): void {
+    const at = this.clock.now() + ms;
+    if (at >= this.wakeAt) return;
+    this.wakeAt = at;
+    after(
+      this.clock,
+      ms,
+      () => {
+        if (this.wakeAt === at) this.wakeAt = Infinity;
+        this.drain();
+      },
+      this.signal,
+    );
   }
 
   /**
@@ -236,24 +244,13 @@ export class SendQueue {
    * has passed since. Otherwise it sends a marker or sets a timer, and false.
    */
   private batchMayGo(): boolean {
-    if (this.batchOpen) {
+    if (this.batchDoneAt === Infinity) {
       this.mark(); // wait for the PONG; pong() drains again
       return false;
     }
     const wait = this.batchDoneAt + this.batchPauseMs - this.clock.now();
     if (wait <= 0) return true;
-    if (!this.pauseSet) {
-      this.pauseSet = true;
-      after(
-        this.clock,
-        wait,
-        () => {
-          this.pauseSet = false;
-          this.drain();
-        },
-        this.signal,
-      );
-    }
+    this.wakeIn(wait);
     return false;
   }
 
