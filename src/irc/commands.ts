@@ -162,7 +162,6 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {
     name: "connect",
-    aliases: ["server"],
     flags: [{ name: "-notls" }, { name: "-fingerprint", value: "<sha256>" }],
     // Told apart as parseConnectArgs does: a port by its digits, a channel by # or &.
     args: [
@@ -382,6 +381,9 @@ function commandWords(name: string, line: string): string | undefined {
   return m ? (m[1] ?? "") : undefined;
 }
 
+/** The services nick that /ns and /cs message, by command name. */
+export const SERVICE_COMMANDS: Readonly<Record<string, string>> = { ns: "NickServ", cs: "ChanServ" };
+
 /**
  * True for a typed line that holds a password, which the input history must not keep:
  * /oper, /register and /verify (its code), a line that /raw sends and the trace would
@@ -391,9 +393,6 @@ function commandWords(name: string, line: string): string | undefined {
  *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
  *   holdsPassword("/msg alice identify yourself")       -> false
  */
-/** The services nick that /ns and /cs message, by command name. */
-export const SERVICE_COMMANDS: Readonly<Record<string, string>> = { ns: "NickServ", cs: "ChanServ" };
-
 export function holdsPassword(line: string): boolean {
   const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
   if (!m) return false;

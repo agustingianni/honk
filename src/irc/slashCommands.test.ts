@@ -139,10 +139,11 @@ describe("names from other IRC clients", () => {
     expect(sent).toEqual(["PRIVMSG #rust :hi there"]);
   });
 
-  test("/server is /connect: alone, it connects the server you are on", () => {
-    const { connected, commands } = setup(STATUS_BUFFER);
-    commands.run("server");
-    expect(connected).toEqual(["lab"]);
+  test("/server is not /connect: in irssi and HexChat its third word is a password, which /connect would send as your nick", () => {
+    const { connected, added, sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("server irc.example.org 6667 s3cret")).toBe("refused");
+    expect(commands.run("server list")).toBe("refused");
+    expect([...connected, ...added.map((c) => c.host), ...sent]).toEqual([]);
   });
 
   test("/ns and /cs message NickServ and ChanServ", () => {
