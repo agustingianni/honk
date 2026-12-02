@@ -216,6 +216,8 @@ export interface SessionOptions {
   readonly cert?: string;
   readonly key?: string;
   readonly nick: string;
+  /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). */
+  readonly altNicks?: readonly string[];
   /** Also the account name for SASL PLAIN and NickServ. Default: the nick. */
   readonly username?: string;
   readonly realname?: string;
@@ -873,6 +875,7 @@ export class Session implements Disposable {
     const away = this.o.away?.();
     const reg = new Registration({
       nick: this.o.nick,
+      altNicks: this.o.altNicks,
       username: this.account,
       realname: this.o.realname ?? this.o.nick,
       tls: target.tls,

@@ -1328,6 +1328,21 @@ describe("Session: what the switch-over needs", () => {
     expect(events.find((e) => e.kind === "nick-retry")).toMatchObject({ tried: "goose", next: "goose_", numeric: "433" });
   });
 
+  test("altNicks: a refused nick moves to the next alternative, in order (#364)", async () => {
+    const { s, srv, start, events } = setup({ altNicks: ["goose_", "gooseirc"] });
+    await start();
+    srv.send(":s 433 * goose :Nickname is already in use");
+    srv.send(":s 433 * goose_ :Nickname is already in use");
+    srv.send(":s 001 gooseirc :Welcome");
+    await flush();
+    expect(srv.written.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK goose_", "NICK gooseirc"]);
+    expect(events.flatMap((e) => (e.kind === "nick-retry" ? [`${e.tried} -> ${e.next}`] : []))).toEqual([
+      "goose -> goose_",
+      "goose_ -> gooseirc",
+    ]);
+    expect(s.nick).toBe("gooseirc");
+  });
+
   test("a 'sent' event says when a paced line really left the queue", async () => {
     const { s, start, welcome, events, advance, clock } = setup({ window: false });
     const at: number[] = [];
