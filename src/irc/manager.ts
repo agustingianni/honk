@@ -78,7 +78,7 @@ import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
-import { Outbox, splitForSend } from "./outbox.ts";
+import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
   targetsOf,
@@ -171,6 +171,8 @@ import {
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
+  multilineBatches,
+  type MultilineLimits,
   historyOf,
   linesOf,
   multilineMessage,
@@ -193,8 +195,18 @@ import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
-/** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
+/** Why a paste of `lines` lines is refused, when it has more than `max`. */
+function pasteTooLong(lines: number, max: number): string {
+  return `The paste has ${lines} lines; at most ${max} are sent at once. Nothing was sent.`;
+}
+
+/**
+ * A paste with more lines than this is refused, so a wrong paste can't flood a channel:
+ * MAX_PASTE_LINES as plain lines, MAX_MULTILINE_PASTE_LINES in draft/multiline batches
+ * (WeeChat asks before a paste of more than 100 lines).
+ */
 const MAX_PASTE_LINES = 10;
+const MAX_MULTILINE_PASTE_LINES = 100;
 /** The most Lines kept in the notices while there is no server. See IrcManager.addAppNotice. */
 const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
@@ -2158,6 +2170,8 @@ export class IrcManager {
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
     if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
+    // A draft/multiline batch of yours was refused: that Line is "not sent".
+    if (command.toUpperCase() === "BATCH") this.outbox.batchRefused(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
@@ -4302,19 +4316,25 @@ export class IrcManager {
   }
 
   /**
-   * Sends pasted lines to the active buffer, one message each. A line that starts with
-   * "/" is sent as text, not run as a command.
+   * Sends pasted lines to the active buffer. With draft/multiline they go out in as few
+   * batches as the server's max-lines and max-bytes allow, at most
+   * MAX_MULTILINE_PASTE_LINES lines (#178). Without it, one message each, at most
+   * MAX_PASTE_LINES. A line that starts with "/" is sent as
+   * text, not run as a command.
    */
   sendLines(lines: string[]): void {
     if (!this.active) return;
+    const { serverId, buffer } = this.active;
+    // With draft/multiline, batches; sendText cuts them and checks the line count.
+    if (lines.length > 1 && this.multilineTo(serverId, buffer)) {
+      this.sendText(lines.join("\n"));
+      return;
+    }
     if (lines.length > MAX_PASTE_LINES) {
       this.pushMessage(
-        this.active.serverId,
-        this.active.buffer,
-        makeMessage(
-          "error",
-          `The paste has ${lines.length} lines; at most ${MAX_PASTE_LINES} are sent at once. Nothing was sent.`,
-        ),
+        serverId,
+        buffer,
+        makeMessage("error", pasteTooLong(lines.length, MAX_PASTE_LINES)),
       );
       return;
     }
@@ -4323,7 +4343,22 @@ export class IrcManager {
     }
   }
 
-  /** Sends one message to the active buffer. False (with an error shown) if it can't. */
+  /**
+   * The draft/multiline limits for a message to `buffer`, or undefined when it can't
+   * go as a batch: no cap or no connection, a DCC chat, or the demo.
+   */
+  private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return undefined;
+    }
+    return this.liveSession(serverId)?.multiline;
+  }
+
+  /**
+   * Sends a message to the active buffer. False (with an error shown) if it can't.
+   * Text with "\n" (a paste, see sendLines) goes as draft/multiline batches; so does a
+   * long line, as parts joined with draft/multiline-concat, when the server allows it.
+   */
   private sendText(raw: string): boolean {
     if (!raw.trim() || !this.active) return false;
     this.commands.textSent();
@@ -4362,6 +4397,9 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
+    // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
+    const limits = session.multiline;
+    if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
     // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
     // end that would go out as a message of their own are dropped.
     let text = raw;
@@ -4374,7 +4412,29 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
+    // A long line goes as parts joined with draft/multiline-concat.
+    if (limits && parts.length > 1) return this.sendBatches(serverId, session, buffer, text, limits);
     return this.send(serverId, session, buffer, "message", text, parts);
+  }
+
+  /**
+   * Sends a paste (lines joined with "\n") or a long line as draft/multiline batches,
+   * each shown as its own Line (see multilineBatches). Each batch waits for the server
+   * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
+   * more than MAX_MULTILINE_PASTE_LINES lines.
+   */
+  private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
+    const why = typeof lines === "string" ? lines
+      : lines.length > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES)
+      : undefined;
+    if (why !== undefined || typeof lines === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
+      return false;
+    }
+    if (!this.mayTalkIn(serverId, buffer)) return false;
+    for (const batch of multilineBatches(lines, limits)) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    return true;
   }
 
   /**
@@ -4389,6 +4449,13 @@ export class IrcManager {
     text: string,
     parts: readonly string[],
   ): boolean {
+    if (!this.mayTalkIn(serverId, target)) return false;
+    this.outbox.send(serverId, session, target, kind, text, parts);
+    return true;
+  }
+
+  /** False, with the reason shown, for a channel you were kicked from or must join first. */
+  private mayTalkIn(serverId: string, target: string): boolean {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[this.bufferKey(serverId, target)];
     if (server && (buf?.kicked || buf?.joinOnEnter)) {
@@ -4396,7 +4463,6 @@ export class IrcManager {
       this.pushMessage(serverId, target, makeMessage("error", why));
       return false;
     }
-    this.outbox.send(serverId, session, target, kind, text, parts);
     return true;
   }
 

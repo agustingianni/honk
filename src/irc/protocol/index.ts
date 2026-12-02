@@ -23,7 +23,7 @@ export type { Fatal } from "./registration.ts";
 export { formatMessage, InvalidLineError, nickOf, parseTimestampParam, timestampParam, type Message } from "./message.ts";
 export { batchOf, historyOf, linesOf, HISTORY_TYPES, type Batch, type Line } from "./stream.ts";
 export { parseCtcp, type Ctcp, type Known, type ViewOf } from "./view.ts";
-export { clampLimit, fetchHistory, historyMessages, multilineMessage, MULTILINE_BATCH, type HistoryCommand, type HistoryMessage } from "./history.ts";
+export { batchText, clampLimit, fetchHistory, historyMessages, multilineMessage, MULTILINE_BATCH, type HistoryCommand, type HistoryMessage } from "./history.ts";
 export {
   DisconnectedError,
   ReplyError,
@@ -31,6 +31,7 @@ export {
   type Reply,
   type RequestOptions,
 } from "./requests.ts";
+export { multilineBatches, multilineLimits, multilineLines, multilineParts, type MultilineLimits, type MultilinePart } from "./multiline.ts";
 export { byteLength, type ChannelJoin, type SelfPrefix } from "./splitter.ts";
 export { isMarker, type Rate, type Window, type Lane } from "./sendQueue.ts";
 export { fileStsStore, memoryStsStore, type StsStore } from "./sts.ts";

@@ -17,7 +17,10 @@
 import { systemClock, type Clock } from "../clock.ts";
 import { type Casemapping, sameNick } from "./names.ts";
 
-/** How long to wait for the PONG. Long enough for a slow link, short enough to notice a dead one. */
+/**
+ * How long to wait for the PONG. Long enough for a slow link, short enough to notice a
+ * dead one. BATCH_PAUSE_MS (sendQueue.ts) is chosen against it: change both together.
+ */
 export const DELIVERY_TIMEOUT_MS = 15_000;
 
 /** One line the user sent, as shown in a buffer. */
@@ -31,6 +34,8 @@ export interface SentLine {
   messageId: string;
   /** The server sends the line back (echo-message, or a line to yourself). */
   echoed?: boolean;
+  /** It went out as a draft/multiline batch (see rejectBatch). */
+  multiline?: boolean;
 }
 
 export interface DeliveryCallbacks {
@@ -139,6 +144,17 @@ export class DeliveryTracker {
     if (!probe || !line) return;
     probe.line = undefined;
     this.callbacks.delivered(serverId, [line]);
+  }
+
+  /**
+   * The server refused a draft/multiline batch (FAIL BATCH names no target): like
+   * reject, for the oldest batch still waiting.
+   */
+  rejectBatch(serverId: string): SentLine | undefined {
+    const probe = this.pending.get(serverId)?.find((p) => p.line?.multiline);
+    const line = probe?.line;
+    if (probe) probe.line = undefined;
+    return line;
   }
 
   /**

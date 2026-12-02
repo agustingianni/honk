@@ -90,6 +90,8 @@ describe("your own lines with echo-message", () => {
 
   beforeEach(async () => {
     irc = await FakeIrcd.start({ network: "alpha" });
+    // Plain lines: a split line is several PRIVMSGs. multilineSend.test.ts has the batch.
+    irc.withheldCaps.add("draft/multiline");
     m = new IrcManager();
     m.addServer({
       id: "alpha",
