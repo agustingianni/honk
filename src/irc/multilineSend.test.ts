@@ -66,10 +66,11 @@ test("a paste over max-lines goes out as several batches, a new one at a line br
 
 });
 
-test("the next batch of a paste waits for the server to confirm the one before", async () => {
+test("a batch waits for the server to confirm the one before, also from the paste before", async () => {
   // Small batches fit the window together; without the wait, they would go back to back.
   await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 3 }));
-  m.sendLines(["a1", "a2", "a3", "b1", "b2", "b3"]);
+  m.sendLines(["a1", "a2", "a3"]);
+  m.sendLines(["b1", "b2", "b3"]);
   await until(() => mine().length === 2 && mine().every((x) => x.msgid !== undefined));
   const raws = irc.received.map((l) => l.raw);
   const second = raws.findLastIndex((r) => r.startsWith("BATCH +"));

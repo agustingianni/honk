@@ -172,7 +172,7 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
  * ergo.chat/nope. The layer can take one more that honk does not handle yet; add it
  * when it does: "soju.im/bouncer-networks" (one Server per network). A Bouncer is
  * still detected without it, from the offered caps. With "draft/multiline" and
- * "batch", a paste goes out as one batch (#178; see multiline).
+ * "batch", a paste goes out in draft/multiline batches (#178; see multiline).
  */
 export const DEFAULT_CAPS: readonly string[] = [
   "account-notify",
@@ -575,13 +575,13 @@ export class Session implements Disposable {
   /**
    * Lines that go out together, with nothing between them, such as a draft/multiline
    * batch (see multilineLines and SendQueue.pushGroup). Throws InvalidLineError as
-   * sendRaw does, before anything goes out; false when not registered. `follows`: the
-   * next batch of a paste, which waits for the server (see SendQueue.pushGroup).
+   * sendRaw does, before anything goes out; false when not registered. After another
+   * batch, it waits for the server (see SendQueue.pushGroup).
    */
-  sendGroup(lines: readonly string[], o: { follows?: boolean } = {}): boolean {
+  sendGroup(lines: readonly string[]): boolean {
     for (const line of lines) checkLength(bodyOf(line), "line");
     if (this.st.kind !== "registered") return false;
-    this.attempt?.queue.pushGroup(lines, "user", o);
+    this.attempt?.queue.pushGroup(lines, "user");
     return true;
   }
 

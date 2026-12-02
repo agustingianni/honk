@@ -4327,8 +4327,8 @@ export class IrcManager {
 
   /**
    * Sends a paste (lines joined with "\n") or a long line as draft/multiline batches,
-   * each shown as its own Line (see multilineBatches). Each batch after the first waits
-   * for the server to confirm the one before (SendQueue.pushGroup). Refuses a paste of
+   * each shown as its own Line (see multilineBatches). Each batch waits for the server
+   * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
   private sendPaste(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
@@ -4339,9 +4339,7 @@ export class IrcManager {
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
-    multilineBatches(parts, limits).forEach((batch, i) =>
-      this.outbox.sendMultiline(serverId, session, buffer, batchText(batch), batch, { follows: i > 0 }),
-    );
+    for (const batch of multilineBatches(parts, limits)) this.outbox.sendMultiline(serverId, session, buffer, batchText(batch), batch);
     return true;
   }
 

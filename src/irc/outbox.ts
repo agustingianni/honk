@@ -159,23 +159,16 @@ export class Outbox {
    * Sends one of your messages as a draft/multiline batch (#178): its lines, and the
    * parts of a long line joined with draft/multiline-concat. It shows as one Line, and
    * its Echo comes back as one message with the same text. The batch goes out whole
-   * (see Session.sendGroup). `follows`: the next batch of the same paste.
+   * (see Session.sendGroup).
    */
-  sendMultiline(
-    serverId: string,
-    session: Session,
-    target: string,
-    text: string,
-    parts: readonly MultilinePart[],
-    o: { follows?: boolean } = {},
-  ): void {
+  sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): void {
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
     const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires, true);
     if (!line) return;
     // Its echo confirms it; a FAIL BATCH refuses it (see batchRefused).
     this.queue(serverId).oneLine.add(line.messageId);
-    session.sendGroup(wires, o);
+    session.sendGroup(wires);
   }
 
   /**
