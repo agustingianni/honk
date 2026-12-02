@@ -182,6 +182,7 @@ import {
   type StsStore,
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
+import { hideYourPasswords } from "./protocol/redact.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
@@ -3242,6 +3243,13 @@ export class IrcManager {
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
     // server: a server could send one "from =bob" to fake the chat.
     if (buf.kind === "dcc" && !message.dcc && message.kind !== "system" && message.kind !== "error") return false;
+
+    // Your login to NickServ shows as the Log keeps it: "IDENTIFY (hidden)" (#427).
+    // Before the Replay check, so a History copy matches the hidden line it repeats.
+    if (buf.kind === "dm" && message.from !== undefined) {
+      const text = hideYourPasswords(buf.name, message.from, message.text, casemappingOf(server));
+      if (text !== message.text) message = { ...message, text };
+    }
 
     // A Replay of a line the buffer already has is dropped. See replay.ts.
     const verdict = checkReplay(buf.messages, message, batch);
