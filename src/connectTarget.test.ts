@@ -133,32 +133,35 @@ describe("parseConnectArgs", () => {
     });
   });
 
-  test("a link with a space in its channel, key, nick or host is refused (#471)", () => {
-    // No IRC name has a space (RFC 2812), so a link with one is a split or a made-up name.
-    // One word each: a link handler passes the link as one argument, spaces and all.
-    const one = (link: string) => parseConnectArgs([link]);
-    expect(one("ircs://a/#x --config /tmp/evil.json")).toBe("The link's channel has a space.");
-    expect(one("ircs://a/#x%20y")).toBe("The link's channel has a space.");
-    expect(one("ircs://a/#ok,#x%20y")).toBe("The link's channel has a space.");
+  // No IRC name has a space (RFC 2812), and a comma in a channel or key makes JOIN read
+  // two: "JOIN #x,0" parts you from every channel on many servers. One word each: a link
+  // handler passes the link as one argument, spaces and all.
+  test.each([
+    ["ircs://a/#x --config /tmp/evil.json", "The link's channel has a space."],
+    ["ircs://a/#x%20y", "The link's channel has a space."],
+    ["ircs://a/#ok,#x%20y", "The link's channel has a space."],
     // U+00A0 NO-BREAK SPACE and U+3000 IDEOGRAPHIC SPACE look like a space too.
-    expect(one("ircs://a/#x%C2%A0y")).toBe("The link's channel has a space.");
-    expect(one("ircs://a/#x%E3%80%80y")).toBe("The link's channel has a space.");
-    expect(one("ircs://a/#honk?my%20key")).toBe("The link's key has a space.");
-    expect(one("ircs://al ex@a/#honk")).toBe("The link's nick has a space.");
-    expect(one("ircs://evil.example --config x/#y")).toBe("The link's host has a space.");
-    // The nick and the host are %-encoded in a URL too.
-    expect(one("ircs://al%20ex@a/#honk")).toBe("The link's nick has a space.");
-    expect(one("ircs://evil%20x/#y")).toBe("The link's host has a space.");
+    ["ircs://a/#x%C2%A0y", "The link's channel has a space."],
+    ["ircs://a/#x%E3%80%80y", "The link's channel has a space."],
+    ["ircs://a/#honk?my%20key", "The link's key has a space."],
+    ["ircs://al ex@a/#honk", "The link's nick has a space."],
+    ["ircs://al%20ex@a/#honk", "The link's nick has a space."],
+    ["ircs://evil.example --config x/#y", "The link's host has a space."],
+    ["ircs://evil%20x/#y", "The link's host has a space."],
+    ["ircs://a/#x%2C0", "The link's channel has a comma."],
+    ["ircs://a/#a%2C%23b", "The link's channel has a comma."],
+    ["ircs://a/#honk?k%2Cey", "The link's key has a comma."],
+  ])("refuses %s (#471)", (link, error) => {
+    expect(parseConnectArgs([link])).toBe(error);
   });
 
-  test("a link with a comma in a channel or key is refused: JOIN would read two (#471)", () => {
-    const one = (link: string) => parseConnectArgs([link]);
-    // "JOIN #x,0" makes many servers part you from every channel.
-    expect(one("ircs://a/#x%2C0")).toBe("The link's channel has a comma.");
-    expect(one("ircs://a/#a%2C%23b")).toBe("The link's channel has a comma.");
-    expect(one("ircs://a/#honk?k%2Cey")).toBe("The link's key has a comma.");
-    // A comma between channels still lists them.
-    expect(one("ircs://a/#a,#b")).toMatchObject({ channels: ["#a", "#b"] });
+  test("a link's nick and host are %-decoded, and a comma between channels lists them", () => {
+    expect(parseConnectArgs(["ircs://al%5Fex@irc%2Elibera.chat/#a,#b"])).toEqual({
+      host: "irc.libera.chat",
+      tls: true,
+      nick: "al_ex",
+      channels: ["#a", "#b"],
+    });
   });
 });
 
