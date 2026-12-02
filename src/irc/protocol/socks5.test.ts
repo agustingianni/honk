@@ -261,3 +261,11 @@ test("TLS through a proxy: a reset of the connection to the proxy ends the link,
   proxy.reset();
   expect(await Promise.race([reading, Bun.sleep(2000).then(() => "still open")])).not.toBe("still open");
 });
+
+test("a general failure says the proxy gave no reason (microsocks sends it for a host it can't find)", async () => {
+  const proxy = await startProxy({ reply: 1 });
+  const e = await tcpTransport
+    .open({ host: "no-such-host.invalid", port: 6667, tls: false, proxy: { host: "127.0.0.1", port: proxy.port, resolve: "proxy" } }, new AbortController().signal)
+    .catch((x: unknown) => x);
+  expect((e as Error).message).toBe("the proxy could not connect to the server, and gave no reason (SOCKS error 1)");
+});

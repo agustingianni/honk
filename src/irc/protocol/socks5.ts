@@ -65,7 +65,7 @@ export const PROXY_ERROR = "ERR_SOCKS_PROXY";
 
 /** The text of each reply code of RFC 1928, section 6. */
 const REPLIES: Record<number, string> = {
-  1: "the proxy failed",
+  1: "the proxy could not connect to the server, and gave no reason (SOCKS error 1)",
   2: "the proxy's rules do not allow this connection",
   3: "the proxy can't reach the network",
   4: "the proxy can't reach the host",

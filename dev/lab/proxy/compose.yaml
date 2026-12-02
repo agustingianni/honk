@@ -1,0 +1,61 @@
+# honk proxy lab (#377). Start: ./setup.sh && docker compose up -d --build   (see README.md)
+#
+# ergo is on an internal network with no published port: honk can reach it only
+# through a proxy, so a direct connection fails at once.
+name: honkproxy
+services:
+  ergo:
+    image: ghcr.io/ergochat/ergo:v2.19.1
+    networks:
+      # A fixed address: Tor's HiddenServicePort takes no host name.
+      irc: { ipv4_address: 172.29.77.10 }
+    volumes:
+      - ./generated/ircd.yaml:/ircd/ircd.yaml:ro
+      - ./generated/certs:/certs:ro
+      - ergo-data:/ircd
+  # The same ergo with STS off, so a plain-text connection stays plain text.
+  ergo-plain:
+    image: ghcr.io/ergochat/ergo:v2.19.1
+    networks:
+      irc: { ipv4_address: 172.29.77.11 }
+    volumes:
+      - ./generated/ircd-nosts.yaml:/ircd/ircd.yaml:ro
+      - ./generated/certs:/certs:ro
+      - ergo-plain-data:/ircd
+  dante:
+    build: ./dante
+    command: ["sockd", "-f", "/etc/sockd-open.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17280:1080"]
+  dante-auth:
+    build: ./dante
+    command: ["sockd", "-f", "/etc/sockd-auth.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17281:1080"]
+  microsocks:
+    build: ./microsocks
+    command: ["microsocks", "-p", "1080"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17282:1080"]
+  microsocks-auth:
+    build: ./microsocks
+    command: ["microsocks", "-p", "1080", "-u", "alice", "-P", "s3cret"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17283:1080"]
+  tor:
+    build: ./tor
+    networks: [irc, out]
+    ports: ["127.0.0.1:17290:9050"]
+    volumes:
+      - tor-data:/var/lib/tor
+networks:
+  # No way out: ergo talks only to the proxies.
+  irc:
+    internal: true
+    ipam: { config: [{ subnet: 172.29.77.0/24 }] }
+  # The proxies' way out, which Tor needs to reach its relays.
+  out: {}
+volumes:
+  ergo-data:
+  ergo-plain-data:
+  tor-data:

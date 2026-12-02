@@ -1,0 +1,14 @@
+# Tor for the honk proxy lab: a SOCKS port for honk, and ergo as an onion service.
+# honk reaches nothing else through it: the lab only connects to this onion.
+SocksPort 0.0.0.0:9050
+SocksPolicy accept 172.16.0.0/12
+SocksPolicy accept 192.168.0.0/16
+SocksPolicy accept 10.0.0.0/8
+SocksPolicy reject *
+DataDirectory /var/lib/tor
+HiddenServiceDir /var/lib/tor/irc
+# ergo's fixed address in compose.yaml: Tor takes no host name here.
+# Plain text goes to ergo-plain: ergo's STS would move it to TLS.
+HiddenServicePort 6667 172.29.77.11:6667
+HiddenServicePort 6697 172.29.77.10:6697
+Log notice stderr
