@@ -58,8 +58,8 @@ export function splitForSend(
  * The parts of a message with "\n" to `target` in a draft/multiline batch, as
  * multilineParts cuts them. Or why it can't go out, as splitForSend says it.
  */
-export function splitForMultiline(session: Session, target: string, text: string): MultilinePart[] | string {
-  return fitting(target, () => multilineParts(text, session.room("PRIVMSG", target)));
+export function splitForMultiline(session: Session, target: string, text: string, maxBytes: number): MultilinePart[] | string {
+  return fitting(target, () => multilineParts(text, Math.min(session.room("PRIVMSG", target), maxBytes)));
 }
 
 /** What `split` returns, or why the text can't go out to `target`. */
@@ -159,16 +159,23 @@ export class Outbox {
    * Sends one of your messages as a draft/multiline batch (#178): its lines, and the
    * parts of a long line joined with draft/multiline-concat. It shows as one Line, and
    * its Echo comes back as one message with the same text. The batch goes out whole
-   * (see Session.sendGroup).
+   * (see Session.sendGroup). `follows`: the next batch of the same paste.
    */
-  sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): void {
+  sendMultiline(
+    serverId: string,
+    session: Session,
+    target: string,
+    text: string,
+    parts: readonly MultilinePart[],
+    o: { follows?: boolean } = {},
+  ): void {
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
     const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires, true);
     if (!line) return;
     // Its echo confirms it; a FAIL BATCH refuses it (see batchRefused).
     this.queue(serverId).oneLine.add(line.messageId);
-    session.sendGroup(wires);
+    session.sendGroup(wires, o);
   }
 
   /**

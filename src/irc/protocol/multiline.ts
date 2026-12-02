@@ -50,24 +50,55 @@ export function multilineParts(text: string, budget: number): MultilinePart[] {
 }
 
 /** The parts of one line, cut as splitText cuts it: each one after the first joins it. */
-export function concatParts(parts: readonly string[]): MultilinePart[] {
+function concatParts(parts: readonly string[]): MultilinePart[] {
   return parts.map((text, i) => ({ text, concat: i > 0 }));
 }
 
 /**
- * Which limit `text`, sent as `parts`, goes over, or undefined when it fits in one
- * message. Bytes count the "\n" between lines too, on the safe side of the spec's
- * "total byte length".
+ * `parts` cut into batches that each fit `limits`, as WeeChat cuts them. A batch is
+ * filled line by line. A line that doesn't fit the rest of a batch starts the next one,
+ * if it fits an empty batch. A line bigger than a batch fills the current one and goes
+ * on in the next. The first part of a batch never joins with draft/multiline-concat,
+ * so a client sees where the line was cut. Bytes count the "\n" between lines too.
+ *
+ *   max-lines 2: "a", "b", "c" -> [["a", "b"], ["c"]]
+ *   max-lines 2: "a", then "b1"+"b2"+"b3" (one line in 3 parts) -> [["a", "b1"], ["b2", +"b3"]]
+ *
+ * Each part must fit max-bytes on its own (multilineParts with a budget of at most max-bytes).
  */
-export function overMultiline(
-  text: string,
-  parts: readonly MultilinePart[],
-  limits: MultilineLimits,
-): { lines: number; max: number } | { bytes: number; max: number } | undefined {
-  if (limits.maxLines !== undefined && parts.length > limits.maxLines) return { lines: parts.length, max: limits.maxLines };
-  const bytes = byteLength(text);
-  if (bytes > limits.maxBytes) return { bytes, max: limits.maxBytes };
-  return undefined;
+export function multilineBatches(parts: readonly MultilinePart[], limits: MultilineLimits): MultilinePart[][] {
+  const maxLines = limits.maxLines ?? Infinity;
+  const lines: MultilinePart[][] = [];
+  for (const p of parts) {
+    if (p.concat && lines.length > 0) lines.at(-1)!.push(p);
+    else lines.push([p]);
+  }
+  const batches: MultilinePart[][] = [];
+  let batch: MultilinePart[] = [];
+  let bytes = 0;
+  const next = () => {
+    if (batch.length > 0) batches.push(batch);
+    batch = [];
+    bytes = 0;
+  };
+  for (const line of lines) {
+    const size = line.reduce((n, p) => n + byteLength(p.text), 0);
+    const fitsEmpty = line.length <= maxLines && size <= limits.maxBytes;
+    if (batch.length > 0 && fitsEmpty && (batch.length + line.length > maxLines || bytes + 1 + size > limits.maxBytes)) next();
+    for (const p of line) {
+      const cost = byteLength(p.text) + (batch.length > 0 && !p.concat ? 1 : 0);
+      if (batch.length > 0 && (batch.length + 1 > maxLines || bytes + cost > limits.maxBytes)) next();
+      batch.push(batch.length > 0 ? p : { text: p.text, concat: false });
+      bytes += batch.length > 1 ? cost : byteLength(p.text);
+    }
+  }
+  next();
+  return batches;
+}
+
+/** The text of one batch, as a client with draft/multiline joins it. */
+export function batchText(parts: readonly MultilinePart[]): string {
+  return parts.map((p, i) => (i === 0 || p.concat ? p.text : `\n${p.text}`)).join("");
 }
 
 /** The wire lines of one batch with reference `ref`, as in the example at the top. */

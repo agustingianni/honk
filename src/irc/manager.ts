@@ -169,11 +169,10 @@ import {
   batchOf,
   clampLimit,
   DEFAULT_CAPS,
-  concatParts,
+  batchText,
   formatMessage,
-  overMultiline,
+  multilineBatches,
   type MultilineLimits,
-  type MultilinePart,
   historyOf,
   linesOf,
   multilineMessage,
@@ -196,25 +195,18 @@ import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
-/**
- * Why a paste can't go out as one draft/multiline message, or undefined when it can.
- * `over` is what overMultiline found.
- *
- *   3 lines that need 4 parts, max-lines 3
- *   -> "The paste has 3 lines, 4 once its long lines are cut; this server takes at most 3 in one message. ..."
- */
-function pasteTooBig(text: string, over: ReturnType<typeof overMultiline>): string | undefined {
-  if (!over) return undefined;
-  const lines = text.split("\n").length;
-  const what =
-    "bytes" in over ? `${over.bytes} bytes`
-    : over.lines > lines ? `${lines} lines, ${over.lines} once its long lines are cut`
-    : `${lines} lines`;
-  return `The paste has ${what}; this server takes at most ${over.max} in one message. Nothing was sent.`;
+/** Why a paste of `lines` lines is refused, when it has more than `max`. */
+function pasteTooLong(lines: number, max: number): string {
+  return `The paste has ${lines} lines; at most ${max} are sent at once. Nothing was sent.`;
 }
 
-/** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
+/**
+ * A paste with more lines than this is refused, so a wrong paste can't flood a channel:
+ * MAX_PASTE_LINES as plain lines, MAX_MULTILINE_PASTE_LINES in draft/multiline batches
+ * (WeeChat asks before a paste of more than 100 lines).
+ */
 const MAX_PASTE_LINES = 10;
+const MAX_MULTILINE_PASTE_LINES = 100;
 /** The most Lines kept in the notices while there is no server. See IrcManager.addAppNotice. */
 const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
@@ -4232,15 +4224,16 @@ export class IrcManager {
   }
 
   /**
-   * Sends pasted lines to the active buffer. With draft/multiline they go out as one
-   * message, as big as the server's max-lines and max-bytes allow (#178). Without it,
-   * one message each, at most MAX_PASTE_LINES. A line that starts with "/" is sent as
+   * Sends pasted lines to the active buffer. With draft/multiline they go out in as few
+   * batches as the server's max-lines and max-bytes allow, at most
+   * MAX_MULTILINE_PASTE_LINES lines (#178). Without it, one message each, at most
+   * MAX_PASTE_LINES. A line that starts with "/" is sent as
    * text, not run as a command.
    */
   sendLines(lines: string[]): void {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
-    // With draft/multiline, one message; sendText checks it against the limits.
+    // With draft/multiline, batches; sendText cuts them and checks the line count.
     if (lines.length > 1 && this.multilineTo(serverId, buffer)) {
       this.sendText(lines.join("\n"));
       return;
@@ -4249,10 +4242,7 @@ export class IrcManager {
       this.pushMessage(
         serverId,
         buffer,
-        makeMessage(
-          "error",
-          `The paste has ${lines.length} lines; at most ${MAX_PASTE_LINES} are sent at once. Nothing was sent.`,
-        ),
+        makeMessage("error", pasteTooLong(lines.length, MAX_PASTE_LINES)),
       );
       return;
     }
@@ -4274,7 +4264,7 @@ export class IrcManager {
 
   /**
    * Sends one message to the active buffer. False (with an error shown) if it can't.
-   * Text with "\n" (a paste, see sendLines) goes as one draft/multiline batch; so does a
+   * Text with "\n" (a paste, see sendLines) goes as draft/multiline batches; so does a
    * long line, as parts joined with draft/multiline-concat, when the server allows it.
    */
   private sendText(raw: string): boolean {
@@ -4330,31 +4320,28 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    // A long line goes as one batch of parts joined with draft/multiline-concat, if it fits.
-    const joined = limits && parts.length > 1 ? concatParts(parts) : undefined;
-    if (joined && !overMultiline(text, joined, limits!)) return this.sendMultiline(serverId, session, buffer, text, joined);
+    // A long line goes as parts joined with draft/multiline-concat.
+    if (limits && parts.length > 1) return this.sendPaste(serverId, session, buffer, text, limits);
     return this.send(serverId, session, buffer, "message", text, parts);
   }
 
   /**
-   * Sends a paste (lines joined with "\n") as one draft/multiline batch, or refuses it
-   * when it goes over the server's max-lines or max-bytes. Each part of a long line
-   * counts as one line of the batch.
+   * Sends a paste (lines joined with "\n") or a long line as draft/multiline batches,
+   * each shown as its own Line (see multilineBatches). Each batch after the first waits
+   * for the server to confirm the one before (SendQueue.pushGroup). Refuses a paste of
+   * more than MAX_MULTILINE_PASTE_LINES lines.
    */
   private sendPaste(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
-    const parts = splitForMultiline(session, buffer, text);
-    const why = typeof parts === "string" ? parts : pasteTooBig(text, overMultiline(text, parts, limits));
-    if (why !== undefined || typeof parts === "string") {
-      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
+    const lines = text.split("\n").length;
+    const parts = lines > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines, MAX_MULTILINE_PASTE_LINES) : splitForMultiline(session, buffer, text, limits.maxBytes);
+    if (typeof parts === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    return this.sendMultiline(serverId, session, buffer, text, parts);
-  }
-
-  /** Sends `text` to `target` as one draft/multiline batch of `parts` (see Outbox.sendMultiline). */
-  private sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): boolean {
-    if (!this.mayTalkIn(serverId, target)) return false;
-    this.outbox.sendMultiline(serverId, session, target, text, parts);
+    if (!this.mayTalkIn(serverId, buffer)) return false;
+    multilineBatches(parts, limits).forEach((batch, i) =>
+      this.outbox.sendMultiline(serverId, session, buffer, batchText(batch), batch, { follows: i > 0 }),
+    );
     return true;
   }
 

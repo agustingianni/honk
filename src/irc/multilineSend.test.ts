@@ -20,7 +20,8 @@ const wire = () =>
 async function start(setup: (irc: FakeIrcd) => void = () => {}): Promise<void> {
   irc = await FakeIrcd.start({ network: "alpha" });
   setup(irc);
-  m = new IrcManager();
+  // The next batch of a paste waits for the PONG and then this, not 5 s.
+  m = new IrcManager({ protocol: { batchPauseMs: 200 } });
   m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
   await m.connectServer("alpha");
   await until(() => Boolean(server().buffers["#honk"]));
@@ -49,7 +50,7 @@ test("a paste goes out as one batch and shows as one Line, which its Echo confir
   expect(mine().map((x) => [x.text, x.delivery])).toEqual([["one\ntwo\nthree", undefined]]);
 });
 
-test("the paste limit follows max-lines: 12 lines go out as one batch, past the old limit of 10", async () => {
+test("a paste over max-lines goes out as several batches, a new one at a line break, each its own Line", async () => {
   await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 12 }));
   const lines = Array.from({ length: 12 }, (_, i) => `line ${i}`);
   m.sendLines(lines);
@@ -58,12 +59,39 @@ test("the paste limit follows max-lines: 12 lines go out as one batch, past the 
   expect(wire().filter((l) => l.startsWith("@batch="))).toHaveLength(12);
 
   m.sendLines([...lines, "one more"]);
-  await until(() => errors().length > 0);
-  expect(errors()).toEqual(["The paste has 13 lines; this server takes at most 12 in one message. Nothing was sent."]);
-  expect(mine()).toHaveLength(1);
+  await until(() => mine().length === 3 && mine().every((x) => x.msgid !== undefined));
+  expect(mine().slice(1).map((x) => x.text)).toEqual([lines.join("\n"), "one more"]);
+  expect(wire().filter((l) => l.startsWith("BATCH +"))).toHaveLength(3);
+  expect(errors()).toEqual([]);
+
 });
 
-test("a paste over max-bytes is refused; without max-lines, only max-bytes limits it", async () => {
+test("the next batch of a paste waits for the server to confirm the one before", async () => {
+  // Small batches fit the window together; without the wait, they would go back to back.
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 3 }));
+  m.sendLines(["a1", "a2", "a3", "b1", "b2", "b3"]);
+  await until(() => mine().length === 2 && mine().every((x) => x.msgid !== undefined));
+  const raws = irc.received.map((l) => l.raw);
+  const second = raws.findLastIndex((r) => r.startsWith("BATCH +"));
+  const firstEnd = raws.findIndex((r) => r.startsWith("BATCH -"));
+  // A window marker (PING :honk-w...) between them: the second waited for its PONG.
+  expect(raws.slice(firstEnd, second).some((r) => r.startsWith("PING :honk-w"))).toBe(true);
+});
+
+test("a paste of more than 100 lines is refused; 100 go out", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 30 }));
+  const lines = Array.from({ length: 101 }, (_, i) => `l${i}`);
+  m.sendLines(lines);
+  await until(() => errors().length > 0);
+  expect(errors()).toEqual(["The paste has 101 lines; at most 100 are sent at once. Nothing was sent."]);
+  expect(wire()).toEqual([]);
+
+  m.sendLines(lines.slice(0, 100));
+  await until(() => mine().length === 4 && mine().every((x) => x.msgid !== undefined));
+  expect(mine().map((x) => x.text.split("\n").length)).toEqual([30, 30, 30, 10]);
+});
+
+test("a paste over max-bytes goes out as several batches; without max-lines, only max-bytes limits a batch", async () => {
   await start((irc) => (irc.multiline = { maxBytes: 100 }));
   // 20 lines of 4 bytes and 19 "\n": 99 bytes.
   const lines = Array.from({ length: 20 }, (_, i) => `l${String(i).padStart(3, "0")}`);
@@ -71,10 +99,11 @@ test("a paste over max-bytes is refused; without max-lines, only max-bytes limit
   await until(() => mine()[0]?.msgid !== undefined);
   expect(mine().map((x) => x.text)).toEqual([lines.join("\n")]);
 
+  // One more line would make 101 bytes: it starts a second batch.
   m.sendLines([...lines, "x"]);
-  await until(() => errors().length > 0);
-  expect(errors()).toEqual(["The paste has 101 bytes; this server takes at most 100 in one message. Nothing was sent."]);
-  expect(mine()).toHaveLength(1);
+  await until(() => mine().length === 3 && mine().every((x) => x.msgid !== undefined));
+  expect(mine().slice(1).map((x) => x.text)).toEqual([lines.join("\n"), "x"]);
+  expect(errors()).toEqual([]);
 });
 
 test("a long typed line goes out as parts joined with draft/multiline-concat, and shows as one Line", async () => {
@@ -127,15 +156,33 @@ test("a batch the server refuses with FAIL BATCH shows as not sent, and the next
   ]);
 });
 
-test("the parts of a long line count toward max-lines: a paste that needs more is refused before it goes", async () => {
-  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 3 }));
-  const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
-  m.sendLines(["one", long, "three"]);
-  await until(() => errors().length > 0);
-  expect(errors()).toEqual([
-    "The paste has 3 lines, 4 once its long lines are cut; this server takes at most 3 in one message. Nothing was sent.",
-  ]);
-  expect(wire()).toEqual([]);
+test("a line too long for one batch fills the batch and goes on in the next, which starts without concat", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 2 }));
+  // About 1700 bytes: 4 parts of one line.
+  const long = Array.from({ length: 240 }, (_, i) => `word${i}`).join(" ");
+  m.sendLines(["one", long]);
+  await until(() => mine().length === 3 && mine().every((x) => x.msgid !== undefined));
+  // Each batch is a Line; joined back, they are the paste.
+  expect(mine()[0]!.text.startsWith("one\nword0 ")).toBe(true);
+  expect(mine().map((x) => x.text).join("")).toBe(`one\n${long}`);
+  // The server got 3 batches, each within max-lines, each opening with a plain line.
+  const batches = wire().join("\n").split(/^BATCH \+\S+ .*$/m).slice(1);
+  expect(batches).toHaveLength(3);
+  for (const b of batches) {
+    const lines = b.trim().split("\n").filter((l) => l.startsWith("@batch="));
+    expect(lines.length).toBeLessThanOrEqual(2);
+    expect(lines[0]).not.toContain("draft/multiline-concat");
+  }
+  expect(errors()).toEqual([]);
+});
+
+test("a typed line over max-bytes goes out as several batches, not as plain lines", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 500 }));
+  const text = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  m.handleInput(text);
+  await until(() => mine().length === 2 && mine().every((x) => x.msgid !== undefined));
+  expect(mine().map((x) => x.text).join("")).toBe(text);
+  expect(wire().filter((l) => /^PRIVMSG /.test(l))).toEqual([]);
 });
 
 test("text with a line break and no draft/multiline sends no batch", async () => {

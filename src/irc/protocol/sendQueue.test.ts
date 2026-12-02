@@ -139,6 +139,26 @@ describe("SendQueue window", () => {
     expect(q.inFlight).toEqual({ bytes: 20, lines: 5 });
   });
 
+  test("the next batch of a paste waits for the PONG of the one before, then 5 s more; a typed line waits behind it", async () => {
+    // UnrealIRCd charges a batch up to 15 s of fake lag and lets a client run 10 s ahead.
+    // Sent right after the PONG, the next batch's PONG came 15 s later: honk's delivery
+    // check took the link for dead.
+    const { clock, out, q } = setup({ bytes: 1000, lines: 20 });
+    q.pushGroup(["A1", "A2"], "user");
+    q.pushGroup(["B1", "B2"], "user", { follows: true });
+    q.push("typed", "user");
+    await tick();
+    expect(out).toEqual(["A1", "A2", "PING :honk-w1"]);
+    advance(clock, 7_000);
+    expect(out).toHaveLength(3);
+    q.pong("honk-w1");
+    advance(clock, 4_900);
+    expect(out).toHaveLength(3);
+    advance(clock, 200);
+    await tick();
+    expect(out.slice(3)).toEqual(["B1", "B2", "typed", "PING :honk-w2"]);
+  });
+
   test("immediate lines skip the window", () => {
     const { out, q } = setup({ bytes: 10, lines: 1 });
     q.push("a", "user");

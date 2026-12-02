@@ -247,6 +247,8 @@ export interface SessionOptions {
   readonly rate?: Rate | false;
   /** The most bytes and lines the server has not confirmed yet. `false` turns it off. SAFERATE does not. */
   readonly window?: Window | false;
+  /** How long the next batch of a paste waits after the PONG (BATCH_PAUSE_MS). Tests pass a shorter one. */
+  readonly batchPauseMs?: number;
   /** Rejoin our channels after a reconnect (default true). Never through a Bouncer: it replays them. */
   readonly autoRejoin?: boolean;
   readonly sts?: StsStore;
@@ -573,12 +575,13 @@ export class Session implements Disposable {
   /**
    * Lines that go out together, with nothing between them, such as a draft/multiline
    * batch (see multilineLines and SendQueue.pushGroup). Throws InvalidLineError as
-   * sendRaw does, before anything goes out; false when not registered.
+   * sendRaw does, before anything goes out; false when not registered. `follows`: the
+   * next batch of a paste, which waits for the server (see SendQueue.pushGroup).
    */
-  sendGroup(lines: readonly string[]): boolean {
+  sendGroup(lines: readonly string[], o: { follows?: boolean } = {}): boolean {
     for (const line of lines) checkLength(bodyOf(line), "line");
     if (this.st.kind !== "registered") return false;
-    this.attempt?.queue.pushGroup(lines, "user");
+    this.attempt?.queue.pushGroup(lines, "user", o);
     return true;
   }
 
@@ -942,6 +945,7 @@ export class Session implements Disposable {
       signal,
       rate,
       window,
+      this.o.batchPauseMs,
     );
     const a: Attempt = {
       ac,

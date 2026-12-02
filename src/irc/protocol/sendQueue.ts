@@ -38,6 +38,19 @@ export interface Window {
 export const DEFAULT_RATE: Rate = { burst: 5, perSecond: 1 };
 /** Below UnrealIRCd's receive queue (8000 bytes), InspIRCd's (10 KB), and Solanum's 20 queued lines. */
 export const DEFAULT_WINDOW: Window = { bytes: 4096, lines: 10 };
+/**
+ * How long the next batch of a paste waits after the server confirmed the one before.
+ * UnrealIRCd charges a batch up to 15 s of fake lag and lets a client run 10 s ahead
+ * (multiline.c). Sent right after the PONG, the next batch's PONG comes 15 s later, and
+ * the delivery check takes the link for dead. 5 s later, it comes in about 10 s.
+ */
+export const BATCH_PAUSE_MS = 5_000;
+
+/** One entry of a lane: it goes out whole. `follows`: see pushGroup. */
+interface Group {
+  readonly lines: readonly string[];
+  readonly follows: boolean;
+}
 
 /** The token of a window marker: "PING :honk-w7". */
 const markerToken = (seq: number): string => `honk-w${seq}`;
@@ -54,11 +67,14 @@ interface Segment {
 
 export class SendQueue {
   /** Each entry goes out whole: one line, or the lines of a group (see pushGroup). */
-  private readonly user: (readonly string[])[] = [];
-  private readonly background: (readonly string[])[] = [];
+  private readonly user: Group[] = [];
+  private readonly background: Group[] = [];
   private tokens: number;
   private last: number;
   private timerSet = false;
+  private pauseSet = false;
+  /** When the server last confirmed all we sent (with no window: when the last group left). */
+  private quietAt = -Infinity;
   private markSet = false;
   /** Lines sent since the last marker. */
   private open = { bytes: 0, lines: 0 };
@@ -72,6 +88,7 @@ export class SendQueue {
     private readonly signal: AbortSignal,
     private rate: Rate | undefined,
     private readonly window?: Window,
+    private readonly batchPauseMs = BATCH_PAUSE_MS,
   ) {
     this.tokens = rate?.burst ?? 0;
     this.last = clock.now();
@@ -88,11 +105,13 @@ export class SendQueue {
    * ergo ends a batch with FAIL when any other command, a window marker too, comes
    * while it is open (irc/commands.go). The group waits for one token and spends one
    * per line, down to 0 at most. It goes past the window when nothing else is in
-   * flight, as one big line does.
+   * flight, as one big line does. A group that `follows` the one before it (the next
+   * batch of a paste) waits until the server has confirmed everything sent, and then
+   * `batchPauseMs` (BATCH_PAUSE_MS) more. Lines pushed after it wait behind it, so the order stays.
    */
-  pushGroup(lines: readonly string[], lane: Exclude<Lane, "immediate">): void {
+  pushGroup(lines: readonly string[], lane: Exclude<Lane, "immediate">, o: { follows?: boolean } = {}): void {
     if (this.signal.aborted || lines.length === 0) return;
-    (lane === "user" ? this.user : this.background).push(lines);
+    (lane === "user" ? this.user : this.background).push({ lines, follows: o.follows ?? false });
     this.drain();
   }
 
@@ -112,14 +131,15 @@ export class SendQueue {
     if (!m) return false;
     const seq = Number(m[1]);
     while ((this.unconfirmed[0]?.seq ?? Infinity) <= seq) this.unconfirmed.shift();
+    if (this.inFlight.lines === 0) this.quietAt = this.clock.now();
     this.drain();
     return true;
   }
 
   get queued(): number {
     let n = 0;
-    for (const group of this.user) n += group.length;
-    for (const group of this.background) n += group.length;
+    for (const group of this.user) n += group.lines.length;
+    for (const group of this.background) n += group.lines.length;
     return n;
   }
 
@@ -152,8 +172,10 @@ export class SendQueue {
     for (;;) {
       const lane: Lane = this.user.length > 0 ? "user" : "background";
       const queue = lane === "user" ? this.user : this.background;
-      const group = queue[0];
-      if (group === undefined) break;
+      const entry = queue[0];
+      if (entry === undefined) break;
+      const group = entry.lines;
+      if (entry.follows && !this.mayFollow()) break;
       if (rate && this.tokens < 1) break;
       let size = 0;
       for (const line of group) size += byteLength(line) + 2;
@@ -171,6 +193,7 @@ export class SendQueue {
       this.open.bytes += size;
       this.open.lines += group.length;
       for (const line of group) this.write(line, lane);
+      if (!this.window) this.quietAt = this.clock.now();
     }
     // The queue is empty: one marker after this burst. A paste pushes many lines in one
     // tick, so the marker waits for a microtask. It also says when the server has
@@ -195,6 +218,33 @@ export class SendQueue {
         this.signal,
       );
     }
+  }
+
+  /**
+   * True when a group that follows another may go: everything sent is confirmed, and
+   * `batchPauseMs` has passed since. Otherwise it sends a marker or sets a timer, and
+   * false.
+   */
+  private mayFollow(): boolean {
+    if (this.window && this.inFlight.lines > 0) {
+      this.mark(); // wait for the PONG; pong() drains again
+      return false;
+    }
+    const wait = this.quietAt + this.batchPauseMs - this.clock.now();
+    if (wait <= 0) return true;
+    if (!this.pauseSet) {
+      this.pauseSet = true;
+      after(
+        this.clock,
+        wait,
+        () => {
+          this.pauseSet = false;
+          this.drain();
+        },
+        this.signal,
+      );
+    }
+    return false;
   }
 
   private mark(): void {
