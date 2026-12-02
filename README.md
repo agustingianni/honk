@@ -423,6 +423,10 @@ on the `PATH` of your desktop session, give its full path in `Exec`, such as
 `Exec=/home/you/.local/bin/honk open-link %u`. Each link starts a new honk; honk
 does not hand the link to one that is already running.
 
+If honk refuses a link, it exits at once, and the terminal may close before you
+can read why. To see the error, run the same command in a terminal, such as
+`honk open-link 'ircs://irc.example.org/#chat'`.
+
 On macOS, a link handler must be an app, and honk has none yet. See
 [#457](https://github.com/agustingianni/honk/issues/457).
 

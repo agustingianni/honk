@@ -255,7 +255,7 @@ if (!g.__ircHot) {
   for (const warning of warnings) manager.addAppNotice(warning);
 
   // In the background, at most once a day. See src/updateCheck.ts.
-  startUpdateCheck((update, lines) => manager.showUpdate(update, lines));
+  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines));
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,
