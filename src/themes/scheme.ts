@@ -266,22 +266,53 @@ export function readableOn(color: string, bright: string, surfaces: readonly str
   return stepUntil(color, bright, surfaces, MIN_ACCENT_CONTRAST);
 }
 
-// What each background is, and which slot to change when text on it is hard to read.
-// Typed by the Theme's bg keys, so a new background cannot be left out.
-const SURFACES: Record<Extract<keyof Theme, `bg${string}`>, [name: string, slot: string]> = {
-  bgBase: ["the chat", "base05"],
-  bgSidebar: ["the channel list", "base05"],
-  bgNicklist: ["the nick list", "base05"],
-  bgHeader: ["the topic bar", "base05"],
-  bgFooter: ["the status bar", "base05"],
-  bgInput: ["the input bar", "base05"],
+type Background = Extract<keyof Theme, `bg${string}`>;
+
+// What each background is, and the slot it comes from when that slot, not the
+// text, is the one to change. Typed by the Theme's bg keys, so a new
+// background cannot be left out.
+const SURFACES: Record<Background, [name: string, slot?: string]> = {
+  bgBase: ["the chat"],
+  bgSidebar: ["the channel list"],
+  bgNicklist: ["the nick list"],
+  bgHeader: ["the topic bar"],
+  bgFooter: ["the status bar"],
+  bgInput: ["the input bar"],
   bgActiveRow: ["the selected row", "base02"],
   bgMention: ["a mention row", "base08"],
-  bgOverlay: ["the omnibox", "base05"],
+  bgOverlay: ["the omnibox"],
   bgOverlaySel: ["the selected omnibox row", "base02"],
   bgRowHover: ["a row under the mouse", "base02"],
   bgActiveRowHover: ["the new messages bar under the mouse", "base02"],
   bgOverlayHover: ["an omnibox row under the mouse", "base02"],
+};
+
+// The kinds of text schemeToTheme moves toward the text color: their minimum,
+// and the slots they move toward (accents toward the brightest gray of
+// base05..base07, muted text toward base05).
+const TEXTS = {
+  accent: { what: "accents are", min: MIN_ACCENT_CONTRAST, text: "text colors (base05 to base07)" },
+  muted: { what: "muted text is", min: MIN_MUTED_CONTRAST, text: "a base05" },
+};
+
+// The kind of each other Theme color, or null when it is not checked here.
+// Typed by the Theme's keys, so a new color needs a choice.
+const TEXT_KINDS: Record<Exclude<keyof Theme, Background>, keyof typeof TEXTS | null> = {
+  borderOverlay: null,
+  gutter: null,
+  fgPrimary: null, // checked by checkScheme
+  fgBright: null,
+  fgSecondary: null,
+  fgMuted: "muted",
+  fgDim: null,
+  accent: "accent",
+  accentAlt: "accent",
+  green: "accent",
+  yellow: "accent",
+  red: "accent",
+  cyan: "accent",
+  orange: "accent",
+  nickPalette: "accent",
 };
 
 /**
@@ -292,34 +323,28 @@ const SURFACES: Record<Extract<keyof Theme, `bg${string}`>, [name: string, slot:
  * "accents are hard to read on the selected row (2.4:1); try a softer base02".
  */
 export function readabilityProblem(t: Theme): string | undefined {
-  const accents = [t.accent, t.accentAlt, t.green, t.yellow, t.red, t.cyan, t.orange, ...t.nickPalette];
-  // The last field is the text slot each one is moved toward: accents toward
-  // the brightest gray of base05..base07, muted text toward base05.
-  const texts: [what: string, colors: string[], min: number, text: string][] = [
-    ["accents are", accents, MIN_ACCENT_CONTRAST, "text colors (base05 to base07)"],
-    ["muted text is", [t.fgMuted], MIN_MUTED_CONTRAST, "a base05"],
-  ];
-  let worst:
-    | { what: string; text: string; key: keyof typeof SURFACES; ratio: number; score: number }
-    | undefined;
-  for (const [what, colors, min, text] of texts) {
-    for (const color of colors) {
-      for (const key of Object.keys(SURFACES) as (keyof typeof SURFACES)[]) {
-        const ratio = contrast(color, t[key]);
+  let worst: { kind: keyof typeof TEXTS; bg: Background; ratio: number; score: number } | undefined;
+  for (const key of Object.keys(TEXT_KINDS) as (keyof typeof TEXT_KINDS)[]) {
+    const kind = TEXT_KINDS[key];
+    if (kind === null) continue;
+    for (const color of [t[key]].flat()) {
+      for (const bg of Object.keys(SURFACES) as Background[]) {
+        const ratio = contrast(color, t[bg]);
         // Below 1 means below the minimum; the lowest is the furthest below.
-        const score = ratio / min;
+        const score = ratio / TEXTS[kind].min;
         if (score < 1 && (worst === undefined || score < worst.score)) {
-          worst = { what, text, key, ratio, score };
+          worst = { kind, bg, ratio, score };
         }
       }
     }
   }
   if (worst === undefined) return undefined;
-  const [name, slot] = SURFACES[worst.key];
+  const { what, text } = TEXTS[worst.kind];
+  const [name, slot] = SURFACES[worst.bg];
   // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
   const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
-  const advice = slot === "base05" ? `try ${worst.text} with more contrast` : `try a softer ${slot}`;
-  return `${worst.what} hard to read on ${name} (${ratio}:1); ${advice}`;
+  const advice = slot ? `try a softer ${slot}` : `try ${text} with more contrast`;
+  return `${what} hard to read on ${name} (${ratio}:1); ${advice}`;
 }
 
 // --- color math -------------------------------------------------------------
