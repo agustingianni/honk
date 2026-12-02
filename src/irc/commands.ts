@@ -66,7 +66,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "In *status, close the server, and forget one you added",
     example: "/close #rust",
   },
-  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", (w) => isChannelName(w, ANY_CHANTYPES)), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
+  { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", (w) => isChannelName(w, ANY_CHANTYPES)) /* the hint knows no server */, rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
   { name: "pin", summary: "Pin this channel or DM to the top of the sidebar" },
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },

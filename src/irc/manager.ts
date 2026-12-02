@@ -15,6 +15,7 @@ import type {
 } from "../types.ts";
 import {
   type Casemapping,
+  ANY_CHANTYPES,
   bufferKindFor,
   casemappingOf,
   chantypesOf,
@@ -1258,7 +1259,9 @@ export class IrcManager {
       if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(config.id, nick, "dm");
     }
     for (const pin of this.pins) {
-      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
+      // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
+      // pinned "!chan" is a channel, which honk rejoins.
+      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
     }
     if (this.reopen?.serverId === config.id) this.startReopen(config.id);
     this.emit();
@@ -2480,6 +2483,7 @@ export class IrcManager {
       } else if (key === "CHANTYPES") {
         // Which names are channels: with CHANTYPES=#, "+bob" is a nick (#370).
         server.chantypes = session.isupport.chantypes;
+        this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
         modesChanged = true;
       }

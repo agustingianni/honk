@@ -35,7 +35,7 @@ import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
@@ -523,7 +523,8 @@ export class Commands {
         const targets = words[0]
           .split(",")
           .filter(Boolean)
-          .map((c) => (isChannel(c) ? c : `#${c}`));
+          // A name with any channel prefix goes out as typed: only "foo" becomes "#foo".
+          .map((c) => (isChannelName(c, ANY_CHANTYPES) ? c : `#${c}`));
         // A channel you were kicked from, or one from an irc:// link, joins with its key,
         // unless you give another.
         const descriptions = targets.map((name, i) => {

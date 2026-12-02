@@ -27,6 +27,7 @@ import {
   bufferKindFor,
   casemappingOf,
   DEFAULT_CASEMAPPING,
+  ANY_CHANTYPES,
   chantypesOf,
   DEFAULT_CHANTYPES,
   isChannelName,
@@ -191,7 +192,7 @@ export class Demo {
         const targets = args[0]
           .split(",")
           .filter(Boolean)
-          .map((c) => (isChannelName(c, chantypesOf(server)) ? c : `#${c}`));
+          .map((c) => (isChannelName(c, ANY_CHANTYPES) ? c : `#${c}`));
         for (const target of targets) {
           if (!hasBuffer(server, target)) {
             const buf = this.host.openBuffer(id, target, "channel");

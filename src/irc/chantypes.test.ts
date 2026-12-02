@@ -81,3 +81,22 @@ test("each connection starts again at #& until its 005", async () => {
   await until(() => server().status === "connected");
   expect(server().chantypes).toBe("#&");
 });
+
+test("a pinned !chan opens as a channel at startup, before any 005", async () => {
+  const manager = new IrcManager();
+  m = manager;
+  manager.restorePins([{ serverId: "net", buffer: "!chan" }]);
+  manager.addServer({ id: "net", name: "net", host: "127.0.0.1", port: 1, tls: false, nick: "goose", autoConnect: false });
+  await Bun.sleep(0); // the snapshot updates in a microtask
+  const net = manager.getSnapshot().servers.find((s) => s.id === "net")!;
+  expect(net.buffers["!chan"]?.kind).toBe("channel");
+});
+
+test("/join sends a name that starts with #, &, + or ! as typed, whatever CHANTYPES says", async () => {
+  const { fake, manager } = await connect();
+  fake.sendRaw(":fake.server 005 $NICK CHANTYPES :are supported by this server");
+  await until(() => manager.getSnapshot().servers[0]?.chantypes === "");
+  const join = fake.waitFor((l) => l.command === "JOIN");
+  manager.handleInput("/join #rust");
+  expect((await join).params[0]).toBe("#rust");
+});
