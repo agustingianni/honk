@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync, writeSync, closeSync } from "node:fs";
 import { join } from "node:path";
 import { tempDir } from "../../testTempDir.ts";
-import { downloadFolder, insideFolder, MAX_NAME_BYTES, openNewFile, safeFileName } from "./fileName.ts";
+import { downloadFolder, insideFolder, MAX_NAME_BYTES, openDownload, safeFileName } from "./fileName.ts";
 
 describe("safeFileName", () => {
   test("a path traversal name keeps only its last part, with no leading dot", () => {
@@ -52,11 +52,16 @@ describe("the download folder", () => {
     const folder = downloadFolder(tempDir("dcc"));
     writeFileSync(join(folder, "notes.txt"), "keep me");
     writeFileSync(join(folder, "notes (1).txt"), "keep me too");
-    const { fd, path } = openNewFile(folder, "notes.txt");
+    const { fd, path, part } = openDownload(folder, "notes.txt");
     writeSync(fd, "new");
     closeSync(fd);
     expect(path).toBe(join(folder, "notes (2).txt"));
+    expect(part).toBe(join(folder, "notes (2).txt.part"));
     expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(statSync(part).mode & 0o777).toBe(0o600);
+    // The data is in the .part; the final name is an empty file that keeps the name.
+    expect(readFileSync(part, "utf8")).toBe("new");
+    expect(readFileSync(path, "utf8")).toBe("");
     expect(readFileSync(join(folder, "notes.txt"), "utf8")).toBe("keep me");
     expect(readFileSync(join(folder, "notes (1).txt"), "utf8")).toBe("keep me too");
   });
@@ -66,10 +71,32 @@ describe("the download folder", () => {
     const folder = downloadFolder(tempDir("dcc"));
     const target = join(outside, "victim.txt");
     symlinkSync(target, join(folder, "notes.txt"));
-    const { fd, path } = openNewFile(folder, "notes.txt");
+    const { fd, path } = openDownload(folder, "notes.txt");
     closeSync(fd);
     expect(path).toBe(join(folder, "notes (1).txt"));
     expect(existsSync(target)).toBe(false);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+
+  test("a .part that a crash left keeps its name taken, and is never written over", () => {
+    const folder = downloadFolder(tempDir("dcc"));
+    writeFileSync(join(folder, "movie.mkv.part"), "half of an old movie");
+    const { fd, path, part } = openDownload(folder, "movie.mkv");
+    closeSync(fd);
+    expect(path).toBe(join(folder, "movie (1).mkv"));
+    expect(part).toBe(join(folder, "movie (1).mkv.part"));
+    expect(readFileSync(join(folder, "movie.mkv.part"), "utf8")).toBe("half of an old movie");
+    // The empty file it made for the taken name is gone again.
+    expect(existsSync(join(folder, "movie.mkv"))).toBe(false);
+  });
+
+  test("a symlink named like the .part is never followed", () => {
+    const outside = tempDir("dcc-outside");
+    const folder = downloadFolder(tempDir("dcc"));
+    symlinkSync(join(outside, "victim.txt"), join(folder, "notes.txt.part"));
+    const { fd, part } = openDownload(folder, "notes.txt");
+    closeSync(fd);
+    expect(part).toBe(join(folder, "notes (1).txt.part"));
     expect(readdirSync(outside)).toEqual([]);
   });
 

@@ -81,7 +81,7 @@ export interface FileReceiveOptions {
   port: number;
   /** The size the offer gave. Bytes past it are never written. */
   size: number;
-  /** The open file (from openNewFile) and its path, to delete it when the transfer fails. */
+  /** The open file and its path (the .part of openDownload), to delete it when the transfer fails. */
   fd: number;
   path: string;
   timeouts?: DccTimeouts;

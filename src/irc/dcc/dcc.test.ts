@@ -178,6 +178,28 @@ describe("DCC on: accepting", () => {
     sender.stop();
   });
 
+  test("the data goes into a .part until the file is whole, and a stopped one leaves nothing", async () => {
+    const silent = await DccFileSender.start(Buffer.from("hello"), { silent: true });
+    const { dcc, shown, run, downloads } = setup(LAN);
+    dcc.offer("lab", "bob", silent.offer("movie.mkv").slice(4));
+    run("accept", "1");
+    await until(() => silent.connections === 1);
+    // While it runs: the real name is an empty file, and the data goes to the .part.
+    expect(readdirSync(downloads).sort()).toEqual(["movie.mkv", "movie.mkv.part"]);
+    expect(readFileSync(join(downloads, "movie.mkv"), "utf8")).toBe("");
+    run("close", "1");
+    await until(() => shown.some((l) => l.includes("did not arrive")));
+    expect(readdirSync(downloads)).toEqual([]);
+    silent.stop();
+
+    const broken = await DccFileSender.start(Buffer.from("hello world"), { stopAfter: 5 });
+    dcc.offer("lab", "bob", broken.offer("movie.mkv").slice(4));
+    run("accept", "2");
+    await until(() => shown.filter((l) => l.includes("did not arrive")).length === 2);
+    expect(readdirSync(downloads)).toEqual([]);
+    broken.stop();
+  });
+
   test("a chat shows the peer's lines and sends yours", async () => {
     const peer = await DccChatPeer.start();
     const { dcc, shown, run } = setup(LAN);

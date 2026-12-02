@@ -32,14 +32,15 @@
  * - The manager never passes an offer from someone you ignore for "ctcp" (ignore.ts).
  */
 
-import { existsSync } from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
+import { basename } from "node:path";
 import { systemClock, type Clock } from "../../clock.ts";
 import { withoutControls } from "../../safeText.ts";
 import type { DccSettings } from "../../types.ts";
 import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
-import { downloadFolder, openNewFile, safeFileName } from "./fileName.ts";
+import { type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
 import { formatSize, parseDccOffer, type DccOffer } from "./offer.ts";
 import { quarantine } from "./quarantine.ts";
 import { DEFAULT_DCC } from "./settings.ts";
@@ -274,29 +275,24 @@ export class Dcc {
   private receive(w: Waiting, offer: Extract<DccOffer, { type: "SEND" }>, rename: string): Started {
     const nick = shown(w.from);
     const size = offer.size!;
-    let file: { fd: number; path: string };
+    let file: Download;
     try {
-      file = openNewFile(downloadFolder(this.settings.downloads), safeFileName(rename || offer.file));
+      file = openDownload(downloadFolder(this.settings.downloads), safeFileName(rename || offer.file));
     } catch (err) {
       return { ok: false, lines: say(`Can't save the file from ${nick}: ${shown((err as Error).message)}.`, "error") };
     }
-    const name = shown(file.path.split("/").at(-1)!);
-    // Marked before any byte comes, so a half file that a crash leaves is marked too.
-    void quarantine(file.path).then((why) => {
-      // A transfer that failed fast deleted the file: nothing left to warn about.
-      if (!why || !existsSync(file.path)) return;
-      this.host.show(
-        w.serverId,
-        `honk could not mark ${name} as downloaded from the internet (${shown(why)}), so macOS will not check it before you open it.`,
-        "error",
-      );
-    });
+    const name = shown(basename(file.path));
+    // Marked before any byte comes, so a .part that a crash leaves is marked too. The
+    // rename at the end waits for it: a rename keeps the mark, but xattr on a .part
+    // that is gone already would fail.
+    const marked = quarantine(file.part);
     let shownQuarter = 0;
     const receive = new FileReceive({
       address: offer.address,
       port: offer.port,
       size,
-      ...file,
+      fd: file.fd,
+      path: file.part,
       timeouts: this.timeouts,
       progress: (bytes) => {
         // A line at each quarter of a file of 1 MB or more. /dcc shows the rest.
@@ -307,15 +303,33 @@ export class Dcc {
       },
       done: (end) => {
         this.running.delete(w.id);
-        if (end.ok) {
-          this.host.show(w.serverId, `Saved ${name} from ${nick} (${formatSize(size)}) in ${shownPath(file.path)}.`, "system");
-        } else {
-          this.host.show(
+        if (!end.ok) {
+          // FileReceive deleted the .part; the empty file that kept the name goes too.
+          rmSync(file.path, { force: true });
+          return this.host.show(
             w.serverId,
             `The file ${name} from ${nick} did not arrive: ${shown(end.reason)}. honk deleted the incomplete file.`,
             "error",
           );
         }
+        void marked.then((why) => {
+          try {
+            renameSync(file.part, file.path);
+          } catch (err) {
+            rmSync(file.part, { force: true });
+            rmSync(file.path, { force: true });
+            const reason = shown((err as NodeJS.ErrnoException).code ?? (err as Error).message);
+            return this.host.show(w.serverId, `Can't save ${name} from ${nick}: ${reason}. honk deleted it.`, "error");
+          }
+          this.host.show(w.serverId, `Saved ${name} from ${nick} (${formatSize(size)}) in ${shownPath(file.path)}.`, "system");
+          if (why) {
+            this.host.show(
+              w.serverId,
+              `honk could not mark ${name} as downloaded from the internet (${shown(why)}), so macOS will not check it before you open it.`,
+              "error",
+            );
+          }
+        });
       },
     });
     this.running.set(w.id, { kind: "SEND", serverId: w.serverId, from: w.from, name, receive });

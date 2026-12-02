@@ -7,13 +7,13 @@
  *   safeFileName("photo\u202Egpj.exe")  -> "photogpj.exe"
  *   safeFileName("...")                 -> "download"
  *
- * Then openNewFile creates it in the download folder, never over a file that is
+ * Then openDownload creates it in the download folder, never over a file that is
  * there: "notes.txt" becomes "notes (1).txt". WeeChat wrote files outside its
  * download folder when a nick in the name held a slash (WSA-2026-6), so the name holds
  * nothing but the cleaned file name, and the path is checked to stay in the folder.
  */
 
-import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync } from "node:fs";
+import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, extname, join, sep } from "node:path";
 import { byteLength, cutText } from "../protocol/splitter.ts";
 
@@ -64,31 +64,63 @@ export function downloadFolder(folder: string): string {
   return real;
 }
 
-/** The most numbered names openNewFile tries: "notes (1).txt" up to "notes (999).txt". */
+/** The most numbered names openDownload tries: "notes (1).txt" up to "notes (999).txt". */
 const MAX_TRIES = 1000;
 
+/** What the data goes into until the file is complete: "notes.txt.part". */
+export const PART = ".part";
+
+/** A file being received: the data goes into `part`, which becomes `path` once complete. */
+export interface Download {
+  /** Open for writing, on `part`. */
+  fd: number;
+  /** The final name: an empty file honk made, so the name is honk's until the rename. */
+  path: string;
+  /** `path` + ".part". */
+  part: string;
+}
+
 /**
- * Creates a new file `name` (from safeFileName) in `folder` (from downloadFolder),
- * open for writing, with mode 0600. When a file of that name is there, it tries
- * "name (1).ext", "name (2).ext" and so on: it never writes over a file. O_EXCL makes
- * the create fail if anything is at the path, a symlink too, so a symlink planted in
- * the folder can't send the data elsewhere; O_NOFOLLOW is a second check.
+ * Creates the files of a download named `name` (from safeFileName) in `folder` (from
+ * downloadFolder), both new and with mode 0600:
  *
- *   openNewFile("/home/goose/Downloads/honk", "notes.txt")
- *     -> { fd: 23, path: "/home/goose/Downloads/honk/notes (1).txt" } when notes.txt exists
+ *   openDownload("/home/goose/Downloads/honk", "notes.txt")
+ *     -> notes.txt        empty, keeps the name, so the rename at the end overwrites nothing of yours
+ *        notes.txt.part   open for writing: the data goes here
+ *
+ * A crash leaves "notes.txt.part", never a half file under the real name. When either
+ * name is taken, it tries "notes (1).txt", "notes (2).txt" and so on: it never writes
+ * over a file. O_EXCL makes each create fail if anything is at the path, a symlink too,
+ * so a symlink planted in the folder can't send the data elsewhere; O_NOFOLLOW is a
+ * second check.
  */
-export function openNewFile(folder: string, name: string): { fd: number; path: string } {
+export function openDownload(folder: string, name: string): Download {
   const ext = extname(name);
   const stem = name.slice(0, name.length - ext.length);
   const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
+  const create = (path: string): number | undefined => {
+    try {
+      return openSync(path, flags, 0o600);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") return undefined;
+      throw err;
+    }
+  };
   for (let i = 0; i < MAX_TRIES; i++) {
     const candidate = i === 0 ? name : `${stem} (${i})${ext}`;
     const path = insideFolder(folder, candidate);
+    const part = insideFolder(folder, candidate + PART);
+    const placeholder = create(path);
+    if (placeholder === undefined) continue;
+    closeQuietly(placeholder);
+    let fd: number | undefined;
     try {
-      return { fd: openSync(path, flags, 0o600), path };
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      fd = create(part);
+    } finally {
+      // A .part that a crash left keeps this name taken: try the next one.
+      if (fd === undefined) rmSync(path, { force: true });
     }
+    if (fd !== undefined) return { fd, path, part };
   }
   throw new Error(`${MAX_TRIES} files named like ${name} are in ${folder} already`);
 }

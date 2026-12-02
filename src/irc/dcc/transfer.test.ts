@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { tempDir } from "../../testTempDir.ts";
-import { downloadFolder, openNewFile } from "./fileName.ts";
+import { downloadFolder, openDownload } from "./fileName.ts";
 import { ackBytes, FileReceive, type TransferEnd } from "./transfer.ts";
 
 /** Receives from `sender` into a new file; resolves with how it ended and the path. */
 function receive(sender: DccFileSender, size: number, timeouts = { connectMs: 2000, idleMs: 2000 }) {
-  const { fd, path } = openNewFile(downloadFolder(tempDir("dcc")), "notes.txt");
+  const { fd, part: path } = openDownload(downloadFolder(tempDir("dcc")), "notes.txt");
   return new Promise<{ end: TransferEnd; path: string }>((resolve) => {
     new FileReceive({ address: "127.0.0.1", port: sender.port, size, fd, path, timeouts, done: (end) => resolve({ end, path }) });
   });
