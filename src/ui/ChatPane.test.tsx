@@ -1382,12 +1382,16 @@ describe("asking before a big paste", () => {
     }
   });
 
-  test("on a narrow screen the first line is cut, not the keys", async () => {
-    const pane = await pastePane({ paneWidth: 70 });
+  test("on a narrow screen the question wraps, so the keys still show; a long first line is cut", async () => {
+    const pane = await pastePane({ paneWidth: 60 });
     try {
-      await pane.paste(["a long first line of the paste, too long to fit", ...lines(9)].join("\n"));
-      expect(pane.bar()).toContain("Enter: yes, Esc: no");
-      expect(pane.bar()).not.toContain("too long to fit");
+      await pane.paste([`a first line that goes on ${"and on ".repeat(10)}to the end`, ...lines(9)].join("\n"));
+      const screen = pane.captureCharFrame();
+      expect(screen).toContain("Paste 10 lines as one message?");
+      expect(screen).toContain("Enter: yes,");
+      expect(screen).toContain("Esc: no.");
+      expect(screen).toContain("a first line that goes on");
+      expect(screen).not.toContain("to the end");
     } finally {
       pane.destroy();
     }

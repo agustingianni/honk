@@ -475,14 +475,14 @@ function NickLabel({
 
 /**
  * The question for a big paste, with its first line at the end, so a wrong clipboard
- * shows. A narrow screen cuts the first line, not the keys.
+ * shows. The first line is cut to 40 cells; the question wraps on a narrow pane.
  *
  *   pasteQuestion(["fn main() {", ...39 more], 3)
  *   -> 'Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {'
  */
 function pasteQuestion(lines: readonly string[], messages: number): string {
   const as = messages === 1 ? "one message" : `${messages} messages`;
-  return `Paste ${lines.length} lines as ${as}? Enter: yes, Esc: no. First: ${lines[0]!.trim()}`;
+  return `Paste ${lines.length} lines as ${as}? Enter: yes, Esc: no. First: ${truncate(lines[0]!.trim(), 40)}`;
 }
 
 export function ChatPane({
@@ -1074,6 +1074,8 @@ export function ChatPane({
       {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
       <box
         {...bar}
+        // The question about a big paste may wrap onto more rows on a narrow pane.
+        height={pendingPaste ? undefined : bar.height}
         paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
         backgroundColor={theme.bgInput}
@@ -1096,7 +1098,7 @@ export function ChatPane({
           />
         ) : null}
         {pendingPaste ? (
-          <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="none" fg={theme.yellow}>
+          <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="word" fg={theme.yellow}>
             {pasteQuestion(pendingPaste.lines, pendingPaste.messages)}
           </text>
         ) : (
