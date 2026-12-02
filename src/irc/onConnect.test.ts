@@ -136,7 +136,9 @@ test("the lines leave your question of /join 0 alone: the next /join 0 you type 
   m.handleInput("/join 0");
   await Bun.sleep(0);
   expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
-  await reconnect(() => irc.channelList()["#honk"]?.includes("goose") === true);
+  // honk's own view of #honk, not the server's: honk must know it is back in the
+  // channel before the next /join 0, or it answers that you are in no channel.
+  await reconnect(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
   m.handleInput("/join 0");
   await until(() => irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0")));
 });
