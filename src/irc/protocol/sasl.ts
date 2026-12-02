@@ -25,7 +25,8 @@ export interface Mechanism {
 
 /**
  * Why honk stopped a SASL exchange: a sentence for the user. `refused` is the server
- * saying no to the account or password (SCRAM's e=), as a 904 would.
+ * saying no (SCRAM's e=: a wrong password, or an account with no SCRAM key). The server
+ * sends its 904 next, so honk answers nothing and lets the 904 decide.
  */
 export class SaslAbort extends Error {
   constructor(
@@ -118,6 +119,8 @@ export function scram(
         case "final": {
           const serverFirst = text(challenge);
           const f = parseKv(serverFirst);
+          const e = f.get("e");
+          if (e !== undefined) throw new SaslAbort(e, true);
           if (f.has("m")) throw new SaslAbort("The server asked for a SCRAM extension honk does not know.");
           const r = f.get("r");
           const s = f.get("s");

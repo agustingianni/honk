@@ -468,9 +468,11 @@ export class Registration {
       return authenticateLines(this.mech.respond(challenge)).map(send);
     } catch (e) {
       if (!(e instanceof SaslAbort)) throw e;
+      // An e= refusal: Atheme sends its 904 right after it, and the 904 picks PLAIN or
+      // sasl-failed. Without a 904, the session's SASL timer ends the attempt.
+      if (e.refused) return [];
       this.phase = "aborted";
-      const reason: Fatal = e.refused ? this.saslFailed("AUTHENTICATE", e.message) : { code: "sasl-aborted", text: e.message };
-      return [send("AUTHENTICATE *"), fatal(reason)];
+      return [send("AUTHENTICATE *"), fatal({ code: "sasl-aborted", text: e.message })];
     }
   }
 

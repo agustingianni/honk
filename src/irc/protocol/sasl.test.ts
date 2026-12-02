@@ -53,6 +53,12 @@ describe("SCRAM-SHA-256", () => {
     expect(() => say(atProof(), "e=invalid-proof")).toThrow(expect.objectContaining({ refused: true, message: "invalid-proof" }));
   });
 
+  test("e= in place of the server-first message is a refusal too (Atheme: no SCRAM key, other digest)", () => {
+    const m = scram("user", "pencil", { nonce: NONCE });
+    say(m, "");
+    expect(() => say(m, "e=other-error")).toThrow(expect.objectContaining({ refused: true, message: "other-error" }));
+  });
+
   test("a last message with no v= throws", () => expect(() => say(atProof(), "")).toThrow(SaslAbort));
 
   test.each([

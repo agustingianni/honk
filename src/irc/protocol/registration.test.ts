@@ -220,13 +220,28 @@ describe("Registration", () => {
       expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-aborted", text: expect.stringContaining("SCRAM proof is wrong") } }]);
     });
 
-    test("e= in the server's last message: AUTHENTICATE * and sasl-failed, as a 904", () => {
-      const { sent, events } = talk(both(), [
-        ...toFinal("SCRAM-SHA-256"),
-        `AUTHENTICATE ${b64("e=invalid-proof")}`,
+    // Atheme, seen in the lab: "AUTHENTICATE e=..." and then the 904 at once.
+    test("e= in the server's last message: honk sends nothing and waits for the 904, which decides", () => {
+      const { sent, events } = talk(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`]);
+      expect(sent.at(-1)).toBe(`AUTHENTICATE ${b64(FINAL)}`);
+      expect(events).toEqual([]);
+      const after = talk(both(), [...toFinal("SCRAM-SHA-256"), `AUTHENTICATE ${b64("e=invalid-proof")}`, ":s 904 user :SASL authentication failed"]);
+      expect(after.events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed" } }]);
+    });
+
+    test("e=other-error in place of the server-first message (an Atheme account with no SCRAM key): PLAIN after the 904", () => {
+      const { sent, fatalCode } = talk(both(), [
+        ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256",
+        ":s CAP * ACK :sasl",
+        "AUTHENTICATE +",
+        `AUTHENTICATE ${b64("e=other-error")}`,
+        ":s 904 user :SASL authentication failed",
+        "AUTHENTICATE +",
+        ":s 903 user :SASL authentication successful",
       ]);
-      expect(sent.at(-1)).toBe("AUTHENTICATE *");
-      expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "AUTHENTICATE", text: "invalid-proof" } }]);
+      expect(fatalCode).toBeUndefined();
+      expect(sent).not.toContain("AUTHENTICATE *");
+      expect(sent.slice(-3)).toEqual(["AUTHENTICATE PLAIN", "AUTHENTICATE " + b64("\0user\0pencil"), "CAP END"]);
     });
 
     test("904 to SCRAM under sasl: PLAIN on the same connection, then 903 (no SCRAM key for the account)", () => {
