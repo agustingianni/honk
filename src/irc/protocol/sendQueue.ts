@@ -117,7 +117,8 @@ export class SendQueue {
 
   get queued(): number {
     let n = 0;
-    for (const group of [...this.user, ...this.background]) n += group.length;
+    for (const group of this.user) n += group.length;
+    for (const group of this.background) n += group.length;
     return n;
   }
 

@@ -11,6 +11,7 @@
  */
 
 import { MULTILINE_BATCH } from "./history.ts";
+import { parseKv, wholeNumber } from "./isupport.ts";
 import { formatMessage } from "./message.ts";
 import { byteLength, splitText } from "./splitter.ts";
 
@@ -31,23 +32,11 @@ export interface MultilinePart {
  * which the spec requires: honk then sends no batch.
  */
 export function multilineLimits(value: string | undefined): MultilineLimits | undefined {
-  const keys = new Map<string, number>();
-  for (const pair of (value ?? "").split(",")) {
-    const [k = "", v = ""] = pair.split("=");
-    if (/^[1-9]\d*$/.test(v)) keys.set(k, Number(v));
-  }
-  const maxBytes = keys.get("max-bytes");
-  if (maxBytes === undefined) return undefined;
-  const maxLines = keys.get("max-lines");
-  return maxLines === undefined ? { maxBytes } : { maxBytes, maxLines };
-}
-
-/**
- * The bytes of a multiline message as the limit counts them: its lines joined with
- * "\n". Counting the "\n" too is on the safe side of the spec's "total byte length".
- */
-export function multilineBytes(text: string): number {
-  return byteLength(text);
+  const kv = parseKv(value ?? "");
+  const maxBytes = wholeNumber(kv.get("max-bytes"));
+  if (!maxBytes) return undefined;
+  const maxLines = wholeNumber(kv.get("max-lines"));
+  return maxLines ? { maxBytes, maxLines } : { maxBytes };
 }
 
 /**
@@ -57,12 +46,28 @@ export function multilineBytes(text: string): number {
  *   multilineParts("ab cd\nef", 3) -> [{ "ab ", false }, { "cd", true }, { "ef", false }]
  */
 export function multilineParts(text: string, budget: number): MultilinePart[] {
-  return text.split("\n").flatMap((line) => splitText(line, budget).map((part, i) => ({ text: part, concat: i > 0 })));
+  return text.split("\n").flatMap((line) => concatParts(splitText(line, budget)));
 }
 
-/** True when `parts` fit in one message under `limits`. */
-export function fitsMultiline(text: string, parts: readonly MultilinePart[], limits: MultilineLimits): boolean {
-  return parts.length <= (limits.maxLines ?? Infinity) && multilineBytes(text) <= limits.maxBytes;
+/** The parts of one line, cut as splitText cuts it: each one after the first joins it. */
+export function concatParts(parts: readonly string[]): MultilinePart[] {
+  return parts.map((text, i) => ({ text, concat: i > 0 }));
+}
+
+/**
+ * Which limit `text`, sent as `parts`, goes over, or undefined when it fits in one
+ * message. Bytes count the "\n" between lines too, on the safe side of the spec's
+ * "total byte length".
+ */
+export function overMultiline(
+  text: string,
+  parts: readonly MultilinePart[],
+  limits: MultilineLimits,
+): { lines: number; max: number } | { bytes: number; max: number } | undefined {
+  if (limits.maxLines !== undefined && parts.length > limits.maxLines) return { lines: parts.length, max: limits.maxLines };
+  const bytes = byteLength(text);
+  if (bytes > limits.maxBytes) return { bytes, max: limits.maxBytes };
+  return undefined;
 }
 
 /** The wire lines of one batch with reference `ref`, as in the example at the top. */

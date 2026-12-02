@@ -31,6 +31,8 @@ export interface SentLine {
   messageId: string;
   /** The server sends the line back (echo-message, or a line to yourself). */
   echoed?: boolean;
+  /** It went out as a draft/multiline batch (see rejectBatch). */
+  multiline?: boolean;
 }
 
 export interface DeliveryCallbacks {
@@ -142,12 +144,14 @@ export class DeliveryTracker {
   }
 
   /**
-   * Stops tracking line `messageId`, which the server refused in another way than
-   * reject finds (a FAIL BATCH names no target). Its PING stays, as in reject.
+   * The server refused a draft/multiline batch (FAIL BATCH names no target): like
+   * reject, for the oldest batch still waiting.
    */
-  forget(serverId: string, messageId: string): void {
-    const probe = this.pending.get(serverId)?.find((p) => p.line?.messageId === messageId);
+  rejectBatch(serverId: string): SentLine | undefined {
+    const probe = this.pending.get(serverId)?.find((p) => p.line?.multiline);
+    const line = probe?.line;
     if (probe) probe.line = undefined;
+    return line;
   }
 
   /**

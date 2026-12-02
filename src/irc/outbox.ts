@@ -20,7 +20,7 @@ import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
-import { formatMessage, InvalidLineError, isMarker, multilineLines, type MultilinePart, type Session } from "./protocol/index.ts";
+import { formatMessage, InvalidLineError, isMarker, multilineLines, multilineParts, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
@@ -46,11 +46,26 @@ export function splitForSend(
   kind: ChatKind,
   text: string,
 ): string[] | string {
-  try {
+  return fitting(target, () => {
     const parts = session.split(target, text, { action: kind === "action", notice: kind === "notice" });
     // Throws as session.send would, before anything is shown or tracked.
     for (const part of parts) formatMessage(commandOf(kind), [target, part]);
     return parts;
+  });
+}
+
+/**
+ * The parts of a message with "\n" to `target` in a draft/multiline batch, as
+ * multilineParts cuts them. Or why it can't go out, as splitForSend says it.
+ */
+export function splitForMultiline(session: Session, target: string, text: string): MultilinePart[] | string {
+  return fitting(target, () => multilineParts(text, session.room("PRIVMSG", target)));
+}
+
+/** What `split` returns, or why the text can't go out to `target`. */
+function fitting<T>(target: string, split: () => T): T | string {
+  try {
+    return split();
   } catch (err) {
     // RangeError: a target so long that no text fits in the line.
     if (err instanceof RangeError) return `Can't send to ${target.slice(0, 30)}...: the name is too long.`;
@@ -79,8 +94,6 @@ interface Queue {
   markers: { token: string; confirms: string }[];
   /** Ids of your lines sent as one PRIVMSG and not confirmed yet: their echo confirms them. */
   oneLine: Set<string>;
-  /** Your draft/multiline batches sent, oldest first, for a FAIL BATCH (see batchRefused). */
-  multiline: SentLine[];
 }
 
 /** What Outbox needs from the manager. */
@@ -110,9 +123,8 @@ export class Outbox {
   constructor(private readonly host: OutboxHost) {
     this.delivery = new DeliveryTracker({
       delivered: (serverId, lines) => {
-        const queue = this.queues.get(serverId);
-        for (const l of lines) queue?.oneLine.delete(l.messageId);
-        if (queue?.multiline.length) queue.multiline = queue.multiline.filter((m) => !lines.some((l) => l.messageId === m.messageId));
+        const oneLine = this.queues.get(serverId)?.oneLine;
+        for (const l of lines) oneLine?.delete(l.messageId);
         this.host.logDelivered(serverId, this.setDelivery(serverId, lines, undefined));
       },
       timedOut: (serverId, lines) => {
@@ -152,26 +164,11 @@ export class Outbox {
   sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): void {
     const ref = `honk${++this.batches}`;
     const wires = multilineLines("PRIVMSG", target, ref, parts);
-    const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires);
+    const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires, true);
     if (!line) return;
-    const queue = this.queue(serverId);
     // Its echo confirms it; a FAIL BATCH refuses it (see batchRefused).
-    queue.oneLine.add(line.messageId);
-    queue.multiline.push(line);
-    let sent = false;
-    try {
-      sent = session.sendGroup(wires);
-    } finally {
-      // Nothing went out: the Line is "not sent", and its wires must not block the
-      // delivery check of later lines (see sent).
-      if (!sent) {
-        queue.outgoing = queue.outgoing.filter((o) => o.line !== line && o.first !== line && !wires.includes(o.wire));
-        queue.oneLine.delete(line.messageId);
-        queue.multiline = queue.multiline.filter((l) => l !== line);
-        this.echoes.forget(serverId, line.messageId);
-        this.setDelivery(serverId, [line], "failed");
-      }
-    }
+    this.queue(serverId).oneLine.add(line.messageId);
+    session.sendGroup(wires);
   }
 
   /**
@@ -179,16 +176,8 @@ export class Outbox {
    * it is the oldest batch still on its way: mark it "not sent".
    */
   batchRefused(serverId: string): void {
-    const queue = this.queues.get(serverId);
-    if (!queue) return;
-    // A batch no longer in oneLine was confirmed or refused already.
-    while (queue.multiline[0] && !queue.oneLine.has(queue.multiline[0].messageId)) queue.multiline.shift();
-    const line = queue.multiline.shift();
-    if (!line) return;
-    queue.oneLine.delete(line.messageId);
-    this.delivery.forget(serverId, line.messageId);
-    this.setDelivery(serverId, [line], "failed");
-    this.echoes.forget(serverId, line.messageId);
+    const refused = this.delivery.rejectBatch(serverId);
+    if (refused) this.fail(serverId, refused);
   }
 
   /**
@@ -203,6 +192,7 @@ export class Outbox {
     text: string,
     echoParts: SentPart[],
     wires: readonly string[],
+    multiline = false,
   ): SentLine | undefined {
     const server = this.host.server(serverId);
     if (!server) return undefined;
@@ -215,7 +205,7 @@ export class Outbox {
     // With echo-message the server sends the line back. A line to yourself comes back
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
-    const line: SentLine = { bufferName, messageId: message.id, echoed };
+    const line: SentLine = { bufferName, messageId: message.id, echoed, ...(multiline && { multiline }) };
     if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, echoParts);
     // Its delivery check starts when its last wire line leaves the send queue. See sent.
     const queue = this.queue(serverId);
@@ -315,12 +305,14 @@ export class Outbox {
   refused(serverId: string, target: string): void {
     const mapping = casemappingOf(this.host.server(serverId));
     const refused = this.delivery.reject(serverId, target, mapping) ?? this.takeLeaving(serverId, target, mapping);
-    if (!refused) return;
-    const queue = this.queues.get(serverId);
-    queue?.oneLine.delete(refused.messageId);
-    if (queue?.multiline.length) queue.multiline = queue.multiline.filter((l) => l.messageId !== refused.messageId);
-    this.setDelivery(serverId, [refused], "failed");
-    this.echoes.forget(serverId, refused.messageId);
+    if (refused) this.fail(serverId, refused);
+  }
+
+  /** A line the server refused: "not sent", and no echo or PONG confirms it later. */
+  private fail(serverId: string, line: SentLine): void {
+    this.queues.get(serverId)?.oneLine.delete(line.messageId);
+    this.setDelivery(serverId, [line], "failed");
+    this.echoes.forget(serverId, line.messageId);
   }
 
   /**
@@ -357,7 +349,7 @@ export class Outbox {
   private queue(serverId: string): Queue {
     let queue = this.queues.get(serverId);
     if (!queue) {
-      queue = { outgoing: [], unmarked: [], markers: [], oneLine: new Set(), multiline: [] };
+      queue = { outgoing: [], unmarked: [], markers: [], oneLine: new Set() };
       this.queues.set(serverId, queue);
     }
     return queue;

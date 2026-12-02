@@ -31,7 +31,7 @@ export {
   type Reply,
   type RequestOptions,
 } from "./requests.ts";
-export { fitsMultiline, multilineLimits, multilineLines, multilineParts, type MultilineLimits, type MultilinePart } from "./multiline.ts";
+export { concatParts, multilineLimits, multilineLines, multilineParts, overMultiline, type MultilineLimits, type MultilinePart } from "./multiline.ts";
 export { byteLength, type ChannelJoin, type SelfPrefix } from "./splitter.ts";
 export { isMarker, type Rate, type Window, type Lane } from "./sendQueue.ts";
 export { fileStsStore, memoryStsStore, type StsStore } from "./sts.ts";

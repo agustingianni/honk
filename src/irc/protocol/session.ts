@@ -567,8 +567,7 @@ export class Session implements Disposable {
    */
   sendRaw(line: string): boolean {
     if (/[\r\n\0]/.test(line)) throw new InvalidLineError("a raw line has CR, LF or NUL");
-    const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
-    return this.sendLine(line, body, "raw line", "user");
+    return this.sendLine(line, bodyOf(line), "raw line", "user");
   }
 
   /**
@@ -577,11 +576,7 @@ export class Session implements Disposable {
    * sendRaw does, before anything goes out; false when not registered.
    */
   sendGroup(lines: readonly string[]): boolean {
-    for (const line of lines) {
-      const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
-      const bytes = byteLength(body);
-      if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`line of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
-    }
+    for (const line of lines) checkLength(bodyOf(line), "line");
     if (this.st.kind !== "registered") return false;
     this.attempt?.queue.pushGroup(lines, "user");
     return true;
@@ -589,8 +584,7 @@ export class Session implements Disposable {
 
   /** Throws when `body` (the line without tags) is too long; false when not registered. */
   private sendLine(line: string, body: string, what: string, lane: Lane): boolean {
-    const bytes = byteLength(body);
-    if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`${what} of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
+    checkLength(body, what);
     if (this.st.kind !== "registered") return false;
     this.write(line, lane);
     return true;
@@ -1351,6 +1345,17 @@ export class Session implements Disposable {
     if (this.o.onBug) this.o.onBug(err, where);
     else sayError(`honk protocol bug in ${where}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
   }
+}
+
+/** A line without its tags: "@batch=x PRIVMSG #c hi" -> "PRIVMSG #c hi". */
+function bodyOf(line: string): string {
+  return line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
+}
+
+/** Throws InvalidLineError when `body` (a line without tags) is over 510 bytes. */
+function checkLength(body: string, what: string): void {
+  const bytes = byteLength(body);
+  if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`${what} of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
 }
 
 export function describeState(s: SessionState): string {

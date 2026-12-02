@@ -78,7 +78,7 @@ import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
-import { Outbox, splitForSend } from "./outbox.ts";
+import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
   targetsOf,
@@ -169,11 +169,9 @@ import {
   batchOf,
   clampLimit,
   DEFAULT_CAPS,
-  byteLength,
-  fitsMultiline,
+  concatParts,
   formatMessage,
-  InvalidLineError,
-  multilineParts,
+  overMultiline,
   type MultilineLimits,
   type MultilinePart,
   historyOf,
@@ -197,6 +195,23 @@ import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
+
+/**
+ * Why a paste can't go out as one draft/multiline message, or undefined when it can.
+ * `over` is what overMultiline found.
+ *
+ *   3 lines that need 4 parts, max-lines 3
+ *   -> "The paste has 3 lines, 4 once its long lines are cut; this server takes at most 3 in one message. ..."
+ */
+function pasteTooBig(text: string, over: ReturnType<typeof overMultiline>): string | undefined {
+  if (!over) return undefined;
+  const lines = text.split("\n").length;
+  const what =
+    "bytes" in over ? `${over.bytes} bytes`
+    : over.lines > lines ? `${lines} lines, ${over.lines} once its long lines are cut`
+    : `${lines} lines`;
+  return `The paste has ${what}; this server takes at most ${over.max} in one message. Nothing was sent.`;
+}
 
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
@@ -4225,23 +4240,9 @@ export class IrcManager {
   sendLines(lines: string[]): void {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
-    const limits = lines.length > 1 ? this.multilineTo(serverId, buffer) : undefined;
-    const session = this.liveSession(serverId);
-    if (limits && session) {
-      const text = lines.join("\n");
-      // A long line goes out as several parts, and each part is a line of the batch.
-      const parts = multilineParts(text, session.room("PRIVMSG", buffer)).length;
-      const bytes = byteLength(text);
-      const refuse = (what: string): void => {
-        this.pushMessage(serverId, buffer, makeMessage("error", `The paste has ${what} in one message. Nothing was sent.`));
-      };
-      const maxLines = limits.maxLines ?? Infinity;
-      if (parts > maxLines) {
-        const cut = parts > lines.length ? `, ${parts} once its long lines are cut` : "";
-        return refuse(`${lines.length} lines${cut}; this server takes at most ${maxLines}`);
-      }
-      if (bytes > limits.maxBytes) return refuse(`${bytes} bytes; this server takes at most ${limits.maxBytes}`);
-      this.sendText(text);
+    // With draft/multiline, one message; sendText checks it against the limits.
+    if (lines.length > 1 && this.multilineTo(serverId, buffer)) {
+      this.sendText(lines.join("\n"));
       return;
     }
     if (lines.length > MAX_PASTE_LINES) {
@@ -4262,14 +4263,13 @@ export class IrcManager {
 
   /**
    * The draft/multiline limits for a message to `buffer`, or undefined when it can't
-   * go as a batch: no cap, not connected, *status, a DCC chat or the demo.
+   * go as a batch: no cap or no connection, a DCC chat, or the demo.
    */
   private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
-    const server = this.servers.get(serverId);
-    const session = this.liveSession(serverId);
-    if (!server || !session || server.status !== "connected" || buffer === STATUS_BUFFER) return undefined;
-    if (this.demo.has(serverId) || server.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") return undefined;
-    return session.multiline;
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return undefined;
+    }
+    return this.liveSession(serverId)?.multiline;
   }
 
   /**
@@ -4315,9 +4315,9 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
-    // Only sendLines joins lines with "\n", after it checked the limits. Without the cap,
-    // splitForSend below refuses the "\n".
-    if (raw.includes("\n") && this.multilineTo(serverId, buffer)) return this.sendMultiline(serverId, session, buffer, raw);
+    // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
+    const limits = session.multiline;
+    if (raw.includes("\n") && limits) return this.sendPaste(serverId, session, buffer, raw, limits);
     // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
     // end that would go out as a message of their own are dropped.
     let text = raw;
@@ -4330,30 +4330,31 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
-    const limits = parts.length > 1 ? this.multilineTo(serverId, buffer) : undefined;
-    const joined = limits && multilineParts(text, session.room("PRIVMSG", buffer));
-    if (limits && joined && fitsMultiline(text, joined, limits)) return this.sendMultiline(serverId, session, buffer, text);
+    // A long line goes as one batch of parts joined with draft/multiline-concat, if it fits.
+    const joined = limits && parts.length > 1 ? concatParts(parts) : undefined;
+    if (joined && !overMultiline(text, joined, limits!)) return this.sendMultiline(serverId, session, buffer, text, joined);
     return this.send(serverId, session, buffer, "message", text, parts);
   }
 
-  /** Sends `text` to `target` as one draft/multiline batch (see Outbox.sendMultiline). */
-  private sendMultiline(serverId: string, session: Session, target: string, text: string): boolean {
-    let parts: MultilinePart[];
-    try {
-      parts = multilineParts(text, session.room("PRIVMSG", target));
-    } catch (err) {
-      if (!(err instanceof RangeError)) throw err;
-      this.pushMessage(serverId, target, makeMessage("error", `Can't send to ${target.slice(0, 30)}...: the name is too long.`));
+  /**
+   * Sends a paste (lines joined with "\n") as one draft/multiline batch, or refuses it
+   * when it goes over the server's max-lines or max-bytes. Each part of a long line
+   * counts as one line of the batch.
+   */
+  private sendPaste(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+    const parts = splitForMultiline(session, buffer, text);
+    const why = typeof parts === "string" ? parts : pasteTooBig(text, overMultiline(text, parts, limits));
+    if (why !== undefined || typeof parts === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
       return false;
     }
+    return this.sendMultiline(serverId, session, buffer, text, parts);
+  }
+
+  /** Sends `text` to `target` as one draft/multiline batch of `parts` (see Outbox.sendMultiline). */
+  private sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): boolean {
     if (!this.mayTalkIn(serverId, target)) return false;
-    try {
-      this.outbox.sendMultiline(serverId, session, target, text, parts);
-    } catch (err) {
-      if (!(err instanceof InvalidLineError)) throw err;
-      this.pushMessage(serverId, target, makeMessage("error", `Can't send that line: ${err.message}.`));
-      return false;
-    }
+    this.outbox.sendMultiline(serverId, session, target, text, parts);
     return true;
   }
 
