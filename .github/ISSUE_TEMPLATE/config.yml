@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Ask a question in #honk
+    url: https://web.libera.chat/#honk
+    about: Ask on IRC, in #honk on Libera.Chat. This link opens it in your browser.
   - name: Report a security problem
     url: https://github.com/agustingianni/honk/security/advisories/new
     about: Report it privately here, not in a public issue.
