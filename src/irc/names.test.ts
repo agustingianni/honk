@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_CASEMAPPING,
+  isChannelName,
   isUserSender,
   mentionsHighlight,
   mentionsNick,
@@ -132,33 +133,50 @@ describe("mentionsHighlight", () => {
   });
 });
 
+describe("isChannelName", () => {
+  test("a name is a channel when it starts with one of the server's CHANTYPES", () => {
+    expect(isChannelName("#rust", "#&")).toBe(true);
+    expect(isChannelName("&local", "#&")).toBe(true);
+    expect(isChannelName("+bob", "#")).toBe(false);
+    expect(isChannelName("+bob", "#&+!")).toBe(true);
+  });
+
+  test("CHANTYPES with no value: no name is a channel", () => {
+    expect(isChannelName("#rust", "")).toBe(false);
+  });
+
+  test("an empty name is no channel", () => {
+    expect(isChannelName("", "#&")).toBe(false);
+  });
+});
+
 describe("statusTarget", () => {
   test("STATUSMSG characters before a channel name a message to some of its members", () => {
-    expect(statusTarget("@#honk", "~&@%+")).toEqual({ prefix: "@", channel: "#honk" });
-    expect(statusTarget("%#honk", "~&@%+")).toEqual({ prefix: "%", channel: "#honk" });
-    expect(statusTarget("@+#honk", "@+")).toEqual({ prefix: "@+", channel: "#honk" });
+    expect(statusTarget("@#honk", "~&@%+", "#&")).toEqual({ prefix: "@", channel: "#honk" });
+    expect(statusTarget("%#honk", "~&@%+", "#&")).toEqual({ prefix: "%", channel: "#honk" });
+    expect(statusTarget("@+#honk", "@+", "#&")).toEqual({ prefix: "@+", channel: "#honk" });
   });
 
   test("with @+, only @ and + count", () => {
-    expect(statusTarget("@#honk", "@+")).toEqual({ prefix: "@", channel: "#honk" });
-    expect(statusTarget("+#honk", "@+")).toEqual({ prefix: "+", channel: "#honk" });
-    expect(statusTarget("%#honk", "@+")).toBeUndefined();
+    expect(statusTarget("@#honk", "@+", "#&")).toEqual({ prefix: "@", channel: "#honk" });
+    expect(statusTarget("+#honk", "@+", "#&")).toEqual({ prefix: "+", channel: "#honk" });
+    expect(statusTarget("%#honk", "@+", "#&")).toBeUndefined();
   });
 
   test("a channel, a nick, or a + channel is no such target", () => {
-    expect(statusTarget("#honk", "@+")).toBeUndefined();
-    expect(statusTarget("goose", "@+")).toBeUndefined();
+    expect(statusTarget("#honk", "@+", "#&")).toBeUndefined();
+    expect(statusTarget("goose", "@+", "#&")).toBeUndefined();
     // "+honk" is a channel whose name starts with +, not "+" and "honk".
-    expect(statusTarget("+honk", "@+")).toBeUndefined();
-    expect(statusTarget("@", "@+")).toBeUndefined();
+    expect(statusTarget("+honk", "@+", "#&+!")).toBeUndefined();
+    expect(statusTarget("@", "@+", "#&")).toBeUndefined();
   });
 
   test("a line to it goes to the channel, marked with the prefix", () => {
-    expect(statusLine("@#honk", "kick the spammer", false, "@+")).toEqual({ target: "#honk", text: "[@] kick the spammer" });
-    expect(statusLine("#honk", "hi", false, "@+")).toEqual({ target: "#honk", text: "hi" });
+    expect(statusLine("@#honk", "kick the spammer", false, "@+", "#&")).toEqual({ target: "#honk", text: "[@] kick the spammer" });
+    expect(statusLine("#honk", "hi", false, "@+", "#&")).toEqual({ target: "#honk", text: "hi" });
   });
 
   test("your own line stays in its buffer, as the Outbox shows it", () => {
-    expect(statusLine("@#honk", "kick the spammer", true, "@+")).toEqual({ target: "@#honk", text: "kick the spammer" });
+    expect(statusLine("@#honk", "kick the spammer", true, "@+", "#&")).toEqual({ target: "@#honk", text: "kick the spammer" });
   });
 });

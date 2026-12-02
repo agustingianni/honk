@@ -48,7 +48,7 @@ export class Redactions {
     const [target, msgid] = line.msg.params;
     if (!server || !target || !msgid) return;
     const by = nickOf(line.msg);
-    const names = isChannelName(target) ? [this.host.bufferKey(serverId, target)] : dmNames(server);
+    const names = isChannelName(target, server.chantypes) ? [this.host.bufferKey(serverId, target)] : dmNames(server);
     let found = false;
     for (const name of names) found = redactLine(server, name, msgid, by) || found;
     if (found) return this.host.emit();

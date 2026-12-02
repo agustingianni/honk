@@ -15,15 +15,19 @@ import type {
 } from "../types.ts";
 import {
   type Casemapping,
+  ANY_CHANTYPES,
   bufferKindFor,
   casemappingOf,
+  chantypesOf,
   isPersonal,
   viaServer,
   DEFAULT_CASEMAPPING,
+  DEFAULT_CHANTYPES,
   mentionsHighlight,
   mentionsNick,
   nameKey,
   isChannelName,
+  isDccName,
   isUserSender,
   parseCasemapping,
   sameNick,
@@ -856,6 +860,11 @@ export class IrcManager {
     return casemappingOf(this.servers.get(serverId));
   }
 
+  /** The server's CHANTYPES, which decide which names are channels. See isChannelName. */
+  private chantypes(serverId: string): string {
+    return chantypesOf(this.servers.get(serverId));
+  }
+
   /** Your highlight words on a server: the top-level ones, then the server's own (#362). */
   private highlightsOf(serverId: string): readonly string[] {
     const own = this.servers.get(serverId)?.config.highlights;
@@ -1214,6 +1223,7 @@ export class IrcManager {
         status: "disconnected",
         nick: config.nick,
         casemapping: DEFAULT_CASEMAPPING,
+        chantypes: DEFAULT_CHANTYPES,
         // What the Network's mode lines meant at its last 005, so the Lines from the Log
         // read right before the next one comes.
         modeSyntax: this.log?.modeSyntax(config.id),
@@ -1247,10 +1257,12 @@ export class IrcManager {
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
     for (const nick of openDms) {
-      if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
+      if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(config.id, nick, "dm");
     }
     for (const pin of this.pins) {
-      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
+      // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
+      // pinned "!chan" is a channel, which honk rejoins.
+      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
     }
     if (this.reopen?.serverId === config.id) this.startReopen(config.id);
     this.emit();
@@ -1586,6 +1598,7 @@ export class IrcManager {
     // The mode syntax stays: the Lines on screen were read with it, and the Network
     // most likely still uses it. A 005 with PREFIX or CHANMODES replaces it.
     server.casemapping = DEFAULT_CASEMAPPING;
+    server.chantypes = DEFAULT_CHANTYPES;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1995,7 +2008,7 @@ export class IrcManager {
     const by = nickOf(msg) || "Someone";
     const [target, channel = ""] = msg.params;
     if (target !== undefined && !this.same(serverId, target, this.servers.get(serverId)?.nick)) {
-      const inChannel = bufferKindFor(channel) === "channel" && this.hasBuffer(serverId, channel);
+      const inChannel = bufferKindFor(channel, this.chantypes(serverId)) === "channel" && this.hasBuffer(serverId, channel);
       this.pushMessage(
         serverId,
         inChannel ? channel : STATUS_BUFFER,
@@ -2212,7 +2225,7 @@ export class IrcManager {
         // "bob #honk" (RFC 2812 has "#honk bob"): the server sent your /invite. It shows
         // in that channel, if open.
         const [first = "", second = ""] = args;
-        const [channel, nick] = isChannelName(first) ? [first, second] : [second, first];
+        const [channel, nick] = isChannelName(first, this.chantypes(serverId)) ? [first, second] : [second, first];
         const where = this.replyWhere(serverId, channel);
         return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
@@ -2468,6 +2481,10 @@ export class IrcManager {
         this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
         this.settleCasemapping(serverId);
         this.emit();
+      } else if (key === "CHANTYPES") {
+        // Which names are channels: with CHANTYPES=#, "+bob" is a nick (#370).
+        server.chantypes = session.isupport.chantypes;
+        this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
         modesChanged = true;
       }
@@ -2692,7 +2709,7 @@ export class IrcManager {
   private ensureBuffer(
     serverId: string,
     name: string,
-    kind: BufferKind = bufferKindFor(name),
+    kind: BufferKind = bufferKindFor(name, this.chantypes(serverId)),
     asked = false,
   ): BufferState | null {
     const server = this.servers.get(serverId);
@@ -2883,7 +2900,7 @@ export class IrcManager {
    */
   private renameBuffer(serverId: string, from: string, to: string): void {
     // A nick can't become a DCC chat's name ("=bob"), nor a DCC chat a DM.
-    if (bufferKindFor(from) === "dcc" || bufferKindFor(to) === "dcc") return;
+    if (isDccName(from) || isDccName(to)) return;
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
@@ -2893,7 +2910,7 @@ export class IrcManager {
 
   /** Merges Buffer `from` into Buffer `into` and removes `from`. See mergeBuffers. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
-    if (bufferKindFor(from) === "dcc" || bufferKindFor(into) === "dcc") return;
+    if (isDccName(from) || isDccName(into)) return;
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
@@ -3196,6 +3213,7 @@ export class IrcManager {
       isStatus: (serverId, name) => this.same(serverId, name, STATUS_BUFFER),
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
+      chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.servers.get(serverId)?.nick,
       isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
       shownLine: (serverId, bufferName, messageId) =>
@@ -3460,7 +3478,7 @@ export class IrcManager {
     if (ctrl) ctrl.missedTargets = undefined;
     if (!server || !ctrl?.missed) return;
     const missed = ctrl.missed;
-    const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId));
+    const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId), this.chantypes(serverId));
     // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
     // screen ask too.
     const named = new Set(nicks.map((n) => this.key(serverId, n)));
