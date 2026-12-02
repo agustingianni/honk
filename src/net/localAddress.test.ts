@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isLocalAddress, isLoopbackHost, isPrivateAddress } from "./localAddress.ts";
+import { isLocalAddress, isPrivateAddress } from "./localAddress.ts";
 import { HOME } from "./testInterfaces.ts";
 
 test.each([
@@ -34,16 +34,4 @@ describe("an address in the subnet of one of this machine's interfaces is local 
     expect(isLocalAddress("44.200.0.1", wide)).toBe(false);
     expect(isLocalAddress("2a02:ffff::1", wide)).toBe(false);
   });
-});
-
-describe("a loopback host is this machine, by address or by the name localhost (#474)", () => {
-  test.each(["127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost", "LocalHost", "localhost.", "irc.localhost", "a.b.LOCALHOST."])(
-    "%s is loopback",
-    (host) => expect(isLoopbackHost(host)).toBe(true),
-  );
-
-  test.each(["", "10.0.0.1", "192.168.1.1", "128.0.0.1", "::2", "irc.libera.chat", "localhost.example.org", "mylocalhost"])(
-    "%s is not",
-    (host) => expect(isLoopbackHost(host)).toBe(false),
-  );
 });

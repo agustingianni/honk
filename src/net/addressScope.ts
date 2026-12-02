@@ -85,6 +85,19 @@ export interface ScopeOptions {
 }
 
 /**
+ * True if `host`, an address or a name from the config, is this machine: an address in
+ * 127.0.0.0/8 or ::1, or the name localhost. Only for words, such as the SSH tunnel hint
+ * on a TLS error (replies.ts): honk never decides what to trust by it.
+ *
+ *   isLoopbackHost("127.0.0.1") -> true    isLoopbackHost("localhost") -> true
+ *   isLoopbackHost("10.0.0.1") -> false    isLoopbackHost("irc.libera.chat") -> false
+ */
+export function isLoopbackHost(host: string): boolean {
+  // No interfaces: the fixed ranges only, not this machine's own public address.
+  return /^localhost\.?$/i.test(host) || addressScope(host, {}) === "loopback";
+}
+
+/**
  * The scope of an IP address. An IPv4 address written as IPv6, "::ffff:127.0.0.1" or
  * "::ffff:7f00:1", has the scope of the IPv4 address. `interfaces` are read at each
  * call, so a network you join later counts too.

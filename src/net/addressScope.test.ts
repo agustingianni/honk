@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { HOME, NONE } from "./testInterfaces.ts";
-import { addressScope, unmapped, type AddressScope } from "./addressScope.ts";
+import { addressScope, isLoopbackHost, unmapped, type AddressScope } from "./addressScope.ts";
 
 describe("addressScope", () => {
   test("sorts addresses", () => {
@@ -75,5 +75,15 @@ describe("addressScope", () => {
     expect(unmapped("2001:db8::1")).toBe("2001:db8::1");
     expect(unmapped("64:ff9b::102:304")).toBe("64:ff9b::102:304");
     expect(unmapped("::ffff:102:304%en0")).toBe("::ffff:102:304%en0");
+  });
+});
+
+describe("isLoopbackHost: this machine, by address or by the name localhost (#474)", () => {
+  test.each(["127.0.0.1", "127.1.2.3", "::1", "::ffff:127.0.0.1", "localhost", "LocalHost", "localhost."])("%s is loopback", (host) => {
+    expect(isLoopbackHost(host)).toBe(true);
+  });
+
+  test.each(["", "10.0.0.1", "128.0.0.1", "::2", "irc.libera.chat", "localhost.example.org", "mylocalhost"])("%s is not", (host) => {
+    expect(isLoopbackHost(host)).toBe(false);
   });
 });

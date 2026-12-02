@@ -8,7 +8,7 @@
  */
 
 import { hostPort } from "../connectTarget.ts";
-import { isLoopbackHost } from "../net/localAddress.ts";
+import { isLoopbackHost } from "../net/addressScope.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";

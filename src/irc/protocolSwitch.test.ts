@@ -128,6 +128,20 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   expect(irc.received).toEqual([]);
 });
 
+test("#474: a trusted certificate for another name on 127.0.0.1 says how to trust it through an SSH tunnel, and /trust then connects", async () => {
+  // As behind "ssh -L 6697:irc.fake.test:6697": the certificate is the far server's.
+  irc = await FakeIrcd.start({ network: "alpha", tls: true, certName: "irc.fake.test" });
+  // Trusted, so only its name is wrong.
+  m = new IrcManager({ protocol: { ca: readFileSync(irc.certPath!, "utf-8") } });
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false });
+  await m.connectServer("alpha");
+  await until(() => rejected() !== "");
+  expect(rejected()).toStartWith(`The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1.`);
+  expect(rejected()).toEndWith('If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".');
+  m.handleInput(`/trust ${irc.certFingerprint}`);
+  await until(() => server().status === "connected");
+});
+
 test("#180: /trust with the fingerprint from the error connects", async () => {
   await start({ tls: true }, { tls: true });
   await until(() => rejected() !== "");
