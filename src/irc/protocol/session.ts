@@ -54,7 +54,7 @@ import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
-import { isLocalAddress } from "../../net/localAddress.ts";
+import { isPrivateAddress } from "../../net/localAddress.ts";
 
 export type SessionState =
   | { readonly kind: "idle" }
@@ -232,7 +232,7 @@ export interface SessionOptions {
   readonly authMethod?: AuthMethod;
   /**
    * Send a password over a connection without TLS to a public address. Without it,
-   * such an attempt stops before it sends anything (#153). See isLocalAddress (src/net/localAddress.ts).
+   * such an attempt stops before it sends anything (#153). See isPrivateAddress (src/net/localAddress.ts).
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
@@ -698,7 +698,7 @@ export class Session implements Disposable {
 
   /** A link without TLS to a public address, where honk sends no password unless allowPlaintextPassword (#153). */
   private plainToPublic(target: Target, peer: string): boolean {
-    return !target.tls && !isLocalAddress(peer) && !this.o.allowPlaintextPassword;
+    return !target.tls && !isPrivateAddress(peer) && !this.o.allowPlaintextPassword;
   }
 
   /**
@@ -808,7 +808,7 @@ export class Session implements Disposable {
     // the socket reached: a Bouncer at home or over a VPN, by any name, passes. An STS
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
-    const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
+    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
     const hold = this.sendsPassword && this.plainToPublic(target, link.peer) ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;

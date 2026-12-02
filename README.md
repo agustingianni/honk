@@ -706,9 +706,13 @@ certificate changes, someone may be between you and the server, so you check
 the new value and change the config yourself.
 
 honk sends `password` and `serverPassword` without TLS only to a server on
-your own machine, your private network or a VPN: an address such as
-`127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, or one in
-the same subnet as your machine, such as your LAN's global IPv6 addresses. The
+your own machine or your private network: an address such as `127.0.0.1`,
+`192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x` (Docker's networks),
+or an IPv6 address in `fc00::/7`. A global address is not enough, even in the
+same subnet as your machine: on a VPS that is another customer. Nor is
+`100.64.x.x` to `100.127.x.x`, which ISPs share between customers. For a
+bouncer reached over a VPN such as Tailscale, or by its global IPv6 address,
+turn TLS on or set `"allowPlaintextPassword": true` on that server. The
 name does not matter, only the address honk connects to. That covers the SASL login, the server password, and the NickServ IDENTIFY. To
 a public address without TLS, anyone on the network path could read them, so
 honk first sends only `CAP LS`, which holds no secret. If the server offers STS
