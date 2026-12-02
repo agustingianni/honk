@@ -200,7 +200,10 @@ irc.libera.chat." Press Enter there to join. A channel in your config, or one
 honk remembers for that server, joins as usual. So does a `--channel` that you
 type, and a link that you type with `/connect`.
 
-Or start honk and connect from inside it. honk uses TLS on port 6697 and your
+Or start honk and connect from inside it. With no servers, honk opens on a
+welcome screen: choose your nick, then Libera.Chat, OFTC, another server, or the
+demo, and press Enter. Once honk logs in, the server's channel list opens. To
+type a command there instead, type `/`. honk uses TLS on port 6697 and your
 user name as the nick, unless you give a port or a nick:
 
 ```

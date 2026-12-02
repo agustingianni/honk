@@ -49,6 +49,13 @@ export interface Glyphs {
    * disconnected, or honk stopped retrying it.
    */
   reconnect: string;
+  /**
+   * The shades of the welcome screen's logo, one character per row from top to bottom:
+   * darker to lighter, as in the art of an NFO file.
+   */
+  logoShades: string;
+  /** The corners and sides of the welcome screen's frame. */
+  frame: Pick<BorderCharacters, "topLeft" | "topRight" | "bottomLeft" | "bottomRight" | "horizontal" | "vertical">;
   /** The characters of box borders. Undefined draws the box's `borderStyle`. */
   border: BorderCharacters | undefined;
   /**
@@ -76,8 +83,24 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   upDown: "↑/↓",
   close: "×",
   reconnect: "↻",
+  logoShades: "██▓▓▒░",
+  frame: { topLeft: "┌", topRight: "┐", bottomLeft: "└", bottomRight: "┘", horizontal: "─", vertical: "│" },
   border: undefined,
   scrollbar: true,
+};
+
+const ASCII_BORDER: BorderCharacters = {
+  topLeft: "+",
+  topRight: "+",
+  bottomLeft: "+",
+  bottomRight: "+",
+  horizontal: "-",
+  vertical: "|",
+  topT: "+",
+  bottomT: "+",
+  leftT: "+",
+  rightT: "+",
+  cross: "+",
 };
 
 export const ASCII_GLYPHS: Readonly<Glyphs> = {
@@ -99,19 +122,9 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   upDown: "Up/Down",
   close: "x",
   reconnect: "r",
-  border: {
-    topLeft: "+",
-    topRight: "+",
-    bottomLeft: "+",
-    bottomRight: "+",
-    horizontal: "-",
-    vertical: "|",
-    topT: "+",
-    bottomT: "+",
-    leftT: "+",
-    rightT: "+",
-    cross: "+",
-  },
+  logoShades: "######",
+  frame: ASCII_BORDER,
+  border: ASCII_BORDER,
   scrollbar: false,
 };
 

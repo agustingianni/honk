@@ -24,7 +24,7 @@ import { type Casemapping, casemappingOf, nameKey, sameNick, viaServer } from ".
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
-import { bufferBadge, bufferDisplayName, type BufferBadge, cellWidth, truncate } from "./display.ts";
+import { bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
@@ -86,6 +86,8 @@ interface OmniboxProps {
   onActionUsed: (key: string) => void;
   /** Open in search mode, with this text typed. */
   initialSearch?: string;
+  /** Text typed when it opens, in the main mode. */
+  initialQuery?: string;
   /** The hit selected when the omnibox opens: the one a Context view came from. */
   initialHitId?: number;
   /** Searches the Log, or says why there is no search. */
@@ -382,6 +384,7 @@ export function Omnibox({
   recentActions,
   onActionUsed,
   initialSearch,
+  initialQuery,
   initialHitId,
   logSearch,
   onOpenHit,
@@ -392,7 +395,7 @@ export function Omnibox({
   const [mode, setMode] = useState<OmniboxMode>(
     initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
   );
-  const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? "");
+  const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
   const [channelServerId, setChannelServerId] = useState(initialChannels?.serverId);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
@@ -1090,12 +1093,7 @@ export function Omnibox({
                   ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
-          backgroundColor={theme.bgInput}
-          textColor={theme.fgBright}
-          // Set these too: the input copies them once, when it is created.
-          focusedBackgroundColor={theme.bgInput}
-          focusedTextColor={theme.fgBright}
-          placeholderColor={theme.fgMuted}
+          {...inputColors()}
           onInput={setQuery}
           onSubmit={executeSelected}
         />

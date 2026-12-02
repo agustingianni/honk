@@ -30,7 +30,12 @@ export function oneServer(): IrcManager {
 }
 
 /** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
-export async function renderApp(logSearch: LogSearch, manager = welcome(), props: Partial<ComponentProps<typeof App>> = {}) {
+export async function renderApp(
+  logSearch: LogSearch,
+  manager = welcome(),
+  props: Partial<ComponentProps<typeof App>> = {},
+  size = { width: 100, height: 30 },
+) {
   const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer } = await testRender(
     <App
       manager={manager}
@@ -45,7 +50,7 @@ export async function renderApp(logSearch: LogSearch, manager = welcome(), props
       joinPart="all"
       {...props}
     />,
-    { width: 100, height: 30 },
+    size,
   );
   const screen = async () => {
     await act(async () => {

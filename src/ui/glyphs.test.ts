@@ -28,8 +28,8 @@ test("only glyphs.ts in src/ui and src/App.tsx holds characters outside ASCII", 
 });
 
 test("the ASCII set is ASCII, and draws no scrollbar", () => {
-  const { border, scrollbar, ...symbols } = ASCII_GLYPHS;
-  for (const glyph of [...Object.values(symbols), ...Object.values(border!)]) {
+  const { border, frame, scrollbar, ...symbols } = ASCII_GLYPHS;
+  for (const glyph of [...Object.values(symbols), ...Object.values(border!), ...Object.values(frame)]) {
     expect(glyph).toMatch(/^[\x20-\x7e]+$/);
   }
   expect(scrollbar).toBe(false);
