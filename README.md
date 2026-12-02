@@ -656,11 +656,14 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 ```
 
 `onConnect` is a list of slash commands that honk runs, in order, each time it
-logs in to the server (001): at the start, and again after each reconnect. They
-run before honk joins the channels, so a `/mode` that hides your host is set
-before anyone sees you join. Each runs as if you typed it in the server's
-*status, but you stay in the buffer you are in. A command that fails says why
-in *status, and the next one still runs. A line without `/` is a config error.
+logs in to the server: at the start, and again after each reconnect, when the
+server's welcome (its MOTD) ends. They run before honk joins the channels, so a
+`/mode` that hides your host is set before anyone sees you join. Each runs as if
+you typed it in the server's *status, but it does not move you to another
+buffer. When honk refuses a command, it says why in *status, and the next one
+still runs. An error from the server shows where its errors always show. A line
+without `/` is a config error. Channels go in `channels`, not in a `/join` here:
+honk rejoins those by itself after a reconnect.
 
 ```json
 { "id": "lab", "host": "irc.example.org", "nick": "goose",
@@ -668,7 +671,7 @@ in *status, and the next one still runs. A line without `/` is a config error.
 ```
 
 ```
-001 goose        (you are goose)
+376 goose        (end of the MOTD)
 MODE goose +x
 PRIVMSG bot hi
 JOIN #honk

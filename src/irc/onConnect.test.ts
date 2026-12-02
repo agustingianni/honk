@@ -113,3 +113,25 @@ test("a password in the lines reaches neither the Log nor *status", async () => 
   await until(() => logged().includes("IDENTIFY (hidden)"));
   expect(logged().includes(PASSWORD)).toBe(false);
 });
+
+test("a /msg shows once: its echo still matches after the server's CASEMAPPING arrives", async () => {
+  irc.join("bot", "#bots");
+  await connect(["/msg bot hi"]);
+  await until(() => server().buffers.bot?.messages.some((x) => x.text === "hi" && x.delivery === undefined) ?? false);
+  await Bun.sleep(100);
+  expect(texts("bot").filter((t) => t === "hi")).toEqual(["hi"]);
+});
+
+test("the lines leave your question of /join 0 alone: the next /join 0 you type leaves", async () => {
+  await connect(["/raw MODE goose +x"]);
+  m.setActive("lab", STATUS_BUFFER);
+  m.handleInput("/join 0");
+  await Bun.sleep(0);
+  expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
+  const [first] = irc.clientList();
+  irc.received.length = 0;
+  irc.drop();
+  await until(() => irc.clientList().some((c) => c.id !== first!.id) && irc.channelList()["#honk"]?.includes("goose") === true);
+  m.handleInput("/join 0");
+  await until(() => irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0")));
+});

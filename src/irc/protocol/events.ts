@@ -71,6 +71,12 @@ export type ProtocolEvent =
   | (Base & { readonly kind: "lag"; readonly ms: number | undefined; readonly waitingSince: number | undefined })
   | (Base & { readonly kind: "registered"; readonly nick: string; readonly caps: ReadonlySet<string> })
   /**
+   * The MOTD has ended (376 or 422), so ISUPPORT is complete, and the Session has not
+   * yet sent its own rejoin: a line sent now goes out before those JOINs. Also after a
+   * second 001 on the same link.
+   */
+  | (Base & { readonly kind: "motd-end" })
+  /**
    * Time for autojoin. The MOTD has ended, so ISUPPORT is complete. With the NickServ
    * method, the identify is over: 900 came, or 10 s passed. Through a Bouncer that
    * replays our channels, the replay is over. It comes again after a second 001 on the

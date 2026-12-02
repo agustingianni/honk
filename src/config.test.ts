@@ -457,8 +457,14 @@ describe("the onConnect setting (#363)", () => {
 
   test("a line that is not a slash command is an error that names it", () => {
     expect(String(loadError('{ "servers": [ { "host": "h", "onConnect": ["/mode goose +x", "hello"] } ] }'))).toContain(
-      '"onConnect" has a line "hello" that is not a slash command, such as "/mode goose +x"',
+      '"onConnect" line 2, "hello", is not a slash command, such as "/mode goose +x"',
     );
+  });
+
+  test("the error names only the first word of the line, which may hold a password", () => {
+    const error = String(loadError('{ "servers": [ { "host": "h", "onConnect": ["msg NickServ IDENTIFY goose hunter2"] } ] }'));
+    expect(error).toContain('"onConnect" line 1, "msg ...", is not a slash command');
+    expect(error).not.toContain("hunter2");
   });
 
   test("an entry that is not text, or no list, is an error", () => {

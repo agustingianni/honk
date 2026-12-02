@@ -242,14 +242,18 @@ export class Commands {
    * Runs a slash command that nobody typed, such as a line of a server's "onConnect"
    * (#363), as if typed in `on`. Its replies and errors show in `on`, even when another
    * Buffer is on screen, and it puts no Buffer on screen: "/msg bot hi" opens the bot DM
-   * but leaves you where you are.
+   * but leaves you where you are. "/join 0" never leaves the channels: only a second
+   * /join 0 that you type confirms it.
    */
   runUnattended(line: string, on: ActiveBuffer): void {
+    // Your question of "/join 0" stays as it was: only a command you type answers it.
+    const leaveAllAsked = this.leaveAllAsked;
     this.unattended = true;
     try {
       this.run(line, on);
     } finally {
       this.unattended = false;
+      this.leaveAllAsked = leaveAllAsked;
     }
   }
 
