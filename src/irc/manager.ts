@@ -1079,11 +1079,14 @@ export class IrcManager {
     }
   }
 
-  /** The nick last chosen on the welcome screen, for when it comes back after /close. */
+  /**
+   * The nick last used, for when the welcome screen comes back after /close: the one
+   * chosen there, or the nick of the last server closed, such as one from /nick.
+   */
   private chosenNick: string | undefined;
 
   /**
-   * The nick the welcome screen starts with: the one last chosen there, or the default.
+   * The nick the welcome screen starts with: the one last used, or the default.
    * A /connect that names no nick, with no server on screen, uses it too.
    */
   welcomeNick(): string {
@@ -2954,6 +2957,7 @@ export class IrcManager {
     this.closeConnection(serverId, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
     this.removeServer(serverId);
+    if (this.serverOrder.length === 0) this.chosenNick = server.nick;
     if (this.active?.serverId === serverId) {
       // Nothing of the closed server is read or marked on the way out.
       this.active = null;

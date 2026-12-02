@@ -83,6 +83,19 @@ test("/connect from the welcome screen uses its nick, and /close of the last ser
   expect(m.welcomeNick()).toBe("alex");
 });
 
+test("after /close of the last server, the welcome screen has the nick it used, also one from /nick", async () => {
+  irc = await FakeIrcd.start({ network: "Wargames" });
+  m = new IrcManager();
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: [], autoConnect: true });
+  await until(() => m.getSnapshot().servers[0]?.status === "connected");
+  m.handleInput("/nick goose2");
+  await until(() => m.getSnapshot().servers[0]?.nick === "goose2");
+  m.handleInput("/close");
+  await settle();
+  expect(m.getSnapshot().servers).toEqual([]);
+  expect(m.welcomeNick()).toBe("goose2");
+});
+
 test("a /connect error from the welcome screen leaves no servers", async () => {
   m = new IrcManager();
   let loggedIn = false;
