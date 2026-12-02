@@ -86,8 +86,8 @@ export class SendQueue {
   /**
    * Lines that go out together, with nothing between them: a draft/multiline batch,
    * since ergo drops any other line, also a window marker, while a batch is open. The
-   * group waits for one token and spends one per line, and it goes past the window
-   * when nothing else is in flight, as one big line does.
+   * group waits for one token and spends one per line, down to 0 at most, and it goes
+   * past the window when nothing else is in flight, as one big line does.
    */
   pushGroup(lines: readonly string[], lane: Exclude<Lane, "immediate">): void {
     if (this.signal.aborted || lines.length === 0) return;
@@ -163,7 +163,9 @@ export class SendQueue {
         }
       }
       queue.shift();
-      if (rate) this.tokens -= group.length;
+      // No debt below 0: after a batch of 100 lines, the next line waits a second, not
+      // 100. The window still bounds what is in flight.
+      if (rate) this.tokens = Math.max(0, this.tokens - group.length);
       this.open.bytes += size;
       this.open.lines += group.length;
       for (const line of group) this.write(line, lane);

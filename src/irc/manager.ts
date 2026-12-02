@@ -4226,14 +4226,19 @@ export class IrcManager {
     if (!this.active) return;
     const { serverId, buffer } = this.active;
     const limits = lines.length > 1 ? this.multilineTo(serverId, buffer) : undefined;
-    if (limits) {
+    const session = this.liveSession(serverId);
+    if (limits && session) {
       const text = lines.join("\n");
+      // A long line goes out as several parts, and each part is a line of the batch.
+      const parts = multilineParts(text, session.room("PRIVMSG", buffer)).length;
       const bytes = byteLength(text);
       const refuse = (what: string): void => {
         this.pushMessage(serverId, buffer, makeMessage("error", `The paste has ${what} in one message. Nothing was sent.`));
       };
-      if (lines.length > (limits.maxLines ?? Infinity)) {
-        return refuse(`${lines.length} lines; this server takes at most ${limits.maxLines}`);
+      const maxLines = limits.maxLines ?? Infinity;
+      if (parts > maxLines) {
+        const cut = parts > lines.length ? `, ${parts} once its long lines are cut` : "";
+        return refuse(`${lines.length} lines${cut}; this server takes at most ${maxLines}`);
       }
       if (bytes > limits.maxBytes) return refuse(`${bytes} bytes; this server takes at most ${limits.maxBytes}`);
       this.sendText(text);
@@ -4310,7 +4315,9 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
-    if (raw.includes("\n")) return this.sendMultiline(serverId, session, buffer, raw);
+    // Only sendLines joins lines with "\n", after it checked the limits. Without the cap,
+    // splitForSend below refuses the "\n".
+    if (raw.includes("\n") && this.multilineTo(serverId, buffer)) return this.sendMultiline(serverId, session, buffer, raw);
     // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
     // end that would go out as a message of their own are dropped.
     let text = raw;

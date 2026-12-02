@@ -57,7 +57,7 @@ describe("SendQueue bucket", () => {
     expect(out).toEqual(["a", "b"]);
   });
 
-  test("a group needs one token to start and spends one per line", () => {
+  test("a group needs one token to start and spends one per line, but leaves no debt", () => {
     const clock = fakeClock();
     const out: [number, string][] = [];
     const q = new SendQueue((l) => out.push([clock.now(), l]), clock, new AbortController().signal, { burst: 2, perSecond: 1 });
@@ -70,7 +70,7 @@ describe("SendQueue bucket", () => {
       [0, "B1"],
       [0, "B2"],
       [0, "B3"],
-      [3000, "c"],
+      [1000, "c"],
     ]);
   });
 

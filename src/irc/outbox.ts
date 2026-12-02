@@ -110,8 +110,9 @@ export class Outbox {
   constructor(private readonly host: OutboxHost) {
     this.delivery = new DeliveryTracker({
       delivered: (serverId, lines) => {
-        const oneLine = this.queues.get(serverId)?.oneLine;
-        for (const l of lines) oneLine?.delete(l.messageId);
+        const queue = this.queues.get(serverId);
+        for (const l of lines) queue?.oneLine.delete(l.messageId);
+        if (queue?.multiline.length) queue.multiline = queue.multiline.filter((m) => !lines.some((l) => l.messageId === m.messageId));
         this.host.logDelivered(serverId, this.setDelivery(serverId, lines, undefined));
       },
       timedOut: (serverId, lines) => {
@@ -157,7 +158,20 @@ export class Outbox {
     // Its echo confirms it; a FAIL BATCH refuses it (see batchRefused).
     queue.oneLine.add(line.messageId);
     queue.multiline.push(line);
-    session.sendGroup(wires);
+    let sent = false;
+    try {
+      sent = session.sendGroup(wires);
+    } finally {
+      // Nothing went out: the Line is "not sent", and its wires must not block the
+      // delivery check of later lines (see sent).
+      if (!sent) {
+        queue.outgoing = queue.outgoing.filter((o) => o.line !== line && o.first !== line && !wires.includes(o.wire));
+        queue.oneLine.delete(line.messageId);
+        queue.multiline = queue.multiline.filter((l) => l !== line);
+        this.echoes.forget(serverId, line.messageId);
+        this.setDelivery(serverId, [line], "failed");
+      }
+    }
   }
 
   /**
@@ -302,7 +316,9 @@ export class Outbox {
     const mapping = casemappingOf(this.host.server(serverId));
     const refused = this.delivery.reject(serverId, target, mapping) ?? this.takeLeaving(serverId, target, mapping);
     if (!refused) return;
-    this.queues.get(serverId)?.oneLine.delete(refused.messageId);
+    const queue = this.queues.get(serverId);
+    queue?.oneLine.delete(refused.messageId);
+    if (queue?.multiline.length) queue.multiline = queue.multiline.filter((l) => l.messageId !== refused.messageId);
     this.setDelivery(serverId, [refused], "failed");
     this.echoes.forget(serverId, refused.messageId);
   }

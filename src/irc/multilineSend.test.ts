@@ -126,3 +126,21 @@ test("a batch the server refuses with FAIL BATCH shows as not sent, and the next
     ["four\nfive", undefined],
   ]);
 });
+
+test("the parts of a long line count toward max-lines: a paste that needs more is refused before it goes", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 3 }));
+  const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  m.sendLines(["one", long, "three"]);
+  await until(() => errors().length > 0);
+  expect(errors()).toEqual([
+    "The paste has 3 lines, 4 once its long lines are cut; this server takes at most 3 in one message. Nothing was sent.",
+  ]);
+  expect(wire()).toEqual([]);
+});
+
+test("text with a line break and no draft/multiline sends no batch", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  m.handleInput("one\ntwo");
+  await until(() => errors().length > 0);
+  expect(wire()).toEqual([]);
+});
