@@ -1,14 +1,24 @@
 /**
- * The other side of a DCC connection, for tests: a sender that offers a file, and a
- * peer that offers a chat. Each listens on 127.0.0.1 on a free port, as a DCC sender
- * does, and gives the text of its offer to send over IRC:
+ * The other side of a DCC connection, for tests: a sender that offers a file, a peer
+ * that offers a chat, and a receiver of a file honk sends. The sender and the chat peer
+ * listen on 127.0.0.1 on a free port, as a DCC sender does, and give the text of their
+ * offer to send over IRC:
  *
  *   const sender = await DccFileSender.start(Buffer.from("hello"));
  *   sender.offer("notes.txt") -> "DCC SEND notes.txt 2130706433 53211 5"
  *   await sender.finished     -> the acks the receiver sent, as numbers
+ *
+ * The receiver connects to honk's port (active DCC), or listens and answers honk's
+ * passive offer:
+ *
+ *   const r = DccFileReceiver.connect("127.0.0.1", 5000)
+ *   const r = await DccFileReceiver.listen(); r.answer("notes.txt", 1200, "42")
+ *     -> "DCC SEND notes.txt 2130706433 53212 1200 42"
+ *   await r.finished -> the bytes it got
  */
 
-import { createServer, type Server, type Socket } from "node:net";
+import { createConnection, createServer, type Server, type Socket } from "node:net";
+import { ackBytes } from "../../src/irc/dcc/transfer.ts";
 import { offerText } from "../../src/irc/dcc/offer.ts";
 
 /** Starts a TCP server on 127.0.0.1 on a free port. */
@@ -134,5 +144,85 @@ export class DccChatPeer {
   stop(): void {
     this.socket?.destroy();
     this.server.close();
+  }
+}
+
+/** How a DccFileReceiver behaves. */
+export interface ReceivePlan {
+  /** Send no acks. */
+  silent?: boolean;
+  /** Close after this many bytes. */
+  closeAfter?: number;
+  /** Read the first chunk, then nothing more, so the sender has to wait. */
+  stall?: boolean;
+}
+
+export class DccFileReceiver {
+  /** How many connections came (listen) or were made (connect). */
+  connections = 0;
+  private readonly chunks: Uint8Array[] = [];
+  /** Resolves with the bytes received when the connection closes. */
+  readonly finished: Promise<Uint8Array>;
+  private resolveFinished!: (data: Uint8Array) => void;
+  private socket: Socket | undefined;
+
+  private constructor(
+    private readonly plan: ReceivePlan,
+    private readonly server?: Server,
+    readonly port = 0,
+  ) {
+    this.finished = new Promise((resolve) => (this.resolveFinished = resolve));
+  }
+
+  /** The bytes so far. */
+  get bytes(): number {
+    return this.chunks.reduce((n, c) => n + c.length, 0);
+  }
+
+  /** Active DCC: connects to honk's port. */
+  static connect(address: string, port: number, plan: ReceivePlan = {}): DccFileReceiver {
+    const r = new DccFileReceiver(plan);
+    const socket = createConnection({ host: address, port });
+    r.take(socket);
+    return r;
+  }
+
+  /** Passive DCC: listens on 127.0.0.1 on a free port, for honk to connect to. */
+  static async listen(plan: ReceivePlan = {}): Promise<DccFileReceiver> {
+    let r!: DccFileReceiver;
+    const { server, port } = await listen((socket) => r.take(socket));
+    r = new DccFileReceiver(plan, server, port);
+    return r;
+  }
+
+  /** The answer to a passive offer of `file`, `size` bytes, with `token`: this receiver's address and port. */
+  answer(file: string, size: number, token: string): string {
+    return offerText({ type: "SEND", file, address: "127.0.0.1", port: this.port, size, token });
+  }
+
+  private take(socket: Socket): void {
+    this.connections++;
+    this.socket = socket;
+    socket.on("data", (chunk: Buffer) => {
+      this.chunks.push(new Uint8Array(chunk));
+      if (!this.plan.silent) socket.write(ackBytes(this.bytes));
+      if (this.plan.closeAfter !== undefined && this.bytes >= this.plan.closeAfter) socket.destroy();
+      if (this.plan.stall) socket.pause();
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => {
+      const all = new Uint8Array(this.bytes);
+      let at = 0;
+      for (const c of this.chunks) {
+        all.set(c, at);
+        at += c.length;
+      }
+      this.resolveFinished(all);
+    });
+  }
+
+  stop(): void {
+    this.socket?.destroy();
+    this.server?.close();
   }
 }

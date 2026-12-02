@@ -737,6 +737,10 @@ export class IrcManager {
           // connection yourself. An offer from someone you ignore never gets this far.
           void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
+        sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
+        localAddress: (serverId) => this.liveSession(serverId)?.localAddress,
+        hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+        sameNick: (serverId, a, b) => this.key(serverId, a) === this.key(serverId, b),
       },
       options.dcc,
       options.dccTimeouts,
@@ -1794,7 +1798,10 @@ export class IrcManager {
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
-          if (fresh && !this.hidingLine) this.ctcpQueries.notice(serverId, v, ev.ctx);
+          if (!fresh || this.hidingLine) return;
+          // "DCC REJECT": someone declined a file you offered.
+          if (v.ctcp.command === "DCC" && isCtcpToMe(v, ev.ctx) && this.dcc.reject(serverId, msg.source ?? v.from, v.ctcp.text)) return;
+          this.ctcpQueries.notice(serverId, v, ev.ctx);
           return;
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
@@ -4012,7 +4019,7 @@ export class IrcManager {
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
-    dcc: (serverId, words) => this.dcc.command(serverId, words),
+    dcc: (serverId, words, text) => this.dcc.command(serverId, words, text),
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),

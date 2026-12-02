@@ -1,6 +1,6 @@
 /**
  * The connections of DCC: receiving a file, and the timers both sides need. Sending a
- * file (#385) uses the same acknowledgements and timers from the other side.
+ * file (send.ts) uses the same acknowledgements and timers from the other side.
  *
  * DCC SEND: the receiver connects to the sender, and the sender writes the file's
  * bytes. After each chunk, the receiver sends the count of bytes it has so far, as a
@@ -28,13 +28,32 @@ export function ackBytes(received: number): Uint8Array {
   return out;
 }
 
+/** How long a file you send waits for the other side to connect, or to answer a passive offer. */
+export const OFFER_WAIT_MS = 5 * 60_000;
+
 /** Timers for a DCC connection. Tests pass shorter ones. */
 export interface DccTimeouts {
   connectMs: number;
   idleMs: number;
+  /** How long a file you send waits for a connection or an answer. */
+  offerMs: number;
 }
 
-export const DEFAULT_TIMEOUTS: DccTimeouts = { connectMs: CONNECT_TIMEOUT_MS, idleMs: IDLE_TIMEOUT_MS };
+/** A wait as a line says it: "5 minutes", or "30 seconds" when shorter than one. */
+export function waitText(ms: number): string {
+  return ms >= 60_000 ? `${Math.round(ms / 60_000)} minutes` : `${Math.round(ms / 1000)} seconds`;
+}
+
+/**
+ * Gives up on an open connection after `idleMs` with no byte: `fail` gets the reason.
+ * 0 means no limit. dccConnect and the listener of a file you send use it.
+ */
+export function watchIdle(socket: Socket, idleMs: number, fail: (reason: string) => void): void {
+  socket.setTimeout(idleMs);
+  socket.on("timeout", () => fail(`nothing came for ${Math.round(idleMs / 1000)} seconds`));
+}
+
+export const DEFAULT_TIMEOUTS: DccTimeouts = { connectMs: CONNECT_TIMEOUT_MS, idleMs: IDLE_TIMEOUT_MS, offerMs: OFFER_WAIT_MS };
 
 /**
  * Opens a TCP connection to `address`:`port`. It fails if it is not open within
@@ -62,11 +81,10 @@ export function dccConnect(
   );
   socket.once("connect", () => {
     clearTimeout(connectTimer);
-    socket.setTimeout(timeouts.idleMs);
+    watchIdle(socket, timeouts.idleMs, end);
   });
   // Also when the caller destroys it before it opened.
   socket.once("close", () => clearTimeout(connectTimer));
-  socket.on("timeout", () => end(`nothing came for ${Math.round(timeouts.idleMs / 1000)} seconds`));
   socket.on("error", (err: NodeJS.ErrnoException) => end(err.code ?? err.message));
   return socket;
 }

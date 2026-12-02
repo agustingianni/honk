@@ -204,8 +204,15 @@ describe("the dcc setting", () => {
   test("is unset when missing, and fills in the defaults for keys it leaves out", () => {
     expect(load('{ "servers": [] }').dcc).toBeUndefined();
     const dcc = load('{ "dcc": { "enabled": true } }').dcc!;
-    expect(dcc).toMatchObject({ enabled: true, maxSizeMB: 100, allowLan: false });
+    expect(dcc).toMatchObject({ enabled: true, maxSizeMB: 100, allowLan: false, ports: [5000, 5010], passive: "auto" });
+    expect(dcc.publicAddress).toBeUndefined();
     expect(dcc.downloads).toBe(join(homedir(), "Downloads", "honk"));
+  });
+
+  test("reads the keys for sending", () => {
+    const dcc = load('{ "dcc": { "publicAddress": " 2001:DB8::5 ", "ports": [6000, 6000], "passive": "never" } }').dcc!;
+    expect(dcc).toMatchObject({ publicAddress: "2001:db8::5", ports: [6000, 6000], passive: "never" });
+    expect(load('{ "dcc": { "publicAddress": "::ffff:8.8.4.4" } }').dcc!.publicAddress).toBe("8.8.4.4");
   });
 
   test("a relative downloads folder starts at the config file's folder, and ~/ at home", () => {
@@ -222,6 +229,16 @@ describe("the dcc setting", () => {
       ['{ "downloads": "" }', '"dcc.downloads" must be a folder'],
       ['{ "maxSizeMB": 0 }', '"dcc.maxSizeMB" must be a whole number of MB'],
       ['{ "maxSizeMB": 1.5 }', '"dcc.maxSizeMB" must be a whole number of MB'],
+      ['{ "publicAddress": "example.org" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "3232235777" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "fe80::1%en0" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "0.0.0.0" }', '"dcc.publicAddress" must be an address others can reach, not 0.0.0.0'],
+      ['{ "publicAddress": "127.0.0.1" }', '"dcc.publicAddress" must be an address others can reach'],
+      ['{ "publicAddress": "169.254.1.1" }', '"dcc.publicAddress" must be an address others can reach'],
+      ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
+      ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
+      ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],
+      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never"'],
     ]) {
       const err = loadError(`{ "dcc": ${text} }`);
       expect(err).toBeInstanceOf(ConfigError);
