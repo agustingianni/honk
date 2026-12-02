@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { server as testServer } from "../testFixtures.ts";
-import { addBuffer, bufferKey, createBuffer, makeMessage } from "./buffers.ts";
-import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
+import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
+import { addBuffer, bufferKey, makeMessage } from "./buffers.ts";
+import { STATUS_BUFFER } from "./names.ts";
 import type { Line } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { Redactions } from "./redaction.ts";
@@ -10,7 +10,7 @@ import { MAX_EARLY_REDACTIONS } from "../log/log.ts";
 /** Redactions over one server in memory, with the REDACTs that reached the Log. */
 function setup(...buffers: string[]) {
   const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
+  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, testBuffer(name));
   const logged: string[] = [];
   const redactions = new Redactions({
     server: () => server,

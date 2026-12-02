@@ -63,9 +63,9 @@ test("before 005, #x is a channel", async () => {
 });
 
 test("/join bar still joins #bar, whatever CHANTYPES says", async () => {
-  const { fake, manager } = await connect();
+  const { fake, manager, server } = await connect();
   fake.sendRaw(":fake.server 005 $NICK CHANTYPES=# :are supported by this server");
-  await until(() => manager.getSnapshot().servers[0]?.chantypes === "#");
+  await until(() => server().chantypes === "#");
   const join = fake.waitFor((l) => l.command === "JOIN");
   manager.handleInput("/join bar");
   expect((await join).params[0]).toBe("#bar");
@@ -93,9 +93,9 @@ test("a pinned !chan opens as a channel at startup, before any 005", async () =>
 });
 
 test("/join sends a name that starts with #, &, + or ! as typed, whatever CHANTYPES says", async () => {
-  const { fake, manager } = await connect();
+  const { fake, manager, server } = await connect();
   fake.sendRaw(":fake.server 005 $NICK CHANTYPES :are supported by this server");
-  await until(() => manager.getSnapshot().servers[0]?.chantypes === "");
+  await until(() => server().chantypes === "");
   const join = fake.waitFor((l) => l.command === "JOIN");
   manager.handleInput("/join #rust");
   expect((await join).params[0]).toBe("#rust");

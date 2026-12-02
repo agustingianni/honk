@@ -28,7 +28,6 @@ import {
   casemappingOf,
   DEFAULT_CASEMAPPING,
   ANY_CHANTYPES,
-  chantypesOf,
   DEFAULT_CHANTYPES,
   isChannelName,
   mentionsNick,
@@ -207,7 +206,7 @@ export class Demo {
       case "p":
       case "part":
       case "leave": {
-        const target = args[0] && isChannelName(args[0], chantypesOf(server)) ? args[0] : activeBuffer;
+        const target = args[0] && isChannelName(args[0], server.chantypes) ? args[0] : activeBuffer;
         if (target === STATUS_BUFFER) {
           reply(insideOnly("part"), "error");
         } else if (!hasBuffer(server, target)) {
@@ -281,7 +280,7 @@ export class Demo {
 
       case "topic": {
         // "/topic -delete [#channel]" clears the topic of that channel, or of this one.
-        const toDelete = topicToDelete(args, chantypesOf(server));
+        const toDelete = topicToDelete(args, server.chantypes);
         const channel = toDelete || activeBuffer;
         const buf = server.buffers[bufferKey(server, channel)];
         if (toDelete && buf?.kind !== "channel") {

@@ -312,7 +312,7 @@ export class Commands {
    */
   private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
     if (target.includes(",")) return;
-    const channel = isChannelName(target, chantypesOf(server));
+    const channel = isChannelName(target, server.chantypes);
     if (modes.length === 0) {
       // Not someone else's nick: no 221 answers it.
       if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.asking(server.id, "modes", target);
@@ -342,7 +342,7 @@ export class Commands {
       case "WHOWAS":
         return this.host.asking(server.id, "whowas", target);
       case "NAMES":
-        if (more.length === 0 && isChannelName(target, chantypesOf(server)) && !target.includes(",")) this.host.asking(server.id, "names", target);
+        if (more.length === 0 && isChannelName(target, server.chantypes) && !target.includes(",")) this.host.asking(server.id, "names", target);
         return;
     }
   }
@@ -361,7 +361,8 @@ export class Commands {
     const activeBuffer = target?.buffer ?? STATUS_BUFFER;
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // Which names are channels on this server: CHANTYPES, or "#&" before its 005 (#370).
-    const isChannel = (name: string) => isChannelName(name, chantypesOf(server));
+    const chantypes = chantypesOf(server);
+    const isChannel = (name: string) => isChannelName(name, chantypes);
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
     const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
@@ -655,7 +656,7 @@ export class Commands {
       case "topic": {
         // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
         // A topic that is the word "-delete" alone goes out with /raw.
-        const toDelete = topicToDelete(args, chantypesOf(server));
+        const toDelete = topicToDelete(args, chantypes);
         const channel = toDelete || activeBuffer;
         if (!activeServerId || !session || !isChannel(channel)) {
           return refuse(channelOnly("topic"));
@@ -920,7 +921,7 @@ export class Commands {
         const command = cmd === "ping" ? "PING" : args[1]?.toUpperCase();
         if (!nick || !command) return refuse(usage(cmd));
         // Not "#rust", "@#rust" (its ops) or "bob,alice": a reply from each would show as one nobody asked for.
-        if (nick.includes(",") || isChannel(nick) || statusTarget(nick, session.isupport.statusmsg, chantypesOf(server))) {
+        if (nick.includes(",") || isChannel(nick) || statusTarget(nick, session.isupport.statusmsg, chantypes)) {
           return refuse(`/${cmd} asks one person, not a channel. ${usage(cmd)}`);
         }
         if (nick.startsWith(":")) return refuse(colonTargetText(nick));
@@ -979,7 +980,7 @@ export class Commands {
         if (activeBuffer === STATUS_BUFFER) {
           return refuse(insideOnly("history"));
         }
-        if (!viaServer(bufferKindFor(activeBuffer, chantypesOf(server)))) {
+        if (!viaServer(bufferKindFor(activeBuffer, chantypes))) {
           return refuse("A DCC chat goes straight between two people: no server keeps its history.");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { server as testServer } from "../testFixtures.ts";
+import { buffer as testBuffer, server as testServer } from "../testFixtures.ts";
 import { addBuffer, bufferKey, createBuffer, mergeBuffers, removeBuffer, renameBuffer } from "./buffers.ts";
 import { eventOf } from "./logRecorder.ts";
 import { Membership, type MembershipHost } from "./membership.ts";
-import { bufferKindFor, DEFAULT_CHANTYPES, nameKey, STATUS_BUFFER } from "./names.ts";
+import { DEFAULT_CHANTYPES, nameKey, STATUS_BUFFER } from "./names.ts";
 import { UserLists } from "./userList.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -16,7 +16,7 @@ const TAGS: LineTags = { time: 0, timeFromServer: false };
  */
 function setup(...buffers: string[]) {
   const server = testServer("lab");
-  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, createBuffer(name, bufferKindFor(name, DEFAULT_CHANTYPES)));
+  for (const name of [STATUS_BUFFER, ...buffers]) addBuffer(server, testBuffer(name));
   const shown: string[] = [];
   /** The `event` of each Line shown, as "nick move", or "-" for none. */
   const moves: string[] = [];

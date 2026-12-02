@@ -15,7 +15,7 @@
 
 import { dmNames, updateLines } from "./buffers.ts";
 import { redactedMessage } from "./eventText.ts";
-import { chantypesOf, isChannelName } from "./names.ts";
+import { isChannelName } from "./names.ts";
 import { type Line, nickOf } from "./protocol/index.ts";
 import { MAX_EARLY_REDACTIONS } from "../log/log.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
@@ -48,7 +48,7 @@ export class Redactions {
     const [target, msgid] = line.msg.params;
     if (!server || !target || !msgid) return;
     const by = nickOf(line.msg);
-    const names = isChannelName(target, chantypesOf(server)) ? [this.host.bufferKey(serverId, target)] : dmNames(server);
+    const names = isChannelName(target, server.chantypes) ? [this.host.bufferKey(serverId, target)] : dmNames(server);
     let found = false;
     for (const name of names) found = redactLine(server, name, msgid, by) || found;
     if (found) return this.host.emit();

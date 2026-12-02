@@ -107,7 +107,7 @@ export class Chat {
     if (!server) return;
     const from = nick || UNKNOWN_SENDER;
     const isSelf = sameNick(from, server.nick, casemappingOf(server));
-    const chantypes = chantypesOf(server);
+    const chantypes = server.chantypes;
     const { target, text: shown } = routeLine(rawTarget, text, from, isSelf, this.host.statusmsg(serverId), chantypes);
     // A DM opened as "/msg dave" takes the sender's real casing ("Dave") when they write.
     if (!isSelf && !isChannelName(target, chantypes)) this.host.renameBuffer(serverId, target, target);
