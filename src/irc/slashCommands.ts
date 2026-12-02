@@ -840,6 +840,7 @@ export class Commands {
           return reply(`${server.name} does not let you change your real name: it has no setname capability.`, "error");
         }
         // The server echoes SETNAME back, and honk shows it then; a refusal comes as FAIL SETNAME.
+        this.host.asking(server.id, "realname", rest);
         session.send("SETNAME", [rest]);
         return;
       }
