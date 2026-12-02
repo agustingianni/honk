@@ -58,7 +58,7 @@ interface AppProps {
   joinPart: JoinPartMode;
   /** The status bar shows the lag above this many seconds; false never. From the config. */
   lagThreshold: number | false;
-  /** The "density" config key: whether the headers and the status bar keep their padding. */
+  /** The "density" config key: whether the headers, the input bar and the status bar keep their padding. */
   density: Density;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;

@@ -94,8 +94,6 @@ const rowId = (messageId: string) => `row-${messageId}`;
 const GROUP_WINDOW_MS = 5 * 60_000;
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
-/** The rows of the input bar at the bottom of the pane. */
-const INPUT_BAR_HEIGHT = 3;
 /** The columns left of the prompt in the input bar. */
 const INPUT_BAR_PADDING = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
@@ -941,7 +939,8 @@ export function ChatPane({
         }}
         style={scrollboxStyle(theme.bgBase)}
       >
-        {/* No top padding: the header's own bottom padding is the gap. */}
+        {/* No top padding: the header's own bottom padding is the gap. A compact header has
+            none, and its background sets it apart from the first Line. */}
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
           {buffer?.scrollbackFull && (
             <text fg={theme.fgMuted} paddingLeft={2}>
@@ -1012,20 +1011,19 @@ export function ChatPane({
             cellWidth(PROMPT_ARROW) +
             cellWidth(splitLastWord(inputValue).before)
           }
-          // Over the input bar's empty top row, right above the input line.
-          bottom={INPUT_BAR_HEIGHT - 1}
+          // Right above the input line: over the input bar's empty top row, if it has one.
+          bottom={bar.paddingBottom + 1}
           maxWidth={paneWidth}
           // The feed's rows and that empty row. Before the first layout, room for all.
-          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + 1}
+          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + bar.paddingTop}
         />
       ) : null}
 
-      {/* Shaded prompt input bar */}
+      {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
       <box
-        height={INPUT_BAR_HEIGHT}
+        {...bar}
         paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
-        paddingTop={1}
         backgroundColor={theme.bgInput}
         flexDirection="row"
         alignItems="flex-start"
@@ -1040,8 +1038,8 @@ export function ChatPane({
           <InputHint
             input={inputRef.current}
             line={inputValue}
-            // The input row is under the bar's empty top row, after the prompt.
-            top={1}
+            // The input row is under the bar's top padding, after the prompt.
+            top={bar.paddingTop}
             left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
           />
         ) : null}

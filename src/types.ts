@@ -86,7 +86,7 @@ export interface AppConfig {
    */
   joinPart?: JoinPartMode;
   /**
-   * Whether the headers and the status bar keep a row of padding above and below:
+   * Whether the headers, the input bar and the status bar keep a row of padding above and below:
    * "comfortable" keeps it, "compact" drops it, and "auto" (the default) drops it on a
    * screen with fewer than 30 rows. See isCompact in src/ui/display.ts.
    */

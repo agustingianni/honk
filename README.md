@@ -1007,9 +1007,10 @@ even that is not enough.
 
 ### Short terminals
 
-The headers above the sidebar, the chat and the user list, and the status bar,
-each have a row of padding above and below their text. On a terminal with
-fewer than 30 rows, such as 80x24, they drop it and the chat gets 4 more rows.
+The headers above the sidebar, the chat and the user list, the input line, and
+the status bar each have a row of padding above and below their text. On a
+terminal with fewer than 30 rows, such as 80x24, they drop it and the chat gets
+6 more rows.
 The switch follows a resize. To choose yourself:
 
 ```json

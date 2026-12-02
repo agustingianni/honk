@@ -8,7 +8,7 @@ import { glyphs } from "./glyphs.ts";
 /** With "density": "auto", a screen with fewer rows than this is compact. */
 const COMPACT_BELOW_ROWS = 30;
 
-/** Whether the headers and the status bar drop their padding, from the "density" key. */
+/** Whether the headers, the input bar and the status bar drop their padding, from the "density" key. */
 export function isCompact(density: Density, rows: number): boolean {
   return density === "compact" || (density === "auto" && rows < COMPACT_BELOW_ROWS);
 }
@@ -20,9 +20,9 @@ const COMFORTABLE_BAR = { height: 3, paddingTop: 1, paddingBottom: 1 };
 const COMPACT_BAR = { height: 1, paddingTop: 0, paddingBottom: 0 };
 
 /**
- * The size of the three top headers (sidebar, chat, user list) and the status bar. The
- * headers use the same one, so they line up as one bar: a row of padding, the text, a
- * row of padding, or only the text on a compact screen (#37).
+ * The size of the three top headers (sidebar, chat, user list), the input bar and the
+ * status bar. The headers use the same one, so they line up as one bar: a row of
+ * padding, the text, a row of padding, or only the text on a compact screen (#37).
  *
  *   const bar = useBarRows();
  *   return <box {...bar} paddingLeft={2}>...</box>;
