@@ -7,4 +7,6 @@ export const DEFAULT_DCC: DccSettings = {
   downloads: `${homedir()}/Downloads/honk`,
   maxSizeMB: 100,
   allowLan: false,
+  ports: [5000, 5010],
+  passive: "auto",
 };

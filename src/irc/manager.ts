@@ -732,6 +732,10 @@ export class IrcManager {
           // connection yourself. An offer from someone you ignore never gets this far.
           void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
+        sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
+        localAddress: (serverId) => this.liveSession(serverId)?.localAddress,
+        hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
+        sameNick: (serverId, a, b) => this.key(serverId, a) === this.key(serverId, b),
       },
       options.dcc,
       options.dccTimeouts,
@@ -1786,6 +1790,11 @@ export class IrcManager {
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
+          // "DCC REJECT": someone declined a file you offered.
+          if (v.ctcp.command === "DCC") {
+            if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.reject(serverId, msg.source ?? v.from, v.ctcp.text);
+            return;
+          }
           if (fresh && !this.hidingLine) this.ctcpQueries.notice(serverId, v, ev.ctx);
           return;
         }

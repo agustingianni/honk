@@ -141,10 +141,10 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "ping", args: [arg("<nick>")], summary: "Measure the round trip to someone with a CTCP PING", example: "/ping alice" },
   {
     name: "dcc",
-    args: [arg("[accept|decline|close]"), arg("[number]"), rest("[name]")],
-    summary: "List DCC offers and transfers, or accept, decline or close one",
-    more: 'A file you accept goes to the "downloads" folder of "dcc" in the config, and a name after the number renames it. DCC is off unless "dcc": { "enabled": true } is in the config',
-    example: "/dcc accept 1",
+    args: [arg("[send|accept|decline|close]"), arg("[nick|number]"), rest("[file|name]")],
+    summary: "Send a file over DCC, list DCC offers and transfers, or accept, decline or close one",
+    more: '/dcc send bob ~/notes.txt offers a file to bob. A file you accept goes to the "downloads" folder of "dcc" in the config, and a name after the number renames it. DCC is off unless "dcc": { "enabled": true } is in the config',
+    example: "/dcc send bob ~/notes.txt",
   },
   {
     name: "ignore",

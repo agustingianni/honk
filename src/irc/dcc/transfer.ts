@@ -1,6 +1,6 @@
 /**
  * The connections of DCC: receiving a file, and the timers both sides need. Sending a
- * file (#385) uses the same acknowledgements and timers from the other side.
+ * file (send.ts) uses the same acknowledgements and timers from the other side.
  *
  * DCC SEND: the receiver connects to the sender, and the sender writes the file's
  * bytes. After each chunk, the receiver sends the count of bytes it has so far, as a
@@ -29,12 +29,17 @@ export function ackBytes(received: number): Uint8Array {
 }
 
 /** Timers for a DCC connection. Tests pass shorter ones. */
+/** How long a file you send waits for the other side to connect, or to answer a passive offer. */
+export const OFFER_WAIT_MS = 5 * 60_000;
+
 export interface DccTimeouts {
   connectMs: number;
   idleMs: number;
+  /** How long a file you send waits: OFFER_WAIT_MS when unset. */
+  offerMs?: number;
 }
 
-export const DEFAULT_TIMEOUTS: DccTimeouts = { connectMs: CONNECT_TIMEOUT_MS, idleMs: IDLE_TIMEOUT_MS };
+export const DEFAULT_TIMEOUTS: DccTimeouts = { connectMs: CONNECT_TIMEOUT_MS, idleMs: IDLE_TIMEOUT_MS, offerMs: OFFER_WAIT_MS };
 
 /**
  * Opens a TCP connection to `address`:`port`. It fails if it is not open within

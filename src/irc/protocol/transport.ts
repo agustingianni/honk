@@ -39,6 +39,12 @@ export interface Link {
    * proxy's. "" if the socket could not tell, which counts as a public address.
    */
   readonly peer: string;
+  /**
+   * honk's own address on this link, such as "192.168.1.5": where the server sees it
+   * come from, before any NAT. Undefined or "" when the socket could not tell. DCC
+   * offers it when "dcc" has no "publicAddress" (src/irc/dcc/send.ts).
+   */
+  readonly local?: string;
 }
 
 export interface Transport {
@@ -212,6 +218,7 @@ export const tcpTransport: Transport = {
           chunks: () => sock,
           close,
           peer: sock.remoteAddress ?? "",
+          local: sock.localAddress ?? "",
         });
       });
     });

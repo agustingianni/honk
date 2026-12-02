@@ -115,7 +115,7 @@ function ownAddresses(interfaces: Interfaces): BlockList {
  * Why honk does not connect to `address`:`port` for an offer, or undefined when it may.
  * Ports below 1024 belong to system services (SSH, a web admin page, SMTP), never to
  * a DCC sender. Port 0 is passive DCC, where you would listen instead: honk does not
- * do that yet (#385).
+ * receive that way. The answer to a passive offer of yours passes the same check (dcc.ts).
  *
  *   refusal("8.8.8.8", 5000, false)     -> undefined
  *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network. To allow ..."

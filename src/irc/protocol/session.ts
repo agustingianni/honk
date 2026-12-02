@@ -394,6 +394,11 @@ export class Session implements Disposable {
     return this.me.nick;
   }
 
+  /** honk's own address on the current link, or undefined with no link or when it can't tell. See Link.local. */
+  get localAddress(): string | undefined {
+    return this.attempt?.link.local || undefined;
+  }
+
   /**
    * Our prefix as others see it. Until honk learns it, guesses as long as USERLEN and
    * HOSTLEN allow. The guess is capped at 18 and 64, more than real servers use, so a

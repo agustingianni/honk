@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
@@ -9,6 +10,8 @@ import {
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
+  DCC_PASSIVE,
+  type DccPassive,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
@@ -203,7 +206,8 @@ const MAX_DCC_SIZE_MB = 1024 * 1024;
 /**
  * The "dcc" object, with defaults for the keys it leaves out:
  *
- *   "dcc": { "enabled": true, "downloads": "~/Downloads/honk", "maxSizeMB": 100, "allowLan": false }
+ *   "dcc": { "enabled": true, "downloads": "~/Downloads/honk", "maxSizeMB": 100, "allowLan": false,
+ *            "publicAddress": "203.0.113.5", "ports": [5000, 5010], "passive": "auto" }
  *
  * A relative "downloads" starts at the config file's folder, like "tlsCert".
  */
@@ -231,6 +235,29 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
       throw new ConfigError(`${path}: "dcc.maxSizeMB" must be a whole number of MB from 1 to ${MAX_DCC_SIZE_MB}`);
     }
     settings.maxSizeMB = mb;
+  }
+  if (dcc.publicAddress !== undefined) {
+    // An IP address, never a host name: honk would have to look it up, and the offer
+    // can only carry an address.
+    const address = typeof dcc.publicAddress === "string" ? dcc.publicAddress.trim() : "";
+    if (isIP(address) === 0 || address.includes("%")) {
+      throw new ConfigError(`${path}: "dcc.publicAddress" must be an IP address, such as "203.0.113.5"`);
+    }
+    settings.publicAddress = address.toLowerCase();
+  }
+  if (dcc.ports !== undefined) {
+    const p = dcc.ports;
+    const port = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n >= 1024 && n <= 65535;
+    if (!Array.isArray(p) || p.length !== 2 || !port(p[0]) || !port(p[1]) || p[0] > p[1]) {
+      throw new ConfigError(`${path}: "dcc.ports" must be the first and last port, from 1024 to 65535, such as [5000, 5010]`);
+    }
+    settings.ports = [p[0], p[1]];
+  }
+  if (dcc.passive !== undefined) {
+    if (!DCC_PASSIVE.includes(dcc.passive as DccPassive)) {
+      throw new ConfigError(`${path}: "dcc.passive" must be one of ${DCC_PASSIVE.map((v) => `"${v}"`).join(", ")}`);
+    }
+    settings.passive = dcc.passive as DccPassive;
   }
   return settings;
 }
