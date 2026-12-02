@@ -1,0 +1,131 @@
+import { afterEach, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { readConfigServers } from "../config.ts";
+import { tempDir } from "../testTempDir.ts";
+import type { ServerConfig } from "../types.ts";
+import { IrcManager, needsReconnect } from "./manager.ts";
+
+let alpha: FakeIrcd;
+let beta: FakeIrcd;
+let m: IrcManager;
+let configPath: string;
+
+const ids = () => m.getSnapshot().servers.map((s) => s.id);
+/** Waits for the snapshot, which the manager rebuilds in a microtask. */
+const settle = () => Bun.sleep(0);
+const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
+const inChannel = (irc: FakeIrcd, channel: string) => irc.channelList()[channel]?.includes("goose") ?? false;
+
+/** A config entry on fakeircd: plain text, so "tls": false. */
+const entry = (id: string, irc: FakeIrcd, channels = ["#honk"]): ServerConfig => ({
+  id,
+  name: id,
+  host: "127.0.0.1",
+  port: irc.port,
+  tls: false,
+  nick: "goose",
+  channels,
+});
+
+function writeConfig(servers: ServerConfig[]): void {
+  writeFileSync(configPath, JSON.stringify({ servers }, null, 2));
+}
+
+/** /reload, and the line it says. */
+function reload(): string | undefined {
+  const [line] = m.reloadConfig();
+  return line?.text;
+}
+
+/** honk as it starts with one server, "otw" on alpha, in #honk. beta waits. */
+async function startOnAlpha(): Promise<void> {
+  alpha = await FakeIrcd.start({ network: "alpha" });
+  beta = await FakeIrcd.start({ network: "beta" });
+  configPath = join(tempDir("reload"), "config.json");
+  m = new IrcManager({ configPath });
+  writeConfig([entry("otw", alpha)]);
+  // As honk starts: the servers as the config file reader gives them.
+  for (const s of readConfigServers(configPath)) m.addServer(s);
+  await until(() => inChannel(alpha, "#honk"));
+}
+
+afterEach(async () => {
+  m?.disconnectAll();
+  await alpha?.stop();
+  await beta?.stop();
+  alpha = undefined as unknown as FakeIrcd;
+  beta = undefined as unknown as FakeIrcd;
+});
+
+// The lines name a server by the name its network gave (fakeircd's "alpha"), as the sidebar does.
+test("a server whose host or port changed connects again, to the new place", async () => {
+  await startOnAlpha();
+  writeConfig([entry("otw", beta)]);
+  expect(reload()).toBe(`Reloaded ${configPath}: reconnected alpha.`);
+  await until(() => inChannel(beta, "#honk") && !inChannel(alpha, "#honk"));
+  expect(ids()).toEqual(["otw"]);
+  expect(server("otw")!.config.port).toBe(beta.port);
+});
+
+test("a new entry opens and connects; a removed one closes", async () => {
+  await startOnAlpha();
+  writeConfig([entry("lab", beta, ["#lab"])]);
+  expect(reload()).toBe(`Reloaded ${configPath}: opened lab, closed alpha.`);
+  await until(() => inChannel(beta, "#lab") && !inChannel(alpha, "#honk"));
+  expect(ids()).toEqual(["lab"]);
+});
+
+test("a new channel is joined without a new connection", async () => {
+  await startOnAlpha();
+  const clients = alpha.clientList().map((c) => c.id);
+  writeConfig([entry("otw", alpha, ["#honk", "#more"])]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await until(() => inChannel(alpha, "#more"));
+  expect(alpha.clientList().map((c) => c.id)).toEqual(clients);
+});
+
+test("the same file changes nothing", async () => {
+  await startOnAlpha();
+  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+});
+
+test("a file honk can't read changes nothing, and says why", async () => {
+  await startOnAlpha();
+  writeFileSync(configPath, "{ not json");
+  expect(reload()).toStartWith(`${configPath} is not valid JSON:`);
+  expect(reload()).toEndWith(". Nothing changed.");
+  expect(ids()).toEqual(["otw"]);
+  expect(inChannel(alpha, "#honk")).toBe(true);
+});
+
+test("a server added with /connect stays, since the file never had it", async () => {
+  await startOnAlpha();
+  m.addServer({ ...entry("lab", beta), autoConnect: false }, [], {}, "new");
+  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+  await settle();
+  expect(ids()).toEqual(["otw", "lab"]);
+});
+
+test("a disconnected server takes the new config, and stays disconnected", async () => {
+  await startOnAlpha();
+  m.disconnectServer("otw");
+  await until(() => !inChannel(alpha, "#honk"));
+  writeConfig([entry("otw", beta)]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await Bun.sleep(50);
+  expect(inChannel(beta, "#honk")).toBe(false);
+  expect(server("otw")!.config.port).toBe(beta.port);
+});
+
+test("needsReconnect: by the keys a Session reads, and ports by their defaults", () => {
+  const a: ServerConfig = { id: "x", host: "irc.example", nick: "goose", channels: ["#a"] };
+  expect(needsReconnect(a, { ...a, channels: ["#b"], name: "X" })).toBe(false);
+  expect(needsReconnect(a, { ...a, port: 6697, tls: true })).toBe(false);
+  expect(needsReconnect(a, { ...a, allowPlaintextPassword: false })).toBe(false);
+  expect(needsReconnect(a, { ...a, port: 6667 })).toBe(true);
+  expect(needsReconnect(a, { ...a, username: "goose/otw" })).toBe(true);
+  expect(needsReconnect(a, { ...a, password: "hunter2", authMethod: "sasl" })).toBe(true);
+});

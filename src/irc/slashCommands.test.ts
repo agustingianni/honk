@@ -74,6 +74,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     closeServer: () => true,
     saveServer: () => [],
+    reloadConfig: () => [],
     pin: (_id, name) => !pins.includes(name) && pins.push(name) > 0,
     unpin: (_id, name) => pins.includes(name) && pins.splice(pins.indexOf(name), 1).length > 0,
     reopenServer: () => undefined,

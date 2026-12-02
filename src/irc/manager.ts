@@ -1,4 +1,4 @@
-import { defaultNick, sameHost, serversFor } from "../config.ts";
+import { defaultNick, readConfigServers, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -449,6 +449,47 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
   if (added === "new") return rememberable(config) ? "at-login" : "save";
   if (added === "link") return "save";
   return "config";
+}
+
+/**
+ * Gives a server a new config, and what the sidebar shows from it. The Session keeps the
+ * old one until the next connect (see connectServer).
+ */
+function setConfig(server: ServerState, config: ServerConfig): void {
+  // Another host or port may be no Bouncer at all: the next connection says.
+  if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
+  server.config = config;
+  server.name = server.networkName || config.name || config.host;
+  server.nick = config.nick;
+  server.tls = resolvePort(config).tls;
+}
+
+/**
+ * The keys a Session reads when it connects (see openConnection): a change to one of them
+ * needs a new connection. The rest (name, channels, ignore...) honk reads as it goes.
+ */
+const SESSION_KEYS = [
+  "host", "port", "tls", "nick", "username", "realname", "password", "serverPassword",
+  "authMethod", "allowPlaintextPassword", "tlsFingerprint", "clientCert",
+] as const satisfies readonly (keyof ServerConfig)[];
+
+/** Whether a server with config `b` needs a new connection, after `a`. Ports by their defaults. */
+export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
+  const pa = resolvePort(a);
+  const pb = resolvePort(b);
+  if (pa.port !== pb.port || pa.tls !== pb.tls) return true;
+  // A /connect server has no "allowPlaintextPassword"; one from the file has false.
+  if (Boolean(a.allowPlaintextPassword) !== Boolean(b.allowPlaintextPassword)) return true;
+  return SESSION_KEYS.some((k) => k !== "port" && k !== "tls" && k !== "allowPlaintextPassword" && !sameValue(a[k], b[k]));
+}
+
+/** Equal as JSON, whatever the order of the keys: {"a": 1, "b": 2} is {"b": 2, "a": 1}. */
+function sameValue(a: unknown, b: unknown): boolean {
+  const sorted = (v: unknown): unknown =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, sorted(x)]))
+      : v;
+  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 }
 
 export class IrcManager {
@@ -1080,12 +1121,7 @@ export class IrcManager {
 
     const existing = this.servers.get(config.id);
     if (existing) {
-      // Another host or port may be no Bouncer at all: the next connection says.
-      if (!sameHost(existing.config.host, config.host) || existing.config.port !== config.port) existing.bouncer = undefined;
-      existing.config = config;
-      existing.name = existing.networkName || config.name || config.host;
-      existing.nick = config.nick;
-      existing.tls = resolvePort(config).tls;
+      setConfig(existing, config);
     } else {
       const statusBuf = createBuffer(STATUS_BUFFER, "status");
       const server: ServerState = {
@@ -3581,6 +3617,99 @@ export class IrcManager {
   }
 
   /**
+   * /reload: reads the config file's servers again, and makes honk match them, by id:
+   *
+   *   a new entry           -> the server opens, and connects unless "autoConnect": false
+   *   an entry gone         -> its server closes, as Alt+W closes it
+   *   host, port, login...  -> a connected server connects again (see needsReconnect)
+   *   name, channels...     -> taken as they are; a new channel is joined
+   *
+   * Servers added with /connect, and ones closed in this run, stay as they are, unless the
+   * file now has their id: then the file owns them, as after /save. A login from /register
+   * and a pin from /trust are kept over the file's until /save writes them. A file honk
+   * can't read changes nothing. Returns the lines to show:
+   *
+   *   Reloaded /home/goose/.config/honk/config.json: opened lab, reconnected OverTheWire.
+   */
+  reloadConfig(): { text: string; kind: MessageKind }[] {
+    const path = this.configPath;
+    if (!path) return [{ text: "honk has no config file to reload.", kind: "error" }];
+    let entries: ServerConfig[];
+    try {
+      entries = readConfigServers(path);
+    } catch (err) {
+      // A ConfigError names the file. Some end in a period, some don't.
+      const reason = (err as Error).message.replace(/\.?$/, ".");
+      return [{ text: `${reason} Nothing changed.`, kind: "error" }];
+    }
+    const wanted = new Set(entries.map((e) => e.id));
+    const opened: string[] = [];
+    const closed: string[] = [];
+    const reconnected: string[] = [];
+    const updated: string[] = [];
+
+    for (const id of [...this.serverOrder]) {
+      const server = this.servers.get(id);
+      if (!server || isWelcome(server) || this.demo.has(id) || wanted.has(id)) continue;
+      // Only the config's own servers: one you added is not in the file.
+      if (this.getControl(id).added !== undefined) continue;
+      if (this.closeServer(id)) closed.push(server.name);
+    }
+
+    for (const entry of entries) {
+      const server = this.servers.get(entry.id);
+      if (!server) {
+        if (this.closedServers.has(entry.id)) continue;
+        this.addServer(entry);
+        opened.push(this.servers.get(entry.id)?.name ?? entry.id);
+        continue;
+      }
+      const config = this.keepFromCommands(entry.id, server.config, entry);
+      const ctrl = this.getControl(entry.id);
+      if (ctrl.added === undefined && sameValue(config, server.config)) continue;
+      // The file has its id now: it owns the server, as after /save.
+      ctrl.added = undefined;
+      ctrl.linkOnly = undefined;
+      const reconnect = needsReconnect(server.config, config) && this.isTrying(entry.id);
+      setConfig(server, config);
+      this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
+      if (reconnect) {
+        void this.connectServer(entry.id);
+        reconnected.push(server.name);
+        continue;
+      }
+      updated.push(server.name);
+      // A channel new in the file is joined now, not at the next login.
+      const conn = this.conns.get(entry.id);
+      if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
+    }
+    this.emit();
+
+    const parts = [
+      opened.length > 0 && `opened ${opened.join(", ")}`,
+      closed.length > 0 && `closed ${closed.join(", ")}`,
+      reconnected.length > 0 && `reconnected ${reconnected.join(", ")}`,
+      updated.length > 0 && `updated ${updated.join(", ")}`,
+    ].filter(Boolean);
+    if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
+    return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
+  }
+
+  /**
+   * A server's new config from the file, with what a command set in this run and /save has
+   * not written yet: the login of /register or /verify, and the pin of /trust.
+   */
+  private keepFromCommands(serverId: string, current: ServerConfig, next: ServerConfig): ServerConfig {
+    let config = next;
+    if (this.loginByCommand.has(serverId)) {
+      const { username, password, authMethod } = current;
+      config = { ...config, username, password, authMethod };
+    }
+    if (this.pinnedByCommand.has(serverId)) config = { ...config, tlsFingerprint: current.tlsFingerprint };
+    return config;
+  }
+
+  /**
    * /ignore and /unignore (#361): the server's ignore list is now `list`. It is saved in
    * the server's entry in the config file, when the file has one; else it holds until
    * honk quits, and /save takes it to the config. Returns the lines to show:
@@ -3772,6 +3901,7 @@ export class IrcManager {
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),
     saveServer: (serverId) => this.saveServer(serverId),
+    reloadConfig: () => this.reloadConfig(),
     setIgnoreList: (serverId, list) => this.setIgnoreList(serverId, list),
     pin: (serverId, name) => this.pin(serverId, name),
     unpin: (serverId, name) => this.unpin(serverId, name),

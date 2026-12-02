@@ -324,6 +324,29 @@ reads the file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.
 
+After you edit the servers in your config file, type `/reload` to use them
+without a restart. honk matches servers by `"id"`: a new entry connects, a
+removed one closes, and a server whose host, port, nick or login changed
+connects again. Say you moved OverTheWire to your soju bouncer:
+
+```json
+{ "id": "otw", "name": "OverTheWire", "host": "bouncer.lan", "port": 6667, "tls": false,
+  "nick": "goose", "username": "goose/overthewire", "password": "hunter2", "authMethod": "sasl",
+  "channels": ["#social"] }
+```
+
+```
+/reload
+Reloaded /Users/goose/.config/honk/config.json: reconnected OverTheWire.
+```
+
+A new channel in `"channels"` is joined without a new connection. A server you
+disconnected takes the new settings and stays disconnected. Servers you added
+with `/connect` stay. A login from `/register` and a pin from `/trust` that you
+have not saved yet are kept. If the file is not valid, honk says why and changes
+nothing. `/reload` reads only `"servers"`: other keys, such as `"theme"`, change
+at the next start.
+
 At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then
 you see its server's *status. If that channel is no longer in your config, or

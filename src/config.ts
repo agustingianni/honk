@@ -408,6 +408,7 @@ export type LoadedConfig = AppConfig & {
    */
   addedServer?: AddedServer;
   /**
+/**
    * The channels of a URL on the command line, which a web page may have chosen: honk
    * opens their buffers but joins one only when you press Enter there. Their keys are for
    * this run only: never in a config (#319).
@@ -526,8 +527,31 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // After the command line, which can turn TLS off with --no-tls, or give the password.
-  const where = config.path ? `${config.path}: ` : "";
-  for (const s of config.servers) {
+  checkServers(config.servers, config.path);
+
+  return {
+    ...config,
+    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
+    joinPart: config.joinPart ?? "all",
+    images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
+  };
+}
+
+/**
+ * The servers of a config file, with the checks loadConfig makes. Throws a ConfigError
+ * for a file honk can't use, so /reload can say why and change nothing. A missing file
+ * has no servers.
+ */
+export function readConfigServers(path: string): ServerConfig[] {
+  const servers = readConfigFile(path)?.servers ?? [];
+  checkServers(servers, path);
+  return servers;
+}
+
+/** The checks of each server that need its final settings: after the command line, at start. */
+function checkServers(servers: readonly ServerConfig[], path: string | undefined): void {
+  const where = path ? `${path}: ` : "";
+  for (const s of servers) {
     if (s.clientCert && !resolvePort(s).tls) {
       throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
     }
@@ -539,14 +563,8 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
       );
     }
   }
-
-  return {
-    ...config,
-    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
-    joinPart: config.joinPart ?? "all",
-    images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
-  };
 }
+
 
 export function defaultConfigPath(): string {
   return join(homedir(), ".config", "honk", "config.json");
