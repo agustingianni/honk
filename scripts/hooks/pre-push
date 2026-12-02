@@ -17,7 +17,21 @@ set -eu
 zero=0000000000000000000000000000000000000000
 
 bun run typecheck
-bun run test
+
+# The test output is hundreds of lines, and its summary names no test. When a
+# test fails, the last lines name each failing test with its file, so a short
+# tail of the push output is enough to see what failed.
+log=$(mktemp)
+if ! bun run test --only-failures >"$log" 2>&1; then
+  cat "$log"
+  echo
+  echo "Failed tests:"
+  awk '/^[a-z][^ ]*\.test\.tsx?:$/ { file = $0 } /^\(fail\)/ { print "  " file " " $0 }' "$log"
+  rm -f "$log"
+  exit 1
+fi
+tail -n 4 "$log"
+rm -f "$log"
 
 # git writes one line per pushed ref: <local ref> <local sha> <remote ref> <remote sha>
 while read -r _local_ref local_sha remote_ref remote_sha; do
