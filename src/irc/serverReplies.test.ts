@@ -45,6 +45,23 @@ async function inHonk(): Promise<void> {
   m.setActive("alpha", "#honk");
 }
 
+/**
+ * inHonk, and also wait until honk has read the reply to the History it asks for when
+ * it joins #honk. Without labeled-response, a /history sent before that reply asks for
+ * the LATEST lines, not for the lines BEFORE the ones it has, and the join's reply can
+ * answer it. On a slow machine, honk's background lane may send the join's request late.
+ */
+async function inHonkWithHistory(): Promise<void> {
+  await inHonk();
+  await until(() =>
+    irc.received.some((l) => l.command === "CHATHISTORY" && l.params[0] === "LATEST" && l.params[1] === "#honk"),
+  );
+  // The server answered when the request came. A line sent now comes after that reply,
+  // so once honk shows it, honk has read the reply too.
+  irc.sendRaw(":fake.irc NOTICE goose :history synced");
+  await until(() => allTexts().some((t) => t.includes("history synced")));
+}
+
 test("a failed join is said in words, without the raw numeric name", async () => {
   await inHonk();
   irc.ban("#secret");
@@ -511,7 +528,7 @@ test.each([true, false])(
 
 test("an unlabeled FAIL for one channel leaves /history in another channel waiting", async () => {
   irc.labeledResponse = false;
-  await inHonk();
+  await inHonkWithHistory();
   irc.holdHistoryIn.add("#honk");
   irc.failHistoryIn.add("#b");
   m.handleInput("/history 5");
@@ -525,7 +542,7 @@ test("an unlabeled FAIL for one channel leaves /history in another channel waiti
 
 test("an unlabeled FAIL for a target with no buffer leaves /history elsewhere waiting", async () => {
   irc.labeledResponse = false;
-  await inHonk();
+  await inHonkWithHistory();
   irc.holdHistoryIn.add("#honk");
   m.handleInput("/history 5");
   await until(() =>
