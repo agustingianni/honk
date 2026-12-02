@@ -40,6 +40,7 @@ for (const [server, defaultSeconds] of RUNS) {
           const link = await tcpTransport.open({ ...target, host: "127.0.0.1" }, signal);
           return {
             peer: PUBLIC,
+            local: link.local,
             write: (line: string) => {
               written.push(line);
               log(`>> ${line}`);

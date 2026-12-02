@@ -27,9 +27,9 @@ import { type AddressInfo, createServer, isIP, type Server, type Socket } from "
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { DccSettings } from "../../types.ts";
-import { addressScope } from "./address.ts";
+import { addressScope, unmapped } from "./address.ts";
 import { closeQuietly, safeFileName } from "./fileName.ts";
-import { dccConnect, DEFAULT_TIMEOUTS, OFFER_WAIT_MS, type DccTimeouts, type TransferEnd } from "./transfer.ts";
+import { dccConnect, DEFAULT_TIMEOUTS, type DccTimeouts, type TransferEnd, waitText, watchIdle } from "./transfer.ts";
 
 /** A file open for sending. */
 export interface LocalFile {
@@ -118,7 +118,7 @@ const NO_ADDRESS = "0.0.0.0";
  * publicAddress is of the other family (IPv6 next to IPv4): then on every address of it.
  */
 export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive">, local: string | undefined): SendRoute {
-  const own = local && plainAddress(local);
+  const own = local && unmapped(local);
   const { publicAddress, passive } = settings;
   if (passive === "always") return { passive: true, address: publicAddress ?? own ?? NO_ADDRESS, why: '"passive" in "dcc" is "always"' };
   if (publicAddress) {
@@ -135,10 +135,6 @@ export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive
   return { passive: true, address: own, why: `your address ${own} is private` };
 }
 
-/** "::ffff:1.2.3.4" as "1.2.3.4", other addresses as they are. */
-function plainAddress(address: string): string {
-  return /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1] ?? address;
-}
 
 /**
  * Listens on the first free port from `ports` on `host`, and gives the server and its
@@ -194,7 +190,7 @@ export class FileSend {
   private reading = false;
   private afterRead: (() => void) | undefined;
   /** Bytes of an ack that came split across chunks. */
-  private pending = Buffer.alloc(0);
+  private pending: Buffer = Buffer.alloc(0);
   private readonly waitTimer: ReturnType<typeof setTimeout>;
   private readonly timeouts: DccTimeouts;
   private readonly now: () => number;
@@ -202,11 +198,10 @@ export class FileSend {
   constructor(private readonly o: FileSendOptions) {
     this.timeouts = o.timeouts ?? DEFAULT_TIMEOUTS;
     this.now = o.now ?? Date.now;
-    const waitMs = this.timeouts.offerMs ?? OFFER_WAIT_MS;
-    const minutes = waitMs >= 60_000 ? `${Math.round(waitMs / 60_000)} minutes` : `${Math.round(waitMs / 1000)} seconds`;
+    const wait = waitText(this.timeouts.offerMs);
     this.waitTimer = setTimeout(
-      () => this.finish(o.passive ? `no answer came in ${minutes}` : `nobody connected in ${minutes}`),
-      waitMs,
+      () => this.finish(o.passive ? `no answer came in ${wait}` : `nobody connected in ${wait}`),
+      this.timeouts.offerMs,
     );
   }
 
@@ -243,8 +238,7 @@ export class FileSend {
       if (this.socket || this.finished) return void socket.destroy();
       server.close();
       socket.on("error", (err: NodeJS.ErrnoException) => this.failed(err.code ?? err.message));
-      socket.on("timeout", () => this.finish(`nothing came for ${Math.round(this.timeouts.idleMs / 1000)} seconds`));
-      socket.setTimeout(this.timeouts.idleMs);
+      watchIdle(socket, this.timeouts.idleMs, (reason) => this.finish(reason));
       socket.resume();
       this.start(socket, socket.remoteAddress ?? "");
     });
@@ -302,7 +296,7 @@ export class FileSend {
   /** Acks from the receiver: 4 bytes each, the count it has mod 2^32. Only the last counts. */
   private ack(chunk: Buffer): void {
     if (this.finished) return;
-    const all = Buffer.concat([this.pending, chunk]);
+    const all = this.pending.length === 0 ? chunk : Buffer.concat([this.pending, chunk]);
     const whole = all.length - (all.length % 4);
     this.pending = all.subarray(whole);
     if (whole === 0) return;

@@ -41,10 +41,10 @@ export interface Link {
   readonly peer: string;
   /**
    * honk's own address on this link, such as "192.168.1.5": where the server sees it
-   * come from, before any NAT. Undefined or "" when the socket could not tell. DCC
+   * come from, before any NAT. "" when the socket could not tell. DCC
    * offers it when "dcc" has no "publicAddress" (src/irc/dcc/send.ts).
    */
-  readonly local?: string;
+  readonly local: string;
 }
 
 export interface Transport {

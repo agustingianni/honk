@@ -1790,12 +1790,10 @@ export class IrcManager {
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
+          if (!fresh || this.hidingLine) return;
           // "DCC REJECT": someone declined a file you offered.
-          if (v.ctcp.command === "DCC") {
-            if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.reject(serverId, msg.source ?? v.from, v.ctcp.text);
-            return;
-          }
-          if (fresh && !this.hidingLine) this.ctcpQueries.notice(serverId, v, ev.ctx);
+          if (v.ctcp.command === "DCC" && isCtcpToMe(v, ev.ctx) && this.dcc.reject(serverId, msg.source ?? v.from, v.ctcp.text)) return;
+          this.ctcpQueries.notice(serverId, v, ev.ctx);
           return;
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.

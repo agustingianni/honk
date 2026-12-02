@@ -5,7 +5,7 @@ import { DccFileReceiver } from "../../../dev/fakeircd/dccPeer.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { tempDir } from "../../testTempDir.ts";
 import { FileSend, listenOnPort, offerName, openToSend, sendRoute } from "./send.ts";
-import type { TransferEnd } from "./transfer.ts";
+import { DEFAULT_TIMEOUTS, type TransferEnd } from "./transfer.ts";
 
 describe("offerName", () => {
   test("is the base name, cleaned, with no quotes", () => {
@@ -126,7 +126,7 @@ describe("FileSend", () => {
   test("nobody connecting ends it after the wait, and closes the port", async () => {
     const { file: f } = file(10);
     const ends: TransferEnd[] = [];
-    const send = new FileSend({ file: f, passive: false, timeouts: { connectMs: 1000, idleMs: 1000, offerMs: 100 }, done: (e) => void ends.push(e) });
+    const send = new FileSend({ file: f, passive: false, timeouts: { ...DEFAULT_TIMEOUTS, offerMs: 100 }, done: (e) => void ends.push(e) });
     const { server, port } = await listenOnPort("127.0.0.1", [0, 0]);
     send.listen(server);
     await until(() => ends.length === 1);

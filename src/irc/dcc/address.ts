@@ -87,7 +87,7 @@ const GLOBAL_V6 = blockList(["2000::/3"]);
 export function addressScope(address: string, interfaces: Interfaces = networkInterfaces()): AddressScope {
   // BlockList matches IPv4 rules against "::ffff:8.8.8.8" by itself, but GLOBAL_V6
   // would then call it blocked: it is outside 2000::/3.
-  const ip = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1] ?? address;
+  const ip = unmapped(address);
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
   // Link-local first: isLocalAddress counts it as LAN, and this computer's own fe80::
   // address too, since without a zone such as %lo0, which an offer can't carry,
@@ -100,6 +100,11 @@ export function addressScope(address: string, interfaces: Interfaces = networkIn
   if (BLOCKED.check(ip, family)) return "blocked";
   if (family === "ipv6" && !GLOBAL_V6.check(ip, family)) return "blocked";
   return "public";
+}
+
+/** An IPv4 address written as IPv6 as plain IPv4: "::ffff:1.2.3.4" -> "1.2.3.4". Others as they are. */
+export function unmapped(address: string): string {
+  return /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1] ?? address;
 }
 
 /** The addresses of this computer's interfaces, such as 2a02:1:2:3::99. */

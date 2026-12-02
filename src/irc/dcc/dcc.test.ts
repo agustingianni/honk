@@ -8,7 +8,7 @@ import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { MAX_CHAT_LINES_PER_SECOND } from "./chat.ts";
 import { DEFAULT_DCC } from "./settings.ts";
-import type { DccTimeouts } from "./transfer.ts";
+import { DEFAULT_TIMEOUTS, type DccTimeouts } from "./transfer.ts";
 import { Dcc, OFFER_BURST, OFFER_TTL_MS, OFFER_WINDOW_MS } from "./dcc.ts";
 
 /** A Dcc on a fake clock; `shown` holds each line as it would show. */
@@ -36,7 +36,7 @@ function setup(settings: Partial<DccSettings> = {}, timeouts: Partial<DccTimeout
       sameNick: (_id, a, b) => a.toLowerCase() === b.toLowerCase(),
     },
     { ...DEFAULT_DCC, downloads, ...settings },
-    { connectMs: 2000, idleMs: 2000, ...timeouts },
+    { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 2000, ...timeouts },
     clock,
   );
   const run = (...words: string[]) => dcc.command("lab", words).map((l) => l.text);

@@ -8,6 +8,7 @@ import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { IrcManager } from "../manager.ts";
 import { DEFAULT_DCC } from "./settings.ts";
+import { DEFAULT_TIMEOUTS } from "./transfer.ts";
 
 /**
  * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
@@ -30,7 +31,7 @@ describe("DCC between two clients through fakeircd", () => {
     writeFileSync(configPath, '{ "servers": [ { "id": "alpha", "host": "127.0.0.1" } ] }\n');
     const m = new IrcManager({
       configPath,
-      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { connectMs: 2000, idleMs: 2000, ...(offerMs ? { offerMs } : {}) } } : {}),
+      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 2000, ...(offerMs ? { offerMs } : {}) } } : {}),
     });
     m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick, channels: [], autoConnect: false });
     await m.connectServer("alpha");

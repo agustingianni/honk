@@ -57,11 +57,11 @@ import type { DccSettings } from "../../types.ts";
 import { parseSource } from "../protocol/message.ts";
 import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
-import { closeQuietly, type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
+import { type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
 import { formatSize, offerText, parseDccOffer, type DccOffer } from "./offer.ts";
 import { FileSend, listenOnPort, openToSend, sendRoute, type LocalFile } from "./send.ts";
 import { DEFAULT_DCC } from "./settings.ts";
-import { DEFAULT_TIMEOUTS, FileReceive, OFFER_WAIT_MS, type DccTimeouts, type TransferEnd } from "./transfer.ts";
+import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts, type TransferEnd, waitText } from "./transfer.ts";
 
 /** How many offers show per server in OFFER_WINDOW_MS. More are dropped without a line. */
 export const OFFER_BURST = 3;
@@ -273,9 +273,7 @@ export class Dcc {
     }
     const run = this.running.get(id);
     if (action === "close" && run?.serverId === serverId) {
-      if (run.kind === "SEND") run.receive.cancel("you closed it");
-      else if (run.kind === "OUT") run.send.cancel("you closed it");
-      else run.chat.close();
+      stop(run, "you closed it");
       return [];
     }
     return say(`There is no DCC offer${action === "close" ? " or connection" : ""} ${id} on this server. Type /dcc to see them.`, "error");
@@ -296,9 +294,7 @@ export class Dcc {
     }
     for (const r of [...this.running.values()]) {
       if (serverId !== undefined && r.serverId !== serverId) continue;
-      if (r.kind === "SEND") r.receive.cancel("honk closed the server");
-      else if (r.kind === "OUT") r.send.cancel("honk closed the server");
-      else r.chat.close("honk closed the server");
+      stop(r, "honk closed the server");
     }
   }
 
@@ -380,7 +376,7 @@ export class Dcc {
       return { ok: false, lines: say(`Can't save the file from ${nick}: ${shown((err as Error).message)}.`, "error") };
     }
     const name = shown(basename(file.path));
-    let shownQuarter = 0;
+    const quarters = quarterLines(size);
     const receive = new FileReceive({
       address: offer.address,
       port: offer.port,
@@ -388,13 +384,7 @@ export class Dcc {
       fd: file.fd,
       discard: file.discard,
       timeouts: this.timeouts,
-      progress: (bytes) => {
-        // A line at each quarter of a file of 1 MB or more. /dcc shows the rest.
-        const quarter = Math.floor((bytes / size) * 4);
-        if (size < 1024 * 1024 || quarter <= shownQuarter || quarter >= 4) return;
-        shownQuarter = quarter;
-        show(`${name} from ${nick}: ${quarter * 25}% of ${formatSize(size)}`);
-      },
+      progress: (bytes) => quarters(bytes, (percent) => show(`${name} from ${nick}: ${percent}% of ${formatSize(size)}`)),
       done: async (end) => {
         this.running.delete(w.id);
         if (!end.ok) {
@@ -451,7 +441,7 @@ export class Dcc {
   private send(serverId: string, nick: string, path: string): Reply[] {
     if (nick === "" || path === "") return say("Usage: /dcc send <nick> <file>", "error");
     if (!NICK.test(nick)) return say(`${shown(nick)} is not a nick. /dcc send sends a file to one person.`, "error");
-    if ([...this.running.values()].filter((r) => r.kind === "OUT").length >= MAX_SENDING) {
+    if ([...this.sendings()].length >= MAX_SENDING) {
       return say(`honk sends at most ${MAX_SENDING} files at once. Wait for one to end, or stop one with /dcc close.`, "error");
     }
     const route = sendRoute(this.settings, this.host.localAddress(serverId));
@@ -469,8 +459,8 @@ export class Dcc {
     const name = shown(file.name);
     const show = (text: string, kind: Reply["kind"] = "system") => this.host.show(serverId, text, kind);
     const what = `${name} (${formatSize(file.size)})`;
-    const wait = `${Math.round((this.timeouts.offerMs ?? OFFER_WAIT_MS) / 60_000)} minutes`;
-    const send = this.fileSend(serverId, id, nick, file, route.passive);
+    const wait = waitText(this.timeouts.offerMs);
+    const send = this.fileSend({ serverId, id, nick, to, name, show }, file, route.passive);
     const sending: Sending = { kind: "OUT", serverId, to: nick, name, send };
     this.running.set(id, sending);
     const offer = (address: string, port: number, token?: string) =>
@@ -500,13 +490,14 @@ export class Dcc {
     return [];
   }
 
-  /** The FileSend of a file you send, with the lines it shows. */
-  private fileSend(serverId: string, id: number, nick: string, file: LocalFile, passive: boolean): FileSend {
-    const to = shown(nick);
-    const name = shown(file.name);
+  /** The FileSend of a file you send, with the lines it shows. `to` and `name` are as lines show them. */
+  private fileSend(
+    { serverId, id, nick, to, name, show }: { serverId: string; id: number; nick: string; to: string; name: string; show: (text: string, kind?: Reply["kind"]) => void },
+    file: LocalFile,
+    passive: boolean,
+  ): FileSend {
     const size = file.size;
-    const show = (text: string, kind: Reply["kind"] = "system") => this.host.show(serverId, text, kind);
-    let shownQuarter = 0;
+    const quarters = quarterLines(size);
     const send: FileSend = new FileSend({
       file,
       passive,
@@ -520,12 +511,7 @@ export class Dcc {
         const other = host && otherHost(host, peer) ? `, not ${to}'s host ${shown(host)}` : "";
         show(`${to} connected from ${peer}${other}: sending ${name}.`);
       },
-      progress: (bytes) => {
-        const quarter = Math.floor((bytes / size) * 4);
-        if (size < 1024 * 1024 || quarter <= shownQuarter || quarter >= 4) return;
-        shownQuarter = quarter;
-        show(`${name} to ${to}: ${quarter * 25}% of ${formatSize(size)}, ${speed(send.rate)}`);
-      },
+      progress: (bytes) => quarters(bytes, (percent) => show(`${name} to ${to}: ${percent}% of ${formatSize(size)}, ${speed(send.rate)}`)),
       done: (end: TransferEnd) => {
         this.running.delete(id);
         if (end.ok) return show(`Sent ${name} to ${to} (${formatSize(size)}, ${speed(send.rate)}).`);
@@ -540,16 +526,21 @@ export class Dcc {
   private newToken(): string {
     for (;;) {
       const token = String(randomInt(1, 2 ** 31 - 1));
-      if (![...this.running.values()].some((r) => r.kind === "OUT" && r.token === token)) return token;
+      if (![...this.sendings()].some((r) => r.token === token)) return token;
     }
   }
 
   /** The passive offer of yours on `serverId` to `from` with `token`, still waiting for its answer. */
   private waitingAnswer(serverId: string, from: string, token: string): Sending | undefined {
-    for (const r of this.running.values()) {
-      if (r.kind === "OUT" && r.serverId === serverId && r.token === token && this.host.sameNick(serverId, r.to, from)) return r;
+    for (const r of this.sendings()) {
+      if (r.serverId === serverId && r.token === token && this.host.sameNick(serverId, r.to, from)) return r;
     }
     return undefined;
+  }
+
+  /** The files you send, offers that wait included. */
+  private *sendings(): Generator<Sending> {
+    for (const r of this.running.values()) if (r.kind === "OUT") yield r;
   }
 
   /**
@@ -566,18 +557,21 @@ export class Dcc {
 
   /**
    * A CTCP DCC in a NOTICE to you: "DCC REJECT SEND notes.txt" says that `source`
-   * declined a file of yours, so honk stops waiting for it. Anything else does nothing.
+   * declined a file of yours, so honk stops waiting for it. False for any other text,
+   * which is then a CTCP reply like others.
    */
-  reject(serverId: string, source: string, text: string): void {
+  reject(serverId: string, source: string, text: string): boolean {
     const m = /^REJECT SEND (.+)$/i.exec(text.trim());
-    if (!m) return;
+    if (!m) return false;
     const name = m[1]!.replace(/^"(.*)"$/, "$1");
     const from = parseSource(source).name;
-    for (const r of this.running.values()) {
-      if (r.kind !== "OUT" || r.serverId !== serverId || r.send.started || !this.host.sameNick(serverId, r.to, from)) continue;
-      if (r.name !== name) continue;
-      return r.send.cancel(`${shown(r.to)} declined it`);
+    for (const r of this.sendings()) {
+      if (r.serverId === serverId && !r.send.started && r.name === name && this.host.sameNick(serverId, r.to, from)) {
+        r.send.cancel(`${shown(r.to)} declined it`);
+        break;
+      }
     }
+    return true;
   }
 
   /** True if another offer may show on this server now, and counts it. */
@@ -614,6 +608,28 @@ function describe(offer: DccOffer, size = true): string {
   if (offer.type === "CHAT") return "a DCC chat";
   const name = `the file ${shown(safeFileName(offer.file))}`;
   return size && offer.size !== undefined ? `${name} (${formatSize(offer.size)})` : name;
+}
+
+/** Stops a transfer or a chat. */
+function stop(r: Running, reason: string): void {
+  if (r.kind === "SEND") r.receive.cancel(reason);
+  else if (r.kind === "OUT") r.send.cancel(reason);
+  else r.chat.close(reason);
+}
+
+/**
+ * The progress lines of a file of `size` bytes: one at each quarter of a file of 1 MB
+ * or more (/dcc shows the rest). Call the result with the bytes so far; it calls
+ * `line` with 25, 50 or 75 when a new quarter is reached.
+ */
+function quarterLines(size: number): (bytes: number, line: (percent: number) => void) => void {
+  let shownQuarter = 0;
+  return (bytes, line) => {
+    const quarter = Math.floor((bytes / size) * 4);
+    if (size < 1024 * 1024 || quarter <= shownQuarter || quarter >= 4) return;
+    shownQuarter = quarter;
+    line(quarter * 25);
+  };
 }
 
 /** A speed in bytes per second, as people read it: "1.2 MB/s". */
