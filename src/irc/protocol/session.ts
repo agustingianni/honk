@@ -875,7 +875,7 @@ export class Session implements Disposable {
     const away = this.o.away?.();
     const reg = new Registration({
       nick: this.o.nick,
-      ...(this.o.altNicks?.length ? { altNicks: this.o.altNicks } : {}),
+      altNicks: this.o.altNicks,
       username: this.account,
       realname: this.o.realname ?? this.o.nick,
       tls: target.tls,

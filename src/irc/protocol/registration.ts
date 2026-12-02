@@ -18,6 +18,7 @@
  * The timers around it (the 20 s SASL wait, the 60 s register wait) are in session.ts.
  */
 
+import { DEFAULT_CASEMAPPING, nameKey } from "../names.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, wholeNumber } from "./isupport.ts";
 import { authenticateLines, type Mechanism } from "./sasl.ts";
@@ -184,7 +185,7 @@ export class Registration {
   private altTries = 0;
   /** How many made-up nicks honk has tried. */
   private nickTries = 0;
-  /** Every nick sent at this login, in lower case. See isNew. */
+  /** Every nick sent at this login, folded as rfc1459 (no 005 yet). See isNew. */
   private readonly sentNicks = new Set<string>();
   /** The server sent 432 for the configured nick: honk makes up no nick from it. */
   private nickInvalid = false;
@@ -200,7 +201,7 @@ export class Registration {
 
   constructor(private readonly cfg: RegConfig) {
     this.nick = cfg.nick;
-    this.sentNicks.add(cfg.nick.toLowerCase());
+    this.isNew(cfg.nick);
     this.caps = cfg.caps ?? new Caps();
   }
 
@@ -432,7 +433,7 @@ export class Registration {
    */
   private onNickInvalid(m: Message): RegOut[] {
     const tried = this.nickParam(m);
-    if ((this.altTries === 0 && this.nickTries === 0) || tried === this.cfg.nick) this.nickInvalid = true;
+    if (this.nick === this.cfg.nick || tried === this.cfg.nick) this.nickInvalid = true;
     else if (this.nickTries > 0) this.sameLengthFrom ??= this.nickTries;
     return this.onNickTaken(m);
   }
@@ -457,7 +458,7 @@ export class Registration {
 
   /** True the first time: honk never sends the same nick twice at one login. */
   private isNew(nick: string): boolean {
-    const key = nick.toLowerCase();
+    const key = nameKey(nick, DEFAULT_CASEMAPPING);
     if (this.sentNicks.has(key)) return false;
     this.sentNicks.add(key);
     return true;

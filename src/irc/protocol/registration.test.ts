@@ -269,6 +269,14 @@ describe("Registration", () => {
     expect(fatalCode).toBe("nick-refused");
   });
 
+  test("altNicks: nicks that differ only by rfc1459 case are one nick, as the server sees them (#364)", () => {
+    const { sent } = talk({ altNicks: ["Goose[m]", "goose{M}", "gooseirc"] }, [
+      ":s 433 * goose :Nickname is already in use",
+      ":s 433 * Goose[m] :Nickname is already in use",
+    ]);
+    expect(sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK Goose[m]", "NICK gooseirc"]);
+  });
+
   test("433 with two params uses our own nick", () => {
     expect(talk({}, [":s 433 goose :Nickname overruled."]).events[0]).toMatchObject({ kind: "nick-retry", tried: "goose" });
   });

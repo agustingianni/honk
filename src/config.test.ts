@@ -413,6 +413,10 @@ describe("the altNicks setting (#364)", () => {
     expect(config.servers.map((s) => s.altNicks)).toEqual([["goose_", "gooseirc"], undefined]);
   });
 
+  test("an empty list is the same as no list", () => {
+    expect(load('{ "servers": [ { "host": "h", "altNicks": [] } ] }').servers[0]!.altNicks).toBeUndefined();
+  });
+
   test("an empty nick, a nick with a space, a nick that is not text, or no list is an error", () => {
     for (const altNicks of ['[""]', '["goose irc"]', "[1]", '"goose_"']) {
       expect(String(loadError(`{ "servers": [ { "host": "h", "altNicks": ${altNicks} } ] }`))).toContain(

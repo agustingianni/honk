@@ -161,7 +161,7 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
   if (!isNameList(value) || value.some((v) => v === "" || /\s/.test(v))) {
     throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
   }
-  return value;
+  return value.length > 0 ? value : undefined;
 }
 
 /**
