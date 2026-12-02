@@ -628,12 +628,12 @@ lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the
 password itself never goes to the server, and the server proves that it knows
 your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
-tries the next mechanism the server lists, PLAIN last, on the same connection.
-`scram` uses SCRAM only, and stops on a server without it. `authMethod` `sasl`, `scram` or `NickServ` without a `password`
-(in the config, or from `--server host --password`) is an error, because honk
-would connect without logging in. `--password` keeps the server's
-`authMethod`; `--sasl` switches it to `sasl`, unless it is `scram` or
-`saslExternal`.
+tries PLAIN once on the same connection, if the server lists it.
+`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`sasl`, `scram` or `NickServ` without a `password` (in the config, or from
+`--server host --password`) is an error, because honk would connect without
+logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
+to `sasl`, unless it is `scram` or `saslExternal`.
 
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate

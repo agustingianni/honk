@@ -317,20 +317,43 @@ describe("Registration", () => {
         expect(sent.at(-1)).toBe(`AUTHENTICATE ${first}`);
       });
 
-      test("904 to each: the next one the server lists, down to PLAIN, then sasl-failed", () => {
+      test("904: one SCRAM, then PLAIN, then sasl-failed: a wrong password costs two tries, not three", () => {
         const { sent, fatalCode } = talk(sasl(), [
           ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256,SCRAM-SHA-512",
           ":s CAP * ACK :sasl",
           ":s 904 u :SASL authentication failed",
           ":s 904 u :SASL authentication failed",
+        ]);
+        expect(sent.filter((l) => /^AUTHENTICATE [A-Z]/.test(l))).toEqual(["AUTHENTICATE SCRAM-SHA-512", "AUTHENTICATE PLAIN"]);
+        expect(fatalCode).toBe("sasl-failed");
+      });
+
+      test("scram on a server with both: a 904 to SCRAM-SHA-512 is sasl-failed, no SCRAM-SHA-256", () => {
+        const { sent, fatalCode } = talk(scramOnly(), [
+          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256,SCRAM-SHA-512",
+          ":s CAP * ACK :sasl",
           ":s 904 u :SASL authentication failed",
         ]);
-        expect(sent.filter((l) => /^AUTHENTICATE [A-Z]/.test(l))).toEqual([
-          "AUTHENTICATE SCRAM-SHA-512",
-          "AUTHENTICATE SCRAM-SHA-256",
-          "AUTHENTICATE PLAIN",
-        ]);
+        expect(sent).not.toContain("AUTHENTICATE SCRAM-SHA-256");
         expect(fatalCode).toBe("sasl-failed");
+      });
+
+      test("no list in CAP LS, then 908 with one: the listed mechanism after the 904", () => {
+        const { sent, fatalCode } = talk(scramOnly(), [
+          ":s CAP * LS :sasl",
+          ":s CAP * ACK :sasl",
+          ":s 908 u PLAIN,EXTERNAL,SCRAM-SHA-512 :are available SASL mechanisms",
+          ":s 904 u :SASL authentication failed",
+        ]);
+        expect(fatalCode).toBeUndefined();
+        expect(sent.filter((l) => /^AUTHENTICATE [A-Z]/.test(l))).toEqual(["AUTHENTICATE SCRAM-SHA-256", "AUTHENTICATE SCRAM-SHA-512"]);
+      });
+
+      test("908 that lists only the refused one, or none of honk's, is still sasl-mech-unavailable", () => {
+        for (const list of ["SCRAM-SHA-256", "EXTERNAL"]) {
+          const { fatalCode } = talk(scramOnly(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl", `:s 908 u ${list} :are available SASL mechanisms`]);
+          expect(fatalCode).toBe("sasl-mech-unavailable");
+        }
       });
 
       test("scram: SCRAM-SHA-512 on Libera; on a PLAIN-only server the fatal names both", () => {

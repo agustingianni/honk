@@ -860,8 +860,8 @@ describe("Session: subscribe()", () => {
 });
 
 /**
- * The server side of SCRAM-SHA-256 for `password`: the answers to the client's first
- * and final messages. `proof` false sends a wrong server signature.
+ * The server side of SCRAM for `password`, with SHA-256 or SHA-512 (`hash`): the answers
+ * to the client's first and final messages. `proof` false sends a wrong server signature.
  */
 function scramServer(password: string, proof = true, hash: "sha256" | "sha512" = "sha256") {
   const salt = Buffer.from("salty salt");

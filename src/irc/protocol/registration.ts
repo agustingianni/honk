@@ -185,6 +185,8 @@ export class Registration {
   private saslIn = "";
   /** The listed mechanisms after `mech`, best first: the next is tried after a 904. */
   private next: Mechanism[] = [];
+  /** The mechanisms honk sent "AUTHENTICATE <name>" for on this connection. */
+  private readonly tried = new Set<Mechanism>();
   /** The server's SASL mechanism list from CAP LS, maybe empty. */
   private offered: readonly string[] = [];
   private sentAway = false;
@@ -261,6 +263,7 @@ export class Registration {
         // the password, and PLAIN would only hand it over.
         if (this.next.length > 0 && !this.mech?.done?.()) {
           this.mech = this.next.shift()!;
+          this.tried.add(this.mech);
           this.saslIn = "";
           return [send(`AUTHENTICATE ${this.mech.name}`)];
         }
@@ -268,8 +271,14 @@ export class Registration {
       case "902":
       case "905":
         return [fatal(this.saslFailed(m.command, last(m)))];
-      case "908":
-        return [fatal({ code: "sasl-mech-unavailable", wanted: this.mech?.name ?? "", offered: mechList(m.params[1] ?? "") })];
+      case "908": {
+        // The list comes before the 904 (Solanum, Atheme), as when CAP LS had none: the
+        // 904 then moves to the best one honk has.
+        const offered = mechList(m.params[1] ?? "");
+        this.next = this.listed(offered);
+        if (this.next.length > 0) return [];
+        return [fatal({ code: "sasl-mech-unavailable", wanted: this.mech?.name ?? "", offered })];
+      }
       case "432":
         return this.onNickInvalid(m);
       case "433":
@@ -377,10 +386,10 @@ export class Registration {
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
       const offered = (this.offered = mechList(v));
       if (offered.length > 0) {
-        const all = [...(this.cfg.saslFirst ?? []), this.mech];
-        const listed = all.filter((x) => offered.includes(x.name));
+        const listed = this.listed(offered);
         if (listed.length === 0) {
-          return [...out, fatal({ code: "sasl-mech-unavailable", wanted: all.map((x) => x.name).join(" or "), offered })];
+          const wanted = [...(this.cfg.saslFirst ?? []), this.mech].map((x) => x.name).join(" or ");
+          return [...out, fatal({ code: "sasl-mech-unavailable", wanted, offered })];
         }
         [this.mech, ...this.next] = listed as [Mechanism, ...Mechanism[]];
       }
@@ -416,9 +425,22 @@ export class Registration {
     if (this.mech) {
       if (!this.caps.enabled.has("sasl")) return [fatal({ code: "sasl-unavailable" })];
       this.phase = "sasl";
+      this.tried.add(this.mech);
       return [send(`AUTHENTICATE ${this.mech.name}`)];
     }
     return this.capEnd();
+  }
+
+  /**
+   * honk's mechanisms in `offered`, best first, not tried yet, with one SCRAM at most:
+   * after a 904 to one SCRAM, another would fail the same way with a wrong password, and
+   * each failure counts toward the server's limit (ergo throttles logins).
+   */
+  private listed(offered: readonly string[]): Mechanism[] {
+    const all = [...(this.cfg.saslFirst ?? []), ...(this.cfg.sasl ? [this.cfg.sasl] : [])];
+    const ok = all.filter((x) => offered.includes(x.name) && !this.tried.has(x));
+    const scram = ok.find((x) => x.name.startsWith("SCRAM-"));
+    return ok.filter((x) => !x.name.startsWith("SCRAM-") || x === scram);
   }
 
   /**
