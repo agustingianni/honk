@@ -353,8 +353,12 @@ export class Dcc {
           try {
             renameSync(file.part, file.path);
           } catch (err) {
-            rmSync(file.part, { force: true });
-            rmSync(file.path, { force: true });
+            try {
+              rmSync(file.part, { force: true });
+              rmSync(file.path, { force: true });
+            } catch {
+              // Something else is at the path now, such as a folder: leave it.
+            }
             const reason = shown((err as NodeJS.ErrnoException).code ?? (err as Error).message);
             return this.host.show(w.serverId, `Can't save ${name} from ${nick}: ${reason}. honk deleted it.`, "error");
           }

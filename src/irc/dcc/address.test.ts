@@ -6,7 +6,10 @@ const NONE: Interfaces = {};
 
 /** A home network that gives each device a global IPv6 address, and a VPS with a public IPv4 one. */
 const HOME: Interfaces = {
-  lo0: [{ address: "127.0.0.1", cidr: "127.0.0.1/8", family: "IPv4" }],
+  lo0: [
+    { address: "127.0.0.1", cidr: "127.0.0.1/8", family: "IPv4" },
+    { address: "fe80::1", cidr: "fe80::1/64", family: "IPv6" },
+  ],
   en0: [
     { address: "192.168.1.20", cidr: "192.168.1.20/24", family: "IPv4" },
     { address: "2a02:1:2:3::99", cidr: "2a02:1:2:3::99/64", family: "IPv6" },
@@ -81,6 +84,8 @@ describe("refusal", () => {
     expect(refusal("169.254.169.254", 8080, false, NONE)).toBe(why);
     expect(refusal("169.254.169.254", 8080, true, NONE)).toBe(why);
     expect(refusal("fe80::5", 5000, true, NONE)).toBe("fe80::5 is a link-local address, which no DCC sender uses");
+    // Also this computer's own: with no zone, fe80::1 may as well be the router.
+    expect(refusal("fe80::1", 5000, true, HOME)).toBe("fe80::1 is a link-local address, which no DCC sender uses");
   });
 
   test("multicast and reserved addresses are refused even with the LAN allowed", () => {

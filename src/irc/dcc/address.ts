@@ -52,7 +52,7 @@ function blockList(subnets: readonly string[]): BlockList {
 /** Loopback, told apart from the rest of isPrivateAddress for the line's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);
 
-/** Link-local: only on the network a machine is plugged into. isPrivateAddress counts them too, so this comes first. */
+/** Link-local: only on the network a machine is plugged into. isPrivateAddress counts them too, so this comes before the LAN check. */
 const LINK_LOCAL = blockList(["169.254.0.0/16", "fe80::/10"]);
 
 /** IANA special-purpose ranges that are not LAN or loopback, and every multicast range. */
@@ -91,8 +91,10 @@ export function addressScope(address: string, interfaces: Interfaces = networkIn
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
   const ip = mapped ?? address;
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
-  if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
+  // Link-local first, even for this computer's own fe80:: address: without a zone such
+  // as %lo0, which an offer can't carry, fe80::1 may be the router on en0 as well.
   if (LINK_LOCAL.check(ip, family)) return "linklocal";
+  if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
   // The same rule that decides where a password may go in plain text (session.ts):
   // the private ranges, and the subnets of this computer's interfaces.
   if (isLocalAddress(ip, interfaces)) return "lan";
