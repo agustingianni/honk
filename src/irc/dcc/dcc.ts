@@ -455,12 +455,14 @@ export class Dcc {
       return say(`honk sends at most ${MAX_SENDING} files at once. Wait for one to end, or stop one with /dcc close.`, "error");
     }
     const route = sendRoute(this.settings, this.host.localAddress(serverId));
-    if ("error" in route) return say(`Can't send ${shown(path)}: ${route.error}.`, "error");
+    // The path you typed, whole: shown() would cut a long one.
+    const typed = withoutControls(path);
+    if ("error" in route) return say(`Can't send ${typed}: ${route.error}.`, "error");
     let file: LocalFile;
     try {
       file = openToSend(path);
     } catch (err) {
-      return say(`Can't send ${shown(path)}: ${shown((err as Error).message)}.`, "error");
+      return say(`Can't send ${typed}: ${withoutControls((err as Error).message)}.`, "error");
     }
     const id = this.nextId++;
     const to = shown(nick);
@@ -511,7 +513,7 @@ export class Dcc {
       timeouts: this.timeouts,
       now: () => this.clock.now(),
       connected: (peer) => {
-        if (passive) return show(`Connected to ${to} at ${peer}: sending ${name}.`);
+        if (passive) return show(`Connected to ${to}: sending ${name}.`);
         // Not a refusal: behind NAT, a bouncer, or IPv6 next to IPv4 the address is
         // another, and a cloak is no address at all. The line lets you see it.
         const host = this.host.hostOf(serverId, nick);
@@ -558,6 +560,7 @@ export class Dcc {
     sending.token = undefined;
     const why = refusal(answer.address, answer.port, this.settings.allowLan);
     if (why) return sending.send.cancel(`honk refused ${shown(sending.to)}'s answer: ${why}`);
+    this.host.show(sending.serverId, `${shown(sending.to)} answered: connecting to ${answer.address} port ${answer.port}...`, "system");
     sending.send.connect(answer.address, answer.port);
   }
 

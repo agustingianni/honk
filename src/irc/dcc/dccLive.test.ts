@@ -200,7 +200,8 @@ describe("DCC between two clients through fakeircd", () => {
     bob.handleInput(`/ctcp sender ${receiver.answer("notes.txt", 5000, token!)}`);
     expect(new Uint8Array(await receiver.finished)).toEqual(data);
     await until(() => texts(sender, "*status").some((t) => t.startsWith("Sent notes.txt to bob (4.9 KB, ")));
-    expect(texts(sender, "*status")).toContain("Connected to bob at 127.0.0.1: sending notes.txt.");
+    expect(texts(sender, "*status")).toContain(`bob answered: connecting to 127.0.0.1 port ${receiver.port}...`);
+    expect(texts(sender, "*status")).toContain("Connected to bob: sending notes.txt.");
     receiver.stop();
     sender.disconnectAll();
   });

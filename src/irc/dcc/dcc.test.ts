@@ -380,7 +380,8 @@ describe("/dcc send", () => {
     dcc.offer("lab", "bob!b@h", bob.answer("notes.txt", 1200, token!).slice(4));
     expect(new Uint8Array(await bob.finished)).toEqual(data);
     await until(() => shown.some((l) => l.startsWith("Sent")));
-    expect(shown).toContain("Connected to bob at 127.0.0.1: sending notes.txt.");
+    expect(shown).toContain("bob answered: connecting to 127.0.0.1 port " + bob.port + "...");
+    expect(shown).toContain("Connected to bob: sending notes.txt.");
     bob.stop();
   });
 
