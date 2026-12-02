@@ -1029,10 +1029,13 @@ export function Omnibox({
       return;
     }
     if (channelServer && matches(key, "reloadChannels")) {
+      // Not also to the query input.
+      key.preventDefault();
       onRequestChannels(channelServer.id, { includeSmall });
       return;
     }
     if (channelServer?.canListSmall && matches(key, "smallChannels")) {
+      key.preventDefault();
       onRequestChannels(channelServer.id, { includeSmall: !includeSmall });
       return;
     }
