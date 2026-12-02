@@ -232,7 +232,7 @@ export interface SessionOptions {
   readonly authMethod?: AuthMethod;
   /**
    * Send a password over a connection without TLS to a public address. Without it,
-   * such an attempt stops before it sends anything (#153). See isPrivateAddress (src/net/localAddress.ts).
+   * such an attempt stops before it sends anything (#153). See isLocalAddress (src/net/localAddress.ts).
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
