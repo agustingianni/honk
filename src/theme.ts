@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import { nameKey } from "./irc/names.ts";
 import { builtinThemes, DEFAULT_THEME_ID, type Theme } from "./themes/index.ts";
+import { colorDistance } from "./themes/scheme.ts";
 
 // The colors in use. Components read this object directly. applyTheme copies
 // another theme's colors into it, so the object itself never changes, and a
@@ -31,6 +32,44 @@ export function useThemeVersion(): number {
 }
 
 export function nickColor(nick: string): string {
+  return theme.nickPalette[nickIndex(nick)]!;
+}
+
+/**
+ * Two palette colors closer than this look alike: two teals such as #4fd6be and #73daca
+ * (0.034 apart). Orange and yellow (#e0af68 and #ffc777, 0.08) still tell apart. See
+ * colorDistance.
+ */
+export const LOOK_ALIKE = 0.09;
+
+/**
+ * The colors of the servers' names in the sidebar, in its order. Each starts from the
+ * color of its name as a nick. If that color is taken by a server above, or looks like
+ * one that is, it moves on to the next one in the palette that looks different from all
+ * of them. So the servers differ while the palette has enough different colors:
+ *
+ *   serverColors(["libera.chat", "OFTC", "work"])  -> #e0af68, #4fd6be, #b4f9f8
+ *   ("work" is #73daca as a nick, a teal like OFTC's: it takes the next, a pale cyan)
+ *
+ * Once none looks different, a server takes a color no server has, then its own.
+ */
+export function serverColors(names: readonly string[]): string[] {
+  const palette = theme.nickPalette;
+  const used: string[] = [];
+  return names.map((name) => {
+    const start = nickIndex(name);
+    const order = palette.map((_, k) => palette[(start + k) % palette.length]!);
+    const color =
+      order.find((c) => used.every((u) => colorDistance(c, u) >= LOOK_ALIKE)) ??
+      order.find((c) => !used.includes(c)) ??
+      palette[start]!;
+    used.push(color);
+    return color;
+  });
+}
+
+/** Where `nick` falls in the nick palette. */
+function nickIndex(nick: string): number {
   let hash = 2166136261;
   // Folded with rfc1459 and then lowercased, whatever the server's casemapping, so one
   // nick spelled two ways ("Alice^", "alice~", "Ärger", "ärger") keeps one color. This
@@ -40,7 +79,7 @@ export function nickColor(nick: string): string {
     hash ^= lower.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  return theme.nickPalette[Math.abs(hash) % theme.nickPalette.length]!;
+  return Math.abs(hash) % theme.nickPalette.length;
 }
 
 export function prefixColor(prefix: string): string {

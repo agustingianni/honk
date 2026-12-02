@@ -1,6 +1,6 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
-import { theme } from "../theme.ts";
+import { serverColors, theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
@@ -328,6 +328,9 @@ export function Sidebar({
     return server && buf ? [{ server, buf, bufName: pin.buffer }] : [];
   });
   const pinnedKeys = new Set(pinnedRows.map((row) => rowKey(row.server.id, row.bufName)));
+  // Each server's name has its own color, picked from its name as a nick's is, so the
+  // servers differ at a glance.
+  const colors = serverColors(servers.map((server) => server.name));
   const withServer = servers.length > 1;
   const isActive = (serverId: string, bufName: string) =>
     active?.serverId === serverId && active.buffer === bufName;
@@ -384,6 +387,7 @@ export function Sidebar({
         )}
         {servers.map((server, i) => {
           const st = statusIndicator(server.status);
+          const headerColor = colors[i]!;
           const reconnects = canConnect(server);
           return (
             // The header's bottom padding already spaces the first group; later ones get a gap.
@@ -412,7 +416,7 @@ export function Sidebar({
                   return (
                     <>
                       <text>
-                        <span fg={theme.fgBright}>
+                        <span fg={headerColor}>
                           <strong>{name}</strong>
                         </span>
                         {suffix && <span fg={theme.fgMuted}>{suffix}</span>}

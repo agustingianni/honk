@@ -366,6 +366,34 @@ export function mix(a: string, b: string, amount: number): string {
   );
 }
 
+/**
+ * How different two colors look: the distance between them in OKLab, a color space
+ * where equal distances look about equally different. 0 is the same color. Two teals
+ * that are hard to tell apart, #4fd6be and #73daca, are 0.034 apart; orange #e0af68
+ * and yellow #ffc777 are 0.08; blue #7aa2f7 and cyan #7dcfff are 0.12.
+ */
+export function colorDistance(a: string, b: string): number {
+  const [l1, a1, b1] = oklab(a);
+  const [l2, a2, b2] = oklab(b);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+/** `hex` in OKLab: lightness, then green-red, then blue-yellow. See oklab.com. */
+function oklab(hex: string): [number, number, number] {
+  const [r, g, b] = channels(hex).map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
 function luminance(hex: string): number {
   const [r, g, b] = channels(hex).map((v) => {
     const c = v / 255;
