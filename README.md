@@ -635,7 +635,7 @@ curl -fL -o ~/.config/honk/config.json \
 
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
-(`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
+(`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 When the server refuses your `nick` at login, because someone else has it or
@@ -656,10 +656,17 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 ```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
-`authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
+`sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera
+lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the
+password itself never goes to the server, and the server proves that it knows
+your password too; when that proof is wrong, honk stops and does not try PLAIN.
+When the server refuses SCRAM (an account may have no SCRAM key yet), honk
+tries PLAIN once on the same connection, if the server lists it.
+`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`sasl`, `scram` or `NickServ` without a `password` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
-to `sasl`, unless it is `saslExternal`.
+to `sasl`, unless it is `scram` or `saslExternal`.
 
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate

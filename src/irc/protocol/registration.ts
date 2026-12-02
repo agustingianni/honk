@@ -20,8 +20,8 @@
 
 import { DEFAULT_CASEMAPPING, nameKey } from "../names.ts";
 import { formatMessage, type Message } from "./message.ts";
-import { Caps, parseCapList, wholeNumber } from "./isupport.ts";
-import { authenticateLines, type Mechanism } from "./sasl.ts";
+import { Caps, parseCapList, parseKv, wholeNumber } from "./isupport.ts";
+import { authenticateLines, SaslAbort, type Mechanism } from "./sasl.ts";
 
 export interface RegConfig {
   readonly nick: string;
@@ -31,7 +31,13 @@ export interface RegConfig {
   readonly realname: string;
   /** PASS. soju and ZNC take the account password here. */
   readonly serverPassword?: string;
-  readonly sasl?: Mechanism;
+  /**
+   * The SASL mechanisms honk may use, best first: [SCRAM-SHA-512, SCRAM-SHA-256, PLAIN]
+   * for authMethod "sasl" (#376). honk asks for the first one the server's sasl cap
+   * lists, and after a 904 tries the next listed one. A server without a list gets the
+   * last one.
+   */
+  readonly sasl?: readonly Mechanism[];
   /** True when the link is TLS. It decides what an sts cap means. */
   readonly tls: boolean;
   /** The caps honk asks for, when the server offers them. Never "all": ergo drops a client for one it forbids. */
@@ -59,15 +65,20 @@ export const PRE_AWAY_CAP = "draft/pre-away";
 /** The cap of REGISTER and VERIFY: /register makes an account. See src/irc/accountRegistration.ts. */
 export const ACCOUNT_REGISTRATION_CAP = "draft/account-registration";
 
+const isScram = (m: Mechanism): boolean => m.name.startsWith("SCRAM-");
+
 /** A SASL mechanism list, "PLAIN,EXTERNAL", from CAP LS or 908. An empty list gives []. */
 const mechList = (v: string): string[] => v.split(",").filter(Boolean);
 
 /** Why honk stops for good. A retry would get the same answer. */
 export type Fatal =
   | { readonly code: "sasl-unavailable" }
-  /** `wanted` is the mechanism honk asked for; `offered` is the server's list, maybe empty. */
+  /** `wanted` is the mechanism honk asked for, or its choices ("A or B"); `offered` is the server's list, maybe empty. */
   | { readonly code: "sasl-mech-unavailable"; readonly wanted: string; readonly offered: readonly string[] }
-  | { readonly code: "sasl-failed"; readonly numeric: string; readonly text: string }
+  /** `plainMayWork`: SCRAM was refused, honk had no PLAIN to try, and the server offers it: authMethod "sasl" would try it. */
+  | { readonly code: "sasl-failed"; readonly numeric: string; readonly text: string; readonly plainMayWork?: true }
+  /** honk sent "AUTHENTICATE *": the server's SASL message was wrong (a SaslAbort). `text` says how. */
+  | { readonly code: "sasl-aborted"; readonly text: string }
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
@@ -113,7 +124,8 @@ export type RegOut =
 const NICK_RETRIES = 3;
 const REQ_BYTES = 400;
 
-type Phase = "ls" | "req" | "sasl" | "end" | "done";
+/** "aborted": honk sent "AUTHENTICATE *" and stopped, so the server's answers don't count. */
+type Phase = "ls" | "req" | "sasl" | "end" | "done" | "aborted";
 
 const send = (line: string): RegOut => ({ kind: "send", line });
 const fatal = (reason: Fatal): RegOut => ({ kind: "fatal", reason });
@@ -144,19 +156,6 @@ export function stsOut(value: string, tls: boolean): RegOut | undefined {
 
 /** One year, as Chrome caps HSTS max-age: a typo or a hostile server can't pin a host for ages. */
 export const MAX_STS_DURATION = 31_536_000;
-
-/** A cap value, "port=6697,duration=300" -> a map; "" for a key alone, as "email-required". */
-export function parseKv(value: string): ReadonlyMap<string, string> {
-  return new Map(
-    value
-      .split(",")
-      .filter(Boolean)
-      .map((p) => {
-        const eq = p.indexOf("=");
-        return eq === -1 ? [p, ""] : [p.slice(0, eq), p.slice(eq + 1)];
-      }),
-  );
-}
 
 /** Packs cap names into "CAP REQ" lines whose list stays under REQ_BYTES. */
 function packReq(names: readonly string[]): string[] {
@@ -192,6 +191,14 @@ export class Registration {
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
+  /** The SASL mechanism in use: the best of `sasl` that CAP LS lists, else the last one. */
+  private mech: Mechanism | undefined;
+  /** The base64 of a server AUTHENTICATE message sent in 400-byte chunks, so far. */
+  private saslIn = "";
+  /** The listed mechanisms after `mech`, best first: the next is tried after a 904. */
+  private next: Mechanism[] = [];
+  /** The mechanisms honk sent "AUTHENTICATE <name>" for on this connection. */
+  private readonly tried = new Set<Mechanism>();
   private sentAway = false;
   /** For ignoredCap: a line other than CAP or ERROR came, and a CAP line came. */
   private heard = false;
@@ -203,6 +210,12 @@ export class Registration {
     this.nick = cfg.nick;
     this.isNew(cfg.nick);
     this.caps = cfg.caps ?? new Caps();
+    this.mech = cfg.sasl?.at(-1);
+  }
+
+  /** The SASL mechanism in use, or to be used: the trace shows its name. */
+  get mechanism(): Mechanism | undefined {
+    return this.mech;
   }
 
   get done(): boolean {
@@ -233,7 +246,7 @@ export class Registration {
     if (m.command === "CAP") this.heardCap = true;
     else if (m.command !== "ERROR") this.heard = true;
     if (m.command === "PING") return [send(pong(m))];
-    if (this.phase === "done") return [];
+    if (this.phase === "done" || this.phase === "aborted") return [];
     if (this.cfg.plaintextHold) return this.onHold(m, this.cfg.plaintextHold.address);
     switch (m.command) {
       case "CAP":
@@ -244,19 +257,40 @@ export class Registration {
         this.account = m.params[2];
         return [];
       case "903":
+        if (this.serverUnproved) {
+          return [fatal({ code: "sasl-aborted", text: `The server said you are logged in, but skipped its ${this.mech?.name} proof, so it may not be the real server.` })];
+        }
+      // falls through
       case "907":
         this.saslDone = true;
         return this.capEnd();
       case "906":
-        // honk never aborts with "AUTHENTICATE *", so the server did: the services are
-        // down. Solanum still offers sasl then, and answers 906. They may come back.
+        // Not after honk's own "AUTHENTICATE *" (the "aborted" phase drops it), so the
+        // server aborted: the services are down. Solanum still offers sasl then, and
+        // answers 906. They may come back.
         return [{ kind: "retry", why: `the server's SASL service is not answering (906 ${last(m)})` }];
-      case "902":
       case "904":
+        // An account made before the server had SCRAM may have no SCRAM key, and PLAIN
+        // logged it in before (#376). Not after the server's proof: then the server knew
+        // the password, and PLAIN would only hand it over.
+        if (this.next.length > 0 && !this.mech?.done?.()) {
+          this.mech = this.next.shift()!;
+          this.tried.add(this.mech);
+          this.saslIn = "";
+          return [send(`AUTHENTICATE ${this.mech.name}`)];
+        }
+      // falls through
+      case "902":
       case "905":
-        return [fatal({ code: "sasl-failed", numeric: m.command, text: last(m) })];
-      case "908":
-        return [fatal({ code: "sasl-mech-unavailable", wanted: this.cfg.sasl?.name ?? "", offered: mechList(m.params[1] ?? "") })];
+        return [fatal(this.saslFailed(m.command, last(m)))];
+      case "908": {
+        // The list comes before the 904 (Solanum, Atheme), as when CAP LS had none: the
+        // 904 then moves to the best one honk has.
+        const offered = mechList(m.params[1] ?? "");
+        this.next = this.listed(offered);
+        if (this.next.length > 0) return [];
+        return [fatal({ code: "sasl-mech-unavailable", wanted: this.mech?.name ?? "", offered })];
+      }
       case "432":
         return this.onNickInvalid(m);
       case "433":
@@ -269,11 +303,11 @@ export class Registration {
         return [fatal({ code: "banned", text: last(m) })];
       case "421":
         if (m.params[1]?.toUpperCase() !== "CAP") return [];
-        if (this.cfg.sasl) return [fatal({ code: "sasl-unavailable" })];
+        if (this.mech) return [fatal({ code: "sasl-unavailable" })];
         this.phase = "end"; // a server without CAP: NICK and USER are enough
         return [];
       case "001":
-        if (this.cfg.sasl && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
+        if (this.mech && !this.saslDone) return [fatal({ code: "sasl-unavailable" })];
         this.nick = m.params[0] ?? this.nick;
         this.phase = "done";
         return [
@@ -359,16 +393,21 @@ export class Registration {
     // An upgrade goes before anything else.
     if (sts?.kind === "sts-upgrade") return [sts];
     if (sts) out.push(sts);
-    const mech = this.cfg.sasl;
-    if (mech) {
+    if (this.mech) {
       const v = this.caps.offered.get("sasl");
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
-      if (v !== "" && !v.split(",").includes(mech.name)) {
-        return [...out, fatal({ code: "sasl-mech-unavailable", wanted: mech.name, offered: mechList(v) })];
+      const offered = mechList(v);
+      if (offered.length > 0) {
+        const listed = this.listed(offered);
+        if (listed.length === 0) {
+          const wanted = (this.cfg.sasl ?? []).map((x) => x.name).join(" or ");
+          return [...out, fatal({ code: "sasl-mech-unavailable", wanted, offered })];
+        }
+        [this.mech, ...this.next] = listed as [Mechanism, ...Mechanism[]];
       }
     }
     const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.caps.offered.has(c));
-    if (mech) want.push("sasl");
+    if (this.mech) want.push("sasl");
     if (want.length === 0) return [...out, ...this.capEnd()];
     this.phase = "req";
     for (const c of want) this.waiting.add(c);
@@ -389,25 +428,69 @@ export class Registration {
       }
       return out.length > 0 ? out : this.afterReplies();
     }
-    if (names[0] === "sasl" && this.cfg.sasl) return [fatal({ code: "sasl-unavailable" })];
+    if (names[0] === "sasl" && this.mech) return [fatal({ code: "sasl-unavailable" })];
     return this.afterReplies();
   }
 
   private afterReplies(): RegOut[] {
     if (this.phase !== "req" || this.waiting.size > 0) return [];
-    if (this.cfg.sasl) {
+    if (this.mech) {
       if (!this.caps.enabled.has("sasl")) return [fatal({ code: "sasl-unavailable" })];
       this.phase = "sasl";
-      return [send(`AUTHENTICATE ${this.cfg.sasl.name}`)];
+      this.tried.add(this.mech);
+      return [send(`AUTHENTICATE ${this.mech.name}`)];
     }
     return this.capEnd();
   }
 
+  /**
+   * honk's mechanisms in `offered`, best first, not tried yet, with one SCRAM at most:
+   * after a 904 to one SCRAM, another would fail the same way with a wrong password, and
+   * each failure counts toward the server's limit (ergo throttles logins).
+   */
+  private listed(offered: readonly string[]): Mechanism[] {
+    const ok = (this.cfg.sasl ?? []).filter((x) => offered.includes(x.name) && !this.tried.has(x));
+    const scram = ok.find(isScram);
+    return ok.filter((x) => !isScram(x) || x === scram);
+  }
+
+  /** The mechanism in use has a server proof (SCRAM), and it has not come yet. */
+  private get serverUnproved(): boolean {
+    return this.mech?.done !== undefined && !this.mech.done();
+  }
+
+  /**
+   * A refused SCRAM login with authMethod "scram" (no PLAIN to fall back to) on a server
+   * that offers PLAIN: the account may have no SCRAM key, and "sasl" would try PLAIN.
+   */
+  private saslFailed(numeric: string, text: string): Fatal {
+    const hasPlain = (this.cfg.sasl ?? []).some((x) => x.name === "PLAIN");
+    const offered = mechList(this.caps.offered.get("sasl") ?? "");
+    const plainMayWork = !hasPlain && this.mech && isScram(this.mech) && offered.includes("PLAIN");
+    return { code: "sasl-failed", numeric, text, ...(plainMayWork ? { plainMayWork: true } : {}) };
+  }
+
+  /**
+   * A server message comes as authenticateLines() sends ours: base64 in chunks of 400,
+   * the last one shorter, or "+" after a last chunk of exactly 400.
+   */
   private onAuthenticate(m: Message): RegOut[] {
-    if (this.phase !== "sasl" || !this.cfg.sasl) return [];
+    if (this.phase !== "sasl" || !this.mech) return [];
     const arg = m.params[0] ?? "";
-    const challenge = arg === "+" ? new Uint8Array(0) : new Uint8Array(Buffer.from(arg, "base64"));
-    return authenticateLines(this.cfg.sasl.respond(challenge)).map(send);
+    if (arg !== "+") this.saslIn += arg;
+    if (arg.length === 400) return [];
+    const challenge = new Uint8Array(Buffer.from(this.saslIn, "base64"));
+    this.saslIn = "";
+    try {
+      // No reply: a SCRAM e= refusal. Atheme sends its 904 right after it, and the 904
+      // picks PLAIN or sasl-failed. Without a 904, the session's SASL timer ends the attempt.
+      const reply = this.mech.respond(challenge);
+      return reply ? authenticateLines(reply).map(send) : [];
+    } catch (e) {
+      if (!(e instanceof SaslAbort)) throw e;
+      this.phase = "aborted";
+      return [send("AUTHENTICATE *"), fatal({ code: "sasl-aborted", text: e.message })];
+    }
   }
 
   /**

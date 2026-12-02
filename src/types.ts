@@ -4,7 +4,7 @@ import type { LogSettings } from "./log/log.ts";
 import type { KeyOverrides } from "./keys.ts";
 
 /** The values of a server's "authMethod" config key. */
-export const AUTH_METHODS = ["sasl", "saslExternal", "NickServ"] as const;
+export const AUTH_METHODS = ["sasl", "scram", "saslExternal", "NickServ"] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
 /** A Bouncer honk can tell from its caps and 005 lines (see Session.bouncer). */

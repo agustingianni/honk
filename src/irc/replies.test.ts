@@ -146,12 +146,25 @@ describe("describeEnd", () => {
     );
   });
 
+  test("a refused SCRAM login says the account may have no SCRAM key (#376)", () => {
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-failed", numeric: "904", text: "failed", plainMayWork: true } }, at)).toBe(
+      'Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config. If they are right, the server may have no SCRAM key for the account: with "authMethod": "sasl", honk tries PLAIN after SCRAM. Then start honk again.',
+    );
+  });
+
+  test("an aborted SASL login says why, and that honk stopped (#376)", () => {
+    const text = "The server's SCRAM proof is wrong: it does not know your password, so it may not be the real server.";
+    expect(describeEnd({ why: "x", fatal: { code: "sasl-aborted", text } }, at)).toBe(
+      `Login failed: ${text} honk stopped reconnecting. Type /connect to try again.`,
+    );
+  });
+
   test("advice that needs a config change says to start honk again: honk reads the config only when it starts", () => {
     expect(describeEnd({ why: "x", fatal: { code: "sasl-unavailable" } }, at)).toBe(
       "Login failed: this server does not offer SASL login. honk stopped reconnecting. Remove the password from your config, or set authMethod, then start honk again.",
     );
     expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: ["EXTERNAL"] } }, at)).toBe(
-      'Login failed: honk asked to log in with SASL PLAIN, but this server only allows EXTERNAL. honk stopped reconnecting. Check authMethod in your config ("sasl" is PLAIN, "saslExternal" is EXTERNAL), then start honk again.',
+      'Login failed: honk asked to log in with SASL PLAIN, but this server only allows EXTERNAL. honk stopped reconnecting. Check authMethod in your config ("sasl" is SCRAM or PLAIN, "scram" is SCRAM-SHA-512 or SCRAM-SHA-256, "saslExternal" is EXTERNAL), then start honk again.',
     );
     expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: [] } }, at)).toStartWith(
       "Login failed: honk asked to log in with SASL PLAIN, but this server does not say which SASL methods it allows.",

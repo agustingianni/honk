@@ -493,14 +493,21 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
     switch (f.code) {
       case "tls-failed":
         return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
-      case "sasl-failed":
-        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config, then ${RESTART}.`;
+      case "sasl-failed": {
+        const scram = f.plainMayWork
+          ? `. If they are right, the server may have no SCRAM key for the account: with "authMethod": "sasl", honk tries PLAIN after SCRAM. Then`
+          : ", then";
+        return `Login failed: the server rejected the account name or password. ${STOPPED} Check the account and password in your config${scram} ${RESTART}.`;
+      }
       case "sasl-unavailable":
         return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then ${RESTART}.`;
       case "sasl-mech-unavailable": {
         const allowed = f.offered.length > 0 ? `this server only allows ${f.offered.join(", ")}` : "this server does not say which SASL methods it allows";
-        return `Login failed: honk asked to log in with SASL ${f.wanted}, but ${allowed}. ${STOPPED} Check authMethod in your config ("sasl" is PLAIN, "saslExternal" is EXTERNAL), then ${RESTART}.`;
+        return `Login failed: honk asked to log in with SASL ${f.wanted}, but ${allowed}. ${STOPPED} Check authMethod in your config ("sasl" is SCRAM or PLAIN, "scram" is SCRAM-SHA-512 or SCRAM-SHA-256, "saslExternal" is EXTERNAL), then ${RESTART}.`;
       }
+      case "sasl-aborted":
+        // A server that fails its own proof may be an impostor: no config change to suggest.
+        return `Login failed: ${f.text} ${STOPPED} Type /connect to try again.`;
       case "nick-refused":
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
