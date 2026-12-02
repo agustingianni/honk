@@ -30,6 +30,8 @@ import { addressScope, unmapped } from "./net/addressScope.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;
+/** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
+export const DEFAULT_LAG_THRESHOLD = 1;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
@@ -150,6 +152,18 @@ function readHighlights(path: string, value: unknown): string[] | undefined {
   }
   // " honk" would need a space before it, even at the start of a line.
   return value.map((v) => v.trim());
+}
+
+/**
+ * A server's "altNicks" list (#364): the nicks to try at login, in order, when "nick" is
+ * refused. A nick with a space would turn NICK into another command, so it is an error.
+ */
+function readAltNicks(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value) || value.some((v) => v === "" || /\s/.test(v))) {
+    throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
+  }
+  return value.length > 0 ? value : undefined;
 }
 
 /**
@@ -388,6 +402,12 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
     );
   }
+  const lagThreshold = parsed.lagThreshold ?? undefined;
+  if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
+    throw new ConfigError(
+      `${path}: "lagThreshold" must be a number of seconds, such as 1, or false, not ${JSON.stringify(lagThreshold)}`,
+    );
+  }
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   const highlights = readHighlights(path, parsed.highlights);
@@ -434,6 +454,7 @@ function readConfigFile(path: string): AppConfig | null {
     timestamps,
     nickColumnMax,
     joinPart,
+    lagThreshold,
     logs,
     highlights,
     ...(dcc ? { dcc } : {}),
@@ -446,6 +467,7 @@ function readConfigFile(path: string): AppConfig | null {
       host: s.host,
       ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
+      altNicks: readAltNicks(path, s.altNicks),
       username: s.username,
       realname: s.realname,
       password: s.password,
@@ -479,6 +501,7 @@ export interface AddedServer {
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
   joinPart: JoinPartMode;
+  lagThreshold: number | false;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -610,6 +633,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     ...config,
     nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
     joinPart: config.joinPart ?? "all",
+    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }

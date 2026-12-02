@@ -37,6 +37,13 @@ describe("DeliveryTracker", () => {
     expect(timers.active()).toBe(0);
   });
 
+  test("a PONG of the session's lag probe (honk-lag-1) confirms nothing", () => {
+    const { tracker, delivered, send } = setup();
+    send("libera", "1");
+    tracker.pong("libera", "honk-lag-1");
+    expect(delivered).toEqual([]);
+  });
+
   test("a PONG also confirms every line sent before it", () => {
     const { tracker, delivered, send } = setup();
     send("libera", "1");

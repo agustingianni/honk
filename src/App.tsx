@@ -55,6 +55,8 @@ interface AppProps {
   nickColumnMax: number;
   /** Which join, part and quit lines a channel shows, from the config. */
   joinPart: JoinPartMode;
+  /** The status bar shows the lag above this many seconds; false never. From the config. */
+  lagThreshold: number | false;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -101,6 +103,7 @@ export function App({
   logSearch,
   nickColumnMax,
   joinPart,
+  lagThreshold,
   copyText,
   imageProtocol,
   loadImage,
@@ -570,6 +573,7 @@ export function App({
               pinCount={snapshot.pins.length}
               update={snapshot.update}
               copied={copied}
+              lagThreshold={lagThreshold}
             />
           </>
         )}

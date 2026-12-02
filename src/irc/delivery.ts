@@ -44,6 +44,8 @@ export interface DeliveryCallbacks {
 }
 
 const TOKEN_PREFIX = "honk-";
+/** Our tokens only: "honk-7", never the protocol layer's "honk-live-1" or "honk-lag-1". */
+const TOKEN = /^honk-(\d+)$/;
 
 interface Probe {
   seq: number;
@@ -95,12 +97,12 @@ export class DeliveryTracker {
     sendPing(`${TOKEN_PREFIX}${seq}`);
   }
 
-  /** Call for each PONG. A PONG that isn't ours (the protocol layer's keepalive, honk-live-1) is ignored. */
+  /** Call for each PONG. A PONG that isn't ours (the protocol layer's honk-live-1, honk-lag-1) is ignored. */
   pong(serverId: string, token: string | undefined): void {
-    if (!token?.startsWith(TOKEN_PREFIX)) return;
-    const seq = Number(token.slice(TOKEN_PREFIX.length));
+    const match = token?.match(TOKEN);
     const probes = this.pending.get(serverId);
-    if (!probes || !Number.isInteger(seq)) return;
+    if (!match || !probes) return;
+    const seq = Number(match[1]);
     // The server answers in order, so this PONG also confirms every earlier probe.
     const done = probes.filter((p) => p.seq <= seq);
     if (done.length === 0) return;

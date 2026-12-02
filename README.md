@@ -617,10 +617,27 @@ curl -fL -o ~/.config/honk/config.json \
   https://raw.githubusercontent.com/agustingianni/honk/main/honk.example.json
 ```
 
-Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
+Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+
+When the server refuses your `nick` at login, because someone else has it or
+the server holds it, honk tries each nick in `altNicks`, in order. When the
+server refuses them all, honk adds `_` to your nick, up to three times, and
+then stops. honk never sends the same nick twice at one login. When the server
+calls your nick erroneous (432), which some servers do for a nick held for
+services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved config keep your `nick`.
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose", "altNicks": ["goose_", "gooseirc"] }
+```
+
+```
+433 goose    -> NICK goose_
+433 goose_   -> NICK gooseirc
+001 gooseirc    (you are gooseirc)
+```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -979,6 +996,24 @@ talking:
 So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
+
+### Lag
+
+Every 30 seconds honk sends the server a PING and times how long the PONG takes
+to come back. When that lag is above 1 second, the status bar shows it after
+your nick, such as `nick: goose  lag 1.4s`. Above 5 seconds it turns yellow.
+While a PONG is late, the number keeps growing each second, so a link that
+stopped working shows it. Through a bouncer such as soju or ZNC, this is the
+lag to the bouncer, not to the network behind it.
+
+To show the lag only above another number of seconds:
+
+```json
+{ "lagThreshold": 3, "servers": [] }
+```
+
+`0` shows it all the time, and `false` never. honk measures the lag either way.
+Restart honk after you change it.
 
 ### Mouse
 
