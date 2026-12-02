@@ -162,10 +162,7 @@ test("/delay pauses the lines after it, and the channels wait for the last line"
 
 test("after a reconnect, the Session's own rejoin waits for the /delay too", async () => {
   await connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
-  const before = irc.clientList().map((c) => c.id);
-  irc.received.length = 0;
-  irc.drop();
-  await until(() => irc.clientList().some((c) => !before.includes(c.id)) && afterLogin().includes("MODE goose +x"));
+  await reconnect(() => afterLogin().includes("MODE goose +x"));
   await Bun.sleep(100);
   expect(afterLogin()).not.toContain("JOIN #honk");
   await until(() => afterLogin().includes("JOIN #honk"));
@@ -185,10 +182,9 @@ test("a disconnect during a /delay stops the rest of the list", async () => {
 test("a drop during a /delay stops the rest: the new connection runs the list once", async () => {
   void connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
   await until(() => afterLogin().includes("MODE goose +x"));
-  const before = irc.clientList().map((c) => c.id);
-  irc.drop();
-  await until(() => irc.clientList().some((c) => !before.includes(c.id)) && afterLogin().includes("JOIN #honk"));
+  await reconnect(() => afterLogin().includes("JOIN #honk"));
   await Bun.sleep(100);
+  // reconnect() forgot what the first connection sent: this is the new one's only line.
   expect(afterLogin().filter((raw) => raw === "PRIVMSG bot hi")).toEqual(["PRIVMSG bot hi"]);
 });
 

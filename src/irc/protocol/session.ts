@@ -1269,7 +1269,6 @@ export class Session implements Disposable {
     return () => {
       if (a.rejoinHold !== token || a !== this.attempt || a.ac.signal.aborted) return;
       a.rejoinHold = undefined;
-      if (!a.motdDone) return;
       this.rejoin(a);
       this.checkReady(a);
     };
