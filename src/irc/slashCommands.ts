@@ -247,29 +247,35 @@ export class Commands {
    *
    *   /kick           -> "Usage: /kick <nick> [reason]", and "refused"
    *   /topic Hi all   -> TOPIC sent, and undefined
+   *
+   * `unattended`: nobody typed it, such as a line of a server's "onConnect" (#363). Its
+   * replies and errors show in `on`, even when another Buffer is on screen, and it puts
+   * no Buffer on screen: "/msg bot hi" opens the bot DM but leaves you where you are. It
+   * leaves your question of "/join 0" as it was, and refuses its own "/join 0".
    */
-  run(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
+  run(line: string, on?: ActiveBuffer, unattended = false): "quit" | "refused" | void {
     try {
-      return this.runCommand(line, on);
+      return this.runCommand(line, on, unattended);
     } catch (err) {
       const text =
         err instanceof InvalidLineError
           ? `Can't send that line: ${err.message}.`
           : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
-      this.replyTo(on, text, "error");
+      this.replyTo(on, text, "error", unattended);
       return "refused";
     }
   }
 
   /**
    * Shows a command's reply in the buffer you are in. A command for another server (`on`)
-   * names that server. With no buffer on screen, the reply goes to the welcome screen.
+   * names that server, unless the command runs `unattended`: then the reply goes to `on`.
+   * With no buffer on screen, the reply goes to the welcome screen.
    */
-  private replyTo(on: ActiveBuffer | undefined, text: string, kind: MessageKind): void {
+  private replyTo(on: ActiveBuffer | undefined, text: string, kind: MessageKind, unattended: boolean): void {
     const active = this.host.active();
     const where = on ?? active;
     if (!where) this.host.showNotice(kind, text);
-    else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, kind, text);
+    else if (on && active && on.serverId !== active.serverId && !unattended) this.host.showFrom(on.serverId, kind, text);
     else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
   }
 
@@ -347,7 +353,7 @@ export class Commands {
     }
   }
 
-  private runCommand(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
+  private runCommand(line: string, on: ActiveBuffer | undefined, unattended: boolean): "quit" | "refused" | void {
     const spaceIdx = line.indexOf(" ");
     const typed = (spaceIdx === -1 ? line : line.slice(0, spaceIdx)).toLowerCase();
     // An alias such as /j runs as its command: the table in commands.ts lists them.
@@ -365,7 +371,14 @@ export class Commands {
     const isChannel = (name: string) => isChannelName(name, chantypes);
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
-    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
+    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind, unattended);
+    // Put a Buffer on screen, now or when its JOIN comes: only for a command you typed.
+    const focus = (serverId: string, name: string) => {
+      if (!unattended) this.host.focus(serverId, name);
+    };
+    const joining = (serverId: string, channel: string) => {
+      if (!unattended) this.host.joining(serverId, channel);
+    };
     // An error that stops the command before it sends or changes anything: the input
     // keeps the line to fix (#420). An error after the command acted is a plain reply.
     const refuse = (text: string) => {
@@ -373,9 +386,9 @@ export class Commands {
       return "refused" as const;
     };
 
-    // Any other command, even one that fails, drops the question of "/join 0".
-    const leaveAllAsked = this.leaveAllAsked;
-    this.leaveAllAsked = undefined;
+    // Any other command you type, even one that fails, drops the question of "/join 0".
+    const leaveAllAsked = unattended ? undefined : this.leaveAllAsked;
+    if (!unattended) this.leaveAllAsked = undefined;
 
     if (server && this.host.demoCommand(cmd, args, rest, server, activeBuffer, reply)) return;
 
@@ -424,18 +437,18 @@ export class Commands {
           // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
           const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
-          this.host.focus(known.id, STATUS_BUFFER);
+          focus(known.id, STATUS_BUFFER);
           this.host.useKeys(known.id, keys);
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
           // Connected, and only channels asked for: join them, with no reconnect.
           if (this.host.session(known.id) && channels.length > 0 && !nickArg && !toPlain && pinned === "same") {
-            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER });
+            this.runCommand(`join ${channels.join(",")}`, { serverId: known.id, buffer: STATUS_BUFFER }, unattended);
             return;
           }
           if (nickArg) known.config = { ...known.config, nick: nickArg };
           // A channel you closed earlier in this run joins again: you named it.
-          for (const c of channels) this.host.joining(known.id, c);
+          for (const c of channels) joining(known.id, c);
           this.host.connect(known.id);
           return;
         }
@@ -465,7 +478,7 @@ export class Commands {
           this.trust(id, fingerprint, reply);
           this.host.connect(id);
         }
-        this.host.focus(id, STATUS_BUFFER);
+        focus(id, STATUS_BUFFER);
         return;
       }
 
@@ -511,6 +524,8 @@ export class Commands {
         if (!words[0]) return refuse(usage("join"));
         // "JOIN 0" leaves every channel, as in irssi and HexChat, so honk asks first.
         if (words[0] === "0") {
+          // Only you can answer its question, so nobody's line leaves every channel.
+          if (unattended) return refuse("/join 0 asks you first, so it does not run from onConnect.");
           const count = session.channels.length;
           if (count === 0) return reply(`You are in no channel on ${server.name}.`);
           if (leaveAllAsked === server.id) return this.host.leaveAll(server.id);
@@ -537,9 +552,9 @@ export class Commands {
           // Already in it: the server sends no JOIN, so switch now. Else wait for its JOIN,
           // also for a channel whose buffer is open (kicked, or its join refused).
           if (session.isIn(target)) {
-            this.host.focus(server.id, target);
+            focus(server.id, target);
           } else {
-            this.host.joining(server.id, target);
+            joining(server.id, target);
           }
         }
         // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
@@ -598,7 +613,7 @@ export class Commands {
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return refuse(parts);
         this.host.openBuffer(server.id, target);
-        this.host.focus(server.id, target);
+        focus(server.id, target);
         if (text && session && !this.host.send(server.id, session, target, "message", text, parts)) return "refused";
         return;
       }
@@ -629,7 +644,7 @@ export class Commands {
         if (typeof parts === "string") return refuse(parts);
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
         this.host.openBuffer(server.id, target);
-        this.host.focus(server.id, target);
+        focus(server.id, target);
         if (!this.host.send(server.id, session, target, "notice", text, parts)) return "refused";
         return;
       }

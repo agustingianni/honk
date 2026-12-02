@@ -170,6 +170,24 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "onConnect" list (#363): slash commands honk runs after each login, before
+ * it joins the channels. A line without "/" would be chat text with no Buffer, so it is
+ * an error.
+ */
+function readOnConnect(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value)) {
+    throw new ConfigError(`${path}: "onConnect" must be a list of slash commands, such as ["/mode goose +x"]`);
+  }
+  const bad = value.findIndex((v) => !v.startsWith("/"));
+  if (bad !== -1) {
+    // By its number only: the line may hold a password, or be one.
+    throw new ConfigError(`${path}: "onConnect" line ${bad + 1} is not a slash command: it must start with "/", such as "/mode goose +x"`);
+  }
+  return value.length > 0 ? value : undefined;
+}
+
+/**
  * A server's "ignore" list (#361): entries such as ["spambot", "*!*@1.2.3.4 ctcp"]. An
  * entry with a type honk does not know is an error, so a typo never hides too much.
  */
@@ -482,6 +500,7 @@ function readConfigFile(path: string): AppConfig | null {
       logExclude: s.logExclude,
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
+      onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),

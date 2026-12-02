@@ -1242,6 +1242,7 @@ export class Session implements Disposable {
   }
 
   private afterMotd(a: Attempt): void {
+    this.emit({ kind: "motd-end" });
     if (this.isBouncer) {
       // BOUNCER_NETID came only in 005, after 001.
       this.startFence(a);

@@ -1421,6 +1421,8 @@ export class IrcManager {
           return this.onState(serverId, conn, ev.state);
         case "registered":
           return this.onRegistered(serverId, ev.nick);
+        case "motd-end":
+          return this.onMotdEnd(serverId);
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
@@ -1629,6 +1631,20 @@ export class IrcManager {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
+  }
+
+  /**
+   * The MOTD has ended: the casemapping is final, and the Session's rejoin has not gone
+   * out yet. The server's "onConnect" lines (#363) run now, in order, as if typed in its
+   * *status, so they go before every JOIN: the Session's rejoin after a reconnect, and
+   * autojoin at "ready". Not at 001: the 005 lines that come after it could change the
+   * casemapping, and settleCasemapping would forget what these lines wait for, such as
+   * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
+   */
+  private onMotdEnd(serverId: string): void {
+    this.settleCasemapping(serverId);
+    const lines = this.servers.get(serverId)?.config.onConnect ?? [];
+    for (const line of lines) this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER }, true);
   }
 
   /**
