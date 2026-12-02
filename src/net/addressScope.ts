@@ -32,19 +32,9 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { isLocalAddress, type Interfaces } from "./localAddress.ts";
+import { blockList, isLocalAddress, type Interfaces } from "./localAddress.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
-
-/** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
-function blockList(subnets: readonly string[]): BlockList {
-  const list = new BlockList();
-  for (const s of subnets) {
-    const [net = "", bits = ""] = s.split("/");
-    list.addSubnet(net, Number(bits), net.includes(":") ? "ipv6" : "ipv4");
-  }
-  return list;
-}
 
 /** Loopback: this computer, told apart from the LAN for DCC's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);

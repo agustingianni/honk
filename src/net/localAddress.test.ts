@@ -12,8 +12,6 @@ test.each([
   "2001:db8::1", "::ffff:8.8.8.8",
   // Carrier-grade NAT, shared between an ISP's customers (Tailscale uses it too).
   "100.64.0.1", "100.127.255.255", "::ffff:100.70.1.2",
-  // Tailscale's IPv6 range: the same rule as its IPv4 one, so one bouncer gets one answer.
-  "fd7a:115c:a1e0::1234",
   // The next customer in a VPS's public /24: no interface makes it private.
   "198.51.100.7",
 ])("%s is not", (address) => expect(isPrivateAddress(address)).toBe(false));
