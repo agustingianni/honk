@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
-import { cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge } from "./display.ts";
-import { applyGlyphs } from "./glyphs.ts";
+import { borderProps, cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge } from "./display.ts";
+import { applyGlyphs, ASCII_GLYPHS } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
 
@@ -118,4 +118,12 @@ test("a server honk stopped retrying has its own glyph, not only another color",
   expect(statusIndicator("error").glyph).toBe("\u2298");
   applyGlyphs(true);
   expect(statusIndicator("error").glyph).toBe("!");
+});
+
+test("borderProps draws the style's lines, or ASCII ones in ASCII mode", () => {
+  applyGlyphs(false);
+  expect(borderProps("rounded")).toEqual({ border: true, borderStyle: "rounded", customBorderChars: undefined });
+  expect(borderProps("single", ["left"])).toEqual({ border: ["left"], borderStyle: "single", customBorderChars: undefined });
+  applyGlyphs(true);
+  expect(borderProps("rounded")).toEqual({ border: true, borderStyle: "rounded", customBorderChars: ASCII_GLYPHS.border });
 });

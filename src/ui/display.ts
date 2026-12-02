@@ -1,4 +1,4 @@
-import { measureEditText, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
+import { measureEditText, type BorderSides, type BorderStyle, type ScrollBoxRenderable, type WidthMethod } from "@opentui/core";
 import { theme } from "../theme.ts";
 import type { BufferState, ConnectionStatus, ServerState } from "../types.ts";
 import { isPersonal } from "../irc/names.ts";
@@ -183,6 +183,17 @@ export function inputColors() {
     focusedTextColor: theme.fgBright,
     placeholderColor: theme.fgMuted,
   };
+}
+
+/**
+ * The border of a box: spread it into every bordered box instead of setting
+ * `border` and `borderStyle` by hand. In ASCII mode it swaps the style's lines for
+ * ASCII ones. A test in glyphs.test.ts checks that src/ui sets no border by hand.
+ * Keep a box's style the same while it is on screen: OpenTUI drops the custom
+ * characters when `borderStyle` changes, and React does not set them again.
+ */
+export function borderProps(style: BorderStyle, sides: boolean | BorderSides[] = true) {
+  return { border: sides, borderStyle: style, customBorderChars: glyphs.border };
 }
 
 export function scrollboxStyle(bg: string) {
