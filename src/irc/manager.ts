@@ -453,43 +453,42 @@ function pinKeep(added: ServerControl["added"], config: ServerConfig): PinKeep {
 
 /**
  * Gives a server a new config, and what the sidebar shows from it. The Session keeps the
- * old one until the next connect (see connectServer).
+ * old one until the next connect (see connectServer). Not the nick: a connected server's
+ * is the one the network knows, such as goose_.
  */
 function setConfig(server: ServerState, config: ServerConfig): void {
   // Another host or port may be no Bouncer at all: the next connection says.
   if (!sameHost(server.config.host, config.host) || server.config.port !== config.port) server.bouncer = undefined;
   server.config = config;
   server.name = server.networkName || config.name || config.host;
-  server.nick = config.nick;
   server.tls = resolvePort(config).tls;
 }
 
 /**
- * The keys a Session reads when it connects (see openConnection): a change to one of them
- * needs a new connection. The rest (name, channels, ignore...) honk reads as it goes.
+ * What a Session takes from a server's config, but the port and TLS, which may come from
+ * an STS policy (see endpoint). A change in it needs a new connection; the rest of the
+ * config (name, channels, ignore...) honk reads as it goes.
  */
-const SESSION_KEYS = [
-  "host", "port", "tls", "nick", "username", "realname", "password", "serverPassword",
-  "authMethod", "allowPlaintextPassword", "tlsFingerprint", "clientCert",
-] as const satisfies readonly (keyof ServerConfig)[];
-
-/** Whether a server with config `b` needs a new connection, after `a`. Ports by their defaults. */
-export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
-  const pa = resolvePort(a);
-  const pb = resolvePort(b);
-  if (pa.port !== pb.port || pa.tls !== pb.tls || !sameHost(a.host, b.host)) return true;
-  // A /connect server has no "allowPlaintextPassword"; one from the file has false.
-  if (Boolean(a.allowPlaintextPassword) !== Boolean(b.allowPlaintextPassword)) return true;
-  return SESSION_KEYS.some((k) => k !== "host" && k !== "port" && k !== "tls" && k !== "allowPlaintextPassword" && !sameValue(a[k], b[k]));
+function sessionLogin(cfg: ServerConfig) {
+  return {
+    host: cfg.host,
+    nick: cfg.nick,
+    username: cfg.username ?? cfg.nick,
+    // An empty realname would make USER fail with 461 (#183).
+    realname: cfg.realname || cfg.nick,
+    ...(cfg.password !== undefined ? { password: cfg.password } : {}),
+    ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+    ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
+    ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
+    ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
+    ...cfg.clientCert,
+  };
 }
 
-/** Equal as JSON, whatever the order of the keys: {"a": 1, "b": 2} is {"b": 2, "a": 1}. */
-function sameValue(a: unknown, b: unknown): boolean {
-  const sorted = (v: unknown): unknown =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([x], [y]) => (x < y ? -1 : 1)).map(([k, x]) => [k, sorted(x)]))
-      : v;
-  return JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+/** Whether a server with config `b` needs a new Session, after `a`. Hosts in any case, ports by their defaults. */
+export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
+  const view = (c: ServerConfig) => ({ ...sessionLogin(c), host: c.host.toLowerCase(), ...resolvePort(c) });
+  return !Bun.deepEquals(view(a), view(b));
 }
 
 export class IrcManager {
@@ -1126,6 +1125,7 @@ export class IrcManager {
     const existing = this.servers.get(config.id);
     if (existing) {
       setConfig(existing, config);
+      existing.nick = config.nick;
     } else {
       const statusBuf = createBuffer(STATUS_BUFFER, "status");
       const server: ServerState = {
@@ -1198,11 +1198,13 @@ export class IrcManager {
     this.outbox.drop(serverId);
 
     let conn = this.conns.get(serverId);
-    // A Session keeps its config. A /connect with another nick needs a new one.
-    if (conn && conn.config !== server.config) {
+    // A Session keeps its login. A /connect with another nick needs a new one. Else the
+    // Session stays, with the channels to rejoin and their keys.
+    if (conn && needsReconnect(conn.config, server.config)) {
       this.closeConnection(serverId, "Reconnecting");
       conn = undefined;
     }
+    if (conn) conn.config = server.config;
     conn ??= this.openConnection(serverId, server);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
@@ -1214,19 +1216,9 @@ export class IrcManager {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
     const session = new Session({
-      host: cfg.host,
+      ...sessionLogin(cfg),
       port,
       tls,
-      nick: cfg.nick,
-      username: cfg.username ?? cfg.nick,
-      // An empty realname would make USER fail with 461 (#183).
-      realname: cfg.realname || cfg.nick,
-      ...(cfg.password !== undefined ? { password: cfg.password } : {}),
-      ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
-      ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
-      ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
-      ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
-      ...cfg.clientCert,
       ...(this.sts ? { sts: this.sts } : {}),
       away: () => this.servers.get(serverId)?.away || undefined,
       // A listener of the layer threw, or the layer dropped a line.
@@ -3612,9 +3604,7 @@ export class IrcManager {
     if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
-    const ctrl = this.getControl(serverId);
-    ctrl.added = undefined;
-    ctrl.linkOnly = undefined;
+    this.ownedByFile(serverId);
     this.pinnedByCommand.delete(serverId);
     this.emit();
     return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
@@ -3649,17 +3639,15 @@ export class IrcManager {
       return [{ text: `${reason} Nothing changed.`, kind: "error" }];
     }
     const wanted = new Set(entries.map((e) => e.id));
-    const opened: string[] = [];
-    const closed: string[] = [];
-    const reconnected: string[] = [];
-    const updated: string[] = [];
+    // The names of the servers, by what /reload did to them, in the order it says them.
+    const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
     for (const id of [...this.serverOrder]) {
       const server = this.servers.get(id);
       if (!server || isWelcome(server) || this.demo.has(id) || wanted.has(id)) continue;
       // Only the config's own servers: one you added is not in the file.
       if (this.getControl(id).added !== undefined) continue;
-      if (this.closeServer(id)) closed.push(server.name);
+      if (this.closeServer(id)) done.closed.push(server.name);
     }
 
     for (const entry of entries) {
@@ -3667,7 +3655,7 @@ export class IrcManager {
       if (!server) {
         if (this.closedServers.has(entry.id)) continue;
         this.addServer(entry);
-        opened.push(this.servers.get(entry.id)?.name ?? entry.id);
+        done.opened.push(this.servers.get(entry.id)?.name ?? entry.id);
         continue;
       }
       const ctrl = this.getControl(entry.id);
@@ -3676,39 +3664,38 @@ export class IrcManager {
       // the one the server came with (state.json, /connect -fingerprint).
       if (adopted && entry.tlsFingerprint) this.pinnedByCommand.delete(entry.id);
       const config = this.keepFromCommands(entry.id, server.config, entry);
-      if (!adopted && sameValue(config, server.config)) continue;
-      ctrl.added = undefined;
-      ctrl.linkOnly = undefined;
-      const sessionChanged = needsReconnect(server.config, config);
+      if (!adopted && Bun.deepEquals(config, server.config)) continue;
+      this.ownedByFile(entry.id);
       const trying = this.isTrying(entry.id);
-      // The nick the server knows, which may be goose_ or one from /nick, until a new login.
-      const liveNick = server.nick;
+      const reconnect = trying && needsReconnect(server.config, config);
       setConfig(server, config);
+      // A connected server keeps the nick the network knows, such as goose_, until a new login.
+      if (!trying) server.nick = config.nick;
       this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
-      if (sessionChanged && trying) {
+      if (reconnect) {
         void this.connectServer(entry.id);
-        reconnected.push(server.name);
+        done.reconnected.push(server.name);
         continue;
       }
-      updated.push(server.name);
-      const conn = this.conns.get(entry.id);
-      if (trying) server.nick = liveNick;
-      // Nothing the Session reads changed: it keeps its channels to rejoin and their keys
-      // at the next /connect (see connectServer), with the new config.
-      if (conn && !sessionChanged) conn.config = config;
+      done.updated.push(server.name);
       // A channel new in the file is joined now, not at the next login.
+      const conn = this.conns.get(entry.id);
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
     this.emit();
 
-    const parts = [
-      opened.length > 0 && `opened ${opened.join(", ")}`,
-      closed.length > 0 && `closed ${closed.join(", ")}`,
-      reconnected.length > 0 && `reconnected ${reconnected.join(", ")}`,
-      updated.length > 0 && `updated ${updated.join(", ")}`,
-    ].filter(Boolean);
+    const parts = Object.entries(done)
+      .filter(([, names]) => names.length > 0)
+      .map(([verb, names]) => `${verb} ${names.join(", ")}`);
     if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
+  }
+
+  /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */
+  private ownedByFile(serverId: string): void {
+    const ctrl = this.getControl(serverId);
+    ctrl.added = undefined;
+    ctrl.linkOnly = undefined;
   }
 
   /**

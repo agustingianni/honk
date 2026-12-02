@@ -526,7 +526,19 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   }
 
   // After the command line, which can turn TLS off with --no-tls, or give the password.
-  checkServers(config.servers, config.path);
+  const where = config.path ? `${config.path}: ` : "";
+  for (const s of config.servers) {
+    if (s.clientCert && !resolvePort(s).tls) {
+      throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
+    }
+    // Without a password, honk would connect without logging in, and say nothing.
+    // saslExternal is the one method without a password: it needs tlsCert, checked above.
+    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
+      throw new ConfigError(
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
+      );
+    }
+  }
 
   return {
     ...config,
@@ -547,23 +559,6 @@ export function readConfigServers(path: string, argv: readonly string[] = []): S
   // The last --config wins: this file, also when honk started without the flag.
   const config = loadConfig([...argv, "--config", path]);
   return config.servers.filter((s) => s.id !== config.addedServer?.id);
-}
-
-/** The checks of each server that need its final settings: after the command line, at start. */
-function checkServers(servers: readonly ServerConfig[], path: string | undefined): void {
-  const where = path ? `${path}: ` : "";
-  for (const s of servers) {
-    if (s.clientCert && !resolvePort(s).tls) {
-      throw new ConfigError(`${where}"tlsCert" needs TLS, but ${s.host} is set to plain text ("tls": false, port 6667, or --no-tls)`);
-    }
-    // Without a password, honk would connect without logging in, and say nothing.
-    // saslExternal is the one method without a password: it needs tlsCert, checked above.
-    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
-      throw new ConfigError(
-        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
-      );
-    }
-  }
 }
 
 export function defaultConfigPath(): string {

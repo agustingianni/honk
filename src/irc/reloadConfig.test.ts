@@ -95,8 +95,9 @@ test("the same file changes nothing", async () => {
 test("a file honk can't read changes nothing, and says why", async () => {
   await startOnAlpha();
   writeFileSync(configPath, "{ not json");
-  expect(reload()).toStartWith(`${configPath} is not valid JSON:`);
-  expect(reload()).toEndWith(". Nothing changed.");
+  const said = reload();
+  expect(said).toStartWith(`${configPath} is not valid JSON:`);
+  expect(said).toEndWith(". Nothing changed.");
   expect(ids()).toEqual(["otw"]);
   expect(inChannel(alpha, "#honk")).toBe(true);
 });
