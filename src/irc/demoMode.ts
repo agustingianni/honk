@@ -27,6 +27,8 @@ import {
   bufferKindFor,
   casemappingOf,
   DEFAULT_CASEMAPPING,
+  ANY_CHANTYPES,
+  DEFAULT_CHANTYPES,
   isChannelName,
   mentionsNick,
   sameNick,
@@ -74,12 +76,13 @@ export function demoServers(now: number): ServerState[] {
       status: "connected",
       nick: DEMO_NICK,
       casemapping: DEFAULT_CASEMAPPING,
+      chantypes: DEFAULT_CHANTYPES,
       tls: true,
       buffers: {},
       bufferOrder: [],
     };
     for (const def of net.buffers) {
-      const kind = bufferKindFor(def.name);
+      const kind = bufferKindFor(def.name, server.chantypes);
       const buf = createBuffer(def.name, kind);
       buf.topic = def.topic ?? "";
       if (kind === "channel") buf.users = demoUsers(def.users ?? [], DEMO_NICK);
@@ -188,7 +191,7 @@ export class Demo {
         const targets = args[0]
           .split(",")
           .filter(Boolean)
-          .map((c) => (isChannelName(c) ? c : `#${c}`));
+          .map((c) => (isChannelName(c, ANY_CHANTYPES) ? c : `#${c}`));
         for (const target of targets) {
           if (!hasBuffer(server, target)) {
             const buf = this.host.openBuffer(id, target, "channel");
@@ -203,7 +206,7 @@ export class Demo {
       case "p":
       case "part":
       case "leave": {
-        const target = args[0] && isChannelName(args[0]) ? args[0] : activeBuffer;
+        const target = args[0] && isChannelName(args[0], server.chantypes) ? args[0] : activeBuffer;
         if (target === STATUS_BUFFER) {
           reply(insideOnly("part"), "error");
         } else if (!hasBuffer(server, target)) {
@@ -277,7 +280,7 @@ export class Demo {
 
       case "topic": {
         // "/topic -delete [#channel]" clears the topic of that channel, or of this one.
-        const toDelete = topicToDelete(args);
+        const toDelete = topicToDelete(args, server.chantypes);
         const channel = toDelete || activeBuffer;
         const buf = server.buffers[bufferKey(server, channel)];
         if (toDelete && buf?.kind !== "channel") {
@@ -373,7 +376,7 @@ export class Demo {
   private incoming(event: DemoEvent): void {
     const server = this.host.server(event.serverId);
     if (!server) return;
-    const isDm = bufferKindFor(event.buffer) === "dm";
+    const isDm = bufferKindFor(event.buffer, server.chantypes) === "dm";
     if (!isDm && !hasBuffer(server, event.buffer)) return;
     this.host.show(
       event.serverId,

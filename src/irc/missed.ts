@@ -93,10 +93,11 @@ export function dmTargets(
   lines: readonly TargetsLine[],
   ownNicks: readonly string[],
   mapping: Casemapping,
+  chantypes: string,
 ): string[] {
   const nicks: string[] = [];
   for (const { name: target } of targetsOf(lines)) {
-    if (isChannelName(target)) continue;
+    if (isChannelName(target, chantypes)) continue;
     if (ownNicks.some((n) => sameNick(n, target, mapping))) continue;
     if (!nicks.some((n) => sameNick(n, target, mapping))) nicks.push(target);
   }

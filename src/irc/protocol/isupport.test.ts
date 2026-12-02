@@ -61,6 +61,17 @@ describe("Isupport", () => {
     i.apply(["me", "-STATUSMSG", "x"]);
     expect(i.statusmsg).toBe("@+");
   });
+
+  test("CHANTYPES: # and & before 005, none when the token has no value", () => {
+    const i = new Isupport();
+    expect(i.chantypes).toBe("#&");
+    i.apply(["me", "CHANTYPES=#", "x"]);
+    expect(i.chantypes).toBe("#");
+    i.apply(["me", "CHANTYPES", "x"]);
+    expect(i.chantypes).toBe("");
+    i.apply(["me", "-CHANTYPES", "x"]);
+    expect(i.chantypes).toBe("#&");
+  });
 });
 
 describe("Caps", () => {

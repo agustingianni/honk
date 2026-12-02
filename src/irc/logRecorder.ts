@@ -54,6 +54,8 @@ export interface LogHost {
   isStatus(serverId: string, name: string): boolean;
   /** `name` folded with the server's casemapping. See nameKey. */
   key(serverId: string, name: string): string;
+  /** The server's CHANTYPES, which decide which names are channels. See isChannelName. */
+  chantypes(serverId: string): string;
   /** True if the server sees `a` and `b` as one name. */
   same(serverId: string, a: string | undefined, b: string | undefined): boolean;
   /** Your nick on the server. */
@@ -103,7 +105,7 @@ export type EventView = ViewOf<"join" | "part" | "kick" | "quit" | "nick" | "top
  * live Event with its History copy only when kind, nick, subject and text match, so
  * the two must never be built apart (#133).
  */
-export function eventOf(v: Known | undefined): { channel?: string; event: EventInput } | undefined {
+export function eventOf(v: Known | undefined, chantypes: string): { channel?: string; event: EventInput } | undefined {
   let found: { channel?: string; event: EventInput } | undefined;
   switch (v?.type) {
     case "join":
@@ -126,7 +128,7 @@ export function eventOf(v: Known | undefined): { channel?: string; event: EventI
       break;
     case "mode":
       // Only a channel's modes. Your own user modes stay out of the Log.
-      if (isChannelName(v.target)) found = { channel: v.target, event: { kind: "mode", nick: v.nick, text: v.modes.join(" ") } };
+      if (isChannelName(v.target, chantypes)) found = { channel: v.target, event: { kind: "mode", nick: v.nick, text: v.modes.join(" ") } };
       break;
     case "rename":
       // The subject holds both names, "#old #new": a channel name has no space.
@@ -267,7 +269,7 @@ export class LogRecorder {
   private add(serverId: string, bufferName: string, line: LogLine, batch?: HistoryBatch): void {
     if (this.host.isStatus(serverId, bufferName)) return;
     const name = this.host.bufferName(serverId, bufferName);
-    this.log.add(serverId, { name, kind: isChannelName(name) ? "channel" : "dm" }, line, batch);
+    this.log.add(serverId, { name, kind: isChannelName(name, this.host.chantypes(serverId)) ? "channel" : "dm" }, line, batch);
   }
 
   /** A Chat line as the Log stores it. Every Chat line in a DM is a Mention. */
@@ -289,7 +291,7 @@ export class LogRecorder {
 
   /** A live Event in `bufferName`, with the time and msgid tags of its IRC line. */
   event(serverId: string, bufferName: string, tags: LineTags, v: EventView): void {
-    const found = eventOf(v);
+    const found = eventOf(v, this.host.chantypes(serverId));
     if (found) this.add(serverId, bufferName, this.eventLine(serverId, found.event, tags));
   }
 
@@ -341,7 +343,7 @@ export class LogRecorder {
         else addLine(lineTarget, this.chatLine(serverId, lineTarget, input));
       },
       event: (v, tags) => {
-        const found = eventOf(v);
+        const found = eventOf(v, this.host.chantypes(serverId));
         const lineTarget = found?.channel || target;
         if (found && lineTarget) addLine(lineTarget, this.eventLine(serverId, found.event, tags));
       },

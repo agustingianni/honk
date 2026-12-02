@@ -35,7 +35,7 @@ import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { bufferKindFor, casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
@@ -312,7 +312,7 @@ export class Commands {
    */
   private askingMode(server: ServerState, session: Session, target: string, modes: readonly string[]): void {
     if (target.includes(",")) return;
-    const channel = isChannelName(target);
+    const channel = isChannelName(target, server.chantypes);
     if (modes.length === 0) {
       // Not someone else's nick: no 221 answers it.
       if (channel || sameNick(target, server.nick, casemappingOf(server))) this.host.asking(server.id, "modes", target);
@@ -342,7 +342,7 @@ export class Commands {
       case "WHOWAS":
         return this.host.asking(server.id, "whowas", target);
       case "NAMES":
-        if (more.length === 0 && isChannelName(target) && !target.includes(",")) this.host.asking(server.id, "names", target);
+        if (more.length === 0 && isChannelName(target, server.chantypes) && !target.includes(",")) this.host.asking(server.id, "names", target);
         return;
     }
   }
@@ -360,6 +360,9 @@ export class Commands {
     const activeServerId = target?.serverId;
     const activeBuffer = target?.buffer ?? STATUS_BUFFER;
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
+    // Which names are channels on this server: CHANTYPES, or "#&" before its 005 (#370).
+    const chantypes = chantypesOf(server);
+    const isChannel = (name: string) => isChannelName(name, chantypes);
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
     const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
@@ -521,7 +524,8 @@ export class Commands {
         const targets = words[0]
           .split(",")
           .filter(Boolean)
-          .map((c) => (isChannelName(c) ? c : `#${c}`));
+          // A name with any channel prefix goes out as typed: only "foo" becomes "#foo".
+          .map((c) => (isChannelName(c, ANY_CHANTYPES) ? c : `#${c}`));
         // A channel you were kicked from, or one from an irc:// link, joins with its key,
         // unless you give another.
         const descriptions = targets.map((name, i) => {
@@ -548,7 +552,7 @@ export class Commands {
       }
 
       case "part": {
-        const named = args[0] !== undefined && isChannelName(args[0]);
+        const named = args[0] !== undefined && isChannel(args[0]);
         const target = named ? args[0]! : activeBuffer;
         const reason = named ? args.slice(1).join(" ") : rest;
         return this.close("part", server, target, reason, refuse);
@@ -590,7 +594,7 @@ export class Commands {
         if (!target)
           return refuse(usage("msg"));
         if (target.startsWith(":")) return refuse(colonTargetText(target));
-        if (bufferKindFor(target) === "dcc") return refuse(dccTargetText(target));
+        if (isDccName(target)) return refuse(dccTargetText(target));
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return refuse(parts);
         this.host.openBuffer(server.id, target);
@@ -620,7 +624,7 @@ export class Commands {
         const text = target ? rest.slice(target.length).trimStart() : "";
         if (!target || !text) return refuse(usage("notice"));
         if (target.startsWith(":")) return refuse(colonTargetText(target));
-        if (bufferKindFor(target) === "dcc") return refuse(dccTargetText(target));
+        if (isDccName(target)) return refuse(dccTargetText(target));
         const parts = this.host.split(session, target, "notice", text);
         if (typeof parts === "string") return refuse(parts);
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
@@ -652,9 +656,9 @@ export class Commands {
       case "topic": {
         // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
         // A topic that is the word "-delete" alone goes out with /raw.
-        const toDelete = topicToDelete(args);
+        const toDelete = topicToDelete(args, chantypes);
         const channel = toDelete || activeBuffer;
-        if (!activeServerId || !session || !isChannelName(channel)) {
+        if (!activeServerId || !session || !isChannel(channel)) {
           return refuse(channelOnly("topic"));
         }
         if (toDelete !== undefined) {
@@ -685,9 +689,9 @@ export class Commands {
         const named =
           first !== undefined &&
           !/^[+-]/.test(first) &&
-          (isChannelName(first) || sameNick(first, server.nick, casemappingOf(server)));
+          (isChannel(first) || sameNick(first, server.nick, casemappingOf(server)));
         const target = named ? first : activeBuffer;
-        if (!isChannelName(target) && !named) return refuse(`${channelOnly("mode")} ${usage("mode")}`);
+        if (!isChannel(target) && !named) return refuse(`${channelOnly("mode")} ${usage("mode")}`);
         const modes = named ? args.slice(1) : args;
         this.askingMode(server, session, target, modes);
         session.send("MODE", [target, ...modes]);
@@ -696,7 +700,7 @@ export class Commands {
 
       case "banlist": {
         if (!session || !server) return refuse(notConnectedText(server));
-        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
+        if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
         const kind = args.length === 0 ? "bans" : args.length === 1 ? modeListOfWord(args[0]!) : undefined;
         if (!kind) return refuse(usage(cmd));
         const letter = modeListLetter(kind, session.isupport);
@@ -721,7 +725,7 @@ export class Commands {
       case "ban":
       case "unban": {
         if (!session || !server) return refuse(notConnectedText(server));
-        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
+        if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
         if (args.length === 0) return refuse(usage(cmd));
         const host = (nick: string) => this.host.hostOf(server.id, nick);
         const targets =
@@ -738,7 +742,7 @@ export class Commands {
       case "kick":
       case "kickban": {
         if (!session || !server) return refuse(notConnectedText(server));
-        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
+        if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
         const nick = args[0];
         if (!nick) return refuse(usage(cmd));
         // A mask names nobody to kick: /ban takes masks.
@@ -760,7 +764,7 @@ export class Commands {
 
       case "cycle": {
         if (!session || !server) return refuse(notConnectedText(server));
-        if (!isChannelName(activeBuffer)) return refuse(channelOnly(cmd));
+        if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
         const sent = this.host.cycle(server.id, activeBuffer, rest);
         if (sent !== rest) reply(cutNote("reason", sent));
         return;
@@ -771,8 +775,8 @@ export class Commands {
         const [nick, named] = args;
         const channel = named ?? activeBuffer;
         // "/invite #help" has the channel where the nick goes.
-        if (!nick || isChannelName(nick)) return refuse(usage("invite"));
-        if (!isChannelName(channel)) return refuse(`${channelOnly("invite")} ${usage("invite")}`);
+        if (!nick || isChannel(nick)) return refuse(usage("invite"));
+        if (!isChannel(channel)) return refuse(`${channelOnly("invite")} ${usage("invite")}`);
         session.send("INVITE", [nick, channel]);
         return;
       }
@@ -838,7 +842,7 @@ export class Commands {
       case "knock": {
         if (!session || !server) return refuse(notConnectedText(server));
         const channel = args[0];
-        if (!channel || !isChannelName(channel)) return refuse(usage("knock"));
+        if (!channel || !isChannel(channel)) return refuse(usage("knock"));
         if (!session.isupport.has("KNOCK")) {
           return refuse(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`);
         }
@@ -874,7 +878,7 @@ export class Commands {
 
       case "who": {
         if (!session || !server) return refuse(notConnectedText(server));
-        const mask = args[0] ?? (isChannelName(activeBuffer) ? activeBuffer : undefined);
+        const mask = args[0] ?? (isChannel(activeBuffer) ? activeBuffer : undefined);
         if (!mask) return refuse(`Use /who inside a channel, or name a channel or a mask. ${usage("who")}`);
         this.host.asking(server.id, "who", mask);
         session.send("WHO", [mask]);
@@ -895,7 +899,7 @@ export class Commands {
         if (!session || !server) return refuse(notConnectedText(server));
         const channel = args[0] ?? activeBuffer;
         // NAMES with no channel lists every channel on the network, and "#a,#b" a reply per channel.
-        if (!isChannelName(channel) || channel.includes(",")) {
+        if (!isChannel(channel) || channel.includes(",")) {
           return refuse(`Use /names inside a channel, or name one channel. ${usage("names")}`);
         }
         this.host.asking(server.id, "names", channel);
@@ -917,7 +921,7 @@ export class Commands {
         const command = cmd === "ping" ? "PING" : args[1]?.toUpperCase();
         if (!nick || !command) return refuse(usage(cmd));
         // Not "#rust", "@#rust" (its ops) or "bob,alice": a reply from each would show as one nobody asked for.
-        if (nick.includes(",") || isChannelName(nick) || statusTarget(nick, session.isupport.statusmsg)) {
+        if (nick.includes(",") || isChannel(nick) || statusTarget(nick, session.isupport.statusmsg, chantypes)) {
           return refuse(`/${cmd} asks one person, not a channel. ${usage(cmd)}`);
         }
         if (nick.startsWith(":")) return refuse(colonTargetText(nick));
@@ -976,7 +980,7 @@ export class Commands {
         if (activeBuffer === STATUS_BUFFER) {
           return refuse(insideOnly("history"));
         }
-        if (!viaServer(bufferKindFor(activeBuffer))) {
+        if (!viaServer(bufferKindFor(activeBuffer, chantypes))) {
           return refuse("A DCC chat goes straight between two people: no server keeps its history.");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));

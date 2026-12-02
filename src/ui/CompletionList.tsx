@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { nickColor, theme } from "../theme.ts";
 import type { Completion } from "./completion.ts";
-import { cellWidth, truncate } from "./display.ts";
-import { glyphs } from "./glyphs.ts";
+import { borderProps, cellWidth, truncate } from "./display.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
 
 /** The most matches the list shows at once. More scroll with the selection. */
@@ -82,9 +81,7 @@ export function CompletionList({
       zIndex={50}
       flexDirection="column"
       backgroundColor={theme.bgOverlay}
-      border
-      borderStyle="rounded"
-      customBorderChars={glyphs.border}
+      {...borderProps("rounded")}
       borderColor={theme.borderOverlay}
     >
       {visible.map((match, row) => {

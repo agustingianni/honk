@@ -347,6 +347,11 @@ export interface ServerState {
    * at the default and takes the server's 005 value. Compare names with it (see nameKey).
    */
   casemapping: Casemapping;
+  /**
+   * The characters a channel name starts with, from CHANTYPES. Like casemapping, each
+   * connection starts at the default ("#&") and takes the server's 005 value.
+   */
+  chantypes: string;
   tls: boolean;
   buffers: Record<string, BufferState>;
   bufferOrder: string[];

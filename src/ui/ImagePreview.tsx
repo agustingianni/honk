@@ -25,9 +25,8 @@ import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
 import { Clickable, DOUBLE_CLICK_MS, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
-import { cellWidth, truncate } from "./display.ts";
+import { borderProps, cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
-import { glyphs } from "./glyphs.ts";
 
 /** What the chat needs to offer previews. No provider: previews are off, and no placeholder shows. */
 interface ImagePreviewActions {
@@ -385,9 +384,7 @@ export function ImageOverlay({
         height={height}
         flexDirection="column"
         backgroundColor={theme.bgOverlay}
-        border
-        borderStyle="rounded"
-        customBorderChars={glyphs.border}
+        {...borderProps("rounded")}
         borderColor={theme.borderOverlay}
       >
         <box flexGrow={1} alignItems="center" justifyContent="center">
