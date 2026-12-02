@@ -26,7 +26,7 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
-import { addressScope, unmapped } from "./irc/dcc/address.ts";
+import { addressScope, unmapped } from "./net/addressScope.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;

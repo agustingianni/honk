@@ -232,6 +232,7 @@ describe("the dcc setting", () => {
       ['{ "publicAddress": "example.org" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "3232235777" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "fe80::1%en0" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "::ffff:1.2.3.4%en0" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "0.0.0.0" }', '"dcc.publicAddress" must be an address others can reach, not 0.0.0.0'],
       ['{ "publicAddress": "127.0.0.1" }', '"dcc.publicAddress" must be an address others can reach'],
       ['{ "publicAddress": "169.254.1.1" }', '"dcc.publicAddress" must be an address others can reach'],
