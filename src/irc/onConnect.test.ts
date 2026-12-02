@@ -45,6 +45,17 @@ async function connect(onConnect: string[]): Promise<void> {
   await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
 }
 
+/**
+ * The server drops honk, and forgets what honk sent. Waits for the new connection and
+ * then for `done`.
+ */
+async function reconnect(done: () => boolean): Promise<void> {
+  const before = irc.clientList().map((c) => c.id);
+  irc.received.length = 0;
+  irc.drop();
+  await until(() => irc.clientList().some((c) => !before.includes(c.id)) && done());
+}
+
 /** Everything honk wrote to the Log's files. */
 function logged(): string {
   log.flush();
@@ -71,10 +82,7 @@ test("the commands go out in order after the login, before the JOIN", async () =
 
 test("they run again after a reconnect, before the JOIN again", async () => {
   await connect(["/raw MODE goose +x"]);
-  const [first] = irc.clientList();
-  irc.received.length = 0;
-  irc.drop();
-  await until(() => irc.clientList().some((c) => c.id !== first!.id) && afterLogin().includes("JOIN #honk"));
+  await reconnect(() => afterLogin().includes("JOIN #honk"));
   expect(afterLogin().slice(0, 2)).toEqual(["MODE goose +x", "JOIN #honk"]);
 });
 
@@ -87,9 +95,7 @@ test("a line that fails says so in *status, and the next one still runs", async 
 test("on a reconnect you stay where you are: a /msg opens its DM, an error goes to *status", async () => {
   await connect(["/msg bot hi", "/join #rust", "/frobnicate"]);
   m.setActive("lab", "#honk");
-  const [first] = irc.clientList();
-  irc.drop();
-  await until(() => irc.clientList().some((c) => c.id !== first!.id) && texts().filter((t) => t.startsWith("/frobnicate")).length === 2);
+  await reconnect(() => texts().filter((t) => t.startsWith("/frobnicate")).length === 2);
   await until(() => (server().buffers["#rust"]?.users.length ?? 0) > 0);
   expect(m.getSnapshot().active).toEqual({ serverId: "lab", buffer: "#honk" });
   expect(server().buffers.bot).toBeDefined();
@@ -128,10 +134,7 @@ test("the lines leave your question of /join 0 alone: the next /join 0 you type 
   m.handleInput("/join 0");
   await Bun.sleep(0);
   expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
-  const [first] = irc.clientList();
-  irc.received.length = 0;
-  irc.drop();
-  await until(() => irc.clientList().some((c) => c.id !== first!.id) && irc.channelList()["#honk"]?.includes("goose") === true);
+  await reconnect(() => irc.channelList()["#honk"]?.includes("goose") === true);
   m.handleInput("/join 0");
   await until(() => irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0")));
 });

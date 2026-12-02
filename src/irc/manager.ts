@@ -1628,7 +1628,7 @@ export class IrcManager {
   private onMotdEnd(serverId: string): void {
     this.settleCasemapping(serverId);
     const lines = this.servers.get(serverId)?.config.onConnect ?? [];
-    for (const line of lines) this.commands.runUnattended(line.slice(1), { serverId, buffer: STATUS_BUFFER });
+    for (const line of lines) this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER }, true);
   }
 
   /**
