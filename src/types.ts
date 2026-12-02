@@ -41,6 +41,8 @@ export interface ServerConfig {
    * the types, such as ["spambot", "*!*@1.2.3.4 ctcp"]. See src/irc/ignore.ts.
    */
   ignore?: string[];
+  /** Slash commands run after each login, before the channels are joined (#363). */
+  onConnect?: string[];
   /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).

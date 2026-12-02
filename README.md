@@ -636,7 +636,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `onConnect`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -654,6 +654,29 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 433 goose_   -> NICK gooseirc
 001 gooseirc    (you are gooseirc)
 ```
+
+`onConnect` is a list of slash commands that honk runs, in order, each time it
+logs in to the server (001): at the start, and again after each reconnect. They
+run before honk joins the channels, so a `/mode` that hides your host is set
+before anyone sees you join. Each runs as if you typed it in the server's
+*status, but you stay in the buffer you are in. A command that fails says why
+in *status, and the next one still runs. A line without `/` is a config error.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose",
+  "onConnect": ["/mode goose +x", "/msg bot hi"] }
+```
+
+```
+001 goose        (you are goose)
+MODE goose +x
+PRIVMSG bot hi
+JOIN #honk
+```
+
+A `/msg` here opens its DM, as a typed one does. A `/msg NickServ IDENTIFY`
+reaches the Log as `IDENTIFY (hidden)`, and `/oper` and `/raw PASS` are never
+written down.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera

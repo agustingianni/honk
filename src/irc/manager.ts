@@ -1613,6 +1613,7 @@ export class IrcManager {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
+    this.runOnConnect(serverId);
   }
 
   /**
@@ -1636,6 +1637,17 @@ export class IrcManager {
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+  }
+
+  /**
+   * The server's "onConnect" lines (#363), in order, as if typed in its *status: at each
+   * 001, so before the JOINs of a reconnect (the Session's rejoin waits for the end of
+   * the MOTD) and of autojoin. A line that fails says so in *status, and the next one
+   * still runs.
+   */
+  private runOnConnect(serverId: string): void {
+    const lines = this.servers.get(serverId)?.config.onConnect ?? [];
+    for (const line of lines) this.commands.runUnattended(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }
 
   /**

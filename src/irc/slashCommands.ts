@@ -230,7 +230,38 @@ export class Commands {
    */
   private leaveAllAsked: string | undefined;
 
+  /**
+   * Set while a command runs that nobody typed, such as a server's onConnect line: it
+   * replies in the Buffer it runs on, and never changes the Buffer on screen.
+   */
+  private unattended = false;
+
   constructor(private readonly host: CommandHost) {}
+
+  /**
+   * Runs a slash command that nobody typed, such as a line of a server's "onConnect"
+   * (#363), as if typed in `on`. Its replies and errors show in `on`, even when another
+   * Buffer is on screen, and it puts no Buffer on screen: "/msg bot hi" opens the bot DM
+   * but leaves you where you are.
+   */
+  runUnattended(line: string, on: ActiveBuffer): void {
+    this.unattended = true;
+    try {
+      this.run(line, on);
+    } finally {
+      this.unattended = false;
+    }
+  }
+
+  /** Puts a Buffer on screen, unless the command runs unattended. */
+  private focus(serverId: string, name: string): void {
+    if (!this.unattended) this.host.focus(serverId, name);
+  }
+
+  /** You asked to join `channel`: its JOIN puts it on screen, unless the command runs unattended. */
+  private joining(serverId: string, channel: string): void {
+    if (!this.unattended) this.host.joining(serverId, channel);
+  }
 
   /** You sent a chat line: like any other command, it drops the question of "/join 0". */
   textSent(): void {
@@ -268,7 +299,8 @@ export class Commands {
   private replyTo(on: ActiveBuffer | undefined, text: string, kind: MessageKind): void {
     const active = this.host.active();
     const where = on ?? active;
-    if (!where) this.host.showNotice(kind, text);
+    if (on && this.unattended) this.host.show(on.serverId, on.buffer, makeMessage(kind, text));
+    else if (!where) this.host.showNotice(kind, text);
     else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, kind, text);
     else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
   }
@@ -421,7 +453,7 @@ export class Commands {
           // "-notls host port" on a TLS server keeps its settings (SASL, channels...).
           const toPlain = target.tls === false && resolvePort(known.config).tls;
           if (toPlain) known.config = { ...known.config, tls: false };
-          this.host.focus(known.id, STATUS_BUFFER);
+          this.focus(known.id, STATUS_BUFFER);
           this.host.useKeys(known.id, keys);
           const joins = mergeChannels(known.config.channels, channels);
           if (joins.length !== (known.config.channels ?? []).length) known.config = { ...known.config, channels: joins };
@@ -432,7 +464,7 @@ export class Commands {
           }
           if (nickArg) known.config = { ...known.config, nick: nickArg };
           // A channel you closed earlier in this run joins again: you named it.
-          for (const c of channels) this.host.joining(known.id, c);
+          for (const c of channels) this.joining(known.id, c);
           this.host.connect(known.id);
           return;
         }
@@ -462,7 +494,7 @@ export class Commands {
           this.trust(id, fingerprint, reply);
           this.host.connect(id);
         }
-        this.host.focus(id, STATUS_BUFFER);
+        this.focus(id, STATUS_BUFFER);
         return;
       }
 
@@ -533,9 +565,9 @@ export class Commands {
           // Already in it: the server sends no JOIN, so switch now. Else wait for its JOIN,
           // also for a channel whose buffer is open (kicked, or its join refused).
           if (session.isIn(target)) {
-            this.host.focus(server.id, target);
+            this.focus(server.id, target);
           } else {
-            this.host.joining(server.id, target);
+            this.joining(server.id, target);
           }
         }
         // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
@@ -594,7 +626,7 @@ export class Commands {
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return refuse(parts);
         this.host.openBuffer(server.id, target);
-        this.host.focus(server.id, target);
+        this.focus(server.id, target);
         if (text && session && !this.host.send(server.id, session, target, "message", text, parts)) return "refused";
         return;
       }
@@ -625,7 +657,7 @@ export class Commands {
         if (typeof parts === "string") return refuse(parts);
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
         this.host.openBuffer(server.id, target);
-        this.host.focus(server.id, target);
+        this.focus(server.id, target);
         if (!this.host.send(server.id, session, target, "notice", text, parts)) return "refused";
         return;
       }

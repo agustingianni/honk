@@ -449,6 +449,27 @@ describe("the altNicks setting (#364)", () => {
   });
 });
 
+describe("the onConnect setting (#363)", () => {
+  test("a server keeps its commands in order", () => {
+    const config = load('{ "servers": [ { "host": "h", "onConnect": ["/mode goose +x", "/msg bot hi"] }, { "host": "g" } ] }');
+    expect(config.servers.map((s) => s.onConnect)).toEqual([["/mode goose +x", "/msg bot hi"], undefined]);
+  });
+
+  test("a line that is not a slash command is an error that names it", () => {
+    expect(String(loadError('{ "servers": [ { "host": "h", "onConnect": ["/mode goose +x", "hello"] } ] }'))).toContain(
+      '"onConnect" has a line "hello" that is not a slash command, such as "/mode goose +x"',
+    );
+  });
+
+  test("an entry that is not text, or no list, is an error", () => {
+    for (const onConnect of ["[1]", '"/mode goose +x"']) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "onConnect": ${onConnect} } ] }`))).toContain(
+        '"onConnect" must be a list of slash commands, such as ["/mode goose +x"]',
+      );
+    }
+  });
+});
+
 describe("the ignore setting (#361)", () => {
   test("a server keeps its entries", () => {
     const config = load('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["spambot", "*!*@1.2.3.4 ctcp"] }, { "host": "g" } ] }');

@@ -1,0 +1,115 @@
+/**
+ * The "onConnect" commands of a server (#363): honk runs them after each login, before
+ * it joins the channels, and a password in them reaches neither the screen nor the Log.
+ */
+
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
+import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
+import { tempDir } from "../testTempDir.ts";
+import { IrcManager } from "./manager.ts";
+import { STATUS_BUFFER } from "./names.ts";
+
+let irc: FakeIrcd;
+let m: IrcManager;
+let log: Log;
+let logPath: string;
+
+const PASSWORD = "correct-horse-7351";
+
+const server = () => m.getSnapshot().servers.find((s) => s.id === "lab")!;
+const texts = (buffer = STATUS_BUFFER) => server().buffers[buffer]?.messages.map((x) => x.text) ?? [];
+/** The commands honk sent after its login, without the PINGs and the PONGs. */
+const afterLogin = () =>
+  irc.received
+    .map((l) => l.raw)
+    .filter((raw) => !/^(CAP|NICK|USER|PING|PONG|WHO|MODE #)/.test(raw));
+
+/** Connects to `irc` as goose, with these onConnect commands and the channel #honk. */
+async function connect(onConnect: string[]): Promise<void> {
+  m.addServer({
+    id: "lab",
+    name: "lab",
+    host: "127.0.0.1",
+    port: irc.port,
+    tls: false,
+    nick: "goose",
+    channels: ["#honk"],
+    onConnect,
+    autoConnect: false,
+  });
+  await m.connectServer("lab");
+  await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
+}
+
+/** Everything honk wrote to the Log's files. */
+function logged(): string {
+  log.flush();
+  return [logPath, `${logPath}-wal`].filter(existsSync).map((p) => readFileSync(p).toString("latin1")).join("\n");
+}
+
+beforeEach(async () => {
+  irc = await FakeIrcd.start({ network: "lab" });
+  logPath = join(tempDir("onconnect"), "logs.db");
+  log = openLog(logPath, DEFAULT_LOG_SETTINGS).log!;
+  m = new IrcManager({ log, protocol: FAST_RECONNECT });
+});
+
+afterEach(async () => {
+  m.disconnectAll();
+  log.close();
+  await irc.stop();
+});
+
+test("the commands go out in order after the login, before the JOIN", async () => {
+  await connect(["/raw MODE goose +x", "/msg bot hi"]);
+  expect(afterLogin().slice(0, 3)).toEqual(["MODE goose +x", "PRIVMSG bot hi", "JOIN #honk"]);
+});
+
+test("they run again after a reconnect, before the JOIN again", async () => {
+  await connect(["/raw MODE goose +x"]);
+  const [first] = irc.clientList();
+  irc.received.length = 0;
+  irc.drop();
+  await until(() => irc.clientList().some((c) => c.id !== first!.id) && afterLogin().includes("JOIN #honk"));
+  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose +x", "JOIN #honk"]);
+});
+
+test("a line that fails says so in *status, and the next one still runs", async () => {
+  await connect(["/frobnicate", "/raw MODE goose +x"]);
+  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose +x", "JOIN #honk"]);
+  expect(texts()).toContain("/frobnicate is not a command. Type /help to list the commands.");
+});
+
+test("on a reconnect you stay where you are: a /msg opens its DM, an error goes to *status", async () => {
+  await connect(["/msg bot hi", "/join #rust", "/frobnicate"]);
+  m.setActive("lab", "#honk");
+  const [first] = irc.clientList();
+  irc.drop();
+  await until(() => irc.clientList().some((c) => c.id !== first!.id) && texts().filter((t) => t.startsWith("/frobnicate")).length === 2);
+  await until(() => (server().buffers["#rust"]?.users.length ?? 0) > 0);
+  expect(m.getSnapshot().active).toEqual({ serverId: "lab", buffer: "#honk" });
+  expect(server().buffers.bot).toBeDefined();
+  expect(texts("#honk").join("\n")).not.toContain("frobnicate");
+});
+
+test("a password in the lines reaches neither the Log nor *status", async () => {
+  // A NickServ on the server: the line to it is delivered, so the Log keeps it.
+  irc.join("NickServ", "#services");
+  await connect([
+    `/oper goose ${PASSWORD}`,
+    `/msg NickServ IDENTIFY goose ${PASSWORD}`,
+    `/raw PRIVMSG NickServ :IDENTIFY goose ${PASSWORD}`,
+    `/raw PASS ${PASSWORD}`,
+    `/frobnicate ${PASSWORD}`,
+  ]);
+  await until(() => irc.received.filter((l) => l.raw.includes(PASSWORD)).length === 4);
+  await until(() => texts().some((t) => t.startsWith("You can't become an IRC operator")));
+  expect(texts().join("\n")).not.toContain(PASSWORD);
+  // The DM keeps the line as a typed /msg does: the password hidden (see hidePasswords).
+  await until(() => logged().includes("IDENTIFY (hidden)"));
+  expect(logged().includes(PASSWORD)).toBe(false);
+});
