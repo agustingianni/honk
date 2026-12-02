@@ -45,6 +45,19 @@ export function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
 }
 
+/**
+ * Why `text` can't go out: it is longer, in UTF-8 bytes, than the server's ISUPPORT
+ * `token` allows, and the server would cut it. Undefined when it fits, or without the token:
+ *
+ *   TOPICLEN=390, a 500-byte topic -> "The topic can be at most 390 bytes here; this one is 500."
+ */
+function tooLong(session: Session, token: string, what: string, text: string): string | undefined {
+  const limit = session.isupport.length(token);
+  const bytes = byteLength(text);
+  if (limit === undefined || bytes <= limit) return undefined;
+  return `The ${what} can be at most ${limit} bytes here; this one is ${bytes}.`;
+}
+
 /** Why a command or a message can't go out now, and what to do about it. */
 export function notConnectedText(server: ServerState | undefined): string {
   if (!server?.config.host) {
@@ -593,6 +606,8 @@ export class Commands {
 
       case "away": {
         if (!session || !server) return reply(notConnectedText(server), "error");
+        const refused = tooLong(session, "AWAYLEN", "away message", rest);
+        if (refused) return reply(refused, "error");
         // "AWAY" alone: you are back.
         this.host.askingAway(server.id, rest);
         session.send("AWAY", rest ? [rest] : []);
@@ -602,6 +617,8 @@ export class Commands {
       case "nick": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!args[0]) return reply(usage("nick"), "error");
+        const refused = tooLong(session, "NICKLEN", "nick", args[0]);
+        if (refused) return reply(refused, "error");
         session.send("NICK", [args[0]]);
         return;
       }
@@ -623,6 +640,8 @@ export class Commands {
           session.send("TOPIC", [activeBuffer]);
           return;
         }
+        const refused = tooLong(session, "TOPICLEN", "topic", rest);
+        if (refused) return reply(refused, "error");
         const topic = session.fit("TOPIC", activeBuffer, rest);
         // Nothing fits: an empty TOPIC would clear the topic instead.
         if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
@@ -696,14 +715,17 @@ export class Commands {
         if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
         const nick = args[0];
         if (!nick) return reply(usage(cmd), "error");
+        // A mask names nobody to kick: /ban takes masks.
+        if (cmd === "kickban" && isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
+        // The reason as typed, with its inner spaces. None: the server uses your nick.
+        const reason = rest.slice(nick.length).trim();
+        // Before the ban of /kickban: a refused kick must not leave a ban behind.
+        const refused = tooLong(session, "KICKLEN", "kick reason", reason);
+        if (refused) return reply(refused, "error");
         if (cmd === "kickban") {
-          // A mask names nobody to kick: /ban takes masks.
-          if (isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
           // The ban first, so they can't join again before it.
           session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
         }
-        // The reason as typed, with its inner spaces. None: the server uses your nick.
-        const reason = rest.slice(nick.length).trim();
         const cut = reason && session.fit("KICK", `${activeBuffer} ${nick}`, reason);
         session.send("KICK", cut ? [activeBuffer, nick, cut] : [activeBuffer, nick]);
         if (cut !== reason) reply(cutNote("reason", cut));
