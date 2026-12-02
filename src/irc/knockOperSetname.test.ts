@@ -103,6 +103,18 @@ test("/setname shows your new real name, or the server's FAIL", async () => {
   expect(sentLines("SETNAME")).toEqual(["SETNAME :Goose the Bird", `SETNAME ${"x".repeat(60)}`]);
 });
 
+test("a SETNAME that keeps your real name shows nothing, as soju sends after every login", async () => {
+  // honk sent "goose" at login: no realname in the config, so the nick.
+  irc.sendRaw(":goose!goose@host SETNAME :goose");
+  irc.sendRaw(":goose!goose@host SETNAME :Goose the Bird");
+  irc.sendRaw(":goose!goose@host SETNAME :Goose the Bird");
+  await until(() => texts("#rust").includes("Your real name is now Goose the Bird."));
+  irc.say("alice", "#rust", "after");
+  await until(() => texts("#rust").includes("after"));
+  const shown = [...texts("#rust"), ...texts(STATUS_BUFFER)].filter((t) => t.startsWith("Your real name"));
+  expect(shown).toEqual(["Your real name is now Goose the Bird."]);
+});
+
 test("/join 0 sends nothing until you confirm, then JOIN 0 closes every channel", async () => {
   await runUntil("/join 0", "#rust", "Leave all 2 channels on alpha? Type /join 0 again to leave.");
   expect(sentLines("JOIN").filter((l) => l === "JOIN 0")).toEqual([]);

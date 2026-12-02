@@ -236,6 +236,11 @@ interface ServerControl {
   stayOff: boolean;
   /** The nick this login asked for, once the server refused it and honk tried another. */
   nickRefused?: string;
+  /**
+   * Your real name as the last SETNAME for you said, in this run. Before the first one,
+   * honk takes the one it sent at login (see onSetname).
+   */
+  realname?: string;
   fatalError: boolean;
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
@@ -1943,10 +1948,18 @@ export class IrcManager {
    * /setname, shows where you are. Another user's shows nothing.
    *
    *   :goose!u@h SETNAME :Goose the Bird -> "Your real name is now Goose the Bird."
+   *
+   * A SETNAME that keeps the name honk knows shows nothing. soju sends one after every
+   * login, to tell the client its real name, even when it did not change.
    */
   private onSetname(serverId: string, msg: Message, replayed: boolean): void {
     const realname = msg.params.at(-1);
-    if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), this.servers.get(serverId)?.nick)) return;
+    const server = this.servers.get(serverId);
+    const ctrl = this.controls.get(serverId);
+    if (replayed || realname === undefined || !server || !this.same(serverId, nickOf(msg), server.nick)) return;
+    const known = ctrl?.realname ?? sessionLogin(server.config).realname;
+    if (ctrl) ctrl.realname = realname;
+    if (realname === known) return;
     this.showReply(serverId, [`Your real name is now ${realname}.`]);
   }
 
