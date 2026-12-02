@@ -170,6 +170,44 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "onConnect" list (#363): slash commands honk runs after each login, before
+ * it joins the channels. A line without "/" would be chat text with no Buffer, so it is
+ * an error.
+ */
+function readOnConnect(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value)) {
+    throw new ConfigError(`${path}: "onConnect" must be a list of slash commands, such as ["/mode goose +x"]`);
+  }
+  const bad = value.findIndex((v) => !v.startsWith("/"));
+  if (bad !== -1) {
+    // By its number only: the line may hold a password, or be one.
+    throw new ConfigError(`${path}: "onConnect" line ${bad + 1} is not a slash command: it must start with "/", such as "/mode goose +x"`);
+  }
+  const badDelay = value.findIndex((v) => onConnectDelay(v) === null);
+  if (badDelay !== -1) {
+    throw new ConfigError(
+      `${path}: "onConnect" line ${badDelay + 1}: /delay takes the seconds to wait, more than 0 and at most 60, such as "/delay 2"`,
+    );
+  }
+  return value.length > 0 ? value : undefined;
+}
+
+/**
+ * The pause of an onConnect "/delay <seconds>" line, in ms: more than 0 and at most 60
+ * seconds. Undefined for any other line, null for a /delay honk can't use.
+ *
+ *   "/delay 2" -> 2000    "/delay 0.5" -> 500    "/delay 61" -> null    "/msg bot hi" -> undefined
+ */
+export function onConnectDelay(line: string): number | null | undefined {
+  const arg = /^\/delay(?:\s+(.*))?$/is.exec(line.trim());
+  if (!arg) return undefined;
+  const text = arg[1]?.trim() ?? "";
+  const seconds = /^(?:\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
+  return seconds > 0 && seconds <= 60 ? Math.round(seconds * 1000) : null;
+}
+
+/**
  * A server's "ignore" list (#361): entries such as ["spambot", "*!*@1.2.3.4 ctcp"]. An
  * entry with a type honk does not know is an error, so a typo never hides too much.
  */
@@ -482,6 +520,7 @@ function readConfigFile(path: string): AppConfig | null {
       logExclude: s.logExclude,
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
+      onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),

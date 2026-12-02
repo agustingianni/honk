@@ -100,6 +100,18 @@ test("#445: new altNicks need no new connection, and the next login uses them", 
   await until(() => alpha.channelList()["#honk"]?.includes("gooseirc") ?? false);
 });
 
+test("#363: new onConnect lines need no new connection, and the next login runs them", async () => {
+  await startOnAlpha();
+  const clients = alpha.clientList().map((c) => c.id);
+  writeConfig([{ ...entry("otw", alpha), onConnect: ["/raw MODE goose +x"] }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await settle();
+  expect(alpha.clientList().map((c) => c.id)).toEqual(clients);
+  expect(alpha.received.some((l) => l.raw === "MODE goose +x")).toBe(false);
+  await m.connectServer("otw");
+  await until(() => alpha.received.some((l) => l.raw === "MODE goose +x"));
+});
+
 test("the same file changes nothing", async () => {
   await startOnAlpha();
   expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
