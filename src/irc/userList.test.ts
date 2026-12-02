@@ -132,4 +132,34 @@ describe("UserLists", () => {
     expect(lists.takeChanged().size).toBe(0);
     expect(lists.list("#a")).toEqual([]);
   });
+
+  test("away (#189): a NICK moves it, and it goes on a QUIT, a PART from the last shared channel, or a new NAMES without the nick", () => {
+    const { lists } = setup();
+    const away = (channel: string) => lists.list(channel).filter((u) => u.away).map((u) => u.nick);
+    lists.namesReply("#a", "goose alice bob carol");
+    lists.endOfNames("#a");
+    lists.join("#b", "carol");
+    // Someone in none of your channels is not kept.
+    lists.setAway("dave", true);
+    lists.join("#a", "dave");
+    expect(away("#a")).toEqual([]);
+    lists.setAway("alice", true);
+    lists.setAway("bob", true);
+    lists.setAway("carol", true);
+    expect(away("#a")).toEqual(["alice", "bob", "carol"]);
+    expect(away("#b")).toEqual(["carol"]);
+    lists.rename("alice", "alice2");
+    expect(away("#a")).toEqual(["alice2", "bob", "carol"]);
+    // A new alice is not away.
+    lists.quit("alice2");
+    lists.join("#a", "alice2");
+    // bob leaves his last channel; carol is still in #b.
+    lists.leave("#a", "bob");
+    lists.join("#a", "bob");
+    lists.leave("#a", "carol");
+    expect(away("#a")).toEqual([]);
+    expect(away("#b")).toEqual(["carol"]);
+    lists.setAway("carol", false);
+    expect(away("#b")).toEqual([]);
+  });
 });

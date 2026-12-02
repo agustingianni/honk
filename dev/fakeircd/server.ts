@@ -149,6 +149,7 @@ interface MultilinePart {
 
 const SERVER_NAME = "fake.irc";
 const CAPS = [
+  "away-notify",
   "batch",
   "draft/channel-rename",
   "draft/chathistory",
@@ -297,6 +298,15 @@ export class FakeIrcd {
   readonly silenced = new Set<string>();
   /** KNOCK in 005, and the KNOCK command. False: no KNOCK, and the command gets 421. */
   knock = true;
+  /**
+   * WHOX in 005: a WHO with "%fields,token" gets a 354 per row with the fields of
+   * "%tcuhnfar". False: no WHOX, and such a WHO gets 352 rows. Set it before a client connects.
+   */
+  whox = false;
+  /** BOT=B in 005: the nicks of `bots` get a B in their WHO flags. Set it before a client connects. */
+  botMode = false;
+  /** Nicks that are bots: with botMode, their WHO flags have a B. */
+  readonly bots = new Set<string>();
   /** The OPER blocks: name -> password. OPER with them gets 381, a wrong password 464, another name 491. */
   readonly opers = new Map<string, string>([["admin", "correct horse"]]);
   /** CAP gets 421 (unknown command) while this is true, like a server from before IRCv3. */
@@ -669,10 +679,20 @@ export class FakeIrcd {
     this.ensureChannel(channel).key = key;
   }
 
-  /** Marks a nick away: messages to it get 301, and WHOIS shows it. null comes back. */
+  /**
+   * Marks a nick away: messages to it get 301, and WHOIS and WHO show it. null comes
+   * back. Clients with away-notify in a channel with the nick get its AWAY.
+   */
   setAway(nick: string, text: string | null): void {
     if (text) this.away.set(this.lower(nick), text);
     else this.away.delete(this.lower(nick));
+    const told = new Set<Client>();
+    for (const ch of this.channels.values()) {
+      if (!ch.members.has(this.lower(nick))) continue;
+      for (const m of ch.members.values()) if (m.client?.caps.has("away-notify") && this.lower(m.nick) !== this.lower(nick)) told.add(m.client);
+    }
+    const line = text ? `:${hostmask(nick)} AWAY :${text}` : `:${hostmask(nick)} AWAY`;
+    for (const c of told) this.send(c, line);
   }
 
   /**
@@ -1188,7 +1208,7 @@ export class FakeIrcd {
       case "WHOIS":
         return this.onWhois(c, params[params.length - 1] ?? "");
       case "WHO":
-        return this.onWho(c, params[0] ?? "*");
+        return this.onWho(c, params[0] ?? "*", params[1]);
       case "WHOWAS":
         return this.onWhowas(c, params[0] ?? "");
       case "MODE":
@@ -1532,6 +1552,8 @@ export class FakeIrcd {
         ...(this.monitorLimit === null ? [] : [this.monitorLimit === Infinity ? "MONITOR" : `MONITOR=${this.monitorLimit}`]),
         ...(this.silenceLimit === null ? [] : [`SILENCE=${this.silenceLimit}`]),
         ...(this.knock ? ["KNOCK"] : []),
+        ...(this.whox ? ["WHOX"] : []),
+        ...(this.botMode ? ["BOT=B"] : []),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
@@ -1857,13 +1879,24 @@ export class FakeIrcd {
    * mask with wildcards matches nobody here.
    *
    *   352 goose #honk ~alice fake.host fake.irc alice H@ :0 alice the fake user
+   *
+   * With `whox` and a second param "%fields,token", a 354 with the fields of "%tcuhnfar",
+   * whatever the fields asked, and 0 for the account:
+   *
+   *   354 goose 189 #honk ~alice fake.host alice H@ 0 :alice the fake user
    */
-  private onWho(c: Client, mask: string): void {
+  private onWho(c: Client, mask: string, fields?: string): void {
     const ch = this.channels.get(this.lower(mask));
+    const token = this.whox && fields?.startsWith("%") ? (fields.split(",")[1] ?? "") : undefined;
     const row = (channel: string, nick: string, prefix: string) => {
       const shown = this.clientByNick(nick)?.nick ?? nick;
       const here = this.away.has(this.lower(nick)) ? "G" : "H";
-      this.reply(c, "352", `${channel} ${this.userhost(shown)} ${SERVER_NAME} ${shown} ${here}${prefix} :0 ${this.realname(shown)}`);
+      const flags = `${here}${prefix}${this.botMode && this.bots.has(this.lower(nick)) ? "B" : ""}`;
+      if (token !== undefined) {
+        const [user, host] = this.userhost(shown).split(" ");
+        return this.reply(c, "354", `${token} ${channel} ${user} ${host} ${shown} ${flags} 0 :${this.realname(shown)}`);
+      }
+      this.reply(c, "352", `${channel} ${this.userhost(shown)} ${SERVER_NAME} ${shown} ${flags} :0 ${this.realname(shown)}`);
     };
     if (ch) for (const m of ch.members.values()) row(ch.name, m.nick, m.prefix);
     else if (this.clientByNick(mask) || this.isFakeUser(mask)) row("*", mask, "");
