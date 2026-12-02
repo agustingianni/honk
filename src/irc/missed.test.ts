@@ -4,7 +4,9 @@ import {
   dmTargets,
   isMissedLine,
   MISSED_MARGIN_MS,
+  MISSED_TARGETS_PAGES,
   type MissedWindow,
+  nextTargetsFrom,
 } from "./missed.ts";
 
 const SINCE = Date.parse("2026-11-26T22:00:00Z");
@@ -92,5 +94,28 @@ describe("dmTargets", () => {
         "rfc1459",
       ),
     ).toEqual([]);
+  });
+});
+
+describe("nextTargetsFrom", () => {
+  const T = Date.parse("2026-11-26T22:00:05Z");
+  const page = (n: number, time = T) => Array.from({ length: n }, () => ({ time }));
+
+  test("a full page goes on from the latest time it named", () => {
+    expect(nextTargetsFrom([...page(49, SINCE + 1), { time: T }], { from: SINCE, limit: 50, pages: 1 })).toBe(T);
+  });
+
+  test("a page that is not full is the last", () => {
+    expect(nextTargetsFrom(page(12), { from: SINCE, limit: 50, pages: 1 })).toBeUndefined();
+  });
+
+  test("a full page with no time later than its start is the last, so a server that repeats it can't loop", () => {
+    expect(nextTargetsFrom(page(50, SINCE), { from: SINCE, limit: 50, pages: 1 })).toBeUndefined();
+    expect(nextTargetsFrom(page(50).map(() => ({})), { from: SINCE, limit: 50, pages: 1 })).toBeUndefined();
+  });
+
+  test("the page cap ends it", () => {
+    expect(nextTargetsFrom(page(50), { from: SINCE, limit: 50, pages: MISSED_TARGETS_PAGES - 1 })).toBe(T);
+    expect(nextTargetsFrom(page(50), { from: SINCE, limit: 50, pages: MISSED_TARGETS_PAGES })).toBeUndefined();
   });
 });

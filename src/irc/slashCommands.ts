@@ -16,7 +16,7 @@ import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
 import type { Pinning } from "./trust.ts";
 import type { ChatKind } from "./echo.ts";
-import { bufferKey, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
+import { bufferKey, canPin, hasBuffer, MAX_MESSAGES_WITH_HISTORY, makeMessage, putBuffer } from "./buffers.ts";
 import {
   banMask,
   channelOnly,
@@ -35,7 +35,7 @@ import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget } from "./names.ts";
+import { bufferKindFor, casemappingOf, isChannelName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
@@ -43,6 +43,19 @@ import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
 export function cutNote(what: string, sent: string): string {
   return `The ${what} was too long for one line, so honk cut it to ${byteLength(sent)} bytes.`;
+}
+
+/**
+ * Why `text` can't go out: it is longer, in UTF-8 bytes, than the server's ISUPPORT
+ * `token` allows, and the server would cut it. Undefined when it fits, or without the token:
+ *
+ *   TOPICLEN=390, a 500-byte topic -> "The topic can be at most 390 bytes here; this one is 500."
+ */
+function tooLong(session: Session, token: string, what: string, text: string): string | undefined {
+  const limit = session.isupport.length(token);
+  const bytes = byteLength(text);
+  if (limit === undefined || bytes <= limit) return undefined;
+  return `The ${what} can be at most ${limit} bytes here; this one is ${bytes}.`;
 }
 
 /** Why a command or a message can't go out now, and what to do about it. */
@@ -66,6 +79,14 @@ export function notConnectedText(server: ServerState | undefined): string {
  */
 function colonTargetText(target: string): string {
   return `Can't send to "${target}": a nick or channel name can't start with ":".`;
+}
+
+/**
+ * Why /msg or /notice to "=bob" is refused: a name with "=" is a DCC chat, which no
+ * server can deliver to, and a nick can't start with "=".
+ */
+function dccTargetText(target: string): string {
+  return `${target} is a DCC chat: type in its buffer to talk there.`;
 }
 
 /** The mode each of /op, /deop, /voice, /devoice and /ban, /unban gives or takes. */
@@ -103,6 +124,8 @@ export interface CommandHost {
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
+  /** /reload: makes the servers match the config file again. The lines to show. See IrcManager.reloadConfig. */
+  reloadConfig(): { text: string; kind: MessageKind }[];
   /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[];
   /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
@@ -138,6 +161,13 @@ export interface CommandHost {
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
+  /** /dcc with its words: the lines to show. See Dcc.command. */
+  dcc(serverId: string, words: readonly string[]): { text: string; kind: MessageKind }[];
+  /**
+   * Sends `text` in a DCC chat Buffer and shows it. Undefined when `buffer` is not a
+   * DCC chat; false when the chat ended (an error is shown). See IrcManager.dccSay.
+   */
+  dccSay(serverId: string, buffer: string, text: string, action: boolean): boolean | undefined;
   /** You sent REGISTER with `password`: on success, a reconnect logs in with it. See AccountRegistrations. */
   registering(serverId: string, password: string): void;
   /**
@@ -421,6 +451,11 @@ export class Commands {
         return;
       }
 
+      case "reload": {
+        for (const line of this.host.reloadConfig()) reply(line.text, line.kind);
+        return;
+      }
+
       case "trust": {
         if (!server?.config.host) {
           return reply("Connect to a server first: /trust pins the certificate of the server you are on.", "error");
@@ -509,6 +544,8 @@ export class Commands {
         if (args.length > 0) return reply(`/${cmd} takes no name: it acts on the buffer you are in.`, "error");
         if (activeBuffer === STATUS_BUFFER) return reply(`${STATUS_BUFFER} cannot be pinned.`, "error");
         const name = bufferKey(server, activeBuffer);
+        const here = server.buffers[name];
+        if (here && !canPin(here)) return reply("A DCC chat cannot be pinned: it ends when its connection does.", "error");
         const done = cmd === "pin" ? this.host.pin(server.id, name) : this.host.unpin(server.id, name);
         if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
         return;
@@ -528,6 +565,7 @@ export class Commands {
         if (!target)
           return reply(usage("msg"), "error");
         if (target.startsWith(":")) return reply(colonTargetText(target), "error");
+        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
         const parts = text && session ? this.host.split(session, target, "message", text) : [];
         if (typeof parts === "string") return reply(parts, "error");
         this.host.openBuffer(server.id, target);
@@ -537,9 +575,11 @@ export class Commands {
       }
 
       case "me": {
+        if (!rest) return reply(usage("me"), "error");
+        // In a DCC chat, the action goes straight to the peer.
+        if (activeServerId && this.host.dccSay(activeServerId, activeBuffer, rest, true) !== undefined) return;
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
-        if (!rest) return reply(usage("me"), "error");
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);
         if (typeof parts === "string") return reply(parts, "error");
@@ -554,6 +594,7 @@ export class Commands {
         const text = target ? rest.slice(target.length).trimStart() : "";
         if (!target || !text) return reply(usage("notice"), "error");
         if (target.startsWith(":")) return reply(colonTargetText(target), "error");
+        if (bufferKindFor(target) === "dcc") return reply(dccTargetText(target), "error");
         const parts = this.host.split(session, target, "notice", text);
         if (typeof parts === "string") return reply(parts, "error");
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
@@ -565,6 +606,8 @@ export class Commands {
 
       case "away": {
         if (!session || !server) return reply(notConnectedText(server), "error");
+        const refused = tooLong(session, "AWAYLEN", "away message", rest);
+        if (refused) return reply(refused, "error");
         // "AWAY" alone: you are back.
         this.host.askingAway(server.id, rest);
         session.send("AWAY", rest ? [rest] : []);
@@ -574,6 +617,8 @@ export class Commands {
       case "nick": {
         if (!session) return reply(notConnectedText(server), "error");
         if (!args[0]) return reply(usage("nick"), "error");
+        const refused = tooLong(session, "NICKLEN", "nick", args[0]);
+        if (refused) return reply(refused, "error");
         session.send("NICK", [args[0]]);
         return;
       }
@@ -595,6 +640,8 @@ export class Commands {
           session.send("TOPIC", [activeBuffer]);
           return;
         }
+        const refused = tooLong(session, "TOPICLEN", "topic", rest);
+        if (refused) return reply(refused, "error");
         const topic = session.fit("TOPIC", activeBuffer, rest);
         // Nothing fits: an empty TOPIC would clear the topic instead.
         if (!topic) return reply("Can't set that topic: the channel name leaves no room for it.", "error");
@@ -668,14 +715,17 @@ export class Commands {
         if (!isChannelName(activeBuffer)) return reply(channelOnly(cmd), "error");
         const nick = args[0];
         if (!nick) return reply(usage(cmd), "error");
+        // A mask names nobody to kick: /ban takes masks.
+        if (cmd === "kickban" && isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
+        // The reason as typed, with its inner spaces. None: the server uses your nick.
+        const reason = rest.slice(nick.length).trim();
+        // Before the ban of /kickban: a refused kick must not leave a ban behind.
+        const refused = tooLong(session, "KICKLEN", "kick reason", reason);
+        if (refused) return reply(refused, "error");
         if (cmd === "kickban") {
-          // A mask names nobody to kick: /ban takes masks.
-          if (isMask(nick)) return reply(`/kickban takes a nick, not a mask. ${usage(cmd)}`, "error");
           // The ban first, so they can't join again before it.
           session.send("MODE", [activeBuffer, "+b", banMask(nick, this.host.hostOf(server.id, nick))]);
         }
-        // The reason as typed, with its inner spaces. None: the server uses your nick.
-        const reason = rest.slice(nick.length).trim();
         const cut = reason && session.fit("KICK", `${activeBuffer} ${nick}`, reason);
         session.send("KICK", cut ? [activeBuffer, nick, cut] : [activeBuffer, nick]);
         if (cut !== reason) reply(cutNote("reason", cut));
@@ -850,6 +900,12 @@ export class Commands {
         return;
       }
 
+      case "dcc": {
+        if (!activeServerId) return;
+        for (const line of this.host.dcc(activeServerId, args)) reply(line.text, line.kind);
+        return;
+      }
+
       // draft/account-registration. Neither line, nor any reply, holds the password.
       case "register":
       case "verify": {
@@ -889,6 +945,9 @@ export class Commands {
         }
         if (activeBuffer === STATUS_BUFFER) {
           return reply(insideOnly("history"), "error");
+        }
+        if (!viaServer(bufferKindFor(activeBuffer))) {
+          return reply("A DCC chat goes straight between two people: no server keeps its history.", "error");
         }
         const wanted = Math.min(200, Math.max(1, Number(args[0]) || 50));
         const buf = server.buffers[activeBuffer];

@@ -324,6 +324,31 @@ reads the file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.
 
+After you edit the servers in your config file, type `/reload` to use them
+without a restart. honk matches servers by `"id"`: a new entry connects, a
+removed one closes, and a server whose host, port, nick or login changed
+connects again. Give each entry an `"id"`: without one, honk names it by its
+place in the list, so moving entries changes them. Say you moved OverTheWire to your soju bouncer:
+
+```json
+{ "id": "otw", "name": "OverTheWire", "host": "bouncer.lan", "port": 6667, "tls": false,
+  "nick": "goose", "username": "goose/overthewire", "password": "hunter2", "authMethod": "sasl",
+  "channels": ["#social"] }
+```
+
+```
+/reload
+Reloaded /Users/goose/.config/honk/config.json: reconnected OverTheWire.
+```
+
+A new channel in `"channels"` is joined without a new connection. A server you
+disconnected takes the new settings and stays disconnected. Servers you added
+with `/connect` stay. A login from `/register` and a pin from `/trust` that you
+have not saved yet are kept, and so are `--server`, `--nick` and `--password`
+from the command line. If the file is missing or not valid, honk says why and
+changes nothing. `/reload` reads only `"servers"`: other keys, such as `"theme"`, change
+at the next start.
+
 At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then
 you see its server's *status. If that channel is no longer in your config, or
@@ -499,7 +524,7 @@ also searches channels: `/msg alis LIST *rust*`.
   `/raw` for now, such as `/raw KICK #channel nick`.
 - Connect to IRC through a proxy. Only `honk upgrade` and the update check use
   `HTTPS_PROXY`.
-- DCC file transfers, scripts and plugins.
+- Send files over DCC (honk can receive them: see [DCC](#dcc)), scripts and plugins.
 
 Of the CTCP requests, honk answers only VERSION, CLIENTINFO, PING and TIME (see
 [CTCP replies](#ctcp-replies)). It does not answer USERINFO, FINGER and the
@@ -990,6 +1015,84 @@ you are in:
 
 A CTCP reply that you did not ask for shows in *status, at most one every 2
 seconds on each server.
+
+### DCC
+
+DCC lets another person send you a file, or chat with you, straight from
+their computer, not through the server. It is off by default: accepting an
+offer connects to the sender, who then sees your IP address. With DCC off, an
+offer only shows a line:
+
+```
+bob offered the file notes.txt (1.2 KB) over DCC. DCC is off: accepting would show bob your IP address.
+```
+
+To turn it on, add `dcc` to the top level of the config file. Only `enabled`
+is needed; the other keys show their defaults:
+
+```json
+"dcc": { "enabled": true, "downloads": "~/Downloads/honk", "maxSizeMB": 100, "allowLan": false }
+```
+
+Even then, honk asks for each offer, and nothing connects until you accept it:
+
+```
+bob (b@93.184.216.34) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1 to save it in ~/Downloads/honk, or /dcc decline 1.
+/dcc accept 1              -> saves ~/Downloads/honk/notes.txt
+/dcc accept 1 todo.txt     -> saves it as todo.txt
+/dcc                       -> lists the offers, and how far each file is
+/dcc close 2               -> stops a transfer or a chat
+```
+
+The user and host in parentheses come from the server, so they tell you who
+sent the offer, while anyone can take the nick bob. When the host is an IP
+address other than the one in the offer, the line adds ", not bob's host".
+That is common behind NAT or a bouncer, so honk does not refuse the offer.
+
+A chat opens a buffer named `=bob`. What you type there goes straight to bob.
+It is not in the log, and it ends when either of you closes it.
+
+honk protects you from a sender who means harm:
+
+- The file name is cleaned: honk keeps only the part after the last `/` or
+  `\`, and removes control characters, a dot at the start, and `:`. A file goes
+  only into the `downloads` folder (created so that only you can open it), and
+  never over another file: a second `notes.txt` becomes `notes (1).txt`.
+- An offer bigger than `maxSizeMB`, or with no size, is refused. honk writes
+  at most the size the offer gave, and gives up after 60 seconds with no data.
+  A file that does not arrive whole is deleted.
+- honk refuses offers that point to your own network or computer
+  (`192.168.x.x`, `10.x.x.x`, `127.0.0.1` and the like), so a stranger can't use
+  honk to reach a machine only you can reach. That includes this computer's
+  own global IPv6 address and the devices next to it, such as `2a02:1:2:3::5`.
+  Set `"allowLan": true` to accept DCC from people on your LAN. Link-local
+  addresses (`169.254.x.x`, where a cloud server hands out its keys, and
+  `fe80::`), multicast and reserved addresses, and ports below 1024, are always
+  refused.
+- At most 3 offers show on each server in 30 seconds, and an offer you don't
+  answer is gone after 10 minutes.
+- An offer that a bouncer plays back, or that comes in history, can't be
+  accepted.
+- An offer from someone you ignore with `/ignore` (all types, or `ctcp`)
+  shows nothing.
+
+honk can't send files yet, and does not support passive DCC (an offer with
+port 0), DCC RESUME or encrypted DCC (SSEND, SCHAT).
+
+### What honk tells other people
+
+A feature that tells other people something about you is off by default, and
+one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-you-are-off-by-default.md)):
+
+| What       | What others learn                                        | The key that changes it                     |
+|------------|----------------------------------------------------------|---------------------------------------------|
+| VERSION    | honk's version and website, nothing about your OS        | `"ctcpReplies": false` turns all CTCP replies off |
+| PING       | your own text back                                       | `"ctcpReplies": false`                      |
+| TIME       | the time in UTC; your local time only with the key       | `"ctcpTime": "local"`                       |
+| Typing     | nothing: honk sends no typing notices                    | none yet                                    |
+| DCC        | nothing: offers are ignored, unless the key is set       | `"dcc": { "enabled": true }`                |
+| Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
+| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
 
 ### Image previews
 
