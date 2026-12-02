@@ -46,7 +46,7 @@ test("each refusal says what is wrong", () => {
   expect(refusal([])).toBe('"keys" must be an object, such as {"closeBuffer": ["ctrl+x"]}');
   expect(refusal({ closeBufer: [] })).toBe('"keys.closeBufer" is not an action. Did you mean "closeBuffer"? See "Keys" in the README');
   expect(refusal({ closeBuffer: [1] })).toBe('"keys.closeBuffer" must be a list of keys, such as ["ctrl+x"], or "none" for no key');
-  expect(refusal({ closeBuffer: "hyper+w" })).toBe('"keys.closeBuffer" has "hyper+w", which honk can\'t see yet: Super, Cmd and Hyper need the kitty keyboard protocol, which honk does not turn on');
+  expect(refusal({ closeBuffer: "hyper+w" })).toBe('"keys.closeBuffer" has "hyper+w", which honk does not take yet: Super, Cmd and Hyper reach honk only in a terminal with the kitty keyboard protocol');
   expect(refusal({ closeBuffer: "alt+wat" })).toBe('"keys.closeBuffer" has "alt+wat", which is not a key. Write keys such as "alt+w" or "ctrl+shift+up"');
   expect(refusal({ closeBuffer: "alt+alt+w" })).toContain("which is not a key. Write keys such as");
   expect(refusal({ closeBuffer: "w" })).toBe('"keys.closeBuffer" has "w", which types a character: add ctrl or alt');
