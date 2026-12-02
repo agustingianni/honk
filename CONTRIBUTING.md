@@ -3,6 +3,9 @@
 Thanks for helping with honk. This page explains how to report a problem, how
 to set up the code, and what a pull request needs before it can merge.
 
+Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). In
+short: be excellent to each other.
+
 ## Report a bug or ask for a feature
 
 Open an issue on [GitHub Issues](https://github.com/agustingianni/honk/issues).
