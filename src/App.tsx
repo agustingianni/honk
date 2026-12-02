@@ -270,20 +270,16 @@ export function App({
     },
     [manager, quit, openSearch, openChannels, openPreview],
   );
-  // A server you picked on the welcome screen: its channel list opens once it logs in.
-  const [listAfterLogin, setListAfterLogin] = useState<string | null>(null);
-  // The nick you chose there, for when the welcome screen comes back after /close.
-  const [welcomeNick, setWelcomeNick] = useState<string | undefined>(undefined);
+  // A server picked on the welcome screen opens its channel list once it logs in, unless
+  // the omnibox is open by then.
+  const omniboxOpenRef = useRef(omniboxOpen);
+  omniboxOpenRef.current = omniboxOpen;
   const runFromWelcome = useCallback(
-    (line: string, what: "connect" | "demo", nick: string) => {
-      setWelcomeNick(nick);
-      submit(line);
-      if (what !== "connect") return;
-      // /connect puts its server on screen; an error leaves the welcome screen there.
-      const serverId = manager.serverOnScreen();
-      if (serverId) setListAfterLogin(serverId);
-    },
-    [manager, submit],
+    (line: string, nick: string) =>
+      manager.runFromWelcome(line, nick, (serverId) => {
+        if (!omniboxOpenRef.current) openChannels(serverId, "");
+      }),
+    [manager, openChannels],
   );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
@@ -413,18 +409,6 @@ export function App({
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
   });
 
-  useEffect(() => {
-    if (listAfterLogin === null) return;
-    const server = snapshot.servers.find((s) => s.id === listAfterLogin);
-    // The snapshot may still show the welcome screen, just after the /connect.
-    const shown = snapshot.servers.find((s) => s.id === snapshot.active?.serverId);
-    const elsewhere = shown !== undefined && shown.id !== listAfterLogin && !isWelcome(shown);
-    if (server?.status === "connected" && !elsewhere && !omniboxOpen) openChannels(server.id, "");
-    // Once, and only while you wait for it: not after you went to another server, or
-    // honk stopped retrying, or it logged in while the omnibox was open.
-    if (!server || elsewhere || server.status === "connected" || server.status === "error") setListAfterLogin(null);
-  }, [listAfterLogin, snapshot.servers, snapshot.active, omniboxOpen, openChannels]);
-
   const activeServer = snapshot.active
     ? snapshot.servers.find((s) => s.id === snapshot.active!.serverId)
     : snapshot.servers[0];
@@ -508,7 +492,7 @@ export function App({
       >
         {welcomeShown ? (
           <Welcome
-            nick={welcomeNick ?? activeServer!.nick}
+            nick={activeServer!.nick}
             width={width}
             height={height}
             focused={!omniboxOpen && !previewOpen}
@@ -517,73 +501,73 @@ export function App({
             onCommand={(typed) => openOmnibox({ query: typed })}
           />
         ) : (
-        <>
-        <box flexDirection="row" flexGrow={1} width="100%">
-          {showSidebar && (
-            <Sidebar
-              width={layout.sidebar}
-              servers={snapshot.servers}
-              active={snapshot.active}
-              pins={snapshot.pins}
-              onSelect={selectBuffer}
-              onConnectServer={(serverId) =>
-                void manager.connectServer(serverId)
-              }
-              onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
-              onSetPinned={setPinned}
-            />
-          )}
+          <>
+            <box flexDirection="row" flexGrow={1} width="100%">
+              {showSidebar && (
+                <Sidebar
+                  width={layout.sidebar}
+                  servers={snapshot.servers}
+                  active={snapshot.active}
+                  pins={snapshot.pins}
+                  onSelect={selectBuffer}
+                  onConnectServer={(serverId) =>
+                    void manager.connectServer(serverId)
+                  }
+                  onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
+                  onSetPinned={setPinned}
+                />
+              )}
 
-          {context ? (
-            <ContextView
-              context={context.view}
-              focused={!omniboxOpen && !previewOpen}
-              paneWidth={chatWidth}
-              onBack={closeHit}
-              nickColumnMax={nickColumnMax}
-              server={snapshot.servers.find((s) => s.id === context.view.serverId)}
-            />
-          ) : (
-          <ChatPane
-            server={activeServer}
-            buffer={activeBuffer}
-            inputFocused={!omniboxOpen && !previewOpen}
-            paneWidth={chatWidth}
-            onSubmit={submit}
-            onPasteLines={pasteLines}
-            onSelectUser={selectUser}
-            onJoinChannel={joinChannel}
-            onCompleteChannel={completeChannel}
-            onLoadOlder={loadOlder}
-            onOptionHint={optionHint}
-            nickColumnMax={nickColumnMax}
-            nickColumnMemory={nickColumnMemory}
-            joinPart={joinPart}
-            jump={jumpShown}
-          />
-          )}
+              {context ? (
+                <ContextView
+                  context={context.view}
+                  focused={!omniboxOpen && !previewOpen}
+                  paneWidth={chatWidth}
+                  onBack={closeHit}
+                  nickColumnMax={nickColumnMax}
+                  server={snapshot.servers.find((s) => s.id === context.view.serverId)}
+                />
+              ) : (
+              <ChatPane
+                server={activeServer}
+                buffer={activeBuffer}
+                inputFocused={!omniboxOpen && !previewOpen}
+                paneWidth={chatWidth}
+                onSubmit={submit}
+                onPasteLines={pasteLines}
+                onSelectUser={selectUser}
+                onJoinChannel={joinChannel}
+                onCompleteChannel={completeChannel}
+                onLoadOlder={loadOlder}
+                onOptionHint={optionHint}
+                nickColumnMax={nickColumnMax}
+                nickColumnMemory={nickColumnMemory}
+                joinPart={joinPart}
+                jump={jumpShown}
+              />
+              )}
 
-          {showNicklist && (
-            <Nicklist
-              width={layout.nicklist}
-              users={activeBuffer!.users}
-              myNick={activeServer?.nick ?? ""}
-              casemapping={casemappingOf(activeServer)}
-              onSelectUser={selectUser}
-            />
-          )}
-        </box>
+              {showNicklist && (
+                <Nicklist
+                  width={layout.nicklist}
+                  users={activeBuffer!.users}
+                  myNick={activeServer?.nick ?? ""}
+                  casemapping={casemappingOf(activeServer)}
+                  onSelectUser={selectUser}
+                />
+              )}
+            </box>
 
-        <StatusBar
-          server={activeServer}
-          width={width}
-          sidebarFits={sidebarFits}
-          nicklistFits={nicklistFits}
-          pinCount={snapshot.pins.length}
-          update={snapshot.update}
-          copied={copied}
-        />
-        </>
+            <StatusBar
+              server={activeServer}
+              width={width}
+              sidebarFits={sidebarFits}
+              nicklistFits={nicklistFits}
+              pinCount={snapshot.pins.length}
+              update={snapshot.update}
+              copied={copied}
+            />
+          </>
         )}
 
         {omnibox && (

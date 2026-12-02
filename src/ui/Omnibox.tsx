@@ -24,7 +24,7 @@ import { type Casemapping, casemappingOf, nameKey, sameNick, viaServer } from ".
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
-import { bufferBadge, bufferDisplayName, type BufferBadge, cellWidth, truncate } from "./display.ts";
+import { bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
@@ -1092,12 +1092,7 @@ export function Omnibox({
                   ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
-          backgroundColor={theme.bgInput}
-          textColor={theme.fgBright}
-          // Set these too: the input copies them once, when it is created.
-          focusedBackgroundColor={theme.bgInput}
-          focusedTextColor={theme.fgBright}
-          placeholderColor={theme.fgMuted}
+          {...inputColors()}
           onInput={setQuery}
           onSubmit={executeSelected}
         />

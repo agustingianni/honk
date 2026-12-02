@@ -24,7 +24,7 @@ import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
-import { cellWidth, HEADER_HEIGHT, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { cellWidth, HEADER_HEIGHT, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -1054,12 +1054,7 @@ export function ChatPane({
                 ? joinOnEnterText(buffer.name, undefined, "...")
                 : "Message or /help..."
           }
-          backgroundColor={theme.bgInput}
-          textColor={theme.fgBright}
-          // Set these too: the input copies them once, when it is created.
-          focusedBackgroundColor={theme.bgInput}
-          focusedTextColor={theme.fgBright}
-          placeholderColor={theme.fgMuted}
+          {...inputColors()}
           onInput={handleInput}
           onSubmit={handleSubmit}
         />

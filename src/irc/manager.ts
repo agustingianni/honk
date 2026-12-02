@@ -224,6 +224,8 @@ const QUIET_NUMERICS: ReadonlySet<string> = new Set([
 
 interface ServerControl {
   manualDisconnect: boolean;
+  /** Called once at the next login: set for a server picked on the welcome screen. See runFromWelcome. */
+  afterLogin?: () => void;
   /**
    * A server not from the config: "new" (added with /connect or --server) until its first
    * login, then "remembered", which honk saves (see rememberedServers, docs/adr/0006).
@@ -1065,27 +1067,39 @@ export class IrcManager {
     }
   }
 
+  /** The nick last chosen on the welcome screen, for when it comes back after /close. */
+  private welcomeNick: string | undefined;
+
   /**
-   * The server on screen now, before the snapshot shows it, or undefined on the welcome
-   * screen. /connect puts its server on screen at once, on every path.
+   * Runs a line from the welcome screen (src/ui/Welcome.tsx), a /connect or /demo, with
+   * `nick` the one chosen there. A server it puts on screen calls `onLogin` once, at its
+   * first login, if it is still on screen then. A /connect error leaves the welcome
+   * screen up, with the error in its *status.
    */
-  serverOnScreen(): string | undefined {
+  runFromWelcome(line: string, nick: string, onLogin: (serverId: string) => void): void {
+    this.welcomeNick = nick;
+    this.handleInput(line);
     const server = this.active && this.servers.get(this.active.serverId);
-    return server && !isWelcome(server) ? server.id : undefined;
+    if (!server || isWelcome(server)) return;
+    const { id } = server;
+    this.getControl(id).afterLogin = () => {
+      if (this.active?.serverId === id) onLogin(id);
+    };
   }
 
   initWelcome(): void {
     if (this.serverOrder.length > 0) return;
     const id = WELCOME_SERVER_ID;
+    const nick = this.welcomeNick ?? defaultNick();
     // The welcome screen (src/ui/Welcome.tsx) draws itself. Its *status holds only the
     // Lines honk has for it, such as the update notice or a /connect error.
     const status = createBuffer(STATUS_BUFFER, "status");
     const server: ServerState = {
       id,
       name: "local",
-      config: { id, host: "", nick: defaultNick() },
+      config: { id, host: "", nick },
       status: "disconnected",
-      nick: defaultNick(),
+      nick,
       casemapping: DEFAULT_CASEMAPPING,
       tls: false,
       buffers: { [STATUS_BUFFER]: status },
@@ -1515,6 +1529,10 @@ export class IrcManager {
     if (!server) return;
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
+    const afterLogin = ctrl.afterLogin;
+    ctrl.afterLogin = undefined;
+    // After the login's own work, which the server's channel list may need.
+    if (afterLogin) queueMicrotask(afterLogin);
     ctrl.targetsAsked = false;
     ctrl.ready = false;
     ctrl.realname = undefined;

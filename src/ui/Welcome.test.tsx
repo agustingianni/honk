@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
-import { IrcManager } from "../irc/manager.ts";
+import type { IrcManager } from "../irc/manager.ts";
 import { renderApp, welcome } from "../testApp.tsx";
 import { applyGlyphs, ASCII_GLYPHS, UNICODE_GLYPHS } from "./glyphs.ts";
 import { leader, logoLines, nickProblem, otherServerLine } from "./Welcome.tsx";
@@ -25,7 +25,21 @@ async function start(size?: { width: number; height: number }) {
   const app = await renderApp({ off: "no log in this test" }, manager, {}, size);
   destroy = () => void app.destroy();
   const press = (key: "up" | "down") => act(async () => app.mockInput.pressArrow(key));
-  return { ...app, press };
+  const type = (text: string) => act(async () => app.mockInput.typeText(text));
+  /** Sets the nick (unless undefined), then types `host` under another server and presses Enter. */
+  const connectAs = async (nick: string | undefined, host: string) => {
+    if (nick !== undefined) {
+      await act(async () => app.mockInput.pressTab());
+      for (let i = 0; i < 40; i++) await act(async () => app.mockInput.pressBackspace());
+      await type(nick);
+      await act(async () => app.mockInput.pressTab());
+    }
+    await press("down");
+    await press("down");
+    await type(host);
+    await act(async () => app.mockInput.pressEnter());
+  };
+  return { ...app, press, type, connectAs };
 }
 
 test("the logo is 38 cells wide and 6 rows, a shade per row", () => {
@@ -114,14 +128,7 @@ test("another server connects with the nick, and its channel list opens after th
   irc = await FakeIrcd.start({ network: "Wargames" });
   irc.setTopic("#honk", "talk about honk");
   const app = await start();
-  await act(async () => app.mockInput.pressTab());
-  for (let i = 0; i < 40; i++) await act(async () => app.mockInput.pressBackspace());
-  await act(async () => app.mockInput.typeText("alex"));
-  await act(async () => app.mockInput.pressTab());
-  await app.press("down");
-  await app.press("down");
-  await act(async () => app.mockInput.typeText(`-notls 127.0.0.1 ${irc!.port}`));
-  await act(async () => app.mockInput.pressEnter());
+  await app.connectAs("alex", `-notls 127.0.0.1 ${irc.port}`);
   const s = await app.screenUntil((x) => x.includes("Channels on Wargames"));
   expect(s).toContain("#honk");
   expect(s).not.toContain("[ honk dev ]");
@@ -131,11 +138,8 @@ test("another server connects with the nick, and its channel list opens after th
 
 test("a /connect typed as a command does not open the channel list", async () => {
   irc = await FakeIrcd.start({ network: "Wargames" });
-  manager = new IrcManager();
-  manager.initWelcome();
-  const app = await renderApp({ off: "no log in this test" }, manager);
-  destroy = () => void app.destroy();
-  manager.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
+  const app = await start();
+  manager!.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
   await until(() => manager!.getSnapshot().servers[0]?.status === "connected");
   expect(await app.screen()).not.toContain("Channels on");
 });
@@ -208,12 +212,9 @@ test("a nick typed with another server counts, even when the nick row is invalid
   irc = await FakeIrcd.start({ network: "Wargames" });
   const app = await start();
   await act(async () => app.mockInput.pressTab());
-  await act(async () => app.mockInput.typeText(" x"));
+  await app.type(" x");
   await act(async () => app.mockInput.pressTab());
-  await app.press("down");
-  await app.press("down");
-  await act(async () => app.mockInput.typeText(`-notls 127.0.0.1 ${irc!.port} alex`));
-  await act(async () => app.mockInput.pressEnter());
+  await app.connectAs(undefined, `-notls 127.0.0.1 ${irc.port} alex`);
   await until(() => manager!.getSnapshot().servers[0]?.status === "connected");
   expect(manager!.getSnapshot().servers[0]?.nick).toBe("alex");
 });
@@ -221,14 +222,7 @@ test("a nick typed with another server counts, even when the nick row is invalid
 test("after /close, the welcome screen shows the nick you chose there", async () => {
   irc = await FakeIrcd.start({ network: "Wargames" });
   const app = await start();
-  await act(async () => app.mockInput.pressTab());
-  for (let i = 0; i < 40; i++) await act(async () => app.mockInput.pressBackspace());
-  await act(async () => app.mockInput.typeText("alex"));
-  await act(async () => app.mockInput.pressTab());
-  await app.press("down");
-  await app.press("down");
-  await act(async () => app.mockInput.typeText(`-notls 127.0.0.1 ${irc!.port}`));
-  await act(async () => app.mockInput.pressEnter());
+  await app.connectAs("alex", `-notls 127.0.0.1 ${irc.port}`);
   await until(() => manager!.getSnapshot().servers[0]?.status === "connected");
   await app.escape();
   manager!.handleInput("/close");

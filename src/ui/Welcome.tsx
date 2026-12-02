@@ -19,29 +19,22 @@ import { theme } from "../theme.ts";
 import type { ChatMessage } from "../types.ts";
 import { mix } from "../themes/scheme.ts";
 import { VERSION } from "../version.ts";
-import { cellWidth, truncate } from "./display.ts";
+import { cellWidth, inputColors, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
-
-export interface Network {
-  name: string;
-  host: string;
-  about: string;
-}
+import { clamp } from "./panelWidths.ts";
 
 /**
- * The networks the welcome screen lists. Each one connects with one Enter, so list
- * only networks honk was tested on, with TLS on port 6697 and no other setting.
+ * The rows of the list. A network row has its host: each one connects with one Enter,
+ * so list only networks honk was tested on, with TLS on port 6697 and no other setting.
  */
-export const NETWORKS: readonly Network[] = [
-  { name: "Libera.Chat", host: "irc.libera.chat", about: "open source projects" },
-  { name: "OFTC", host: "irc.oftc.net", about: "Debian, Tor, and others" },
+const ROWS: readonly { label: string; about: string; host?: string }[] = [
+  { label: "Libera.Chat", about: "open source projects", host: "irc.libera.chat" },
+  { label: "OFTC", about: "Debian, Tor, and others", host: "irc.oftc.net" },
+  { label: "another server", about: "type a host" },
+  { label: "try the demo", about: "made-up people, no network" },
 ];
-
-const OTHER_ROW = "another server";
-const DEMO_ROW = "try the demo";
-const ROWS = [...NETWORKS.map((n) => n.name), OTHER_ROW, DEMO_ROW];
-const OTHER = NETWORKS.length;
-const DEMO = NETWORKS.length + 1;
+const OTHER = 2;
+const DEMO = 3;
 
 /** The letters of the logo, 4 pixels wide and 6 high. Each pixel draws 2 cells wide. */
 const LOGO_LETTERS: Record<string, readonly string[]> = {
@@ -64,8 +57,6 @@ export function logoLines(shades: string): string[] {
   );
 }
 
-const LOGO_WIDTH = 38;
-const LOGO_ROWS = 6;
 /** The widest inside of the frame. */
 const FRAME_MAX = 60;
 /** The cells before a row's label: the selected mark and its spaces. */
@@ -124,7 +115,7 @@ interface WelcomeProps {
   /** Lines from honk for this screen, such as the update notice or a /connect error. */
   notices: readonly ChatMessage[];
   /** Runs a line as if typed: a /connect line, or /demo. `nick` is the one on screen. */
-  onRun: (line: string, what: "connect" | "demo", nick: string) => void;
+  onRun: (line: string, nick: string) => void;
   /** A command typed or pasted outside a field, such as "/": it goes to the omnibox, which runs it. */
   onCommand: (typed: string) => void;
 }
@@ -139,22 +130,22 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
 
   const enter = () => {
     if (editNick) return setEditNick(false);
-    if (selected === DEMO) return onRun("/demo", "demo", nick);
+    if (selected === DEMO) return onRun("/demo", nick);
     if (selected === OTHER) {
       const result = otherServerLine(typed, nick);
       if ("error" in result) return setError(result.error);
       // A nick typed in the field is the one that counts.
       if (problem && result.addsNick) return setEditNick(true);
-      return onRun(result.line, "connect", nick);
+      return onRun(result.line, nick);
     }
     if (problem) return setEditNick(true);
-    onRun(`/connect ${NETWORKS[selected]!.host} ${nick}`, "connect", nick);
+    onRun(`/connect ${ROWS[selected]!.host} ${nick}`, nick);
   };
 
+  // In a field, "/" and a paste are text: a host or a nick may hold them.
+  const inField = editNick || selected === OTHER;
   useKeyboard((key) => {
     if (!focused) return;
-    // In a field, "/" is text: a host or a nick may hold one.
-    const inField = editNick || selected === OTHER;
     if (key.sequence === "/" && !inField) {
       onCommand("/");
     } else if (key.name === "tab") {
@@ -170,34 +161,35 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
   // A command pasted outside a field, such as "/connect irc.libera.chat" from the README,
   // goes to the omnibox as if typed. In a field, the field takes the paste.
   usePaste((event) => {
-    if (!focused || editNick || selected === OTHER) return;
+    if (!focused || inField) return;
     const text = new TextDecoder().decode(event.bytes).trim();
     if (!text.startsWith("/") || text.includes("\n")) return;
     event.preventDefault();
     onCommand(text);
   });
 
-  const inner = Math.max(MARK + LABEL + 8, Math.min(FRAME_MAX, width - 2));
+  const inner = clamp(width - 2, MARK + LABEL + 8, FRAME_MAX);
   const valueWidth = inner - MARK - LABEL - 1;
   const shownNotices = notices.slice(-MAX_NOTICES);
   const noticeRows = shownNotices.length > 0 ? shownNotices.length + 1 : 0;
-  const showLogo = width >= LOGO_WIDTH && height >= LOGO_ROWS + 1 + FRAME_ROWS + FOOTER_ROWS + noticeRows;
-  const [topLeft, topRight, bottomLeft, bottomRight, across, down] = [...glyphs.frame];
   const logo = logoLines(glyphs.logoShades);
+  const logoWidth = Math.max(...logo.map(cellWidth));
+  const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + FOOTER_ROWS + noticeRows;
+  const { topLeft, topRight, bottomLeft, bottomRight, horizontal: across, vertical: down } = glyphs.frame;
 
   /** A border with `title` in the middle, or plain when the title does not fit. */
   const border = (title: string) => {
     const w = cellWidth(title);
-    if (w > inner - 4) return across!.repeat(inner);
+    if (w > inner - 4) return across.repeat(inner);
     const left = Math.floor((inner - w) / 2);
-    return across!.repeat(left) + title + across!.repeat(inner - left - w);
+    return across.repeat(left) + title + across.repeat(inner - left - w);
   };
   const omnibox = keyName("omnibox", "short");
   const keys = [`[ ${glyphs.upDown} ]`, "[ enter ]", "[ tab nick ]", ...(omnibox ? [`[ ${omnibox} ]`] : []), "[ ^C ]"];
   // The keys that fit, from the first.
   let keysTitle = "";
   for (const k of keys) {
-    const next = keysTitle ? keysTitle + across!.repeat(2) + k : k;
+    const next = keysTitle ? keysTitle + across.repeat(2) + k : k;
     if (cellWidth(next) > inner - 4) break;
     keysTitle = next;
   }
@@ -212,13 +204,7 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
     </box>
   );
   const blank = (key: string) => row(key, <text> </text>);
-  const field = {
-    backgroundColor: theme.bgInput,
-    focusedBackgroundColor: theme.bgInput,
-    textColor: theme.fgBright,
-    focusedTextColor: theme.fgBright,
-    placeholderColor: theme.fgMuted,
-  };
+  const field = inputColors();
   const mark = (on: boolean) => <text fg={on ? theme.accent : theme.fgMuted}>{on ? ` ${glyphs.selectedRow} ` : "   "}</text>;
   const nickHint = problem?.hint ?? (editNick ? "[enter] done" : "[tab] change");
 
@@ -228,7 +214,7 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
         <box flexDirection="column" marginBottom={1}>
           {logo.map((line, i) => (
             <text key={i} fg={mix(theme.accent, theme.accentAlt, i / (logo.length - 1))}>
-              {line.padEnd(LOGO_WIDTH)}
+              {line.padEnd(logoWidth)}
             </text>
           ))}
         </box>
@@ -252,9 +238,8 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
           </>,
         )}
         {blank("middle")}
-        {ROWS.map((label, i) => {
+        {ROWS.map(({ label, about }, i) => {
           const on = i === selected && !editNick;
-          const about = NETWORKS[i]?.about ?? (i === OTHER ? "type a host" : "made-up people, no network");
           return row(
             label,
             <>
