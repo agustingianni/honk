@@ -13,7 +13,7 @@
  * when the IPv4 address in it is public; DCC does not.
  */
 
-import type { Interfaces } from "../protocol/session.ts";
+import type { Interfaces } from "../../net/localAddress.ts";
 import { addressScope } from "../../net/addressScope.ts";
 
 /**

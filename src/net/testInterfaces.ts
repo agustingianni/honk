@@ -1,4 +1,4 @@
-import type { Interfaces } from "../irc/protocol/session.ts";
+import type { Interfaces } from "./localAddress.ts";
 
 /** A computer with no network interfaces, so only the address ranges decide. */
 export const NONE: Interfaces = {};

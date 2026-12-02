@@ -32,7 +32,7 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { isLocalAddress, type Interfaces } from "../irc/protocol/session.ts";
+import { isLocalAddress, type Interfaces } from "./localAddress.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
 
@@ -117,7 +117,7 @@ export function addressScope(
   // fe80::1 may be the router on en0 as well.
   if (LINK_LOCAL.check(ip, family)) return "linklocal";
   if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
-  // The same rule that decides where a password may go in plain text (session.ts):
+  // The same rule that decides where a password may go in plain text (localAddress.ts):
   // the private ranges, and the subnets of this computer's interfaces.
   if (isLocalAddress(ip, interfaces)) return "lan";
   if (BLOCKED.check(ip, family)) return "blocked";
