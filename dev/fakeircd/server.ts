@@ -39,6 +39,11 @@ export interface FakeIrcdOptions {
   network?: string;
   /** Speak TLS with a self-signed cert made by openssl at start. See `certPath`. */
   tls?: boolean;
+  /**
+   * With `tls`: the one DNS name the cert is for, such as "irc.fake.test", so a connect
+   * to 127.0.0.1 fails the name check, as through an SSH tunnel. Default localhost and 127.0.0.1.
+   */
+  certName?: string;
   /** Users in a channel the first time someone joins it. Default ["@alice", "+bob", "carol"]. */
   defaultUsers?: string[];
   /** Called with every line in and out, such as "[1] << NICK goose". */
@@ -171,10 +176,11 @@ const FILLER_NICKS = ["alice", "bob", "carol"];
 const isChannel = (s: string) => s.startsWith("#");
 const hostmask = (nick: string) => `${nick}!${nick.toLowerCase()}@fake.host`;
 
-/** Makes a self-signed cert for localhost and 127.0.0.1. Needs openssl on the PATH. */
-function makeCert(): { cert: string; key: string; certPath: string; dir: string } {
+/** Makes a self-signed cert for `name`, or for localhost and 127.0.0.1. Needs openssl on the PATH. */
+function makeCert(name?: string): { cert: string; key: string; certPath: string; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), "fakeircd-"));
-  const { certPath, keyPath } = makeSelfSignedCert(dir, "localhost", ["-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"]);
+  const altNames = name ? `DNS:${name}` : "DNS:localhost,IP:127.0.0.1";
+  const { certPath, keyPath } = makeSelfSignedCert(dir, name ?? "localhost", ["-addext", `subjectAltName=${altNames}`]);
   return {
     cert: readFileSync(certPath, "utf-8"),
     key: readFileSync(keyPath, "utf-8"),
@@ -401,7 +407,7 @@ export class FakeIrcd {
   static async start(opts: FakeIrcdOptions = {}): Promise<FakeIrcd> {
     const irc = new FakeIrcd(opts);
     if (opts.tls) {
-      const made = makeCert();
+      const made = makeCert(opts.certName);
       irc.tlsCert = made;
       irc.certPath = made.certPath;
       irc.certFingerprint = new X509Certificate(made.cert).fingerprint256;

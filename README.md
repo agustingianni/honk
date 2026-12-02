@@ -903,6 +903,56 @@ Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
 renaming the server would start a new log for it.
 
+### Over SSH
+
+There are two ways to use IRC from a machine you reach over SSH.
+
+The simplest is to run honk on that machine, inside tmux or screen, so it stays
+connected when you log out:
+
+```sh
+ssh -t myhost tmux new -A -s irc honk
+```
+
+honk copies to your own computer's clipboard through the terminal (see
+[Mouse](#mouse)), and sends notifications through it too (see
+[Notifications](#notifications)).
+
+The other way runs honk on your own computer and forwards a port over SSH:
+
+```sh
+ssh -N -L 6697:irc.libera.chat:6697 myhost
+```
+
+honk then connects to `127.0.0.1`, but the server's certificate is for
+`irc.libera.chat`, so honk rejects it:
+
+```text
+The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
+honk stopped reconnecting. Check the host and port, then type /connect. If this is
+an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".
+```
+
+Trust that one certificate by its fingerprint. Get the fingerprint on the SSH
+host, where openssl checks the certificate against the real name and prints
+nothing if the check fails:
+
+```sh
+ssh myhost "openssl s_client -connect irc.libera.chat:6697 -verify_hostname irc.libera.chat -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256"
+```
+
+Then put it in `tlsFingerprint`:
+
+```json
+{ "id": "libera", "host": "127.0.0.1", "port": 6697, "tls": true, "nick": "goose",
+  "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
+```
+
+A pin trusts one certificate only. When the server gets a new one, which
+public servers do every few months, honk stops with an error, and you get the
+new fingerprint the same way. If the name points to several servers, each one
+may have its own certificate: forward to the name of one server instead.
+
 ### Log
 
 honk keeps a log of your chats on disk, in one SQLite file:

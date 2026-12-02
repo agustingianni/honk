@@ -8,6 +8,7 @@
  */
 
 import { hostPort } from "../connectTarget.ts";
+import { isLoopbackHost } from "../net/localAddress.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
@@ -365,7 +366,15 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
   if (f.pinnable) {
     return `${rejected} If this is your own server, type /trust with the SHA-256 fingerprint of its certificate. To trust it at every start, set "tlsFingerprint" for it in your config.`;
   }
-  if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
+  if (stsUntil === undefined) {
+    // "ssh -L 6697:irc.libera.chat:6697" and host 127.0.0.1: the certificate is the real
+    // server's, so its name can't match. A pin skips the name check (transport.ts).
+    const tunnel =
+      code === "ERR_TLS_CERT_ALTNAME_INVALID" && isLoopbackHost(at.host)
+        ? ' If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".'
+        : "";
+    return `${rejected} Check the host and port, then type /connect.${tunnel}`;
+  }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);
   return (

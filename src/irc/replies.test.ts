@@ -210,6 +210,22 @@ describe("describeEnd", () => {
     expect(describeEnd(end(), where)).toContain("it is for a different host name. honk stopped");
   });
 
+  test("a certificate for another host name on a loopback host says how to trust it through an SSH tunnel (#474)", () => {
+    const end = { why: "x", code: "ERR_TLS_CERT_ALTNAME_INVALID", fatal: { code: "tls-failed", text: "x", names: ["irc.libera.chat"] } } as const;
+    expect(describeEnd(end, { host: "127.0.0.1", port: 6697 })).toBe(
+      "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1. honk stopped reconnecting. " +
+        'Check the host and port, then type /connect. If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".',
+    );
+    for (const host of ["::1", "127.0.0.2", "localhost"]) expect(describeEnd(end, { host, port: 6697 })).toContain("If this is an SSH tunnel");
+    // Without the names, the reason is the code's, and the hint still shows.
+    const noNames = { why: "x", code: "ERR_TLS_CERT_ALTNAME_INVALID", fatal: { code: "tls-failed", text: "x" } } as const;
+    expect(describeEnd(noNames, { host: "localhost", port: 6697 })).toContain("If this is an SSH tunnel");
+    // Other hosts, and other certificate errors, keep today's message.
+    for (const host of ["irc.libera.chat", "10.0.0.1"]) expect(describeEnd(end, { host, port: 6697 })).not.toContain("SSH");
+    const expired = { why: "x", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed", text: "x" } } as const;
+    expect(describeEnd(expired, { host: "127.0.0.1", port: 6697 })).not.toContain("SSH");
+  });
+
   test("a password without TLS says what to set (#153)", () => {
     expect(describeEnd({ why: "x", fatal: { code: "plaintext-password", address: "203.0.113.5" } }, at)).toBe(
       'Not logging in to irc.example.org:6697 (203.0.113.5): without TLS, your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then start honk again.',
