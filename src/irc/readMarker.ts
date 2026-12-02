@@ -121,7 +121,8 @@ export interface UnreadState {
 /**
  * Counts the lines newer than `marker` (isAfterMarker).
  * `isForYou` says whether one of them is a mention, for the badge; it stops being
- * asked once one is.
+ * asked once one is. `counts` false leaves a line out of the count and the divider,
+ * though it can still be a mention: a bot's line with countBotUnread false (#378).
  *
  *   marker 10:00, lines [alice 09:59, bob 10:01, you 10:02, carol 10:03]
  *   -> { unread: 2, firstUnreadId: <bob's line> }
@@ -130,15 +131,17 @@ export function unreadAfter(
   messages: readonly ChatMessage[],
   marker: number,
   isForYou: (message: ChatMessage) => boolean,
+  counts: (message: ChatMessage) => boolean = () => true,
 ): UnreadState {
   let unread = 0;
   let hasMention = false;
   let firstUnreadId: string | undefined;
   for (const m of messages) {
     if (!isAfterMarker(marker, m)) continue;
+    hasMention ||= isForYou(m);
+    if (!counts(m)) continue;
     unread++;
     firstUnreadId ??= m.id;
-    hasMention ||= isForYou(m);
   }
   return { unread, hasMention, firstUnreadId };
 }

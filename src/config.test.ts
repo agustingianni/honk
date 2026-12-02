@@ -167,6 +167,21 @@ describe("the mouse setting", () => {
   });
 });
 
+describe("the countBotUnread setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "countBotUnread": false, "servers": [] }').countBotUnread).toBe(false);
+    expect(load('{ "countBotUnread": true }').countBotUnread).toBe(true);
+    expect(load('{ "servers": [] }').countBotUnread).toBeUndefined();
+    expect(load('{ "countBotUnread": null }').countBotUnread).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "countBotUnread": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "countBotUnread" must be true or false, not "no"');
+  });
+});
+
 describe("the ctcpReplies setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "ctcpReplies": false, "servers": [] }').ctcpReplies).toBe(false);

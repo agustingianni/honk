@@ -420,7 +420,7 @@ export class History {
       const msg = message.lines[0]?.msg;
       if (!msg || msg.command === "REDACT") continue;
       const cmd = msg.command;
-      const tags = lineTags(message, message.msgid);
+      const tags = lineTags(message, message.msgid, msg.tags.has("bot"));
       // Events and topics (draft/event-playback) go to the Log only. See logRecorder.ts.
       if (cmd !== "PRIVMSG" && cmd !== "NOTICE") {
         logHistory?.event(message.view, tags);
@@ -453,6 +453,7 @@ export class History {
         tags,
         isSelf,
         isHistory: true,
+        ...(tags.bot && !isSelf && !event && { bot: true }),
       });
       // A line of someone you ignore goes to the Log only (#361).
       const hidden = this.host.ignored(serverId, msg.source, ignoreTypeOf(cmd.toLowerCase(), ctcp));

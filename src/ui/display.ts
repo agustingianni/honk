@@ -150,6 +150,16 @@ export function noticeLabel(from: string | undefined): string {
   return `-${from ?? "notice"}-`;
 }
 
+/** The mark before the nick of a bot (#378), on its Lines and in the user list, or "": "⚙" ("[b]" in ASCII). */
+export function botMark(m: { bot?: boolean }): string {
+  return m.bot ? glyphs.bot : "";
+}
+
+/** The cells a nick gets in `width` cells after `mark` (see botMark), at least 1. */
+export function nickRoomAfter(mark: string, width: number): number {
+  return Math.max(1, width - cellWidth(mark));
+}
+
 /**
  * Whether a buffer's badge marks a mention: it is drawn filled, so it does not rely on
  * color alone. Every line of a DM counts as one, and its "@" already says it is a DM,

@@ -113,6 +113,8 @@ export interface AppConfig {
    * unless set to false. See src/irc/ctcpReplies.ts.
    */
   ctcpReplies?: boolean;
+  /** Count a bot's lines in the unread count: true when unset. A Mention still marks the row (#378). */
+  countBotUnread?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
@@ -272,11 +274,15 @@ export interface ChatMessage {
    * DCC chat Buffer, so a server can't fake one. See IrcManager.pushMessage.
    */
   dcc?: boolean;
+  /** A Chat line of a bot: its nick was a bot when it came (#378). It shows a mark. */
+  bot?: boolean;
 }
 
 export interface NickEntry {
   prefix: string;
   nick: string;
+  /** A bot (#378): the user list marks it. See UserLists.markBot. */
+  bot?: boolean;
 }
 
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */

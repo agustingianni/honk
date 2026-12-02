@@ -402,6 +402,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (ctcpReplies !== undefined && typeof ctcpReplies !== "boolean") {
     throw new ConfigError(`${path}: "ctcpReplies" must be true or false, not ${JSON.stringify(ctcpReplies)}`);
   }
+  const countBotUnread = parsed.countBotUnread ?? undefined;
+  if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
+    throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
+  }
   const ctcpTime = parsed.ctcpTime ?? undefined;
   if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
     throw new ConfigError(
@@ -486,6 +490,7 @@ function readConfigFile(path: string): AppConfig | null {
     mouse,
     ascii,
     ctcpReplies,
+    countBotUnread,
     ctcpTime,
     timestamps,
     nickColumnMax,

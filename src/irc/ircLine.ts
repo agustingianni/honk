@@ -155,16 +155,19 @@ export function timestampParam(ms: number): string {
  */
 export interface LineTags extends LineTime {
   readonly msgid?: string;
+  /** The line had the `bot` tag: a bot sent it (#378). */
+  readonly bot?: boolean;
 }
 
 /**
- * The LineTags of a Line or a HistoryMessage, with its msgid, and without the rest of it:
+ * The LineTags of a Line or a HistoryMessage, with its msgid and whether it had the
+ * `bot` tag, and without the rest of it:
  *
  *   lineTags({ kind: "line", msg, time: 10:00, timeFromServer: false, serverTime: 2099-01-01, ... }, "m1")
  *   -> { time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
  */
-export function lineTags(t: LineTime, msgid: string | undefined): LineTags {
-  return { ...timeOf(t), ...(msgid && { msgid }) };
+export function lineTags(t: LineTime, msgid: string | undefined, bot = false): LineTags {
+  return { ...timeOf(t), ...(msgid && { msgid }), ...(bot && { bot }) };
 }
 
 /** The time in ms of a "timestamp=..." parameter. Undefined for "*" or anything else. */
