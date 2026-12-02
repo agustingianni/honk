@@ -28,8 +28,7 @@ import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
-import type { ChatMessage, ImageProtocol } from "./types.ts";
-import type { DisplaySettings } from "./config.ts";
+import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
@@ -53,12 +52,8 @@ interface AppProps {
   onRecentActionsChanged: (recent: Record<string, number>) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /**
-   * The display keys of the config: the most cells of the nick column, which join and
-   * part lines show, the lag the status bar shows (false: never), and whether the bars
-   * keep their padding ("density").
-   */
-  display: DisplaySettings;
+  /** The display keys of the config. See AppDisplay. */
+  display: AppDisplay;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**

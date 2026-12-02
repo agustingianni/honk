@@ -9,6 +9,7 @@ import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
+  type AppDisplay,
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
@@ -38,17 +39,8 @@ export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
 const NICK_COL_MAX_LIMIT = 32;
 
-/**
- * The display keys of the config that App takes, as one prop, with their values filled
- * in. Like the theme and ascii, they belong to one Client (docs/adr/0008); those others
- * are applied before App renders. The file keeps these at the top level, such as
- * { "density": "compact" }. A new key goes here, in DEFAULT_DISPLAY, in AppConfig and in
- * readConfig's checks; loadConfig and App's callers pass it on by themselves.
- */
-export type DisplaySettings = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density">>;
-
-/** The display settings of a config that sets none of them. */
-export const DEFAULT_DISPLAY: DisplaySettings = {
+/** The AppDisplay of a config that sets none of its keys. */
+export const DEFAULT_APP_DISPLAY: AppDisplay = {
   nickColumnMax: NICK_COL_MAX_DEFAULT,
   joinPart: "all",
   lagThreshold: DEFAULT_LAG_THRESHOLD,
@@ -56,15 +48,16 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
 };
 
 /**
- * The display settings that `from` sets, and the defaults for the rest. Other fields of
+ * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
  * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
  */
-export function displaySettings(from: Partial<DisplaySettings>): DisplaySettings {
-  const display: Record<string, unknown> = { ...DEFAULT_DISPLAY };
-  for (const key of Object.keys(DEFAULT_DISPLAY) as (keyof DisplaySettings)[]) {
-    if (from[key] !== undefined) display[key] = from[key];
-  }
-  return display as DisplaySettings;
+export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
+  return {
+    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
+    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
+    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
+    density: from.density ?? DEFAULT_APP_DISPLAY.density,
+  };
 }
 
 export function defaultNick(): string {
@@ -568,9 +561,9 @@ export interface AddedServer {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = Omit<AppConfig, keyof DisplaySettings> & {
+export type LoadedConfig = Omit<AppConfig, keyof AppDisplay> & {
   /** The only way to read the display keys, so none is read without its default. */
-  display: DisplaySettings;
+  display: AppDisplay;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -701,7 +694,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   return {
     ...config,
-    display: displaySettings(config),
+    display: appDisplay(config),
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }

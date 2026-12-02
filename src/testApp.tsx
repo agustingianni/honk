@@ -9,7 +9,7 @@
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
-import { DEFAULT_DISPLAY } from "./config.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
 import { glyphs } from "./ui/glyphs.ts";
@@ -52,7 +52,7 @@ export async function renderApp(
       onRecentActionsChanged={() => {}}
       logSearch={logSearch}
       copyText={async () => "copied"}
-      display={DEFAULT_DISPLAY}
+      display={DEFAULT_APP_DISPLAY}
       {...props}
     />,
     size,

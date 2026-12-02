@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, defaultConfigPath, displaySettings, type DisplaySettings, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, appDisplay, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -36,7 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { ImageProtocol } from "./types.ts";
+import type { AppDisplay, ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -83,7 +83,7 @@ interface HotState {
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The display keys of the config, such as "density". */
-  display: DisplaySettings;
+  display: AppDisplay;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
@@ -338,7 +338,7 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// displaySettings below: a hot reload may keep a HotState from before "display", with its
+// appDisplay below: a hot reload may keep a HotState from before "display", with its
 // keys at the top level, or from before one of its keys was in it.
 hot.root.render(
   <App
@@ -350,7 +350,7 @@ hot.root.render(
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
-    display={displaySettings({ ...hot, ...hot.display })}
+    display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,

@@ -21,7 +21,7 @@ import { createRoot } from "@opentui/react";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { App } from "../src/App.tsx";
-import { DEFAULT_DISPLAY } from "../src/config.ts";
+import { DEFAULT_APP_DISPLAY } from "../src/config.ts";
 import { IrcManager } from "../src/irc/manager.ts";
 import { applyTheme, theme } from "../src/theme.ts";
 import type { ThemeEntry } from "../src/themes/index.ts";
@@ -132,7 +132,7 @@ function show(): void {
           initialRecentActions={{}}
           onRecentActionsChanged={() => {}}
           logSearch={{ off: "Search is off while you review themes." }}
-          display={DEFAULT_DISPLAY}
+          display={DEFAULT_APP_DISPLAY}
           copyText={async () => "copied"}
         />
       </box>

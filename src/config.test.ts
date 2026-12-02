@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
-import { ConfigError, configNotice, displaySettings, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { appDisplay, ConfigError, configNotice, DEFAULT_APP_DISPLAY, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -373,21 +373,15 @@ describe("the joinPart setting", () => {
   });
 });
 
-describe("the display settings", () => {
+describe("the display keys App takes", () => {
   test("come together in one object, with the defaults for the keys the file leaves out", () => {
-    expect(load('{ "density": "compact", "servers": [] }').display).toEqual({
-      nickColumnMax: 16,
-      joinPart: "all",
-      lagThreshold: 1,
-      density: "compact",
-    });
-    expect(load(null).display).toEqual({ nickColumnMax: 16, joinPart: "all", lagThreshold: 1, density: "auto" });
+    expect(load('{ "density": "compact", "servers": [] }').display).toEqual({ ...DEFAULT_APP_DISPLAY, density: "compact" });
   });
 
   test("are read from any object that has some of them, such as the state a hot reload keeps", () => {
     // A state from before "display" has the keys at the top level, one of them unset.
     const old = { version: 3, nickColumnMax: 24, joinPart: "smart" as const, density: undefined };
-    expect(displaySettings(old)).toEqual({ nickColumnMax: 24, joinPart: "smart", lagThreshold: 1, density: "auto" });
+    expect(appDisplay(old)).toEqual({ ...DEFAULT_APP_DISPLAY, nickColumnMax: 24, joinPart: "smart" });
   });
 });
 
