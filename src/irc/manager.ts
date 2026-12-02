@@ -81,6 +81,10 @@ import {
   isMissedLine,
   MISSED_MARGIN_MS,
   type MissedWindow,
+  MISSED_TARGETS,
+  type MissedTargetsPaging,
+  type TargetsLine,
+  nextTargetsFrom,
   TARGETS_BATCH_TYPES,
 } from "./missed.ts";
 import { NetworkWatcher } from "./netwatch.ts";
@@ -247,6 +251,8 @@ interface ServerControl {
   missed?: MissedWindow;
   /** True once this connection asked who wrote to you while it was down (TARGETS). */
   targetsAsked: boolean;
+  /** The TARGETS pages for the DMs you missed, while their reply is coming. */
+  missedTargets?: MissedTargetsPaging;
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
@@ -1506,6 +1512,7 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
     ctrl.targetsAsked = false;
+    ctrl.missedTargets = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
     // The mode syntax stays: the Lines on screen were read with it, and the Network
@@ -1998,9 +2005,11 @@ export class IrcManager {
         return this.logRecorder?.backfillFailed(serverId, failed.backfill);
       }
       if (params[2]?.toUpperCase() === "TARGETS") {
-        // No list comes. The DMs open on screen still ask.
+        // No more pages come. The DMs the earlier pages named, and the ones open on
+        // screen, still ask.
         const session = this.liveSession(serverId);
-        if (session) this.loadMissedDms(serverId, session, []);
+        const lines = this.getControl(serverId).missedTargets?.lines ?? [];
+        if (session) this.loadMissedDms(serverId, session, lines);
       } else if (buffer !== undefined && (!failed || failed.fill)) {
         // Not a /history you typed: the Log stops waiting for this History.
         this.logRecorder?.historyFailed(serverId, buffer);
@@ -2400,7 +2409,7 @@ export class IrcManager {
       const label = labelOf(batch.tags, batch.parent);
       const request = label === undefined ? undefined : takeHistoryRequest(this.getControl(serverId).historyRequests, label, "");
       if (request?.backfillTargets) return this.logRecorder?.backfillTargets(serverId, targetsOf(lines));
-      return this.loadMissedDms(serverId, conn.session, lines);
+      return this.missedTargetsCame(serverId, conn.session, lines);
     }
     this.history.batchEnd(serverId, conn.session, batch);
   }
@@ -3326,22 +3335,41 @@ export class IrcManager {
     if (!ctrl.missed) return this.loadOpenDms(serverId, server, session);
     // From the earlier of the two, so a DM the Log misses is found too.
     const from = Math.min(ctrl.missed.since, marker ?? Infinity) - MISSED_MARGIN_MS;
-    requestTargets(session, from, Date.now(), 50);
+    const limit = clampLimit(MISSED_TARGETS, session.chathistoryLimit);
+    ctrl.missedTargets = { from, to: Date.now(), limit, pages: 1, lines: [] };
+    requestTargets(session, from, ctrl.missedTargets.to, limit);
     this.logRecorder?.askedTargets(serverId);
   }
 
   /**
-   * The reply to TARGETS came (`lines`), or a FAIL (no lines). Loads each DM that wrote
+   * A page of the reply to TARGETS came. A full page may have left the newest targets
+   * out, and those are most often the DMs you missed, so honk asks for the next page
+   * (see nextTargetsFrom). The DMs of every page load once the last one came.
+   */
+  private missedTargetsCame(serverId: string, session: Session, lines: readonly Message[]): void {
+    const paging = this.getControl(serverId).missedTargets;
+    // Not a reply to askMissedDms, or one that came after its last page.
+    if (!paging) return;
+    paging.lines.push(...lines);
+    const next = nextTargetsFrom(targetsOf(lines), paging);
+    if (next === undefined) return this.loadMissedDms(serverId, session, paging.lines);
+    paging.from = next;
+    paging.pages++;
+    requestTargets(session, next, paging.to, paging.limit);
+    // The Sync marker waits SETTLE_MS for each page, not for all of them.
+    this.logRecorder?.askedTargets(serverId);
+  }
+
+  /**
+   * The reply to TARGETS came (`lines`, of every page), or a FAIL (the lines of the
+   * pages before it). Loads each DM that wrote
    * to you since the missed window began: the missed-line checks in pushMessage then
    * badge and notify it. See missed.ts.
    */
-  private loadMissedDms(
-    serverId: string,
-    session: Session,
-    lines: readonly Message[],
-  ): void {
+  private loadMissedDms(serverId: string, session: Session, lines: readonly TargetsLine[]): void {
     const server = this.servers.get(serverId);
     const ctrl = this.controls.get(serverId);
+    if (ctrl) ctrl.missedTargets = undefined;
     if (!server || !ctrl?.missed) return;
     const missed = ctrl.missed;
     const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId));
