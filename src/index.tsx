@@ -13,7 +13,7 @@ import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } fr
 import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
-import { applyPlatform } from "./altKey.ts";
+import { applyPlatform } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";

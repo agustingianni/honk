@@ -1,5 +1,6 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
-import { optionKeyHint } from "../altKey.ts";
+import { optionKeyHint } from "../optionKeyHint.ts";
+import { keyOr } from "../keys.ts";
 import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -941,7 +942,7 @@ export function ChatPane({
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
           {buffer?.scrollbackFull && (
             <text fg={theme.fgMuted} paddingLeft={2}>
-              {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (Ctrl+F) for older ones.`}
+              {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (${keyOr("search")}) for older ones.`}
             </text>
           )}
           {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {

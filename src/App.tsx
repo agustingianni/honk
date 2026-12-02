@@ -25,6 +25,7 @@ import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
+import { matches, pinFor } from "./keys.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
@@ -341,51 +342,52 @@ export function App({
     }
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return;
-    if (key.ctrl && key.name === "k") {
+    if (matches(key, "omnibox")) {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
       return;
     }
-    if (key.ctrl && key.name === "f") {
+    if (matches(key, "search")) {
       openSearch("");
       return;
     }
     // The Context view takes its own keys (Esc, scrolling).
     if (omniboxOpen || context) return;
 
-    if (key.ctrl && key.name === "o") {
+    if (matches(key, "preview")) {
       openPreview();
       return;
     }
-    if (key.ctrl && key.name === "b") {
+    if (matches(key, "toggleSidebar")) {
       setSidebarOpen((v) => !v);
       return;
     }
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
-    if ((key.meta || key.option) && key.name === "u") {
+    if (matches(key, "toggleUserList")) {
       setNicklistOpen((v) => !v);
       return;
     }
-    if ((key.meta || key.option) && key.name === "l") {
+    if (matches(key, "listChannels")) {
       const serverId = snapshot.active?.serverId;
       if (serverId) openChannels(serverId, "");
       return;
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
-    if ((key.meta || key.option) && key.name === "w") {
+    if (matches(key, "closeBuffer")) {
       manager.closeActive();
       return;
     }
-    // Alt+1 to Alt+9: the pins, in the order the sidebar shows them.
-    if ((key.meta || key.option) && /^[1-9]$/.test(key.name)) {
-      manager.selectPin(Number(key.name));
+    // The pins, in the order the sidebar shows them.
+    const pin = pinFor(key);
+    if (pin !== undefined) {
+      manager.selectPin(pin);
       return;
     }
-    if ((key.meta || key.option) && key.name === "up") {
+    if (matches(key, "previousBuffer")) {
       manager.cycleBuffer(-1);
       return;
     }
-    if ((key.meta || key.option) && key.name === "down") {
+    if (matches(key, "nextBuffer")) {
       manager.cycleBuffer(1);
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).

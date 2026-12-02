@@ -1,6 +1,5 @@
 import type { UpdateNotice } from "../types.ts";
-import { altKey } from "../altKey.ts";
-import { glyphs } from "./glyphs.ts";
+import { type Action, keyName, pinRangeName, switchBufferName } from "../keys.ts";
 
 export interface Hint {
   /** Drawn in the accent color, such as "^K", or the new version "v0.3.0". */
@@ -35,13 +34,23 @@ export interface StatusHintOptions {
 }
 
 /**
- * "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins" (App.tsx maps Alt+1 to Alt+9): the
+ * "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins" (see pinRangeName in keys.ts): the
  * keys that select a pin, or nothing with no pins. It drops first.
  */
 function pinHint(pinCount: number): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
-  return [{ key: altKey(last === 1 ? "1" : `1-${last}`), label: last === 1 ? "pin" : "pins", priority: 5 }];
+  return hintFor(pinRangeName(last), last === 1 ? "pin" : "pins", 5);
+}
+
+/** A hint, or none when there is no key to name (an action without a binding). */
+function hintFor(key: string | undefined, label: string, priority: number): Hint[] {
+  return key ? [{ key, label, priority }] : [];
+}
+
+/** The hint for `action`, or none when it has no key or `shown` is false. */
+function hint(action: Action, label: string, priority: number, shown = true): Hint[] {
+  return shown ? hintFor(keyName(action, "short"), label, priority) : [];
 }
 
 /**
@@ -53,11 +62,11 @@ function pinHint(pinCount: number): Hint[] {
 export function statusHints(o: StatusHintOptions, room: number): Hint[] {
   const withUpdate = (update: Hint | undefined): Hint[] => [
     ...(update ? [update] : []),
-    { key: "^K", label: "omnibox", priority: 0 },
-    ...(o.sidebarFits ? [{ key: "^B", label: "sidebar", priority: 3 }] : []),
-    ...(o.nicklistFits ? [{ key: altKey("U"), label: "users", priority: 4 }] : []),
-    ...(o.canListChannels ? [{ key: altKey("L"), label: "channels", priority: 4.5 }] : []),
-    { key: altKey(glyphs.upDown), label: "switch", priority: 2 },
+    ...hint("omnibox", "omnibox", 0),
+    ...hint("toggleSidebar", "sidebar", 3, o.sidebarFits),
+    ...hint("toggleUserList", "users", 4, o.nicklistFits),
+    ...hint("listChannels", "channels", 4.5, o.canListChannels),
+    ...hintFor(switchBufferName(), "switch", 2),
     ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
   ];

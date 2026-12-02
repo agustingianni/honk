@@ -1,4 +1,4 @@
-import { altKey } from "../altKey.ts";
+import { type Action, keyName } from "../keys.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
 import { isChannelName } from "./names.ts";
 import { hidePasswords, redact } from "./protocol/redact.ts";
@@ -38,6 +38,8 @@ export interface SlashCommand {
   summary: string;
   /** More about it, for /help. */
   more?: string;
+  /** The action whose key does the same: /help says "Also Alt+W" while it has a key. */
+  key?: Action;
   /** A short line to type, shown by the command hint before any argument and by /help. */
   example?: string;
 }
@@ -60,10 +62,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     name: "close",
     args: [arg("[#channel|nick]")],
     summary: "Close a channel or DM",
-    // A getter: the key's name is "Option+W" on macOS, known only after applyPlatform.
-    get more() {
-      return `Also ${altKey("W")}. In *status, close the server, and forget one you added`;
-    },
+    key: "closeBuffer",
+    more: "In *status, close the server, and forget one you added",
     example: "/close #rust",
   },
   { name: "part", aliases: ["p", "leave"], args: [optional("[#channel]", isChannelName), rest("[reason]")], summary: "Leave a channel, or close this DM", example: "/part #rust bye" },
@@ -214,22 +214,30 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
-  { name: "search", args: [rest("[words]")], summary: "Search your chat logs", more: "Also Ctrl+F", example: "/search borrow checker" },
+  {
+    name: "search",
+    args: [rest("[words]")],
+    summary: "Search your chat logs",
+    key: "search",
+    example: "/search borrow checker",
+  },
   {
     name: "preview",
     args: [arg("[url]")],
     summary: "Show the image of a link",
-    more:
-      'With no link, the newest image link in this buffer, as Ctrl+O does. A click on the [image] line under a link shows it too. Nothing is downloaded before you ask. Set "images": {"preview": "off"} in the config to turn previews off',
+    get more() {
+      const key = keyName("preview");
+      return (
+        `With no link, the newest image link in this buffer${key ? `, as ${key} does` : ""}. A click on the [image] line under a link shows it too. Nothing is downloaded before you ask. Set "images": {"preview": "off"} in the config to turn previews off`
+      );
+    },
     example: "/preview https://example.com/cat.png",
   },
   {
     name: "list",
     args: [rest("[words]")],
     summary: "List and search this server's channels",
-    get more() {
-      return `Also ${altKey("L")}`;
-    },
+    key: "listChannels",
     example: "/list rust",
   },
   { name: "demo", summary: "Open the offline demo" },
@@ -251,8 +259,14 @@ export function needsArgs(cmd: SlashCommand): boolean {
 }
 
 /** The summary and the rest of what /help says about it, as one text. */
+/**
+ * The summary, the key that does the same, and the rest, for /help:
+ * "Close a channel or DM. Also Alt+W. In *status, close the server, ...". The key is
+ * named when /help runs, so it is "Option+W" on macOS and follows the bindings.
+ */
 export function description(cmd: SlashCommand): string {
-  return cmd.more ? `${cmd.summary}. ${cmd.more}` : cmd.summary;
+  const key = cmd.key && keyName(cmd.key);
+  return [cmd.summary, key && `Also ${key}`, cmd.more].filter(Boolean).join(". ");
 }
 
 /** What the command hint shows after the text of a command line. See commandHint. */
