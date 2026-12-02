@@ -55,6 +55,12 @@ export const TARGETS_BATCH_TYPES: ReadonlySet<string> = new Set([
   "chathistory-targets",
 ]);
 
+/** A line of a CHATHISTORY TARGETS reply, as far as honk reads it. */
+export interface TargetsLine {
+  command: string;
+  params: readonly string[];
+}
+
 /**
  * The targets a CHATHISTORY TARGETS reply names, channels and DMs, each with the time of
  * its latest message if the line has one:
@@ -62,7 +68,7 @@ export const TARGETS_BATCH_TYPES: ReadonlySet<string> = new Set([
  *   CHATHISTORY TARGETS #honk timestamp=2026-11-30T10:00:00.000Z -> { name: "#honk", time }
  */
 export function targetsOf(
-  lines: readonly { command: string; params: readonly string[] }[],
+  lines: readonly TargetsLine[],
 ): { name: string; time?: number }[] {
   const targets: { name: string; time?: number }[] = [];
   for (const line of lines) {
@@ -84,7 +90,7 @@ export function targetsOf(
  * with the server's casemapping.
  */
 export function dmTargets(
-  lines: readonly { command: string; params: readonly string[] }[],
+  lines: readonly TargetsLine[],
   ownNicks: readonly string[],
   mapping: Casemapping,
 ): string[] {
@@ -95,4 +101,39 @@ export function dmTargets(
     if (!nicks.some((n) => sameNick(n, target, mapping))) nicks.push(target);
   }
   return nicks;
+}
+
+/** Targets asked for in each TARGETS for the DMs you missed. The server's page cap may lower it. */
+export const MISSED_TARGETS = 50;
+/** The most TARGETS pages honk asks for the DMs you missed, so a broken server can't loop. */
+export const MISSED_TARGETS_PAGES = 20;
+
+/** The TARGETS request in flight for the DMs you missed, and the lines of the pages before it. */
+export interface MissedTargetsPaging {
+  from: number;
+  to: number;
+  limit: number;
+  /** How many requests were sent, the one in flight too. */
+  pages: number;
+  /** The lines of every page that came. */
+  lines: TargetsLine[];
+}
+
+/**
+ * The time the next TARGETS page starts at, or undefined when `page` was the last. The
+ * reply is in time order, oldest first, so a full page may have left newer targets out.
+ * The next page starts at the latest time this one named, so a target with that same
+ * time is not lost. A page that is not full, or that names no later time than its
+ * start, is the last, and so is page MISSED_TARGETS_PAGES:
+ *
+ *   50 asked, 50 came, the latest at 10:00:05 -> 10:00:05
+ *   50 asked, 12 came                         -> undefined
+ */
+export function nextTargetsFrom(
+  page: readonly { time?: number }[],
+  asked: Pick<MissedTargetsPaging, "from" | "limit" | "pages">,
+): number | undefined {
+  if (page.length < asked.limit || asked.pages >= MISSED_TARGETS_PAGES) return undefined;
+  const latest = Math.max(...page.map((t) => t.time ?? -Infinity));
+  return latest > asked.from ? latest : undefined;
 }
