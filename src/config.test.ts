@@ -469,6 +469,16 @@ describe("the onConnect setting (#363)", () => {
     }
   });
 
+  test("/delay takes seconds, more than 0 and at most 60", () => {
+    const config = load('{ "servers": [ { "host": "h", "onConnect": ["/msg bot hi", "/delay 2", "/DELAY 0.5", "/raw MODE goose +x"] } ] }');
+    expect(config.servers[0]!.onConnect).toEqual(["/msg bot hi", "/delay 2", "/DELAY 0.5", "/raw MODE goose +x"]);
+    for (const line of ["/delay", "/delay abc", "/delay 0", "/delay -1", "/delay 61", "/delay 2 3", "/delay 1e1", "/delay Infinity"]) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "onConnect": ["/msg bot hi", "${line}"] } ] }`))).toContain(
+        '"onConnect" line 2: /delay takes the seconds to wait, more than 0 and at most 60, such as "/delay 2"',
+      );
+    }
+  });
+
   test("an entry that is not text, or no list, is an error", () => {
     for (const onConnect of ["[1]", '"/mode goose +x"']) {
       expect(String(loadError(`{ "servers": [ { "host": "h", "onConnect": ${onConnect} } ] }`))).toContain(
