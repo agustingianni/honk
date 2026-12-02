@@ -277,7 +277,7 @@ describe("the dcc setting", () => {
       ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],
-      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never"'],
+      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never", not "yes"'],
     ]) {
       const err = loadError(`{ "dcc": ${text} }`);
       expect(err).toBeInstanceOf(ConfigError);
