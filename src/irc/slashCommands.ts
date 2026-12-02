@@ -1014,6 +1014,13 @@ export class Commands {
         return;
       }
 
+      case "echo": {
+        // Your own text, shown here and sent nowhere: "/echo deploy at 5" -> "deploy at 5".
+        if (!rest) return refuse(usage("echo"));
+        reply(rest);
+        return;
+      }
+
       case "demo": {
         this.host.startDemo();
         return;

@@ -382,6 +382,13 @@ still to type, what the command does and, before any argument, an example:
 On a narrow screen it shows what fits, the arguments first. Flags such as
 `-notls` show while you type a `-`.
 
+`/echo` shows your own text in the buffer you are in, and sends nothing. honk
+does not keep it in the Log, so it is gone at the next start:
+
+```
+/echo deploy at 5
+```
+
 ### Keys
 
 | Key | What it does |
