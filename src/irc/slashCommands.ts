@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, newServerId, serversFor } from "../config.ts";
+import { newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
@@ -115,13 +115,19 @@ export interface CommandHost {
   show(serverId: string, buffer: string, message: ChatMessage): void;
   /** Shows a reply for another server in the Buffer you are in, named after that server. */
   showFrom(serverId: string, kind: MessageKind, text: string): void;
+  /** Shows a reply when no Buffer is on screen, such as on the welcome screen. See IrcManager.addAppNotice. */
+  showNotice(kind: MessageKind, text: string): void;
+  /** The nick of a new server when /connect names none and no server is on screen. See IrcManager.welcomeNick. */
+  welcomeNick(): string;
+  /** /clear with no server: empties the notices. See IrcManager.addAppNotice. */
+  clearNotices(): void;
   openBuffer(serverId: string, name: string): void;
   /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
   close(serverId: string, name: string, reason: string): void;
   /** Pins a channel or DM, or unpins it. False if it was pinned already, or not pinned. See IrcManager.pin. */
   pin(serverId: string, name: string): boolean;
   unpin(serverId: string, name: string): boolean;
-  /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
+  /** Closes a server for this run. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
@@ -240,16 +246,24 @@ export class Commands {
     try {
       return this.runCommand(line, on);
     } catch (err) {
-      const active = this.host.active();
-      const where = on ?? active;
-      if (!where) return;
       const text =
         err instanceof InvalidLineError
           ? `Can't send that line: ${err.message}.`
           : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
-      if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, "error", text);
-      else this.host.show(where.serverId, where.buffer, makeMessage("error", text));
+      this.replyTo(on, text, "error");
     }
+  }
+
+  /**
+   * Shows a command's reply in the buffer you are in. A command for another server (`on`)
+   * names that server. With no buffer on screen, the reply goes to the welcome screen.
+   */
+  private replyTo(on: ActiveBuffer | undefined, text: string, kind: MessageKind): void {
+    const active = this.host.active();
+    const where = on ?? active;
+    if (!where) this.host.showNotice(kind, text);
+    else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, kind, text);
+    else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
   }
 
   /**
@@ -341,14 +355,7 @@ export class Commands {
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
-    // A command for another server answers in the buffer you are in, not in its *status.
-    const elsewhere = Boolean(on && active && on.serverId !== active.serverId);
-
-    const reply = (text: string, kind: MessageKind = "system") => {
-      if (!activeServerId) return;
-      if (elsewhere) this.host.showFrom(activeServerId, kind, text);
-      else this.host.show(activeServerId, activeBuffer, makeMessage(kind, text));
-    };
+    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
 
     // Any other command, even one that fails, drops the question of "/join 0".
     const leaveAllAsked = this.leaveAllAsked;
@@ -431,7 +438,7 @@ export class Commands {
           host,
           port,
           tls,
-          nick: nickArg || server?.nick || defaultNick(),
+          nick: nickArg || server?.nick || this.host.welcomeNick(),
           channels,
           // With a pin: connect once it is set.
           autoConnect: !fingerprint,
@@ -532,8 +539,8 @@ export class Commands {
 
       case "close":
         // /close with no name in *status closes the server. "/close *status" does not.
-        if (server && args[0] === undefined && activeBuffer === STATUS_BUFFER) {
-          if (!this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
+        if (args[0] === undefined && activeBuffer === STATUS_BUFFER) {
+          if (!server || !this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
           return;
         }
         return this.close("close", server, args[0] ?? activeBuffer, "", reply);
@@ -977,7 +984,8 @@ export class Commands {
       }
 
       case "clear": {
-        if (!server) return;
+        // On the welcome screen: the Lines under its frame.
+        if (!server) return this.host.clearNotices();
         const buf = server.buffers[activeBuffer];
         if (!buf) return;
         putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });

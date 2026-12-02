@@ -45,7 +45,7 @@ test("/demo after closing the demo servers brings them back", async () => {
   const demoIds = ids();
   for (const id of demoIds) m.runCommandOn(id, "/close");
   await Bun.sleep(0);
-  expect(ids()).toEqual(["local"]);
+  expect(ids()).toEqual([]);
   m.handleInput("/demo");
   await Bun.sleep(0);
   expect(ids()).toEqual(demoIds);

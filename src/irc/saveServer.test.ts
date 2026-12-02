@@ -28,7 +28,6 @@ beforeEach(async () => {
   writeFileSync(path, `{\n  "theme": "nord"\n}\n`);
   chmodSync(path, 0o644);
   m = new IrcManager({ configPath: path });
-  m.initWelcome();
 });
 
 afterEach(async () => {
@@ -90,8 +89,7 @@ test("/save on a file that is not JSON writes nothing and says why", async () =>
 test("/save on the welcome screen has no server to save", async () => {
   m.handleInput("/save");
   await settle();
-  const active = m.getSnapshot().active!;
-  expect(texts(active.serverId).at(-1)).toBe("There is no server to save here.");
+  expect(m.getSnapshot().notices.at(-1)?.text).toBe("There is no server to save here.");
 });
 
 const PASSWORD = "correct-horse-7351";
