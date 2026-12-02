@@ -798,7 +798,11 @@ export class FakeIrcd {
     for (const c of [...this.clients]) {
       if (clientId !== undefined && c.id !== clientId) continue;
       this.log(`[${c.id}] -- dropped`);
-      c.sock.destroy();
+      // end() first: it sends the FIN, and destroy() runs once the FIN is out. A bare
+      // destroy() (Bun 1.4.5 on macOS) sometimes sends neither a FIN nor an RST, so the
+      // client never sees the link drop and the test times out (#470).
+      const sock = c.sock;
+      sock.end(() => sock.destroy());
       n++;
     }
     return n;
