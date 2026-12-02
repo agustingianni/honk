@@ -808,6 +808,35 @@ can't tell you about one: run `honk upgrade` yourself. Through a proxy, honk
 waits 60 seconds for a connection instead of 15, since Tor can take that long
 to reach an onion.
 
+#### A network's onion, such as Libera.Chat's
+
+Many networks serve the certificate of their normal name on their onion, so
+honk refuses the onion name with `ERR_TLS_CERT_ALTNAME_INVALID`. Don't turn
+the check off: let Tor map the normal name to the onion, as the network's own
+guide says. For Libera.Chat ([guide](https://libera.chat/guides/connect)), add
+this line to your `torrc` and restart Tor:
+
+```
+MapAddress palladium.libera.chat libera75jm6of4wxpxt4aynol3xjmbtxgfyjpu34ss4d7r7q2v5zrpyd.onion
+```
+
+Then connect to that name. With `socks5h://`, Tor sees the name and goes to the
+onion, and the certificate matches it. Libera's onion takes only a login with a
+client certificate, which you add to your account first, without Tor
+([CertFP](https://libera.chat/guides/certfp)):
+
+```json
+{
+  "proxy": "socks5h://127.0.0.1:9050",
+  "servers": [
+    { "id": "libera", "host": "palladium.libera.chat", "port": 6697, "nick": "goose",
+      "authMethod": "saslExternal", "tlsCert": "~/.config/honk/libera.pem", "tlsKey": "~/.config/honk/libera.key" }
+  ]
+}
+```
+
+An onion with a self-signed certificate works with `tlsFingerprint`.
+
 ### Log
 
 honk keeps a log of your chats on disk, in one SQLite file:
