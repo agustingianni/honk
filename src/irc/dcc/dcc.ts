@@ -24,13 +24,15 @@
  * - An offer with no size, or with more than "maxSizeMB", is refused, and a transfer
  *   stops at the offered size (transfer.ts), so an offer can't fill your disk.
  * - The file name is cleaned and the file created new in the download folder only
- *   (fileName.ts).
+ *   (fileName.ts). On macOS it is marked as downloaded, so Gatekeeper checks an app
+ *   in it before it runs (quarantine.ts).
  * - At most OFFER_BURST offers show per server in OFFER_WINDOW_MS, at most MAX_PENDING
  *   wait, and each waits OFFER_TTL_MS at most, so a flood can't fill the screen.
  * - Every name in a line here passes through withoutControls.
  * - The manager never passes an offer from someone you ignore for "ctcp" (ignore.ts).
  */
 
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
 import { withoutControls } from "../../safeText.ts";
@@ -39,6 +41,7 @@ import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
 import { downloadFolder, openNewFile, safeFileName } from "./fileName.ts";
 import { formatSize, parseDccOffer, type DccOffer } from "./offer.ts";
+import { quarantine } from "./quarantine.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts } from "./transfer.ts";
 
@@ -278,6 +281,16 @@ export class Dcc {
       return { ok: false, lines: say(`Can't save the file from ${nick}: ${shown((err as Error).message)}.`, "error") };
     }
     const name = shown(file.path.split("/").at(-1)!);
+    // Marked before any byte comes, so a half file that a crash leaves is marked too.
+    void quarantine(file.path).then((why) => {
+      // A transfer that failed fast deleted the file: nothing left to warn about.
+      if (!why || !existsSync(file.path)) return;
+      this.host.show(
+        w.serverId,
+        `honk could not mark ${name} as downloaded from the internet (${shown(why)}), so macOS will not check it before you open it.`,
+        "error",
+      );
+    });
     let shownQuarter = 0;
     const receive = new FileReceive({
       address: offer.address,
