@@ -171,3 +171,16 @@ test("/help names the key of a command while it has one", () => {
   applyBindings(withKeys({ closeBuffer: [] }));
   expect(description(close)).toBe("Close a channel or DM. In *status, close the server, and forget one you added");
 });
+
+test("Alt+W with caps lock or Shift arrives as \"W\" with no Shift, and is Alt+W, as in @opentui/keymap", () => {
+  expect(matches(press("W", { meta: true }), "closeBuffer")).toBe(true);
+});
+
+test("the README lists every action name for the config", () => {
+  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const table = readme.slice(readme.indexOf("#### Change the keys"));
+  const pins = new Set<string>(PIN_ACTIONS);
+  const missing = ACTIONS.filter((action) => !pins.has(action) && !table.includes(`| \`${action}\` |`));
+  expect(missing).toEqual([]);
+  expect(table).toContain("| `pin1` to `pin9` |");
+});

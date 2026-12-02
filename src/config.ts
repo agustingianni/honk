@@ -5,6 +5,8 @@ import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
+import { readKeys } from "./keyConfig.ts";
+import type { KeyOverrides } from "./keys.ts";
 import {
   type AppConfig,
   AUTH_METHODS,
@@ -391,6 +393,7 @@ function readConfigFile(path: string): AppConfig | null {
   const highlights = readHighlights(path, parsed.highlights);
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
+  const keys = readKeys(path, parsed.keys);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
@@ -435,6 +438,7 @@ function readConfigFile(path: string): AppConfig | null {
     highlights,
     ...(dcc ? { dcc } : {}),
     images,
+    keys,
     servers: servers.map((s, idx) => ({
       id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
@@ -629,10 +633,15 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
  * honk can't use, also a missing one, so /reload can say why and change nothing.
  */
 export function readConfigServers(path: string, argv: readonly string[] = []): ServerConfig[] {
+  return readReloadable(path, argv).servers;
+}
+
+/** What /reload takes from the config file at `path`: its servers and its keys. Throws a ConfigError. */
+export function readReloadable(path: string, argv: readonly string[] = []): { servers: ServerConfig[]; keys: KeyOverrides } {
   if (!existsSync(path)) throw new ConfigError(`${path} does not exist`);
   // The last --config wins: this file, also when honk started without the flag.
   const config = loadConfig([...argv, "--config", path]);
-  return config.servers.filter((s) => s.id !== config.addedServer?.id);
+  return { servers: config.servers.filter((s) => s.id !== config.addedServer?.id), keys: config.keys ?? {} };
 }
 
 export function defaultConfigPath(): string {

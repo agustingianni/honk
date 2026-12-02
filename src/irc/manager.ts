@@ -1,4 +1,5 @@
-import { ConfigError, defaultNick, readConfigServers, sameHost, serversFor } from "../config.ts";
+import { ConfigError, defaultNick, readReloadable, sameHost, serversFor } from "../config.ts";
+import { applyBindings, type KeyOverrides, resolveBindings } from "../keys.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -635,6 +636,11 @@ export class IrcManager {
   private pins: Pin[] = [];
   /** The config file /save writes (see saveServer). */
   private readonly configPath: string | undefined;
+  /**
+   * The "keys" of the config file, as last read. Kept here, not only in keys.ts, so a
+   * hot reload, which resets keys.ts, applies them again (index.tsx).
+   */
+  keyOverrides: KeyOverrides;
   private readonly startArgs: readonly string[];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
@@ -698,10 +704,13 @@ export class IrcManager {
       configPath?: string;
       /** honk's command line, which /reload applies to the file again, as the start did. */
       startArgs?: readonly string[];
+      /** The "keys" of the config. /reload reads them again. */
+      keys?: KeyOverrides;
     } = {},
   ) {
     this.configPath = options.configPath;
     this.startArgs = options.startArgs ?? [];
+    this.keyOverrides = options.keys ?? {};
     this.highlights = options.highlights ?? [];
     this.channelLists = new ChannelLists(
       {
@@ -3727,8 +3736,9 @@ export class IrcManager {
     const path = this.configPath;
     if (!path) return [{ text: "honk has no config file to reload.", kind: "error" }];
     let entries: ServerConfig[];
+    let keys: KeyOverrides;
     try {
-      entries = readConfigServers(path, this.startArgs);
+      ({ servers: entries, keys } = readReloadable(path, this.startArgs));
     } catch (err) {
       // A bug in honk is not the file's fault: it goes on to reportBug.
       if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
@@ -3780,11 +3790,18 @@ export class IrcManager {
       const conn = this.conns.get(entry.id);
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
+    // The hints read the bindings when they draw, so the emit below shows the new keys.
+    const keysChanged = !Bun.deepEquals(keys, this.keyOverrides);
+    if (keysChanged) {
+      this.keyOverrides = keys;
+      applyBindings(resolveBindings(keys));
+    }
     this.emit();
 
     const parts = Object.entries(done)
       .filter(([, names]) => names.length > 0)
       .map(([verb, names]) => `${verb} ${names.join(", ")}`);
+    if (keysChanged) parts.push("changed the keys");
     if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
   }

@@ -13,7 +13,7 @@ import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } fr
 import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
-import { applyPlatform } from "./keys.ts";
+import { applyBindings, applyPlatform, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
@@ -142,6 +142,7 @@ if (!g.__ircHot) {
     dcc: config.dcc,
     configPath,
     startArgs: process.argv.slice(2),
+    keys: config.keys,
     ...(demo
       ? {}
       : {
@@ -319,6 +320,8 @@ hot.version += 1;
 applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
 applyGlyphs(hot.ascii);
 applyPlatform(process.platform);
+// The config was checked when it was read, so this cannot fail.
+applyBindings(resolveBindings(hot.manager.keyOverrides));
 applyTimeFormat(hot.timeFormat);
 hot.root.render(
   <App

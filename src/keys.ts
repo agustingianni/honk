@@ -100,7 +100,80 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string }[] =
   { key: "alt+b", scope: "app", why: "moves back a word in the input" },
   { key: "alt+f", scope: "app", why: "moves forward a word in the input" },
   { key: "alt+d", scope: "app", why: "deletes a word forward in the input" },
+  { key: "alt+a", scope: "app", why: "moves to the start of the input" },
+  { key: "alt+e", scope: "app", why: "moves to the end of the input" },
+  { key: "ctrl+-", scope: "app", why: "undoes an edit in the input" },
+  { key: "ctrl+.", scope: "app", why: "redoes an edit in the input" },
+  ...["left", "right", "home", "end", "backspace", "delete"].flatMap((name) =>
+    ["", "shift+"].map((shift) => ({ key: `${shift}${name}`, scope: "app" as const, why: "moves or edits in the input" })),
+  ),
+  ...["left", "right", "backspace", "delete"].flatMap((name) =>
+    ["ctrl+", "alt+"].map((mod) => ({ key: `${mod}${name}`, scope: "app" as const, why: "moves or deletes a word in the input" })),
+  ),
+  { key: "ctrl+shift+a", scope: "app", why: "selects to the start of the input" },
+  { key: "ctrl+shift+e", scope: "app", why: "selects to the end of the input" },
+  { key: "ctrl+shift+d", scope: "app", why: "deletes the input line" },
 ];
+
+/** The keys a terminal can send by name, besides a single character such as "w" or "!". */
+const NAMED_KEYS = new Set([
+  "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "insert", "delete",
+  "backspace", "tab", "escape", "return", "space",
+  ...Array.from({ length: 12 }, (_, i) => `f${i + 1}`),
+]);
+
+/**
+ * Why a terminal cannot send `spec` to honk as honk would read it, or why it would get
+ * in the way of typing, or undefined when it is fine to bind.
+ *
+ *   keyProblem(parseKey("alt+w")!)   -> undefined
+ *   keyProblem(parseKey("w")!)       -> "types a character: add ctrl or alt"
+ *   keyProblem(parseKey("ctrl+1")!)  -> "most terminals can't send Ctrl with a digit or a symbol"
+ */
+export function keyProblem(spec: KeySpec): string | undefined {
+  const char = [...spec.name].length === 1;
+  if (!char && !NAMED_KEYS.has(spec.name)) return "is not a key";
+  if ((char || spec.name === "space") && !spec.ctrl && !spec.alt) return "types a character: add ctrl or alt";
+  const letter = /^[a-z]$/.test(spec.name);
+  if (spec.ctrl && char && !letter) return "most terminals can't send Ctrl with a digit or a symbol";
+  if (spec.shift && letter) return "most terminals send Shift with a letter as the letter alone";
+  if (spec.shift && char && !letter) return 'with Shift, write the character it types, such as "alt+!" for Alt+Shift+1';
+  return undefined;
+}
+
+/** The reason `spec` is a key honk keeps in `scope`, or undefined. */
+export function fixedReason(spec: KeySpec, scope: Scope): string | undefined {
+  return FIXED_KEYS.find((f) => scopesOverlap(scope, f.scope) && sameKey(parseKey(f.key)!, spec))?.why;
+}
+
+export function isAction(name: string): name is Action {
+  return Object.hasOwn(DEFAULT_BINDINGS, name);
+}
+
+/** The keys a config sets, by action. An action it leaves out keeps its default keys. */
+export type KeyOverrides = Readonly<Partial<Record<Action, readonly string[]>>>;
+
+/**
+ * The bindings with `overrides`: an action named there gets those keys. A key the
+ * overrides give one action is taken from the default keys of any other action that
+ * works at the same time, so { "closeBuffer": ["alt+l"] } leaves the channel list
+ * with no key. Assumes keyConfig.ts checked the overrides.
+ */
+export function resolveBindings(overrides: KeyOverrides): Bindings {
+  const taken = (Object.keys(overrides) as Action[]).flatMap((action) =>
+    (overrides[action] ?? []).map((key) => ({ spec: parseKey(key)!, scope: DEFAULT_BINDINGS[action].scope })),
+  );
+  const out = {} as Record<Action, Binding>;
+  for (const action of Object.keys(DEFAULT_BINDINGS) as Action[]) {
+    const binding: Binding = DEFAULT_BINDINGS[action];
+    const own = overrides[action];
+    const keys =
+      own ??
+      binding.keys.filter((key) => !taken.some((t) => scopesOverlap(t.scope, binding.scope) && sameKey(t.spec, parseKey(key)!)));
+    out[action] = { ...binding, keys };
+  }
+  return out;
+}
 
 /** A key such as "alt+w", taken apart. */
 export interface KeySpec {
@@ -110,25 +183,38 @@ export interface KeySpec {
   shift: boolean;
 }
 
-const MODIFIERS = ["ctrl", "alt", "shift"] as const;
+// The same names @opentui/keymap reads (opencode's key config uses it), so a config
+// would still work if honk moved to it.
+const MODIFIERS: Readonly<Record<string, "ctrl" | "alt" | "shift">> = {
+  ctrl: "ctrl",
+  control: "ctrl",
+  alt: "alt",
+  option: "alt",
+  meta: "alt",
+  shift: "shift",
+};
+const NAME_ALIASES: Readonly<Record<string, string>> = { enter: "return", esc: "escape", pgup: "pageup", pgdown: "pagedown", plus: "+" };
 
 /**
  * Takes "alt+w" or "ctrl+shift+up" apart, or returns undefined for a key it cannot
- * read: an unknown modifier, a modifier twice, or no key name.
+ * read: an unknown modifier, a modifier twice, or no key name. "ctrl++" and
+ * "ctrl+plus" are the plus key.
  *
  *   parseKey("ctrl+shift+up") -> { name: "up", ctrl: true, alt: false, shift: true }
+ *   parseKey("option+enter")  -> { name: "return", ctrl: false, alt: true, shift: false }
  *   parseKey("hyper+w")       -> undefined
  */
 export function parseKey(text: string): KeySpec | undefined {
-  // The plus key cannot be bound: "ctrl++" splits into an empty name.
-  const parts = text.toLowerCase().split("+");
-  const name = parts.pop();
-  if (!name) return undefined;
+  const lower = text.trim().toLowerCase();
+  const plus = lower === "+" || lower.endsWith("++");
+  const parts = (plus ? lower.slice(0, -1) : lower).split("+");
+  const last = parts.pop();
+  const name = plus ? "+" : last && (NAME_ALIASES[last] ?? last);
+  if (!name || (plus && last !== "")) return undefined;
   const spec: KeySpec = { name, ctrl: false, alt: false, shift: false };
   for (const part of parts) {
-    if (!(MODIFIERS as readonly string[]).includes(part)) return undefined;
-    const mod = part as (typeof MODIFIERS)[number];
-    if (spec[mod]) return undefined;
+    const mod = MODIFIERS[part];
+    if (!mod || spec[mod]) return undefined;
     spec[mod] = true;
   }
   return spec;
@@ -140,12 +226,13 @@ export type KeyPress = Pick<KeyEvent, "name" | "ctrl" | "meta" | "shift"> & Part
 /**
  * Whether `key` is `spec`, with exactly its modifiers: Shift+Alt+Up is not Alt+Up,
  * so it only scrolls the chat (Shift+Up) and does not also switch the buffer. Alt
- * arrives as meta or option, depending on the terminal. A letter typed with Shift or
- * caps lock arrives as the capital, "W", so it never matches "alt+w" either way.
+ * arrives as meta or option, depending on the terminal. Without the kitty keyboard
+ * protocol, Alt+W with caps lock or Shift arrives as "W" with no Shift: like
+ * @opentui/keymap, honk reads it as Alt+W.
  */
 function keyIs(key: KeyPress, spec: KeySpec): boolean {
   return (
-    key.name === spec.name &&
+    key.name.toLowerCase() === spec.name &&
     key.ctrl === spec.ctrl &&
     (key.meta || !!key.option) === spec.alt &&
     key.shift === spec.shift
@@ -163,7 +250,7 @@ export function scopesOverlap(a: Scope, b: Scope): boolean {
 }
 
 // The bindings in use, and their keys taken apart once, not at every key press.
-// Today always the defaults; config overrides will set them.
+// index.tsx and /reload set them from the "keys" of the config file.
 let current: Bindings = DEFAULT_BINDINGS;
 let parsed = parseAll(current);
 
