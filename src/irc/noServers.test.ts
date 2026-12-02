@@ -50,6 +50,14 @@ test("a command's reply with no servers goes to the notices", async () => {
   expect(notices()).toEqual(["There is no server to close here."]);
 });
 
+test("/clear with no servers empties the notices", async () => {
+  m = new IrcManager();
+  m.addAppNotice("honk keeps a log of your chats.");
+  m.handleInput("/clear");
+  await settle();
+  expect(notices()).toEqual([]);
+});
+
 test("the notices move to the *status of the first server", async () => {
   m = new IrcManager();
   m.addAppNotice("honk keeps a log of your chats.");

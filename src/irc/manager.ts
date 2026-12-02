@@ -1116,8 +1116,9 @@ export class IrcManager {
    * Shows a line from honk itself, not from a server, such as the update notice.
    * It goes to the first server's *status buffer, which is where honk starts. With no
    * server, it goes to the notices, which the welcome screen shows, and which move to
-   * the *status of the first server added (see takeNotices). As a system line, it does
-   * not count as unread.
+   * the *status of the first server added (see takeNotices). A command's reply with
+   * no Buffer on screen comes here too, with its kind, such as "error". Neither a system
+   * line nor an error counts as unread.
    */
   addAppNotice(text: string, kind: MessageKind = "system"): void {
     const id = this.serverOrder[0];
@@ -4031,6 +4032,10 @@ export class IrcManager {
     showFrom: (serverId, kind, text) => this.showInActiveFrom(serverId, kind, text),
     showNotice: (kind, text) => this.addAppNotice(text, kind),
     welcomeNick: () => this.welcomeNick(),
+    clearNotices: () => {
+      this.notices = [];
+      this.emit();
+    },
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),

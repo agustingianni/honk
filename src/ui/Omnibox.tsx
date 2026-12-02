@@ -453,7 +453,7 @@ export function Omnibox({
   const activeServer = active
     ? servers.find((s) => s.id === active.serverId)
     : servers[0];
-  /** The active Server, when it has a Channel list to show: a real server, not the welcome screen or the demo. */
+  /** The active Server, when it has a Channel list to show: a real server, not the demo. */
   const listable = canListChannels(activeServer) ? activeServer : undefined;
 
   /**

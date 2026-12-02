@@ -119,6 +119,8 @@ export interface CommandHost {
   showNotice(kind: MessageKind, text: string): void;
   /** The nick of a new server when /connect names none and no server is on screen. See IrcManager.welcomeNick. */
   welcomeNick(): string;
+  /** /clear with no server: empties the notices. See IrcManager.addAppNotice. */
+  clearNotices(): void;
   openBuffer(serverId: string, name: string): void;
   /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
   close(serverId: string, name: string, reason: string): void;
@@ -981,7 +983,8 @@ export class Commands {
       }
 
       case "clear": {
-        if (!server) return;
+        // On the welcome screen: the Lines under its frame.
+        if (!server) return this.host.clearNotices();
         const buf = server.buffers[activeBuffer];
         if (!buf) return;
         putBuffer(server, activeBuffer, { ...buf, messages: [], messageLimit: undefined, scrollbackFull: undefined });

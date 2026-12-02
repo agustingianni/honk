@@ -72,6 +72,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     showFrom: (_id, kind, text) => void replies.push(`${kind}: ${text}`),
     showNotice: (kind, text) => void replies.push(`${kind}: ${text}`),
     welcomeNick: () => "goose",
+    clearNotices: () => {},
     openBuffer: () => {},
     close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     closeServer: () => true,
