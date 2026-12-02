@@ -132,6 +132,21 @@ describe("parseConnectArgs", () => {
       keys: { "#caf\u00e9": "cl\u00e9" },
     });
   });
+
+  test("a link with a space in its channel, key, nick or host is refused (#471)", () => {
+    // No IRC name has a space (RFC 2812), so a link with one is a split or a made-up name.
+    // One word each: a link handler passes the link as one argument, spaces and all.
+    const one = (link: string) => parseConnectArgs([link]);
+    expect(one("ircs://a/#x --config /tmp/evil.json")).toBe("The link's channel has a space.");
+    expect(one("ircs://a/#x%20y")).toBe("The link's channel has a space.");
+    expect(one("ircs://a/#ok,#x%20y")).toBe("The link's channel has a space.");
+    // U+00A0 NO-BREAK SPACE and U+3000 IDEOGRAPHIC SPACE look like a space too.
+    expect(one("ircs://a/#x%C2%A0y")).toBe("The link's channel has a space.");
+    expect(one("ircs://a/#x%E3%80%80y")).toBe("The link's channel has a space.");
+    expect(one("ircs://a/#honk?my%20key")).toBe("The link's key has a space.");
+    expect(one("ircs://al ex@a/#honk")).toBe("The link's nick has a space.");
+    expect(one("ircs://evil.example --config x/#y")).toBe("The link's host has a space.");
+  });
 });
 
 describe("parseConnectArgs: IPv6 hosts (#320)", () => {

@@ -785,6 +785,14 @@ describe("Commands", () => {
       ]);
     });
 
+    test("a URL with a space in its channel is an error, and adds no server (#471)", () => {
+      const { added, sent, replies, commands } = setup(STATUS_BUFFER);
+      commands.run("connect ircs://ircs.overthewire.org/#war%20games");
+      expect(added).toEqual([]);
+      expect(sent).toEqual([]);
+      expect(replies).toEqual([expect.stringContaining("The link's channel has a space.")]);
+    });
+
     test("on a connected server, a channel joins with no reconnect", () => {
       const { sent, connected, server, commands } = setup(STATUS_BUFFER);
       commands.run("connect 127.0.0.1 #new");

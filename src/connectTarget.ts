@@ -147,6 +147,9 @@ function readUrl(word: string): ConnectTarget | string {
   const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
   for (const [part, text] of Object.entries(checked)) {
     if (NOT_IN_A_LINK.test(text)) return `The link's ${part} has a control or invisible character.`;
+    // No IRC name has a space (RFC 2812): "#x%20y" would open a buffer that can never be
+    // joined (#471).
+    if (/\s/u.test(text)) return `The link's ${part} has a space.`;
   }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
   return { host, ...(port ? { port } : {}), ...scheme, ...(nick ? { nick } : {}), channels, ...keys };

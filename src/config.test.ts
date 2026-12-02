@@ -824,6 +824,12 @@ describe("a server on the command line", () => {
     expect(start).toThrow(ConfigError);
     expect(start).toThrow("The link's channel has a control or invisible character.");
   });
+
+  test("a link with a space is a ConfigError too (#471)", () => {
+    const start = () => load(["ircs://irc.libera.chat/#x%20y"]);
+    expect(start).toThrow(ConfigError);
+    expect(start).toThrow("The link's channel has a space.");
+  });
 });
 
 describe("which config file honk reads", () => {
