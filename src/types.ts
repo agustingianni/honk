@@ -18,6 +18,8 @@ export interface ServerConfig {
   port?: number;
   tls?: boolean;
   nick: string;
+  /** Nicks to try at login, in order, when `nick` is refused, before honk adds "_" to it (#364). */
+  altNicks?: string[];
   username?: string;
   realname?: string;
   password?: string;

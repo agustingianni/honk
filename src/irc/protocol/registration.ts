@@ -18,12 +18,15 @@
  * The timers around it (the 20 s SASL wait, the 60 s register wait) are in session.ts.
  */
 
+import { DEFAULT_CASEMAPPING, nameKey } from "../names.ts";
 import { formatMessage, type Message } from "./message.ts";
 import { Caps, parseCapList, wholeNumber } from "./isupport.ts";
 import { authenticateLines, type Mechanism } from "./sasl.ts";
 
 export interface RegConfig {
   readonly nick: string;
+  /** Nicks to try, in order, when `nick` is refused, before the made-up ones (#364). */
+  readonly altNicks?: readonly string[];
   readonly username: string;
   readonly realname: string;
   /** PASS. soju and ZNC take the account password here. */
@@ -178,7 +181,14 @@ export class Registration {
   /** Names already asked for alone after a NAK. */
   private readonly retried = new Set<string>();
   private lsDone = false;
+  /** How many of the configured altNicks honk has tried. */
+  private altTries = 0;
+  /** How many made-up nicks honk has tried. */
   private nickTries = 0;
+  /** Every nick sent at this login, folded as rfc1459 (no 005 yet). See isNew. */
+  private readonly sentNicks = new Set<string>();
+  /** The server sent 432 for the configured nick: honk makes up no nick from it. */
+  private nickInvalid = false;
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
@@ -191,6 +201,7 @@ export class Registration {
 
   constructor(private readonly cfg: RegConfig) {
     this.nick = cfg.nick;
+    this.isNew(cfg.nick);
     this.caps = cfg.caps ?? new Caps();
   }
 
@@ -414,31 +425,47 @@ export class Registration {
   }
 
   /**
-   * 432 for the configured nick is fatal (ADR 0004). For one of our retry nicks it
-   * means the "_" made it too long (NICKLEN): the next tries keep the configured
-   * length, "goose" -> "goos_" -> "goo__".
+   * 432 for the configured nick: honk tries the altNicks, but makes up no nick from it,
+   * and stops when they run out (ADR 0004). Some servers send it for a nick held for
+   * services. For one of the altNicks it means that alternative can't be used here. For
+   * one of our made-up nicks it means the "_" made it too long (NICKLEN): the next tries
+   * keep the configured length, "goose" -> "goos_" -> "goo__".
    */
   private onNickInvalid(m: Message): RegOut[] {
     const tried = this.nickParam(m);
-    if (this.nickTries === 0 || tried === this.cfg.nick) {
-      return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
-    }
-    this.sameLengthFrom ??= this.nickTries;
+    if (this.nick === this.cfg.nick || tried === this.cfg.nick) this.nickInvalid = true;
+    else if (this.nickTries > 0) this.sameLengthFrom ??= this.nickTries;
     return this.onNickTaken(m);
   }
 
+  /** The next nick to try: the configured altNicks in order, then the made-up ones. */
   private onNickTaken(m: Message): RegOut[] {
     // InspIRCd's overrule has 3 params too: "433 old old :Nickname overruled."
     const tried = this.nickParam(m);
-    if (++this.nickTries > NICK_RETRIES) {
-      return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
+    const alts = this.cfg.altNicks ?? [];
+    while (this.altTries < alts.length) {
+      const alt = alts[this.altTries++]!;
+      if (this.isNew(alt)) return this.retryWith(tried, alt, m.command);
     }
     const nick = this.cfg.nick;
-    const cut = this.sameLengthFrom === undefined ? 0 : Math.min(this.nickTries - this.sameLengthFrom, nick.length);
-    this.nick = cut === 0 ? nick + "_".repeat(this.nickTries) : nick.slice(0, nick.length - cut) + "_".repeat(cut);
-    return [
-      { kind: "nick-retry", tried, next: this.nick, numeric: m.command },
-      send(formatMessage("NICK", [this.nick])),
-    ];
+    while (!this.nickInvalid && ++this.nickTries <= NICK_RETRIES) {
+      const cut = this.sameLengthFrom === undefined ? 0 : Math.min(this.nickTries - this.sameLengthFrom, nick.length);
+      const next = cut === 0 ? nick + "_".repeat(this.nickTries) : nick.slice(0, nick.length - cut) + "_".repeat(cut);
+      if (this.isNew(next)) return this.retryWith(tried, next, m.command);
+    }
+    return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
+  }
+
+  /** True the first time: honk never sends the same nick twice at one login. */
+  private isNew(nick: string): boolean {
+    const key = nameKey(nick, DEFAULT_CASEMAPPING);
+    if (this.sentNicks.has(key)) return false;
+    this.sentNicks.add(key);
+    return true;
+  }
+
+  private retryWith(tried: string, next: string, numeric: string): RegOut[] {
+    this.nick = next;
+    return [{ kind: "nick-retry", tried, next, numeric }, send(formatMessage("NICK", [next]))];
   }
 }

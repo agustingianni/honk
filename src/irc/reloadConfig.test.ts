@@ -170,5 +170,6 @@ test("needsReconnect: by the keys a Session reads, and ports by their defaults",
   expect(needsReconnect(a, { ...a, host: "IRC.example" })).toBe(false);
   expect(needsReconnect(a, { ...a, port: 6667 })).toBe(true);
   expect(needsReconnect(a, { ...a, username: "goose/otw" })).toBe(true);
+  expect(needsReconnect(a, { ...a, altNicks: ["goose_"] })).toBe(true);
   expect(needsReconnect(a, { ...a, password: "hunter2", authMethod: "sasl" })).toBe(true);
 });
