@@ -1,7 +1,7 @@
 // What to say when a Mac terminal types a character for an Option key instead of
 // sending Alt.
 
-import { actionFor, does, formatKey, isMac, keyName, parseKey } from "./keys.ts";
+import { actionFor, does, formatKey, isMac, keyName, leaderKeyName, parseKey } from "./keys.ts";
 
 /**
  * What a Mac terminal types for Option keys, when the terminal does not send Option
@@ -36,7 +36,7 @@ const OPTION_CHARS: Readonly<Record<string, string>> = {
  * one of honk's actions, or undefined. Only on macOS: elsewhere these are just
  * characters.
  *
- *   optionKeyHint("¬") -> '"¬" is what Option+L types ... To open the channel list with Option+L, ...'
+ *   optionKeyHint("¬") -> '"¬" is what Option+L types ... Or press Ctrl+X L, which works in every terminal.'
  */
 export function optionKeyHint(typed: string): string | undefined {
   const letter = isMac() ? OPTION_CHARS[typed] : undefined;
@@ -45,11 +45,15 @@ export function optionKeyHint(typed: string): string | undefined {
   const action = actionFor(option);
   if (!action) return undefined;
   const key = formatKey(option);
+  const leader = leaderKeyName(action);
   const omnibox = keyName("omnibox");
   // The user may have typed it on purpose, so this says what the key does, not that
   // something is wrong.
+  const instead = leader
+    ? `Or press ${leader}, which works in every terminal.`
+    : `Or use the omnibox${omnibox ? ` (${omnibox})` : ""}.`;
   return (
     `"${typed}" is what ${key} types when the terminal does not send Option as Alt. ` +
-    `To ${does(action)} with ${key}, see "Option on macOS" in the README, or use the omnibox${omnibox ? ` (${omnibox})` : ""}.`
+    `To ${does(action)} with ${key}, see "Option on macOS" in the README. ${instead}`
   );
 }

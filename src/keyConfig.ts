@@ -2,6 +2,8 @@
 //
 //   "keys": { "nextBuffer": ["alt+down", "ctrl+g"], "closeBuffer": "none", "pin1": "alt+&" }
 //
+// "<leader>w" is a key in two parts: the leader key (Ctrl+X, or "keys.leader"), then W.
+//
 // An action left out keeps its default keys. [], "none" or false leave it with no
 // key. A string is a list too: "alt+down,ctrl+g". This is the syntax of opencode's
 // key config (@opentui/keymap), so a config would still work if honk moved to it.
@@ -22,7 +24,7 @@ import {
   resolveBindings,
 } from "./keys.ts";
 
-const EXAMPLE = '{"closeBuffer": ["ctrl+x"]}';
+const EXAMPLE = '{"closeBuffer": ["ctrl+g"]}';
 
 /**
  * The keys a config value names, or undefined when it is not a key list.
@@ -83,12 +85,15 @@ export function readKeys(path: string, value: unknown): KeyOverrides {
       throw new ConfigError(`${where} is not an action.${near ? ` Did you mean "${near}"?` : ""} See "Keys" in the README`);
     }
     const list = keyList(keys);
-    if (!list) throw new ConfigError(`${where} must be a list of keys, such as ["ctrl+x"], or "none" for no key`);
+    if (!list) throw new ConfigError(`${where} must be a list of keys, such as ["ctrl+g"], or "none" for no key`);
     const scope = DEFAULT_BINDINGS[name].scope;
     const own: string[] = [];
     for (const text of list) {
       const checked = checkKey(text, scope);
       if ("problem" in checked) throw new ConfigError(`${where} has "${text}", which ${checked.problem}`);
+      if (name === "leader" && checked.spec.leader) {
+        throw new ConfigError(`${where} has "${text}": the leader key is one key, such as "ctrl+x", with no <leader> before it`);
+      }
       const other = clashingAction({ ...out, [name]: own }, checked.spec, scope);
       if (other) throw new ConfigError(`${where} has "${text}", which "keys.${other}" has too`);
       own.push(text.toLowerCase());
