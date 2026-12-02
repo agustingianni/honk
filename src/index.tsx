@@ -3,7 +3,7 @@ import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
-import { cliAction, HELP, unknownCommandText } from "./cli.ts";
+import { cliAction, HELP, runArgs, unknownCommandText } from "./cli.ts";
 import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -53,9 +53,15 @@ switch (action.kind) {
     // A typo such as "honk upgarde" would otherwise start the client.
     sayError(unknownCommandText(action.word));
     process.exit(2);
+  case "badOpenLink":
+    sayError(action.text);
+    process.exit(2);
+  case "openLink":
   case "run":
     break;
 }
+/** What the client reads: for "honk open-link <url>", the link alone. */
+const args = runArgs(action, process.argv.slice(2));
 
 interface HotState {
   renderer: CliRenderer;
@@ -98,7 +104,7 @@ const g = globalThis as unknown as { __ircHot?: HotState };
  */
 function loadConfigOrExit(): ReturnType<typeof loadConfig> {
   try {
-    return loadConfig();
+    return loadConfig(args);
   } catch (err) {
     const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
     sayError(`honk: ${text}`);
@@ -108,7 +114,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 
 if (!g.__ircHot) {
   const config = loadConfigOrExit();
-  const demo = process.argv.includes("--demo");
+  const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
   const opened: ReturnType<typeof openLog> = demo
     ? { notices: [], off: "the demo keeps no log" }
@@ -147,7 +153,7 @@ if (!g.__ircHot) {
     highlights: config.highlights,
     dcc: config.dcc,
     configPath,
-    startArgs: process.argv.slice(2),
+    startArgs: args,
     onReload: (reloaded) => {
       const hot = g.__ircHot!;
       const keys = reloaded.keys ?? {};

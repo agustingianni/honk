@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { cliAction, runArgs } from "./cli.ts";
 import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -610,6 +611,14 @@ describe("a server on the command line", () => {
     const config = load(["ircs://alex@irc.oftc.net:9999/#oftc,asahi-dev"]);
     expect(config.servers).toMatchObject([{ host: "irc.oftc.net", port: 9999, tls: true, nick: "alex", channels: [] }]);
     expect(config.link).toEqual({ serverId: "irc.oftc.net", channels: ["#oftc", "#asahi-dev"] });
+  });
+
+  test("honk open-link gives the link the same rules: its channels wait, and it is not saved (#356)", () => {
+    const argv = ["open-link", "ircs://irc.libera.chat/#rust"];
+    const config = load(runArgs(cliAction(argv), argv));
+    expect(config.servers).toMatchObject([{ host: "irc.libera.chat", port: 6697, tls: true, channels: [] }]);
+    expect(config.link).toEqual({ serverId: "irc.libera.chat", channels: ["#rust"] });
+    expect(config.addedServer).toEqual({ id: "irc.libera.chat", nickGiven: false, link: true });
   });
 
   test("--sasl without a password is an error: honk would connect without logging in (#157)", () => {
