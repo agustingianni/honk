@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { cliAction, HELP, runArgs, unknownCommandText } from "./cli.ts";
+import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { tempDir } from "./testTempDir.ts";
 
 describe("cliAction", () => {
   test.each([
-    [[], { kind: "run" }],
-    [["--demo"], { kind: "run" }],
-    [["--server", "irc.libera.chat", "--channel", "#honk"], { kind: "run" }],
+    [[], { kind: "run", args: [] }],
+    [["--demo"], { kind: "run", args: ["--demo"] }],
+    [["--server", "irc.libera.chat", "--channel", "#honk"], { kind: "run", args: ["--server", "irc.libera.chat", "--channel", "#honk"] }],
     [["--help"], { kind: "help" }],
     [["-h"], { kind: "help" }],
     [["upgrade", "--help"], { kind: "help" }],
@@ -17,16 +17,17 @@ describe("cliAction", () => {
     [["upgrade"], { kind: "upgrade" }],
     [["upgarde"], { kind: "unknown", word: "upgarde" }],
     [["irc.libera.chat"], { kind: "unknown", word: "irc.libera.chat" }],
-    [["ircs://irc.libera.chat/#libera"], { kind: "run" }],
+    [["ircs://irc.libera.chat/#libera"], { kind: "run", args: ["ircs://irc.libera.chat/#libera"] }],
   ] as const)("%j", (args, expected) => {
-    expect(cliAction([...args])).toEqual(expected);
+    // `expected` is readonly from "as const"; the action's args are not.
+    expect<unknown>(cliAction([...args])).toEqual(expected);
   });
 });
 
 describe("open-link", () => {
-  test("takes one irc:// or ircs:// link", () => {
-    expect(cliAction(["open-link", "ircs://irc.libera.chat/#rust"])).toEqual({ kind: "openLink", url: "ircs://irc.libera.chat/#rust" });
-    expect(cliAction(["open-link", "IRC://irc.libera.chat"])).toEqual({ kind: "openLink", url: "IRC://irc.libera.chat" });
+  test("takes one irc:// or ircs:// link, and starts as honk <url> does", () => {
+    expect(cliAction(["open-link", "ircs://irc.libera.chat/#rust"])).toEqual({ kind: "run", args: ["ircs://irc.libera.chat/#rust"] });
+    expect(cliAction(["open-link", "IRC://irc.libera.chat"])).toEqual({ kind: "run", args: ["IRC://irc.libera.chat"] });
   });
 
   test.each([
@@ -44,18 +45,6 @@ describe("open-link", () => {
   });
 });
 
-describe("runArgs", () => {
-  test("honk open-link runs with the link alone, as honk <url> does", () => {
-    const argv = ["open-link", "ircs://irc.libera.chat/#rust"];
-    expect(runArgs(cliAction(argv), argv)).toEqual(["ircs://irc.libera.chat/#rust"]);
-  });
-
-  test("other starts keep the command line", () => {
-    const argv = ["--nick", "goose", "ircs://irc.libera.chat/#rust"];
-    expect(runArgs(cliAction(argv), argv)).toEqual(argv);
-  });
-});
-
 describe("honk open-link, run as a program", () => {
   test("refuses a flag after the link before reading it: exit 2, and the config is not read", () => {
     const dir = tempDir("open-link");
@@ -68,7 +57,6 @@ describe("honk open-link, run as a program", () => {
     });
     const stderr = run.stderr.toString();
     expect(stderr).toBe("honk open-link: takes one irc:// or ircs:// link and no options, but got 3 words.\n");
-    expect(stderr).not.toContain("evil.json");
     expect(run.stdout.toString()).toBe("");
     expect(run.exitCode).toBe(2);
   });

@@ -3,7 +3,7 @@ import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
-import { cliAction, HELP, runArgs, unknownCommandText } from "./cli.ts";
+import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
@@ -56,12 +56,11 @@ switch (action.kind) {
   case "badOpenLink":
     sayError(action.text);
     process.exit(2);
-  case "openLink":
   case "run":
     break;
 }
 /** What the client reads: for "honk open-link <url>", the link alone. */
-const args = runArgs(action, process.argv.slice(2));
+const { args } = action;
 
 interface HotState {
   renderer: CliRenderer;

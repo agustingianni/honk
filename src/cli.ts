@@ -9,12 +9,13 @@ export type CliAction =
   | { kind: "upgrade" }
   /** A first word that is not a command, such as a typo of "upgrade". */
   | { kind: "unknown"; word: string }
-  /** Start the client with this link as the whole command line: "honk open-link <url>". */
-  | { kind: "openLink"; url: string }
   /** "honk open-link" with anything but one good link: say `text` and exit 2. */
   | { kind: "badOpenLink"; text: string }
-  /** Start the client. config.ts reads the flags. */
-  | { kind: "run" };
+  /**
+   * Start the client with `args`, the command line config.ts reads. For "honk open-link
+   * <url>", the link alone, so it gets the rules of "honk <url>" (docs/adr/0006).
+   */
+  | { kind: "run"; args: string[] };
 
 export const COMMANDS = ["upgrade", "open-link"] as const;
 
@@ -27,15 +28,7 @@ export function cliAction(args: string[]): CliAction {
   if (first !== undefined && !first.startsWith("-") && !isIrcUrl(first)) {
     return first === "upgrade" ? { kind: "upgrade" } : { kind: "unknown", word: first };
   }
-  return { kind: "run" };
-}
-
-/**
- * The command line that the client reads, for a start: "honk open-link <url>" reads
- * like "honk <url>", so the link gets the same rules (docs/adr/0006).
- */
-export function runArgs(action: CliAction, argv: string[]): string[] {
-  return action.kind === "openLink" ? [action.url] : argv;
+  return { kind: "run", args };
 }
 
 const OPEN_LINK_EXAMPLE = "such as honk open-link ircs://irc.libera.chat/#libera";
@@ -48,14 +41,12 @@ const OPEN_LINK_EXAMPLE = "such as honk open-link ircs://irc.libera.chat/#libera
 function openLinkAction(rest: string[]): CliAction {
   const bad = (text: string): CliAction => ({ kind: "badOpenLink", text: `honk open-link: ${text}` });
   if (rest.length === 0) return bad(`give one irc:// or ircs:// link, ${OPEN_LINK_EXAMPLE}.`);
-  if (rest.length > 1) {
-    return bad(`takes one irc:// or ircs:// link and no options, but got ${rest.length} words.`);
-  }
+  if (rest.length > 1) return bad(`takes one irc:// or ircs:// link and no options, but got ${rest.length} words.`);
   const url = rest[0]!;
   if (!isIrcUrl(url)) return bad(`${url} is not an irc:// or ircs:// link, ${OPEN_LINK_EXAMPLE}.`);
   const target = parseConnectArgs([url]);
   if (typeof target === "string") return bad(target);
-  return { kind: "openLink", url };
+  return { kind: "run", args: [url] };
 }
 
 export const HELP = `honk: an IRC client for your terminal
