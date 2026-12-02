@@ -346,8 +346,9 @@ disconnected takes the new settings and stays disconnected. Servers you added
 with `/connect` stay. A login from `/register` and a pin from `/trust` that you
 have not saved yet are kept, and so are `--server`, `--nick` and `--password`
 from the command line. If the file is missing or not valid, honk says why and
-changes nothing. `/reload` reads only `"servers"`: other keys, such as `"theme"`, change
-at the next start.
+changes nothing. `/reload` reads only `"servers"` and `"keys"` (see
+[Change the keys](#change-the-keys)): other settings, such as `"theme"`, change at
+the next start.
 
 At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then
@@ -399,6 +400,63 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
+
+#### Change the keys
+
+Set `"keys"` in the config file to give an action other keys:
+
+```json
+{
+  "keys": {
+    "nextBuffer": ["alt+down", "ctrl+g"],
+    "previousBuffer": ["alt+up", "ctrl+t"],
+    "closeBuffer": []
+  }
+}
+```
+
+An action you leave out keeps its keys. `"none"`, `false` or `[]` leave an action
+with no key. A string can hold several keys with commas, such as
+`"alt+down,ctrl+g"`. The hints in the status bar, the omnibox and `/help` name the
+keys you set. `/reload` reads them again.
+
+A key is `ctrl`, `alt` or `shift`, joined with `+`, then a letter, a digit, a
+symbol such as `!`, or one of `up`, `down`, `left`, `right`, `home`, `end`,
+`pageup`, `pagedown`, `insert`, `delete`, `backspace`, `space` and `f1` to `f12`.
+`option` and `meta` also mean Alt, `enter` and `esc` name those keys, and `plus`
+is the `+` key. This is the syntax of opencode's key config, from
+[@opentui/keymap](https://www.npmjs.com/package/@opentui/keymap).
+
+honk refuses a key that would get in the way, and says why:
+
+- A key without `ctrl` or `alt` that types a character, such as `"w"`.
+- A key honk or the input already uses, such as `"ctrl+w"` (delete a word) or `"ctrl+h"` (Backspace in most terminals).
+- A key most terminals can't send as itself: `ctrl` with a digit or a symbol, `ctrl+shift` with a letter, and `ctrl` or `shift` with `tab`, `enter` or `esc` (but `shift+tab` is fine).
+- `super`, `cmd` and `hyper`: honk can't see them yet.
+- With `shift` and a digit or symbol, write the character Shift types instead: `"alt+!"`, not `"alt+shift+1"`.
+
+A key you give one action is taken from the keys another action has by default.
+With `"closeBuffer": ["alt+l"]`, Alt+L closes the buffer, and the channel list
+has no key until you give it one. The omnibox is the exception: a key can take
+Ctrl+K only when `"omnibox"` gets another key too.
+
+A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
+`"alt+,,ctrl+g"` for Alt+Comma and Ctrl+G.
+
+| Action | Keys | What it does |
+|---|---|---|
+| `omnibox` | Ctrl+K | Open or close the omnibox |
+| `search` | Ctrl+F | Search your chat logs |
+| `preview` | Ctrl+O | Offer the newest image link |
+| `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
+| `toggleUserList` | Alt+U | Show or hide the user list |
+| `listChannels` | Alt+L | List the channels on this server |
+| `closeBuffer` | Alt+W | Close this channel or DM |
+| `previousBuffer` | Alt+Up | Go to the buffer above |
+| `nextBuffer` | Alt+Down | Go to the buffer below |
+| `pin1` to `pin9` | Alt+1 to Alt+9 | Go to the 1st to 9th pinned buffer |
+| `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
+| `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
 
 #### Option on macOS
 
