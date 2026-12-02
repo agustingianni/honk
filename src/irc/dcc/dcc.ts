@@ -133,7 +133,11 @@ interface Sending {
   serverId: string;
   /** The nick you send it to. */
   to: string;
+  /** The name as lines show it: cut when long. */
   name: string;
+  /** The name in the offer, whole: a DCC REJECT names it. */
+  offered: string;
+  passive: boolean;
   send: FileSend;
   token?: string;
 }
@@ -248,12 +252,12 @@ export class Dcc {
    * show:
    *
    *   /dcc                    -> the offers and connections
-   *   /dcc send bob ~/a.txt   -> offer the file ~/a.txt to bob
+   *   /dcc send bob ~/a.txt   -> offer the file ~/a.txt to bob ("~/my  notes.txt" in quotes too)
    *   /dcc accept 1 [name]    -> accept offer 1, saved as `name` if given
    *   /dcc decline 1          -> forget offer 1: nothing is sent
    *   /dcc close 2            -> stop transfer or chat 2, or decline offer 2
    */
-  command(serverId: string, words: readonly string[]): Reply[] {
+  command(serverId: string, words: readonly string[], text = words.join(" ")): Reply[] {
     const [sub = "", idText = "", ...nameWords] = words;
     if (sub === "") return this.list(serverId).map((text) => ({ text, kind: "system" as const }));
     const action = sub.toLowerCase();
@@ -261,7 +265,8 @@ export class Dcc {
       return say(`/dcc ${shown(sub)} is not a DCC command. Usage: /dcc [send|accept|decline|close] [number] [name]`, "error");
     }
     if (!this.settings.enabled) return say(DCC_OFF, "error");
-    if (action === "send") return this.send(serverId, idText, nameWords.join(" "));
+    // The path as you typed it, with its spaces: everything after the nick, without one pair of quotes.
+    if (action === "send") return this.send(serverId, idText, (/^\S+\s+\S+\s+(.*)$/s.exec(text)?.[1] ?? "").replace(/^"(.*)"$/s, "$1"));
     const id = /^\d+$/.test(idText) ? Number(idText) : NaN;
     if (Number.isNaN(id)) return say(`Usage: /dcc ${action} <number>. Type /dcc to see the numbers.`, "error");
     this.prune();
@@ -316,7 +321,9 @@ export class Dcc {
         lines.push(
           send.started
             ? `${id}: sending ${r.name} to ${to}, ${percent(send.bytes, send.size)} of ${formatSize(send.size)}, ${speed(send.rate)}. /dcc close ${id} stops it`
-            : `${id}: offering ${r.name} (${formatSize(send.size)}) to ${to}, waiting for ${r.token !== undefined ? `${to}'s answer` : `${to} to connect`}. /dcc close ${id} cancels it`,
+            : r.passive && r.token === undefined
+              ? `${id}: connecting to ${to} to send ${r.name} (${formatSize(send.size)}). /dcc close ${id} cancels it`
+              : `${id}: offering ${r.name} (${formatSize(send.size)}) to ${to}, waiting for ${r.passive ? `${to}'s answer` : `${to} to connect`}. /dcc close ${id} cancels it`,
         );
         continue;
       }
@@ -461,7 +468,7 @@ export class Dcc {
     const what = `${name} (${formatSize(file.size)})`;
     const wait = waitText(this.timeouts.offerMs);
     const send = this.fileSend({ serverId, id, nick, to, name, show }, file, route.passive);
-    const sending: Sending = { kind: "OUT", serverId, to: nick, name, send };
+    const sending: Sending = { kind: "OUT", serverId, to: nick, name, offered: file.name, passive: route.passive, send };
     this.running.set(id, sending);
     const offer = (address: string, port: number, token?: string) =>
       offerText({ type: "SEND", file: file.name, address, port, size: file.size, ...(token !== undefined ? { token } : {}) });
@@ -566,7 +573,7 @@ export class Dcc {
     const name = m[1]!.replace(/^"(.*)"$/, "$1");
     const from = parseSource(source).name;
     for (const r of this.sendings()) {
-      if (r.serverId === serverId && !r.send.started && r.name === name && this.host.sameNick(serverId, r.to, from)) {
+      if (r.serverId === serverId && !r.send.started && r.offered === name && this.host.sameNick(serverId, r.to, from)) {
         r.send.cancel(`${shown(r.to)} declined it`);
         break;
       }

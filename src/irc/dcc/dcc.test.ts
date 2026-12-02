@@ -354,6 +354,26 @@ describe("/dcc send", () => {
     bob.stop();
   });
 
+  test("the path keeps its spaces, and may be in quotes", async () => {
+    const { dcc, sent } = setup(ACTIVE);
+    const { path } = localFile("my  notes.txt");
+    dcc.command("lab", ["send", "bob", ...path.split(/\s+/)], `send bob ${path}`);
+    await until(() => sent.length === 1);
+    dcc.command("lab", ["send", "bob", `"${path}"`], `send bob "${path}"`);
+    await until(() => sent.length === 2);
+    expect(sent.map((s) => s.split(" ")[3])).toEqual(['"my', '"my']);
+    expect(sent[0]).toContain('"my notes.txt"');
+  });
+
+  test("a DCC REJECT of a long name ends the offer too", async () => {
+    const { dcc, run, sent, shown } = setup(ACTIVE);
+    const long = `${"x".repeat(120)}.txt`;
+    run("send", "bob", localFile(long).path);
+    await until(() => sent.length === 1);
+    dcc.reject("lab", "bob!b@h", `REJECT SEND ${long}`);
+    expect(shown.at(-1)).toEndWith("was not sent to bob: bob declined it.");
+  });
+
   test("a DCC REJECT from bob ends the offer", async () => {
     const { dcc, run, sent, shown } = setup(ACTIVE);
     run("send", "bob", localFile().path);

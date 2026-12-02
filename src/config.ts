@@ -24,6 +24,7 @@ import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
+import { addressScope, unmapped } from "./irc/dcc/address.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;
@@ -239,11 +240,15 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
   if (dcc.publicAddress !== undefined) {
     // An IP address, never a host name: honk would have to look it up, and the offer
     // can only carry an address.
-    const address = typeof dcc.publicAddress === "string" ? dcc.publicAddress.trim() : "";
+    const address = typeof dcc.publicAddress === "string" ? unmapped(dcc.publicAddress.trim().toLowerCase()) : "";
     if (isIP(address) === 0 || address.includes("%")) {
       throw new ConfigError(`${path}: "dcc.publicAddress" must be an IP address, such as "203.0.113.5"`);
     }
-    settings.publicAddress = address.toLowerCase();
+    // Nobody can connect to these: an offer from them would only fail.
+    if (["0.0.0.0", "::"].includes(address) || ["loopback", "linklocal"].includes(addressScope(address, {}))) {
+      throw new ConfigError(`${path}: "dcc.publicAddress" must be an address others can reach, not ${address}`);
+    }
+    settings.publicAddress = address;
   }
   if (dcc.ports !== undefined) {
     const p = dcc.ports;

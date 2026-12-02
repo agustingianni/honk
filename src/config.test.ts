@@ -212,6 +212,7 @@ describe("the dcc setting", () => {
   test("reads the keys for sending", () => {
     const dcc = load('{ "dcc": { "publicAddress": " 2001:DB8::5 ", "ports": [6000, 6000], "passive": "never" } }').dcc!;
     expect(dcc).toMatchObject({ publicAddress: "2001:db8::5", ports: [6000, 6000], passive: "never" });
+    expect(load('{ "dcc": { "publicAddress": "::ffff:8.8.4.4" } }').dcc!.publicAddress).toBe("8.8.4.4");
   });
 
   test("a relative downloads folder starts at the config file's folder, and ~/ at home", () => {
@@ -231,6 +232,9 @@ describe("the dcc setting", () => {
       ['{ "publicAddress": "example.org" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "3232235777" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "fe80::1%en0" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "0.0.0.0" }', '"dcc.publicAddress" must be an address others can reach, not 0.0.0.0'],
+      ['{ "publicAddress": "127.0.0.1" }', '"dcc.publicAddress" must be an address others can reach'],
+      ['{ "publicAddress": "169.254.1.1" }', '"dcc.publicAddress" must be an address others can reach'],
       ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],

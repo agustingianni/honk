@@ -162,7 +162,7 @@ export interface CommandHost {
    */
   askingCtcp(serverId: string, nick: string, command: string, text: string): string;
   /** /dcc with its words: the lines to show. See Dcc.command. */
-  dcc(serverId: string, words: readonly string[]): { text: string; kind: MessageKind }[];
+  dcc(serverId: string, words: readonly string[], text: string): { text: string; kind: MessageKind }[];
   /**
    * Sends `text` in a DCC chat Buffer and shows it. Undefined when `buffer` is not a
    * DCC chat; false when the chat ended (an error is shown). See IrcManager.dccSay.
@@ -902,7 +902,7 @@ export class Commands {
 
       case "dcc": {
         if (!activeServerId) return;
-        for (const line of this.host.dcc(activeServerId, args)) reply(line.text, line.kind);
+        for (const line of this.host.dcc(activeServerId, args, rest)) reply(line.text, line.kind);
         return;
       }
 

@@ -1102,7 +1102,16 @@ The offer holds your IP address. honk takes it from, in order:
    `ports` forwarded to this computer. An IP address, not a host name.
 2. The address of your connection to the server. When that is a private
    address (`192.168.x.x`, `10.x.x.x` and so on), nobody outside your network
-   can reach it, so honk uses passive DCC and says so.
+   can reach it, so honk uses passive DCC and says so. It does the same for an
+   IPv6 address: many clients can't do DCC over IPv6, and most home routers
+   drop a connection to it.
+
+honk listens only on the address of your connection to the server. With
+`publicAddress`, when that address is `127.0.0.1` (a bouncer or SSH tunnel on
+this computer) or of the other IP version, it listens on every address.
+
+A path with spaces needs no quotes, but may have them:
+`/dcc send bob "~/my notes.txt"`.
 
 With passive DCC, honk offers port 0, and the receiver listens instead and
 answers with its address. honk connects to that address only when the answer

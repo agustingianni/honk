@@ -54,6 +54,8 @@ describe("sendRoute", () => {
     });
     // IPv6 next to IPv4: on every IPv6 address.
     expect(sendRoute({ publicAddress: "2001:db8::5", passive: "auto" }, "192.168.1.5")).toMatchObject({ bind: "::" });
+    // A bouncer or tunnel on this computer: the router can't forward to 127.0.0.1.
+    expect(sendRoute({ publicAddress: "203.0.113.5", passive: "auto" }, "127.0.0.1")).toMatchObject({ bind: "0.0.0.0" });
   });
 
   test("a public address of the connection is active, a private one passive", () => {
@@ -65,6 +67,10 @@ describe("sendRoute", () => {
       why: "your address 192.168.1.5 is private",
     });
     expect(sendRoute({ passive: "auto" }, "100.64.1.2")).toMatchObject({ passive: true });
+    expect(sendRoute({ passive: "auto" }, "2a02:1:2:3::99")).toMatchObject({
+      passive: true,
+      why: "your address 2a02:1:2:3::99 is IPv6, which many clients and routers do not take for DCC",
+    });
     expect(sendRoute({ passive: "auto" }, undefined)).toMatchObject({ passive: true, why: "honk does not know your IP address" });
   });
 
@@ -121,6 +127,19 @@ describe("FileSend", () => {
     DccFileReceiver.connect("127.0.0.1", port, { closeAfter: 1000 });
     await until(() => ends.length === 1);
     expect(ends[0]).toMatchObject({ ok: false, reason: expect.stringContaining("the other side closed the connection after") });
+  });
+
+  test("a receiver that sends no acks and closes at the end is told apart from one that stops early", async () => {
+    const { file: f } = file(50_000);
+    const ends: TransferEnd[] = [];
+    const send = new FileSend({ file: f, passive: false, done: (e) => void ends.push(e) });
+    const { server, port } = await listenOnPort("127.0.0.1", [0, 0]);
+    send.listen(server);
+    DccFileReceiver.connect("127.0.0.1", port, { silent: true, closeAfter: 50_000 });
+    await until(() => ends.length === 1);
+    expect(ends).toEqual([
+      { ok: false, reason: "the other side closed the connection after honk sent all 50000 bytes, but it confirmed only 0" },
+    ]);
   });
 
   test("nobody connecting ends it after the wait, and closes the port", async () => {

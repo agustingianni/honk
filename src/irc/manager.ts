@@ -4002,7 +4002,7 @@ export class IrcManager {
     askingCtcp: (serverId, nick, command, text) =>
       this.ctcpQueries.ask(serverId, this.key(serverId, nick), command, text),
     cycle: (serverId, channel, reason) => this.cycle(serverId, channel, reason),
-    dcc: (serverId, words) => this.dcc.command(serverId, words),
+    dcc: (serverId, words, text) => this.dcc.command(serverId, words, text),
     dccSay: (serverId, buffer, text, action) => this.dccSay(serverId, buffer, text, action),
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),

@@ -112,17 +112,22 @@ const NO_ADDRESS = "0.0.0.0";
  *   publicAddress "203.0.113.5"           -> active from 203.0.113.5
  *   no publicAddress, local 198.51.100.7  -> active from 198.51.100.7
  *   no publicAddress, local 192.168.1.5   -> passive ("auto"), or active from it with "never"
+ *   no publicAddress, local 2a02:1:2:3::99 -> passive ("auto"): many clients can't do DCC over
+ *                                            IPv6, and most home routers drop a connection to it
  *   passive "always"                      -> passive
  *
- * honk listens on `local` only, the interface the server connection uses, unless
- * publicAddress is of the other family (IPv6 next to IPv4): then on every address of it.
+ * honk listens on `local` only, the interface the server connection uses. With
+ * publicAddress, it listens on every address of its family instead when `local` can't
+ * be what the router forwards to: of the other family (IPv6 next to IPv4), loopback or
+ * link-local (a bouncer or an SSH tunnel on this computer).
  */
 export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive">, local: string | undefined): SendRoute {
   const own = local && unmapped(local);
   const { publicAddress, passive } = settings;
   if (passive === "always") return { passive: true, address: publicAddress ?? own ?? NO_ADDRESS, why: '"passive" in "dcc" is "always"' };
   if (publicAddress) {
-    const bind = own && isIP(own) === isIP(publicAddress) ? own : isIP(publicAddress) === 6 ? "::" : NO_ADDRESS;
+    const reachable = own && isIP(own) === isIP(publicAddress) && !["loopback", "linklocal"].includes(addressScope(own, {}));
+    const bind = reachable ? own : isIP(publicAddress) === 6 ? "::" : NO_ADDRESS;
     return { passive: false, address: publicAddress, bind };
   }
   if (!own) {
@@ -131,8 +136,9 @@ export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive
       : { passive: true, address: NO_ADDRESS, why: "honk does not know your IP address" };
   }
   // The range alone: own is an address of this computer, which addressScope calls loopback.
-  if (passive === "never" || addressScope(own, {}) === "public") return { passive: false, address: own, bind: own };
-  return { passive: true, address: own, why: `your address ${own} is private` };
+  if (passive === "never" || (addressScope(own, {}) === "public" && isIP(own) === 4)) return { passive: false, address: own, bind: own };
+  const why = addressScope(own, {}) === "public" ? `your address ${own} is IPv6, which many clients and routers do not take for DCC` : `your address ${own} is private`;
+  return { passive: true, address: own, why };
 }
 
 
@@ -247,6 +253,8 @@ export class FileSend {
   /** Passive DCC: connects to the address and port of the receiver's answer. */
   connect(address: string, port: number): void {
     if (this.finished || this.socket) return;
+    // From here dccConnect's own timer decides how long the connect may take.
+    clearTimeout(this.waitTimer);
     const socket = dccConnect(address, port, this.timeouts, (reason) => this.failed(reason));
     this.socket = socket;
     socket.once("connect", () => this.start(socket, address));
@@ -269,10 +277,17 @@ export class FileSend {
     this.pump();
   }
 
-  /** The connection broke: when the other side closed it, say how far it got. */
+  /**
+   * The connection broke: when the other side closed it, say how far it got. A
+   * receiver that sends no acks has all the bytes then, but honk can't know it.
+   */
   private failed(reason: string): void {
-    const closed = this.started && ["closed", "EPIPE", "ECONNRESET"].includes(reason);
-    this.finish(closed ? `the other side closed the connection after ${this.acked} of ${this.size} bytes` : reason);
+    if (!this.started || !["closed", "EPIPE", "ECONNRESET"].includes(reason)) return this.finish(reason);
+    this.finish(
+      this.sent === this.size
+        ? `the other side closed the connection after honk sent all ${this.size} bytes, but it confirmed only ${this.acked}`
+        : `the other side closed the connection after ${this.acked} of ${this.size} bytes`,
+    );
   }
 
   /** Reads the next chunk of the file and writes it, until `size` bytes went out. */
