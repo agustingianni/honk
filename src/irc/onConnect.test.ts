@@ -203,3 +203,9 @@ test("$nick is the nick honk logged in with: an altNick when goose is taken", as
   await connect(["/raw MODE $nick +x"], { altNicks: ["goose_"] });
   expect(afterLogin().slice(0, 2)).toEqual(["MODE goose_ +x", "JOIN #honk"]);
 });
+
+test("$nick after a /delay is still the nick honk logged in with", async () => {
+  irc.refusedNicks.set("goose", "433");
+  await connect(["/delay 0.2", "/raw MODE $nick +x"], { altNicks: ["goose_"] });
+  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose_ +x", "JOIN #honk"]);
+});
