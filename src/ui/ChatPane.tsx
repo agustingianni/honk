@@ -43,7 +43,8 @@ interface ChatPaneProps {
   buffer: BufferState | undefined;
   inputFocused: boolean;
   paneWidth: number;
-  onSubmit: (value: string) => void;
+  /** Enter on a line. "refused": honk showed an error and sent nothing, so the input keeps the line (#420). */
+  onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
   /** A click on a nick: open a DM with them, as in the nick list. */
@@ -837,8 +838,9 @@ export function ChatPane({
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
-    onSubmit(text);
-    setInputText("");
+    if (onSubmit(text) !== "refused") setInputText("");
+    // Kept to fix, with the cursor at its end, where you go on typing.
+    else inputRef.current?.gotoLineEnd();
     // Sending a line means you want to see it, even if you had scrolled up.
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   };

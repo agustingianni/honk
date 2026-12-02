@@ -255,7 +255,7 @@ export function App({
 
   // Stable handlers, so memoized children (Nicklist, the Omnibox item list) skip work.
   const submit = useCallback(
-    (value: string) => {
+    (value: string): "refused" | void => {
       const words = searchCommand(value);
       if (words !== undefined) return openSearch(words);
       const previewUrl = previewCommand(value);
@@ -265,7 +265,9 @@ export function App({
       if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
-      if (manager.handleInput(value) === "quit") quit();
+      const result = manager.handleInput(value);
+      if (result === "quit") return quit();
+      return result;
     },
     [manager, quit, openSearch, openChannels, openPreview],
   );

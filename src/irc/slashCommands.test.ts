@@ -56,9 +56,11 @@ function setup(buffer = "#rust", caps: string[] = []) {
     // In every channel: /join alone has nothing to rejoin.
     isIn: () => true,
     channels: [{ name: "#rust" }, { name: "#go" }],
+    // Refuses a channel named #bad..., as the real one refuses a name the server can't take.
     join: (channels: { name: string }[]) => {
-      sent.push(`JOIN ${channels.map((c) => c.name).join(",")}`);
-      return { refused: [] };
+      const ok = channels.filter((c) => !c.name.startsWith("#bad"));
+      if (ok.length > 0) sent.push(`JOIN ${ok.map((c) => c.name).join(",")}`);
+      return { refused: channels.filter((c) => !ok.includes(c)).map((c) => ({ name: c.name, reason: "bad name" })) };
     },
   } as unknown as Session;
   const host: CommandHost = {
@@ -1089,5 +1091,34 @@ describe("/who, /whowas and /names (#365)", () => {
     commands.run("raw NAMES bob");
     expect(asked).toEqual(["who #rust", "who #go", "whowas bob", "names #go"]);
     expect(sent.length).toBe(7);
+  });
+});
+
+describe("a command that only shows an error is refused, so the input keeps it (#420)", () => {
+  test("a /topic over TOPICLEN is refused; one that is sent is not", () => {
+    const { isupport, commands } = setup();
+    isupport.apply(["goose", "TOPICLEN=4", "are supported"]);
+    expect(commands.run("topic abcde")).toBe("refused");
+    expect(commands.run("topic abcd")).toBeUndefined();
+  });
+
+  test("/kick with no nick is refused", () => {
+    const { sent, replies, commands } = setup();
+    expect(commands.run("kick")).toBe("refused");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: Usage: /kick <nick> [reason]"]);
+  });
+
+  test("a line the Session will not send (it throws) is refused", () => {
+    const { sent, commands } = setup();
+    expect(commands.run("raw PRIVMSG #rust :a\nQUIT")).toBe("refused");
+    expect(sent).toEqual([]);
+  });
+
+  test("/join of only refused channels is refused; with one that goes out, it is not", () => {
+    const { sent, commands } = setup();
+    expect(commands.run("join #bad")).toBe("refused");
+    expect(commands.run("join #go,#bad")).toBeUndefined();
+    expect(sent).toEqual(["JOIN #go"]);
   });
 });

@@ -229,6 +229,8 @@ export class Commands {
    * command can confirm it, with "/join 0" again on the same server.
    */
   private leaveAllAsked: string | undefined;
+  /** Set while a command runs, once it shows an error before it did anything (#420). */
+  private refused = false;
 
   constructor(private readonly host: CommandHost) {}
 
@@ -241,16 +243,25 @@ export class Commands {
    * Runs a slash command. A line it can't send (InvalidLineError: too long, or a param
    * that would change the line's meaning) is said in the buffer you are in. Nothing a
    * command does throws to the screen.
+   *
+   * "refused": the command did nothing but show an error, so the input keeps the line
+   * to fix. An error that comes from the server later does not count.
+   *
+   *   /kick           -> "Usage: /kick <nick> [reason]", and "refused"
+   *   /topic Hi all   -> TOPIC sent, and undefined
    */
-  run(line: string, on?: ActiveBuffer): "quit" | void {
+  run(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
+    this.refused = false;
     try {
-      return this.runCommand(line, on);
+      const result = this.runCommand(line, on);
+      return result ?? (this.refused ? "refused" : undefined);
     } catch (err) {
       const text =
         err instanceof InvalidLineError
           ? `Can't send that line: ${err.message}.`
           : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
       this.replyTo(on, text, "error");
+      return "refused";
     }
   }
 
@@ -355,7 +366,10 @@ export class Commands {
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
-    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
+    const reply = (text: string, kind: MessageKind = "system") => {
+      if (kind === "error") this.refused = true;
+      this.replyTo(on, text, kind);
+    };
 
     // Any other command, even one that fails, drops the question of "/join 0".
     const leaveAllAsked = this.leaveAllAsked;
@@ -526,7 +540,10 @@ export class Commands {
         }
         // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
         // keeps the keys, to rejoin after a reconnect (#165).
-        for (const r of session.join(descriptions).refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
+        const { refused } = session.join(descriptions);
+        for (const r of refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
+        // Some JOIN went out: the line did something, so the input empties.
+        if (refused.length < descriptions.length) this.refused = false;
         return;
       }
 

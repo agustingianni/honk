@@ -54,7 +54,7 @@ async function setup(
         buffer={chan}
         inputFocused={options.inputFocused ?? false}
         paneWidth={50}
-        onSubmit={(line) => sent.push(line)}
+        onSubmit={(line) => void sent.push(line)}
         onPasteLines={() => {}}
         onSelectUser={() => {}}
         onJoinChannel={() => {}}

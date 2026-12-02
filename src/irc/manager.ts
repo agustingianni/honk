@@ -4147,14 +4147,18 @@ export class IrcManager {
     return true;
   }
 
-  handleInput(raw: string): "quit" | void {
+  /**
+   * Runs a line typed in the input: a slash command, or text for the active buffer.
+   * "refused": honk showed an error and sent nothing, so the input keeps the line (#420).
+   */
+  handleInput(raw: string): "quit" | "refused" | void {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
-    this.sendText(raw);
+    if (!this.sendText(raw)) return "refused";
   }
 
   /**
@@ -4261,7 +4265,7 @@ export class IrcManager {
    * one, as if typed in its *status. The omnibox uses it for rows such as "Join #x on beta".
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
-  runCommandOn(serverId: string, line: string): "quit" | void {
+  runCommandOn(serverId: string, line: string): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
     return this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }
