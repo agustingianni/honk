@@ -56,11 +56,13 @@ export function updateCheckDisabled(
   env: NodeJS.ProcessEnv,
   version: string,
   args: string[],
+  proxied = false,
 ): string | undefined {
   if (version === "dev") return "not a release build";
   if (env.HONK_NO_UPDATE_CHECK) return "HONK_NO_UPDATE_CHECK is set";
   if (env.CI) return "CI is set";
   if (args.includes("--demo")) return "the offline demo sends nothing over the network";
+  if (proxied) return "a proxy is set, and the check would not go through it";
   return undefined;
 }
 
@@ -150,9 +152,12 @@ function installedByScript(): boolean {
   }
 }
 
-/** Starts the check in the background for this binary. It never blocks or throws. */
-export function startUpdateCheck(notify: UpdateCheckOptions["notify"]): void {
-  if (updateCheckDisabled(process.env, VERSION, process.argv.slice(2))) return;
+/**
+ * Starts the check in the background for this binary. It never blocks or throws.
+ * `proxied`: the config sets a proxy, so honk asks GitHub nothing (#377).
+ */
+export function startUpdateCheck(notify: UpdateCheckOptions["notify"], proxied: boolean): void {
+  if (updateCheckDisabled(process.env, VERSION, process.argv.slice(2), proxied)) return;
   const hint = upgradeHint();
   void checkForUpdate({
     version: VERSION,

@@ -195,7 +195,7 @@ function cases(): Case[] {
   list.push(
     { name: "a proxy on the IPv6 loopback", hostOnly: true, config: { proxy: `socks5h://${DANTE_V6}`, servers: [plainErgo()] }, want: { tls: false } },
     { name: "a proxy that is down", hostOnly: true, config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo()] }, want: /can't reach the proxy 127\.0\.0\.1:17289/ },
-    { name: "a proxy that takes the connection and says nothing", config: { proxy: `socks5h://${SILENT}`, servers: [plainErgo()] }, want: /timed out/i, timeoutMs: 45_000 },
+    { name: "a proxy that takes the connection and says nothing", config: { proxy: `socks5h://${SILENT}`, servers: [plainErgo()] }, want: /timed out after 60s/i, timeoutMs: 90_000 },
     { name: "a server's own proxy wins over the top-level one", config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo({ proxy: `socks5h://${MICRO}` })] }, want: { tls: false } },
     { name: "no proxy: ergo is not reachable straight", hostOnly: true, config: { servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
     { name: "soju: TLS and SASL through the proxy", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },

@@ -249,8 +249,9 @@ if (!g.__ircHot) {
   if (protocol.warning) warnings.push(protocol.warning);
   for (const warning of warnings) manager.addAppNotice(warning);
 
-  // In the background, at most once a day. See src/updateCheck.ts.
-  startUpdateCheck((update, lines) => manager.showUpdate(update, lines));
+  // In the background, at most once a day, and never with a proxy. See src/updateCheck.ts.
+  const proxied = config.proxy !== undefined || config.servers.some((s) => s.proxy !== undefined);
+  startUpdateCheck((update, lines) => manager.showUpdate(update, lines), proxied);
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,

@@ -153,6 +153,13 @@ const IGNORED_CAP_MS = 30_000;
 /** Half the duration, between STS_MIN_WRITE_MS and an hour. */
 const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
+/**
+ * The connect timeout through a proxy (#377): the SOCKS handshake, the proxy's own
+ * connection, and TLS. Tor can take 10 to 60 s to reach an onion it has no descriptor
+ * for, and an attempt cut off at 15 s starts over the next time.
+ */
+export const PROXY_CONNECT_MS = 60_000;
+
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
   register: 60_000,
@@ -357,7 +364,7 @@ export class Session implements Disposable {
   // Not readonly: useLogin adds a login made on this connection.
   constructor(private o: SessionOptions) {
     this.clock = o.clock ?? systemClock;
-    this.t = { ...DEFAULT_TIMEOUTS, ...o.timeouts };
+    this.t = { ...DEFAULT_TIMEOUTS, ...(o.proxy ? { connect: PROXY_CONNECT_MS } : {}), ...o.timeouts };
     this.wanted = o.caps ?? DEFAULT_CAPS;
     this.me = { nick: o.nick, user: undefined, host: undefined };
     this.nickBefore = o.nick;

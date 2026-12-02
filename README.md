@@ -149,8 +149,8 @@ Once a day at most, honk asks GitHub in the background for the latest release
 tag. When there is a newer one, the status bar at the bottom shows it, such as
 `v0.3.0 available: honk upgrade`, and the status buffer explains it. It only
 reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
-check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set and in
-`--demo`.
+check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set, in
+`--demo`, and when the config sets a [proxy](#proxy-and-tor).
 
 `HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
 must not replace. Then `honk upgrade` refuses and names that command, and so
@@ -802,9 +802,11 @@ it. Only the IRC connections go through the proxy. An image preview and a DCC
 connection still go straight from your machine, and show your IP address. honk
 makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
 A DCC offer through a proxy is passive and names no address, but the peer
-still sees your address when honk connects to it. The release builds also ask
-GitHub once a day for the latest version, straight from your machine; set
-`HONK_NO_UPDATE_CHECK=1` to turn that off.
+still sees your address when honk connects to it. With a proxy set, at the top
+level or on any server, honk does not ask GitHub for a new version, so it
+can't tell you about one: run `honk upgrade` yourself. Through a proxy, honk
+waits 60 seconds for a connection instead of 15, since Tor can take that long
+to reach an onion.
 
 ### Log
 
