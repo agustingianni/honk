@@ -1,3 +1,4 @@
+import { shownPath } from "./shownPath.ts";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
@@ -487,8 +488,6 @@ export type LoadedConfig = AppConfig & {
    * this run only: never in a config (#319).
    */
   link?: { serverId: string; channels: string[]; keys?: Record<string, string> };
-  /** The config file came from --config, not from the default place. */
-  named?: boolean;
 };
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
@@ -501,9 +500,9 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   const file = named ? resolve(flags.config as string) : defaultConfigPath();
   const loaded = readConfigFile(file);
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link" | "named"> = loaded
-    ? { ...loaded, path: file, named }
-    : { servers: [], path: named ? file : undefined, named };
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = loaded
+    ? { ...loaded, path: file }
+    : { servers: [], path: named ? file : undefined };
 
   if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
   const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? true);
@@ -625,37 +624,19 @@ export function readConfigServers(path: string, argv: readonly string[] = []): S
   return config.servers.filter((s) => s.id !== config.addedServer?.id);
 }
 
-export function defaultConfigPath(home = homedir()): string {
-  return join(home, ".config", "honk", "config.json");
+export function defaultConfigPath(): string {
+  return join(homedir(), ".config", "honk", "config.json");
 }
 
 /**
- * The lines honk shows in *status at start about its config file: the file it read or
- * would create, and a ./honk.json it no longer reads. `path` is the config file, `read`
- * whether it existed, `named` whether it came from --config, `cwdConfig` is ./honk.json
- * when that file exists, and `cwdRemembered` whether honk remembers servers you added
- * with /connect while it read that file (docs/adr/0006).
+ * The line honk shows in *status at start: which config file it read, or that there is
+ * none. `path` is the config file, `read` whether it existed.
  *
- *   configNotices({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
- *   -> ["Read the config from ~/.config/honk/config.json."]
+ *   configNotice({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
+ *   -> "Read the config from ~/.config/honk/config.json."
  */
-export function configNotices(
-  opts: { path: string; read: boolean; named?: boolean; cwdConfig?: string; cwdRemembered?: boolean },
-  home = homedir(),
-): string[] {
-  const { path, read, named, cwdConfig, cwdRemembered } = opts;
-  const shown = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
-  const lines = [read ? `Read the config from ${shown(path)}.` : `No config file at ${shown(path)}.`];
-  // Only without --config: a config you named is the one you meant.
-  if (cwdConfig && !named) {
-    // A path the shell would split or change goes in quotes, in full: no ~ inside quotes.
-    const arg = /^[\w./~-]+$/.test(shown(cwdConfig)) ? shown(cwdConfig) : JSON.stringify(cwdConfig);
-    const back = cwdRemembered ? " --config also brings back the servers you added with /connect then." : "";
-    lines.push(
-      `honk no longer reads ${shown(cwdConfig)} from the folder it starts in. To use it, start honk with --config ${arg}, or move it to ${shown(defaultConfigPath(home))}.${back}`,
-    );
-  }
-  return lines;
+export function configNotice({ path, read }: { path: string; read: boolean }, home = homedir()): string {
+  return read ? `Read the config from ${shownPath(path, home)}.` : `No config file at ${shownPath(path, home)}.`;
 }
 
 /**

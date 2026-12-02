@@ -546,11 +546,7 @@ Read the config from ~/.config/honk/config.json.
 
 honk never reads a config file from the folder you start it in. Such a file in
 a folder you cloned could replace your config, and `/save` would write your
-passwords into it. Up to version 0.2, honk read `./honk.json` first; if you
-keep your config there, start honk with `--config honk.json`, or move the file
-to `~/.config/honk/config.json`. honk reminds you in `*status` while
-`./honk.json` exists. The servers you added with `/connect` belong to the
-config file honk read, so `--config honk.json` brings those back too.
+passwords into it.
 
 Start from [`honk.example.json`](honk.example.json):
 
