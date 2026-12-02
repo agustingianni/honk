@@ -1,22 +1,28 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { parseColor } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act } from "react";
 import { server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
+import { DEFAULT_LAG_THRESHOLD } from "../config.ts";
 import { StatusBar } from "./StatusBar.tsx";
+import { theme } from "../theme.ts";
 
 let destroy: (() => void) | undefined;
 afterEach(() => destroy?.());
 
-/** The status bar of a server "lab" with the nick goose and these fields, as text. */
-async function render(
+/**
+ * The status bar of a server "lab" with the nick goose and these fields: its text, the
+ * color of the text "lag ", and `later`, which renders again after `ms` of real time.
+ */
+async function mount(
   status: ServerState["status"],
   extra: Partial<ServerState> = {},
-  copied: Copied | null = null,
-): Promise<string> {
+  { copied = null, lagThreshold = DEFAULT_LAG_THRESHOLD }: { copied?: Copied | null; lagThreshold?: number | false } = {},
+) {
   const width = 100;
-  const { renderOnce, captureCharFrame, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(
     <StatusBar
       server={testServer("lab", [], { status, ...extra })}
       width={width}
@@ -25,6 +31,7 @@ async function render(
       pinCount={0}
       copied={copied}
       update={null}
+      lagThreshold={lagThreshold}
     />,
     { width, height: 3 },
   );
@@ -32,7 +39,21 @@ async function render(
   await act(async () => {
     await renderOnce();
   });
-  return captureCharFrame();
+  const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes("lag "));
+  const later = async (ms: number) => {
+    // In act, so the status bar's own timer updates it there.
+    await act(() => Bun.sleep(ms));
+    await act(async () => {
+      await renderOnce();
+    });
+    return captureCharFrame();
+  };
+  return { text: captureCharFrame(), color: span?.fg, later };
+}
+
+/** The status bar's text. See mount. */
+async function render(status: ServerState["status"], extra: Partial<ServerState> = {}, copied: Copied | null = null) {
+  return (await mount(status, extra, { copied })).text;
 }
 
 test("after a copy, the hints make room for how it went, as Claude Code says it", async () => {
@@ -74,4 +95,47 @@ test("your user modes show after your nick, and nothing when the server has not 
   expect(await render("connected", { userModes: "iw", away: "" })).toContain("nick: goose +iw  away");
   expect(await render("connected", { userModes: "" })).not.toContain("goose +");
   expect(await render("connected")).not.toContain("goose +");
+});
+
+describe("the lag (#367)", () => {
+  /** A connected server with this lag. See mount. */
+  const lagBar = (extra: Partial<ServerState>, lagThreshold?: number | false) =>
+    mount("connected", extra, { lagThreshold });
+
+  test("above 1 s, it shows after the nick with one decimal", async () => {
+    expect((await lagBar({ lagMs: 1400 })).text).toContain("nick: goose  lag 1.4s");
+  });
+
+  test("at 1 s or below, it shows nothing", async () => {
+    expect((await lagBar({ lagMs: 400 })).text).not.toContain("lag");
+    expect((await lagBar({ lagMs: 1000 })).text).not.toContain("lag");
+    // It would read "lag 1.0s", which does not look above 1 s.
+    expect((await lagBar({ lagMs: 1040 })).text).not.toContain("lag");
+    expect((await lagBar({})).text).not.toContain("lag");
+  });
+
+  test("lagThreshold sets the limit in seconds: 0 shows it always, false never", async () => {
+    expect((await lagBar({ lagMs: 400 }, 0)).text).toContain("lag 0.4s");
+    expect((await lagBar({ lagMs: 0 }, 0)).text).toContain("lag 0.0s");
+    expect((await lagBar({ lagMs: 2500 }, 3)).text).not.toContain("lag");
+    expect((await lagBar({ lagMs: 9000 }, false)).text).not.toContain("lag");
+  });
+
+  test("above 5 s, it is drawn in the warning color", async () => {
+    expect((await lagBar({ lagMs: 2000 })).color?.equals(parseColor(theme.fgMuted))).toBe(true);
+    expect((await lagBar({ lagMs: 6000 })).color?.equals(parseColor(theme.yellow))).toBe(true);
+  });
+
+  test("a probe with no PONG yet counts its wait, which grows each second", async () => {
+    const bar = await lagBar({ lagMs: 400, lagWaitingSince: Date.now() - 1500 });
+    expect(bar.text).toMatch(/lag 1\.[5-9]s/);
+    // Loose: on a slow machine the timer may fire late, or the first render may be late.
+    const after = await bar.later(1100);
+    expect(after).toMatch(/lag [2-9]\.\ds/);
+  });
+
+  test("a server that is not connected shows no lag", async () => {
+    const bar = await render("connecting", { lagMs: 3000 });
+    expect(bar).not.toContain("lag");
+  });
 });

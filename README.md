@@ -997,6 +997,24 @@ So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
 
+### Lag
+
+Every 30 seconds honk sends the server a PING and times how long the PONG takes
+to come back. When that lag is above 1 second, the status bar shows it after
+your nick, such as `nick: goose  lag 1.4s`. Above 5 seconds it turns yellow.
+While a PONG is late, the number keeps growing each second, so a link that
+stopped working shows it. Through a bouncer such as soju or ZNC, this is the
+lag to the bouncer, not to the network behind it.
+
+To show the lag only above another number of seconds:
+
+```json
+{ "lagThreshold": 3, "servers": [] }
+```
+
+`0` shows it all the time, and `false` never. honk measures the lag either way.
+Restart honk after you change it.
+
 ### Mouse
 
 honk uses the mouse: you can click a channel, a nick, a link or an omnibox

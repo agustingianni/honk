@@ -19,6 +19,29 @@ function copyNotice({ result, chars }: Copied): { text: string; color: "accent" 
   }
 }
 
+/** Above this lag, in seconds, it is drawn in the warning color. */
+const LAG_WARN_SECONDS = 5;
+
+/**
+ * The lag to show for `server` at `now`, in seconds with one decimal, or undefined for
+ * none. While a probe waits for its PONG, the wait so far counts, so a dead link shows
+ * its lag growing. It shows when the rounded value is above `threshold`, or always
+ * with 0:
+ *
+ *   lagMs 1400, threshold 1                     -> 1.4
+ *   lagMs 1040, threshold 1                     -> undefined ("1.0" is not above 1)
+ *   lagMs 400, a probe sent 3 s ago             -> 3.0
+ *   lagMs 0, threshold 0                        -> 0.0
+ */
+function shownLag(server: ServerState, now: number, threshold: number | false): number | undefined {
+  if (threshold === false) return undefined;
+  const ms =
+    server.lagWaitingSince === undefined ? server.lagMs : Math.max(now - server.lagWaitingSince, server.lagMs ?? 0);
+  if (ms === undefined) return undefined;
+  const seconds = Math.round(ms / 100) / 10;
+  return threshold === 0 || seconds > threshold ? seconds : undefined;
+}
+
 interface StatusBarProps {
   server: ServerState | undefined;
   width: number;
@@ -31,19 +54,34 @@ interface StatusBarProps {
   update: UpdateNotice | null;
   /** How a copy went, shown for a moment in place of the key hints. */
   copied: Copied | null;
+  /** The "lagThreshold" config key: show the lag above this many seconds; false never. */
+  lagThreshold: number | false;
 }
 
-export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, update, copied }: StatusBarProps) {
+export function StatusBar({
+  server,
+  width,
+  sidebarFits,
+  nicklistFits,
+  pinCount,
+  update,
+  copied,
+  lagThreshold,
+}: StatusBarProps) {
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
 
+  // The clock ticks while it shows: the seconds to the next retry, or the wait of a lag
+  // probe with no PONG yet, which grows.
+  const lagWaitingSince = lagThreshold === false ? undefined : server?.lagWaitingSince;
+  const ticking = isReconnecting || lagWaitingSince !== undefined;
   useEffect(() => {
-    if (!isReconnecting) return;
+    if (!ticking) return;
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(id);
-  }, [isReconnecting, server?.reconnectInfo?.nextRetryAt]);
+  }, [ticking, server?.reconnectInfo?.nextRetryAt, lagWaitingSince]);
 
   const status = server?.status ?? "disconnected";
   const dot = statusIndicator(status);
@@ -74,7 +112,11 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
   const away = server?.away !== undefined;
   // Your user modes, after the nick: "nick: goose +iw".
   const modes = server?.userModes ? ` +${server.userModes}` : "";
-  const stateText = state?.text ?? (server?.nick ? `  nick: ${server.nick}${modes}${away ? "  away" : ""}` : "");
+  // The lag, after the nick. Only while connected: it is the lag of this connection.
+  const lag = !state && server?.nick ? shownLag(server, now, lagThreshold) : undefined;
+  const lagText = lag === undefined ? "" : `  lag ${lag.toFixed(1)}s`;
+  const stateText =
+    state?.text ?? (server?.nick ? `  nick: ${server.nick}${modes}${away ? "  away" : ""}${lagText}` : "");
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
@@ -113,6 +155,7 @@ export function StatusBar({ server, width, sidebarFits, nicklistFits, pinCount, 
               {"  "}nick: <span fg={theme.fgSecondary}>{server.nick}</span>
               {modes}
               {away && <span fg={theme.yellow}>{"  "}away</span>}
+              {lag !== undefined && <span fg={lag > LAG_WARN_SECONDS ? theme.yellow : theme.fgMuted}>{lagText}</span>}
             </span>
           )
         )}

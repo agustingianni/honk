@@ -63,6 +63,12 @@ export type ProtocolEvent =
    * PONG confirms every line sent before it.
    */
   | (Base & { readonly kind: "sent"; readonly line: string; readonly lane: Lane })
+  /**
+   * The lag to the server (through a Bouncer, to the Bouncer). `ms` is the round trip
+   * time of the last lag probe, unset before the first PONG. `waitingSince` is when the
+   * probe that has no PONG yet went, so the app can show the wait growing.
+   */
+  | (Base & { readonly kind: "lag"; readonly ms: number | undefined; readonly waitingSince: number | undefined })
   | (Base & { readonly kind: "registered"; readonly nick: string; readonly caps: ReadonlySet<string> })
   /**
    * Time for autojoin. The MOTD has ended, so ISUPPORT is complete. With the NickServ

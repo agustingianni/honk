@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -81,6 +81,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "lagThreshold" config key. */
+  lagThreshold: number | false;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
@@ -320,6 +322,7 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    lagThreshold: config.lagThreshold,
     keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
@@ -335,6 +338,7 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
+// "?? DEFAULT_LAG_THRESHOLD" below: a hot reload may keep a HotState from before "lagThreshold" was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -347,6 +351,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
     joinPart={hot.joinPart}
+    lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,
