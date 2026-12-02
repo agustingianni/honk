@@ -693,12 +693,17 @@ export class Session implements Disposable {
    */
   get passwordSafe(): boolean {
     const a = this.attempt;
-    return a !== undefined && !this.plainToPublic(a.target, a.link.peer);
+    return a !== undefined && !this.holdsPassword(a.target, a.link.peer);
   }
 
-  /** A link without TLS to a public address, where honk sends no password unless allowPlaintextPassword (#153). */
-  private plainToPublic(target: Target, peer: string): boolean {
-    return !target.tls && !isPrivateAddress(peer) && !this.o.allowPlaintextPassword;
+  /** A link without TLS to an address that is not private by definition (isPrivateAddress). */
+  private plainToNonPrivate(target: Target, peer: string): boolean {
+    return !target.tls && !isPrivateAddress(peer);
+  }
+
+  /** honk sends no password on such a link, unless allowPlaintextPassword (#153). */
+  private holdsPassword(target: Target, peer: string): boolean {
+    return this.plainToNonPrivate(target, peer) && !this.o.allowPlaintextPassword;
   }
 
   /**
@@ -817,12 +822,12 @@ export class Session implements Disposable {
     // name (isPrivateAddress); a global or carrier-grade NAT address does not. An STS
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
-    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
-    const hold = this.sendsPassword && this.plainToPublic(target, link.peer) ? { address: link.peer } : undefined;
+    const exposed = this.sendsPassword && this.plainToNonPrivate(target, link.peer);
+    const hold = this.sendsPassword && this.holdsPassword(target, link.peer) ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });
-      await this.readLoop(n, ac, link, target, { warn: plaintextPassword && !hold, hold });
+      await this.readLoop(n, ac, link, target, { warn: exposed && !hold, hold });
     } finally {
       link.close();
     }

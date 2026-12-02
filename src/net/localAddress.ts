@@ -14,16 +14,7 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-
-/** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
-export function blockList(subnets: readonly string[]): BlockList {
-  const list = new BlockList();
-  for (const s of subnets) {
-    const [net = "", bits = ""] = s.split("/");
-    list.addSubnet(net, Number(bits), net.includes(":") ? "ipv6" : "ipv4");
-  }
-  return list;
-}
+import { blockList, interfaceAddresses, LINK_LOCAL_RANGES, LOOPBACK_RANGES, type Interfaces } from "./ip.ts";
 
 /**
  * Ranges that are private by definition, so traffic there stays on this machine or a
@@ -31,14 +22,12 @@ export function blockList(subnets: readonly string[]): BlockList {
  * matches the IPv4-mapped form, such as ::ffff:192.168.1.1.
  */
 const PRIVATE = blockList([
-  "127.0.0.0/8",
+  ...LOOPBACK_RANGES,
+  ...LINK_LOCAL_RANGES,
   "10.0.0.0/8",
   "172.16.0.0/12",
   "192.168.0.0/16",
-  "169.254.0.0/16",
-  "::1/128",
   "fc00::/7",
-  "fe80::/10",
 ]);
 
 /**
@@ -72,9 +61,6 @@ export function isPrivateAddress(address: string): boolean {
 /** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
 const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
 
-/** This machine's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
-export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
-
 /**
  * True if `address` is private (see isPrivateAddress), in CGNAT, or in the subnet
  * of one of this machine's network interfaces: the same LAN, or the same VPS block.
@@ -92,11 +78,9 @@ export function isLocalAddress(
   if (type === undefined) return false;
   if (PRIVATE.check(address, type) || CGNAT.check(address, type)) return true;
   const lan = new BlockList();
-  for (const a of Object.values(interfaces).flat()) {
-    if (!a?.cidr) continue;
-    const [net, bits] = a.cidr.split("/");
-    const family = a.family === "IPv6" ? "ipv6" : "ipv4";
-    if (Number(bits) >= LAN_PREFIX[family]) lan.addSubnet(net!, Number(bits), family);
+  for (const a of interfaceAddresses(interfaces)) {
+    // NaN, with no cidr, is never >= the prefix.
+    if (a.bits >= LAN_PREFIX[a.type]) lan.addSubnet(a.address, a.bits, a.type);
   }
   return lan.check(address, type);
 }
