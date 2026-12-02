@@ -700,6 +700,23 @@ PRIVMSG bot !op
 JOIN #honk
 ```
 
+In a line, `$nick` is the nick honk logged in with, which is not always your
+`nick`: when the server refuses it, honk takes one from `altNicks`. Only the exact
+lowercase word `$nick` changes: `$nickname`, `$NICK` and `$$` stay as you wrote
+them, so a password with `$` in it is safe.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose", "altNicks": ["goose_"],
+  "onConnect": ["/mode $nick +x"] }
+```
+
+```
+433 goose        (goose is taken)
+001 goose_       (you are goose_)
+376 goose_       (end of the MOTD)
+MODE goose_ +x
+```
+
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera
 lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the
