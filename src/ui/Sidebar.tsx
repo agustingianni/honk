@@ -12,7 +12,7 @@ import {
   truncate,
   bufferBadge,
   WIDEST_BADGE,
-  HEADER_HEIGHT,
+  useBarRows,
 } from "./display.ts";
 import { BadgeText } from "./Badge.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -320,6 +320,7 @@ export function Sidebar({
   onClose,
   onSetPinned,
 }: SidebarProps) {
+  const bar = useBarRows();
   // One for all rows: closing one moves the others. See useGuardedClick.
   const guarded = useGuardedClick();
   const pinnedRows = pins.flatMap((pin) => {
@@ -340,9 +341,7 @@ export function Sidebar({
       backgroundColor={theme.bgSidebar}
     >
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={2}
         paddingRight={1}
         backgroundColor={theme.bgSidebar}

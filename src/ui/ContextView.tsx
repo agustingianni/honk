@@ -7,7 +7,7 @@ import { theme } from "../theme.ts";
 import type { ServerState } from "../types.ts";
 import { Dividers, MessageRow, useNickColumn } from "./ChatPane.tsx";
 import { dividers } from "./dividers.ts";
-import { HEADER_HEIGHT, scrollboxStyle, scrollHitIntoView } from "./display.ts";
+import { useBarRows, scrollboxStyle, scrollHitIntoView } from "./display.ts";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 
@@ -43,6 +43,7 @@ export function ContextView({
   server,
   scrollFrames,
 }: ContextViewProps) {
+  const bar = useBarRows();
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
   const messages = useMemo(() => storedMessages(context.buffer, context.lines), [context]);
@@ -70,9 +71,7 @@ export function ContextView({
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={2}
         paddingRight={2}
         flexDirection="row"

@@ -163,6 +163,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
+import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
@@ -269,6 +270,8 @@ interface ServerControl {
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
+  /** The /delay of the onConnect list (#363), until the lines after it run. */
+  onConnectTimer?: ReturnType<typeof setTimeout>;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
@@ -488,6 +491,12 @@ function setConfig(server: ServerState, config: ServerConfig): void {
   server.config = config;
   server.name = server.networkName || config.name || config.host;
   server.tls = resolvePort(config).tls;
+}
+
+/** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
+function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
+  clearTimeout(ctrl.onConnectTimer);
+  ctrl.onConnectTimer = undefined;
 }
 
 /**
@@ -1288,6 +1297,7 @@ export class IrcManager {
     ctrl.stayOff = false;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
 
@@ -1370,6 +1380,7 @@ export class IrcManager {
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
@@ -1421,6 +1432,8 @@ export class IrcManager {
           return this.onState(serverId, conn, ev.state);
         case "registered":
           return this.onRegistered(serverId, ev.nick);
+        case "motd-end":
+          return this.onMotdEnd(serverId, conn.session);
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
@@ -1549,6 +1562,7 @@ export class IrcManager {
 
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
     conn.users.clear();
@@ -1629,6 +1643,51 @@ export class IrcManager {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
+  }
+
+  /**
+   * The MOTD has ended: the casemapping is final, and the Session's rejoin has not gone
+   * out yet. The server's "onConnect" lines (#363) run now, in order, as if typed in its
+   * *status, so they go before every JOIN: the Session's rejoin after a reconnect, and
+   * autojoin at "ready". Not at 001: the 005 lines that come after it could change the
+   * casemapping, and settleCasemapping would forget what these lines wait for, such as
+   * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
+   */
+  private onMotdEnd(serverId: string, session: Session): void {
+    this.settleCasemapping(serverId);
+    // A second 001 on the same link starts the list over.
+    stopOnConnect(this.getControl(serverId));
+    this.runOnConnect(serverId, session, this.servers.get(serverId)?.config.onConnect ?? []);
+  }
+
+  /**
+   * Runs onConnect `lines` up to a "/delay", then the rest after it (#363). While a delay
+   * waits, the Session holds its rejoin and "ready", so the channels join after the last
+   * line; `release` ends that hold. A connection that ends stops the list (stopOnConnect).
+   * `$nick` in a line is your nick when that line runs, so after a /delay too (withNick).
+   *
+   *   ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+   *   -> PRIVMSG BotServ, 3 s, PRIVMSG bot, then the JOINs
+   */
+  private runOnConnect(serverId: string, session: Session, lines: readonly string[], release?: () => void): void {
+    const ctrl = this.getControl(serverId);
+    for (const [i, line] of lines.entries()) {
+      const ms = onConnectDelay(line);
+      if (ms === undefined) {
+        const nick = this.servers.get(serverId)?.nick ?? "";
+        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        continue;
+      }
+      // The config refuses a /delay honk can't use, so this does not happen.
+      if (ms === null) continue;
+      const held = release ?? session.holdRejoin();
+      ctrl.onConnectTimer = setTimeout(() => {
+        ctrl.onConnectTimer = undefined;
+        this.runOnConnect(serverId, session, lines.slice(i + 1), held);
+      }, ms);
+      return;
+    }
+    release?.();
   }
 
   /**
@@ -4159,6 +4218,7 @@ export class IrcManager {
     if (this.reopen?.serverId === serverId) this.reopen = null;
     const ctrl = this.controls.get(serverId);
     if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    if (ctrl) stopOnConnect(ctrl);
     this.servers.delete(serverId);
     this.controls.delete(serverId);
     this.readMarkerTracker.forget(serverId);

@@ -38,6 +38,17 @@ export function isChannelName(name: string, chantypes: string): boolean {
   return name !== "" && chantypes.includes(name[0]!);
 }
 
+/**
+ * True when `name` is one channel, not a list such as "#a,#b", for a command that
+ * takes one channel (TOPIC, NAMES with one reply):
+ *
+ *   isOneChannel("#rust", "#&")  -> true
+ *   isOneChannel("#a,#b", "#&")  -> false
+ */
+export function isOneChannel(name: string, chantypes: string): boolean {
+  return isChannelName(name, chantypes) && !name.includes(",");
+}
+
 /** The server's CHANTYPES, or the default when there is no server. */
 export function chantypesOf(server?: { chantypes: string }): string {
   return server?.chantypes ?? DEFAULT_CHANTYPES;

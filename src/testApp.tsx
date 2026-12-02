@@ -42,7 +42,7 @@ export async function renderApp(
   props: Partial<ComponentProps<typeof App>> = {},
   size = { width: 100, height: 30 },
 ) {
-  const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer, resize } = await testRender(
     <App
       manager={manager}
       themes={themes}
@@ -54,6 +54,7 @@ export async function renderApp(
       copyText={async () => "copied"}
       nickColumnMax={16}
       joinPart="all"
+      density="auto"
       lagThreshold={DEFAULT_LAG_THRESHOLD}
       {...props}
     />,
@@ -84,5 +85,15 @@ export async function renderApp(
     }
     throw new Error(`screen never matched; last:\n${last}`);
   };
-  return { screen, screenUntil, mockInput, mockMouse, escape, destroy, manager };
+  return {
+    screen,
+    screenUntil,
+    mockInput,
+    mockMouse,
+    escape,
+    destroy,
+    manager,
+    /** Resizes the screen, as a terminal window does. */
+    resize: (width: number, height: number) => act(() => resize(width, height)),
+  };
 }

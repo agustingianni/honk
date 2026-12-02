@@ -3,7 +3,7 @@ import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
-import { cellWidth, HEADER_HEIGHT, scrollboxStyle, truncate } from "./display.ts";
+import { cellWidth, useBarRows, scrollboxStyle, truncate } from "./display.ts";
 import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
 
 const NICKLIST_MAX = 24;
@@ -59,6 +59,7 @@ export const Nicklist = memo(function Nicklist({
   casemapping,
   onSelectUser,
 }: NicklistProps) {
+  const bar = useBarRows();
   const themeVersion = useThemeVersion();
   const myKey = nameKey(myNick, casemapping);
   const nickRoom = nicklistNickRoom(width);
@@ -71,9 +72,7 @@ export const Nicklist = memo(function Nicklist({
       backgroundColor={theme.bgNicklist}
     >
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={HEADER_PAD_LEFT}
         paddingRight={HEADER_PAD_RIGHT}
         backgroundColor={theme.bgNicklist}

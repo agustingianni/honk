@@ -132,6 +132,71 @@ function setup(buffer = "#rust", caps: string[] = []) {
   return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, registering, commands: new Commands(host) };
 }
 
+describe("names from other IRC clients", () => {
+  test("/quote is /raw: the line goes out as typed", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("quote PRIVMSG #rust :hi there")).toBeUndefined();
+    expect(sent).toEqual(["PRIVMSG #rust :hi there"]);
+  });
+
+  test("/server is not /connect: in irssi and HexChat its third word is a password, which /connect would send as your nick", () => {
+    const { connected, added, sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("server irc.example.org 6667 s3cret")).toBe("refused");
+    expect(commands.run("server list")).toBe("refused");
+    expect([...connected, ...added.map((c) => c.host), ...sent]).toEqual([]);
+  });
+
+  test("/ns and /cs message NickServ and ChanServ", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("ns identify goose hunter2")).toBeUndefined();
+    expect(commands.run("cs op #rust")).toBeUndefined();
+    expect(sent).toEqual(["message NickServ identify goose hunter2", "message ChanServ op #rust"]);
+  });
+
+  test("/ns and /cs with no text say how to use them, and the input keeps the line", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("ns")).toBe("refused");
+    expect(commands.run("cs  ")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /ns <command>", "error: Usage: /cs <command>"]);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe("/echo", () => {
+  test("shows the text in the buffer you are in, and sends nothing", () => {
+    const { sent, replies, commands } = setup();
+    expect(commands.run("echo deploy at 5")).toBeUndefined();
+    expect(replies).toEqual(["system: deploy at 5"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("keeps the spaces as typed, also at the start", () => {
+    const { replies, commands } = setup();
+    commands.run("echo a  b");
+    commands.run("echo    (o.o)");
+    expect(replies).toEqual(["system: a  b", "system:    (o.o)"]);
+  });
+
+  test("only spaces is no text", () => {
+    const { replies, commands } = setup();
+    expect(commands.run("echo    ")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /echo <text>"]);
+  });
+
+  test("with no text, says how to use it, and the input keeps the line", () => {
+    const { replies, commands } = setup();
+    expect(commands.run("echo")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /echo <text>"]);
+  });
+
+  test("works when the server is not connected", () => {
+    const { link, replies, commands } = setup();
+    link.up = false;
+    commands.run("echo offline note");
+    expect(replies).toEqual(["system: offline note"]);
+  });
+});
+
 describe("Commands", () => {
   test("/clear empties the buffer and says which one, so honk does not fill it again", () => {
     const { server, cleared, commands } = setup();
@@ -249,6 +314,56 @@ describe("Commands", () => {
     commands.run("topic");
     expect(sent).toEqual(["TOPIC #rust"]);
     expect(asked).toEqual(["topic #rust"]);
+  });
+
+  test("/topic #channel text sets that channel's topic, without its name (#428)", () => {
+    const { sent, commands } = setup();
+    // fit cuts every text to 5 bytes in this setup.
+    commands.run("topic #go Go 1.24");
+    expect(sent).toEqual(["TOPIC #go Go 1."]);
+  });
+
+  test("/topic #channel text works from *status too", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("topic #go Go");
+    expect(sent).toEqual(["TOPIC #go Go"]);
+    expect(replies).toEqual([]);
+  });
+
+  test("/topic #channel alone asks for that channel's topic", () => {
+    const { sent, asked, commands } = setup(STATUS_BUFFER);
+    commands.run("topic #go");
+    expect(sent).toEqual(["TOPIC #go"]);
+    expect(asked).toEqual(["topic #go"]);
+  });
+
+  test("a topic that starts with a channel name names the channel twice", () => {
+    const { sent, commands } = setup();
+    commands.run("topic #rust #go");
+    expect(sent).toEqual(["TOPIC #rust #go"]);
+  });
+
+  test("a first word that is no channel on this server is part of the topic", () => {
+    const { server, sent, commands } = setup();
+    commands.run("topic &ops ok");
+    // On a server with CHANTYPES=#, "&ops" is no channel.
+    server.chantypes = "#";
+    commands.run("topic &ops ok");
+    expect(sent).toEqual(["TOPIC &ops ok", "TOPIC #rust &ops "]);
+  });
+
+  test("a first word with a comma is a list, not a channel, so it is part of the topic", () => {
+    const { sent, commands } = setup();
+    commands.run("topic #a,#b");
+    commands.run("topic -delete #a,#b");
+    expect(sent).toEqual(["TOPIC #rust #a,#b", "TOPIC #rust -dele"]);
+  });
+
+  test("/topic text outside a channel still says to use it inside one", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("topic hello");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: Use /topic inside a channel."]);
   });
 
   test("/topic -delete clears this channel's topic (#183)", () => {
@@ -1013,8 +1128,12 @@ describe("/knock, /oper, /setname and /join 0 (#374)", () => {
       "/verify goose 39281",
       "/raw REGISTER * * hunter2",
       "/raw verify goose 39281",
+      "/quote PASS hunter2",
+      "/ns IDENTIFY goose hunter2",
+      "/NS identify hunter2",
+      "/cs SET #honk PASSWORD hunter2",
     ];
-    const plain = ["/oper", "/register", "/operator x", "/raw REGISTER", "/msg alice register", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
+    const plain = ["/oper", "/register", "/operator x", "/raw REGISTER", "/msg alice register", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself", "/quote WHO #rust", "/ns INFO goose", "/cs OP #honk", "/ns"];
     expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
     expect(plain.filter(holdsPassword)).toEqual([]);
   });
