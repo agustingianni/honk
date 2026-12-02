@@ -108,3 +108,25 @@ test("an old AWAY, such as one a Bouncer plays back, changes nothing", async () 
   await until(() => honk().messages.some((x) => x.text === "here now"));
   expect(away()).toEqual([]);
 });
+
+test("the WHO row for your own nick does not mark you away: your /away does, in the user list", async () => {
+  await start();
+  m.runCommandOn("fake", "/away lunch");
+  await until(() => server().away === "lunch");
+  m.runCommandOn("fake", "/join #rust");
+  await until(() => irc.received.some((l) => l.raw === "WHO #rust"));
+  const rust = () => server().buffers["#rust"]?.users ?? [];
+  // The WHO of #rust shows goose with G. Then a line that comes after it.
+  irc.join("alice", "#rust");
+  await until(() => rust().some((u) => u.nick === "alice"));
+  expect(rust().filter((u) => u.away).map((u) => u.nick)).toEqual([]);
+});
+
+test("without away-notify and BOT=, honk sends no WHO after the join: the reply would change nothing", async () => {
+  irc = await FakeIrcd.start();
+  irc.withheldCaps.add("away-notify");
+  await start(irc);
+  irc.sendRaw(":alice!a@h PRIVMSG #honk :done");
+  await until(() => honk().messages.some((x) => x.text === "done"));
+  expect(irc.received.filter((l) => l.command === "WHO")).toEqual([]);
+});

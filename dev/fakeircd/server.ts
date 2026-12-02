@@ -684,6 +684,7 @@ export class FakeIrcd {
    * back. Clients with away-notify in a channel with the nick get its AWAY.
    */
   setAway(nick: string, text: string | null): void {
+    if ((text ?? undefined) === this.away.get(this.lower(nick))) return;
     if (text) this.away.set(this.lower(nick), text);
     else this.away.delete(this.lower(nick));
     const told = new Set<Client>();
