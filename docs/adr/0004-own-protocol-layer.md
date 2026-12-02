@@ -35,7 +35,10 @@ These were open questions in the plan. Each one took the plan's
 recommendation, and each is easy to reverse:
 
 - A 432 at login for the configured nick stops honk with the server's
-  reason. honk does not shorten that nick. A 432 for a retry nick such as
+  reason. honk does not shorten that nick. With `altNicks` set (#364), honk
+  first tries each of them, since some servers, such as UnrealIRCd, send 432
+  for a nick held for services. It still makes up no nick from the refused
+  one, and stops when the alternatives run out. A 432 for a retry nick such as
   "goose_" means it was too long, so the next tries keep the configured
   length: "goos_", then "goo__".
 - A SASL failure stops honk. There is no option to go on without an

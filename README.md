@@ -625,7 +625,9 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
 server refuses them all, honk adds `_` to your nick, up to three times, and
-then stops. `/nick` and the saved config keep your `nick`.
+then stops. honk never sends the same nick twice at one login. When the server
+calls your nick erroneous (432), which some servers do for a nick held for
+services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved config keep your `nick`.
 
 ```json
 { "id": "libera", "host": "irc.libera.chat", "nick": "goose", "altNicks": ["goose_", "gooseirc"] }

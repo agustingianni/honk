@@ -245,6 +245,30 @@ describe("Registration", () => {
     expect(registered).toMatchObject({ nick: "goose__" });
   });
 
+  test("altNicks: a 432 for the configured nick (a reserved nick) moves on to the alternatives (#364)", () => {
+    const reserved = ":s 432 * goose :Erroneous Nickname: Reserved for services";
+    const ok = talk({ altNicks: ["gooseirc"] }, [reserved, ":s 001 gooseirc :Welcome"]);
+    expect(ok.sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK gooseirc"]);
+    expect(ok.registered).toMatchObject({ nick: "gooseirc" });
+    // honk does not change a nick the server called erroneous: no goose_ after the alternatives.
+    const none = talk({ altNicks: ["gooseirc"] }, [reserved, ":s 433 * gooseirc :Nickname is already in use"]);
+    expect(none.sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK gooseirc"]);
+    expect(none.fatalCode).toBe("nick-refused");
+  });
+
+  test("altNicks: honk never sends a nick twice, an alternative that is the nick or a made-up one (#364)", () => {
+    const taken = (n: string) => `:s 433 * ${n} :Nickname is already in use`;
+    const { sent, fatalCode } = talk({ altNicks: ["goose", "goose_", "gooseirc", "gooseirc"] }, [
+      taken("goose"),
+      taken("goose_"),
+      taken("gooseirc"),
+      taken("goose__"),
+      taken("goose___"),
+    ]);
+    expect(sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK goose_", "NICK gooseirc", "NICK goose__", "NICK goose___"]);
+    expect(fatalCode).toBe("nick-refused");
+  });
+
   test("433 with two params uses our own nick", () => {
     expect(talk({}, [":s 433 goose :Nickname overruled."]).events[0]).toMatchObject({ kind: "nick-retry", tried: "goose" });
   });
