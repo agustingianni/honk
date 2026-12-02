@@ -7,7 +7,7 @@ import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, isLocalAddress, isPrivateAddress, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -81,14 +81,65 @@ describe("Session", () => {
     await start();
     await welcome();
     await advance(59_000);
-    expect(srv.written.some((l) => l.startsWith("PING :honk-"))).toBe(false);
+    expect(srv.written.some((l) => l.startsWith("PING :honk-live-"))).toBe(false);
     await advance(6_000);
-    expect(srv.written.filter((l) => l.startsWith("PING :honk-")).length).toBe(1);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-live-")).length).toBe(1);
     await advance(30_000);
     expect(states()).toContain("waiting");
     await advance(3_000);
     expect(srv.targets.length).toBe(2);
     expect(s.state.kind).toBe("registering");
+  });
+
+  test("lag: a PING every 30 s while registered; its PONG 400 ms later sets the lag to 400", async () => {
+    const { srv, welcome, advance, clock, kinds, start } = setup();
+    await start();
+    await welcome();
+    await advance(30_000);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-lag-"))).toEqual(["PING :honk-lag-1"]);
+    expect(kinds("lag").at(-1)).toMatchObject({ ms: undefined, waitingSince: clock.now() });
+    clock.advance(400);
+    srv.send(":s PONG s :honk-lag-1");
+    await flush();
+    expect(kinds("lag").at(-1)).toMatchObject({ ms: 400, waitingSince: undefined });
+  });
+
+  test("lag: an unanswered probe sends no second one, and the link still dies at 90 s, not sooner", async () => {
+    const { srv, s, welcome, advance, states, start } = setup();
+    await start();
+    await welcome();
+    await advance(89_000);
+    expect(s.state.kind).toBe("registered");
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-lag-"))).toEqual(["PING :honk-lag-1"]);
+    await advance(6_000);
+    expect(states()).toContain("waiting");
+  });
+
+  test("lag: after a PONG, the next probe goes 30 s after the last one", async () => {
+    const { srv, welcome, advance, start } = setup();
+    await start();
+    await welcome();
+    await advance(30_000);
+    srv.send(":s PONG s :honk-lag-1");
+    await advance(25_000);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-lag-")).length).toBe(1);
+    await advance(5_000);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-lag-"))).toEqual(["PING :honk-lag-1", "PING :honk-lag-2"]);
+  });
+
+  test("lag: a probe with no PONG for 30 s while other lines come is given up, and the next one goes", async () => {
+    const { srv, s, welcome, advance, kinds, start } = setup();
+    await start();
+    await welcome();
+    await advance(30_000);
+    for (let t = 0; t < 6; t++) {
+      srv.send(":s NOTICE goose :still here");
+      await advance(5_000);
+    }
+    expect(s.state.kind).toBe("registered");
+    expect(kinds("lag").at(-1)).toMatchObject({ ms: undefined, waitingSince: undefined });
+    await advance(30_000);
+    expect(srv.written.filter((l) => l.startsWith("PING :honk-lag-")).at(-1)).toBe("PING :honk-lag-2");
   });
 
   test("any line answers our PING", async () => {
@@ -331,6 +382,23 @@ describe("Session", () => {
       expect(s.state.kind).not.toBe("stopped");
     });
 
+    test.each([
+      ["100.70.1.2", "the carrier-grade NAT range, which an ISP shares between customers"],
+      ["::ffff:100.70.1.2", "the carrier-grade NAT range, written as IPv6"],
+      ["198.51.100.7", "a public address, whatever this machine's interfaces are"],
+      ["2a02:1:2:3::5", "a global IPv6 address, even on a home network"],
+    ])(
+      "to %s (%s), it does not log in",
+      async (peer, _why) => {
+        const { s, srv, start } = setup({ ...plain, host: "bouncer.example", password: "hunter2" });
+        srv.peer = peer;
+        await start();
+        srv.send(":s CAP * LS :batch");
+        await flush();
+        expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: peer } });
+      },
+    );
+
     test.each(["192.168.86.253", "::ffff:192.168.86.253"])(
       "to a home LAN (%s), by any name, the password goes out with no flag and no warning",
       async (peer) => {
@@ -350,38 +418,6 @@ describe("Session", () => {
       srv.send(":s CAP * LS :batch");
       await flush();
       expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password" } });
-    });
-
-    test.each([
-      "127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "10.0.0.1", "172.16.0.1",
-      "172.31.255.255", "192.168.0.1", "169.254.1.1", "100.64.0.1", "100.127.255.255", "fc00::1", "fd12:3456::1",
-      "fe80::1", "::ffff:192.168.1.1",
-    ])("%s is this machine, a private network or a VPN", (address) => expect(isPrivateAddress(address)).toBe(true));
-
-    test.each([
-      "", "localhost", "irc.example.org", "203.0.113.5", "8.8.8.8", "128.0.0.1", "172.32.0.1", "100.128.0.1", "::2",
-      "2001:db8::1", "::ffff:8.8.8.8",
-    ])("%s is not", (address) => expect(isPrivateAddress(address)).toBe(false));
-
-    describe("an address in the subnet of one of this machine's interfaces is local too", () => {
-      const iface = (cidr: string, family: "IPv4" | "IPv6") =>
-        ({ address: cidr.split("/")[0]!, cidr, family, netmask: "", mac: "", internal: false }) as const;
-      // A home LAN that gives every device a global IPv6 address, and a public IPv4 one.
-      const interfaces = { en0: [iface("2a02:1:2:3::99/64", "IPv6"), iface("198.51.100.20/24", "IPv4")] };
-
-      test.each(["2a02:1:2:3::5", "198.51.100.7", "192.168.86.253"])("%s is local", (address) => {
-        expect(isLocalAddress(address, interfaces)).toBe(true);
-      });
-
-      test.each(["2a02:1:2:4::5", "198.51.101.7", "203.0.113.5", ""])("%s is not", (address) => {
-        expect(isLocalAddress(address, interfaces)).toBe(false);
-      });
-
-      test("a subnet too wide to be a LAN, such as a /8 or a /32 of IPv6, makes nothing local", () => {
-        const wide = { utun0: [iface("44.1.2.3/8", "IPv4"), iface("2a02::1/32", "IPv6")] };
-        expect(isLocalAddress("44.200.0.1", wide)).toBe(false);
-        expect(isLocalAddress("2a02:ffff::1", wide)).toBe(false);
-      });
     });
 
     test("SASL EXTERNAL, or no password: it connects to a public address", async () => {
@@ -1126,6 +1162,20 @@ describe("Session: Bouncers", () => {
     expect(events.some((e) => e.kind === "ready")).toBe(true);
   });
 
+  test("lag: no probe while the replay fence waits, so the replay does not count as lag", async () => {
+    const { srv, start, advance } = setup({ timeouts: { replay: 60_000 } });
+    await start();
+    srv.send(":soju.lab CAP * LS :soju.im/bouncer-networks");
+    srv.send(":soju.lab CAP * ACK :soju.im/bouncer-networks");
+    srv.send(":soju.lab 001 goose :Welcome");
+    srv.send(":soju.lab 422 goose :No MOTD");
+    await advance(35_000);
+    expect(srv.written.some((l) => l.startsWith("PING :honk-lag-"))).toBe(false);
+    srv.send(":soju.lab PONG soju.lab honk-replay-1");
+    await advance(30_000);
+    expect(srv.written.some((l) => l.startsWith("PING :honk-lag-"))).toBe(true);
+  });
+
   test("a server that is not a Bouncer gets no fence; ready at the end of the MOTD", async () => {
     const { srv, start, welcome, events } = setup();
     await start();
@@ -1246,7 +1296,7 @@ describe("Session: what the switch-over needs", () => {
     await welcome([], "batch");
     await advance(65_000);
     const tokens = srv.written.flatMap((l) => (l.startsWith("PING :") ? [l.slice(6)] : []));
-    expect(tokens).toEqual(["honk-replay-1", "honk-live-1"]);
+    expect(tokens).toEqual(["honk-replay-1", "honk-lag-1", "honk-live-1"]);
     expect(tokens.some((t) => /^honk-\d+$/.test(t))).toBe(false);
   });
 
@@ -1429,6 +1479,21 @@ describe("Session: what the switch-over needs", () => {
     srv.send(":s 433 * goose :Nickname is already in use");
     await flush();
     expect(events.find((e) => e.kind === "nick-retry")).toMatchObject({ tried: "goose", next: "goose_", numeric: "433" });
+  });
+
+  test("altNicks: a refused nick moves to the next alternative, in order (#364)", async () => {
+    const { s, srv, start, events } = setup({ altNicks: () => ["goose_", "gooseirc"] });
+    await start();
+    srv.send(":s 433 * goose :Nickname is already in use");
+    srv.send(":s 433 * goose_ :Nickname is already in use");
+    srv.send(":s 001 gooseirc :Welcome");
+    await flush();
+    expect(srv.written.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK goose_", "NICK gooseirc"]);
+    expect(events.flatMap((e) => (e.kind === "nick-retry" ? [`${e.tried} -> ${e.next}`] : []))).toEqual([
+      "goose -> goose_",
+      "goose_ -> gooseirc",
+    ]);
+    expect(s.nick).toBe("gooseirc");
   });
 
   test("a 'sent' event says when a paced line really left the queue", async () => {

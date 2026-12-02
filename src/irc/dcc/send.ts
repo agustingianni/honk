@@ -27,7 +27,7 @@ import { type AddressInfo, createServer, isIP, type Server, type Socket } from "
 import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { DccSettings } from "../../types.ts";
-import { addressScope, unmapped } from "./address.ts";
+import { addressScope, unmapped } from "../../net/addressScope.ts";
 import { closeQuietly, safeFileName } from "./fileName.ts";
 import { dccConnect, DEFAULT_TIMEOUTS, type DccTimeouts, type TransferEnd, waitText, watchIdle } from "./transfer.ts";
 

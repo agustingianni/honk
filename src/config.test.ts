@@ -200,6 +200,28 @@ describe("the ctcpTime setting", () => {
   });
 });
 
+describe("the lagThreshold setting", () => {
+  test("is a number of seconds from 0 up, or false; 1 when the key is missing or null", () => {
+    expect(load('{ "lagThreshold": 3 }').lagThreshold).toBe(3);
+    expect(load('{ "lagThreshold": 0.5 }').lagThreshold).toBe(0.5);
+    expect(load('{ "lagThreshold": 0 }').lagThreshold).toBe(0);
+    expect(load('{ "lagThreshold": false }').lagThreshold).toBe(false);
+    expect(load('{ "servers": [] }').lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": null }').lagThreshold).toBe(1);
+    expect(load(null).lagThreshold).toBe(1);
+  });
+
+  test("any other value is a ConfigError", () => {
+    for (const value of ["-1", "true", '"1s"', "[1]"]) {
+      const err = loadError(`{ "lagThreshold": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "lagThreshold" must be a number of seconds, such as 1, or false, not ${value}`,
+      );
+    }
+  });
+});
+
 describe("the dcc setting", () => {
   test("is unset when missing, and fills in the defaults for keys it leaves out", () => {
     expect(load('{ "servers": [] }').dcc).toBeUndefined();
@@ -232,6 +254,7 @@ describe("the dcc setting", () => {
       ['{ "publicAddress": "example.org" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "3232235777" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "fe80::1%en0" }', '"dcc.publicAddress" must be an IP address'],
+      ['{ "publicAddress": "::ffff:1.2.3.4%en0" }', '"dcc.publicAddress" must be an IP address'],
       ['{ "publicAddress": "0.0.0.0" }', '"dcc.publicAddress" must be an address others can reach, not 0.0.0.0'],
       ['{ "publicAddress": "127.0.0.1" }', '"dcc.publicAddress" must be an address others can reach'],
       ['{ "publicAddress": "169.254.1.1" }', '"dcc.publicAddress" must be an address others can reach'],
@@ -402,6 +425,25 @@ describe("the highlights setting", () => {
       expect(String(loadError(`{ "highlights": ${highlights}, "servers": [] }`))).toContain('"highlights" must be a list of words');
       expect(String(loadError(`{ "servers": [ { "host": "h", "highlights": ${highlights} } ] }`))).toContain(
         '"highlights" must be a list of words',
+      );
+    }
+  });
+});
+
+describe("the altNicks setting (#364)", () => {
+  test("a server keeps its nicks in order", () => {
+    const config = load('{ "servers": [ { "host": "h", "nick": "goose", "altNicks": ["goose_", "gooseirc"] }, { "host": "g" } ] }');
+    expect(config.servers.map((s) => s.altNicks)).toEqual([["goose_", "gooseirc"], undefined]);
+  });
+
+  test("an empty list is the same as no list", () => {
+    expect(load('{ "servers": [ { "host": "h", "altNicks": [] } ] }').servers[0]!.altNicks).toBeUndefined();
+  });
+
+  test("an empty nick, a nick with a space, a nick that is not text, or no list is an error", () => {
+    for (const altNicks of ['[""]', '["goose irc"]', "[1]", '"goose_"']) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "altNicks": ${altNicks} } ] }`))).toContain(
+        '"altNicks" must be a list of nicks, such as ["goose_", "gooseirc"]',
       );
     }
   });

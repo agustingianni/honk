@@ -288,6 +288,14 @@ test("a nick in use: the login says which nick honk took, and how to change it",
   );
 });
 
+test("#364: a nick in use: honk tries the server's altNicks, in order", async () => {
+  await start({ altNicks: ["goose_", "gooseirc"] }, {
+    irc: (i) => ["goose", "goose_"].forEach((n) => i.refusedNicks.set(n, "433")),
+  });
+  await until(() => lineStarting("Connected to ").length > 0);
+  expect(lineStarting("Connected to ")[0]).toMatch(/ as gooseirc, because goose was not available\./);
+});
+
 test("#166: a fourth nick in use stops honk instead of a reconnect loop", async () => {
   await start({}, {
     irc: (i) => ["goose", "goose_", "goose__", "goose___"].forEach((n) => i.refusedNicks.set(n, "433")),

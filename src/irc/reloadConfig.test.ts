@@ -87,6 +87,19 @@ test("a new channel is joined without a new connection", async () => {
   expect(alpha.clientList().map((c) => c.id)).toEqual(clients);
 });
 
+test("#445: new altNicks need no new connection, and the next login uses them", async () => {
+  await startOnAlpha();
+  const clients = alpha.clientList().map((c) => c.id);
+  writeConfig([{ ...entry("otw", alpha), altNicks: ["gooseirc"] }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await settle();
+  expect(alpha.clientList().map((c) => c.id)).toEqual(clients);
+  // A /connect keeps the Session: its next login must still read the new list.
+  alpha.refusedNicks.set("goose", "433");
+  await m.connectServer("otw");
+  await until(() => alpha.channelList()["#honk"]?.includes("gooseirc") ?? false);
+});
+
 test("the same file changes nothing", async () => {
   await startOnAlpha();
   expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
@@ -170,5 +183,6 @@ test("needsReconnect: by the keys a Session reads, and ports by their defaults",
   expect(needsReconnect(a, { ...a, host: "IRC.example" })).toBe(false);
   expect(needsReconnect(a, { ...a, port: 6667 })).toBe(true);
   expect(needsReconnect(a, { ...a, username: "goose/otw" })).toBe(true);
+  expect(needsReconnect(a, { ...a, altNicks: ["goose_"] })).toBe(false);
   expect(needsReconnect(a, { ...a, password: "hunter2", authMethod: "sasl" })).toBe(true);
 });

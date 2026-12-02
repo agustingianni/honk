@@ -488,7 +488,8 @@ function setConfig(server: ServerState, config: ServerConfig): void {
 /**
  * What a Session takes from a server's config, but the port and TLS, which may come from
  * an STS policy (see endpoint). A change in it needs a new connection; the rest of the
- * config (name, channels, ignore...) honk reads as it goes.
+ * config (name, channels, ignore...) honk reads as it goes. altNicks is not here: the
+ * Session reads it at each login (see openConnection), so a new list needs no reconnect (#445).
  */
 function sessionLogin(cfg: ServerConfig) {
   return {
@@ -1299,6 +1300,7 @@ export class IrcManager {
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
       away: () => this.servers.get(serverId)?.away || undefined,
+      altNicks: () => this.servers.get(serverId)?.config.altNicks,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
       ...this.protocol,
@@ -1412,6 +1414,8 @@ export class IrcManager {
           return this.onTooLong(serverId, conn);
         case "sent":
           return this.outbox.sent(serverId, ev.line);
+        case "lag":
+          return this.onLag(serverId, ev.ms, ev.waitingSince);
       }
     } catch (err) {
       this.reportBug(
@@ -1436,6 +1440,15 @@ export class IrcManager {
     })();
   }
 
+  /** A lag probe went, or its PONG came. The status bar shows the lag (#367). */
+  private onLag(serverId: string, ms: number | undefined, waitingSince: number | undefined): void {
+    const server = this.servers.get(serverId);
+    if (!server) return;
+    server.lagMs = ms;
+    server.lagWaitingSince = waitingSince;
+    this.emit();
+  }
+
   private onState(serverId: string, conn: Connection, st: SessionState): void {
     const server = this.servers.get(serverId);
     const ctrl = this.getControl(serverId);
@@ -1445,6 +1458,11 @@ export class IrcManager {
     // Your user modes are gone on any new login, also a second 001 on the same link
     // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
     server.userModes = undefined;
+    // The lag of a link that ended means nothing for the next one.
+    if (st.kind !== "registered") {
+      server.lagMs = undefined;
+      server.lagWaitingSince = undefined;
+    }
     switch (st.kind) {
       case "connecting":
         conn.port = st.port;
@@ -4070,7 +4088,7 @@ export class IrcManager {
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
-    send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
+    send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
@@ -4147,14 +4165,19 @@ export class IrcManager {
     return true;
   }
 
-  handleInput(raw: string): "quit" | void {
+  /**
+   * Runs a line typed in the input: a slash command, or text for the active buffer.
+   * "refused": honk sent nothing and said why at once, so the input keeps the line (#420).
+   * Text in *status counts too: its note says to join a channel first.
+   */
+  handleInput(raw: string): "quit" | "refused" | void {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
-    this.sendText(raw);
+    if (!this.sendText(raw)) return "refused";
   }
 
   /**
@@ -4261,7 +4284,7 @@ export class IrcManager {
    * one, as if typed in its *status. The omnibox uses it for rows such as "Join #x on beta".
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
-  runCommandOn(serverId: string, line: string): "quit" | void {
+  runCommandOn(serverId: string, line: string): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
     return this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }

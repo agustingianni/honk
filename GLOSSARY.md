@@ -135,3 +135,21 @@ The channels a **Server** reports for LIST, and the picker (Alt+L, `/list`)
 that searches them and joins one. The last complete list is saved in the state
 folder, so the picker shows it at once after a start, for up to 7 days.
 _Avoid_: channel directory, channel browser
+
+## Where honk runs
+
+**Core**:
+The long-running honk process (`honk serve`) that owns the IRC connections,
+the **Log**, read markers and the open **Buffers**. See ADR 0008.
+_Avoid_: server (a **Server** is an IRC server), daemon, backend
+
+**Client**:
+A honk process or web page attached to the **Core**: the TUI over a Unix
+socket, or the web UI over a WebSocket. Each has its own active **Buffer**.
+_Avoid_: client (when you mean another IRC client of the same **Bouncer**;
+say "your other IRC clients")
+
+**Device**:
+A browser that logged in to the web UI by pairing. `honk devices` lists them.
+See ADR 0009.
+_Avoid_: session (a Device's cookie is its session), user

@@ -1062,7 +1062,7 @@ describe("the Tab completion list", () => {
 
   test("Tab, Shift+Tab, Up and Down move the selection, and Enter puts it in without sending", async () => {
     const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => sent.push(text) });
+    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
       await pane.press("TAB");
@@ -1117,7 +1117,7 @@ describe("the Tab completion list", () => {
 
   test("a space ends the word and closes the list, and Enter sends again", async () => {
     const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => sent.push(text) });
+    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
       await act(async () => pane.mockInput.typeText(" hi"));

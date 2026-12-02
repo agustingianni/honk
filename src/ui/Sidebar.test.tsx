@@ -7,7 +7,7 @@ import { STATUS_BUFFER } from "../irc/names.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ConnectionStatus, ServerState } from "../types.ts";
 import { pinnedLabel, serverLabel, Sidebar, sidebarWidth } from "./Sidebar.tsx";
-import { theme } from "../theme.ts";
+import { serverColors, theme } from "../theme.ts";
 
 /** A server "lab" with *status, #rust (3 unread) and erin. */
 function lab(status: ConnectionStatus, host = "irc.lab"): ServerState {
@@ -401,4 +401,11 @@ test("the sidebar is wide enough for a server name with its via", () => {
   const without = sidebarWidth([s]);
   s.bouncer = "soju";
   expect(sidebarWidth([s])).toBe(without + " soju".length);
+});
+
+test("each server's name has its own color, picked from its name as a nick's is", async () => {
+  const s = await render([lab("connected"), oftc("connected")]);
+  const [labColor, oftcColor] = serverColors(["lab", "oftc"]);
+  expect((await s.colorOf("lab")).equals(parseColor(labColor!))).toBe(true);
+  expect((await s.colorOf("oftc")).equals(parseColor(oftcColor!))).toBe(true);
 });

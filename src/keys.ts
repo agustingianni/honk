@@ -24,7 +24,10 @@ import { glyphs } from "./ui/glyphs.ts";
 export type Scope = "app" | "main" | "channelList";
 
 export interface Binding {
-  /** Keys such as "alt+w" or "ctrl+k". The first one is the one hints name. */
+  /**
+   * Keys such as "alt+w", "ctrl+k" or "<leader>w" (the leader key, then W). The first
+   * one is the one hints name, but on macOS a key after the leader goes first (hintSpec).
+   */
   keys: readonly string[];
   scope: Scope;
   /** What the key does, to finish "To ... with Option+W". */
@@ -34,24 +37,29 @@ export interface Binding {
 }
 
 export const DEFAULT_BINDINGS = {
+  // The first key of a key in two parts, such as Ctrl+X W: "<leader>w" in the keys
+  // below. The second part may be a plain key, so it reaches honk in every terminal,
+  // also where Alt types characters (a default Mac terminal) or Alt+Up arrives as Up
+  // (Terminal.app). opencode has the same leader, Ctrl+X.
+  leader: { keys: ["ctrl+x"], scope: "main", does: "start a key in two parts, such as Ctrl+X W" },
   omnibox: { keys: ["ctrl+k"], scope: "app", does: "open the omnibox" },
   search: { keys: ["ctrl+f"], scope: "app", does: "search your chat logs", command: "/search" },
   preview: { keys: ["ctrl+o"], scope: "main", does: "show the newest image link", command: "/preview" },
   toggleSidebar: { keys: ["ctrl+b"], scope: "main", does: "show or hide the sidebar" },
-  toggleUserList: { keys: ["alt+u"], scope: "main", does: "show or hide the user list" },
-  listChannels: { keys: ["alt+l"], scope: "main", does: "open the channel list", command: "/list" },
-  closeBuffer: { keys: ["alt+w"], scope: "main", does: "close this buffer", command: "/close" },
-  previousBuffer: { keys: ["alt+up"], scope: "main", does: "go to the buffer above" },
-  nextBuffer: { keys: ["alt+down"], scope: "main", does: "go to the buffer below" },
-  pin1: { keys: ["alt+1"], scope: "main", does: "go to pin 1" },
-  pin2: { keys: ["alt+2"], scope: "main", does: "go to pin 2" },
-  pin3: { keys: ["alt+3"], scope: "main", does: "go to pin 3" },
-  pin4: { keys: ["alt+4"], scope: "main", does: "go to pin 4" },
-  pin5: { keys: ["alt+5"], scope: "main", does: "go to pin 5" },
-  pin6: { keys: ["alt+6"], scope: "main", does: "go to pin 6" },
-  pin7: { keys: ["alt+7"], scope: "main", does: "go to pin 7" },
-  pin8: { keys: ["alt+8"], scope: "main", does: "go to pin 8" },
-  pin9: { keys: ["alt+9"], scope: "main", does: "go to pin 9" },
+  toggleUserList: { keys: ["alt+u", "<leader>u"], scope: "main", does: "show or hide the user list" },
+  listChannels: { keys: ["alt+l", "<leader>l"], scope: "main", does: "open the channel list", command: "/list" },
+  closeBuffer: { keys: ["alt+w", "<leader>w"], scope: "main", does: "close this buffer", command: "/close" },
+  previousBuffer: { keys: ["alt+up", "<leader>up"], scope: "main", does: "go to the buffer above" },
+  nextBuffer: { keys: ["alt+down", "<leader>down"], scope: "main", does: "go to the buffer below" },
+  pin1: { keys: ["alt+1", "<leader>1"], scope: "main", does: "go to pin 1" },
+  pin2: { keys: ["alt+2", "<leader>2"], scope: "main", does: "go to pin 2" },
+  pin3: { keys: ["alt+3", "<leader>3"], scope: "main", does: "go to pin 3" },
+  pin4: { keys: ["alt+4", "<leader>4"], scope: "main", does: "go to pin 4" },
+  pin5: { keys: ["alt+5", "<leader>5"], scope: "main", does: "go to pin 5" },
+  pin6: { keys: ["alt+6", "<leader>6"], scope: "main", does: "go to pin 6" },
+  pin7: { keys: ["alt+7", "<leader>7"], scope: "main", does: "go to pin 7" },
+  pin8: { keys: ["alt+8", "<leader>8"], scope: "main", does: "go to pin 8" },
+  pin9: { keys: ["alt+9", "<leader>9"], scope: "main", does: "go to pin 9" },
   reloadChannels: { keys: ["ctrl+r"], scope: "channelList", does: "ask the server for the list again" },
   smallChannels: { keys: ["ctrl+s"], scope: "channelList", does: "show or hide the small channels" },
 } as const satisfies Record<string, Binding>;
@@ -74,15 +82,17 @@ export const PIN_ACTIONS = ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin
  * themselves. Ctrl+K, Ctrl+F and Ctrl+B are missing on purpose: the input has them
  * too, but honk's own actions take them.
  */
-export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string }[] = [
-  { key: "ctrl+c", scope: "app", why: "quits, or copies the selection" },
-  { key: "ctrl+z", scope: "app", why: "suspends honk in most terminals" },
+export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; alsoAfterLeader?: true }[] = [
+  // These stay out also after the leader key: honk or the terminal acts on them first,
+  // or they arrive as another key.
+  { key: "ctrl+c", scope: "app", why: "quits, or copies the selection", alsoAfterLeader: true },
+  { key: "ctrl+z", scope: "app", why: "suspends honk in most terminals", alsoAfterLeader: true },
   // The same bytes as other keys in a terminal without the kitty keyboard protocol.
-  { key: "ctrl+h", scope: "app", why: "is Backspace in most terminals" },
-  { key: "ctrl+i", scope: "app", why: "is Tab in most terminals" },
-  { key: "ctrl+m", scope: "app", why: "is Enter in most terminals" },
-  { key: "ctrl+j", scope: "app", why: "is a newline in most terminals" },
-  { key: "ctrl+[", scope: "app", why: "is Esc in most terminals" },
+  { key: "ctrl+h", scope: "app", why: "is Backspace in most terminals", alsoAfterLeader: true },
+  { key: "ctrl+i", scope: "app", why: "is Tab in most terminals", alsoAfterLeader: true },
+  { key: "ctrl+m", scope: "app", why: "is Enter in most terminals", alsoAfterLeader: true },
+  { key: "ctrl+j", scope: "app", why: "is a newline in most terminals", alsoAfterLeader: true },
+  { key: "ctrl+[", scope: "app", why: "is Esc in most terminals", alsoAfterLeader: true },
   { key: "escape", scope: "app", why: "closes the omnibox, a list or a view" },
   { key: "return", scope: "app", why: "sends the input or picks a row" },
   { key: "tab", scope: "main", why: "completes a nick, channel or command" },
@@ -131,7 +141,12 @@ export interface KeySpec {
   ctrl: boolean;
   alt: boolean;
   shift: boolean;
+  /** The key after the leader key: "<leader>w" is Ctrl+X, then W. */
+  leader?: boolean;
 }
+
+/** How a key after the leader key starts, as in @opentui/keymap: "<leader>w". */
+const LEADER = "<leader>";
 
 // The same names @opentui/keymap reads (opencode's key config uses it), so a config
 // would still work if honk moved to it.
@@ -161,15 +176,19 @@ const NAME_ALIASES = new Map([
  *
  *   parseKey("ctrl+shift+up") -> { name: "up", ctrl: true, alt: false, shift: true }
  *   parseKey("option+enter")  -> { name: "return", ctrl: false, alt: true, shift: false }
+ *   parseKey("<leader>w")     -> { name: "w", ctrl: false, alt: false, shift: false, leader: true }
  *   parseKey("hyper+w")       -> undefined
  */
 export function parseKey(text: string): KeySpec | undefined {
+  let lower = text.toLowerCase();
+  const leader = lower.startsWith(LEADER);
+  if (leader) lower = lower.slice(LEADER.length);
   // A last "+" with nothing before it, or after another "+", is the plus key.
-  const parts = text.toLowerCase().replace(/(^|\+)\+$/, "$1plus").split("+");
+  const parts = lower.replace(/(^|\+)\+$/, "$1plus").split("+");
   const last = parts.pop();
   const name = last && (NAME_ALIASES.get(last) ?? last);
   if (!name) return undefined;
-  const spec: KeySpec = { name, ctrl: false, alt: false, shift: false };
+  const spec: KeySpec = { name, ctrl: false, alt: false, shift: false, ...(leader && { leader: true }) };
   for (const part of parts) {
     const mod = MODIFIERS.get(part);
     if (!mod || spec[mod]) return undefined;
@@ -196,7 +215,7 @@ function clash(a: ScopedKey, b: ScopedKey): boolean {
   return sameKey(a.spec, b.spec) && scopesOverlap(a.scope, b.scope);
 }
 
-const FIXED_SPECS = FIXED_KEYS.map((f) => ({ spec: parseKey(f.key)!, scope: f.scope, why: f.why }));
+const FIXED_SPECS = FIXED_KEYS.map((f) => ({ ...f, spec: parseKey(f.key)! }));
 
 /**
  * Reads `text` as a key for an action that works in `scope`. Gives the key, or the
@@ -204,7 +223,8 @@ const FIXED_SPECS = FIXED_KEYS.map((f) => ({ spec: parseKey(f.key)!, scope: f.sc
  * honk as honk would read it, it types a character, or honk or the input uses it.
  *
  *   checkKey("alt+w", "main")  -> { spec: { name: "w", alt: true, ... } }
- *   checkKey("w", "main")      -> { problem: "types a character: add ctrl or alt" }
+ *   checkKey("w", "main")      -> { problem: "types a character: add ctrl or alt, or start it with <leader>" }
+ *   checkKey("<leader>w", "main") -> { spec: { name: "w", leader: true, ... } }
  *   checkKey("ctrl+w", "main") -> { problem: "deletes a word in the input" }
  */
 export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { problem: string } {
@@ -218,7 +238,12 @@ export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { prob
     return { problem: 'is not a key. Write keys such as "alt+w" or "ctrl+shift+up"' };
   }
   const letter = /^[a-z]$/.test(spec.name);
-  if ((char || spec.name === "space") && !spec.ctrl && !spec.alt) return { problem: "types a character: add ctrl or alt" };
+  // After the leader key, a plain key types nothing: honk takes it.
+  if (spec.leader && spec.name === "escape") return { problem: "cancels the leader key" };
+  if (spec.leader && scope === "channelList") return { problem: "can't work: the leader key works only in the chat view, not in the channel list" };
+  if (!spec.leader && (char || spec.name === "space") && !spec.ctrl && !spec.alt) {
+    return { problem: "types a character: add ctrl or alt, or start it with <leader>" };
+  }
   if (spec.ctrl && char && !letter) return { problem: "most terminals can't send Ctrl with a digit or a symbol" };
   if (spec.ctrl && spec.shift && letter) return { problem: "most terminals send Ctrl+Shift with a letter as Ctrl alone" };
   // Tab, Enter and Esc arrive as themselves, whatever Ctrl or Shift is held. Shift+Tab
@@ -228,7 +253,10 @@ export function checkKey(text: string, scope: Scope): { spec: KeySpec } | { prob
     return { problem: `most terminals send as plain ${formatKey({ ...spec, ctrl: false, shift: false, alt: false })}` };
   }
   if (spec.shift && char && !letter) return { problem: 'with Shift, write the character it types, such as "alt+!" for Alt+Shift+1' };
-  const fixed = FIXED_SPECS.find((f) => clash(f, { spec, scope }));
+  // After the leader, the input and honk's other keys never see the key, so only the
+  // fixed keys that come first, or arrive as another key, are in the way.
+  const bare = { ...spec, leader: false };
+  const fixed = FIXED_SPECS.find((f) => (!spec.leader || f.alsoAfterLeader) && clash(f, { spec: bare, scope }));
   return fixed ? { problem: fixed.why } : { spec };
 }
 
@@ -305,11 +333,17 @@ export function scopesOverlap(a: Scope, b: Scope): boolean {
 let current: Bindings = DEFAULT_BINDINGS;
 let parsed = parseAll(current);
 
-/** The keys of each action that parseKey can read. Config checks will refuse the others. */
+/**
+ * The keys of each action that parseKey can read. Config checks will refuse the
+ * others. With no leader key, the keys after it can't be pressed, so they go too.
+ */
 function parseAll(bindings: Bindings): Record<Action, KeySpec[]> {
   const out = {} as Record<Action, KeySpec[]>;
   for (const action of ACTIONS) {
     out[action] = bindings[action].keys.flatMap((text) => parseKey(text) ?? []);
+  }
+  if (out.leader.length === 0) {
+    for (const action of ACTIONS) out[action] = out[action].filter((spec) => !spec.leader);
   }
   return out;
 }
@@ -334,16 +368,22 @@ export function actionFor(spec: KeySpec): Action | undefined {
   return ACTIONS.find((action) => specs(action).some((s) => sameKey(s, spec)));
 }
 
-/** Whether `key` is one of the keys of `action`. */
-export function matches(key: KeyPress, action: Action): boolean {
-  return specs(action).some((spec) => keyIs(key, spec));
+/**
+ * Whether `key` is one of the keys of `action`. `afterLeader` says whether the leader
+ * key came just before: then only the keys after it count, such as "<leader>w".
+ */
+export function matches(key: KeyPress, action: Action, afterLeader = false): boolean {
+  return specs(action).some((spec) => !!spec.leader === afterLeader && keyIs(key, spec));
 }
 
 /** The pin, 1 to 9, whose key `key` is, or undefined. */
-export function pinFor(key: KeyPress): number | undefined {
-  const i = PIN_ACTIONS.findIndex((action) => matches(key, action));
+export function pinFor(key: KeyPress, afterLeader = false): number | undefined {
+  const i = PIN_ACTIONS.findIndex((action) => matches(key, action, afterLeader));
   return i === -1 ? undefined : i + 1;
 }
+
+/** How long the leader key waits for the key after it, as in opencode. */
+export const LEADER_TIMEOUT_MS = 2000;
 
 // Mac keyboards label the Alt key Option, so hints and help say "Option+L" on macOS
 // and "Alt+L" elsewhere. honk sees the OS it runs on, not the keyboard's: over SSH
@@ -389,17 +429,47 @@ function keyLabel(name: string): string {
  *
  *   formatKey(parseKey("ctrl+shift+f")!, "long") -> "Ctrl+Shift+F"
  *   formatKey(parseKey("ctrl+b")!, "short")       -> "^B"
+ *   formatKey(parseKey("<leader>w")!, "short")    -> "^X W"
  */
 export function formatKey(spec: KeySpec, form: "long" | "short" = "long", name = keyLabel(spec.name)): string {
+  if (spec.leader) {
+    const [leader] = specs("leader");
+    const rest = formatKey({ ...spec, leader: false }, form, name);
+    return leader ? `${formatKey(leader, form)} ${rest}` : rest;
+  }
   let text = spec.shift ? `Shift+${name}` : name;
   if (spec.alt) text = `${mac ? "Option" : "Alt"}+${text}`;
   if (spec.ctrl) text = form === "short" && !spec.alt && !spec.shift ? `^${text}` : `Ctrl+${text}`;
   return text;
 }
 
-/** The name of the first key of `action`, such as "Option+W", or undefined when it has no key. */
-export function keyName(action: Action, form: "long" | "short" = "long"): string | undefined {
-  const [spec] = specs(action);
+/**
+ * The key hints name for `action`: its first key. On macOS, its first key after the
+ * leader comes first, when it has one: a Mac terminal types characters for Option
+ * keys by default, so Option+W does nothing there, and Ctrl+X W always works.
+ */
+function hintSpec(action: Action): KeySpec | undefined {
+  return (mac && leaderSpec(action)) || specs(action)[0];
+}
+
+/** `action`'s first key after the leader, such as "<leader>w", or undefined. */
+function leaderSpec(action: Action): KeySpec | undefined {
+  return specs(action).find((spec) => spec.leader);
+}
+
+/**
+ * The name of the key hints name for `action`, such as "Option+W", or undefined when
+ * it has no key. With `afterLeader`, the name of its key after the leader, without
+ * the leader, for the status bar while the leader key waits: "W", not "^X W".
+ */
+export function keyName(action: Action, form: "long" | "short" = "long", afterLeader = false): string | undefined {
+  const spec = pick(action, afterLeader);
+  return spec && formatKey(spec, form);
+}
+
+/** The name of `action`'s first key after the leader, such as "Ctrl+X W", or undefined. */
+export function leaderKeyName(action: Action, form: "long" | "short" = "long"): string | undefined {
+  const spec = leaderSpec(action);
   return spec && formatKey(spec, form);
 }
 
@@ -413,17 +483,27 @@ export function keyOr(action: CommandAction, form: "long" | "short" = "long"): s
   return keyName(action, form) ?? DEFAULT_BINDINGS[action].command;
 }
 
+/**
+ * The key a hint names for `action`, or with `afterLeader`, its key after the leader
+ * without the leader, for the status bar while the leader key waits: "W", not "^X W".
+ */
+function pick(action: Action, afterLeader: boolean): KeySpec | undefined {
+  if (!afterLeader) return hintSpec(action);
+  const spec = leaderSpec(action);
+  return spec && { ...spec, leader: false };
+}
+
 function sameModifiers(a: KeySpec, b: KeySpec): boolean {
-  return a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift;
+  return a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift && !!a.leader === !!b.leader;
 }
 
 /**
  * One hint for the keys of pins 1 to `last`: "Alt+1" for one pin, "Alt+1-3" when they
  * are the same modifiers on the digits 1 to `last`. Otherwise undefined: no one key
- * names them all.
+ * names them all. With `afterLeader`, their keys after the leader, without it: "1-3".
  */
-export function pinRangeName(last: number): string | undefined {
-  const keys = PIN_ACTIONS.slice(0, last).map((action) => specs(action)[0]);
+export function pinRangeName(last: number, afterLeader = false): string | undefined {
+  const keys = PIN_ACTIONS.slice(0, last).map((action) => pick(action, afterLeader));
   const [first] = keys;
   if (!first) return undefined;
   if (last === 1) return formatKey(first, "short");
@@ -434,11 +514,12 @@ export function pinRangeName(last: number): string | undefined {
 /**
  * One hint for the keys that go to the buffer above and below: "Alt+Up/Down" (with the
  * arrows from glyphs) when they are the same modifiers on Up and Down, otherwise both
- * names, or whichever one has a key.
+ * names, or whichever one has a key. With `afterLeader`, their keys after the leader,
+ * without it.
  */
-export function switchBufferName(): string | undefined {
-  const [prev] = specs("previousBuffer");
-  const [next] = specs("nextBuffer");
+export function switchBufferName(afterLeader = false): string | undefined {
+  const prev = pick("previousBuffer", afterLeader);
+  const next = pick("nextBuffer", afterLeader);
   if (prev && next && prev.name === "up" && next.name === "down" && sameModifiers(prev, next)) {
     return formatKey(prev, "short", glyphs.upDown);
   }

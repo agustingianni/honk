@@ -5,7 +5,7 @@ import { parseKeypress } from "@opentui/core";
 import { ConfigError, loadConfig } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { applyKeys, readKeys } from "./keyConfig.ts";
-import { applyBindings, type KeyOverrides, keyName, type KeyPress, matches, resolveBindings } from "./keys.ts";
+import { applyBindings, type KeyOverrides, keyName, type KeyPress, leaderKeyName, matches, resolveBindings } from "./keys.ts";
 import { tempDir } from "./testTempDir.ts";
 
 afterEach(() => applyBindings());
@@ -43,13 +43,13 @@ test("the names @opentui/keymap reads: option, meta, control, pgup, plus", () =>
 });
 
 test("each refusal says what is wrong", () => {
-  expect(refusal([])).toBe('"keys" must be an object, such as {"closeBuffer": ["ctrl+x"]}');
+  expect(refusal([])).toBe('"keys" must be an object, such as {"closeBuffer": ["ctrl+g"]}');
   expect(refusal({ closeBufer: [] })).toBe('"keys.closeBufer" is not an action. Did you mean "closeBuffer"? See "Keys" in the README');
-  expect(refusal({ closeBuffer: [1] })).toBe('"keys.closeBuffer" must be a list of keys, such as ["ctrl+x"], or "none" for no key');
+  expect(refusal({ closeBuffer: [1] })).toBe('"keys.closeBuffer" must be a list of keys, such as ["ctrl+g"], or "none" for no key');
   expect(refusal({ closeBuffer: "hyper+w" })).toBe('"keys.closeBuffer" has "hyper+w", which honk does not take yet: Super, Cmd and Hyper reach honk only in a terminal with the kitty keyboard protocol');
   expect(refusal({ closeBuffer: "alt+wat" })).toBe('"keys.closeBuffer" has "alt+wat", which is not a key. Write keys such as "alt+w" or "ctrl+shift+up"');
   expect(refusal({ closeBuffer: "alt+alt+w" })).toContain("which is not a key. Write keys such as");
-  expect(refusal({ closeBuffer: "w" })).toBe('"keys.closeBuffer" has "w", which types a character: add ctrl or alt');
+  expect(refusal({ closeBuffer: "w" })).toBe('"keys.closeBuffer" has "w", which types a character: add ctrl or alt, or start it with <leader>');
   expect(refusal({ closeBuffer: "ctrl+1" })).toContain("can't send Ctrl with a digit or a symbol");
   expect(refusal({ closeBuffer: "ctrl+shift+w" })).toContain("send Ctrl+Shift with a letter as Ctrl alone");
   expect(refusal({ closeBuffer: "ctrl+tab" })).toBe('"keys.closeBuffer" has "ctrl+tab", which most terminals send as plain Tab');
@@ -61,7 +61,29 @@ test("each refusal says what is wrong", () => {
   expect(refusal({ closeBuffer: "alt+shift+1" })).toContain('write the character it types, such as "alt+!"');
   expect(refusal({ closeBuffer: "ctrl+w" })).toBe('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
   expect(refusal({ closeBuffer: "ctrl+h" })).toContain("is Backspace in most terminals");
-  expect(refusal({ closeBuffer: "ctrl+x", nextBuffer: "ctrl+x" })).toBe('"keys.nextBuffer" has "ctrl+x", which "keys.closeBuffer" has too');
+  expect(refusal({ closeBuffer: "ctrl+g", nextBuffer: "ctrl+g" })).toBe('"keys.nextBuffer" has "ctrl+g", which "keys.closeBuffer" has too');
+});
+
+test("the leader key can change, and keys after it may be plain keys", () => {
+  expect(readKeys("honk.json", { leader: "ctrl+g", closeBuffer: ["alt+w", "<leader>q"] })).toEqual({
+    leader: ["ctrl+g"],
+    closeBuffer: ["alt+w", "<leader>q"],
+  });
+  applyBindings(resolveBindings({ leader: ["ctrl+g"] }));
+  expect(matches(press("g", { ctrl: true }), "leader")).toBe(true);
+  expect(leaderKeyName("closeBuffer")).toBe("Ctrl+G W");
+  expect(refusal({ leader: "<leader>x" })).toBe('"keys.leader" has "<leader>x": the leader key is one key, such as "ctrl+x", with no <leader> before it');
+  expect(refusal({ pin1: "<leader>q", closeBuffer: "<leader>q" })).toBe('"keys.closeBuffer" has "<leader>q", which "keys.pin1" has too');
+  // Keys honk or the terminal acts on first, or that arrive as another key.
+  expect(refusal({ closeBuffer: "<leader>ctrl+c" })).toBe('"keys.closeBuffer" has "<leader>ctrl+c", which quits, or copies the selection');
+  expect(refusal({ closeBuffer: "<leader>ctrl+i" })).toBe('"keys.closeBuffer" has "<leader>ctrl+i", which is Tab in most terminals');
+  expect(refusal({ reloadChannels: "<leader>r" })).toBe(
+    '"keys.reloadChannels" has "<leader>r", which can\'t work: the leader key works only in the chat view, not in the channel list',
+  );
+  // A key after the leader is taken from another action's defaults, like any key.
+  applyBindings(resolveBindings({ pin1: ["<leader>w"] }));
+  expect(keyName("closeBuffer")).toBe("Alt+W");
+  expect(leaderKeyName("closeBuffer")).toBeUndefined();
 });
 
 test("the omnibox's key can move when the config gives the omnibox another one", () => {
@@ -83,15 +105,16 @@ test("a user key is taken from another action's default keys", () => {
   applyBindings(resolveBindings({ closeBuffer: ["alt+l"] }));
   expect(matches(press("l", { meta: true }), "closeBuffer")).toBe(true);
   expect(matches(press("l", { meta: true }), "listChannels")).toBe(false);
-  expect(keyName("listChannels")).toBeUndefined();
+  // Only its key after the leader is left.
+  expect(keyName("listChannels")).toBe("Ctrl+X L");
   // Other actions keep their keys.
   expect(keyName("toggleUserList")).toBe("Alt+U");
 });
 
 test("the config file's keys reach loadConfig", () => {
   const path = join(tempDir("keys"), "config.json");
-  writeFileSync(path, JSON.stringify({ keys: { closeBuffer: "ctrl+x" } }));
-  expect(loadConfig(["--config", path]).keys).toEqual({ closeBuffer: ["ctrl+x"] });
+  writeFileSync(path, JSON.stringify({ keys: { closeBuffer: "ctrl+g" } }));
+  expect(loadConfig(["--config", path]).keys).toEqual({ closeBuffer: ["ctrl+g"] });
   writeFileSync(path, JSON.stringify({ keys: { closeBuffer: "ctrl+w" } }));
   expect(() => loadConfig(["--config", path])).toThrow('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
 });
@@ -111,13 +134,13 @@ test("/reload reads the keys again, and keeps them when the file is wrong", () =
     },
   });
 
-  writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+x" } }));
+  writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+g" } }));
   expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);
-  expect(keyName("closeBuffer")).toBe("Ctrl+X");
+  expect(keyName("closeBuffer")).toBe("Ctrl+G");
 
   writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+w" } }));
   expect(m.reloadConfig()[0]?.text).toContain("Nothing changed.");
-  expect(keyName("closeBuffer")).toBe("Ctrl+X");
+  expect(keyName("closeBuffer")).toBe("Ctrl+G");
 
   writeFileSync(path, JSON.stringify({ servers: [] }));
   expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);

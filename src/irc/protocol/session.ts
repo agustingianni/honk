@@ -13,8 +13,6 @@
  *   session.stop("bye");
  */
 
-import { BlockList, isIP } from "node:net";
-import { networkInterfaces } from "node:os";
 import { systemClock, type Clock } from "../../clock.ts";
 import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
@@ -56,6 +54,7 @@ import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
+import { isPrivateAddress } from "../../net/localAddress.ts";
 
 export type SessionState =
   | { readonly kind: "idle" }
@@ -110,6 +109,8 @@ export interface Timeouts {
   readonly identify: number;
   /** The longest wait for the PONG that ends a Bouncer's replay. */
   readonly replay: number;
+  /** How often the lag probe goes, while registered. */
+  readonly lag: number;
 }
 
 /**
@@ -161,6 +162,7 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
   sasl: 20_000,
   identify: 10_000,
   replay: 30_000,
+  lag: 30_000,
 };
 
 /**
@@ -201,6 +203,7 @@ export const DEFAULT_CAPS: readonly string[] = [
 // Others, such as delivery.ts's "honk-<n>", are left to the app (src/irc/outbox.ts).
 //
 //   honk-live-<n>     liveness, after 60 s of silence
+//   honk-lag-<n>      the lag probe, every 30 s while registered (#367)
 //   honk-w<n>         a window marker (sendQueue.ts)
 //   honk-replay-<n>   the fence after a Bouncer's replay (#51)
 
@@ -216,6 +219,8 @@ export interface SessionOptions {
   readonly cert?: string;
   readonly key?: string;
   readonly nick: string;
+  /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). Read at each connect. */
+  readonly altNicks?: () => readonly string[] | undefined;
   /** Also the account name for SASL PLAIN and NickServ. Default: the nick. */
   readonly username?: string;
   readonly realname?: string;
@@ -227,7 +232,7 @@ export interface SessionOptions {
   readonly authMethod?: AuthMethod;
   /**
    * Send a password over a connection without TLS to a public address. Without it,
-   * such an attempt stops before it sends anything (#153). See isPrivateAddress.
+   * such an attempt stops before it sends anything (#153). See isPrivateAddress (src/net/localAddress.ts).
    */
   readonly allowPlaintextPassword?: boolean;
   readonly caps?: readonly string[];
@@ -292,6 +297,10 @@ interface Attempt {
   lastHeard: number;
   readonly openedAt: number;
   pingSentAt: number | undefined;
+  /** The lag probe waiting for its PONG: its token and when it went. */
+  lagProbe: { token: string; sentAt: number } | undefined;
+  /** The round trip time of this link's last lag probe. */
+  lagMs: number | undefined;
   /** Cancels the SASL timer. */
   saslTimer: AbortController | undefined;
   account: string | undefined;
@@ -332,6 +341,7 @@ export class Session implements Disposable {
   private attempts = 0;
   private fences = 0;
   private lives = 0;
+  private lags = 0;
   /** Our nick before the line being handled now. See the "message" event. */
   private nickBefore: string;
   /** Set by an STS upgrade on a host with no stored policy (an IP address). */
@@ -688,7 +698,7 @@ export class Session implements Disposable {
 
   /** A link without TLS to a public address, where honk sends no password unless allowPlaintextPassword (#153). */
   private plainToPublic(target: Target, peer: string): boolean {
-    return !target.tls && !isLocalAddress(peer) && !this.o.allowPlaintextPassword;
+    return !target.tls && !isPrivateAddress(peer) && !this.o.allowPlaintextPassword;
   }
 
   /**
@@ -803,10 +813,11 @@ export class Session implements Disposable {
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
-    // the socket reached: a Bouncer at home or over a VPN, by any name, passes. An STS
+    // the socket reached: a Bouncer on this machine or a private network passes, by any
+    // name (isPrivateAddress); a global or carrier-grade NAT address does not. An STS
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
-    const plaintextPassword = !target.tls && this.sendsPassword && !isLocalAddress(link.peer);
+    const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
     const hold = this.sendsPassword && this.plainToPublic(target, link.peer) ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;
@@ -881,6 +892,7 @@ export class Session implements Disposable {
     const sasl = this.mechanisms();
     const reg = new Registration({
       nick: this.o.nick,
+      altNicks: this.o.altNicks?.(),
       username: this.account,
       realname: this.o.realname ?? this.o.nick,
       tls: target.tls,
@@ -916,6 +928,8 @@ export class Session implements Disposable {
       lastHeard: this.clock.now(),
       openedAt: this.clock.now(),
       pingSentAt: undefined,
+      lagProbe: undefined,
+      lagMs: undefined,
       saslTimer: undefined,
       account: undefined,
       motdDone: false,
@@ -935,6 +949,7 @@ export class Session implements Disposable {
       if (!reg.done) this.end(ac, { why: `no welcome after ${this.t.register / 1000} s` });
     }, signal);
     this.tick(a);
+    this.lagTick(a);
     for (const out of reg.start()) this.onReg(a, out);
 
     const framer = new LineFramer();
@@ -961,6 +976,31 @@ export class Session implements Disposable {
     } catch (e) {
       this.end(ac, { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
     }
+  }
+
+  /**
+   * The lag probe: a PING whose PONG gives the round trip time to the server (through
+   * a Bouncer, to the Bouncer). It goes in the "immediate" lane, so pacing doesn't add
+   * to it. Only one waits at a time; the app shows the wait growing until the PONG.
+   * None goes during a Bouncer's replay: its PONG would come after the whole replay.
+   * The liveness PING and its timeout don't look at it.
+   */
+  private lagTick(a: Attempt): void {
+    after(this.clock, this.t.lag, () => {
+      const now = this.clock.now();
+      const waiting = a.lagProbe;
+      if (waiting && now - waiting.sentAt >= this.t.pongWait && a.lastHeard > waiting.sentAt) {
+        // The link works, but this PING got no PONG: the lag is unknown. The next tick tries again.
+        a.lagProbe = undefined;
+        a.lagMs = undefined;
+        this.emit({ kind: "lag", ms: undefined, waitingSince: undefined });
+      } else if (a.reg.done && a.fence === undefined && !waiting) {
+        a.lagProbe = { token: `honk-lag-${++this.lags}`, sentAt: now };
+        a.queue.push(`PING :${a.lagProbe.token}`, "immediate");
+        this.emit({ kind: "lag", ms: a.lagMs, waitingSince: now });
+      }
+      this.lagTick(a);
+    }, a.ac.signal);
   }
 
   /** Every 5 s: PING after silence, dead after no answer, idle batches closed. */
@@ -1144,6 +1184,13 @@ export class Session implements Disposable {
         return undefined;
       case "PONG": {
         const token = m.params.at(-1) ?? "";
+        if (token === a.lagProbe?.token) {
+          const ms = this.clock.now() - a.lagProbe.sentAt;
+          a.lagProbe = undefined;
+          a.lagMs = ms;
+          this.emit({ kind: "lag", ms, waitingSince: undefined });
+          return undefined;
+        }
         if (!a.queue.pong(token) && token === a.fence) a.fence = undefined;
         return undefined;
       }
@@ -1289,61 +1336,4 @@ export function describeState(s: SessionState): string {
     case "stopped":
       return `stopped (${s.why})${s.fatal ? " fatal " + JSON.stringify(s.fatal) : ""}`;
   }
-}
-
-/**
- * Addresses whose traffic stays on this machine, a private network, or a VPN: loopback,
- * RFC 1918, link-local, Tailscale's 100.64.0.0/10, and IPv6 unique-local. BlockList also
- * matches the IPv4-mapped form, such as ::ffff:192.168.1.1.
- */
-const PRIVATE = new BlockList();
-for (const [net, bits] of [["127.0.0.0", 8], ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["169.254.0.0", 16], ["100.64.0.0", 10]] as const) {
-  PRIVATE.addSubnet(net, bits, "ipv4");
-}
-PRIVATE.addAddress("::1", "ipv6");
-PRIVATE.addSubnet("fc00::", 7, "ipv6");
-PRIVATE.addSubnet("fe80::", 10, "ipv6");
-
-/**
- * True if `address` is on this machine, a private network or a VPN (see PRIVATE). A
- * password sent there in plain text stays off the internet, such as to a Bouncer at
- * home. A name, or "", is not an address: false.
- *
- *   isPrivateAddress("192.168.86.253") -> true     isPrivateAddress("100.101.102.103") -> true
- *   isPrivateAddress("203.0.113.5") -> false       isPrivateAddress("localhost") -> false
- */
-export function isPrivateAddress(address: string): boolean {
-  const family = isIP(address);
-  return family !== 0 && PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
-}
-
-/** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
-const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
-
-/** This machine's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
-export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
-
-/**
- * True if `address` is private (see isPrivateAddress), or in the subnet of one of this
- * machine's network interfaces: the same LAN. A home network that gives each device a
- * global IPv6 address, such as 2a02:1:2:3::5, needs this, since Bun tries IPv6 first.
- *
- *   en0 is 2a02:1:2:3::99/64:  isLocalAddress("2a02:1:2:3::5") -> true
- *                              isLocalAddress("2a02:1:2:4::5") -> false
- */
-export function isLocalAddress(
-  address: string,
-  interfaces: Interfaces = networkInterfaces(),
-): boolean {
-  if (isPrivateAddress(address)) return true;
-  const family = isIP(address);
-  if (family === 0) return false;
-  const lan = new BlockList();
-  for (const a of Object.values(interfaces).flat()) {
-    if (!a?.cidr) continue;
-    const [net, bits] = a.cidr.split("/");
-    const type = a.family === "IPv6" ? "ipv6" : "ipv4";
-    if (Number(bits) >= LAN_PREFIX[type]) lan.addSubnet(net!, Number(bits), type);
-  }
-  return lan.check(address, family === 6 ? "ipv6" : "ipv4");
 }
