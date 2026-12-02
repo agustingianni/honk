@@ -78,7 +78,7 @@ export function mergeChannels(a: readonly string[] = [], b: readonly string[] = 
 }
 
 /**
- * A /connect channel starts with # or &. Unlike isChannelName (names.ts), not "+" or
+ * A /connect channel starts with # or &. Unlike ANY_CHANTYPES (names.ts), not "+" or
  * "!": "+6697" is a TLS port.
  */
 export function isConnectChannel(word: string): boolean {

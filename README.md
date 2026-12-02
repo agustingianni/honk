@@ -636,8 +636,8 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert`, `tlsKey` and
-`proxy` (see [Proxy and Tor](#proxy-and-tor)).
+`logExclude`, `highlights`, `ignore`, `onConnect`, `tlsFingerprint`, `tlsCert`,
+`tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -654,6 +654,51 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 433 goose    -> NICK goose_
 433 goose_   -> NICK gooseirc
 001 gooseirc    (you are gooseirc)
+```
+
+`onConnect` is a list of slash commands that honk runs, in order, each time it
+logs in to the server: at the start, and again after each reconnect, when the
+server's welcome (its MOTD) ends. They run before honk joins the channels, so a
+`/mode` that hides your host is set before anyone sees you join. Each runs as if
+you typed it in the server's *status, but it does not move you to another
+buffer. When honk refuses a command, it says why in *status, and the next one
+still runs. An error from the server shows where its errors always show. A line
+without `/` is a config error. Channels go in `channels`, not in a `/join` here:
+honk rejoins those by itself after a reconnect.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose",
+  "onConnect": ["/mode goose +x", "/msg bot hi"] }
+```
+
+```
+376 goose        (end of the MOTD)
+MODE goose +x
+PRIVMSG bot hi
+JOIN #honk
+```
+
+A `/msg` here opens its DM, as a typed one does. A `/msg NickServ IDENTIFY`
+reaches the Log as `IDENTIFY (hidden)`, and `/oper` and `/raw PASS` are never
+written down.
+
+`/delay <seconds>` in the list waits before the next line, for a server that
+needs time to answer one line before the next one makes sense. It takes more
+than 0 and at most 60 seconds, such as `/delay 2` or `/delay 0.5`. The channels
+wait too: honk joins them after the last line. A disconnect during a delay
+stops the rest of the list, and the next login runs it again from the top.
+`/delay` works only here: typed, honk refuses it.
+
+```json
+"onConnect": ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+```
+
+```
+376 goose        (end of the MOTD)
+PRIVMSG BotServ :LOGIN goose pw
+                 (3 seconds)
+PRIVMSG bot !op
+JOIN #honk
 ```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
@@ -1292,13 +1337,16 @@ honk protects you from a sender who means harm:
 /dcc send bob ~/notes.txt
 Offering notes.txt (1.2 KB) to bob from 203.0.113.5 port 5000. The offer shows bob your IP address. honk waits 5 minutes for bob to connect. /dcc close 3 cancels it.
 bob connected from 203.0.113.5: sending notes.txt.
-Sent notes.txt to bob (1.2 KB, 640.0 KB/s).
+Sent notes.txt to bob (1.2 KB).
 ```
 
 `/dcc` lists the files you send with how far each one is and its speed, and
-`/dcc close 3` stops one. honk listens on the first free port from `ports`,
-takes only the first connection, and stops listening after it or after 5
-minutes. A folder, a missing or unreadable file, or anything that is not a
+`/dcc close 3` stops one. A file of less than 64 KB shows no speed: its time is
+mostly the connect. Closing an offer that still waits sends bob `DCC REJECT`,
+so a client that knows it, such as irssi or mIRC, stops showing the offer.
+HexChat and WeeChat ignore it. honk listens on the first free port from
+`ports`, takes only the first connection, and stops listening after it or after
+5 minutes. A folder, a missing or unreadable file, or anything that is not a
 regular file (a device, a pipe) is refused before any offer goes out. A symlink
 is followed, as `cat` would, and the offer gives the name you typed. The offer
 gives only the file's name, never its folder.

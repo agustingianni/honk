@@ -17,8 +17,30 @@ export function isUserSender(from: string): boolean {
 /** One character that a nick can hold (RFC 2812, with digits and "-" anywhere). */
 export const NICK_CHAR = /[\w[\]\\`^{}|-]/;
 
-export function isChannelName(name: string): boolean {
-  return /^[#&+!]/.test(name);
+/** The channel types of a server that sends no CHANTYPES in 005 (RFC 2812). */
+export const DEFAULT_CHANTYPES = "#&";
+
+/**
+ * Every channel type IRC defines, for code with no server to ask: a config file, a
+ * link, the arguments of /connect.
+ */
+export const ANY_CHANTYPES = "#&+!";
+
+/**
+ * True when `name` is a channel on a server with these CHANTYPES (see
+ * Isupport.chantypes). On a server with CHANTYPES=#, "+bob" is a nick:
+ *
+ *   isChannelName("#rust", "#&")  -> true
+ *   isChannelName("+bob", "#")    -> false
+ *   isChannelName("+bob", "#&+!") -> true
+ */
+export function isChannelName(name: string, chantypes: string): boolean {
+  return name !== "" && chantypes.includes(name[0]!);
+}
+
+/** The server's CHANTYPES, or the default when there is no server. */
+export function chantypesOf(server?: { chantypes: string }): string {
+  return server?.chantypes ?? DEFAULT_CHANTYPES;
 }
 
 /**
@@ -34,11 +56,15 @@ export function isPersonal(kind: BufferKind): boolean {
   return kind === "dm" || kind === "dcc";
 }
 
-export function bufferKindFor(name: string): BufferKind {
+/** A nick can't start with "=", so "=bob" is only ever a DCC chat (see IrcManager.openDccChat). */
+export function isDccName(name: string): boolean {
+  return name.startsWith("=");
+}
+
+export function bufferKindFor(name: string, chantypes: string): BufferKind {
   if (name === STATUS_BUFFER) return "status";
-  // A nick can't start with "=", so "=bob" is only ever a DCC chat (see IrcManager.openDccChat).
-  if (name.startsWith("=")) return "dcc";
-  return isChannelName(name) ? "channel" : "dm";
+  if (isDccName(name)) return "dcc";
+  return isChannelName(name, chantypes) ? "channel" : "dm";
 }
 
 /**
@@ -200,16 +226,20 @@ export function mentionsHighlight(text: string, words: readonly string[]): boole
  * A target that sends a message to some members of a channel only: one or more
  * STATUSMSG characters, then the channel. Undefined for any other target.
  *
- *   statusTarget("@#honk", "@+")  -> { prefix: "@", channel: "#honk" }
- *   statusTarget("+#honk", "@+")  -> { prefix: "+", channel: "#honk" }
- *   statusTarget("#honk", "@+")   -> undefined
- *   statusTarget("+honk", "@+")   -> undefined (the channel "+honk")
+ *   statusTarget("@#honk", "@+", "#&")    -> { prefix: "@", channel: "#honk" }
+ *   statusTarget("+#honk", "@+", "#&")    -> { prefix: "+", channel: "#honk" }
+ *   statusTarget("#honk", "@+", "#&")     -> undefined
+ *   statusTarget("+honk", "@+", "#&+!")   -> undefined (the channel "+honk")
  */
-export function statusTarget(target: string, statusmsg: string): { prefix: string; channel: string } | undefined {
+export function statusTarget(
+  target: string,
+  statusmsg: string,
+  chantypes: string,
+): { prefix: string; channel: string } | undefined {
   let i = 0;
   while (i < target.length && statusmsg.includes(target[i]!)) i++;
   const channel = target.slice(i);
-  return i > 0 && isChannelName(channel) ? { prefix: target.slice(0, i), channel } : undefined;
+  return i > 0 && isChannelName(channel, chantypes) ? { prefix: target.slice(0, i), channel } : undefined;
 }
 
 /**
@@ -226,8 +256,9 @@ export function statusLine(
   text: string,
   isSelf: boolean,
   statusmsg: string,
+  chantypes: string,
 ): { target: string; text: string } {
-  const st = isSelf ? undefined : statusTarget(target, statusmsg);
+  const st = isSelf ? undefined : statusTarget(target, statusmsg, chantypes);
   return st ? { target: st.channel, text: `[${st.prefix}] ${text}` } : { target, text };
 }
 
@@ -241,7 +272,8 @@ export function routeLine(
   from: string,
   isSelf: boolean,
   statusmsg: string,
+  chantypes: string,
 ): { target: string; text: string } {
-  const line = statusLine(rawTarget, text, isSelf, statusmsg);
-  return isChannelName(line.target) || isSelf ? line : { target: from, text };
+  const line = statusLine(rawTarget, text, isSelf, statusmsg, chantypes);
+  return isChannelName(line.target, chantypes) || isSelf ? line : { target: from, text };
 }

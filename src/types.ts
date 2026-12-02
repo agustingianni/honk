@@ -41,6 +41,8 @@ export interface ServerConfig {
    * the types, such as ["spambot", "*!*@1.2.3.4 ctcp"]. See src/irc/ignore.ts.
    */
   ignore?: string[];
+  /** Slash commands run after each login, before the channels are joined (#363). */
+  onConnect?: string[];
   /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
@@ -354,6 +356,11 @@ export interface ServerState {
    * at the default and takes the server's 005 value. Compare names with it (see nameKey).
    */
   casemapping: Casemapping;
+  /**
+   * The characters a channel name starts with, from CHANTYPES. Like casemapping, each
+   * connection starts at the default ("#&") and takes the server's 005 value.
+   */
+  chantypes: string;
   tls: boolean;
   buffers: Record<string, BufferState>;
   bufferOrder: string[];

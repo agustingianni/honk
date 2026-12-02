@@ -21,6 +21,7 @@ import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
 import { formatMessage, InvalidLineError, isMarker, type Session } from "./protocol/index.ts";
+import { hidePasswords } from "./protocol/redact.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
 /** The command a chat line goes out as: a notice as NOTICE, the rest as PRIVMSG. */
@@ -221,7 +222,8 @@ export class Outbox {
     if (!bufferName) return true;
     updateLines(server, bufferName, new Set([shownId]), (m) => ({
       ...m,
-      text: part.text,
+      // Hidden as the line it takes over was (#427): "IDENTIFY (hidden)".
+      text: hidePasswords(target, part.text),
       ...(tags.msgid && { msgid: tags.msgid }),
       ...(tags.timeFromServer && { timestamp: new Date(tags.time), timeFromServer: true }),
       // A broken server clock: the line keeps the time you sent it, and the echo's

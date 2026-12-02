@@ -2,7 +2,7 @@ import { afterEach, describe, expect, jest, test } from "bun:test";
 import { addBuffer, bufferKey, createBuffer, removeBuffer } from "./buffers.ts";
 import { Demo, type DemoHost, demoServers } from "./demoMode.ts";
 import { DEMO_NETWORKS, DEMO_NICK, DEMO_START } from "./demo.ts";
-import { bufferKindFor, STATUS_BUFFER } from "./names.ts";
+import { bufferKindFor, DEFAULT_CHANTYPES, STATUS_BUFFER } from "./names.ts";
 import type { MessageKind } from "../types.ts";
 
 /**
@@ -18,7 +18,7 @@ function setup() {
     show: (_id, buffer, m) =>
       void shown.push(`${bufferKey(server, buffer)}: ${m.text}${m.delivery === "failed" ? " (not sent)" : ""}`),
     openBuffer: (_id, name, kind) => {
-      if (!server.buffers[bufferKey(server, name)]) addBuffer(server, createBuffer(name, kind ?? bufferKindFor(name)));
+      if (!server.buffers[bufferKey(server, name)]) addBuffer(server, createBuffer(name, kind ?? bufferKindFor(name, DEFAULT_CHANTYPES)));
       return server.buffers[bufferKey(server, name)]!;
     },
     closeBuffer: (_id, name) => void removeBuffer(server, name),

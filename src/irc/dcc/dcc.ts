@@ -58,7 +58,7 @@ import { parseSource } from "../protocol/message.ts";
 import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
 import { type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
-import { formatSize, offerText, parseDccOffer, type DccOffer } from "./offer.ts";
+import { formatSize, offerText, parseDccOffer, rejectText, type DccOffer } from "./offer.ts";
 import { FileSend, listenOnPort, openToSend, sendRoute, type LocalFile } from "./send.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts, type TransferEnd, waitText } from "./transfer.ts";
@@ -102,6 +102,8 @@ export interface DccHost {
   chatNote(serverId: string, buffer: string, text: string): void;
   /** Sends PRIVMSG `nick` :\x01`text`\x01. False when the server is not connected. */
   sendCtcp(serverId: string, nick: string, text: string): boolean;
+  /** Sends NOTICE `nick` :\x01`text`\x01, a CTCP reply. False when the server is not connected. */
+  sendCtcpReply(serverId: string, nick: string, text: string): boolean;
   /** honk's own address on the connection to the server, or undefined. See Link.local. */
   localAddress(serverId: string): string | undefined;
   /** The host of `nick`, as the server showed it, or undefined when honk does not know it. */
@@ -140,6 +142,8 @@ interface Sending {
   passive: boolean;
   send: FileSend;
   token?: string;
+  /** True once the offer went out, so a REJECT may take it back. */
+  offerSent?: boolean;
 }
 
 /**
@@ -272,6 +276,10 @@ export class Dcc {
     }
     const run = this.running.get(id);
     if (action === "close" && run?.serverId === serverId) {
+      // Tell the receiver, whose client still shows the offer, or listens for honk after
+      // a passive answer. Once connected, the closed connection tells it. As irssi does,
+      // not when the offer times out.
+      if (run.kind === "OUT" && run.offerSent && !run.send.started) this.host.sendCtcpReply(serverId, run.to, rejectText(run.offered));
       stop(run, "you closed it");
       return [];
     }
@@ -314,7 +322,7 @@ export class Dcc {
         const { send } = r;
         lines.push(
           send.started
-            ? `${id}: sending ${r.name} to ${to}, ${percent(send.bytes, send.size)} of ${formatSize(send.size)}, ${speed(send.rate)}. /dcc close ${id} stops it`
+            ? `${id}: sending ${r.name} to ${to}, ${percent(send.bytes, send.size)} of ${sizeAndSpeed(send.size, send.rate)}. /dcc close ${id} stops it`
             : r.passive && r.token === undefined
               ? `${id}: connecting to ${to} to send ${r.name} (${formatSize(send.size)}). /dcc close ${id} cancels it`
               : `${id}: offering ${r.name} (${formatSize(send.size)}) to ${to}, waiting for ${r.passive ? `${to}'s answer` : `${to} to connect`}. /dcc close ${id} cancels it`,
@@ -473,6 +481,7 @@ export class Dcc {
         send.cancel("honk is not connected to the server");
         return [];
       }
+      sending.offerSent = true;
       return say(
         `Offering ${what} to ${to} by passive DCC, since ${route.why}: ${to} listens, and honk connects to ${to}, who then sees your IP address. honk waits ${wait} for ${to}'s answer. /dcc close ${id} cancels it.`,
       );
@@ -482,6 +491,7 @@ export class Dcc {
         send.listen(server);
         if (!this.running.has(id)) return;
         if (!this.host.sendCtcp(serverId, nick, offer(route.address, port))) return send.cancel("honk is not connected to the server");
+        sending.offerSent = true;
         show(
           `Offering ${what} to ${to} from ${route.address} port ${port}. The offer shows ${to} your IP address. honk waits ${wait} for ${to} to connect. /dcc close ${id} cancels it.`,
         );
@@ -512,10 +522,10 @@ export class Dcc {
         const other = host && otherHost(host, peer) ? `, not ${to}'s host ${shown(host)}` : "";
         show(`${to} connected from ${peer}${other}: sending ${name}.`);
       },
-      progress: (bytes) => quarters(bytes, (percent) => show(`${name} to ${to}: ${percent}% of ${formatSize(size)}, ${speed(send.rate)}`)),
+      progress: (bytes) => quarters(bytes, (percent) => show(`${name} to ${to}: ${percent}% of ${sizeAndSpeed(size, send.rate)}`)),
       done: (end: TransferEnd) => {
         this.running.delete(id);
-        if (end.ok) return show(`Sent ${name} to ${to} (${formatSize(size)}, ${speed(send.rate)}).`);
+        if (end.ok) return show(`Sent ${name} to ${to} (${sizeAndSpeed(size, send.rate)}).`);
         // Not shown(), which would cut it: the reason is honk's own text, with names cleaned.
         show(`${name} was not sent to ${to}: ${withoutControls(end.reason)}.`, "error");
       },
@@ -636,6 +646,20 @@ function quarterLines(size: number): (bytes: number, line: (percent: number) => 
 /** A speed in bytes per second, as people read it: "1.2 MB/s". */
 function speed(bytesPerSecond: number): string {
   return `${formatSize(Math.round(bytesPerSecond))}/s`;
+}
+
+/** Below this many bytes a send shows no speed: its time is mostly the connect. */
+const SPEED_MIN = 64 * 1024;
+
+/**
+ * The size of a file you send, and its speed when the file is big enough for the speed
+ * to mean something:
+ *
+ *   sizeAndSpeed(300_000, 1_250_000) -> "293.0 KB, 1.2 MB/s"
+ *   sizeAndSpeed(25, 227)            -> "25 bytes"
+ */
+function sizeAndSpeed(size: number, bytesPerSecond: number): string {
+  return size < SPEED_MIN ? formatSize(size) : `${formatSize(size)}, ${speed(bytesPerSecond)}`;
 }
 
 /**

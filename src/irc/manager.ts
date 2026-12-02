@@ -1,4 +1,4 @@
-import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
+import { ConfigError, defaultNick, type LoadedConfig, onConnectDelay, readReloadable, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -15,15 +15,19 @@ import type {
 } from "../types.ts";
 import {
   type Casemapping,
+  ANY_CHANTYPES,
   bufferKindFor,
   casemappingOf,
+  chantypesOf,
   isPersonal,
   viaServer,
   DEFAULT_CASEMAPPING,
+  DEFAULT_CHANTYPES,
   mentionsHighlight,
   mentionsNick,
   nameKey,
   isChannelName,
+  isDccName,
   isUserSender,
   parseCasemapping,
   sameNick,
@@ -182,6 +186,7 @@ import {
   type StsStore,
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
+import { hideYourPasswords } from "./protocol/redact.ts";
 import { parseProxyUrl, type SocksProxy } from "./protocol/socks5.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
@@ -265,6 +270,8 @@ interface ServerControl {
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
+  /** The /delay of the onConnect list (#363), until the lines after it run. */
+  onConnectTimer?: ReturnType<typeof setTimeout>;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
@@ -486,6 +493,12 @@ function setConfig(server: ServerState, config: ServerConfig): void {
   server.config = config;
   server.name = server.networkName || config.name || config.host;
   server.tls = resolvePort(config).tls;
+}
+
+/** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
+function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
+  clearTimeout(ctrl.onConnectTimer);
+  ctrl.onConnectTimer = undefined;
 }
 
 /**
@@ -753,11 +766,7 @@ export class IrcManager {
       options.ctcpReplies === false
         ? undefined
         : new CtcpReplies(
-            {
-              // The background lane, so a reply never delays a line you type.
-              notice: (serverId, nick, text) =>
-                this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
-            },
+            { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },
             options.ctcpTime,
           );
     this.dcc = new Dcc(
@@ -774,6 +783,7 @@ export class IrcManager {
           void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
         sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
+        sendCtcpReply: (serverId, nick, text) => this.ctcpNotice(serverId, nick, `\x01${text}\x01`),
         localAddress: (serverId) => this.liveSession(serverId)?.localAddress,
         hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
         sameNick: (serverId, a, b) => this.key(serverId, a) === this.key(serverId, b),
@@ -875,6 +885,11 @@ export class IrcManager {
   /** The server's casemapping, which decides which names are the same. See nameKey. */
   private casemapping(serverId: string): Casemapping {
     return casemappingOf(this.servers.get(serverId));
+  }
+
+  /** The server's CHANTYPES, which decide which names are channels. See isChannelName. */
+  private chantypes(serverId: string): string {
+    return chantypesOf(this.servers.get(serverId));
   }
 
   /** Your highlight words on a server: the top-level ones, then the server's own (#362). */
@@ -1007,6 +1022,11 @@ export class IrcManager {
   }
 
   /** The Session of a server when it is registered, so it can send. */
+  /** Sends a CTCP reply NOTICE, on the background lane so it never delays a line you type. */
+  private ctcpNotice(serverId: string, nick: string, text: string): boolean {
+    return this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false;
+  }
+
   private liveSession(serverId: string): Session | undefined {
     const session = this.conns.get(serverId)?.session;
     return session?.state.kind === "registered" ? session : undefined;
@@ -1235,6 +1255,7 @@ export class IrcManager {
         status: "disconnected",
         nick: config.nick,
         casemapping: DEFAULT_CASEMAPPING,
+        chantypes: DEFAULT_CHANTYPES,
         // What the Network's mode lines meant at its last 005, so the Lines from the Log
         // read right before the next one comes.
         modeSyntax: this.log?.modeSyntax(config.id),
@@ -1268,10 +1289,12 @@ export class IrcManager {
     });
     // After setNetwork: a Buffer reads its Lines from the Log of its Network.
     for (const nick of openDms) {
-      if (bufferKindFor(nick) === "dm") this.ensureBuffer(config.id, nick, "dm");
+      if (bufferKindFor(nick, this.chantypes(config.id)) === "dm") this.ensureBuffer(config.id, nick, "dm");
     }
     for (const pin of this.pins) {
-      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, undefined, true);
+      // No 005 yet, so a pin keeps the kind every channel type gives it: on IRCnet a
+      // pinned "!chan" is a channel, which honk rejoins.
+      if (pin.serverId === config.id) this.ensureBuffer(config.id, pin.buffer, bufferKindFor(pin.buffer, ANY_CHANTYPES), true);
     }
     if (this.reopen?.serverId === config.id) this.startReopen(config.id);
     this.emit();
@@ -1295,6 +1318,7 @@ export class IrcManager {
     ctrl.stayOff = false;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
 
@@ -1380,6 +1404,7 @@ export class IrcManager {
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
@@ -1431,6 +1456,8 @@ export class IrcManager {
           return this.onState(serverId, conn, ev.state);
         case "registered":
           return this.onRegistered(serverId, ev.nick);
+        case "motd-end":
+          return this.onMotdEnd(serverId, conn.session);
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
@@ -1559,6 +1586,7 @@ export class IrcManager {
 
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
     conn.users.clear();
@@ -1610,6 +1638,7 @@ export class IrcManager {
     // The mode syntax stays: the Lines on screen were read with it, and the Network
     // most likely still uses it. A 005 with PREFIX or CHANMODES replaces it.
     server.casemapping = DEFAULT_CASEMAPPING;
+    server.chantypes = DEFAULT_CHANTYPES;
     this.logRecorder?.registered(serverId);
     this.readMarkerTracker.onConnected(serverId);
     ctrl.markReadFailShown = false;
@@ -1638,6 +1667,49 @@ export class IrcManager {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
+  }
+
+  /**
+   * The MOTD has ended: the casemapping is final, and the Session's rejoin has not gone
+   * out yet. The server's "onConnect" lines (#363) run now, in order, as if typed in its
+   * *status, so they go before every JOIN: the Session's rejoin after a reconnect, and
+   * autojoin at "ready". Not at 001: the 005 lines that come after it could change the
+   * casemapping, and settleCasemapping would forget what these lines wait for, such as
+   * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
+   */
+  private onMotdEnd(serverId: string, session: Session): void {
+    this.settleCasemapping(serverId);
+    // A second 001 on the same link starts the list over.
+    stopOnConnect(this.getControl(serverId));
+    this.runOnConnect(serverId, session, this.servers.get(serverId)?.config.onConnect ?? []);
+  }
+
+  /**
+   * Runs onConnect `lines` up to a "/delay", then the rest after it (#363). While a delay
+   * waits, the Session holds its rejoin and "ready", so the channels join after the last
+   * line; `release` ends that hold. A connection that ends stops the list (stopOnConnect).
+   *
+   *   ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+   *   -> PRIVMSG BotServ, 3 s, PRIVMSG bot, then the JOINs
+   */
+  private runOnConnect(serverId: string, session: Session, lines: readonly string[], release?: () => void): void {
+    const ctrl = this.getControl(serverId);
+    for (const [i, line] of lines.entries()) {
+      const ms = onConnectDelay(line);
+      if (ms === undefined) {
+        this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        continue;
+      }
+      // The config refuses a /delay honk can't use, so this does not happen.
+      if (ms === null) continue;
+      const held = release ?? session.holdRejoin();
+      ctrl.onConnectTimer = setTimeout(() => {
+        ctrl.onConnectTimer = undefined;
+        this.runOnConnect(serverId, session, lines.slice(i + 1), held);
+      }, ms);
+      return;
+    }
+    release?.();
   }
 
   /**
@@ -2019,7 +2091,7 @@ export class IrcManager {
     const by = nickOf(msg) || "Someone";
     const [target, channel = ""] = msg.params;
     if (target !== undefined && !this.same(serverId, target, this.servers.get(serverId)?.nick)) {
-      const inChannel = bufferKindFor(channel) === "channel" && this.hasBuffer(serverId, channel);
+      const inChannel = bufferKindFor(channel, this.chantypes(serverId)) === "channel" && this.hasBuffer(serverId, channel);
       this.pushMessage(
         serverId,
         inChannel ? channel : STATUS_BUFFER,
@@ -2236,7 +2308,7 @@ export class IrcManager {
         // "bob #honk" (RFC 2812 has "#honk bob"): the server sent your /invite. It shows
         // in that channel, if open.
         const [first = "", second = ""] = args;
-        const [channel, nick] = isChannelName(first) ? [first, second] : [second, first];
+        const [channel, nick] = isChannelName(first, this.chantypes(serverId)) ? [first, second] : [second, first];
         const where = this.replyWhere(serverId, channel);
         return void this.pushMessage(serverId, where, makeMessage("system", `Invited ${nick} to ${channel}.`));
       }
@@ -2492,6 +2564,10 @@ export class IrcManager {
         this.logRecorder?.setNetwork(serverId, { casemapping: server.casemapping });
         this.settleCasemapping(serverId);
         this.emit();
+      } else if (key === "CHANTYPES") {
+        // Which names are channels: with CHANTYPES=#, "+bob" is a nick (#370).
+        server.chantypes = session.isupport.chantypes;
+        this.emit();
       } else if (key === "PREFIX" || key === "CHANMODES") {
         modesChanged = true;
       }
@@ -2716,7 +2792,7 @@ export class IrcManager {
   private ensureBuffer(
     serverId: string,
     name: string,
-    kind: BufferKind = bufferKindFor(name),
+    kind: BufferKind = bufferKindFor(name, this.chantypes(serverId)),
     asked = false,
   ): BufferState | null {
     const server = this.servers.get(serverId);
@@ -2907,7 +2983,7 @@ export class IrcManager {
    */
   private renameBuffer(serverId: string, from: string, to: string): void {
     // A nick can't become a DCC chat's name ("=bob"), nor a DCC chat a DM.
-    if (bufferKindFor(from) === "dcc" || bufferKindFor(to) === "dcc") return;
+    if (isDccName(from) || isDccName(to)) return;
     const server = this.servers.get(serverId);
     const old = server && renameBuffer(server, from, to);
     if (old === undefined) return;
@@ -2917,7 +2993,7 @@ export class IrcManager {
 
   /** Merges Buffer `from` into Buffer `into` and removes `from`. See mergeBuffers. */
   private mergeBuffer(serverId: string, from: string, into: string): void {
-    if (bufferKindFor(from) === "dcc" || bufferKindFor(into) === "dcc") return;
+    if (isDccName(from) || isDccName(into)) return;
     const server = this.servers.get(serverId);
     const merged = server && mergeBuffers(server, from, into);
     if (!merged) return;
@@ -3220,6 +3296,7 @@ export class IrcManager {
       isStatus: (serverId, name) => this.same(serverId, name, STATUS_BUFFER),
       key: (serverId, name) => this.key(serverId, name),
       same: (serverId, a, b) => this.same(serverId, a, b),
+      chantypes: (serverId) => this.chantypes(serverId),
       nick: (serverId) => this.servers.get(serverId)?.nick,
       isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
       shownLine: (serverId, bufferName, messageId) =>
@@ -3267,6 +3344,13 @@ export class IrcManager {
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
     // server: a server could send one "from =bob" to fake the chat.
     if (buf.kind === "dcc" && !message.dcc && message.kind !== "system" && message.kind !== "error") return false;
+
+    // Your login to NickServ shows as the Log keeps it: "IDENTIFY (hidden)" (#427).
+    // Before the Replay check, so a History copy matches the hidden line it repeats.
+    if (buf.kind === "dm" && message.from !== undefined) {
+      const text = hideYourPasswords(buf.name, message.from, message.text, casemappingOf(server));
+      if (text !== message.text) message = { ...message, text };
+    }
 
     // A Replay of a line the buffer already has is dropped. See replay.ts.
     const verdict = checkReplay(buf.messages, message, batch);
@@ -3477,7 +3561,7 @@ export class IrcManager {
     if (ctrl) ctrl.missedTargets = undefined;
     if (!server || !ctrl?.missed) return;
     const missed = ctrl.missed;
-    const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId));
+    const nicks = dmTargets(lines, [missed.nick, server.nick], this.casemapping(serverId), this.chantypes(serverId));
     // The list is a hint, not complete (ircv3-specifications#604), so the DMs open on
     // screen ask too.
     const named = new Set(nicks.map((n) => this.key(serverId, n)));
@@ -4171,6 +4255,7 @@ export class IrcManager {
     if (this.reopen?.serverId === serverId) this.reopen = null;
     const ctrl = this.controls.get(serverId);
     if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    if (ctrl) stopOnConnect(ctrl);
     this.servers.delete(serverId);
     this.controls.delete(serverId);
     this.readMarkerTracker.forget(serverId);

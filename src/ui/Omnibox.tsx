@@ -24,7 +24,7 @@ import { type Casemapping, casemappingOf, nameKey, sameNick, viaServer } from ".
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
-import { bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
+import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
@@ -1064,9 +1064,7 @@ export function Omnibox({
       zIndex={100}
       flexDirection="column"
       backgroundColor={theme.bgOverlay}
-      border
-      borderStyle="rounded"
-      customBorderChars={glyphs.border}
+      {...borderProps("rounded")}
       borderColor={theme.borderOverlay}
     >
       {/* Input row */}

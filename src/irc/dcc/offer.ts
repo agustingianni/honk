@@ -172,6 +172,17 @@ export function offerText(offer: DccOffer): string {
 }
 
 /**
+ * The CTCP text that takes back an offer of `file`, sent in a NOTICE. The name has no
+ * quotes, even with a space: irssi and mIRC send it so, and irssi matches it so. Like
+ * offerText, give it only honk's own values (see the NAT helper note in send.ts).
+ *
+ *   rejectText("my notes.txt") -> "DCC REJECT SEND my notes.txt"
+ */
+export function rejectText(file: string): string {
+  return `DCC REJECT SEND ${file}`;
+}
+
+/**
  * A size in bytes as people read it, in units of 1024:
  *
  *   formatSize(1200)       -> "1.2 KB"

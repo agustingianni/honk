@@ -25,7 +25,7 @@ import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
-import { cellWidth, HEADER_HEIGHT, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, cellWidth, HEADER_HEIGHT, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -394,8 +394,7 @@ export const MessageRow = memo(function MessageRow({
         flexGrow={1}
         flexShrink={1}
         paddingLeft={1}
-        border={["left"]}
-        customBorderChars={glyphs.border}
+        {...borderProps("single", ["left"])}
         borderColor={theme.gutter}
       >
         {segments && names ? (
