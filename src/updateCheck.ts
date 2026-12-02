@@ -153,11 +153,12 @@ function installedByScript(): boolean {
 }
 
 /**
- * Starts the check in the background for this binary. It never blocks or throws.
+ * Starts the check in the background for this binary. It never blocks or throws. `args`
+ * is the command line the client reads (runArgs in cli.ts), not process.argv.
  * `proxied`: the config sets a proxy, so honk asks GitHub nothing (#377).
  */
-export function startUpdateCheck(notify: UpdateCheckOptions["notify"], proxied: boolean): void {
-  if (updateCheckDisabled(process.env, VERSION, process.argv.slice(2), proxied)) return;
+export function startUpdateCheck(args: string[], notify: UpdateCheckOptions["notify"], proxied: boolean): void {
+  if (updateCheckDisabled(process.env, VERSION, args, proxied)) return;
   const hint = upgradeHint();
   void checkForUpdate({
     version: VERSION,

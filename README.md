@@ -382,12 +382,85 @@ still to type, what the command does and, before any argument, an example:
 On a narrow screen it shows what fits, the arguments first. Flags such as
 `-notls` show while you type a `-`.
 
+`/topic` works on the channel you are in, or on the one you name first, from any
+buffer of that server:
+
+```
+/topic Release on Friday          sets the topic of this channel
+/topic #rust Release on Friday    sets the topic of #rust
+/topic #rust                      shows the topic of #rust
+/topic -delete #rust              clears the topic of #rust
+```
+
+A topic that starts with a channel name names the channel twice:
+`/topic #rust #rust is the place`.
+
 `/echo` shows your own text in the buffer you are in, and sends nothing. honk
 does not keep it in the Log, so it is gone at the next start:
 
 ```
 /echo deploy at 5
 ```
+
+Some commands also answer to the names other IRC clients use, so a line from
+an irssi or HexChat setup works as it is: `/quote` is `/raw`, and `/ns` and
+`/cs` message NickServ and ChanServ. There is no `/server`: in those clients its
+third word is the server password, and `/connect` would send it as your nick.
+
+```
+/ns identify goose hunter2    same as /msg NickServ identify goose hunter2
+/cs op #honk                  same as /msg ChanServ op #honk
+```
+
+They hide a password as `/msg NickServ` does.
+
+### Open irc:// links with honk
+
+To open `irc://` and `ircs://` links from your browser in honk, make honk the
+handler for them. The handler runs `honk open-link <url>`. This command takes
+exactly one `irc://` or `ircs://` link and no options, so a web page cannot add
+a flag such as `--config` to it. The link then opens like
+`honk ircs://irc.libera.chat/#rust`: its channels wait for you to press Enter,
+and honk does not keep the server for the next start. Anything else stops with
+an error and exit code 2:
+
+```
+$ honk open-link ircs://irc.example.org/ --config /tmp/evil.json
+honk open-link: takes one irc:// or ircs:// link and no options, but got 3 words.
+```
+
+honk needs a terminal, so on Linux the handler starts one. Save this as
+`~/.local/share/applications/honk.desktop`:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=honk
+Comment=IRC client for your terminal
+Exec=honk open-link %u
+Terminal=true
+NoDisplay=true
+MimeType=x-scheme-handler/irc;x-scheme-handler/ircs;
+```
+
+Then make it the handler for both schemes:
+
+```sh
+xdg-mime default honk.desktop x-scheme-handler/irc
+xdg-mime default honk.desktop x-scheme-handler/ircs
+```
+
+`Terminal=true` opens honk in your desktop's default terminal. If `honk` is not
+on the `PATH` of your desktop session, give its full path in `Exec`, such as
+`Exec=/home/you/.local/bin/honk open-link %u`. Each link starts a new honk; honk
+does not hand the link to one that is already running.
+
+If honk refuses a link, it exits at once, and the terminal may close before you
+can read why. To see the error, run the same command in a terminal, such as
+`honk open-link 'ircs://irc.example.org/#chat'`.
+
+On macOS, a link handler must be an app, and honk has none yet. See
+[#457](https://github.com/agustingianni/honk/issues/457).
 
 ### Keys
 
@@ -1020,6 +1093,28 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 
+### Bots
+
+A nick is a bot when its message or notice carries the IRCv3 `bot` tag, or
+when `/whois` says it is one. honk then draws a gear before the nick, on its
+lines and in the user list (`[b]` in ASCII mode):
+
+```text
+14:02      ⚙ci │ build passed
+14:02    alice │ nice
+```
+
+honk keeps the mark for each server until the bot quits. A nick change keeps
+it on the new nick. Lines from a bot count as unread like any other line. To
+leave them out of the unread count, set `countBotUnread` to false:
+
+```json
+{ "countBotUnread": false, "servers": [] }
+```
+
+A bot line that is a mention, such as one that names your nick, still marks
+the buffer and notifies you.
+
 ### Ignore list
 
 `/ignore spambot` hides the lines of `spambot` on the server you are on. They
@@ -1167,6 +1262,24 @@ To let it grow wider, up to 32, or keep it narrower:
 The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
+
+### Short terminals
+
+The headers above the sidebar, the chat and the user list, the input line, and
+the status bar each have a row of padding above and below their text. On a
+terminal with fewer than 30 rows, such as 80x24, they drop it and the chat gets
+6 more rows.
+The switch follows a resize. To choose yourself:
+
+```json
+{ "density": "compact", "servers": [] }
+```
+
+| Value | Padding |
+|---|---|
+| `"auto"` | only with 30 rows or more (the default) |
+| `"comfortable"` | always |
+| `"compact"` | never |
 
 ### Join and part lines
 

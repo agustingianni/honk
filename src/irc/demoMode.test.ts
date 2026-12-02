@@ -125,6 +125,14 @@ describe("Demo.command", () => {
     expect(replies.at(-1)).toBe(`system: ${DEMO_NICK} cleared the topic`);
   });
 
+  test("/topic #channel text sets that channel's topic, without its name, from *status too", () => {
+    const { server, replies, run } = setup();
+    run(`topic ${DEMO_START.buffer} Rust talk`, STATUS_BUFFER);
+    expect(server.buffers[DEMO_START.buffer]!.topic).toBe("Rust talk");
+    run(`topic ${DEMO_START.buffer}`, STATUS_BUFFER);
+    expect(replies.at(-1)).toBe("system: Topic: Rust talk");
+  });
+
   test("/connect says it does not work in the demo; /help goes to the normal handler", () => {
     const { replies, run } = setup();
     expect(run("connect irc.libera.chat")).toBe(true);

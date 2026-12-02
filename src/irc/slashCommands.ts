@@ -25,9 +25,10 @@ import {
   insideOnly,
   isMask,
   modeLines,
+  SERVICE_COMMANDS,
   SLASH_COMMANDS,
   syntax,
-  topicToDelete,
+  parseTopic,
   unbanMasks,
   usage,
 } from "./commands.ts";
@@ -35,7 +36,7 @@ import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
 import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
-import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
+import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
@@ -348,7 +349,7 @@ export class Commands {
       case "WHOWAS":
         return this.host.asking(server.id, "whowas", target);
       case "NAMES":
-        if (more.length === 0 && isChannelName(target, server.chantypes) && !target.includes(",")) this.host.asking(server.id, "names", target);
+        if (more.length === 0 && isOneChannel(target, server.chantypes)) this.host.asking(server.id, "names", target);
         return;
     }
   }
@@ -595,6 +596,12 @@ export class Commands {
         return;
       }
 
+      case "ns":
+      case "cs":
+        // "/ns identify goose pw" is "/msg NickServ identify goose pw".
+        if (!rest) return refuse(usage(cmd));
+        return this.runCommand(`msg ${SERVICE_COMMANDS[cmd]} ${rest}`, on, unattended);
+
       case "msg":
       case "query": {
         if (!server || !activeServerId || !this.host.isTrying(activeServerId)) {
@@ -669,29 +676,29 @@ export class Commands {
       }
 
       case "topic": {
-        // "/topic -delete [#channel]" sends "TOPIC #channel :", which clears it, as in irssi.
-        // A topic that is the word "-delete" alone goes out with /raw.
-        const toDelete = topicToDelete(args, chantypes);
-        const channel = toDelete || activeBuffer;
+        // -delete sends "TOPIC #channel :", which clears it, as in irssi. A topic that is
+        // the word "-delete" alone goes out with /raw.
+        const parsed = parseTopic(args, rest, chantypes);
+        const channel = parsed.channel || activeBuffer;
         if (!activeServerId || !session || !isChannel(channel)) {
           return refuse(channelOnly("topic"));
         }
-        if (toDelete !== undefined) {
+        if (parsed.kind === "delete") {
           session.send("TOPIC", [channel, ""]);
           return;
         }
-        if (!rest) {
-          this.host.asking(activeServerId, "topic", activeBuffer);
-          session.send("TOPIC", [activeBuffer]);
+        if (parsed.kind === "show") {
+          this.host.asking(activeServerId, "topic", channel);
+          session.send("TOPIC", [channel]);
           return;
         }
-        const refused = tooLong(session, "TOPICLEN", "topic", rest);
+        const refused = tooLong(session, "TOPICLEN", "topic", parsed.text);
         if (refused) return refuse(refused);
-        const topic = session.fit("TOPIC", activeBuffer, rest);
+        const topic = session.fit("TOPIC", channel, parsed.text);
         // Nothing fits: an empty TOPIC would clear the topic instead.
         if (!topic) return refuse("Can't set that topic: the channel name leaves no room for it.");
-        session.send("TOPIC", [activeBuffer, topic]);
-        if (topic !== rest) reply(cutNote("topic", topic));
+        session.send("TOPIC", [channel, topic]);
+        if (topic !== parsed.text) reply(cutNote("topic", topic));
         return;
       }
 
@@ -914,7 +921,7 @@ export class Commands {
         if (!session || !server) return refuse(notConnectedText(server));
         const channel = args[0] ?? activeBuffer;
         // NAMES with no channel lists every channel on the network, and "#a,#b" a reply per channel.
-        if (!isChannel(channel) || channel.includes(",")) {
+        if (!isOneChannel(channel, chantypes)) {
           return refuse(`Use /names inside a channel, or name one channel. ${usage("names")}`);
         }
         this.host.asking(server.id, "names", channel);

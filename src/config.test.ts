@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { cliAction } from "./cli.ts";
 import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
@@ -163,6 +164,21 @@ describe("the mouse setting", () => {
       expect(err).toBeInstanceOf(ConfigError);
       expect((err as Error).message).toEndWith(`honk.json: "mouse" must be true or false, not ${value}`);
     }
+  });
+});
+
+describe("the countBotUnread setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "countBotUnread": false, "servers": [] }').countBotUnread).toBe(false);
+    expect(load('{ "countBotUnread": true }').countBotUnread).toBe(true);
+    expect(load('{ "servers": [] }').countBotUnread).toBeUndefined();
+    expect(load('{ "countBotUnread": null }').countBotUnread).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "countBotUnread": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "countBotUnread" must be true or false, not "no"');
   });
 });
 
@@ -352,6 +368,25 @@ describe("the joinPart setting", () => {
       expect(err).toBeInstanceOf(ConfigError);
       expect((err as Error).message).toEndWith(
         `honk.json: "joinPart" must be one of "all", "smart", "none", not ${value}`,
+      );
+    }
+  });
+});
+
+describe("the density setting", () => {
+  test("comes from the file, and is \"auto\" when missing", () => {
+    expect(load('{ "density": "compact", "servers": [] }').density).toBe("compact");
+    expect(load('{ "density": "comfortable", "servers": [] }').density).toBe("comfortable");
+    expect(load('{ "servers": [] }').density).toBe("auto");
+    expect(load(null).density).toBe("auto");
+  });
+
+  test("any other value is a ConfigError", () => {
+    for (const value of ['"dense"', "true", '"Compact"']) {
+      const err = loadError(`{ "density": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "density" must be one of "auto", "comfortable", "compact", not ${value}`,
       );
     }
   });
@@ -681,6 +716,15 @@ describe("a server on the command line", () => {
     expect(config.link).toEqual({ serverId: "irc.oftc.net", channels: ["#oftc", "#asahi-dev"] });
   });
 
+  test("honk open-link gives the link the same rules: its channels wait, and it is not saved (#356)", () => {
+    const action = cliAction(["open-link", "ircs://irc.libera.chat/#rust"]);
+    if (action.kind !== "run") throw new Error(`not a start: ${action.kind}`);
+    const config = load(action.args);
+    expect(config.servers).toMatchObject([{ host: "irc.libera.chat", port: 6697, tls: true, channels: [] }]);
+    expect(config.link).toEqual({ serverId: "irc.libera.chat", channels: ["#rust"] });
+    expect(config.addedServer).toEqual({ id: "irc.libera.chat", nickGiven: false, link: true });
+  });
+
   test("--sasl without a password is an error: honk would connect without logging in (#157)", () => {
     expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal"));
     expect(load(["--server", "irc.example.org", "--sasl", "--password", "p"]).servers[0]).toMatchObject({ password: "p", authMethod: "sasl" });
@@ -824,6 +868,12 @@ describe("a server on the command line", () => {
     const start = () => load(["ircs://irc.libera.chat/%1B%5D52%3Bc%3BaGk%3D%07x"]);
     expect(start).toThrow(ConfigError);
     expect(start).toThrow("The link's channel has a control or invisible character.");
+  });
+
+  test("a link with a space is a ConfigError too (#471)", () => {
+    const start = () => load(["ircs://irc.libera.chat/#x%20y"]);
+    expect(start).toThrow(ConfigError);
+    expect(start).toThrow("The link's channel has a space.");
   });
 });
 

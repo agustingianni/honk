@@ -90,6 +90,12 @@ export interface AppConfig {
    */
   joinPart?: JoinPartMode;
   /**
+   * Whether the headers, the input bar and the status bar keep a row of padding above and below:
+   * "comfortable" keeps it, "compact" drops it, and "auto" (the default) drops it on a
+   * screen with fewer than 30 rows. See isCompact in src/ui/display.ts.
+   */
+  density?: Density;
+  /**
    * The time on each chat line, such as "HH:mm:ss", in the config file or with
    * --timestamps. An unknown format is kept so startup can warn about it. See
    * src/ui/timeFormat.ts.
@@ -109,6 +115,8 @@ export interface AppConfig {
    * unless set to false. See src/irc/ctcpReplies.ts.
    */
   ctcpReplies?: boolean;
+  /** Count a bot's lines in the unread count: true when unset. A Mention still marks the row (#378). */
+  countBotUnread?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
@@ -160,6 +168,10 @@ export type MessageKind =
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
+
+/** The values of the "density" config key. */
+export const DENSITIES = ["auto", "comfortable", "compact"] as const;
+export type Density = (typeof DENSITIES)[number];
 
 /**
  * The values of "images.preview": "click" (the default) shows a placeholder line under
@@ -269,11 +281,15 @@ export interface ChatMessage {
    * DCC chat Buffer, so a server can't fake one. See IrcManager.pushMessage.
    */
   dcc?: boolean;
+  /** A Chat line of a bot: its nick was a bot when it came (#378). It shows a mark. */
+  bot?: boolean;
 }
 
 export interface NickEntry {
   prefix: string;
   nick: string;
+  /** A bot (#378): the user list marks it. See UserLists.markBot. */
+  bot?: boolean;
 }
 
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */

@@ -432,3 +432,83 @@ describe("FakeIrcd LIST", () => {
     expect(names(await list(c))).toEqual(["#rust"]);
   });
 });
+
+describe("FakeIrcd draft/multiline", () => {
+  const ML = ["batch", "echo-message", "message-tags", "draft/multiline"];
+  const joined = async (nick: string, caps: string[]) => {
+    const c = client();
+    await c.register(nick, caps);
+    c.send("JOIN #honk");
+    await c.wait(/ 366 /);
+    return c;
+  };
+
+  test("offers max-bytes and max-lines in the cap value", async () => {
+    irc = await FakeIrcd.start();
+    irc.multiline = { maxBytes: 300, maxLines: 5 };
+    const c = client();
+    c.send("CAP LS 302");
+    expect(await c.wait(/ CAP \* LS /)).toContain("draft/multiline=max-bytes=300,max-lines=5");
+  });
+
+  test("relays a batch as one batch to clients with the cap, and as plain lines to the rest", async () => {
+    irc = await FakeIrcd.start();
+    const a = await joined("goose", ML);
+    const b = await joined("duck", ML);
+    const plain = await joined("swan", []);
+    a.send("BATCH +x draft/multiline #honk");
+    a.send("@batch=x PRIVMSG #honk :one");
+    a.send("@batch=x;draft/multiline-concat PRIVMSG #honk :more");
+    a.send("@batch=x PRIVMSG #honk :two");
+    a.send("BATCH -x");
+    await b.wait(/BATCH -/);
+    const batch = b.lines.slice(b.lines.findIndex((l) => l.includes("BATCH +")));
+    expect(batch[0]).toMatch(/^@msgid=\S+ :goose!\S+ BATCH \+\S+ draft\/multiline #honk$/);
+    expect(batch.slice(1, 4).map((l) => l.replace(/^@batch=\S+?(;|\s)/, "$1"))).toEqual([
+      " :goose!goose@fake.host PRIVMSG #honk :one",
+      ";draft/multiline-concat :goose!goose@fake.host PRIVMSG #honk :more",
+      " :goose!goose@fake.host PRIVMSG #honk :two",
+    ]);
+    // The echo comes back as a batch too.
+    expect(await a.wait(/BATCH \+\S+ draft\/multiline #honk/)).toContain(":goose!");
+    await plain.wait(/:two$/);
+    expect(plain.lines.filter((l) => l.includes("PRIVMSG #honk")).map((l) => l.split(" :").at(-1))).toEqual(["one", "more", "two"]);
+    // History keeps it as one message.
+    a.send("CHATHISTORY LATEST #honk * 10");
+    await a.wait(/BATCH \+\S+ chathistory/);
+    await a.wait(/BATCH -h/);
+    expect(a.lines.filter((l) => / BATCH \+\S+ draft\/multiline/.test(l))).toHaveLength(2);
+  });
+
+  test("refuses a batch over max-lines or max-bytes with FAIL BATCH", async () => {
+    irc = await FakeIrcd.start();
+    irc.multiline = { maxBytes: 10, maxLines: 2 };
+    const a = await joined("goose", ML);
+    a.send("BATCH +x draft/multiline #honk");
+    for (const t of ["a", "b", "c"]) a.send(`@batch=x PRIVMSG #honk :${t}`);
+    a.send("BATCH -x");
+    expect(await a.wait(/FAIL BATCH/)).toContain("FAIL BATCH MULTILINE_MAX_LINES 2");
+    // 10 bytes and the "\n" before "x": 12.
+    a.send("BATCH +y draft/multiline #honk");
+    a.send("@batch=y PRIVMSG #honk :0123456789");
+    a.send("@batch=y PRIVMSG #honk :x");
+    a.send("BATCH -y");
+    expect(await a.wait(/MULTILINE_MAX_BYTES/)).toContain("FAIL BATCH MULTILINE_MAX_BYTES 10");
+  });
+
+  test("another command while a batch is open ends the batch with FAIL, as ergo does; an untagged PRIVMSG goes out on its own", async () => {
+    irc = await FakeIrcd.start();
+    const a = await joined("goose", ML);
+    const b = await joined("duck", ML);
+    a.send("BATCH +x draft/multiline #honk");
+    a.send("@batch=x PRIVMSG #honk :one");
+    a.send("PRIVMSG #honk :plain");
+    a.send("PING :inside");
+    a.send("@batch=x PRIVMSG #honk :two");
+    a.send("BATCH -x");
+    expect(await a.wait(/FAIL BATCH/)).toContain("FAIL BATCH MULTILINE_INVALID :Command not allowed during a multiline batch");
+    await b.wait(/:plain$/);
+    expect(await a.quiet(150)).not.toContainEqual(expect.stringContaining("inside"));
+    expect(b.lines.some((l) => l.includes("BATCH +") || l.endsWith(":one") || l.endsWith(":two"))).toBe(false);
+  });
+});

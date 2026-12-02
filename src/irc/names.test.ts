@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  isOneChannel,
   DEFAULT_CASEMAPPING,
   isChannelName,
   isUserSender,
@@ -130,6 +131,14 @@ describe("mentionsHighlight", () => {
 
   test("no words match nothing", () => {
     expect(mentionsHighlight("honk", [])).toBe(false);
+  });
+});
+
+describe("isOneChannel", () => {
+  test("a list such as #a,#b is not one channel", () => {
+    expect(isOneChannel("#rust", "#&")).toBe(true);
+    expect(isOneChannel("#a,#b", "#&")).toBe(false);
+    expect(isOneChannel("+bob", "#")).toBe(false);
   });
 });
 

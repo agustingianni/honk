@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
+import { tempDir } from "./testTempDir.ts";
 
 describe("cliAction", () => {
   test.each([
-    [[], { kind: "run" }],
-    [["--demo"], { kind: "run" }],
-    [["--server", "irc.libera.chat", "--channel", "#honk"], { kind: "run" }],
+    [[], { kind: "run", args: [] }],
+    [["--demo"], { kind: "run", args: ["--demo"] }],
+    [["--server", "irc.libera.chat", "--channel", "#honk"], { kind: "run", args: ["--server", "irc.libera.chat", "--channel", "#honk"] }],
     [["--help"], { kind: "help" }],
     [["-h"], { kind: "help" }],
     [["upgrade", "--help"], { kind: "help" }],
@@ -14,9 +17,52 @@ describe("cliAction", () => {
     [["upgrade"], { kind: "upgrade" }],
     [["upgarde"], { kind: "unknown", word: "upgarde" }],
     [["irc.libera.chat"], { kind: "unknown", word: "irc.libera.chat" }],
-    [["ircs://irc.libera.chat/#libera"], { kind: "run" }],
+    [["ircs://irc.libera.chat/#libera"], { kind: "run", args: ["ircs://irc.libera.chat/#libera"] }],
   ] as const)("%j", (args, expected) => {
-    expect(cliAction([...args])).toEqual(expected);
+    // `expected` is readonly from "as const"; the action's args are not.
+    expect<unknown>(cliAction([...args])).toEqual(expected);
+  });
+});
+
+describe("open-link", () => {
+  test("takes one irc:// or ircs:// link, and starts as honk <url> does", () => {
+    expect(cliAction(["open-link", "ircs://irc.libera.chat/#rust"])).toEqual({ kind: "run", args: ["ircs://irc.libera.chat/#rust"] });
+    expect(cliAction(["open-link", "IRC://irc.libera.chat"])).toEqual({ kind: "run", args: ["IRC://irc.libera.chat"] });
+  });
+
+  test.each([
+    [[], "no link"],
+    [["ircs://a/#x", "ircs://b/#y"], "two links"],
+    // A link handler that splits an unquoted link must not let a web page add a flag.
+    [["ircs://a/", "--config", "/tmp/evil.json"], "a flag after the link"],
+    [["--server", "evil.example"], "a flag"],
+    [["--help"], "--help"],
+    [["irc.libera.chat"], "a host, not a link"],
+    [["https://example.com/"], "a web link"],
+    [["ircs://"], "a link without a host"],
+    [["ircs://a/#x --config /tmp/evil.json"], "a space inside the one link (#471)"],
+  ] as const)("refuses %j (%s)", (rest) => {
+    expect(cliAction(["open-link", ...rest])).toEqual({ kind: "badOpenLink", text: expect.stringContaining("honk open-link") });
+  });
+});
+
+describe("honk open-link, run as a program", () => {
+  test("refuses a flag after the link before reading it: exit 2, and the config is not read", () => {
+    const dir = tempDir("open-link");
+    // If honk read this --config, it would stop with a config error and exit 1.
+    const evil = join(dir, "evil.json");
+    writeFileSync(evil, "{ not json");
+    const run = Bun.spawnSync([process.execPath, join(import.meta.dir, "index.tsx"), "open-link", "ircs://a/", "--config", evil], {
+      env: { ...process.env, HOME: dir, XDG_CONFIG_HOME: dir, XDG_STATE_HOME: dir, XDG_DATA_HOME: dir, HONK_NO_UPDATE_CHECK: "1" },
+      stdin: "ignore",
+      // If honk ever accepted these words, it would start and never exit without a
+      // terminal. spawnSync blocks the test's own timeout, so kill it here.
+      timeout: 4000,
+    });
+    const stderr = run.stderr.toString();
+    expect(stderr).toBe("honk open-link: takes one irc:// or ircs:// link and no options, but got 3 words.\n");
+    expect(run.stdout.toString()).toBe("");
+    expect(run.exitCode).toBe(2);
   });
 });
 
@@ -27,9 +73,13 @@ describe("help text", () => {
     }
   });
 
+  test("shows honk open-link", () => {
+    expect(HELP).toContain("honk open-link url");
+  });
+
   test("names the commands for an unknown word", () => {
     expect(unknownCommandText("upgarde")).toBe(
-      'honk: unknown command "upgarde". The commands are: upgrade. Run honk --help for more.',
+      'honk: unknown command "upgarde". The commands are: upgrade, open-link. Run honk --help for more.',
     );
   });
 });

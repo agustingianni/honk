@@ -132,6 +132,37 @@ describe("parseConnectArgs", () => {
       keys: { "#caf\u00e9": "cl\u00e9" },
     });
   });
+
+  // No IRC name has a space (RFC 2812), and a comma in a channel or key makes JOIN read
+  // two: "JOIN #x,0" parts you from every channel on many servers. One word each: a link
+  // handler passes the link as one argument, spaces and all.
+  test.each([
+    ["ircs://a/#x --config /tmp/evil.json", "The link's channel has a space."],
+    ["ircs://a/#x%20y", "The link's channel has a space."],
+    ["ircs://a/#ok,#x%20y", "The link's channel has a space."],
+    // U+00A0 NO-BREAK SPACE and U+3000 IDEOGRAPHIC SPACE look like a space too.
+    ["ircs://a/#x%C2%A0y", "The link's channel has a space."],
+    ["ircs://a/#x%E3%80%80y", "The link's channel has a space."],
+    ["ircs://a/#honk?my%20key", "The link's key has a space."],
+    ["ircs://al ex@a/#honk", "The link's nick has a space."],
+    ["ircs://al%20ex@a/#honk", "The link's nick has a space."],
+    ["ircs://evil.example --config x/#y", "The link's host has a space."],
+    ["ircs://evil%20x/#y", "The link's host has a space."],
+    ["ircs://a/#x%2C0", "The link's channel has a comma."],
+    ["ircs://a/#a%2C%23b", "The link's channel has a comma."],
+    ["ircs://a/#honk?k%2Cey", "The link's key has a comma."],
+  ])("refuses %s (#471)", (link, error) => {
+    expect(parseConnectArgs([link])).toBe(error);
+  });
+
+  test("a link's nick and host are %-decoded, and a comma between channels lists them", () => {
+    expect(parseConnectArgs(["ircs://al%5Fex@irc%2Elibera.chat/#a,#b"])).toEqual({
+      host: "irc.libera.chat",
+      tls: true,
+      nick: "al_ex",
+      channels: ["#a", "#b"],
+    });
+  });
 });
 
 describe("parseConnectArgs: IPv6 hosts (#320)", () => {
@@ -163,6 +194,8 @@ describe("parseConnectArgs: IPv6 hosts (#320)", () => {
     expect(parse("ircs://[2001:db8::1]")).toEqual({ host: "2001:db8::1", tls: true, channels: [] });
     // RFC 6874 writes the zone's "%" as "%25" in a URL.
     expect(parse("ircs://[fe80::1%25en0]/")).toEqual({ host: "fe80::1%en0", tls: true, channels: [] });
+    // A number zone is not decoded as "%11", a control character (#471).
+    expect(parse("ircs://[fe80::1%2511]/")).toEqual({ host: "fe80::1%11", tls: true, channels: [] });
   });
 
   test("says what is wrong with a bracketed host", () => {

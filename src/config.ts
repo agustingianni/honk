@@ -14,6 +14,8 @@ import {
   CTCP_TIMES,
   DCC_PASSIVE,
   type DccPassive,
+  DENSITIES,
+  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
@@ -415,6 +417,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (ctcpReplies !== undefined && typeof ctcpReplies !== "boolean") {
     throw new ConfigError(`${path}: "ctcpReplies" must be true or false, not ${JSON.stringify(ctcpReplies)}`);
   }
+  const countBotUnread = parsed.countBotUnread ?? undefined;
+  if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
+    throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
+  }
   const ctcpTime = parsed.ctcpTime ?? undefined;
   if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
     throw new ConfigError(
@@ -443,6 +449,12 @@ function readConfigFile(path: string): AppConfig | null {
   if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
     throw new ConfigError(
       `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
+    );
+  }
+  const density = parsed.density ?? undefined;
+  if (density !== undefined && !DENSITIES.includes(density)) {
+    throw new ConfigError(
+      `${path}: "density" must be one of ${DENSITIES.map((d) => `"${d}"`).join(", ")}, not ${JSON.stringify(density)}`,
     );
   }
   const lagThreshold = parsed.lagThreshold ?? undefined;
@@ -504,10 +516,12 @@ function readConfigFile(path: string): AppConfig | null {
     mouse,
     ascii,
     ctcpReplies,
+    countBotUnread,
     ctcpTime,
     timestamps,
     nickColumnMax,
     joinPart,
+    density,
     lagThreshold,
     logs,
     highlights,
@@ -558,6 +572,7 @@ export interface AddedServer {
 export type LoadedConfig = AppConfig & {
   nickColumnMax: number;
   joinPart: JoinPartMode;
+  density: Density;
   lagThreshold: number | false;
   images: ImageSettings;
   /**
@@ -573,7 +588,8 @@ export type LoadedConfig = AppConfig & {
   link?: { serverId: string; channels: string[]; keys?: Record<string, string> };
 };
 
-export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
+/** `argv` is the command line the client reads (runArgs in cli.ts), not process.argv. */
+export function loadConfig(argv: string[]): LoadedConfig {
   const flags = parseArgs(argv);
 
   // 1. The file given with --config, else the one in your home folder. Never a file in
@@ -690,6 +706,7 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
     ...config,
     nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
     joinPart: config.joinPart ?? "all",
+    density: config.density ?? "auto",
     lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
