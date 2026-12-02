@@ -148,3 +148,50 @@ test("a /join 0 in the lines leaves nothing, and says that it needs you to confi
   expect(texts()).toContain("Leave #honk on lab? Type /join 0 again to leave.");
   expect(irc.received.some((l) => l.command === "PART" || (l.command === "JOIN" && l.params[0] === "0"))).toBe(false);
 });
+
+test("/delay pauses the lines after it, and the channels wait for the last line", async () => {
+  void connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  await until(() => afterLogin().includes("MODE goose +x"));
+  await Bun.sleep(100);
+  expect(afterLogin()).not.toContain("PRIVMSG bot hi");
+  expect(afterLogin()).not.toContain("JOIN #honk");
+  await until(() => afterLogin().includes("JOIN #honk"));
+  expect(afterLogin().slice(0, 3)).toEqual(["MODE goose +x", "PRIVMSG bot hi", "JOIN #honk"]);
+  expect(texts().join("\n")).not.toContain("delay");
+});
+
+test("after a reconnect, the Session's own rejoin waits for the /delay too", async () => {
+  await connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  await reconnect(() => afterLogin().includes("MODE goose +x"));
+  await Bun.sleep(100);
+  expect(afterLogin()).not.toContain("JOIN #honk");
+  await until(() => afterLogin().includes("JOIN #honk"));
+  expect(afterLogin().slice(0, 3)).toEqual(["MODE goose +x", "PRIVMSG bot hi", "JOIN #honk"]);
+});
+
+test("a disconnect during a /delay stops the rest of the list", async () => {
+  void connect(["/raw MODE goose +x", "/delay 0.2", "/msg bot hi"]);
+  await until(() => afterLogin().includes("MODE goose +x"));
+  m.disconnectServer("lab");
+  await Bun.sleep(400);
+  expect(afterLogin()).not.toContain("PRIVMSG bot hi");
+  // Not even tried: the /msg would say "Not connected to lab".
+  expect(texts().join("\n")).not.toContain("Not connected");
+});
+
+test("a drop during a /delay stops the rest: the new connection runs the list once", async () => {
+  void connect(["/raw MODE goose +x", "/delay 0.3", "/msg bot hi"]);
+  await until(() => afterLogin().includes("MODE goose +x"));
+  await reconnect(() => afterLogin().includes("JOIN #honk"));
+  await Bun.sleep(100);
+  // reconnect() forgot what the first connection sent: this is the new one's only line.
+  expect(afterLogin().filter((raw) => raw === "PRIVMSG bot hi")).toEqual(["PRIVMSG bot hi"]);
+});
+
+test("a /delay you type is refused: it works only in onConnect", async () => {
+  await connect([]);
+  m.setActive("lab", STATUS_BUFFER);
+  expect(m.handleInput("/delay 2")).toBe("refused");
+  await Bun.sleep(0);
+  expect(texts().at(-1)).toBe('/delay works only in a server\'s "onConnect" list in the config file, such as "/delay 2".');
+});

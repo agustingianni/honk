@@ -681,6 +681,25 @@ A `/msg` here opens its DM, as a typed one does. A `/msg NickServ IDENTIFY`
 reaches the Log as `IDENTIFY (hidden)`, and `/oper` and `/raw PASS` are never
 written down.
 
+`/delay <seconds>` in the list waits before the next line, for a server that
+needs time to answer one line before the next one makes sense. It takes more
+than 0 and at most 60 seconds, such as `/delay 2` or `/delay 0.5`. The channels
+wait too: honk joins them after the last line. A disconnect during a delay
+stops the rest of the list, and the next login runs it again from the top.
+`/delay` works only here: typed, honk refuses it.
+
+```json
+"onConnect": ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+```
+
+```
+376 goose        (end of the MOTD)
+PRIVMSG BotServ :LOGIN goose pw
+                 (3 seconds)
+PRIVMSG bot !op
+JOIN #honk
+```
+
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera
 lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the

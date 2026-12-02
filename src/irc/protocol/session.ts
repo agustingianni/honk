@@ -312,6 +312,8 @@ interface Attempt {
   fenced: boolean;
   restored: string[];
   readySent: boolean;
+  /** Set by holdRejoin, to its token: the rejoin and `ready` wait for its release. */
+  rejoinHold: number | undefined;
 }
 
 /**
@@ -324,6 +326,8 @@ export class Session implements Disposable {
   private st: SessionState = { kind: "idle" };
   private readonly subscribers = new Set<(ev: ProtocolEvent) => void>();
   private seq = 0;
+  /** The last token of holdRejoin. */
+  private holds = 0;
   private readonly stream: Stream;
   private readonly requests: Requests;
   private readonly channelState: Channels;
@@ -943,6 +947,7 @@ export class Session implements Disposable {
       fenced: false,
       restored: [],
       readySent: false,
+      rejoinHold: undefined,
     };
     this.attempt = a;
     this.caps.reset();
@@ -1147,7 +1152,7 @@ export class Session implements Disposable {
 
   /** Emits `ready` once all of it is over: the MOTD, the NickServ wait, a Bouncer's replay. */
   private checkReady(a: Attempt): void {
-    if (a.ac.signal.aborted || a.readySent || !a.reg.done || !a.motdDone) return;
+    if (a.ac.signal.aborted || a.readySent || !a.reg.done || !a.motdDone || a.rejoinHold !== undefined) return;
     if (a.identifying || a.fence !== undefined) return;
     a.readySent = true;
     this.emit({ kind: "ready", isupport: new Map(this.isupport.entries()), account: a.account, restored: [...a.restored] });
@@ -1181,6 +1186,7 @@ export class Session implements Disposable {
         this.trace({ kind: "note", text: "second 001 on this link: the network behind the Bouncer reconnected" });
         this.isupport.clear();
         a.motdDone = false;
+        a.rejoinHold = undefined;
         a.readySent = false;
         a.fenced = false;
         this.me.nick = m.params[0] ?? this.me.nick;
@@ -1243,6 +1249,33 @@ export class Session implements Disposable {
 
   private afterMotd(a: Attempt): void {
     this.emit({ kind: "motd-end" });
+    if (a.rejoinHold === undefined) this.rejoin(a);
+  }
+
+  /**
+   * Holds the rejoin after the MOTD, and `ready`, until the returned function is called.
+   * Called in a "motd-end" handler, while the app still has lines to send first: a
+   * server's onConnect list with a /delay in it. The release does nothing once this
+   * connection has ended, or a second 001 started over: then nothing is held.
+   *
+   *   session.on("motd-end") -> const release = session.holdRejoin()
+   *   ... 3 s later, the last onConnect line sent -> release(): JOINs, then "ready"
+   */
+  holdRejoin(): () => void {
+    const a = this.attempt;
+    if (!a) return () => {};
+    const token = ++this.holds;
+    a.rejoinHold = token;
+    return () => {
+      if (a.rejoinHold !== token || a !== this.attempt || a.ac.signal.aborted) return;
+      a.rejoinHold = undefined;
+      this.rejoin(a);
+      this.checkReady(a);
+    };
+  }
+
+  /** After the MOTD: our channels again, or through a Bouncer, the fence for its replay. */
+  private rejoin(a: Attempt): void {
     if (this.isBouncer) {
       // BOUNCER_NETID came only in 005, after 001.
       this.startFence(a);

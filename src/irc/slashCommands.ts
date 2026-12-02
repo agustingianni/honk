@@ -977,6 +977,11 @@ export class Commands {
         return;
       }
 
+      case "delay":
+        // The manager runs it between onConnect lines (#363). It is not in the table of
+        // commands, so the command hint never offers it while you type.
+        return refuse(`/delay works only in a server's "onConnect" list in the config file, such as "/delay 2".`);
+
       case "raw": {
         if (!session) return refuse(notConnectedText(server));
         if (!rest) return refuse(usage("raw"));
