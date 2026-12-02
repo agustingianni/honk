@@ -357,6 +357,25 @@ describe("the joinPart setting", () => {
   });
 });
 
+describe("the density setting", () => {
+  test("comes from the file, and is \"auto\" when missing", () => {
+    expect(load('{ "density": "compact", "servers": [] }').density).toBe("compact");
+    expect(load('{ "density": "comfortable", "servers": [] }').density).toBe("comfortable");
+    expect(load('{ "servers": [] }').density).toBe("auto");
+    expect(load(null).density).toBe("auto");
+  });
+
+  test("any other value is a ConfigError", () => {
+    for (const value of ['"dense"', "true", '"Compact"']) {
+      const err = loadError(`{ "density": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "density" must be one of "auto", "comfortable", "compact", not ${value}`,
+      );
+    }
+  });
+});
+
 describe("the images settings", () => {
   test("missing keys take the defaults: a placeholder, nothing loaded until you ask", () => {
     expect(load('{ "servers": [] }').images).toEqual({ preview: "click", protocol: "auto" });

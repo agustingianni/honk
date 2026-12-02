@@ -1086,6 +1086,24 @@ The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
 
+### Short terminals
+
+The headers above the sidebar, the chat and the user list, the input line, and
+the status bar each have a row of padding above and below their text. On a
+terminal with fewer than 30 rows, such as 80x24, they drop it and the chat gets
+6 more rows.
+The switch follows a resize. To choose yourself:
+
+```json
+{ "density": "compact", "servers": [] }
+```
+
+| Value | Padding |
+|---|---|
+| `"auto"` | only with 30 rows or more (the default) |
+| `"comfortable"` | always |
+| `"compact"` | never |
+
 ### Join and part lines
 
 Three or more joins, parts and quits in a row show as one line, such as
