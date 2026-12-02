@@ -190,7 +190,7 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { parseProxyUrl, type SocksProxy } from "./protocol/socks5.ts";
+import { socksProxy } from "./protocol/socks5.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
@@ -539,16 +539,6 @@ function sessionLogin(cfg: ServerConfig) {
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
     ...cfg.clientCert,
   };
-}
-
-/**
- * The proxy of a "proxy" URL. config.ts checked it, so a bad one is a bug: it throws,
- * as honk must never connect straight to a server that should go through a proxy.
- */
-function socksProxy(url: string): SocksProxy {
-  const proxy = parseProxyUrl(url);
-  if (typeof proxy === "string") throw new Error(`the proxy URL ${url} ${proxy}`);
-  return proxy;
 }
 
 /**

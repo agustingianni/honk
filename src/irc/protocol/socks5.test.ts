@@ -198,7 +198,7 @@ test("socks5: an onion is never looked up by honk, and the error says to use soc
   const e = await tcpTransport
     .open({ host: "abcdef.onion", port: 6667, tls: false, proxy: { host: "127.0.0.1", port: proxy.port, resolve: "local" } }, new AbortController().signal)
     .catch((x: unknown) => x);
-  expect((e as Error).message).toBe('only the proxy can look up the onion abcdef.onion: write "socks5h://" in "proxy", not "socks5://"');
+  expect((e as Error).message).toBe('only the proxy can look up the onion abcdef.onion, so "proxy" must start with "socks5h://", not "socks5://"');
   expect(errorCode(e)).toBe(PROXY_ERROR);
   expect(proxy.requests).toEqual([]);
 });

@@ -326,6 +326,8 @@ export const tcpTransport: Transport = {
   },
 
   async fingerprint(t, signal) {
+    // Validation is off on purpose: this only reads the certificate's fingerprint, so
+    // the user can pin it, and closes the socket before anything is written.
     // No client certificate: it would name the user to a server nobody checked.
     const sock = (await connectSocket(t, signal, { rejectUnauthorized: false })) as tls.TLSSocket;
     const fp = sock.getPeerCertificate().fingerprint256;

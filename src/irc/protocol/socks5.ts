@@ -12,6 +12,7 @@
 import { lookup } from "node:dns/promises";
 import { isIP, type Socket } from "node:net";
 import { hostPort } from "../../connectTarget.ts";
+import { bareHost } from "../../net/ip.ts";
 
 export interface SocksProxy {
   readonly host: string;
@@ -42,7 +43,7 @@ export function parseProxyUrl(text: string): SocksProxy | string {
   const scheme = url.protocol;
   if (scheme !== "socks5:" && scheme !== "socks5h:") return 'must start with "socks5://" or "socks5h://"';
   // A URL with a scheme of its own keeps the host as written: "[::1]", "Proxy.Example".
-  const host = url.hostname.replace(/^\[(.*)\]$/, "$1").toLowerCase();
+  const host = bareHost(url).toLowerCase();
   if (!host) return "must name the proxy's host, such as socks5h://127.0.0.1:9050";
   if ((url.pathname !== "" && url.pathname !== "/") || url.search || url.hash) return "must have no path, query or fragment";
   const port = url.port === "" ? DEFAULT_PORT : Number(url.port);
@@ -58,6 +59,27 @@ export function parseProxyUrl(text: string): SocksProxy | string {
   // RFC 1929 gives each one byte for its length.
   if (Buffer.byteLength(username) > 255 || Buffer.byteLength(password) > 255) return "has a user name or password longer than 255 bytes";
   return { host, port, resolve: scheme === "socks5h:" ? "proxy" : "local", ...(username ? { username, password } : {}) };
+}
+
+/**
+ * The proxy of a "proxy" URL that config.ts checked, so a bad one is a bug: it throws,
+ * as honk must never connect straight to a server that should go through a proxy.
+ */
+export function socksProxy(url: string): SocksProxy {
+  const proxy = parseProxyUrl(url);
+  if (typeof proxy === "string") throw new Error(`the proxy URL ${url} ${proxy}`);
+  return proxy;
+}
+
+/**
+ * Why `proxy` can't reach `host`, or undefined: an onion through socks5://, which honk
+ * would look up with your own DNS server, sending it the name and finding nothing.
+ *
+ *   (socks5://..., "abc.onion") -> 'only the proxy can look up the onion abc.onion, so "proxy" must start with "socks5h://", not "socks5://"'
+ */
+export function onionProblem(proxy: SocksProxy, host: string): string | undefined {
+  if (proxy.resolve !== "local" || !isOnion(host)) return undefined;
+  return `only the proxy can look up the onion ${host}, so "proxy" must start with "socks5h://", not "socks5://"`;
 }
 
 /** The `code` of every proxy error, so a test or a caller can tell one apart. */
@@ -167,8 +189,8 @@ export function ipv6Bytes(host: string): Buffer {
  */
 export async function proxyTarget(proxy: SocksProxy, host: string): Promise<string> {
   if (proxy.resolve === "proxy" || isIP(host) !== 0) return host;
-  // A lookup would ask your own DNS server for the onion, and can't find it.
-  if (isOnion(host)) throw proxyError(`only the proxy can look up the onion ${host}: write "socks5h://" in "proxy", not "socks5://"`);
+  const onion = onionProblem(proxy, host);
+  if (onion) throw proxyError(onion);
   return (await lookup(host)).address;
 }
 

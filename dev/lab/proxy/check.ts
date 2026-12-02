@@ -24,7 +24,8 @@ import { join } from "node:path";
 import { loadConfig } from "../../../src/config.ts";
 import { IrcManager } from "../../../src/irc/manager.ts";
 import { STATUS_BUFFER } from "../../../src/irc/names.ts";
-import { parseProxyUrl } from "../../../src/irc/protocol/socks5.ts";
+import { until } from "../../fakeircd/testing.ts";
+import { socksProxy } from "../../../src/irc/protocol/socks5.ts";
 import { tcpTransport, type Link } from "../../../src/irc/protocol/transport.ts";
 
 const here = import.meta.dir;
@@ -85,21 +86,14 @@ interface Case {
 const server = (extra: Record<string, unknown>) => ({ id: "lab", nick: "proxyprobe", ...extra });
 const plainErgo = (extra: Record<string, unknown> = {}) => server({ host: "ergo-plain", port: 6667, tls: false, ...extra });
 
-async function waitFor(check: () => boolean, ms: number): Promise<boolean> {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (check()) return true;
-    await Bun.sleep(50);
-  }
-  return check();
+function waitFor(check: () => boolean, ms: number): Promise<boolean> {
+  return until(check, ms).then(() => true, () => false);
 }
 
 /** A second IRC client, through `proxy`, with its own read loop: the other side of a test. */
 async function rawClient(nick: string, proxy: string, channel: string) {
-  const parsed = parseProxyUrl(proxy);
-  if (typeof parsed === "string") throw new Error(parsed);
   const ac = new AbortController();
-  const link: Link = await tcpTransport.open({ host: "ergo-plain", port: 6667, tls: false, proxy: parsed }, ac.signal);
+  const link: Link = await tcpTransport.open({ host: "ergo-plain", port: 6667, tls: false, proxy: socksProxy(proxy) }, ac.signal);
   const got: string[] = [];
   void (async () => {
     let rest = "";
@@ -127,7 +121,7 @@ async function rawClient(nick: string, proxy: string, channel: string) {
 async function traffic({ m, lines }: Ctx): Promise<string> {
   const bob = await rawClient("bob", `socks5h://${MICRO}`, "#flood");
   try {
-    if (!(await waitFor(() => lines("#flood").some((l) => /bob joined|bob/.test(l)), 10_000))) return "honk did not see bob join";
+    if (!(await waitFor(() => lines("#flood").some((l) => /bob/.test(l)), 10_000))) return "honk did not see bob join";
     for (let i = 1; i <= 2000; i++) bob.link.write(`PRIVMSG #flood :flood ${i}`);
     if (!(await waitFor(() => lines("#flood").at(-1) === "flood 2000", 60_000))) return `the last line is ${JSON.stringify(lines("#flood").at(-1))}`;
     const flood = lines("#flood").filter((l) => l.startsWith("flood "));
@@ -236,7 +230,7 @@ async function run(c: Case): Promise<{ ok: boolean; last: string }> {
   writeFileSync(path, JSON.stringify(c.config));
   const loaded = loadConfig(["--config", path]);
   const m = new IrcManager({
-    ...(c.proxy ?? loaded.proxy ? { proxy: c.proxy ?? loaded.proxy } : {}),
+    proxy: c.proxy ?? loaded.proxy,
     ...(loaded.dcc ? { dcc: loaded.dcc } : {}),
     ...(c.ca ? { protocol: { ca: CERT } } : {}),
   });
