@@ -382,6 +382,13 @@ still to type, what the command does and, before any argument, an example:
 On a narrow screen it shows what fits, the arguments first. Flags such as
 `-notls` show while you type a `-`.
 
+`/echo` shows your own text in the buffer you are in, and sends nothing. honk
+does not keep it in the Log, so it is gone at the next start:
+
+```
+/echo deploy at 5
+```
+
 ### Keys
 
 | Key | What it does |
@@ -699,6 +706,23 @@ PRIVMSG BotServ :LOGIN goose pw
                  (3 seconds)
 PRIVMSG bot !op
 JOIN #honk
+```
+
+In a line, `$nick` is the nick honk logged in with, which is not always your
+`nick`: when the server refuses it, honk takes one from `altNicks`. Only the exact
+lowercase word `$nick` changes: `$nickname`, `$NICK` and `$$` stay as you wrote
+them, so a password with `$` in it is safe.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose", "altNicks": ["goose_"],
+  "onConnect": ["/mode $nick +x"] }
+```
+
+```
+433 goose        (goose is taken)
+001 goose_       (you are goose_)
+376 goose_       (end of the MOTD)
+MODE goose_ +x
 ```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.

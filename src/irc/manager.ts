@@ -1,4 +1,4 @@
-import { ConfigError, defaultNick, type LoadedConfig, onConnectDelay, readReloadable, sameHost, serversFor } from "../config.ts";
+import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -163,6 +163,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
+import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
@@ -1688,6 +1689,7 @@ export class IrcManager {
    * Runs onConnect `lines` up to a "/delay", then the rest after it (#363). While a delay
    * waits, the Session holds its rejoin and "ready", so the channels join after the last
    * line; `release` ends that hold. A connection that ends stops the list (stopOnConnect).
+   * `$nick` in a line is your nick when that line runs, so after a /delay too (withNick).
    *
    *   ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
    *   -> PRIVMSG BotServ, 3 s, PRIVMSG bot, then the JOINs
@@ -1697,7 +1699,8 @@ export class IrcManager {
     for (const [i, line] of lines.entries()) {
       const ms = onConnectDelay(line);
       if (ms === undefined) {
-        this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        const nick = this.servers.get(serverId)?.nick ?? "";
+        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
         continue;
       }
       // The config refuses a /delay honk can't use, so this does not happen.
