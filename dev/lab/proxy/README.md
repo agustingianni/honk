@@ -10,17 +10,21 @@ run at once.
 | Service           | On the host        | What it is                                      |
 |-------------------|--------------------|-------------------------------------------------|
 | `ergo`            | none               | ergo with TLS and STS, at 172.29.77.10          |
-| `ergo-plain`      | none               | the same ergo with STS off, at 172.29.77.11     |
+| `ergo-plain`      | none               | ergo with STS and fakelag off, at 172.29.77.11 and fd00:77::11 |
+| `soju`            | none               | soju, user `goose/ergo`, password `labpass`, TLS on 6697 |
 | `dante`           | `127.0.0.1:17280`  | Dante, no login                                 |
+| `dante-v6`        | `[::1]:17287`      | Dante, on the IPv6 loopback                     |
 | `dante-auth`      | `127.0.0.1:17281`  | Dante, user `alice`, password `s3cret`          |
 | `microsocks`      | `127.0.0.1:17282`  | microsocks 1.0.4, no login                      |
 | `microsocks-auth` | `127.0.0.1:17283`  | microsocks, user `alice`, password `s3cret`     |
+| `silent`          | `127.0.0.1:17286`  | takes the connection and never answers          |
+| `sshd`            | `127.0.0.1:17222`  | for `ssh -D 127.0.0.1:17285`, which check.ts starts |
 | `tor`             | `127.0.0.1:17290`  | Tor's SocksPort, and both ergos as one onion    |
 
-The two ergos are on an internal Docker network with no published port. honk
-can reach them only through a proxy: without one, `ergo` is a name your
-machine can't find. Their certificate is for the name `ergo`, made by
-`setup.sh`.
+The ergos and soju are on an internal Docker network with no published port.
+honk can reach them only through a proxy: without one, `ergo` is a name your
+machine can't find. Their certificate is for the names `ergo` and `soju`, made
+by `setup.sh`.
 
 The onion sends port 6667 to `ergo-plain` and port 6697 to `ergo`'s TLS.
 
@@ -63,12 +67,37 @@ PASS  tor: socks5h to the lab's onion, TLS with a pin
       cuhbd...ppyad.onion:6697 is the HonkLab network.
 ```
 
-The cases: `socks5h` and `socks5`, plain text, TLS checked with the lab's
-certificate, an untrusted certificate, a pin, an STS upgrade, right, wrong and
-missing passwords, a proxy that is down, a closed port and an unknown host
-behind the proxy, a server's own `proxy` over the top-level one, and a proxy
-that stops and starts during a session. The "stops and starts" case runs
-`docker compose stop microsocks` and `start`.
+The cases, for Dante, microsocks and `ssh -D`:
+
+- `socks5h` and `socks5`, with a host name, an IPv4 and an IPv6 address;
+- plain text, TLS checked with the lab's certificate, an untrusted certificate,
+  a pin, and an STS upgrade;
+- a closed port and an unknown host behind the proxy.
+
+And once each:
+
+- right, wrong and missing proxy passwords (Dante and microsocks);
+- a proxy on `[::1]`, a proxy that is down, and one that never answers;
+- a server's own `proxy` over the top-level one;
+- soju with TLS and SASL, with a wrong password, and with a password over plain
+  text (held, then sent with `allowPlaintextPassword`);
+- 2000 lines in from another client, and a paste of 60 lines out;
+- a DCC offer, which must be passive and name no address;
+- microsocks stopped and started during a session (`docker compose stop`, `start`);
+- Tor: the lab's onion in plain text, with TLS and a pin, with a user and
+  password, and `socks5` failing to look up an onion.
+
+## From Linux
+
+The same cases run from a Linux container on the lab's network, with the
+proxies reached by service name. The cases that need the host are left out:
+
+```
+ONION=$(docker compose exec -T tor cat /var/lib/tor/irc/hostname)
+docker run --rm --network honkproxy_out -e PROXY_LAB_NET=1 -e ONION=$ONION \
+  -v "$(git rev-parse --show-toplevel)":/repo:ro -w /repo/dev/lab/proxy \
+  oven/bun:1.4.5-alpine bun check.ts
+```
 
 ## The real UI through Tor
 
@@ -91,4 +120,12 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
   its first connection on arm64. The Dockerfile raises it to 64 KB.
 - Tor's HiddenServicePort takes an IP address, not a host name, so the ergos
   have fixed addresses.
-- Dante logs in with system accounts: its image has a user `alice`.
+- Dante logs in with system accounts: its image has a user `alice`. Its rules
+  say `0/0`, since `0.0.0.0/0` allows no IPv6 target, and it picks its way out
+  by route.
+- Alpine's `sshd_config` says `AllowTcpForwarding no`, and sshd takes the first
+  value, so the Dockerfile deletes that line.
+- Docker gives other containers addresses from the upper half of the subnet:
+  from the same range, one took ergo's fixed address.
+- soju sends no 900 after a SASL login, so honk shows no "Logged in" line:
+  "Connected to soju:6697 (TLS) as goose" means it worked.

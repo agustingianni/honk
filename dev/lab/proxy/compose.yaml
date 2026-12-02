@@ -17,7 +17,7 @@ services:
   ergo-plain:
     image: ghcr.io/ergochat/ergo:v2.19.1
     networks:
-      irc: { ipv4_address: 172.29.77.11 }
+      irc: { ipv4_address: 172.29.77.11, ipv6_address: "fd00:77::11" }
     volumes:
       - ./generated/ircd-nosts.yaml:/ircd/ircd.yaml:ro
       - ./generated/certs:/certs:ro
@@ -27,6 +27,12 @@ services:
     command: ["sockd", "-f", "/etc/sockd-open.conf"]
     networks: [irc, out]
     ports: ["127.0.0.1:17280:1080"]
+  # The same Dante, on the IPv6 loopback of the host.
+  dante-v6:
+    build: ./dante
+    command: ["sockd", "-f", "/etc/sockd-open.conf"]
+    networks: [irc, out]
+    ports: ["[::1]:17287:1080"]
   dante-auth:
     build: ./dante
     command: ["sockd", "-f", "/etc/sockd-auth.conf"]
@@ -42,6 +48,28 @@ services:
     command: ["microsocks", "-p", "1080", "-u", "alice", "-P", "s3cret"]
     networks: [irc, out]
     ports: ["127.0.0.1:17283:1080"]
+  # A bouncer behind the proxies, with TLS and a password login.
+  soju:
+    build: ../soju
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    depends_on: [ergo-plain]
+    networks: [irc]
+    volumes:
+      - ./soju/config:/etc/soju/config:ro
+      - ./soju/entrypoint.sh:/entrypoint.sh:ro
+      - ./generated/certs:/certs:ro
+      - soju-data:/data
+  # For ssh -D: the SSH client on the host is the SOCKS5 proxy (check.ts starts it).
+  sshd:
+    build: ./sshd
+    networks: [irc, out]
+    ports: ["127.0.0.1:17222:22"]
+    volumes:
+      - ./generated/ssh/key.pub:/key.pub:ro
+  silent:
+    build: ./silent
+    networks: [out]
+    ports: ["127.0.0.1:17286:1080"]
   tor:
     build: ./tor
     networks: [irc, out]
@@ -52,10 +80,16 @@ networks:
   # No way out: ergo talks only to the proxies.
   irc:
     internal: true
-    ipam: { config: [{ subnet: 172.29.77.0/24 }] }
+    enable_ipv6: true
+    # Other containers get addresses from the upper half, so none takes ergo's or ergo-plain's.
+    ipam:
+      config:
+        - { subnet: 172.29.77.0/24, ip_range: 172.29.77.128/25 }
+        - { subnet: "fd00:77::/64", ip_range: "fd00:77::8000/113" }
   # The proxies' way out, which Tor needs to reach its relays.
   out: {}
 volumes:
   ergo-data:
   ergo-plain-data:
+  soju-data:
   tor-data:

@@ -96,7 +96,8 @@ test("/reload after /trust: a new channel alone needs no new connection", async 
   await until(() => irc.clientList().some((c) => c.registered));
   expect(m.trust("file", irc.certFingerprint!).kind).toBe("set");
   writeFileSync(configPath, JSON.stringify({ servers: [entry(["#honk"])] }));
-  expect(m.reloadConfig()[0]?.text).toContain(": updated FakeNet.");
+  // "file" until the server names its network "FakeNet": either is fine, a reconnect is not.
+  expect(m.reloadConfig()[0]?.text).toMatch(/: updated (file|FakeNet)\.$/);
 });
 
 test("/reload with a new top-level proxy leaves a disconnected server alone", async () => {

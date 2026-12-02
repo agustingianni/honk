@@ -801,6 +801,10 @@ also to a `.onion` host. A `/reload` with a new `proxy` connects again through
 it. Only the IRC connections go through the proxy. An image preview and a DCC
 connection still go straight from your machine, and show your IP address. honk
 makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+A DCC offer through a proxy is passive and names no address, but the peer
+still sees your address when honk connects to it. The release builds also ask
+GitHub once a day for the latest version, straight from your machine; set
+`HONK_NO_UPDATE_CHECK=1` to turn that off.
 
 ### Log
 
