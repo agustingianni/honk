@@ -906,6 +906,23 @@ client certificate, which you add to your account first, without Tor
 
 An onion with a self-signed certificate works with `tlsFingerprint`.
 
+#### Over SSH
+
+`ssh -D` turns an SSH host into a SOCKS5 proxy:
+
+```sh
+ssh -N -D 1080 myhost
+```
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080" }
+```
+
+Use `socks5h://`, so the SSH host looks up the server's name. TLS still goes
+end to end to the IRC server, and the certificate check sees its real name,
+unlike with an `ssh -L` tunnel to `127.0.0.1`. With `socks5://`, honk looks
+the name up itself, outside the tunnel.
+
 ### Log
 
 honk keeps a log of your chats on disk, in one SQLite file:
