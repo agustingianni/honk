@@ -9,14 +9,16 @@
 // input) are not in the table. FIXED_KEYS lists them, so a binding can be checked
 // against them.
 
+import type { KeyEvent } from "@opentui/core";
 import { glyphs } from "./ui/glyphs.ts";
 
 /**
  * Where an action's key works, so two actions may share a key when they never
  * work at the same time.
  *
- * - "app": everywhere, also with the omnibox open.
- * - "main": the chat view, the input focused, no omnibox open.
+ * - "app": also with the omnibox open. Not while the image preview is open: any
+ *   key closes it.
+ * - "main": the chat view, with no omnibox, image preview or Context view open.
  * - "channelList": the channel list in the omnibox.
  */
 export type Scope = "app" | "main" | "channelList";
@@ -27,16 +29,18 @@ export interface Binding {
   scope: Scope;
   /** What the key does, to finish "To ... with Option+W". */
   does: string;
+  /** The slash command that does the same, for text that names a way to do it when the key is unbound. */
+  command?: string;
 }
 
 export const DEFAULT_BINDINGS = {
   omnibox: { keys: ["ctrl+k"], scope: "app", does: "open the omnibox" },
-  search: { keys: ["ctrl+f"], scope: "app", does: "search your chat logs" },
-  preview: { keys: ["ctrl+o"], scope: "main", does: "show the newest image link" },
+  search: { keys: ["ctrl+f"], scope: "app", does: "search your chat logs", command: "/search" },
+  preview: { keys: ["ctrl+o"], scope: "main", does: "show the newest image link", command: "/preview" },
   toggleSidebar: { keys: ["ctrl+b"], scope: "main", does: "show or hide the sidebar" },
   toggleUserList: { keys: ["alt+u"], scope: "main", does: "show or hide the user list" },
-  listChannels: { keys: ["alt+l"], scope: "main", does: "open the channel list" },
-  closeBuffer: { keys: ["alt+w"], scope: "main", does: "close this buffer" },
+  listChannels: { keys: ["alt+l"], scope: "main", does: "open the channel list", command: "/list" },
+  closeBuffer: { keys: ["alt+w"], scope: "main", does: "close this buffer", command: "/close" },
   previousBuffer: { keys: ["alt+up"], scope: "main", does: "go to the buffer above" },
   nextBuffer: { keys: ["alt+down"], scope: "main", does: "go to the buffer below" },
   pin1: { keys: ["alt+1"], scope: "main", does: "go to pin 1" },
@@ -54,13 +58,18 @@ export const DEFAULT_BINDINGS = {
 
 export type Action = keyof typeof DEFAULT_BINDINGS;
 export type Bindings = Readonly<Record<Action, Binding>>;
+/** The actions that a slash command also does: keyOr can always name a way to do them. */
+export type CommandAction = {
+  [A in Action]: (typeof DEFAULT_BINDINGS)[A] extends { command: string } ? A : never;
+}[Action];
 
-export const PIN_ACTIONS = ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin7", "pin8", "pin9"] as const;
+export const PIN_ACTIONS = ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin7", "pin8", "pin9"] as const satisfies readonly Action[];
 
 /**
  * Keys honk keeps for itself, and why. A binding must not use one of these in a scope
- * where it works. Ctrl+K, Ctrl+F and Ctrl+B are missing on purpose: the input has
- * them too, but honk's own actions take them.
+ * where it works. Only the clash checks read this list: the handlers test these keys
+ * themselves. Ctrl+K, Ctrl+F and Ctrl+B are missing on purpose: the input has them
+ * too, but honk's own actions take them.
  */
 export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string }[] = [
   { key: "ctrl+c", scope: "app", why: "quits, or copies the selection" },
@@ -111,7 +120,7 @@ const MODIFIERS = ["ctrl", "alt", "shift"] as const;
  *   parseKey("hyper+w")       -> undefined
  */
 export function parseKey(text: string): KeySpec | undefined {
-  // "ctrl++" would be the plus key; split on "+" only before the last part.
+  // The plus key cannot be bound: "ctrl++" splits into an empty name.
   const parts = text.toLowerCase().split("+");
   const name = parts.pop();
   if (!name) return undefined;
@@ -126,31 +135,24 @@ export function parseKey(text: string): KeySpec | undefined {
 }
 
 /** The parts of a key event that matches looks at, so tests can build one. */
-export interface KeyPress {
-  name: string;
-  ctrl: boolean;
-  meta: boolean;
-  option?: boolean;
-  shift: boolean;
-}
+export type KeyPress = Pick<KeyEvent, "name" | "ctrl" | "meta" | "shift"> & Partial<Pick<KeyEvent, "option">>;
 
 /**
- * Whether `key` is `spec`. Alt arrives as meta or option, depending on the terminal.
- * A modifier the spec does not name is ignored, as honk's key checks always did:
- * Alt+W also matches with Shift held, which caps lock can cause.
+ * Whether `key` is `spec`, with exactly its modifiers: Shift+Alt+Up is not Alt+Up,
+ * so it only scrolls the chat (Shift+Up) and does not also switch the buffer. Alt
+ * arrives as meta or option, depending on the terminal. A letter typed with Shift or
+ * caps lock arrives as the capital, "W", so it never matches "alt+w" either way.
  */
-export function keyIs(key: KeyPress, spec: KeySpec): boolean {
-  if (key.name !== spec.name) return false;
-  if (spec.ctrl && !key.ctrl) return false;
-  if (spec.alt && !(key.meta || key.option)) return false;
-  if (spec.shift && !key.shift) return false;
-  return true;
+function keyIs(key: KeyPress, spec: KeySpec): boolean {
+  return (
+    key.name === spec.name &&
+    key.ctrl === spec.ctrl &&
+    (key.meta || !!key.option) === spec.alt &&
+    key.shift === spec.shift
+  );
 }
 
-/**
- * Whether two keys are the same key, for the check that no two actions share one.
- * Exact: "alt+w" and "ctrl+w" differ, although Ctrl+Alt+W is both to keyIs.
- */
+/** Whether two keys are the same key, as keyIs reads them: for the clash checks. */
 export function sameKey(a: KeySpec, b: KeySpec): boolean {
   return a.name === b.name && sameModifiers(a, b);
 }
@@ -160,21 +162,38 @@ export function scopesOverlap(a: Scope, b: Scope): boolean {
   return a === b || a === "app" || b === "app";
 }
 
-// The bindings in use. Today always the defaults; config overrides will set them.
+// The bindings in use, and their keys taken apart once, not at every key press.
+// Today always the defaults; config overrides will set them.
 let current: Bindings = DEFAULT_BINDINGS;
+let parsed = parseAll(current);
+
+/** The keys of each action that parseKey can read. Config checks will refuse the others. */
+function parseAll(bindings: Bindings): Record<Action, KeySpec[]> {
+  const out = {} as Record<Action, KeySpec[]>;
+  for (const action of Object.keys(bindings) as Action[]) {
+    out[action] = bindings[action].keys.flatMap((text) => parseKey(text) ?? []);
+  }
+  return out;
+}
 
 /** Sets the bindings in use. index.tsx calls it once; tests reset with applyBindings(). */
 export function applyBindings(bindings: Bindings = DEFAULT_BINDINGS): void {
   current = bindings;
+  parsed = parseAll(bindings);
 }
 
-export function currentBindings(): Bindings {
-  return current;
+/** What `action` does: "close this buffer". */
+export function does(action: Action): string {
+  return current[action].does;
 }
 
-/** The keys of `action` that parseKey can read. Config checks will refuse the others. */
 function specs(action: Action): KeySpec[] {
-  return current[action].keys.flatMap((text) => parseKey(text) ?? []);
+  return parsed[action];
+}
+
+/** The action that has exactly the key `spec`, or undefined. */
+export function actionFor(spec: KeySpec): Action | undefined {
+  return (Object.keys(parsed) as Action[]).find((action) => specs(action).some((s) => sameKey(s, spec)));
 }
 
 /** Whether `key` is one of the keys of `action`. */
@@ -193,19 +212,14 @@ export function pinFor(key: KeyPress): number | undefined {
 // from a Mac to Linux, it says "Alt+L".
 
 /** Whether honk runs on macOS. index.tsx sets it with applyPlatform; tests keep false. */
-const platform = { mac: false };
+let mac = false;
 
 export function applyPlatform(name: NodeJS.Platform): void {
-  platform.mac = name === "darwin";
+  mac = name === "darwin";
 }
 
 export function isMac(): boolean {
-  return platform.mac;
-}
-
-/** "Alt+L", or "Option+L" on macOS. */
-export function altKey(key: string): string {
-  return `${platform.mac ? "Option" : "Alt"}+${key}`;
+  return mac;
 }
 
 const KEY_NAMES: Record<string, string> = {
@@ -235,7 +249,7 @@ function keyLabel(name: string): string {
  */
 export function formatKey(spec: KeySpec, form: "long" | "short" = "long", name = keyLabel(spec.name)): string {
   let text = spec.shift ? `Shift+${name}` : name;
-  if (spec.alt) text = altKey(text);
+  if (spec.alt) text = `${mac ? "Option" : "Alt"}+${text}`;
   if (spec.ctrl) text = form === "short" && !spec.alt && !spec.shift ? `^${text}` : `Ctrl+${text}`;
   return text;
 }
@@ -246,22 +260,32 @@ export function keyName(action: Action, form: "long" | "short" = "long"): string
   return spec && formatKey(spec, form);
 }
 
+/**
+ * How to do `action`, for a sentence: its key, or its slash command when it has no
+ * key. Config can change an action's keys, not its command.
+ *
+ *   keyOr("search") -> "Ctrl+F", or "/search" with the key unbound
+ */
+export function keyOr(action: CommandAction, form: "long" | "short" = "long"): string {
+  return keyName(action, form) ?? DEFAULT_BINDINGS[action].command;
+}
+
 function sameModifiers(a: KeySpec, b: KeySpec): boolean {
   return a.ctrl === b.ctrl && a.alt === b.alt && a.shift === b.shift;
 }
 
 /**
  * One hint for the keys of pins 1 to `last`: "Alt+1" for one pin, "Alt+1-3" when they
- * are the same modifiers on the digits 1 to `last`. Otherwise the key of pin 1, or
- * undefined when it has none.
+ * are the same modifiers on the digits 1 to `last`. Otherwise undefined: no one key
+ * names them all.
  */
-export function pinRangeName(last: number, form: "long" | "short" = "short"): string | undefined {
+export function pinRangeName(last: number): string | undefined {
   const keys = PIN_ACTIONS.slice(0, last).map((action) => specs(action)[0]);
   const [first] = keys;
   if (!first) return undefined;
+  if (last === 1) return formatKey(first, "short");
   const digits = keys.every((spec, i) => spec?.name === String(i + 1) && sameModifiers(spec, first));
-  if (last === 1 || !digits) return formatKey(first, form);
-  return formatKey(first, form, `1-${last}`);
+  return digits ? formatKey(first, "short", `1-${last}`) : undefined;
 }
 
 /**
@@ -269,18 +293,12 @@ export function pinRangeName(last: number, form: "long" | "short" = "short"): st
  * arrows from glyphs) when they are the same modifiers on Up and Down, otherwise both
  * names, or whichever one has a key.
  */
-export function switchBufferName(form: "long" | "short" = "short"): string | undefined {
+export function switchBufferName(): string | undefined {
   const [prev] = specs("previousBuffer");
   const [next] = specs("nextBuffer");
   if (prev && next && prev.name === "up" && next.name === "down" && sameModifiers(prev, next)) {
-    return formatKey(prev, form, glyphs.upDown);
+    return formatKey(prev, "short", glyphs.upDown);
   }
-  const names = [prev, next].flatMap((spec) => (spec ? [formatKey(spec, form)] : []));
+  const names = [prev, next].flatMap((spec) => (spec ? [formatKey(spec, "short")] : []));
   return names.length > 0 ? names.join(" ") : undefined;
-}
-
-/** "Also Option+W", or undefined when the action has no key. For the help of a slash command. */
-export function alsoKey(action: Action): string | undefined {
-  const name = keyName(action);
-  return name && `Also ${name}`;
 }

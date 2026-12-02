@@ -9,6 +9,7 @@ import {
   FIXED_KEYS,
   formatKey,
   keyName,
+  keyOr,
   type KeyPress,
   matches,
   parseKey,
@@ -19,6 +20,7 @@ import {
   scopesOverlap,
   switchBufferName,
 } from "./keys.ts";
+import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { optionKeyHint } from "./optionKeyHint.ts";
 
 afterEach(() => {
@@ -54,12 +56,14 @@ test("parseKey takes a key apart and refuses what it cannot read", () => {
   expect(parseKey("ctrl+")).toBeUndefined();
 });
 
-test("Alt arrives as meta or as option, and other modifiers are ignored, as before", () => {
+test("Alt arrives as meta or as option, and the modifiers must be exactly the key's", () => {
   expect(matches(press("w", { meta: true }), "closeBuffer")).toBe(true);
   expect(matches(press("w", { option: true }), "closeBuffer")).toBe(true);
-  // Caps lock can add Shift in a terminal without the kitty keyboard protocol.
-  expect(matches(press("w", { meta: true, shift: true }), "closeBuffer")).toBe(true);
   expect(matches(press("w", { ctrl: true }), "closeBuffer")).toBe(false);
+  expect(matches(press("w", { ctrl: true, meta: true }), "closeBuffer")).toBe(false);
+  // Shift+Alt+Up scrolls the chat (Shift+Up), and must not also switch the buffer.
+  expect(matches(press("up", { meta: true, option: true, shift: true }), "previousBuffer")).toBe(false);
+  expect(matches(press("up", { meta: true, option: true }), "previousBuffer")).toBe(true);
   expect(matches(press("w"), "closeBuffer")).toBe(false);
   expect(matches(press("k", { ctrl: true }), "omnibox")).toBe(true);
 });
@@ -87,7 +91,8 @@ test("the pin and switch hints join their keys when they can", () => {
   expect(switchBufferName()).toMatch(/^Alt\+/);
 
   applyBindings(withKeys({ pin2: ["ctrl+2"] }));
-  expect(pinRangeName(3)).toBe("Alt+1");
+  expect(pinRangeName(3)).toBeUndefined();
+  expect(pinRangeName(1)).toBe("Alt+1");
   applyBindings(withKeys({ pin1: [] }));
   expect(pinRangeName(3)).toBeUndefined();
 
@@ -151,4 +156,18 @@ test("the README names every default key", () => {
   const missing = ACTIONS.filter((action) => !pins.has(action) && !readme.includes(keyName(action)!));
   expect(missing).toEqual([]);
   expect(readme).toContain(`${keyName("pin1")} to ${keyName("pin9")}`);
+});
+
+test("keyOr names the slash command when the key is unbound", () => {
+  expect(keyOr("search")).toBe("Ctrl+F");
+  expect(keyOr("search", "short")).toBe("^F");
+  applyBindings(withKeys({ search: [] }));
+  expect(keyOr("search")).toBe("/search");
+});
+
+test("/help names the key of a command while it has one", () => {
+  const close = SLASH_COMMANDS.find((c) => c.name === "close")!;
+  expect(description(close)).toBe("Close a channel or DM. Also Alt+W. In *status, close the server, and forget one you added");
+  applyBindings(withKeys({ closeBuffer: [] }));
+  expect(description(close)).toBe("Close a channel or DM. In *status, close the server, and forget one you added");
 });

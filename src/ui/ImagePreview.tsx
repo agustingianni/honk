@@ -14,7 +14,7 @@
 
 import { type NativeImage, resolveImageRenderProtocol, RGBA } from "@opentui/core";
 import { useKeyboard, useRenderer } from "@opentui/react";
-import { keyName } from "../keys.ts";
+import { keyOr } from "../keys.ts";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
 import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
@@ -100,8 +100,7 @@ export function newestImageLink(messages: readonly ChatMessage[]): string | unde
 export function ImageLinkLines({ links, lineId }: { links: readonly string[]; lineId: string }) {
   const preview = useContext(ImagePreviewContext);
   if (!preview) return null;
-  const key = keyName("preview");
-  const how = preview.mouse ? "click to view" : key ? `${key} shows the newest` : "/preview shows the newest";
+  const how = preview.mouse ? "click to view" : `${keyOr("preview")} shows the newest`;
   return (
     <>
       {links.map((href) => (

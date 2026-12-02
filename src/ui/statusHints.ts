@@ -40,19 +40,17 @@ export interface StatusHintOptions {
 function pinHint(pinCount: number): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
-  const key = pinRangeName(last);
-  return key ? [{ key, label: last === 1 ? "pin" : "pins", priority: 5 }] : [];
+  return hintFor(pinRangeName(last), last === 1 ? "pin" : "pins", 5);
 }
 
-function switchHint(): Hint[] {
-  const key = switchBufferName();
-  return key ? [{ key, label: "switch", priority: 2 }] : [];
-}
-
-/** A hint for `action`, or none when it has no key (or `shown` is false). */
-function hint(action: Action, label: string, priority: number, shown = true): Hint[] {
-  const key = shown ? keyName(action, "short") : undefined;
+/** A hint, or none when there is no key to name (an action without a binding). */
+function hintFor(key: string | undefined, label: string, priority: number): Hint[] {
   return key ? [{ key, label, priority }] : [];
+}
+
+/** The hint for `action`, or none when it has no key or `shown` is false. */
+function hint(action: Action, label: string, priority: number, shown = true): Hint[] {
+  return shown ? hintFor(keyName(action, "short"), label, priority) : [];
 }
 
 /**
@@ -68,7 +66,7 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     ...hint("toggleSidebar", "sidebar", 3, o.sidebarFits),
     ...hint("toggleUserList", "users", 4, o.nicklistFits),
     ...hint("listChannels", "channels", 4.5, o.canListChannels),
-    ...switchHint(),
+    ...hintFor(switchBufferName(), "switch", 2),
     ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
   ];

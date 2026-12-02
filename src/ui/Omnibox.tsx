@@ -1,6 +1,6 @@
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { keyName, matches } from "../keys.ts";
+import { keyName, keyOr, matches } from "../keys.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
@@ -595,7 +595,7 @@ export function Omnibox({
         mode("help-slash", "/", theme.cyan, "Run a slash command, with its usage shown", "/"),
         mode("help-users", "@", theme.accentAlt, "Find a user and open a DM", "@"),
         mode("help-channels", "#", theme.cyan, "Filter channels or join a new #channel", "#"),
-        { ...searchRow("help-search", keyName("search", "short") ?? "/search"), labelColor: theme.green, detail: "Search your chat logs" },
+        { ...searchRow("help-search", keyOr("search", "short")), labelColor: theme.green, detail: "Search your chat logs" },
       ]);
     }
 

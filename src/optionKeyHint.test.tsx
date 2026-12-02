@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { altKey, applyPlatform } from "./keys.ts";
+import { applyPlatform, keyName } from "./keys.ts";
 import { optionKeyHint } from "./optionKeyHint.ts";
-import { SLASH_COMMANDS } from "./irc/commands.ts";
+import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { renderApp } from "./testApp.tsx";
 import { statusHints } from "./ui/statusHints.ts";
@@ -68,10 +68,10 @@ test("each Option key honk uses has its character", () => {
 test("keys are named Option on macOS and Alt elsewhere", () => {
   const all = { sidebarFits: true, nicklistFits: true, canListChannels: true, pinCount: 3, update: null };
   const keys = () => statusHints(all, 200).map((h) => h.key);
-  expect(altKey("L")).toBe("Alt+L");
+  expect(keyName("listChannels")).toBe("Alt+L");
   expect(keys()).toContain("Alt+1-3");
   applyPlatform("darwin");
-  expect(altKey("L")).toBe("Option+L");
-  expect(SLASH_COMMANDS.find((c) => c.name === "list")?.more).toBe("Also Option+L");
+  expect(keyName("listChannels")).toBe("Option+L");
+  expect(description(SLASH_COMMANDS.find((c) => c.name === "list")!)).toBe("List and search this server's channels. Also Option+L");
   expect(keys()).toEqual(expect.arrayContaining(["Option+U", "Option+L", "Option+1-3"]));
 });

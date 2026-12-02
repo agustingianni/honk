@@ -1,7 +1,7 @@
 // What to say when a Mac terminal types a character for an Option key instead of
 // sending Alt.
 
-import { type Action, currentBindings, isMac, keyName, parseKey, sameKey } from "./keys.ts";
+import { actionFor, does, formatKey, isMac, keyName, parseKey } from "./keys.ts";
 
 /**
  * What a Mac terminal types for Option keys, when the terminal does not send Option
@@ -42,20 +42,14 @@ export function optionKeyHint(typed: string): string | undefined {
   const letter = isMac() ? OPTION_CHARS[typed] : undefined;
   if (!letter) return undefined;
   const option = parseKey(`alt+${letter}`)!;
-  const bindings = currentBindings();
-  const action = (Object.keys(bindings) as Action[]).find((a) =>
-    bindings[a].keys.some((k) => {
-      const spec = parseKey(k);
-      return spec !== undefined && sameKey(spec, option);
-    }),
-  );
+  const action = actionFor(option);
   if (!action) return undefined;
-  const key = `Option+${letter.toUpperCase()}`;
+  const key = formatKey(option);
   const omnibox = keyName("omnibox");
   // The user may have typed it on purpose, so this says what the key does, not that
   // something is wrong.
   return (
     `"${typed}" is what ${key} types when the terminal does not send Option as Alt. ` +
-    `To ${bindings[action].does} with ${key}, see "Option on macOS" in the README, or use the omnibox${omnibox ? ` (${omnibox})` : ""}.`
+    `To ${does(action)} with ${key}, see "Option on macOS" in the README, or use the omnibox${omnibox ? ` (${omnibox})` : ""}.`
   );
 }
