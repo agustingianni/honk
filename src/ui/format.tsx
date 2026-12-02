@@ -160,7 +160,9 @@ function splitSegmentUrls(seg: FormattedSegment): FormattedSegment[] {
  * The "\n" of a draft/multiline message shows as a space, so the text stays on one
  * row (a notification, a topic). With `lineBreaks`, for a chat line, it stays a line
  * break, in a segment of its own, and formatting ends there: each line of the batch
- * starts fresh for a client without draft/multiline, and honk shows what it shows.
+ * starts fresh for a client without draft/multiline, and honk shows what it shows. A
+ * draft/multiline-concat part continues its line, so formatting runs on across it.
+ * Blank lines at the start and the end go, and a run of them shows as one.
  *
  *   parseIrcText("\x02a\nb", { lineBreaks: true }) -> [{ "a", bold }, { "\n" }, { "b" }]
  */
@@ -294,10 +296,31 @@ export function parseIrcText(input: string, o: { lineBreaks?: boolean } = {}): F
   flush();
 
   const finalSegments: FormattedSegment[] = [];
-  for (const seg of rawSegments) {
+  for (const seg of o.lineBreaks ? withoutBlankRuns(rawSegments) : rawSegments) {
     finalSegments.push(...splitSegmentUrls(seg));
   }
   return finalSegments;
+}
+
+/**
+ * The lines of `segments` (split at "\n" segments) without blank lines at the start
+ * and the end, and with each run of blank lines cut to one, so a batch of blank lines
+ * can't push the chat off the screen. A line of spaces or formatting codes is blank.
+ *
+ *   "\nhi\n\n\n\nthere\n" -> "hi\n\nthere"
+ */
+function withoutBlankRuns(segments: FormattedSegment[]): FormattedSegment[] {
+  const lines: FormattedSegment[][] = [[]];
+  for (const seg of segments) {
+    if (seg.text === "\n") lines.push([]);
+    else lines.at(-1)!.push(seg);
+  }
+  const blank = (line: FormattedSegment[]) => line.every((seg) => seg.text.trim() === "");
+  const kept = lines.filter((line, i) => !blank(line) || (i > 0 && !blank(lines[i - 1]!)));
+  while (kept.length > 0 && blank(kept[0]!)) kept.shift();
+  while (kept.length > 0 && blank(kept.at(-1)!)) kept.pop();
+  // A blank line that stays shows empty, without its spaces.
+  return kept.flatMap((line, i) => [...(i > 0 ? [{ text: "\n" }] : []), ...(blank(line) ? [] : line)]);
 }
 
 /**

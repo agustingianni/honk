@@ -50,6 +50,13 @@ describe("lineBreaks: the line breaks of a chat line", () => {
     ]);
   });
 
+  test("blank lines at the start and the end go, and a run of blank lines shows as one", () => {
+    const texts = (t: string) => parseIrcText(t, { lineBreaks: true }).map((s) => s.text);
+    expect(texts("\n \nhi\n\n\n\nthere\n\n")).toEqual(["hi", "\n", "\n", "there"]);
+    // Only blank lines, formatting codes or not: nothing, not a screen of empty rows.
+    expect(texts("\x02" + "\n".repeat(100))).toEqual([]);
+  });
+
   test("a blank line stays a blank line", () => {
     expect(parseIrcText("hello\n\nhow are you", { lineBreaks: true }).map((s) => s.text)).toEqual([
       "hello",
