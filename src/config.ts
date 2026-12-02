@@ -9,6 +9,7 @@ import {
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
+  type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImageSettings,
@@ -19,6 +20,7 @@ import {
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
+import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 
 /** The nick column in the chat is never narrower than this. */
 export const NICK_COL_MIN = 8;
@@ -195,6 +197,44 @@ function readLogSettings(path: string, value: unknown): LogSettings {
   return settings;
 }
 
+/** The largest "maxSizeMB": 1 TB, so the bytes stay a whole number a JS number holds. */
+const MAX_DCC_SIZE_MB = 1024 * 1024;
+
+/**
+ * The "dcc" object, with defaults for the keys it leaves out:
+ *
+ *   "dcc": { "enabled": true, "downloads": "~/Downloads/honk", "maxSizeMB": 100, "allowLan": false }
+ *
+ * A relative "downloads" starts at the config file's folder, like "tlsCert".
+ */
+function readDccSettings(path: string, value: unknown): DccSettings | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new ConfigError(`${path}: "dcc" must be an object, such as {"enabled": true}`);
+  }
+  const dcc = value as Record<string, unknown>;
+  const settings = { ...DEFAULT_DCC };
+  for (const key of ["enabled", "allowLan"] as const) {
+    if (dcc[key] === undefined) continue;
+    if (typeof dcc[key] !== "boolean") throw new ConfigError(`${path}: "dcc.${key}" must be true or false`);
+    settings[key] = dcc[key];
+  }
+  if (dcc.downloads !== undefined) {
+    if (typeof dcc.downloads !== "string" || dcc.downloads.trim() === "") {
+      throw new ConfigError(`${path}: "dcc.downloads" must be a folder, such as "~/Downloads/honk"`);
+    }
+    settings.downloads = configRelativePath(path, dcc.downloads);
+  }
+  if (dcc.maxSizeMB !== undefined) {
+    const mb = dcc.maxSizeMB;
+    if (typeof mb !== "number" || !Number.isInteger(mb) || mb < 1 || mb > MAX_DCC_SIZE_MB) {
+      throw new ConfigError(`${path}: "dcc.maxSizeMB" must be a whole number of MB from 1 to ${MAX_DCC_SIZE_MB}`);
+    }
+    settings.maxSizeMB = mb;
+  }
+  return settings;
+}
+
 /** The "images" settings when the config leaves them out. */
 const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
 
@@ -317,6 +357,7 @@ function readConfigFile(path: string): AppConfig | null {
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
   const highlights = readHighlights(path, parsed.highlights);
+  const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
@@ -360,6 +401,7 @@ function readConfigFile(path: string): AppConfig | null {
     joinPart,
     logs,
     highlights,
+    ...(dcc ? { dcc } : {}),
     images,
     servers: servers.map((s, idx) => ({
       id: configEntryId(s) || `server-${idx + 1}`,
