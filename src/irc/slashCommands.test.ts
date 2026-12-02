@@ -316,6 +316,56 @@ describe("Commands", () => {
     expect(asked).toEqual(["topic #rust"]);
   });
 
+  test("/topic #channel text sets that channel's topic, without its name (#428)", () => {
+    const { sent, commands } = setup();
+    // fit cuts every text to 5 bytes in this setup.
+    commands.run("topic #go Go 1.24");
+    expect(sent).toEqual(["TOPIC #go Go 1."]);
+  });
+
+  test("/topic #channel text works from *status too", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("topic #go Go");
+    expect(sent).toEqual(["TOPIC #go Go"]);
+    expect(replies).toEqual([]);
+  });
+
+  test("/topic #channel alone asks for that channel's topic", () => {
+    const { sent, asked, commands } = setup(STATUS_BUFFER);
+    commands.run("topic #go");
+    expect(sent).toEqual(["TOPIC #go"]);
+    expect(asked).toEqual(["topic #go"]);
+  });
+
+  test("a topic that starts with a channel name names the channel twice", () => {
+    const { sent, commands } = setup();
+    commands.run("topic #rust #go");
+    expect(sent).toEqual(["TOPIC #rust #go"]);
+  });
+
+  test("a first word that is no channel on this server is part of the topic", () => {
+    const { server, sent, commands } = setup();
+    commands.run("topic &ops ok");
+    // On a server with CHANTYPES=#, "&ops" is no channel.
+    server.chantypes = "#";
+    commands.run("topic &ops ok");
+    expect(sent).toEqual(["TOPIC &ops ok", "TOPIC #rust &ops "]);
+  });
+
+  test("a first word with a comma is a list, not a channel, so it is part of the topic", () => {
+    const { sent, commands } = setup();
+    commands.run("topic #a,#b");
+    commands.run("topic -delete #a,#b");
+    expect(sent).toEqual(["TOPIC #rust #a,#b", "TOPIC #rust -dele"]);
+  });
+
+  test("/topic text outside a channel still says to use it inside one", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    commands.run("topic hello");
+    expect(sent).toEqual([]);
+    expect(replies).toEqual(["error: Use /topic inside a channel."]);
+  });
+
   test("/topic -delete clears this channel's topic (#183)", () => {
     const { sent, replies, asked, commands } = setup();
     commands.run("topic -delete");
