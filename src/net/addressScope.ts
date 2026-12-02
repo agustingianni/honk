@@ -32,14 +32,14 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { blockList, interfaceAddresses, isLocalAddress, LINK_LOCAL_RANGES, LOOPBACK_RANGES, type Interfaces } from "./localAddress.ts";
+import { blockList, interfaceAddresses, ipv4FromNumber, LINK_LOCAL_RANGES, LOOPBACK_RANGES, type Interfaces } from "./ip.ts";
+import { isLocalAddress } from "./localAddress.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
 
-/** Loopback: this computer, told apart from the LAN for DCC's wording. */
+/** Told apart from the LAN for DCC's wording. */
 const LOOPBACK = blockList(LOOPBACK_RANGES);
 
-/** Link-local: only on the network a machine is plugged into. */
 const LINK_LOCAL = blockList(LINK_LOCAL_RANGES);
 
 /** IANA special-purpose ranges that are not LAN or loopback, and every multicast range. */
@@ -139,16 +139,6 @@ function embeddedIpv4(ip: string, prefixes: readonly BlockList[]): string | unde
   return ipv4FromNumber((parseInt(groups.at(-2) || "0", 16) << 16) | parseInt(groups.at(-1) || "0", 16));
 }
 
-/**
- * An IPv4 address from its 32 bits, in network byte order. A negative number from
- * JavaScript's signed bit operators works too:
- *
- *   ipv4FromNumber(3232235777) -> "192.168.1.1"
- *   ipv4FromNumber(0x7f000001) -> "127.0.0.1"
- */
-export function ipv4FromNumber(n: number): string {
-  return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
-}
 
 /** The addresses of this computer's interfaces, such as 2a02:1:2:3::99. */
 function ownAddresses(interfaces: Interfaces): BlockList {

@@ -11,16 +11,18 @@
  */
 
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
+import { blockList, LINK_LOCAL_RANGES } from "../net/ip.ts";
 
 /** How often to look. Cheap: one system call, no network traffic. */
 export const NETWATCH_INTERVAL_MS = 2_000;
 
 export type InterfaceMap = NodeJS.Dict<NetworkInterfaceInfo[]>;
 
+const LINK_LOCAL = blockList(LINK_LOCAL_RANGES);
+
 function isLinkLocal(info: NetworkInterfaceInfo): boolean {
-  return info.family === "IPv4"
-    ? info.address.startsWith("169.254.")
-    : /^fe[89ab]/i.test(info.address);
+  // A zone ("fe80::1%en0") would make BlockList throw; the address before it decides.
+  return LINK_LOCAL.check(info.address.split("%")[0]!, info.family === "IPv6" ? "ipv6" : "ipv4");
 }
 
 /**

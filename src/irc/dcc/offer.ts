@@ -17,7 +17,7 @@
  */
 
 import { isIPv4, isIPv6 } from "node:net";
-import { ipv4FromNumber } from "../../net/addressScope.ts";
+import { ipv4FromNumber } from "../../net/ip.ts";
 
 /** A DCC offer whose fields all have the right form. */
 export type DccOffer =

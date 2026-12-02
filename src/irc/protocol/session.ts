@@ -693,15 +693,17 @@ export class Session implements Disposable {
    */
   get passwordSafe(): boolean {
     const a = this.attempt;
-    return a !== undefined && !(this.plainToNonPrivate(a.target, a.link.peer) && !this.o.allowPlaintextPassword);
+    return a !== undefined && !this.holdsPassword(a.target, a.link.peer);
   }
 
-  /**
-   * A link without TLS to an address that is not private by definition (isPrivateAddress).
-   * honk sends a password there only with allowPlaintextPassword, which callers check (#153).
-   */
+  /** A link without TLS to an address that is not private by definition (isPrivateAddress). */
   private plainToNonPrivate(target: Target, peer: string): boolean {
     return !target.tls && !isPrivateAddress(peer);
+  }
+
+  /** honk sends no password on such a link, unless allowPlaintextPassword (#153). */
+  private holdsPassword(target: Target, peer: string): boolean {
+    return this.plainToNonPrivate(target, peer) && !this.o.allowPlaintextPassword;
   }
 
   /**
@@ -813,7 +815,7 @@ export class Session implements Disposable {
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
     const exposed = this.sendsPassword && this.plainToNonPrivate(target, link.peer);
-    const hold = exposed && !this.o.allowPlaintextPassword ? { address: link.peer } : undefined;
+    const hold = this.sendsPassword && this.holdsPassword(target, link.peer) ? { address: link.peer } : undefined;
     try {
       if (signal.aborted) return;
       signal.addEventListener("abort", () => link.close(), { once: true });

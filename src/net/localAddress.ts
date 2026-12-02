@@ -14,22 +14,7 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-
-/** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
-export function blockList(subnets: readonly string[]): BlockList {
-  const list = new BlockList();
-  for (const s of subnets) {
-    const [net = "", bits = ""] = s.split("/");
-    list.addSubnet(net, Number(bits), net.includes(":") ? "ipv6" : "ipv4");
-  }
-  return list;
-}
-
-/** Loopback: this machine. */
-export const LOOPBACK_RANGES = ["127.0.0.0/8", "::1/128"] as const;
-
-/** Link-local: only on the network a machine is plugged into. */
-export const LINK_LOCAL_RANGES = ["169.254.0.0/16", "fe80::/10"] as const;
+import { blockList, interfaceAddresses, LINK_LOCAL_RANGES, LOOPBACK_RANGES, type Interfaces } from "./ip.ts";
 
 /**
  * Ranges that are private by definition, so traffic there stays on this machine or a
@@ -75,22 +60,6 @@ export function isPrivateAddress(address: string): boolean {
 
 /** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
 const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
-
-/** This machine's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
-export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
-
-/**
- * Each address of this machine's interfaces, with the prefix length of its subnet (NaN
- * when it has no cidr):
- *
- *   en0 is 2a02:1:2:3::99/64 -> [{ address: "2a02:1:2:3::99", bits: 64, type: "ipv6" }]
- */
-export function interfaceAddresses(interfaces: Interfaces): { address: string; bits: number; type: "ipv4" | "ipv6" }[] {
-  return Object.values(interfaces)
-    .flat()
-    .filter((a) => a !== undefined)
-    .map((a) => ({ address: a.address, bits: Number(a.cidr?.split("/")[1] ?? NaN), type: a.family === "IPv6" ? "ipv6" : "ipv4" }));
-}
 
 /**
  * True if `address` is private (see isPrivateAddress), in CGNAT, or in the subnet
