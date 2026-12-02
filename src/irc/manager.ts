@@ -4070,7 +4070,7 @@ export class IrcManager {
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
-    send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
+    send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.

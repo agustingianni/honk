@@ -57,3 +57,11 @@ test("a /kick the server refuses later (482) is not refused: only errors at once
   expect(m.handleInput("/kick bob")).toBeUndefined();
   await until(() => texts("#rust").some((t) => t.includes("operator")));
 });
+
+test("/me in a channel you were kicked from is refused, as text there is", async () => {
+  await inRust();
+  irc.kick("op", "#rust", "goose", "spam");
+  await until(() => server().buffers["#rust"]?.kicked === true);
+  expect(m.handleInput("hello")).toBe("refused");
+  expect(m.handleInput("/me waves")).toBe("refused");
+});

@@ -188,7 +188,7 @@ export interface CommandHost {
   cycle(serverId: string, channel: string, reason: string): string;
   /** The PRIVMSG parts of a chat line as they go out, or why it can't go out. */
   split(session: Session, target: string, kind: ChatKind, text: string): string[] | string;
-  /** Shows your chat line and sends its parts. */
+  /** Shows your chat line and sends its parts. False (with an error shown) if it can't, as in a channel you were kicked from. */
   send(
     serverId: string,
     session: Session,
@@ -196,7 +196,7 @@ export interface CommandHost {
     kind: ChatKind,
     text: string,
     parts: readonly string[],
-  ): void;
+  ): boolean;
   /** The History requests of this server that wait for their reply. See history.ts. */
   pending(serverId: string): HistoryRequest[];
   /** Where the last History batch of a Buffer (by nameKey) reached back to. See askOlder. */
@@ -221,6 +221,9 @@ export interface CommandHost {
   cleared(serverId: string, name: string): void;
 }
 
+/** What a running command did so far: see Commands.outcome. */
+type Outcome = "none" | "error" | "acted";
+
 export class Commands {
   /** Per server, the masks /ignore -server sent SILENCE for, so /unignore takes them back. */
   private readonly silenced = new Map<string, Set<string>>();
@@ -229,8 +232,12 @@ export class Commands {
    * command can confirm it, with "/join 0" again on the same server.
    */
   private leaveAllAsked: string | undefined;
-  /** Set while a command runs, once it shows an error before it did anything (#420). */
-  private refused = false;
+  /**
+   * While a command runs: "error" once it showed an error, "acted" once it sent or
+   * changed something. Only "error" refuses the line (#420): an error after the command
+   * acted, such as a failed save of /ignore, does not.
+   */
+  private outcome: Outcome = "none";
 
   constructor(private readonly host: CommandHost) {}
 
@@ -251,10 +258,11 @@ export class Commands {
    *   /topic Hi all   -> TOPIC sent, and undefined
    */
   run(line: string, on?: ActiveBuffer): "quit" | "refused" | void {
-    this.refused = false;
+    this.outcome = "none";
     try {
       const result = this.runCommand(line, on);
-      return result ?? (this.refused ? "refused" : undefined);
+      // runCommand sets the outcome, which TypeScript can't see here.
+      return result ?? ((this.outcome as Outcome) === "error" ? "refused" : undefined);
     } catch (err) {
       const text =
         err instanceof InvalidLineError
@@ -275,6 +283,11 @@ export class Commands {
     if (!where) this.host.showNotice(kind, text);
     else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, kind, text);
     else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
+  }
+
+  /** host.send said no, and showed why: nothing went out (#420). */
+  private sent(ok: boolean): void {
+    if (!ok) this.outcome = "error";
   }
 
   /**
@@ -367,7 +380,7 @@ export class Commands {
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
     const reply = (text: string, kind: MessageKind = "system") => {
-      if (kind === "error") this.refused = true;
+      if (kind === "error" && this.outcome === "none") this.outcome = "error";
       this.replyTo(on, text, kind);
     };
 
@@ -541,9 +554,8 @@ export class Commands {
         // JOIN lines of at most 510 bytes and TARGMAX channels each (#164). The Session
         // keeps the keys, to rejoin after a reconnect (#165).
         const { refused } = session.join(descriptions);
+        if (refused.length < descriptions.length) this.outcome = "acted";
         for (const r of refused) reply(`Can't join ${r.name}: ${r.reason}`, "error");
-        // Some JOIN went out: the line did something, so the input empties.
-        if (refused.length < descriptions.length) this.refused = false;
         return;
       }
 
@@ -595,20 +607,21 @@ export class Commands {
         if (typeof parts === "string") return reply(parts, "error");
         this.host.openBuffer(server.id, target);
         this.host.focus(server.id, target);
-        if (text && session) this.host.send(server.id, session, target, "message", text, parts);
+        if (text && session) this.sent(this.host.send(server.id, session, target, "message", text, parts));
         return;
       }
 
       case "me": {
         if (!rest) return reply(usage("me"), "error");
         // In a DCC chat, the action goes straight to the peer.
-        if (activeServerId && this.host.dccSay(activeServerId, activeBuffer, rest, true) !== undefined) return;
+        const said = activeServerId ? this.host.dccSay(activeServerId, activeBuffer, rest, true) : undefined;
+        if (said !== undefined) return this.sent(said);
         if (!session || !server) return reply(notConnectedText(server), "error");
         if (activeBuffer === STATUS_BUFFER) return reply(insideOnly("me"), "error");
         // Split like any line, each part a whole action (#162).
         const parts = this.host.split(session, activeBuffer, "action", rest);
         if (typeof parts === "string") return reply(parts, "error");
-        this.host.send(server.id, session, activeBuffer, "action", rest, parts);
+        this.sent(this.host.send(server.id, session, activeBuffer, "action", rest, parts));
         return;
       }
 
@@ -625,7 +638,7 @@ export class Commands {
         // Like /msg: the Buffer of the target shows your notice, so it comes on screen.
         this.host.openBuffer(server.id, target);
         this.host.focus(server.id, target);
-        this.host.send(server.id, session, target, "notice", text, parts);
+        this.sent(this.host.send(server.id, session, target, "notice", text, parts));
         return;
       }
 
@@ -782,6 +795,8 @@ export class Commands {
         const list = server.config.ignore ?? [];
         const mapping = casemappingOf(server);
         const save = (next: string[]) => {
+          // The list changed, even if the config can't be saved.
+          this.outcome = "acted";
           for (const line of this.host.setIgnoreList(server.id, next)) reply(line.text, line.kind);
         };
         if (cmd === "unignore") {

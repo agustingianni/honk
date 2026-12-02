@@ -838,8 +838,8 @@ export function ChatPane({
     }
     historyIdxRef.current = -1;
     draftRef.current = "";
-    if (onSubmit(text) !== "refused") setInputText("");
-    // Kept to fix, with the cursor at its end, where you go on typing.
+    // A refused line stays to fix, with the cursor at its end, but never a password.
+    if (onSubmit(text) !== "refused" || holdsPassword(text)) setInputText("");
     else inputRef.current?.gotoLineEnd();
     // Sending a line means you want to see it, even if you had scrolled up.
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);

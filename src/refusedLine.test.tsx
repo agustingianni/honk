@@ -53,3 +53,11 @@ test("a command with a normal reply empties the input", async () => {
   const s = await app.screenUntil((x) => inputLine(x).includes("!"));
   expect(inputLine(s)).toBe(`${glyphs.prompt} !`);
 });
+
+test("a refused line with a password, such as /oper, still empties the input", async () => {
+  const app = await typeAndEnter("/oper admin hunter2");
+  await app.screenUntil((s) => s.includes("Not connected"));
+  await act(async () => app.mockInput.typeText("!"));
+  const s = await app.screenUntil((x) => inputLine(x).includes("!"));
+  expect(inputLine(s)).toBe(`${glyphs.prompt} !`);
+});

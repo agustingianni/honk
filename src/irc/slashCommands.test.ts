@@ -117,7 +117,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     askingMotd: () => void asked.push("motd"),
     askingAway: (_id, text) => void asked.push(text ? `away ${text}` : "away"),
     split: (_session, _target, _kind, text) => [text],
-    send: (_id, _session, target, kind, text) => void sent.push(`${kind} ${target} ${text}`),
+    send: (_id, _session, target, kind, text) => sent.push(`${kind} ${target} ${text}`) > 0,
     pending: () => [],
     historyEdge: () => undefined,
     connect: (id) => void connected.push(id),
@@ -1120,5 +1120,12 @@ describe("a command that only shows an error is refused, so the input keeps it (
     expect(commands.run("join #bad")).toBe("refused");
     expect(commands.run("join #go,#bad")).toBeUndefined();
     expect(sent).toEqual(["JOIN #go"]);
+  });
+
+  test("an error after the command changed something is not a refusal: /ignore -server offline", () => {
+    const { link, replies, commands } = setup();
+    link.up = false;
+    expect(commands.run("ignore bob -server")).toBeUndefined();
+    expect(replies.at(-1)).toStartWith("error: ");
   });
 });
