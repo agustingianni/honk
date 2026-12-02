@@ -412,7 +412,8 @@ export function holdsPassword(line: string): boolean {
     }
     case "ns":
     case "cs":
-      return hidePasswords(SERVICE_COMMANDS[name]!, rest) !== rest;
+      // As the /msg it runs, so the rule for a password stays in one place.
+      return holdsPassword(`/msg ${SERVICE_COMMANDS[name]} ${rest}`);
     default:
       return false;
   }

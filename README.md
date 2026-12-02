@@ -399,8 +399,7 @@ third word is the server password, and `/connect` would send it as your nick.
 /cs op #honk                  same as /msg ChanServ op #honk
 ```
 
-As with `/msg NickServ`, the Log keeps the first one as `identify (hidden)`,
-and Up in the input does not bring it back.
+They hide a password as `/msg NickServ` does.
 
 ### Keys
 

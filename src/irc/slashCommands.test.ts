@@ -160,13 +160,6 @@ describe("names from other IRC clients", () => {
     expect(replies).toEqual(["error: Usage: /ns <command>", "error: Usage: /cs <command>"]);
     expect(sent).toEqual([]);
   });
-
-  test("/quote, /ns and /cs keep a password out of the input history, as /raw and /msg do", () => {
-    const secret = ["/quote PASS hunter2", "/ns IDENTIFY goose hunter2", "/NS identify hunter2", "/cs SET #honk PASSWORD hunter2"];
-    const plain = ["/quote WHO #rust", "/ns INFO goose", "/cs OP #honk", "/ns"];
-    expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
-    expect(plain.filter(holdsPassword)).toEqual([]);
-  });
 });
 
 describe("/echo", () => {
@@ -1085,8 +1078,12 @@ describe("/knock, /oper, /setname and /join 0 (#374)", () => {
       "/verify goose 39281",
       "/raw REGISTER * * hunter2",
       "/raw verify goose 39281",
+      "/quote PASS hunter2",
+      "/ns IDENTIFY goose hunter2",
+      "/NS identify hunter2",
+      "/cs SET #honk PASSWORD hunter2",
     ];
-    const plain = ["/oper", "/register", "/operator x", "/raw REGISTER", "/msg alice register", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself"];
+    const plain = ["/oper", "/register", "/operator x", "/raw REGISTER", "/msg alice register", "/msg bob /oper x", "oper admin x", "/raw operx y", "/msg NickServ INFO goose", "/msg alice identify yourself", "/quote WHO #rust", "/ns INFO goose", "/cs OP #honk", "/ns"];
     expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
     expect(plain.filter(holdsPassword)).toEqual([]);
   });
