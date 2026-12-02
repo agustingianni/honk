@@ -381,6 +381,23 @@ describe("Session", () => {
       expect(s.state.kind).not.toBe("stopped");
     });
 
+    test.each([
+      ["100.70.1.2", "the carrier-grade NAT range, which an ISP shares between customers"],
+      ["::ffff:100.70.1.2", "the carrier-grade NAT range, written as IPv6"],
+      ["198.51.100.7", "a public address, whatever this machine's interfaces are"],
+      ["2a02:1:2:3::5", "a global IPv6 address, even on a home network"],
+    ])(
+      "to %s (%s), it does not log in",
+      async (peer, _why) => {
+        const { s, srv, start } = setup({ ...plain, host: "bouncer.example", password: "hunter2" });
+        srv.peer = peer;
+        await start();
+        srv.send(":s CAP * LS :batch");
+        await flush();
+        expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "plaintext-password", address: peer } });
+      },
+    );
+
     test.each(["192.168.86.253", "::ffff:192.168.86.253"])(
       "to a home LAN (%s), by any name, the password goes out with no flag and no warning",
       async (peer) => {

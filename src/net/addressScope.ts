@@ -32,19 +32,9 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { isLocalAddress, type Interfaces } from "./localAddress.ts";
+import { blockList, isLocalAddress, type Interfaces } from "./localAddress.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
-
-/** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
-function blockList(subnets: readonly string[]): BlockList {
-  const list = new BlockList();
-  for (const s of subnets) {
-    const [net = "", bits = ""] = s.split("/");
-    list.addSubnet(net, Number(bits), net.includes(":") ? "ipv6" : "ipv4");
-  }
-  return list;
-}
 
 /** Loopback: this computer, told apart from the LAN for DCC's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);
@@ -117,8 +107,8 @@ export function addressScope(
   // fe80::1 may be the router on en0 as well.
   if (LINK_LOCAL.check(ip, family)) return "linklocal";
   if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
-  // The same rule that decides where a password may go in plain text (localAddress.ts):
-  // the private ranges, and the subnets of this computer's interfaces.
+  // The broad rule (localAddress.ts): the private and shared ranges, and the subnets
+  // of this computer's interfaces. The password rule, isPrivateAddress, is narrower.
   if (isLocalAddress(ip, interfaces)) return "lan";
   if (BLOCKED.check(ip, family)) return "blocked";
   if (family === "ipv6" && !GLOBAL_V6.check(ip, family)) return "blocked";
