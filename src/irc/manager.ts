@@ -236,11 +236,10 @@ interface ServerControl {
   stayOff: boolean;
   /** The nick this login asked for, once the server refused it and honk tried another. */
   nickRefused?: string;
-  /**
-   * Your real name as the last SETNAME for you said, in this run. Before the first one,
-   * honk takes the one it sent at login (see onSetname).
-   */
+  /** Your real name as the last SETNAME for you on this login said (see onSetname). */
   realname?: string;
+  /** This login reached the Session's "ready": the welcome burst is over. */
+  ready: boolean;
   fatalError: boolean;
   registered: boolean;
   /** The socket of the current attempt is open: it reached "registering". */
@@ -348,6 +347,7 @@ function createControl(): ServerControl {
     stayOff: false,
     fatalError: false,
     registered: false,
+    ready: false,
     linkUp: false,
     missedMentions: [],
     missedTimer: null,
@@ -1517,6 +1517,8 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     ctrl.registered = true;
     ctrl.targetsAsked = false;
+    ctrl.ready = false;
+    ctrl.realname = undefined;
     ctrl.missedTargets = undefined;
     // Each connection starts from the default, whatever an earlier one said: a server
     // that sends no CASEMAPPING uses rfc1459. The 005 lines that follow may change it.
@@ -1559,6 +1561,7 @@ export class IrcManager {
    * casemapping is final, and the Log knows the Network (and its Sync marker).
    */
   private onReady(serverId: string, conn: Connection, restored: readonly string[]): void {
+    this.getControl(serverId).ready = true;
     this.settleCasemapping(serverId);
     this.logRecorder?.ready(serverId);
     this.reloadEarlyBuffers(serverId);
@@ -1949,17 +1952,18 @@ export class IrcManager {
    *
    *   :goose!u@h SETNAME :Goose the Bird -> "Your real name is now Goose the Bird."
    *
-   * A SETNAME that keeps the name honk knows shows nothing. soju sends one after every
-   * login, to tell the client its real name, even when it did not change.
+   * The echo of your /setname always shows. soju sends a SETNAME in the welcome burst of
+   * every login, to tell the client its real name: honk keeps that name and shows
+   * nothing. After the burst, another SETNAME shows when it changes the name.
    */
   private onSetname(serverId: string, msg: Message, replayed: boolean): void {
     const realname = msg.params.at(-1);
-    const server = this.servers.get(serverId);
-    const ctrl = this.controls.get(serverId);
-    if (replayed || realname === undefined || !server || !this.same(serverId, nickOf(msg), server.nick)) return;
-    const known = ctrl?.realname ?? sessionLogin(server.config).realname;
-    if (ctrl) ctrl.realname = realname;
-    if (realname === known) return;
+    if (replayed || realname === undefined || !this.same(serverId, nickOf(msg), this.servers.get(serverId)?.nick)) return;
+    const ctrl = this.getControl(serverId);
+    const asked = ctrl.asked.answered("realname", this.key(serverId, realname));
+    const changed = ctrl.ready && realname !== ctrl.realname;
+    ctrl.realname = realname;
+    if (!asked && !changed) return;
     this.showReply(serverId, [`Your real name is now ${realname}.`]);
   }
 

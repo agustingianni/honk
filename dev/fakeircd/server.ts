@@ -258,6 +258,11 @@ export class FakeIrcd {
    */
   bouncerNetId: string | null = null;
   replayChannels: string[] = [];
+  /**
+   * Act as soju after a login: send the client its real name in a SETNAME after the 005,
+   * whatever USER said. Null: none.
+   */
+  loginRealname: string | null = null;
   /** CHANMODES in 005, such as libera's "eIbq,k,flj,CFLMPQScgimnprstuz". Null: none sent. */
   chanmodes: string | null = null;
   /** False: the welcome sends no 005, and a test sends its own with sendRaw. */
@@ -1427,6 +1432,7 @@ export class FakeIrcd {
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );
+    if (this.loginRealname !== null) this.send(c, `:${hostmask(c.nick!)} SETNAME :${this.loginRealname}`);
     this.sendMotd(c);
     for (const name of this.replayChannels) this.joinClient(c, name);
   }

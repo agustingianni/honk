@@ -10,14 +10,16 @@
  *   /whowas bob           ask("whowas", "bob")    each 314, 312 and 330 goes to collect, its 369 to take
  *   /who #honk            ask("who", "#honk")     its 315 is answered("who", "#honk")
  *   /names #honk          ask("names", "#honk")   its 366 is answered("names", "#honk")
+ *   /setname Goose        ask("realname", "goose") its SETNAME echo is answered("realname", "goose")
  *
- * The key is the channel's or the nick's nameKey, or a WHO mask such as "*.example.org".
+ * The key is the channel's or the nick's nameKey, a WHO mask such as "*.example.org", or
+ * for "realname" the nameKey of the real name you asked for.
  *
  * Some replies have an optional follow-up: the 333 (who set the topic) after a 332, the
  * 329 (when the channel was made) after a 324. expectNext marks it, and the next numeric
  * of any kind ends it, since a server may send none (RFC 2812 has no 333).
  */
-export type AskedKind = "topic" | "modes" | "bans" | "excepts" | "invex" | "quiets" | "who" | "whowas" | "names";
+export type AskedKind = "topic" | "modes" | "bans" | "excepts" | "invex" | "quiets" | "who" | "whowas" | "names" | "realname";
 
 export class AskedReplies {
   /** By kind, then channel: the params of the replies gathered so far, for a list. */
