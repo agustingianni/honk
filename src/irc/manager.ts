@@ -173,6 +173,7 @@ import {
   formatMessage,
   multilineBatches,
   type MultilineLimits,
+  type MultilinePart,
   historyOf,
   linesOf,
   multilineMessage,
@@ -194,6 +195,18 @@ import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
+
+/**
+ * The parts `raw` goes out as without draft/multiline, as splitForSend cuts it, and
+ * the text they come from. Spaces at the start and the end are kept, as in ASCII art
+ * (#183). But spaces at the end that would go out as a message of their own are dropped.
+ */
+function messageParts(session: Session, buffer: string, raw: string): { text: string; parts: string[] | string } {
+  const parts = splitForSend(session, buffer, "message", raw);
+  if (typeof parts === "string" || parts.length < 2 || parts.at(-1)!.trim()) return { text: raw, parts };
+  const text = raw.trimEnd();
+  return { text, parts: splitForSend(session, buffer, "message", text) };
+}
 
 /** Why a paste of `lines` lines is refused, when it has more than `max`. */
 function pasteTooLong(lines: number, max: number): string {
@@ -4351,18 +4364,20 @@ export class IrcManager {
   pasteMessages(lines: string[]): number | undefined {
     if (!this.active) return undefined;
     const { serverId, buffer } = this.active;
+    const server = this.servers.get(serverId);
     const session = this.liveSession(serverId);
-    if (!session) return undefined;
+    if (!session || server?.status !== "connected" || buffer === STATUS_BUFFER || this.whyNotTalk(serverId, buffer)) {
+      return undefined;
+    }
     const limits = this.multilineTo(serverId, buffer);
     if (limits) {
-      if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
-      const parts = splitForMultiline(session, buffer, lines.join("\n"), limits.maxBytes);
-      return typeof parts === "string" ? undefined : multilineBatches(parts, limits).length;
+      const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
+      return typeof batches === "string" ? undefined : batches.length;
     }
     if (lines.length > MAX_PASTE_LINES) return undefined;
     let n = 0;
     for (const line of lines) {
-      const parts = splitForSend(session, buffer, "message", line);
+      const { parts } = messageParts(session, buffer, line);
       if (typeof parts === "string") return undefined;
       n += parts.length;
     }
@@ -4426,14 +4441,7 @@ export class IrcManager {
     // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
     const limits = session.multiline;
     if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
-    // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
-    // end that would go out as a message of their own are dropped.
-    let text = raw;
-    let parts = splitForSend(session, buffer, "message", text);
-    if (typeof parts !== "string" && parts.length > 1 && !parts.at(-1)!.trim()) {
-      text = raw.trimEnd();
-      parts = splitForSend(session, buffer, "message", text);
-    }
+    const { text, parts } = messageParts(session, buffer, raw);
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
@@ -4450,18 +4458,24 @@ export class IrcManager {
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
   private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
-    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
-    const why = typeof lines === "string" ? lines
-      : lines.length > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES)
-      : undefined;
-    if (why !== undefined || typeof lines === "string") {
-      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
+    const batches = this.batchesFor(session, buffer, text, limits);
+    if (typeof batches === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", batches));
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
-    for (const batch of multilineBatches(lines, limits)) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
     return true;
   }
+
+  /** The batches `text` goes out as (see multilineBatches), or why it can't go. */
+  private batchesFor(session: Session, buffer: string, text: string, limits: MultilineLimits): MultilinePart[][] | string {
+    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
+    if (typeof lines === "string") return lines;
+    if (lines.length > MAX_MULTILINE_PASTE_LINES) return pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES);
+    return multilineBatches(lines, limits);
+  }
+
 
   /**
    * Shows a chat line and sends it: every message and action goes through here, typed,
@@ -4482,14 +4496,19 @@ export class IrcManager {
 
   /** False, with the reason shown, for a channel you were kicked from or must join first. */
   private mayTalkIn(serverId: string, target: string): boolean {
+    const why = this.whyNotTalk(serverId, target);
+    if (why) this.pushMessage(serverId, target, makeMessage("error", why));
+    return !why;
+  }
+
+  /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */
+  private whyNotTalk(serverId: string, target: string): string | undefined {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[this.bufferKey(serverId, target)];
-    if (server && (buf?.kicked || buf?.joinOnEnter)) {
-      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, server.name);
-      this.pushMessage(serverId, target, makeMessage("error", why));
-      return false;
-    }
-    return true;
+    if (!server || !buf) return undefined;
+    if (buf.kicked) return kickedText(buf.name);
+    if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
+    return undefined;
   }
 
   /**

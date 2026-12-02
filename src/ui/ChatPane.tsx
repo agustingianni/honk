@@ -512,8 +512,9 @@ export function ChatPane({
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
-  // A big paste that waits for Enter (send) or Esc (drop); see usePaste.
-  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number } | null>(null);
+  // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
+  // the input held before it, which Esc gives back.
+  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
@@ -580,8 +581,13 @@ export function ChatPane({
     if (!inputFocused) return false;
     // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
     if (pendingPaste) {
-      if (key.name === "return" || key.name === "enter") onPasteLines(pendingPaste.lines);
-      if (key.name === "return" || key.name === "enter" || key.name === "escape") setPendingPaste(null);
+      if (key.name === "return" || key.name === "enter") {
+        onPasteLines(pendingPaste.lines);
+        setPendingPaste(null);
+      } else if (key.name === "escape") {
+        setInputText(pendingPaste.typed);
+        setPendingPaste(null);
+      }
       return true;
     }
     const current = inputRef.current?.value ?? inputValue;
@@ -688,6 +694,11 @@ export function ChatPane({
   // so each line is sent as its own message. Text already typed starts the first line.
   usePaste((event) => {
     if (!inputFocused) return;
+    // While honk asks about a paste, another one is ignored.
+    if (pendingPaste) {
+      event.preventDefault();
+      return;
+    }
     const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
     if (!text.includes("\n")) return;
     event.preventDefault();
@@ -697,7 +708,7 @@ export function ChatPane({
     // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
     // paste honk would refuse goes on, so its error shows.
     const messages = pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? pasteMessages?.(lines) : undefined;
-    if (messages !== undefined) setPendingPaste({ lines, messages });
+    if (messages !== undefined) setPendingPaste({ lines, messages, typed });
     else if (lines.length > 0) onPasteLines(lines);
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   });
@@ -705,6 +716,9 @@ export function ChatPane({
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
+  // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
+  // another buffer must not send it there.
+  useEffect(() => setPendingPaste(null), [bufferKey]);
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {

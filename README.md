@@ -1217,9 +1217,11 @@ it can't be taken back:
 Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {
 ```
 
-The first line is there so you notice a wrong clipboard. On a server with
-draft/multiline, a paste goes out as one message, or as several when it is
-bigger than the server allows in one. Without it, each line is its own message.
+The first line is there so you notice a wrong clipboard. Esc gives back what
+you had typed before the paste. On a server with draft/multiline, a paste goes
+out as one message, or as several when it is bigger than the server allows in
+one, up to 100 lines. Without it, each line is its own message, up to 10 lines.
+A bigger paste is refused, with no question.
 To ask from another number of lines, or never (`0`):
 
 ```json

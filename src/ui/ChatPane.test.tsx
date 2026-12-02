@@ -1393,6 +1393,70 @@ describe("asking before a big paste", () => {
     }
   });
 
+  test("Esc gives back the text you had typed before the paste", async () => {
+    const pane = await pastePane();
+    try {
+      await act(async () => pane.mockInput.typeText("my reply"));
+      await pane.paste(lines(8).join("\n"));
+      expect(pane.bar()).toContain("First: my replyline 1");
+      await pane.press("ESCAPE");
+      expect(pane.bar()).toContain("my reply");
+      expect(pane.sent).toEqual([]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a second paste while honk asks is ignored", async () => {
+    const pane = await pastePane();
+    try {
+      await pane.paste(lines(8).join("\n"));
+      await pane.paste("x\ny");
+      expect(pane.sent).toEqual([]);
+      expect(pane.bar()).toContain("Paste 8 lines");
+      await pane.press("RETURN");
+      expect(pane.sent).toEqual([lines(8)]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("switching to another buffer drops the paste, so Enter can't send it there", async () => {
+    const sent: string[][] = [];
+    let show: (name: string) => void = () => {};
+    const srv = testServer("test", [fullBuffer({ name: "alice" }), fullBuffer({ name: "#honk" })], { nick: "me" });
+    function Switching() {
+      const [name, setName] = useState("alice");
+      show = setName;
+      return (
+        <ChatPane
+          {...paneProps({
+            server: srv,
+            buffer: srv.buffers[name]!,
+            inputFocused: true,
+            paneWidth: 100,
+            pasteConfirmLines: 5,
+            pasteMessages: (l) => l.length,
+            onPasteLines: (l) => sent.push(l),
+          })}
+        />
+      );
+    }
+    const r = await testRender(<Switching />, { width: 100, height: 24 });
+    try {
+      await act(async () => r.mockInput.pasteBracketedText(lines(8).join("\n")));
+      await r.renderOnce();
+      expect(r.captureCharFrame()).toContain("Paste 8 lines");
+      await act(async () => show("#honk"));
+      await r.renderOnce();
+      expect(r.captureCharFrame()).not.toContain("Paste 8 lines");
+      await act(async () => r.mockInput.pressEnter());
+      expect(sent).toEqual([]);
+    } finally {
+      act(() => r.renderer.destroy());
+    }
+  });
+
   test("one message is said as such", async () => {
     const pane = await pastePane();
     try {

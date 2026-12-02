@@ -211,3 +211,21 @@ test("pasteMessages without draft/multiline: one message per line, a long line m
   expect(m.pasteMessages(["one", long])).toBe(3);
   expect(m.pasteMessages(Array.from({ length: 11 }, (_, i) => `l${i}`))).toBeUndefined();
 });
+
+test("pasteMessages is undefined where sendLines sends nothing: in *status, or while not connected", async () => {
+  await start();
+  m.setActive("alpha", "*status");
+  expect(m.pasteMessages(["one", "two"])).toBeUndefined();
+  m.setActive("alpha", "#honk");
+  expect(m.pasteMessages(["one", "two"])).toBe(1);
+  m.disconnectAll();
+  await until(() => server().status !== "connected");
+  expect(m.pasteMessages(["one", "two"])).toBeUndefined();
+});
+
+test("pasteMessages counts a line that ends in spaces as sendText cuts it", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  // The spaces past the room would be a message of their own; sendText drops them.
+  const spaced = "a".repeat(300) + " ".repeat(400);
+  expect(m.pasteMessages(["one", spaced])).toBe(2);
+});
