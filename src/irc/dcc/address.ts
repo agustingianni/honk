@@ -10,15 +10,30 @@
  *   addressScope("127.0.0.1")    -> "loopback"
  *   addressScope("224.0.0.1")    -> "blocked"  (multicast)
  *
+ * An address of this computer counts as loopback, and one in the subnet of this
+ * computer's network interfaces counts as LAN, even when it is a global address. With
+ * IPv6, most home networks give every device one, so the range alone can't tell:
+ *
+ *   en0 is 2a02:1:2:3::99/64:  addressScope("2a02:1:2:3::99") -> "loopback"  (this computer)
+ *                              addressScope("2a02:1:2:3::5")  -> "lan"       (a printer next to it)
+ *                              addressScope("2a02:1:2:4::5")  -> "public"
+ *
+ * Your router's public IPv4 address is not on any interface, so honk can't see that
+ * it is yours. Only a service would know, and honk asks none.
+ *
  * A public address is allowed. A LAN or loopback address only with
  * "dcc": { "allowLan": true }. A blocked one never: it is multicast, broadcast,
  * reserved, or a tunnel (6to4, Teredo, NAT64) that can hide any IPv4 address.
  */
 
 import { BlockList, isIPv4 } from "node:net";
-import { isPrivateAddress } from "../protocol/session.ts";
+import { networkInterfaces } from "node:os";
+import { isLocalAddress } from "../protocol/session.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "blocked";
+
+/** This computer's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
+export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
 
 /** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
 function blockList(subnets: readonly string[]): BlockList {
@@ -62,18 +77,29 @@ const GLOBAL_V6 = blockList(["2000::/3"]);
 
 /**
  * The scope of an IP address, as parseAddress gives it. An IPv4 address written as
- * IPv6 ("::ffff:127.0.0.1") has the scope of the IPv4 address.
+ * IPv6 ("::ffff:127.0.0.1") has the scope of the IPv4 address. `interfaces` are read
+ * at each call, so a network you join later counts too.
  */
-export function addressScope(address: string): AddressScope {
+export function addressScope(address: string, interfaces: Interfaces = networkInterfaces()): AddressScope {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
   const ip = mapped ?? address;
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
-  if (LOOPBACK.check(ip, family)) return "loopback";
-  // The same list that decides where a password may go in plain text (session.ts).
-  if (isPrivateAddress(ip)) return "lan";
+  if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
+  // The same rule that decides where a password may go in plain text (session.ts):
+  // the private ranges, and the subnets of this computer's interfaces.
+  if (isLocalAddress(ip, interfaces)) return "lan";
   if (BLOCKED.check(ip, family)) return "blocked";
   if (family === "ipv6" && !GLOBAL_V6.check(ip, family)) return "blocked";
   return "public";
+}
+
+/** The addresses of this computer's interfaces, such as 2a02:1:2:3::99. */
+function ownAddresses(interfaces: Interfaces): BlockList {
+  const own = new BlockList();
+  for (const a of Object.values(interfaces).flat()) {
+    if (a) own.addAddress(a.address, a.family === "IPv6" ? "ipv6" : "ipv4");
+  }
+  return own;
 }
 
 /**
@@ -86,8 +112,8 @@ export function addressScope(address: string): AddressScope {
  *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network. To allow ..."
  *   refusal("8.8.8.8", 22, false)       -> "port 22 is below 1024"
  */
-export function refusal(address: string, port: number, allowLan: boolean): string | undefined {
-  const scope = addressScope(address);
+export function refusal(address: string, port: number, allowLan: boolean, interfaces?: Interfaces): string | undefined {
+  const scope = addressScope(address, interfaces);
   if (scope === "blocked") return `${address} is a reserved, multicast or tunnel address`;
   const lanHint = 'To allow those, set "allowLan": true in "dcc" in your config';
   if (scope === "lan" && !allowLan) return `${address} is an address on a private network. ${lanHint}`;

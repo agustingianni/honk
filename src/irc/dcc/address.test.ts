@@ -1,5 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { addressScope, refusal, type AddressScope } from "./address.ts";
+import { addressScope, refusal, type AddressScope, type Interfaces } from "./address.ts";
+
+/** A computer with no network interfaces, so only the address ranges decide. */
+const NONE: Interfaces = {};
+
+/** A home network that gives each device a global IPv6 address, and a VPS with a public IPv4 one. */
+const HOME: Interfaces = {
+  lo0: [{ address: "127.0.0.1", cidr: "127.0.0.1/8", family: "IPv4" }],
+  en0: [
+    { address: "192.168.1.20", cidr: "192.168.1.20/24", family: "IPv4" },
+    { address: "2a02:1:2:3::99", cidr: "2a02:1:2:3::99/64", family: "IPv6" },
+  ],
+  eth1: [{ address: "203.0.114.7", cidr: "203.0.114.7/24", family: "IPv4" }],
+};
 
 describe("addressScope", () => {
   test("sorts addresses", () => {
@@ -35,8 +48,19 @@ describe("addressScope", () => {
       "64:ff9b::c0a8:101": "blocked",
       "::c0a8:101": "blocked",
     };
-    const got = Object.fromEntries(Object.keys(cases).map((a) => [a, addressScope(a)]));
+    const got = Object.fromEntries(Object.keys(cases).map((a) => [a, addressScope(a, NONE)]));
     expect(got).toEqual(cases);
+  });
+
+  test("an address of this computer is loopback, and one in its subnets is LAN, even when global", () => {
+    expect(addressScope("2a02:1:2:3::99", HOME)).toBe("loopback");
+    expect(addressScope("2a02:1:2:3:0:0:0:99", HOME)).toBe("loopback");
+    expect(addressScope("2a02:1:2:3::5", HOME)).toBe("lan");
+    expect(addressScope("2a02:1:2:4::5", HOME)).toBe("public");
+    expect(addressScope("203.0.114.7", HOME)).toBe("loopback");
+    expect(addressScope("::ffff:203.0.114.7", HOME)).toBe("loopback");
+    expect(addressScope("203.0.114.9", HOME)).toBe("lan");
+    expect(addressScope("203.0.115.9", HOME)).toBe("public");
   });
 });
 
@@ -60,5 +84,12 @@ describe("refusal", () => {
     expect(refusal("8.8.8.8", 22, false)).toBe("port 22 is below 1024");
     expect(refusal("8.8.8.8", 1023, true)).toBe("port 1023 is below 1024");
     expect(refusal("8.8.8.8", 1024, false)).toBeUndefined();
+  });
+
+  test("this computer's own global address is refused unless the LAN is allowed", () => {
+    expect(refusal("2a02:1:2:3::99", 8080, false, HOME)).toStartWith("2a02:1:2:3::99 is this computer.");
+    expect(refusal("2a02:1:2:3::5", 5000, false, HOME)).toStartWith("2a02:1:2:3::5 is an address on a private network.");
+    expect(refusal("2a02:1:2:3::99", 8080, true, HOME)).toBeUndefined();
+    expect(refusal("2a02:1:2:4::5", 5000, false, HOME)).toBeUndefined();
   });
 });
