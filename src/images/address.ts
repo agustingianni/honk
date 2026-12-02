@@ -19,7 +19,7 @@
  */
 
 import { networkInterfaces } from "node:os";
-import type { Interfaces } from "../irc/protocol/session.ts";
+import type { Interfaces } from "../net/localAddress.ts";
 import { addressScope } from "../net/addressScope.ts";
 
 /** True only for a public unicast address. Anything that is not an IP address is false. */

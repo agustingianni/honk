@@ -32,7 +32,7 @@
 
 import { BlockList, isIP } from "node:net";
 import { networkInterfaces } from "node:os";
-import { isLocalAddress, type Interfaces } from "../irc/protocol/session.ts";
+import { isLocalAddress, type Interfaces } from "./localAddress.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
 
