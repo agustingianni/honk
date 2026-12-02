@@ -1,6 +1,5 @@
 import { CliRenderEvents } from "@opentui/core";
 import {
-  useKeyboard,
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
@@ -28,6 +27,7 @@ import { Welcome } from "./ui/Welcome.tsx";
 import { isWelcome } from "./irc/buffers.ts";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { matches, pinFor } from "./keys.ts";
+import { useKeys } from "./ui/useKeys.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
@@ -351,62 +351,64 @@ export function App({
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
 
-  useKeyboard((key) => {
+  useKeys((key) => {
     if (key.ctrl && key.name === "c") {
       quit();
-      return;
+      return true;
     }
     // The image preview takes every other key: any key closes it.
-    if (previewOpen) return;
+    if (previewOpen) return false;
     if (matches(key, "omnibox")) {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
-      return;
+      return true;
     }
     if (matches(key, "search")) {
       openSearch("");
-      return;
+      return true;
     }
     // The Context view takes its own keys (Esc, scrolling).
-    if (omniboxOpen || context) return;
+    if (omniboxOpen || context) return false;
 
     if (matches(key, "preview")) {
       openPreview();
-      return;
+      return true;
     }
     if (matches(key, "toggleSidebar")) {
-      setSidebarOpen((v) => !v);
-      return;
+      toggleSidebar();
+      return true;
     }
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
     if (matches(key, "toggleUserList")) {
-      setNicklistOpen((v) => !v);
-      return;
+      toggleNicklist();
+      return true;
     }
     if (matches(key, "listChannels")) {
       const serverId = snapshot.active?.serverId;
       if (serverId) openChannels(serverId, "");
-      return;
+      return true;
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
     if (matches(key, "closeBuffer")) {
       manager.closeActive();
-      return;
+      return true;
     }
     // The pins, in the order the sidebar shows them.
     const pin = pinFor(key);
     if (pin !== undefined) {
       manager.selectPin(pin);
-      return;
+      return true;
     }
     if (matches(key, "previousBuffer")) {
       manager.cycleBuffer(-1);
-      return;
+      return true;
     }
     if (matches(key, "nextBuffer")) {
       manager.cycleBuffer(1);
+      return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
+    return false;
   });
 
   const activeServer = snapshot.active
@@ -496,6 +498,7 @@ export function App({
             width={width}
             height={height}
             focused={!omniboxOpen && !previewOpen}
+            configFile={manager.configFileShown()}
             notices={activeBuffer?.messages ?? []}
             onRun={runFromWelcome}
             onCommand={(typed) => openOmnibox({ query: typed })}

@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -13,7 +14,8 @@ import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } fr
 import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
-import { applyPlatform } from "./keys.ts";
+import { applyKeys } from "./keyConfig.ts";
+import { applyBindings, applyPlatform, type KeyOverrides, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
@@ -79,6 +81,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
+  keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
 }
@@ -142,6 +146,13 @@ if (!g.__ircHot) {
     dcc: config.dcc,
     configPath,
     startArgs: process.argv.slice(2),
+    onReload: (reloaded) => {
+      const hot = g.__ircHot!;
+      const keys = reloaded.keys ?? {};
+      if (!applyKeys(hot.keys, keys)) return [];
+      hot.keys = keys;
+      return ["changed the keys"];
+    },
     ...(demo
       ? {}
       : {
@@ -216,7 +227,9 @@ if (!g.__ircHot) {
   const userThemes = loadUserThemes();
   const themes = allThemes(userThemes.entries);
   const selected = selectTheme(config.theme, themes);
-  const warnings = [...logNotices, ...userThemes.warnings];
+  // Which config file honk read. Not for the demo.
+  const configLines = demo ? [] : [configNotice({ path: configPath, read: existsSync(configPath) })];
+  const warnings = [...configLines, ...logNotices, ...userThemes.warnings];
   if (selected.warning) warnings.push(selected.warning);
   const timeFormat = selectTimeFormat(config.timestamps);
   if (timeFormat.warning) warnings.push(timeFormat.warning);
@@ -308,6 +321,7 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
   };
@@ -319,6 +333,8 @@ hot.version += 1;
 applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
 applyGlyphs(hot.ascii);
 applyPlatform(process.platform);
+// "?? {}": a hot reload may keep a HotState from before "keys" was in it.
+applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
 hot.root.render(
   <App

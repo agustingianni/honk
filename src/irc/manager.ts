@@ -1,4 +1,4 @@
-import { ConfigError, defaultNick, readConfigServers, sameHost, serversFor } from "../config.ts";
+import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import type {
   ActiveBuffer,
@@ -151,6 +151,8 @@ import {
   canPin,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
+import { defaultConfigPath } from "../config.ts";
+import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
@@ -637,6 +639,7 @@ export class IrcManager {
   private pins: Pin[] = [];
   /** The config file /save writes (see saveServer). */
   private readonly configPath: string | undefined;
+  private readonly onReload: ((config: LoadedConfig) => string[]) | undefined;
   private readonly startArgs: readonly string[];
   /** The servers closed in this run, by id: their config and open DMs. See reopenServer. */
   private closedServers = new Map<string, ClosedServer>();
@@ -700,10 +703,16 @@ export class IrcManager {
       configPath?: string;
       /** honk's command line, which /reload applies to the file again, as the start did. */
       startArgs?: readonly string[];
+      /**
+       * /reload applies the servers itself, and hands the whole config here for the
+       * rest, such as the keys. Returns what changed, such as ["changed the keys"].
+       */
+      onReload?: (config: LoadedConfig) => string[];
     } = {},
   ) {
     this.configPath = options.configPath;
     this.startArgs = options.startArgs ?? [];
+    this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
     this.channelLists = new ChannelLists(
       {
@@ -1085,6 +1094,11 @@ export class IrcManager {
     this.getControl(id).afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);
     };
+  }
+
+  /** The config file, as the welcome screen names it, such as "~/.config/honk/config.json". */
+  configFileShown(): string {
+    return shownPath(this.configPath ?? defaultConfigPath());
   }
 
   initWelcome(): void {
@@ -3739,9 +3753,9 @@ export class IrcManager {
   reloadConfig(): { text: string; kind: MessageKind }[] {
     const path = this.configPath;
     if (!path) return [{ text: "honk has no config file to reload.", kind: "error" }];
-    let entries: ServerConfig[];
+    let reloaded: LoadedConfig;
     try {
-      entries = readConfigServers(path, this.startArgs);
+      reloaded = readReloadable(path, this.startArgs);
     } catch (err) {
       // A bug in honk is not the file's fault: it goes on to reportBug.
       if (!(err instanceof ConfigError) && !(err as NodeJS.ErrnoException).code) throw err;
@@ -3749,6 +3763,7 @@ export class IrcManager {
       const reason = (err as Error).message.replace(/\.?$/, ".");
       return [{ text: `${reason} Nothing changed.`, kind: "error" }];
     }
+    const entries = reloaded.servers;
     const wanted = new Set(entries.map((e) => e.id));
     // The names of the servers, by what /reload did to them, in the order it says them.
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
@@ -3793,11 +3808,14 @@ export class IrcManager {
       const conn = this.conns.get(entry.id);
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
+    // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
+    const changed = this.onReload?.(reloaded) ?? [];
     this.emit();
 
     const parts = Object.entries(done)
       .filter(([, names]) => names.length > 0)
       .map(([verb, names]) => `${verb} ${names.join(", ")}`);
+    parts.push(...changed);
     if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
   }

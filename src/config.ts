@@ -1,3 +1,4 @@
+import { shownPath } from "./shownPath.ts";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
@@ -5,6 +6,7 @@ import { createSecureContext } from "node:tls";
 import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
+import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
   AUTH_METHODS,
@@ -133,7 +135,7 @@ function parseArgs(argv: string[]) {
 /** A config file honk can't use. The message names the file and says what is wrong. */
 export class ConfigError extends Error {}
 
-function isNameList(value: unknown): value is string[] {
+export function isNameList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
 
@@ -391,6 +393,7 @@ function readConfigFile(path: string): AppConfig | null {
   const highlights = readHighlights(path, parsed.highlights);
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
+  const keys = readKeys(path, parsed.keys);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
@@ -435,6 +438,7 @@ function readConfigFile(path: string): AppConfig | null {
     highlights,
     ...(dcc ? { dcc } : {}),
     images,
+    keys,
     servers: servers.map((s, idx) => ({
       id: configEntryId(s) || `server-${idx + 1}`,
       name: s.name || s.id || s.host,
@@ -492,28 +496,16 @@ export type LoadedConfig = AppConfig & {
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
   const flags = parseArgs(argv);
 
-  // 1. Check explicit --config or default file locations
-  const candidates: string[] = [];
-  if (typeof flags.config === "string") {
-    candidates.push(resolve(flags.config));
-  } else {
-    candidates.push(resolve("honk.json"));
-    candidates.push(defaultConfigPath());
-  }
-
+  // 1. The file given with --config, else the one in your home folder. Never a file in
+  // the current folder: one in a folder you cloned could take your place, and /save
+  // would write your passwords into it.
+  const named = typeof flags.config === "string";
+  const file = named ? resolve(flags.config as string) : defaultConfigPath();
+  const loaded = readConfigFile(file);
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = {
-    servers: [],
-    path: typeof flags.config === "string" ? candidates[0] : undefined,
-  };
-
-  for (const candidate of candidates) {
-    const loaded = readConfigFile(candidate);
-    if (loaded) {
-      config = { ...loaded, path: candidate };
-      break;
-    }
-  }
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = loaded
+    ? { ...loaded, path: file }
+    : { servers: [], path: named ? file : undefined };
 
   if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
   const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? true);
@@ -629,14 +621,33 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
  * honk can't use, also a missing one, so /reload can say why and change nothing.
  */
 export function readConfigServers(path: string, argv: readonly string[] = []): ServerConfig[] {
+  return readReloadable(path, argv).servers;
+}
+
+/**
+ * The config file at `path` as /reload reads it: the command line applied again, and
+ * only the file's own servers, not the one the command line added. Throws a ConfigError.
+ */
+export function readReloadable(path: string, argv: readonly string[] = []): LoadedConfig {
   if (!existsSync(path)) throw new ConfigError(`${path} does not exist`);
   // The last --config wins: this file, also when honk started without the flag.
   const config = loadConfig([...argv, "--config", path]);
-  return config.servers.filter((s) => s.id !== config.addedServer?.id);
+  return { ...config, servers: config.servers.filter((s) => s.id !== config.addedServer?.id) };
 }
 
 export function defaultConfigPath(): string {
   return join(homedir(), ".config", "honk", "config.json");
+}
+
+/**
+ * The line honk shows in *status at start: which config file it read, or that there is
+ * none. `path` is the config file, `read` whether it existed.
+ *
+ *   configNotice({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
+ *   -> "Read the config from ~/.config/honk/config.json."
+ */
+export function configNotice({ path, read }: { path: string; read: boolean }, home = homedir()): string {
+  return read ? `Read the config from ${shownPath(path, home)}.` : `No config file at ${shownPath(path, home)}.`;
 }
 
 /**

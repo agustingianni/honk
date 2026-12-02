@@ -66,8 +66,6 @@ const LABEL = 24;
 const NICK_FIELD = 16;
 /** The frame's rows: 2 borders, the nick, the list, and 3 blank rows. */
 const FRAME_ROWS = 2 + 1 + ROWS.length + 3;
-/** The blank row and the 2 rows of text under the frame. */
-const FOOTER_ROWS = 3;
 /**
  * The most notices under the frame, the newest. The screen does not scroll, and a
  * command such as /help writes many lines.
@@ -112,6 +110,8 @@ interface WelcomeProps {
   height: number;
   /** False while the omnibox or another overlay takes the keys. */
   focused: boolean;
+  /** The config file, as shown, such as "~/.config/honk/config.json". */
+  configFile: string;
   /** Lines from honk for this screen, such as the update notice or a /connect error. */
   notices: readonly ChatMessage[];
   /** Runs a line as if typed: a /connect line, or /demo. `nick` is the one on screen. */
@@ -120,7 +120,7 @@ interface WelcomeProps {
   onCommand: (typed: string) => void;
 }
 
-export function Welcome({ nick: startNick, width, height, focused, notices, onRun, onCommand }: WelcomeProps) {
+export function Welcome({ nick: startNick, width, height, focused, configFile, notices, onRun, onCommand }: WelcomeProps) {
   const [nick, setNick] = useState(startNick);
   const [editNick, setEditNick] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -174,10 +174,13 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
   // A notice wraps, such as the one that names the Log's path. A little short of the
   // width, as words wrap whole.
   const wrappedRows = (text: string) => Math.max(1, Math.ceil(cellWidth(text) / (inner - 4)));
+  const footer = `honk remembers the servers you add. To set them up by hand, edit ${configFile} (see honk.example.json).`;
+  // The blank row above the text under the frame, and the text.
+  const footerRows = 1 + wrappedRows(error ?? problem?.reason ?? footer);
   const noticeRows = shownNotices.length > 0 ? 1 + shownNotices.reduce((n, line) => n + wrappedRows(line.text), 0) : 0;
   const logo = logoLines(glyphs.logoShades);
   const logoWidth = Math.max(...logo.map(cellWidth));
-  const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + FOOTER_ROWS + noticeRows;
+  const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + footerRows + noticeRows;
   const { topLeft, topRight, bottomLeft, bottomRight, horizontal: across, vertical: down } = glyphs.frame;
 
   /** A border with `title` in the middle, or plain when the title does not fit. */
@@ -271,7 +274,7 @@ export function Welcome({ nick: startNick, width, height, focused, notices, onRu
           {error || problem ? (
             <text fg={theme.red}>{error ?? problem!.reason}</text>
           ) : (
-            <text fg={theme.fgDim}>honk remembers the servers you add. To set them up by hand, see honk.example.json.</text>
+            <text fg={theme.fgDim}>{footer}</text>
           )}
           {shownNotices.length > 0 && <text> </text>}
           {shownNotices.map((line) => (

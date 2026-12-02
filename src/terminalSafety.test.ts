@@ -31,8 +31,10 @@ test("a real terminal (xterm.js) finds a clipboard write, a title and a reply ho
 test("hostile text from a server, in every field honk shows, never reaches the terminal as control", async () => {
   const r = await fuzzOnce(7, "osc99", 80);
   expect(r.leaks).toEqual([]);
-  // The run drew hostile text and sent notifications, so it proves something.
-  expect(r.shown).toBeGreaterThan(100);
+  // The run drew hostile text and sent notifications, so it proves something. The count
+  // is how often the marker was drawn, which depends on the machine's speed: a slow
+  // machine draws several lines in one frame. A fast Mac counts 427, CI as few as 60.
+  expect(r.shown).toBeGreaterThan(20);
   expect(r.notifications).toBeGreaterThan(0);
 }, 60_000);
 

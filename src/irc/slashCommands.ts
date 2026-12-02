@@ -897,7 +897,9 @@ export class Commands {
         if (nick.startsWith(":")) return reply(colonTargetText(nick), "error");
         if (command === "ACTION") return reply("Use /me to send an action.", "error");
         // The words after the command as typed, with their inner spaces. /ping sends none.
-        const text = cmd === "ping" ? "" : (/^\S+\s+\S+\s*(.*)$/.exec(rest)?.[1] ?? "");
+        // Not one regex for all of it: "\s*(.*)" can match the same spaces two ways, which
+        // backtracks slowly on a long run of spaces (CodeQL js/polynomial-redos).
+        const text = cmd === "ping" ? "" : rest.replace(/^\S+\s+\S+/, "").trimStart();
         session.send("PRIVMSG", [nick, `\x01${this.host.askingCtcp(server.id, nick, command, text)}\x01`]);
         return;
       }

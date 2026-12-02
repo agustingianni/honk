@@ -1,6 +1,7 @@
 import type { ChannelList } from "./irc/channelList.ts";
 import type { Casemapping } from "./irc/names.ts";
 import type { LogSettings } from "./log/log.ts";
+import type { KeyOverrides } from "./keys.ts";
 
 /** The values of a server's "authMethod" config key. */
 export const AUTH_METHODS = ["sasl", "saslExternal", "NickServ"] as const;
@@ -90,6 +91,8 @@ export interface AppConfig {
   timestamps?: string;
   /** The Log of your chats on disk. See src/log/log.ts. */
   logs?: LogSettings;
+  /** The keys of honk's actions, where they differ from the defaults. See src/keyConfig.ts. */
+  keys?: KeyOverrides;
   /**
    * Words that make a channel line a Mention on every Server, like your nick does, such
    * as ["honk", "deploy failed"]. Matched as whole words, ignoring case (#362).

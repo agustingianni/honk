@@ -22,6 +22,13 @@ export function welcome(): IrcManager {
   return manager;
 }
 
+/** A manager with one server, "alpha", that it never connects to. */
+export function oneServer(): IrcManager {
+  const manager = new IrcManager();
+  manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+  return manager;
+}
+
 /** Renders App, with no servers unless `manager` has some. Returns the screen as text after each step. */
 export async function renderApp(
   logSearch: LogSearch,
