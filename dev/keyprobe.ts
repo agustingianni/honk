@@ -4,13 +4,14 @@
  * terminal has it. Ctrl+C quits and prints every key, ready to paste into an issue.
  *
  *   bun dev/keyprobe.ts
- *   KEYPROBE_SAVE=keys.txt bun dev/keyprobe.ts   (also saves them to keys.txt)
+ *   KEYPROBE_SAVE=keys.txt bun dev/keyprobe.ts   (also saves them to keys.txt, after each key)
  *
  * One line per key, such as:
  *
  *   ctrl+shift+w  "\x1b[119;6u"  kitty  -> closeBuffer
  */
 import { createCliRenderer, type KeyEvent, TextRenderable } from "@opentui/core";
+import { writeFileSync } from "node:fs";
 import { ACTIONS, matches } from "../src/keys.ts";
 
 const renderer = await createCliRenderer({ exitOnCtrlC: false, autoFocus: false, useMouse: false });
@@ -55,6 +56,13 @@ function header(): string[] {
   ];
 }
 
+/** All the keys so far, also written to KEYPROBE_SAVE when it is set. */
+function save(): string {
+  const all = `${[...header(), ...lines].join("\n")}\n`;
+  if (process.env.KEYPROBE_SAVE) writeFileSync(process.env.KEYPROBE_SAVE, all);
+  return all;
+}
+
 function draw(): void {
   const room = Math.max(renderer.height - 4, 1);
   text.content = [...header(), "Press keys. Ctrl+C quits and prints them all.", "", ...lines.slice(-room)].join("\n");
@@ -66,13 +74,13 @@ renderer.keyInput.on("keypress", async (key: KeyEvent) => {
     renderer.destroy();
     // After the terminal leaves the alternate screen, or it would hide the text.
     await renderer.closed;
-    const all = `${[...header(), ...lines].join("\n")}\n`;
-    process.stdout.write(all);
-    if (process.env.KEYPROBE_SAVE) await Bun.write(process.env.KEYPROBE_SAVE, all);
+    process.stdout.write(save());
     process.exit(0);
   }
   key.preventDefault();
   lines.push(details(key));
+  // After each key: a key can close the window, such as Ctrl+Shift+W in kitty.
+  save();
   draw();
 });
 draw();
