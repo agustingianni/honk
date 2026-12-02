@@ -25,20 +25,32 @@ const FALLBACK = "download";
 
 /**
  * Control characters (C0, DEL, C1), format characters such as bidi overrides and
- * zero-width spaces, line and paragraph separators, and the characters that a path or
- * a shell may read as special: / \ : and NUL.
+ * zero-width spaces, line and paragraph separators, the characters that a path or a
+ * shell may read as special (/ \ : and NUL), and the characters Unicode says normally
+ * show nothing (Default_Ignorable_Code_Point), such as the Hangul filler U+3164, which
+ * would make "\u3164.txt" look like ".txt".
  */
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}/\\:]/gu;
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}/\\:]/gu;
 
 /**
  * A file name from an offer, made safe to create in the download folder: the last
- * part after any / or \, with no control or format characters, no ":", no dot or
- * space at the start or end, and at most MAX_NAME_BYTES bytes, with its extension kept.
- * Never "", "." or "..".
+ * part after any / or \, with no control, format or invisible characters, no ":", no
+ * dot or space at the start or end, one space where it had several, no "-" at the
+ * start, and at most MAX_NAME_BYTES bytes, with its extension kept. Never "", "." or "..".
+ *
+ *   safeFileName("-rf")                                   -> "_rf"  (else `rm *` in the folder reads it as an option)
+ *   safeFileName("invoice.pdf" + " ".repeat(80) + ".exe") -> "invoice.pdf .exe"
+ *   safeFileName("\uD800.txt")                            -> "\uFFFD.txt"  (half of a UTF-16 pair)
  */
 export function safeFileName(offered: string): string {
-  const last = offered.split(/[/\\]/).at(-1) ?? "";
-  let name = last.normalize("NFC").replace(UNSAFE, "").replace(/^[.\s]+|[.\s]+$/g, "");
+  // A lone UTF-16 surrogate becomes U+FFFD here, as path.join would make it later.
+  const last = offered.toWellFormed().split(/[/\\]/).at(-1) ?? "";
+  let name = last
+    .normalize("NFC")
+    .replace(UNSAFE, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    .replace(/^-/, "_");
   name = cutToBytes(name, MAX_NAME_BYTES);
   return name === "" ? FALLBACK : name;
 }

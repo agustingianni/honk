@@ -27,6 +27,29 @@ describe("safeFileName", () => {
     expect(safeFileName("\u0085c1.txt")).toBe("c1.txt");
   });
 
+  test("invisible characters go, and runs of spaces become one, so nothing hides the extension", () => {
+    expect(safeFileName("\u3164.txt")).toBe("txt");
+    expect(safeFileName("a\u3164b\u115F\u034F.txt")).toBe("ab.txt");
+    expect(safeFileName("x.ex\u00ADe")).toBe("x.exe");
+    expect(safeFileName(`invoice.pdf${" ".repeat(80)}.exe`)).toBe("invoice.pdf .exe");
+    expect(safeFileName("a \u00A0\u2003 b.txt")).toBe("a b.txt");
+  });
+
+  test("a name that starts with - gets _, so a command run on the folder can't read it as an option", () => {
+    expect(safeFileName("-rf")).toBe("_rf");
+    expect(safeFileName("--delete")).toBe("_-delete");
+    expect(safeFileName(" .-rf")).toBe("_rf");
+    expect(safeFileName("a-b.txt")).toBe("a-b.txt");
+  });
+
+  test("half of a UTF-16 pair becomes U+FFFD, so the file can be saved", () => {
+    expect(safeFileName("\uD800.txt")).toBe("\uFFFD.txt");
+    const folder = downloadFolder(tempDir("dcc"));
+    const { fd, path } = openDownload(folder, safeFileName("\uD800.txt"));
+    closeSync(fd);
+    expect(path).toBe(join(folder, "\uFFFD.txt"));
+  });
+
   test("dots and spaces at the ends go, other characters stay", () => {
     expect(safeFileName("  notes.txt. ")).toBe("notes.txt");
     expect(safeFileName("my notes (v2).tar.gz")).toBe("my notes (v2).tar.gz");
