@@ -1,7 +1,8 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
-import { useKeyboard, usePaste, useRenderer } from "@opentui/react";
+import { usePaste, useRenderer } from "@opentui/react";
+import { useKeys } from "./useKeys.ts";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   type Casemapping,
@@ -545,8 +546,8 @@ export function ChatPane({
       casemapping,
     });
 
-  useKeyboard((key) => {
-    if (!inputFocused) return;
+  useKeys((key) => {
+    if (!inputFocused) return false;
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
@@ -560,16 +561,15 @@ export function ChatPane({
     if (completionShown(active, current, bufferKey, channelList)) {
       if (key.name === "escape") {
         setCompletion(null);
-        return;
+        return true;
       }
       if (key.name === "return" || key.name === "enter") {
         // Puts the match in instead of sending the line. With no match yet, Enter only
         // closes the list.
-        key.preventDefault();
         const match = active.matches[active.index];
         if (match) setInputText(match.line);
         else setCompletion(null);
-        return;
+        return true;
       }
       let step = 0;
       if (key.name === "tab") step = key.shift ? -1 : 1;
@@ -578,17 +578,17 @@ export function ChatPane({
       if (step !== 0) {
         const count = active.matches.length;
         if (count > 0) setCompletion({ ...active, index: (active.index + step + count) % count });
-        return;
+        return true;
       }
     }
 
     if (key.name === "escape" && jump) {
       jump.onBack();
-      return;
+      return true;
     }
 
     if (key.name === "tab") {
-      if (key.shift) return;
+      if (key.shift) return false;
       // A "#" word: Tab loads the channel list when there is none (onCompleteChannel),
       // and the list waits for its matches.
       const list = isChannelWord(current) ? (onCompleteChannel?.() ?? channelList) : channelList;
@@ -600,7 +600,7 @@ export function ChatPane({
       } else if (matches.length > 0 || coming) {
         setCompletion({ matches, index: 0, bufferKey });
       }
-      return;
+      return true;
     }
 
     // Scrolling up at the top loads older Lines, also in a Buffer that fits on the
@@ -608,12 +608,12 @@ export function ChatPane({
     if (key.name === "pageup" || key.name === "pagedown") {
       slidePage(key.name === "pageup" ? -1 : 1);
       if (key.name === "pageup") loadOlderAtTop();
-      return;
+      return true;
     }
     if (key.shift && (key.name === "up" || key.name === "down")) {
       slide(key.name === "up" ? -SHIFT_SCROLL_LINES : SHIFT_SCROLL_LINES);
       if (key.name === "up") loadOlderAtTop();
-      return;
+      return true;
     }
 
     // Up/Down and Ctrl+P/Ctrl+N (as in readline) walk the sent-line history.
@@ -622,7 +622,7 @@ export function ChatPane({
 
     if (historyUp) {
       const hist = historyRef.current;
-      if (hist.length === 0) return;
+      if (hist.length === 0) return false;
       if (historyIdxRef.current === -1) {
         draftRef.current = inputRef.current?.value ?? inputValue;
         historyIdxRef.current = hist.length - 1;
@@ -630,12 +630,12 @@ export function ChatPane({
         historyIdxRef.current -= 1;
       }
       setInputText(hist[historyIdxRef.current]!);
-      return;
+      return true;
     }
 
     if (historyDown) {
       const hist = historyRef.current;
-      if (historyIdxRef.current === -1) return;
+      if (historyIdxRef.current === -1) return false;
       if (historyIdxRef.current < hist.length - 1) {
         historyIdxRef.current += 1;
         setInputText(hist[historyIdxRef.current]!);
@@ -643,7 +643,9 @@ export function ChatPane({
         historyIdxRef.current = -1;
         setInputText(draftRef.current);
       }
+      return true;
     }
+    return false;
   });
 
   // A paste with line breaks: the input is one line and would glue the lines together,
