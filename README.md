@@ -389,6 +389,18 @@ does not keep it in the Log, so it is gone at the next start:
 /echo deploy at 5
 ```
 
+Some commands also answer to the names other IRC clients use, so a line from
+an irssi or HexChat setup works as it is: `/quote` is `/raw`, and `/ns` and
+`/cs` message NickServ and ChanServ. There is no `/server`: in those clients its
+third word is the server password, and `/connect` would send it as your nick.
+
+```
+/ns identify goose hunter2    same as /msg NickServ identify goose hunter2
+/cs op #honk                  same as /msg ChanServ op #honk
+```
+
+They hide a password as `/msg NickServ` does.
+
 ### Keys
 
 | Key | What it does |

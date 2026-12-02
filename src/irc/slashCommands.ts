@@ -25,6 +25,7 @@ import {
   insideOnly,
   isMask,
   modeLines,
+  SERVICE_COMMANDS,
   SLASH_COMMANDS,
   syntax,
   topicToDelete,
@@ -594,6 +595,12 @@ export class Commands {
         if (!done) reply(`${name} is ${cmd === "pin" ? "already" : "not"} pinned.`);
         return;
       }
+
+      case "ns":
+      case "cs":
+        // "/ns identify goose pw" is "/msg NickServ identify goose pw".
+        if (!rest) return refuse(usage(cmd));
+        return this.runCommand(`msg ${SERVICE_COMMANDS[cmd]} ${rest}`, on, unattended);
 
       case "msg":
       case "query": {
