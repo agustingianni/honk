@@ -29,9 +29,12 @@ describe("addressScope", () => {
       "172.31.255.255": "lan",
       "192.168.1.1": "lan",
       "100.64.0.1": "lan",
-      "169.254.169.254": "lan",
+      "169.254.169.254": "linklocal",
+      "169.254.1.2": "linklocal",
+      "::ffff:169.254.169.254": "linklocal",
       "fd00::1": "lan",
-      "fe80::1": "lan",
+      "fe80::1": "linklocal",
+      "fe80::1c2b:3aff:fe4d:5e6f": "linklocal",
       "::ffff:192.168.1.1": "lan",
       "0.0.0.0": "blocked",
       "224.0.0.1": "blocked",
@@ -69,9 +72,15 @@ describe("refusal", () => {
     const hint = 'To allow those, set "allowLan": true in "dcc" in your config';
     expect(refusal("192.168.1.1", 5000, false)).toBe(`192.168.1.1 is an address on a private network. ${hint}`);
     expect(refusal("127.0.0.1", 5000, false)).toBe(`127.0.0.1 is this computer. ${hint}`);
-    expect(refusal("169.254.169.254", 5000, false)).toBe(`169.254.169.254 is an address on a private network. ${hint}`);
     expect(refusal("192.168.1.1", 5000, true)).toBeUndefined();
     expect(refusal("127.0.0.1", 5000, true)).toBeUndefined();
+  });
+
+  test("a link-local address is refused even with the LAN allowed: 169.254.169.254 is a cloud server's keys", () => {
+    const why = "169.254.169.254 is a link-local address, which no DCC sender uses";
+    expect(refusal("169.254.169.254", 8080, false, NONE)).toBe(why);
+    expect(refusal("169.254.169.254", 8080, true, NONE)).toBe(why);
+    expect(refusal("fe80::5", 5000, true, NONE)).toBe("fe80::5 is a link-local address, which no DCC sender uses");
   });
 
   test("multicast and reserved addresses are refused even with the LAN allowed", () => {

@@ -8,6 +8,7 @@
  *   addressScope("8.8.8.8")      -> "public"
  *   addressScope("192.168.1.1")  -> "lan"
  *   addressScope("127.0.0.1")    -> "loopback"
+ *   addressScope("169.254.169.254") -> "linklocal"  (a cloud server's metadata service)
  *   addressScope("224.0.0.1")    -> "blocked"  (multicast)
  *
  * An address of this computer counts as loopback, and one in the subnet of this
@@ -22,15 +23,18 @@
  * it is yours. Only a service would know, and honk asks none.
  *
  * A public address is allowed. A LAN or loopback address only with
- * "dcc": { "allowLan": true }. A blocked one never: it is multicast, broadcast,
- * reserved, or a tunnel (6to4, Teredo, NAT64) that can hide any IPv4 address.
+ * "dcc": { "allowLan": true }. A link-local or blocked one never. A link-local address
+ * (169.254.0.0/16, fe80::/10) works only on the network a machine is plugged into, and
+ * no DCC sender uses one, but 169.254.169.254 is where a cloud server hands out its
+ * secret keys. A blocked one is multicast, broadcast, reserved, or a tunnel (6to4,
+ * Teredo, NAT64) that can hide any IPv4 address.
  */
 
 import { BlockList, isIPv4 } from "node:net";
 import { networkInterfaces } from "node:os";
 import { isLocalAddress } from "../protocol/session.ts";
 
-export type AddressScope = "public" | "lan" | "loopback" | "blocked";
+export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
 
 /** This computer's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
 export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
@@ -47,6 +51,9 @@ function blockList(subnets: readonly string[]): BlockList {
 
 /** Loopback, told apart from the rest of isPrivateAddress for the line's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);
+
+/** Link-local: only on the network a machine is plugged into. isPrivateAddress counts them too, so this comes first. */
+const LINK_LOCAL = blockList(["169.254.0.0/16", "fe80::/10"]);
 
 /** IANA special-purpose ranges that are not LAN or loopback, and every multicast range. */
 const BLOCKED = blockList([
@@ -85,6 +92,7 @@ export function addressScope(address: string, interfaces: Interfaces = networkIn
   const ip = mapped ?? address;
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
   if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
+  if (LINK_LOCAL.check(ip, family)) return "linklocal";
   // The same rule that decides where a password may go in plain text (session.ts):
   // the private ranges, and the subnets of this computer's interfaces.
   if (isLocalAddress(ip, interfaces)) return "lan";
@@ -115,6 +123,7 @@ function ownAddresses(interfaces: Interfaces): BlockList {
 export function refusal(address: string, port: number, allowLan: boolean, interfaces?: Interfaces): string | undefined {
   const scope = addressScope(address, interfaces);
   if (scope === "blocked") return `${address} is a reserved, multicast or tunnel address`;
+  if (scope === "linklocal") return `${address} is a link-local address, which no DCC sender uses`;
   const lanHint = 'To allow those, set "allowLan": true in "dcc" in your config';
   if (scope === "lan" && !allowLan) return `${address} is an address on a private network. ${lanHint}`;
   if (scope === "loopback" && !allowLan) return `${address} is this computer. ${lanHint}`;

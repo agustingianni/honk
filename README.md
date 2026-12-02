@@ -1031,9 +1031,12 @@ honk protects you from a sender who means harm:
   A file that does not arrive whole is deleted.
 - honk refuses offers that point to your own network or computer
   (`192.168.x.x`, `10.x.x.x`, `127.0.0.1` and the like), so a stranger can't use
-  honk to reach a machine only you can reach. Set `"allowLan": true` to accept
-  DCC from people on your LAN. Multicast and reserved addresses, and ports
-  below 1024, are always refused.
+  honk to reach a machine only you can reach. That includes this computer's
+  own global IPv6 address and the devices next to it, such as `2a02:1:2:3::5`.
+  Set `"allowLan": true` to accept DCC from people on your LAN. Link-local
+  addresses (`169.254.x.x`, where a cloud server hands out its keys, and
+  `fe80::`), multicast and reserved addresses, and ports below 1024, are always
+  refused.
 - At most 3 offers show on each server in 30 seconds, and an offer you don't
   answer is gone after 10 minutes.
 - An offer that a bouncer plays back, or that comes in history, can't be
