@@ -11,6 +11,7 @@ import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "../log/log.ts";
 import { tempDir } from "../testTempDir.ts";
 import { IrcManager } from "./manager.ts";
+import type { ServerConfig } from "../types.ts";
 import { STATUS_BUFFER } from "./names.ts";
 
 let irc: FakeIrcd;
@@ -28,8 +29,8 @@ const afterLogin = () =>
     .map((l) => l.raw)
     .filter((raw) => !/^(CAP|NICK|USER|PING|PONG|WHO|MODE #)/.test(raw));
 
-/** Connects to `irc` as goose, with these onConnect commands and the channel #honk. */
-async function connect(onConnect: string[]): Promise<void> {
+/** Connects to `irc` as goose, with these onConnect commands and the channel #honk, and `more` config. */
+async function connect(onConnect: string[], more: Partial<ServerConfig> = {}): Promise<void> {
   m.addServer({
     id: "lab",
     name: "lab",
@@ -40,6 +41,7 @@ async function connect(onConnect: string[]): Promise<void> {
     channels: ["#honk"],
     onConnect,
     autoConnect: false,
+    ...more,
   });
   await m.connectServer("lab");
   await until(() => (server().buffers["#honk"]?.users.length ?? 0) > 0);
@@ -194,4 +196,10 @@ test("a /delay you type is refused: it works only in onConnect", async () => {
   expect(m.handleInput("/delay 2")).toBe("refused");
   await Bun.sleep(0);
   expect(texts().at(-1)).toBe('/delay works only in a server\'s "onConnect" list in the config file, such as "/delay 2".');
+});
+
+test("$nick is the nick honk logged in with: an altNick when goose is taken", async () => {
+  irc.refusedNicks.set("goose", "433");
+  await connect(["/raw MODE $nick +x"], { altNicks: ["goose_"] });
+  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose_ +x", "JOIN #honk"]);
 });

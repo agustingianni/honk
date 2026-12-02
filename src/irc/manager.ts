@@ -163,6 +163,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
+import { withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
@@ -1651,6 +1652,7 @@ export class IrcManager {
    * autojoin at "ready". Not at 001: the 005 lines that come after it could change the
    * casemapping, and settleCasemapping would forget what these lines wait for, such as
    * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
+   * `$nick` in a line is the nick honk logged in with (see withNick).
    */
   private onMotdEnd(serverId: string, session: Session): void {
     this.settleCasemapping(serverId);
@@ -1672,7 +1674,9 @@ export class IrcManager {
     for (const [i, line] of lines.entries()) {
       const ms = onConnectDelay(line);
       if (ms === undefined) {
-        this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        // $nick as it is now: after a /delay too.
+        const nick = this.servers.get(serverId)?.nick ?? "";
+        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
         continue;
       }
       // The config refuses a /delay honk can't use, so this does not happen.
