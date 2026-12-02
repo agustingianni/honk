@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
-import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { ConfigError, configNotice, displaySettings, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -382,6 +382,12 @@ describe("the display settings", () => {
       density: "compact",
     });
     expect(load(null).display).toEqual({ nickColumnMax: 16, joinPart: "all", lagThreshold: 1, density: "auto" });
+  });
+
+  test("are read from any object that has some of them, such as the state a hot reload keeps", () => {
+    // A state from before "display" has the keys at the top level, one of them unset.
+    const old = { version: 3, nickColumnMax: 24, joinPart: "smart" as const, density: undefined };
+    expect(displaySettings(old)).toEqual({ nickColumnMax: 24, joinPart: "smart", lagThreshold: 1, density: "auto" });
   });
 });
 

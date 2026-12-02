@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, DEFAULT_DISPLAY, defaultConfigPath, type DisplaySettings, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, displaySettings, type DisplaySettings, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -338,8 +338,8 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// "...DEFAULT_DISPLAY" below: a hot reload may keep a HotState from before "display", or
-// before one of its keys, was in it.
+// displaySettings below: a hot reload may keep a HotState from before "display", with its
+// keys at the top level, or from before one of its keys was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -350,7 +350,7 @@ hot.root.render(
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
-    display={{ ...DEFAULT_DISPLAY, ...hot.display }}
+    display={displaySettings({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,

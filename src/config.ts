@@ -39,10 +39,11 @@ export const NICK_COL_MAX_DEFAULT = 16;
 const NICK_COL_MAX_LIMIT = 32;
 
 /**
- * The config keys that change how one Client shows the chat (docs/adr/0008), with their
- * values filled in. App takes them as one prop. The file keeps them at the top level,
- * such as { "density": "compact" }. A new key goes here, in DEFAULT_DISPLAY, in AppConfig
- * and in readConfig's checks; loadConfig and App's callers pass it on by themselves.
+ * The display keys of the config that App takes, as one prop, with their values filled
+ * in. Like the theme and ascii, they belong to one Client (docs/adr/0008); those others
+ * are applied before App renders. The file keeps these at the top level, such as
+ * { "density": "compact" }. A new key goes here, in DEFAULT_DISPLAY, in AppConfig and in
+ * readConfig's checks; loadConfig and App's callers pass it on by themselves.
  */
 export type DisplaySettings = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density">>;
 
@@ -54,11 +55,14 @@ export const DEFAULT_DISPLAY: DisplaySettings = {
   density: "auto",
 };
 
-/** The display settings `config` sets, and the defaults for the rest. */
-function displaySettings(config: AppConfig): DisplaySettings {
+/**
+ * The display settings that `from` sets, and the defaults for the rest. Other fields of
+ * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
+ */
+export function displaySettings(from: Partial<DisplaySettings>): DisplaySettings {
   const display: Record<string, unknown> = { ...DEFAULT_DISPLAY };
   for (const key of Object.keys(DEFAULT_DISPLAY) as (keyof DisplaySettings)[]) {
-    if (config[key] !== undefined) display[key] = config[key];
+    if (from[key] !== undefined) display[key] = from[key];
   }
   return display as DisplaySettings;
 }
@@ -564,7 +568,8 @@ export interface AddedServer {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & {
+export type LoadedConfig = Omit<AppConfig, keyof DisplaySettings> & {
+  /** The only way to read the display keys, so none is read without its default. */
   display: DisplaySettings;
   images: ImageSettings;
   /**
