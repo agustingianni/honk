@@ -4088,7 +4088,7 @@ export class IrcManager {
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
-    send: (serverId, session, target, kind, text, parts) => void this.send(serverId, session, target, kind, text, parts),
+    send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
     historyEdge: (serverId, key) => this.getControl(serverId).historyEdges.get(key),
     // A typed /connect (or /trust) makes a link's server yours again: what it does now is saved.
@@ -4165,14 +4165,19 @@ export class IrcManager {
     return true;
   }
 
-  handleInput(raw: string): "quit" | void {
+  /**
+   * Runs a line typed in the input: a slash command, or text for the active buffer.
+   * "refused": honk sent nothing and said why at once, so the input keeps the line (#420).
+   * Text in *status counts too: its note says to join a channel first.
+   */
+  handleInput(raw: string): "quit" | "refused" | void {
     const trimmed = raw.trim();
     if (!trimmed) return this.joinOnEnter();
 
     if (trimmed.startsWith("/")) {
       return this.commands.run(trimmed.slice(1));
     }
-    this.sendText(raw);
+    if (!this.sendText(raw)) return "refused";
   }
 
   /**
@@ -4279,7 +4284,7 @@ export class IrcManager {
    * one, as if typed in its *status. The omnibox uses it for rows such as "Join #x on beta".
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
-  runCommandOn(serverId: string, line: string): "quit" | void {
+  runCommandOn(serverId: string, line: string): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
     return this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER });
   }

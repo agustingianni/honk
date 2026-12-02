@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { act } from "react";
 import { applyBindings, LEADER_TIMEOUT_MS, resolveBindings } from "./keys.ts";
-import { oneServer, renderApp } from "./testApp.tsx";
+import { inputLine, oneServer, renderApp } from "./testApp.tsx";
 import { isLeaderWaiting } from "./ui/leader.ts";
 import { glyphs } from "./ui/glyphs.ts";
 
@@ -11,12 +11,6 @@ afterEach(() => {
   destroy?.();
   destroy = undefined;
 });
-
-/** The input line on screen, from the prompt on. */
-const inputLine = (screen: string) => {
-  const line = screen.split("\n").find((l) => l.includes(` ${glyphs.prompt} `)) ?? "";
-  return line.slice(line.indexOf(glyphs.prompt)).trim();
-};
 
 type Press = (app: Awaited<ReturnType<typeof renderApp>>) => void;
 
@@ -90,7 +84,8 @@ describe("the leader key", () => {
       app.manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
     });
     await app.screenUntil((s) => s.includes("CHATS"));
-    await act(async () => app.mockInput.typeText("/echo sent before"));
+    // A command that works, so the input empties: a refused one would stay (#420).
+    await act(async () => app.mockInput.typeText("/clear sent before"));
     await act(async () => app.mockInput.pressEnter());
     await app.screenUntil((s) => inputLine(s) === glyphs.prompt || !inputLine(s).includes("sent before"));
     // Up alone brings the sent line back. After Ctrl+X it switches the buffer only.
