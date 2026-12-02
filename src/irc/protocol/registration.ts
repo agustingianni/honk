@@ -30,10 +30,11 @@ export interface RegConfig {
   readonly serverPassword?: string;
   readonly sasl?: Mechanism;
   /**
-   * A mechanism honk likes better than `sasl`, used instead when the server's sasl cap
-   * lists it: SCRAM-SHA-256 for PLAIN (#376). A server without a list gets `sasl`.
+   * Mechanisms honk likes better than `sasl`, best first: [SCRAM-SHA-512, SCRAM-SHA-256]
+   * before PLAIN (#376). honk asks for the first one the server's sasl cap lists, and
+   * after a 904 tries the next listed one, `sasl` last. A server without a list gets `sasl`.
    */
-  readonly saslFirst?: Mechanism;
+  readonly saslFirst?: readonly Mechanism[];
   /** True when the link is TLS. It decides what an sts cap means. */
   readonly tls: boolean;
   /** The caps honk asks for, when the server offers them. Never "all": ergo drops a client for one it forbids. */
@@ -67,9 +68,9 @@ const mechList = (v: string): string[] => v.split(",").filter(Boolean);
 /** Why honk stops for good. A retry would get the same answer. */
 export type Fatal =
   | { readonly code: "sasl-unavailable" }
-  /** `wanted` is the mechanism honk asked for; `offered` is the server's list, maybe empty. */
+  /** `wanted` is the mechanism honk asked for, or its choices ("A or B"); `offered` is the server's list, maybe empty. */
   | { readonly code: "sasl-mech-unavailable"; readonly wanted: string; readonly offered: readonly string[] }
-  /** `plainMayWork`: SCRAM was refused, the server offers PLAIN, and authMethod "sasl" would try it. */
+  /** `plainMayWork`: SCRAM was refused, honk had no PLAIN to try, and the server offers it: authMethod "sasl" would try it. */
   | { readonly code: "sasl-failed"; readonly numeric: string; readonly text: string; readonly plainMayWork?: true }
   /** honk sent "AUTHENTICATE *": the server's SASL message was wrong (a SaslAbort). `text` says how. */
   | { readonly code: "sasl-aborted"; readonly text: string }
@@ -178,12 +179,12 @@ export class Registration {
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
   private saslDone = false;
-  /** The SASL mechanism in use: `saslFirst` once CAP LS lists it, else `sasl`. */
+  /** The SASL mechanism in use: the best of `saslFirst` that CAP LS lists, else `sasl`. */
   private mech: Mechanism | undefined;
   /** The base64 of a server AUTHENTICATE message sent in 400-byte chunks, so far. */
   private saslIn = "";
-  /** `sasl`, when `saslFirst` is in use and the server lists both: tried once after a 904. */
-  private fallback: Mechanism | undefined;
+  /** The listed mechanisms after `mech`, best first: the next is tried after a 904. */
+  private next: Mechanism[] = [];
   /** The server's SASL mechanism list from CAP LS, maybe empty. */
   private offered: readonly string[] = [];
   private sentAway = false;
@@ -258,9 +259,8 @@ export class Registration {
         // An account made before the server had SCRAM may have no SCRAM key, and PLAIN
         // logged it in before (#376). Not after the server's proof: then the server knew
         // the password, and PLAIN would only hand it over.
-        if (this.fallback && !this.mech?.done?.()) {
-          this.mech = this.fallback;
-          this.fallback = undefined;
+        if (this.next.length > 0 && !this.mech?.done?.()) {
+          this.mech = this.next.shift()!;
           this.saslIn = "";
           return [send(`AUTHENTICATE ${this.mech.name}`)];
         }
@@ -376,13 +376,13 @@ export class Registration {
       const v = this.caps.offered.get("sasl");
       if (v === undefined) return [...out, fatal({ code: "sasl-unavailable" })];
       const offered = (this.offered = mechList(v));
-      const { sasl, saslFirst } = this.cfg;
-      if (saslFirst && offered.includes(saslFirst.name)) {
-        this.mech = saslFirst;
-        if (sasl && offered.includes(sasl.name)) this.fallback = sasl;
-      }
-      if (offered.length > 0 && !offered.includes(this.mech.name)) {
-        return [...out, fatal({ code: "sasl-mech-unavailable", wanted: this.mech.name, offered })];
+      if (offered.length > 0) {
+        const all = [...(this.cfg.saslFirst ?? []), this.mech];
+        const listed = all.filter((x) => offered.includes(x.name));
+        if (listed.length === 0) {
+          return [...out, fatal({ code: "sasl-mech-unavailable", wanted: all.map((x) => x.name).join(" or "), offered })];
+        }
+        [this.mech, ...this.next] = listed as [Mechanism, ...Mechanism[]];
       }
     }
     const want = this.cfg.wanted.filter((c) => c !== "sts" && c !== "sasl" && this.caps.offered.has(c));
@@ -422,11 +422,12 @@ export class Registration {
   }
 
   /**
-   * A refused SCRAM login with authMethod "scram" (no `saslFirst`) on a server that
-   * offers PLAIN: the account may have no SCRAM key, and "sasl" would try PLAIN.
+   * A refused SCRAM login with authMethod "scram" (no PLAIN to fall back to) on a server
+   * that offers PLAIN: the account may have no SCRAM key, and "sasl" would try PLAIN.
    */
   private saslFailed(numeric: string, text: string): Fatal {
-    const plainMayWork = !this.cfg.saslFirst && this.mech?.name.startsWith("SCRAM-") && this.offered.includes("PLAIN");
+    const hasPlain = [this.cfg.sasl, ...(this.cfg.saslFirst ?? [])].some((x) => x?.name === "PLAIN");
+    const plainMayWork = !hasPlain && this.mech?.name.startsWith("SCRAM-") && this.offered.includes("PLAIN");
     return { code: "sasl-failed", numeric, text, ...(plainMayWork ? { plainMayWork: true } : {}) };
   }
 

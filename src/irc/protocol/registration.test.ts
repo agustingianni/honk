@@ -179,7 +179,7 @@ describe("Registration", () => {
     const FIRST = `r=${NONCE}%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`;
     const FINAL = "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=";
     const PROOF = "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=";
-    const both = () => ({ sasl: plain("user", "pencil"), saslFirst: scram("user", "pencil", NONCE) });
+    const both = () => ({ sasl: plain("user", "pencil"), saslFirst: [scram("user", "pencil", { nonce: NONCE })] });
     /** The lines up to the server's first message: honk's next line is its proof. */
     const toFinal = (mechs = "PLAIN,SCRAM-SHA-256") => [`:s CAP * LS :sasl=${mechs}`, ":s CAP * ACK :sasl", "AUTHENTICATE +", `AUTHENTICATE ${b64(FIRST)}`];
     const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
@@ -256,8 +256,8 @@ describe("Registration", () => {
     test("904 with no PLAIN in the list, or with authMethod scram: sasl-failed, no PLAIN; the hint only for scram", () => {
       const cases: [Partial<RegConfig>, string, object][] = [
         [both(), ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
-        [{ sasl: scram("user", "pencil", NONCE) }, ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256", { plainMayWork: true }],
-        [{ sasl: scram("user", "pencil", NONCE) }, ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
+        [{ sasl: scram("user", "pencil", { nonce: NONCE }) }, ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256", { plainMayWork: true }],
+        [{ sasl: scram("user", "pencil", { nonce: NONCE }) }, ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
       ];
       for (const [cfg, ls, hint] of cases) {
         const { sent, events } = talk(cfg, [ls, ":s CAP * ACK :sasl", ":s 904 user :SASL authentication failed"]);
@@ -301,6 +301,58 @@ describe("Registration", () => {
     test("authMethod scram on a server without it: the fatal names SCRAM-SHA-256", () => {
       const { events } = talk({ sasl: scram("user", "pencil") }, [":s CAP * LS :sasl=PLAIN"]);
       expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "SCRAM-SHA-256", offered: ["PLAIN"] } });
+    });
+
+    describe("SCRAM-SHA-512 too, best first", () => {
+      /** As the session builds "sasl" and "scram". */
+      const sasl = () => ({ sasl: plain("u", "p"), saslFirst: [scram("u", "p", { hash: "SHA-512" }), scram("u", "p")] });
+      const scramOnly = () => ({ sasl: scram("u", "p"), saslFirst: [scram("u", "p", { hash: "SHA-512" })] });
+
+      test.each([
+        ["Libera", "ECDSA-NIST256P-CHALLENGE,EXTERNAL,PLAIN,SCRAM-SHA-512", "SCRAM-SHA-512"],
+        ["both SCRAMs", "PLAIN,SCRAM-SHA-256,SCRAM-SHA-512", "SCRAM-SHA-512"],
+        ["Ergo", "PLAIN,EXTERNAL,SCRAM-SHA-256", "SCRAM-SHA-256"],
+      ])("%s: sasl asks for the best mechanism the server lists", (_, list, first) => {
+        const { sent } = talk(sasl(), [`:s CAP * LS :sasl=${list}`, ":s CAP * ACK :sasl"]);
+        expect(sent.at(-1)).toBe(`AUTHENTICATE ${first}`);
+      });
+
+      test("904 to each: the next one the server lists, down to PLAIN, then sasl-failed", () => {
+        const { sent, fatalCode } = talk(sasl(), [
+          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256,SCRAM-SHA-512",
+          ":s CAP * ACK :sasl",
+          ":s 904 u :SASL authentication failed",
+          ":s 904 u :SASL authentication failed",
+          ":s 904 u :SASL authentication failed",
+        ]);
+        expect(sent.filter((l) => /^AUTHENTICATE [A-Z]/.test(l))).toEqual([
+          "AUTHENTICATE SCRAM-SHA-512",
+          "AUTHENTICATE SCRAM-SHA-256",
+          "AUTHENTICATE PLAIN",
+        ]);
+        expect(fatalCode).toBe("sasl-failed");
+      });
+
+      test("scram: SCRAM-SHA-512 on Libera; on a PLAIN-only server the fatal names both", () => {
+        expect(talk(scramOnly(), [":s CAP * LS :sasl=PLAIN,SCRAM-SHA-512", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-512");
+        const { events } = talk(scramOnly(), [":s CAP * LS :sasl=PLAIN"]);
+        expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "SCRAM-SHA-512 or SCRAM-SHA-256", offered: ["PLAIN"] } });
+      });
+
+      test("scram: a 904 to SCRAM-SHA-512 on Libera is sasl-failed with the PLAIN hint, and no PLAIN", () => {
+        const { sent, events } = talk(scramOnly(), [
+          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-512",
+          ":s CAP * ACK :sasl",
+          ":s 904 u :SASL authentication failed",
+        ]);
+        expect(sent).not.toContain("AUTHENTICATE PLAIN");
+        expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed", plainMayWork: true } }]);
+      });
+
+      test("no list: sasl is used", () => {
+        expect(talk(sasl(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+        expect(talk(scramOnly(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-256");
+      });
     });
   });
 

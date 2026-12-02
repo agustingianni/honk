@@ -1,8 +1,8 @@
 /**
  * SASL mechanisms behind one small interface. honk's config names the method
- * (`authMethod`): "sasl" is SCRAM-SHA-256 when the server offers it, else PLAIN;
- * "scram" is SCRAM-SHA-256 only; "saslExternal" is EXTERNAL with the TLS client
- * certificate.
+ * (`authMethod`): "sasl" is SCRAM-SHA-512 or SCRAM-SHA-256 when the server offers
+ * one, else PLAIN; "scram" is SCRAM only; "saslExternal" is EXTERNAL with the TLS
+ * client certificate.
  */
 
 import { createHash, createHmac, pbkdf2Sync, randomBytes, timingSafeEqual } from "node:crypto";
@@ -68,8 +68,12 @@ const MAX_ITERATIONS = 1_000_000;
 /** RFC 7677: fewer rounds make the proof cheap to guess the password from. */
 const MIN_ITERATIONS = 4096;
 
+/** The SCRAM hashes honk speaks: SCRAM-SHA-256 (Ergo) and SCRAM-SHA-512 (Libera's Atheme). */
+export type ScramHash = "SHA-256" | "SHA-512";
+
 /**
- * SCRAM-SHA-256 (RFC 5802, RFC 7677) without channel binding. The client sends its
+ * SCRAM-SHA-256 (RFC 5802, RFC 7677) or SCRAM-SHA-512 (draft-melnikov-scram-sha-512),
+ * without channel binding. The client sends its
  * nonce, the server answers with its nonce, salt and rounds, the client proves it knows
  * the password, and the server proves it knows it too:
  *
@@ -81,14 +85,19 @@ const MIN_ITERATIONS = 4096;
  *
  * A wrong server proof, or a server message honk can't use, throws a SaslAbort.
  */
-export function scram(account: string, password: string, nonce = randomBytes(18).toString("base64")): Mechanism {
+export function scram(
+  account: string,
+  password: string,
+  { hash = "SHA-256", nonce = randomBytes(18).toString("base64") }: { hash?: ScramHash; nonce?: string } = {},
+): Mechanism {
+  const [algorithm, keyBytes] = hash === "SHA-512" ? ["sha512", 64] : ["sha256", 32];
   const clientFirstBare = `n=${escapeName(normalize(account))},r=${nonce}`;
   /** After the client proof: `{ verify }`, the server signature honk expects back. */
   let step: "first" | "final" | { verify: Buffer } | "done" = "first";
-  const hmac = (key: Buffer, text: string) => createHmac("sha256", key).update(text).digest();
+  const hmac = (key: Buffer, text: string) => createHmac(algorithm, key).update(text).digest();
   const text = (b: Uint8Array) => Buffer.from(b).toString("utf8");
   return {
-    name: "SCRAM-SHA-256",
+    name: `SCRAM-${hash}`,
     done: () => step === "done",
     respond(challenge) {
       if (typeof step === "object") {
@@ -118,11 +127,11 @@ export function scram(account: string, password: string, nonce = randomBytes(18)
           }
           if (i < MIN_ITERATIONS) throw new SaslAbort(`The server asked for only ${i} SCRAM rounds, fewer than the ${MIN_ITERATIONS} RFC 7677 asks for.`);
           if (i > MAX_ITERATIONS) throw new SaslAbort(`The server asked for ${i} SCRAM rounds, more than honk runs (${MAX_ITERATIONS}).`);
-          const salted = pbkdf2Sync(normalize(password), Buffer.from(s, "base64"), i, 32, "sha256");
+          const salted = pbkdf2Sync(normalize(password), Buffer.from(s, "base64"), i, keyBytes, algorithm);
           const clientKey = hmac(salted, "Client Key");
           const withoutProof = `c=biws,r=${r}`;
           const authMessage = `${clientFirstBare},${serverFirst},${withoutProof}`;
-          const signature = hmac(createHash("sha256").update(clientKey).digest(), authMessage);
+          const signature = hmac(createHash(algorithm).update(clientKey).digest(), authMessage);
           const proof = Buffer.from(clientKey.map((b, k) => b ^ signature[k]!));
           step = { verify: hmac(hmac(salted, "Server Key"), authMessage) };
           return utf8.encode(`${withoutProof},p=${proof.toString("base64")}`);

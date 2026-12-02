@@ -503,7 +503,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
         return `Login failed: this server does not offer SASL login. ${STOPPED} Remove the password from your config, or set authMethod, then ${RESTART}.`;
       case "sasl-mech-unavailable": {
         const allowed = f.offered.length > 0 ? `this server only allows ${f.offered.join(", ")}` : "this server does not say which SASL methods it allows";
-        return `Login failed: honk asked to log in with SASL ${f.wanted}, but ${allowed}. ${STOPPED} Check authMethod in your config ("sasl" is SCRAM-SHA-256 or PLAIN, "scram" is SCRAM-SHA-256, "saslExternal" is EXTERNAL), then ${RESTART}.`;
+        return `Login failed: honk asked to log in with SASL ${f.wanted}, but ${allowed}. ${STOPPED} Check authMethod in your config ("sasl" is SCRAM or PLAIN, "scram" is SCRAM-SHA-512 or SCRAM-SHA-256, "saslExternal" is EXTERNAL), then ${RESTART}.`;
       }
       case "sasl-aborted":
         // A server that fails its own proof may be an impostor: no config change to suggest.

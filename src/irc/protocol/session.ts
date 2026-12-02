@@ -714,18 +714,19 @@ export class Session implements Disposable {
   }
 
   /**
-   * The SASL mechanism for this attempt, and the one to use instead when the server
-   * lists it: "sasl" is PLAIN, or SCRAM-SHA-256 when offered; "scram" is SCRAM only.
-   * A new SCRAM for each attempt, so each has its own nonce.
+   * The SASL mechanisms for this attempt (see RegConfig): "sasl" is SCRAM-SHA-512, then
+   * SCRAM-SHA-256, then PLAIN, as the server lists them; "scram" is the two SCRAMs only.
+   * New SCRAMs for each attempt, so each has its own nonce.
    */
-  private mechanisms(): { sasl?: Mechanism; saslFirst?: Mechanism } {
+  private mechanisms(): { sasl?: Mechanism; saslFirst?: readonly Mechanism[] } {
     const method = this.authMethod;
     const password = this.o.password;
     if (method === "saslExternal") return { sasl: external() };
-    if (password === undefined) return {};
-    if (method === "scram") return { sasl: scram(this.account, password) };
-    if (method === "sasl") return { sasl: plain(this.account, password), saslFirst: scram(this.account, password) };
-    return {};
+    if (password === undefined || (method !== "sasl" && method !== "scram")) return {};
+    const sha512 = scram(this.account, password, { hash: "SHA-512" });
+    const sha256 = scram(this.account, password);
+    if (method === "scram") return { sasl: sha256, saslFirst: [sha512] };
+    return { sasl: plain(this.account, password), saslFirst: [sha512, sha256] };
   }
 
   /**

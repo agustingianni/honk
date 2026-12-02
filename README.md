@@ -623,12 +623,13 @@ Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
 `logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
-`sasl` uses SCRAM-SHA-256 when the server lists it, and PLAIN otherwise. With
-SCRAM-SHA-256 the password itself never goes to the server, and the server
-proves that it knows your password too; when that proof is wrong, honk stops
-and does not try PLAIN. When the server refuses SCRAM-SHA-256 (an account may
-have no SCRAM key yet), honk tries PLAIN once on the same connection. `scram` uses SCRAM-SHA-256 only, and stops on a server
-without it. `authMethod` `sasl`, `scram` or `NickServ` without a `password`
+`sasl` uses SCRAM-SHA-512 or SCRAM-SHA-256 when the server lists one (Libera
+lists SCRAM-SHA-512, Ergo SCRAM-SHA-256), and PLAIN otherwise. With SCRAM the
+password itself never goes to the server, and the server proves that it knows
+your password too; when that proof is wrong, honk stops and does not try PLAIN.
+When the server refuses SCRAM (an account may have no SCRAM key yet), honk
+tries the next mechanism the server lists, PLAIN last, on the same connection.
+`scram` uses SCRAM only, and stops on a server without it. `authMethod` `sasl`, `scram` or `NickServ` without a `password`
 (in the config, or from `--server host --password`) is an error, because honk
 would connect without logging in. `--password` keeps the server's
 `authMethod`; `--sasl` switches it to `sasl`, unless it is `scram` or

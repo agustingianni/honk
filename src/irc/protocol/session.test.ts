@@ -863,10 +863,10 @@ describe("Session: subscribe()", () => {
  * The server side of SCRAM-SHA-256 for `password`: the answers to the client's first
  * and final messages. `proof` false sends a wrong server signature.
  */
-function scramServer(password: string, proof = true) {
+function scramServer(password: string, proof = true, hash: "sha256" | "sha512" = "sha256") {
   const salt = Buffer.from("salty salt");
-  const salted = pbkdf2Sync(password, salt, 4096, 32, "sha256");
-  const hmac = (k: Buffer, t: string) => createHmac("sha256", k).update(t).digest();
+  const salted = pbkdf2Sync(password, salt, 4096, hash === "sha512" ? 64 : 32, hash);
+  const hmac = (k: Buffer, t: string) => createHmac(hash, k).update(t).digest();
   const b64 = (t: string) => Buffer.from(t).toString("base64");
   const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
   let auth = "";
@@ -881,7 +881,7 @@ function scramServer(password: string, proof = true) {
       const final = unb64(clientLine);
       auth += `,${final.slice(0, final.indexOf(",p="))}`;
       const clientKey = hmac(salted, "Client Key");
-      const sig = hmac(createHash("sha256").update(clientKey).digest(), auth);
+      const sig = hmac(createHash(hash).update(clientKey).digest(), auth);
       const want = Buffer.from(clientKey.map((b, i) => b ^ sig[i]!)).toString("base64");
       if (final.slice(final.indexOf(",p=") + 3) !== want) throw new Error("wrong client proof");
       const v = proof ? hmac(hmac(salted, "Server Key"), auth).toString("base64") : "AAAA";
@@ -890,13 +890,13 @@ function scramServer(password: string, proof = true) {
   };
 }
 
-describe("Session: SCRAM-SHA-256 (#376)", () => {
+describe("Session: SCRAM (#376)", () => {
   /** Runs the exchange up to the server's proof. */
-  async function exchange(o: Partial<SessionOptions>, proof = true) {
+  async function exchange(o: Partial<SessionOptions>, proof = true, list = "PLAIN,SCRAM-SHA-256", hash: "sha256" | "sha512" = "sha256") {
     const t = setup({ username: "user", password: "pencil", ...o });
-    const server = scramServer("pencil", proof);
+    const server = scramServer("pencil", proof, hash);
     await t.start();
-    t.srv.send(":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256");
+    t.srv.send(`:s CAP * LS :sasl=${list}`);
     t.srv.send(":s CAP * ACK :sasl");
     await flush();
     t.srv.send("AUTHENTICATE +");
@@ -921,6 +921,16 @@ describe("Session: SCRAM-SHA-256 (#376)", () => {
     expect(trace.flatMap((x) => (x.kind === "out" ? [x.text] : []))).toContain("AUTHENTICATE SCRAM-SHA-256");
   });
 
+  test.each(["sasl", "scram"] as const)("authMethod %s on Libera's list: SCRAM-SHA-512, registered", async (authMethod) => {
+    const { s, srv } = await exchange({ authMethod }, true, "ECDSA-NIST256P-CHALLENGE,EXTERNAL,PLAIN,SCRAM-SHA-512", "sha512");
+    expect(srv.written).toContain("AUTHENTICATE SCRAM-SHA-512");
+    expect(srv.written.at(-1)).toBe("AUTHENTICATE +");
+    srv.send(":s 903 user :SASL authentication successful");
+    srv.send(":s 001 user :Welcome");
+    await flush();
+    expect(s.state.kind).toBe("registered");
+  });
+
   test("a wrong server proof: AUTHENTICATE *, stopped, no PLAIN and no reconnect", async () => {
     const { s, srv, advance } = await exchange({}, false);
     expect(srv.written.at(-1)).toBe("AUTHENTICATE *");
@@ -930,12 +940,12 @@ describe("Session: SCRAM-SHA-256 (#376)", () => {
     expect(srv.written).not.toContain("AUTHENTICATE PLAIN");
   });
 
-  test("authMethod scram on a server with only PLAIN: stopped, and the reason names SCRAM-SHA-256", async () => {
+  test("authMethod scram on a server with only PLAIN: stopped, and the reason names both SCRAMs", async () => {
     const { s, srv, start } = setup({ username: "user", password: "pencil", authMethod: "scram" });
     await start();
     srv.send(":s CAP * LS :sasl=PLAIN");
     await flush();
-    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "sasl-mech-unavailable", wanted: "SCRAM-SHA-256" } });
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "sasl-mech-unavailable", wanted: "SCRAM-SHA-512 or SCRAM-SHA-256" } });
   });
 
   test("sasl=PLAIN only, without authMethod scram: PLAIN as before", async () => {

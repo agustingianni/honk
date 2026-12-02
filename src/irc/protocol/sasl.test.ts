@@ -11,14 +11,14 @@ describe("SCRAM-SHA-256", () => {
   const SERVER_FIRST = `r=${NONCE}%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`;
   /** A SCRAM for the vector, after the client proof: the next message is the server's proof. */
   const atProof = () => {
-    const m = scram("user", "pencil", NONCE);
+    const m = scram("user", "pencil", { nonce: NONCE });
     say(m, "");
     say(m, SERVER_FIRST);
     return m;
   };
 
   test("the RFC 7677 test vector", () => {
-    const m = scram("user", "pencil", NONCE);
+    const m = scram("user", "pencil", { nonce: NONCE });
     expect(m.name).toBe("SCRAM-SHA-256");
     expect(say(m, "")).toBe("n,,n=user,r=rOprNGfwEbeRWgbNEkqO");
     expect(say(m, SERVER_FIRST)).toBe(
@@ -26,6 +26,20 @@ describe("SCRAM-SHA-256", () => {
     );
     expect(m.done?.()).toBe(false);
     expect(say(m, "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=")).toBe("");
+    expect(m.done?.()).toBe(true);
+  });
+
+  // No RFC has a SCRAM-SHA-512 example (draft-melnikov-scram-sha-512 says "TBD"). This
+  // one has the RFC 7677 inputs, computed with Python's hashlib and hmac, from a script
+  // that also gives the RFC 7677 SHA-256 output.
+  test("SCRAM-SHA-512: the RFC 7677 inputs with SHA-512", () => {
+    const m = scram("user", "pencil", { hash: "SHA-512", nonce: NONCE });
+    expect(m.name).toBe("SCRAM-SHA-512");
+    expect(say(m, "")).toBe("n,,n=user,r=rOprNGfwEbeRWgbNEkqO");
+    expect(say(m, SERVER_FIRST)).toBe(
+      "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=gMGXRcevScNtxZ6/8lQYpGtnsNAc3mGcmNomv+xnoOMw+3R2xNJdMNnzMlTN8PPC6wdp6dybEmDYXYTxwnYPJQ==",
+    );
+    expect(say(m, "v=ZQnYEgWQMFmmsM8aQMF0nDDCy/AgCzkwk8CmMZYcMg0vSVlKDanekLtifDSeVGT4+5ZxXnJq199RVG2rR7N7Zw==")).toBe("");
     expect(m.done?.()).toBe(true);
   });
 
@@ -50,13 +64,13 @@ describe("SCRAM-SHA-256", () => {
     ["too many rounds", "r=rOprNGfwEbeRWgbNEkqOxyz,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=1000000000"],
     ["an extension", "m=ext,r=rOprNGfwEbeRWgbNEkqOxyz,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096"],
   ])("a server-first message with %s throws", (_, first) => {
-    const m = scram("user", "pencil", NONCE);
+    const m = scram("user", "pencil", { nonce: NONCE });
     say(m, "");
     expect(() => say(m, first)).toThrow(SaslAbort);
   });
 
   test("= and , in the account are escaped", () => {
-    expect(say(scram("a=b,c", "pw", "N"), "")).toBe("n,,n=a=3Db=2Cc,r=N");
+    expect(say(scram("a=b,c", "pw", { nonce: "N" }), "")).toBe("n,,n=a=3Db=2Cc,r=N");
   });
 
   test("a random nonce, new for each exchange", () => {
@@ -67,12 +81,12 @@ describe("SCRAM-SHA-256", () => {
   });
 
   test("the account goes through SASLprep; one SASLprep refuses is sent as it is", () => {
-    expect(say(scram("us\u00ADer", "pw", "N"), "")).toBe("n,,n=user,r=N");
-    expect(say(scram("u\u0007", "pw", "N"), "")).toBe("n,,n=u\u0007,r=N");
+    expect(say(scram("us\u00ADer", "pw", { nonce: "N" }), "")).toBe("n,,n=user,r=N");
+    expect(say(scram("u\u0007", "pw", { nonce: "N" }), "")).toBe("n,,n=u\u0007,r=N");
   });
 
   test("the password goes through SASLprep: \u00ADpencil proves the same as pencil", () => {
-    const m = scram("user", "pen\u00ADcil", NONCE);
+    const m = scram("user", "pen\u00ADcil", { nonce: NONCE });
     say(m, "");
     expect(say(m, SERVER_FIRST)).toEndWith(",p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=");
   });

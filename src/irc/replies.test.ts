@@ -164,7 +164,7 @@ describe("describeEnd", () => {
       "Login failed: this server does not offer SASL login. honk stopped reconnecting. Remove the password from your config, or set authMethod, then start honk again.",
     );
     expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: ["EXTERNAL"] } }, at)).toBe(
-      'Login failed: honk asked to log in with SASL PLAIN, but this server only allows EXTERNAL. honk stopped reconnecting. Check authMethod in your config ("sasl" is SCRAM-SHA-256 or PLAIN, "scram" is SCRAM-SHA-256, "saslExternal" is EXTERNAL), then start honk again.',
+      'Login failed: honk asked to log in with SASL PLAIN, but this server only allows EXTERNAL. honk stopped reconnecting. Check authMethod in your config ("sasl" is SCRAM or PLAIN, "scram" is SCRAM-SHA-512 or SCRAM-SHA-256, "saslExternal" is EXTERNAL), then start honk again.',
     );
     expect(describeEnd({ why: "x", fatal: { code: "sasl-mech-unavailable", wanted: "PLAIN", offered: [] } }, at)).toStartWith(
       "Login failed: honk asked to log in with SASL PLAIN, but this server does not say which SASL methods it allows.",
