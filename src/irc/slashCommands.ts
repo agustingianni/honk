@@ -54,7 +54,8 @@ export function cutNote(what: string, sent: string): string {
 function tooLong(session: Session, token: string, what: string, text: string): string | undefined {
   const limit = session.isupport.length(token);
   const bytes = byteLength(text);
-  return limit !== undefined && bytes > limit ? `The ${what} can be at most ${limit} bytes here; this one is ${bytes}.` : undefined;
+  if (limit === undefined || bytes <= limit) return undefined;
+  return `The ${what} can be at most ${limit} bytes here; this one is ${bytes}.`;
 }
 
 /** Why a command or a message can't go out now, and what to do about it. */
