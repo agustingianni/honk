@@ -25,6 +25,7 @@ import {
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { onConnectDelay } from "./irc/onConnectLine.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
@@ -167,6 +168,30 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isNameList(value) || value.some((v) => v === "" || /\s/.test(v))) {
     throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
+  }
+  return value.length > 0 ? value : undefined;
+}
+
+/**
+ * A server's "onConnect" list (#363): slash commands honk runs after each login, before
+ * it joins the channels. A line without "/" would be chat text with no Buffer, so it is
+ * an error.
+ */
+function readOnConnect(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value)) {
+    throw new ConfigError(`${path}: "onConnect" must be a list of slash commands, such as ["/mode goose +x"]`);
+  }
+  const bad = value.findIndex((v) => !v.startsWith("/"));
+  if (bad !== -1) {
+    // By its number only: the line may hold a password, or be one.
+    throw new ConfigError(`${path}: "onConnect" line ${bad + 1} is not a slash command: it must start with "/", such as "/mode goose +x"`);
+  }
+  const badDelay = value.findIndex((v) => onConnectDelay(v) === null);
+  if (badDelay !== -1) {
+    throw new ConfigError(
+      `${path}: "onConnect" line ${badDelay + 1}: /delay takes the seconds to wait, more than 0 and at most 60, such as "/delay 2"`,
+    );
   }
   return value.length > 0 ? value : undefined;
 }
@@ -491,6 +516,7 @@ function readConfigFile(path: string): AppConfig | null {
       logExclude: s.logExclude,
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
+      onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),
