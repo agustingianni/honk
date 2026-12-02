@@ -237,6 +237,12 @@ function isRecent(t: { time: number; timeFromServer: boolean }, now: number): bo
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
 /**
+ * Numerics that refuse a NICK after login: invalid (432), in use (433), banned in a
+ * channel (435, 447), collision (436), held (437), too fast (438). honk's own NICK to
+ * take your nick back shows none of them (#469).
+ */
+const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
+/**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
  * your ID, your server notice modes, the user counts, a SASL login that worked), or a
  * JOIN does (the channel's web page).
@@ -421,8 +427,12 @@ interface Connection {
   how?: string;
   /** This connection's 005 named its Network, and *status said so. */
   networkSaid?: boolean;
-  /** MONITOR for the nicks of open DMs. See monitor.ts. */
+  /** MONITOR for the nicks of open DMs, and for your own nick to take back (`self`). See monitor.ts. */
   readonly monitor: DmMonitor;
+  /** At this login the server refused the configured nick as taken (433, 436, 437). */
+  nickTaken?: string;
+  /** honk sent NICK to take `monitor.self` back (#469), and its answer has not come. */
+  regainAsked?: boolean;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -1468,7 +1478,7 @@ export class IrcManager {
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
-          return this.onNickRetry(serverId, ev.tried, ev.next);
+          return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":
@@ -1513,7 +1523,10 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
-    if (st.kind !== "registered") conn.monitor.stop();
+    if (st.kind !== "registered") {
+      conn.monitor.stop();
+      conn.regainAsked = false;
+    }
     // Your user modes are gone on any new login, also a second 001 on the same link
     // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
     server.userModes = undefined;
@@ -1541,6 +1554,7 @@ export class IrcManager {
       case "registering":
         ctrl.linkUp = true;
         ctrl.nickRefused = undefined;
+        conn.nickTaken = undefined;
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
@@ -1741,7 +1755,56 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
-    conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+    this.startMonitor(serverId, conn);
+  }
+
+  /**
+   * MONITOR for the open DMs, and for your own nick when the server refused it at this
+   * login (#469): when it goes offline, such as your ghost timing out, honk takes it back.
+   * Not behind a Bouncer, which keeps your nick on the Network itself, nor with
+   * "regainNick": false.
+   */
+  private startMonitor(serverId: string, conn: Connection): void {
+    const { session } = conn;
+    // An onConnect line, such as a /nick or a NickServ REGAIN, may have changed the nick by now.
+    const taken = conn.nickTaken;
+    const self =
+      taken !== undefined &&
+      !this.same(serverId, session.nick, taken) &&
+      !session.isBouncer &&
+      this.servers.get(serverId)?.config.regainNick !== false
+        ? taken
+        : undefined;
+    conn.monitor.start(session.isupport.monitorLimit, this.openDmNicks(serverId), session.isBouncer, self);
+    conn.regainAsked = false;
+  }
+
+  /**
+   * MONITOR says the nick honk waits to take back went offline (731): honk sends NICK
+   * for it once. If someone else takes it first, the next 731 tries again, so two
+   * clients that want one nick never take it back and forth.
+   */
+  private regain(conn: Connection): void {
+    const nick = conn.monitor.self;
+    // A NICK went out already: its answer says if it worked.
+    if (nick === undefined || conn.regainAsked) return;
+    conn.regainAsked = true;
+    conn.session.send("NICK", [nick]);
+  }
+
+  /**
+   * Your nick changed to `to`, or you typed /nick: honk stops waiting to take the nick
+   * back, and MONITOR drops it. Returns the line for *status when honk's own NICK got it.
+   */
+  private stopRegain(serverId: string, conn: Connection, to?: string): string | undefined {
+    // Also before "ready": a /nick in onConnect means honk never starts.
+    conn.nickTaken = undefined;
+    const nick = conn.monitor.self;
+    if (nick === undefined) return undefined;
+    const asked = conn.regainAsked;
+    conn.regainAsked = false;
+    conn.monitor.stopSelf();
+    return asked && this.same(serverId, to, nick) ? `You are ${to} again.` : undefined;
   }
 
   /**
@@ -1860,10 +1923,12 @@ export class IrcManager {
   }
 
   /** At login, the server refused our nick: the Session tries the next one. */
-  private onNickRetry(serverId: string, tried: string, next: string): void {
+  private onNickRetry(serverId: string, conn: Connection, tried: string, next: string, numeric: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.nick = next;
+    // Taken, maybe by your own ghost: honk may take it back later (#469). A 432 (invalid) never frees up.
+    if (numeric !== "432" && this.same(serverId, tried, conn.config.nick)) conn.nickTaken = tried;
     this.getControl(serverId).nickRefused ??= tried;
     this.pushMessage(
       serverId,
@@ -1989,8 +2054,11 @@ export class IrcManager {
       }
       case "kick":
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
-      case "nick":
-        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
+      case "nick": {
+        const own = this.same(serverId, v.from, ev.nickBefore);
+        const ownText = own ? this.stopRegain(serverId, conn, v.to) : undefined;
+        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags, ownText);
+      }
       case "rename":
         return this.membership.rename(serverId, conn.users, v, tags);
       case "topic":
@@ -2215,14 +2283,25 @@ export class IrcManager {
 
   /** A numeric reply. `args` are its params after your nick. */
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
-    // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]). The
+    // MONITOR: a DM's nick, or your own nick to take back, is online, offline, or did not
+    // fit in the list (args[1]). The
     // server sends these at any time, so they come before an asked reply's follow-up check.
     if (code === "730" || code === "731") {
       const changes = conn.monitor.status(code === "730" ? "online" : "offline", args[0] ?? "");
-      for (const change of changes) this.showPresence(serverId, change);
+      for (const change of changes) {
+        if (change.self) this.regain(conn);
+        else this.showPresence(serverId, change);
+      }
       return;
     }
     if (code === "734") return conn.monitor.listFull(args[1] ?? "");
+    // honk's own NICK to take your nick back was refused, such as when someone took it
+    // first. Nothing shows, and the next 731 tries again.
+    // A typed /nick ends the wait, so this refusal answers honk's NICK.
+    if (conn.regainAsked && NICK_REFUSALS.has(code)) {
+      conn.regainAsked = false;
+      return;
+    }
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
@@ -3958,6 +4037,8 @@ export class IrcManager {
       const trying = this.isTrying(entry.id);
       const reconnect = trying && needsReconnect(server.config, config);
       setConfig(server, config);
+      const conn = this.conns.get(entry.id);
+      if (conn && config.regainNick === false) this.stopRegain(entry.id, conn);
       // A connected server keeps the nick the network knows, such as goose_, until a new login.
       if (!trying) server.nick = config.nick;
       this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
@@ -3968,7 +4049,6 @@ export class IrcManager {
       }
       done.updated.push(server.name);
       // A channel new in the file is joined now, not at the next login.
-      const conn = this.conns.get(entry.id);
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
     // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
@@ -4221,6 +4301,10 @@ export class IrcManager {
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
+    typedNick: (serverId) => {
+      const conn = this.conns.get(serverId);
+      if (conn) this.stopRegain(serverId, conn);
+    },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
