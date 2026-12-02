@@ -494,6 +494,7 @@ function sessionLogin(cfg: ServerConfig) {
   return {
     host: cfg.host,
     nick: cfg.nick,
+    ...(cfg.altNicks?.length ? { altNicks: cfg.altNicks } : {}),
     username: cfg.username ?? cfg.nick,
     // An empty realname would make USER fail with 461 (#183).
     realname: cfg.realname || cfg.nick,

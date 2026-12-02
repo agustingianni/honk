@@ -24,6 +24,8 @@ import { authenticateLines, type Mechanism } from "./sasl.ts";
 
 export interface RegConfig {
   readonly nick: string;
+  /** Nicks to try, in order, when `nick` is refused, before the made-up ones (#364). */
+  readonly altNicks?: readonly string[];
   readonly username: string;
   readonly realname: string;
   /** PASS. soju and ZNC take the account password here. */
@@ -178,6 +180,9 @@ export class Registration {
   /** Names already asked for alone after a NAK. */
   private readonly retried = new Set<string>();
   private lsDone = false;
+  /** How many of the configured altNicks honk has tried. */
+  private altTries = 0;
+  /** How many made-up nicks honk has tried. */
   private nickTries = 0;
   /** The try at which a retry nick got 432 (too long): later tries keep the configured length. */
   private sameLengthFrom: number | undefined;
@@ -414,31 +419,43 @@ export class Registration {
   }
 
   /**
-   * 432 for the configured nick is fatal (ADR 0004). For one of our retry nicks it
-   * means the "_" made it too long (NICKLEN): the next tries keep the configured
-   * length, "goose" -> "goos_" -> "goo__".
+   * 432 for the configured nick is fatal (ADR 0004). For one of the altNicks it means
+   * that alternative can't be used here: honk moves on to the next one. For one of our
+   * made-up nicks it means the "_" made it too long (NICKLEN): the next tries keep the
+   * configured length, "goose" -> "goos_" -> "goo__".
    */
   private onNickInvalid(m: Message): RegOut[] {
     const tried = this.nickParam(m);
-    if (this.nickTries === 0 || tried === this.cfg.nick) {
+    if ((this.altTries === 0 && this.nickTries === 0) || tried === this.cfg.nick) {
       return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
     }
-    this.sameLengthFrom ??= this.nickTries;
+    if (this.nickTries > 0) this.sameLengthFrom ??= this.nickTries;
     return this.onNickTaken(m);
   }
 
+  /** The next nick to try: the configured altNicks in order, then the made-up ones. */
   private onNickTaken(m: Message): RegOut[] {
     // InspIRCd's overrule has 3 params too: "433 old old :Nickname overruled."
     const tried = this.nickParam(m);
+    const alt = this.cfg.altNicks?.[this.altTries];
+    if (alt !== undefined) {
+      this.altTries++;
+      return this.retryWith(tried, alt, m.command);
+    }
     if (++this.nickTries > NICK_RETRIES) {
       return [fatal({ code: "nick-refused", numeric: m.command, nick: tried, text: last(m) })];
     }
     const nick = this.cfg.nick;
     const cut = this.sameLengthFrom === undefined ? 0 : Math.min(this.nickTries - this.sameLengthFrom, nick.length);
-    this.nick = cut === 0 ? nick + "_".repeat(this.nickTries) : nick.slice(0, nick.length - cut) + "_".repeat(cut);
-    return [
-      { kind: "nick-retry", tried, next: this.nick, numeric: m.command },
-      send(formatMessage("NICK", [this.nick])),
-    ];
+    return this.retryWith(
+      tried,
+      cut === 0 ? nick + "_".repeat(this.nickTries) : nick.slice(0, nick.length - cut) + "_".repeat(cut),
+      m.command,
+    );
+  }
+
+  private retryWith(tried: string, next: string, numeric: string): RegOut[] {
+    this.nick = next;
+    return [{ kind: "nick-retry", tried, next, numeric }, send(formatMessage("NICK", [next]))];
   }
 }

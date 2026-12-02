@@ -153,6 +153,18 @@ function readHighlights(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "altNicks" list (#364): the nicks to try at login, in order, when "nick" is
+ * refused. A nick with a space would turn NICK into another command, so it is an error.
+ */
+function readAltNicks(path: string, value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isNameList(value) || value.some((v) => v === "" || /\s/.test(v))) {
+    throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
+  }
+  return value;
+}
+
+/**
  * A server's "ignore" list (#361): entries such as ["spambot", "*!*@1.2.3.4 ctcp"]. An
  * entry with a type honk does not know is an error, so a typo never hides too much.
  */
@@ -446,6 +458,7 @@ function readConfigFile(path: string): AppConfig | null {
       host: s.host,
       ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
+      altNicks: readAltNicks(path, s.altNicks),
       username: s.username,
       realname: s.realname,
       password: s.password,

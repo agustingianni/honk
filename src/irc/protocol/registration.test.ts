@@ -213,6 +213,38 @@ describe("Registration", () => {
     expect(talk({}, [":s 432 * goose :Erroneous nickname"]).fatalCode).toBe("nick-refused");
   });
 
+  test("altNicks: when every alternative is refused, honk adds _ to the nick as before (#364)", () => {
+    const { sent, fatalCode } = talk({ altNicks: ["gooseirc", "honker"] }, [
+      ":s 433 * goose :Nickname is already in use",
+      ":s 433 * gooseirc :Nickname is already in use",
+      ":s 437 * honker :Nick is temporarily unavailable",
+      ":s 433 * goose_ :Nickname is already in use",
+      ":s 433 * goose__ :Nickname is already in use",
+      ":s 433 * goose___ :Nickname is already in use",
+    ]);
+    expect(sent.filter((l) => l.startsWith("NICK"))).toEqual([
+      "NICK goose",
+      "NICK gooseirc",
+      "NICK honker",
+      "NICK goose_",
+      "NICK goose__",
+      "NICK goose___",
+    ]);
+    expect(fatalCode).toBe("nick-refused");
+  });
+
+  test("altNicks: a 432 for an alternative moves on, and the made-up nicks keep their full length (#364)", () => {
+    const { sent, registered } = talk({ altNicks: ["goose!", "gooseirc"] }, [
+      ":s 433 * goose :Nickname is already in use",
+      ":s 432 * goose! :Erroneous nickname",
+      ":s 433 * gooseirc :Nickname is already in use",
+      ":s 433 * goose_ :Nickname is already in use",
+      ":s 001 goose__ :Welcome",
+    ]);
+    expect(sent.filter((l) => l.startsWith("NICK"))).toEqual(["NICK goose", "NICK goose!", "NICK gooseirc", "NICK goose_", "NICK goose__"]);
+    expect(registered).toMatchObject({ nick: "goose__" });
+  });
+
   test("433 with two params uses our own nick", () => {
     expect(talk({}, [":s 433 goose :Nickname overruled."]).events[0]).toMatchObject({ kind: "nick-retry", tried: "goose" });
   });
