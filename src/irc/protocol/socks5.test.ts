@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
-import { ipv6Bytes, parseProxyUrl, PROXY_ERROR } from "./socks5.ts";
+import { ipv6Bytes, isOnion, parseProxyUrl, PROXY_ERROR } from "./socks5.ts";
 import { errorCode, isCertError, tcpTransport, type Link } from "./transport.ts";
 
 let cleanup: (() => unknown)[] = [];
@@ -127,7 +127,7 @@ test("a user and password in the proxy URL log in to the proxy (RFC 1929); a wro
   expect(proxy.requests).toEqual([{ kind: "ip", host: "127.0.0.1", port: irc.port, auth: { user: "alice", password: "s3cret" } }]);
 });
 
-test("a proxy honk can't reach is named in the error", async () => {
+test("a proxy where nothing listens is named in the error, and the hint says to start it", async () => {
   const irc = await startIrcd();
   // A port that was free a moment ago: nothing listens there.
   const gone = await startProxy();
@@ -136,7 +136,7 @@ test("a proxy honk can't reach is named in the error", async () => {
   const e = await tcpTransport
     .open({ host: "127.0.0.1", port: irc.port, tls: false, proxy: { host: "127.0.0.1", port: gone.port, resolve: "proxy" } }, ac.signal)
     .catch((x: unknown) => x);
-  expect((e as Error).message).toBe(`can't reach the proxy 127.0.0.1:${gone.port}: ECONNREFUSED`);
+  expect((e as Error).message).toBe(`nothing listens on the proxy 127.0.0.1:${gone.port}. Check that Tor, ssh -D or your other proxy is running`);
   // Not the socket's own code: the text for ECONNREFUSED would name the IRC server.
   expect(errorCode(e)).toBe(PROXY_ERROR);
   expect(irc.clientList()).toEqual([]);
@@ -191,6 +191,21 @@ test("socks5: a host name honk can't find keeps its code, so the text names the 
     .catch((x: unknown) => x);
   expect(errorCode(e)).toBe("ENOTFOUND");
   expect(proxy.requests).toEqual([]);
+});
+
+test("socks5: an onion is never looked up by honk, and the error says to use socks5h", async () => {
+  const proxy = await startProxy();
+  const e = await tcpTransport
+    .open({ host: "abcdef.onion", port: 6667, tls: false, proxy: { host: "127.0.0.1", port: proxy.port, resolve: "local" } }, new AbortController().signal)
+    .catch((x: unknown) => x);
+  expect((e as Error).message).toBe('only the proxy can look up the onion abcdef.onion: write "socks5h://" in "proxy", not "socks5://"');
+  expect(errorCode(e)).toBe(PROXY_ERROR);
+  expect(proxy.requests).toEqual([]);
+});
+
+test("isOnion tells an onion host from other names", () => {
+  expect(["abc.onion", "irc.abc.onion", "ABC.ONION", "abc.onion."].map(isOnion)).toEqual([true, true, true, true]);
+  expect(["onion", "abc.onion.example", "notonion", "127.0.0.1"].map(isOnion)).toEqual([false, false, false, false]);
 });
 
 /**

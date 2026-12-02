@@ -24,7 +24,7 @@ import {
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { onConnectDelay } from "./irc/onConnectLine.ts";
-import { parseProxyUrl } from "./irc/protocol/socks5.ts";
+import { isOnion, parseProxyUrl } from "./irc/protocol/socks5.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
@@ -480,6 +480,16 @@ function readConfigFile(path: string): AppConfig | null {
       throw new ConfigError(
         `${path}: "authMethod" must be one of ${AUTH_METHODS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(s.authMethod)}`,
       );
+    }
+    // With socks5://, honk would ask your own DNS server for the onion, and not find it.
+    const via = s.proxy ?? proxy;
+    if (typeof via === "string" && typeof s.host === "string" && isOnion(s.host)) {
+      const parsedVia = parseProxyUrl(via);
+      if (typeof parsedVia === "object" && parsedVia.resolve === "local") {
+        throw new ConfigError(
+          `${path}: only the proxy can look up the onion ${s.host}, so its "proxy" must start with "socks5h://", such as ${JSON.stringify(via.replace(/^socks5:/i, "socks5h:"))}, not ${JSON.stringify(via)}`,
+        );
+      }
     }
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);

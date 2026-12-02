@@ -76,6 +76,8 @@ interface Case {
   then?: { run: () => void; want: RegExp }[];
   /** After it connects: a longer check. Returns "" when it passed, else what went wrong. */
   extra?: (ctx: Ctx) => Promise<string>;
+  /** The top-level proxy for the manager, in place of the config's: one loadConfig would refuse. */
+  proxy?: string;
   /** Needs the host: left out with PROXY_LAB_NET=1. */
   hostOnly?: boolean;
 }
@@ -194,7 +196,7 @@ function cases(): Case[] {
   const soju = { host: "soju", username: "goose/ergo", password: "labpass", authMethod: "sasl" };
   list.push(
     { name: "a proxy on the IPv6 loopback", hostOnly: true, config: { proxy: `socks5h://${DANTE_V6}`, servers: [plainErgo()] }, want: { tls: false } },
-    { name: "a proxy that is down", hostOnly: true, config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo()] }, want: /can't reach the proxy 127\.0\.0\.1:17289/ },
+    { name: "a proxy that is down", hostOnly: true, config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo()] }, want: /nothing listens on the proxy 127\.0\.0\.1:17289/ },
     { name: "a proxy that takes the connection and says nothing", config: { proxy: `socks5h://${SILENT}`, servers: [plainErgo()] }, want: /timed out after 60s/i, timeoutMs: 90_000 },
     { name: "a server's own proxy wins over the top-level one", config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo({ proxy: `socks5h://${MICRO}` })] }, want: { tls: false } },
     { name: "no proxy: ergo is not reachable straight", hostOnly: true, config: { servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
@@ -211,7 +213,7 @@ function cases(): Case[] {
       want: { tls: false },
       timeoutMs: 60_000,
       then: [
-        { run: () => compose("stop", "microsocks"), want: /can't reach the proxy|closed the connection/ },
+        { run: () => compose("stop", "microsocks"), want: /nothing listens on the proxy|closed the connection/ },
         { run: () => compose("start", "microsocks"), want: /Welcome|Connected/i },
       ],
     },
@@ -222,7 +224,8 @@ function cases(): Case[] {
     { name: "tor: socks5h to the lab's onion, plain", ...tor, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
     { name: "tor: socks5h to the lab's onion, TLS with a pin", ...tor, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
     { name: "tor: a user and password (Tor's stream isolation)", ...tor, config: { proxy: `socks5h://honk:circuit-a@${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
-    { name: "tor: socks5 can't look up an onion", config: { proxy: `socks5://${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: /Could not find the host/ },
+    // loadConfig refuses this config, so the manager gets the proxy past it, as for a server added later.
+    { name: "tor: socks5 never looks up an onion", config: { servers: [server({ host, port: 6667, tls: false })] }, proxy: `socks5://${TOR}`, want: /only the proxy can look up the onion/ },
   );
   return IN_DOCKER ? list.filter((c) => !c.hostOnly) : list;
 }
@@ -233,7 +236,7 @@ async function run(c: Case): Promise<{ ok: boolean; last: string }> {
   writeFileSync(path, JSON.stringify(c.config));
   const loaded = loadConfig(["--config", path]);
   const m = new IrcManager({
-    ...(loaded.proxy ? { proxy: loaded.proxy } : {}),
+    ...(c.proxy ?? loaded.proxy ? { proxy: c.proxy ?? loaded.proxy } : {}),
     ...(loaded.dcc ? { dcc: loaded.dcc } : {}),
     ...(c.ca ? { protocol: { ca: CERT } } : {}),
   });

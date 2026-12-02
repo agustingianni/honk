@@ -166,7 +166,15 @@ export function ipv6Bytes(host: string): Buffer {
  * address honk finds for it. A failed lookup keeps its code, such as ENOTFOUND.
  */
 export async function proxyTarget(proxy: SocksProxy, host: string): Promise<string> {
-  return proxy.resolve === "local" && isIP(host) === 0 ? (await lookup(host)).address : host;
+  if (proxy.resolve === "proxy" || isIP(host) !== 0) return host;
+  // A lookup would ask your own DNS server for the onion, and can't find it.
+  if (isOnion(host)) throw proxyError(`only the proxy can look up the onion ${host}: write "socks5h://" in "proxy", not "socks5://"`);
+  return (await lookup(host)).address;
+}
+
+/** Whether `host` is a Tor onion service, which only Tor can look up: "abc.onion", "irc.abc.onion.". */
+export function isOnion(host: string): boolean {
+  return /\.onion\.?$/i.test(host);
 }
 
 /**

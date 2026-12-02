@@ -85,7 +85,7 @@ And once each:
 - a DCC offer, which must be passive and name no address;
 - microsocks stopped and started during a session (`docker compose stop`, `start`);
 - Tor: the lab's onion in plain text, with TLS and a pin, with a user and
-  password, and `socks5` failing to look up an onion.
+  password, and `socks5`, which never looks up an onion.
 
 ## From Linux
 

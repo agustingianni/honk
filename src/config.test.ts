@@ -466,6 +466,17 @@ describe("the proxy setting (#377)", () => {
       '"proxy" of h must be a URL, such as "socks5h://127.0.0.1:9050", not 9050',
     );
   });
+
+  test("an onion through a socks5:// proxy is an error, from the top level or its own proxy", () => {
+    expect(String(loadError('{ "proxy": "socks5://127.0.0.1:9050", "servers": [ { "host": "abc.onion" } ] }'))).toContain(
+      'only the proxy can look up the onion abc.onion, so its "proxy" must start with "socks5h://", such as "socks5h://127.0.0.1:9050", not "socks5://127.0.0.1:9050"',
+    );
+    expect(String(loadError('{ "proxy": "socks5h://127.0.0.1:9050", "servers": [ { "host": "abc.onion", "proxy": "socks5://127.0.0.1:9150" } ] }'))).toContain(
+      'such as "socks5h://127.0.0.1:9150", not "socks5://127.0.0.1:9150"',
+    );
+    // socks5h, or a server's own socks5h over a top-level socks5, is fine.
+    expect(load('{ "proxy": "socks5://127.0.0.1:1080", "servers": [ { "host": "abc.onion", "proxy": "socks5h://127.0.0.1:9050" }, { "host": "h" } ] }').servers).toHaveLength(2);
+  });
 });
 
 describe("the onConnect setting (#363)", () => {

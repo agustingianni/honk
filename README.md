@@ -850,7 +850,8 @@ level for every server, or on one server; a server's own `proxy` wins:
   Use it for Tor: a `.onion` host works only this way, and your own DNS server
   never sees the name.
 - `socks5://` makes honk look up the host itself and send the proxy the
-  address.
+  address. With a `.onion` host, it is a config error, since only Tor can look
+  up an onion.
 - `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.

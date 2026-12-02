@@ -208,14 +208,14 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   }
   const target = await unlessAborted(proxyTarget(proxy, t.host), signal);
   const raw = await handshake(net.connect({ host: proxy.host, port: proxy.port }), false, signal).catch((e: unknown) => {
-    throw signal.aborted ? e : proxyFailed(`can't reach the proxy ${hostPort(proxy.host, proxy.port)}`, e);
+    throw signal.aborted ? e : proxyFailed(proxy, e, "reach");
   });
   const unhook = destroyOnAbort(raw, signal);
   try {
     await socks5Connect(raw, proxy, target, t.port);
   } catch (e) {
     raw.destroy();
-    throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(`the connection to the proxy ${hostPort(proxy.host, proxy.port)} failed`, e);
+    throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(proxy, e, "talk");
   } finally {
     unhook();
   }
@@ -241,12 +241,34 @@ async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<
 
 /**
  * A socket error on the way to the proxy, as a PROXY_ERROR: its own code, such as
- * ECONNREFUSED, would make the text name the IRC server.
+ * ECONNREFUSED, would make the text name the IRC server. `stage` says whether honk
+ * was still connecting to the proxy, or already talking SOCKS5 with it.
  *
- *   ("can't reach the proxy 127.0.0.1:9050", ECONNREFUSED) -> "can't reach the proxy 127.0.0.1:9050: ECONNREFUSED"
+ *   ECONNREFUSED -> "nothing listens on the proxy 127.0.0.1:9050. Check that Tor, ssh -D or your other proxy is running"
+ *   EODD         -> "can't reach the proxy 127.0.0.1:9050: EODD"
  */
-function proxyFailed(text: string, e: unknown): Error {
-  return proxyError(`${text}: ${errorCode(e) ?? (e instanceof Error ? e.message : String(e))}`);
+function proxyFailed(proxy: SocksProxy, e: unknown, stage: "reach" | "talk"): Error {
+  const where = `the proxy ${hostPort(proxy.host, proxy.port)}`;
+  const code = errorCode(e);
+  switch (code) {
+    case "ECONNREFUSED":
+      return proxyError(`nothing listens on ${where}. Check that Tor, ssh -D or your other proxy is running`);
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+    case "EAI_NONAME":
+      return proxyError(`could not find the host of the proxy, ${proxy.host}. Check the name in "proxy" and your network`);
+    case "ETIMEDOUT":
+      return proxyError(`${where} did not answer`);
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+    case "ENETDOWN":
+      return proxyError(`can't reach ${where}. Check your network`);
+    case "ECONNRESET":
+    case "EPIPE":
+      return proxyError(`${where} closed the connection`);
+  }
+  const why = code ?? (e instanceof Error ? e.message : String(e));
+  return proxyError(stage === "reach" ? `can't reach ${where}: ${why}` : `the connection to ${where} failed: ${why}`);
 }
 
 export const tcpTransport: Transport = {
