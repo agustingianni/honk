@@ -37,10 +37,10 @@ export interface StatusHintOptions {
  * "Alt+1 pin", "Alt+1-3 pins", up to "Alt+1-9 pins" (see pinRangeName in keys.ts): the
  * keys that select a pin, or nothing with no pins. It drops first.
  */
-function pinHint(pinCount: number): Hint[] {
+function pinHint(pinCount: number, priority = 5, afterLeader = false): Hint[] {
   if (pinCount === 0) return [];
   const last = Math.min(pinCount, 9);
-  return hintFor(pinRangeName(last), last === 1 ? "pin" : "pins", 5);
+  return hintFor(pinRangeName(last, afterLeader), last === 1 ? "pin" : "pins", priority);
 }
 
 /** A hint, or none when there is no key to name (an action without a binding). */
@@ -48,9 +48,24 @@ function hintFor(key: string | undefined, label: string, priority: number): Hint
   return key ? [{ key, label, priority }] : [];
 }
 
-/** The hint for `action`, or none when it has no key or `shown` is false. */
-function hint(action: Action, label: string, priority: number, shown = true): Hint[] {
-  return shown ? hintFor(keyName(action, "short"), label, priority) : [];
+/** What the hints call each action that has one. */
+const LABELS: Partial<Record<Action, string>> = {
+  omnibox: "omnibox",
+  search: "search",
+  preview: "image",
+  toggleSidebar: "sidebar",
+  toggleUserList: "users",
+  listChannels: "channels",
+  closeBuffer: "close",
+};
+
+/**
+ * The hint for `action`, or none when it has no key or `shown` is false. With
+ * `afterLeader`, the hint names its key after the leader, without the leader.
+ */
+function hint(action: Action, priority: number, shown = true, afterLeader = false): Hint[] {
+  const label = LABELS[action];
+  return shown && label ? hintFor(keyName(action, "short", afterLeader), label, priority) : [];
 }
 
 /**
@@ -62,10 +77,10 @@ function hint(action: Action, label: string, priority: number, shown = true): Hi
 export function statusHints(o: StatusHintOptions, room: number): Hint[] {
   const withUpdate = (update: Hint | undefined): Hint[] => [
     ...(update ? [update] : []),
-    ...hint("omnibox", "omnibox", 0),
-    ...hint("toggleSidebar", "sidebar", 3, o.sidebarFits),
-    ...hint("toggleUserList", "users", 4, o.nicklistFits),
-    ...hint("listChannels", "channels", 4.5, o.canListChannels),
+    ...hint("omnibox", 0),
+    ...hint("toggleSidebar", 3, o.sidebarFits),
+    ...hint("toggleUserList", 4, o.nicklistFits),
+    ...hint("listChannels", 4.5, o.canListChannels),
     ...hintFor(switchBufferName(), "switch", 2),
     ...pinHint(o.pinCount),
     { key: "^C", label: "quit", priority: 1 },
@@ -80,4 +95,28 @@ export function statusHints(o: StatusHintOptions, room: number): Hint[] {
     if (fitted.includes(long)) return fitted;
   }
   return fitHints(withUpdate(short), room);
+}
+
+/**
+ * The right side of the status bar while the leader key waits for its second key: the
+ * keys that can come next, without the leader, such as
+ * "^X then  ↑/↓ switch  1-3 pins  U users  W close  Esc cancel".
+ */
+export function leaderHints(o: Omit<StatusHintOptions, "update">, room: number): Hint[] {
+  return fitHints(
+    [
+      ...hintFor(keyName("leader", "short"), "then", 0),
+      ...hintFor(switchBufferName(true), "switch", 1),
+      ...pinHint(o.pinCount, 2, true),
+      ...hint("omnibox", 3, true, true),
+      ...hint("search", 3, true, true),
+      ...hint("preview", 3, true, true),
+      ...hint("toggleSidebar", 3, o.sidebarFits, true),
+      ...hint("toggleUserList", 3, o.nicklistFits, true),
+      ...hint("listChannels", 3, o.canListChannels, true),
+      ...hint("closeBuffer", 3, true, true),
+      { key: "Esc", label: "cancel", priority: 1.5 },
+    ],
+    room,
+  );
 }

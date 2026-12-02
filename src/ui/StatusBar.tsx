@@ -5,7 +5,8 @@ import type { Copied } from "./useSelectionCopy.ts";
 import { cellWidth, serverVia, statusIndicator, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { canListChannels } from "./channelSearch.ts";
-import { statusHints } from "./statusHints.ts";
+import { leaderHints, statusHints } from "./statusHints.ts";
+import { useLeaderWaiting } from "./leader.ts";
 
 /** The status line after a copy, as Claude Code says it, with the theme color it is drawn in. */
 function copyNotice({ result, chars }: Copied): { text: string; color: "accent" | "yellow" | "red" } {
@@ -68,6 +69,7 @@ export function StatusBar({
   copied,
   lagThreshold,
 }: StatusBarProps) {
+  const leaderWaiting = useLeaderWaiting();
   const [now, setNow] = useState(() => Date.now());
   const isReconnecting =
     server?.status === "reconnecting" && Boolean(server.reconnectInfo);
@@ -120,7 +122,8 @@ export function StatusBar({
   // 2 + 2 columns of padding, the dot and its space, and a gap of 2 before the hints.
   const leftWidth = 2 + cellWidth(name + viaText + tlsText + stateText);
   const room = width - 4 - leftWidth - 2;
-  const hints = statusHints({ sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update }, room);
+  const options = { sidebarFits, nicklistFits, canListChannels: canListChannels(server), pinCount, update };
+  const hints = leaderWaiting ? leaderHints(options, room) : statusHints(options, room);
 
   const notice = copied && copyNotice(copied);
 

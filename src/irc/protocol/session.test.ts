@@ -1362,7 +1362,7 @@ describe("Session: what the switch-over needs", () => {
   });
 
   test("altNicks: a refused nick moves to the next alternative, in order (#364)", async () => {
-    const { s, srv, start, events } = setup({ altNicks: ["goose_", "gooseirc"] });
+    const { s, srv, start, events } = setup({ altNicks: () => ["goose_", "gooseirc"] });
     await start();
     srv.send(":s 433 * goose :Nickname is already in use");
     srv.send(":s 433 * goose_ :Nickname is already in use");

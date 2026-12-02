@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
-import { applyPlatform, keyName } from "./keys.ts";
+import { applyBindings, applyPlatform, keyName, resolveBindings } from "./keys.ts";
 import { optionKeyHint } from "./optionKeyHint.ts";
 import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
-import { statusHints } from "./ui/statusHints.ts";
+import { leaderHints, statusHints } from "./ui/statusHints.ts";
+import { glyphs } from "./ui/glyphs.ts";
 
 let destroy: (() => void) | undefined;
 
@@ -12,6 +13,7 @@ afterEach(() => {
   destroy?.();
   destroy = undefined;
   applyPlatform("linux");
+  applyBindings();
 });
 
 const HINT = '"¬" is what Option+L types';
@@ -62,13 +64,33 @@ test("each Option key honk uses has its character", () => {
   expect(optionKeyHint("§")).toBeUndefined();
 });
 
-test("keys are named Option on macOS and Alt elsewhere", () => {
+test("hints name Alt keys, or on macOS the keys after the leader, since Option types characters there", () => {
   const all = { sidebarFits: true, nicklistFits: true, canListChannels: true, pinCount: 3, update: null };
   const keys = () => statusHints(all, 200).map((h) => h.key);
   expect(keyName("listChannels")).toBe("Alt+L");
   expect(keys()).toContain("Alt+1-3");
   applyPlatform("darwin");
-  expect(keyName("listChannels")).toBe("Option+L");
-  expect(description(SLASH_COMMANDS.find((c) => c.name === "list")!)).toBe("List and search this server's channels. Also Option+L");
+  expect(keyName("listChannels")).toBe("Ctrl+X L");
+  expect(description(SLASH_COMMANDS.find((c) => c.name === "list")!)).toBe("List and search this server's channels. Also Ctrl+X L");
+  expect(keys()).toEqual(expect.arrayContaining(["^X U", "^X L", `^X ${glyphs.upDown}`, "^X 1-3"]));
+  // With no keys after the leader, Option keys again.
+  applyBindings(resolveBindings({ leader: [] }));
   expect(keys()).toEqual(expect.arrayContaining(["Option+U", "Option+L", "Option+1-3"]));
+});
+
+test("while the leader key waits, the status bar lists the keys that can come next", () => {
+  const all = { sidebarFits: true, nicklistFits: true, canListChannels: true, pinCount: 3 };
+  expect(leaderHints(all, 200).map((h) => `${h.key} ${h.label}`)).toEqual([
+    "^X then",
+    `${glyphs.upDown} switch`,
+    "1-3 pins",
+    "U users",
+    "L channels",
+    "W close",
+    "Esc cancel",
+  ]);
+  // No pins, no user list room: those go.
+  const keys = leaderHints({ ...all, pinCount: 0, nicklistFits: false }, 200).map((h) => h.key);
+  expect(keys).not.toContain("U");
+  expect(keys.some((k) => k.startsWith("1"))).toBe(false);
 });

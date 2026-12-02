@@ -1,6 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { act } from "react";
+import { applyBindings, LEADER_TIMEOUT_MS, resolveBindings } from "./keys.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
+import { isLeaderWaiting } from "./ui/leader.ts";
 import { glyphs } from "./ui/glyphs.ts";
 
 let destroy: (() => void) | undefined;
@@ -36,4 +38,84 @@ test.each<[string, Press, (screen: string) => boolean, boolean]>([
   await act(async () => app.mockInput.typeText("X"));
   const s = await app.screenUntil((x) => inputLine(x).includes("X"));
   expect(inputLine(s)).toBe(`${glyphs.prompt} abcXdef`);
+});
+
+describe("the leader key", () => {
+  afterEach(() => applyBindings());
+
+  /** honk with "abcdef" typed and the cursor after "abc", and Ctrl+X B to hide the sidebar. */
+  async function typed() {
+    applyBindings(resolveBindings({ toggleSidebar: ["ctrl+b", "<leader>b"] }));
+    const app = await renderApp({ off: "no log in this test" }, oneServer());
+    destroy = () => void app.destroy();
+    await act(async () => app.mockInput.typeText("abcdef"));
+    for (let i = 0; i < 3; i++) await act(async () => app.mockInput.pressArrow("left"));
+    return app;
+  }
+  const ctrlX = (app: Awaited<ReturnType<typeof renderApp>>) => act(async () => app.mockInput.pressKey("x", { ctrl: true }));
+  const typeX = async (app: Awaited<ReturnType<typeof renderApp>>) => {
+    await act(async () => app.mockInput.typeText("X"));
+    return inputLine(await app.screenUntil((x) => inputLine(x).includes("X")));
+  };
+
+  test("Ctrl+X, then a key, runs its action, and the input gets neither key", async () => {
+    const app = await typed();
+    await ctrlX(app);
+    // The status bar lists what can come next.
+    await app.screenUntil((s) => s.includes("Esc cancel") && s.includes("B sidebar"));
+    await act(async () => app.mockInput.typeText("b"));
+    const s = await app.screenUntil((x) => !x.includes("CHATS"));
+    expect(s).not.toContain("Esc cancel");
+    expect(await typeX(app)).toBe(`${glyphs.prompt} abcXdef`);
+  });
+
+  test("a key after Ctrl+X that does nothing is used up too, and a plain B again types", async () => {
+    const app = await typed();
+    await ctrlX(app);
+    await app.screenUntil((s) => s.includes("Esc cancel"));
+    await act(async () => app.mockInput.typeText("q"));
+    await app.screenUntil((s) => !s.includes("Esc cancel"));
+    // Only right after the leader: now B is a letter again.
+    await act(async () => app.mockInput.typeText("b"));
+    expect(await typeX(app)).toBe(`${glyphs.prompt} abcbXdef`);
+    expect(await app.screen()).toContain("CHATS");
+  });
+
+  test("the key after Ctrl+X reaches no other handler, also one mounted after App's", async () => {
+    // The welcome screen first, so the chat pane mounts after App and its key handler
+    // runs after App's, which stops the leader.
+    const app = await renderApp({ off: "no log in this test" });
+    destroy = () => void app.destroy();
+    await act(async () => {
+      app.manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+    });
+    await app.screenUntil((s) => s.includes("CHATS"));
+    await act(async () => app.mockInput.typeText("/echo sent before"));
+    await act(async () => app.mockInput.pressEnter());
+    await app.screenUntil((s) => inputLine(s) === glyphs.prompt || !inputLine(s).includes("sent before"));
+    // Up alone brings the sent line back. After Ctrl+X it switches the buffer only.
+    await ctrlX(app);
+    await act(async () => app.mockInput.pressArrow("up"));
+    await act(async () => Bun.sleep(100));
+    expect(inputLine(await app.screen())).not.toContain("sent before");
+    await act(async () => app.mockInput.pressArrow("up"));
+    await app.screenUntil((s) => inputLine(s).includes("sent before"));
+  });
+
+  test("Ctrl+X does not start the leader on the welcome screen, which has no status bar to say so", async () => {
+    const app = await renderApp({ off: "no log in this test" });
+    destroy = () => void app.destroy();
+    await ctrlX(app);
+    expect(isLeaderWaiting()).toBe(false);
+  });
+
+  test("the leader key stops waiting after 2 seconds", async () => {
+    const app = await typed();
+    await ctrlX(app);
+    await app.screenUntil((s) => s.includes("Esc cancel"));
+    await act(async () => Bun.sleep(LEADER_TIMEOUT_MS + 100));
+    expect(await app.screen()).not.toContain("Esc cancel");
+    await act(async () => app.mockInput.typeText("b"));
+    expect(await typeX(app)).toBe(`${glyphs.prompt} abcbXdef`);
+  });
 });

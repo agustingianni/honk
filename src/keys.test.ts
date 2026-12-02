@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { glyphs } from "./ui/glyphs.ts";
 import {
   ACTIONS,
+  leaderKeyName,
   type Action,
   checkKey,
   applyBindings,
@@ -85,7 +87,38 @@ test("keys are named Alt, or Option on macOS, and Ctrl in a long or a short form
   expect(formatKey(parseKey("ctrl+shift+f")!, "short")).toBe("Ctrl+Shift+F");
   expect(formatKey(parseKey("alt+pageup")!)).toBe("Alt+PageUp");
   applyPlatform("darwin");
-  expect(keyName("closeBuffer")).toBe("Option+W");
+  expect(formatKey(parseKey("alt+w")!)).toBe("Option+W");
+  // On macOS a hint names the key after the leader: Option types characters there.
+  expect(keyName("closeBuffer")).toBe("Ctrl+X W");
+  expect(keyName("search")).toBe("Ctrl+F");
+});
+
+test("a key after the leader: Ctrl+X, then a plain key", () => {
+  expect(parseKey("<leader>w")).toEqual({ name: "w", ctrl: false, alt: false, shift: false, leader: true });
+  expect(parseKey("<Leader>Up")).toEqual({ name: "up", ctrl: false, alt: false, shift: false, leader: true });
+  // Only right after the leader: a plain "1" is a character, and Ctrl+X 1 is pin 1.
+  expect(pinFor(press("1"))).toBeUndefined();
+  expect(pinFor(press("1"), true)).toBe(1);
+  expect(matches(press("w"), "closeBuffer", true)).toBe(true);
+  expect(matches(press("w", { meta: true }), "closeBuffer", true)).toBe(false);
+  expect(matches(press("x", { ctrl: true }), "leader")).toBe(true);
+  expect(leaderKeyName("closeBuffer")).toBe("Ctrl+X W");
+  expect(leaderKeyName("closeBuffer", "short")).toBe("^X W");
+  expect(pinRangeName(3, true)).toBe("1-3");
+  expect(switchBufferName(true)).toBe(glyphs.upDown);
+  expect(keyName("closeBuffer", "short", true)).toBe("W");
+  expect(checkKey("<leader>w", "main")).toEqual({ spec: parseKey("<leader>w")! });
+  // The input never gets a key after the leader, so the input's keys are fine there.
+  expect(checkKey("<leader>ctrl+w", "main")).toEqual({ spec: parseKey("<leader>ctrl+w")! });
+  expect(checkKey("<leader>esc", "main")).toEqual({ problem: "cancels the leader key" });
+});
+
+test("with no leader key, the keys after it are gone", () => {
+  applyBindings(withKeys({ leader: [] }));
+  expect(keyName("closeBuffer")).toBe("Alt+W");
+  expect(leaderKeyName("closeBuffer")).toBeUndefined();
+  expect(pinFor(press("1"), true)).toBeUndefined();
+  expect(keyName("closeBuffer", "short", true)).toBeUndefined();
 });
 
 test("the pin and switch hints join their keys when they can", () => {
@@ -106,10 +139,10 @@ test("the pin and switch hints join their keys when they can", () => {
 });
 
 test("a changed binding changes both the key that works and its name", () => {
-  applyBindings(withKeys({ closeBuffer: ["ctrl+x"] }));
-  expect(matches(press("x", { ctrl: true }), "closeBuffer")).toBe(true);
+  applyBindings(withKeys({ closeBuffer: ["ctrl+g"] }));
+  expect(matches(press("g", { ctrl: true }), "closeBuffer")).toBe(true);
   expect(matches(press("w", { meta: true }), "closeBuffer")).toBe(false);
-  expect(keyName("closeBuffer")).toBe("Ctrl+X");
+  expect(keyName("closeBuffer")).toBe("Ctrl+G");
   applyBindings(withKeys({ closeBuffer: [] }));
   expect(keyName("closeBuffer")).toBeUndefined();
 });
@@ -117,7 +150,7 @@ test("a changed binding changes both the key that works and its name", () => {
 test("the Option character hint follows the bindings", () => {
   applyPlatform("darwin");
   expect(optionKeyHint("∑")).toContain("To close this buffer with Option+W");
-  applyBindings(withKeys({ closeBuffer: ["ctrl+x"] }));
+  applyBindings(withKeys({ closeBuffer: ["ctrl+g"] }));
   expect(optionKeyHint("∑")).toBeUndefined();
 });
 
