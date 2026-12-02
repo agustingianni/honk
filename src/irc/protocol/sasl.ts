@@ -12,10 +12,12 @@ import { saslprep } from "./saslprep.ts";
 export interface Mechanism {
   readonly name: string;
   /**
-   * The answer to one server challenge (empty for "AUTHENTICATE +"). It throws a
-   * SaslAbort when the server's message is wrong: honk then sends "AUTHENTICATE *".
+   * The answer to one server challenge (empty for "AUTHENTICATE +"). undefined is no
+   * answer: the server refused (SCRAM's e=: a wrong password, or an account with no
+   * SCRAM key), and its 904 comes next. It throws a SaslAbort when the server's message
+   * is wrong: honk then sends "AUTHENTICATE *".
    */
-  respond(challenge: Uint8Array): Uint8Array;
+  respond(challenge: Uint8Array): Uint8Array | undefined;
   /**
    * For a mechanism where the server proves it knows the password (SCRAM): true once it
    * did. A 903 before that comes from a server that skipped its proof.
@@ -23,19 +25,8 @@ export interface Mechanism {
   done?(): boolean;
 }
 
-/**
- * Why honk stopped a SASL exchange: a sentence for the user. `refused` is the server
- * saying no (SCRAM's e=: a wrong password, or an account with no SCRAM key). The server
- * sends its 904 next, so honk answers nothing and lets the 904 decide.
- */
-export class SaslAbort extends Error {
-  constructor(
-    message: string,
-    readonly refused = false,
-  ) {
-    super(message);
-  }
-}
+/** Why honk stopped a SASL exchange: a sentence for the user. */
+export class SaslAbort extends Error {}
 
 const utf8 = new TextEncoder();
 
@@ -84,7 +75,8 @@ export type ScramHash = "SHA-256" | "SHA-512";
  *   S: v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=
  *   C: (empty)
  *
- * A wrong server proof, or a server message honk can't use, throws a SaslAbort.
+ * An e= from the server gives no answer (see Mechanism). A wrong server proof, or a
+ * server message honk can't use, throws a SaslAbort.
  */
 export function scram(
   account: string,
@@ -93,34 +85,25 @@ export function scram(
 ): Mechanism {
   const [algorithm, keyBytes] = hash === "SHA-512" ? ["sha512", 64] : ["sha256", 32];
   const clientFirstBare = `n=${escapeName(normalize(account))},r=${nonce}`;
-  /** After the client proof: `{ verify }`, the server signature honk expects back. */
-  let step: "first" | "final" | { verify: Buffer } | "done" = "first";
+  let step: "first" | "final" | "proof" | "done" = "first";
+  /** The server signature honk expects back in the "proof" step. */
+  let verify = Buffer.alloc(0);
   const hmac = (key: Buffer, text: string) => createHmac(algorithm, key).update(text).digest();
   const text = (b: Uint8Array) => Buffer.from(b).toString("utf8");
   return {
     name: `SCRAM-${hash}`,
     done: () => step === "done",
     respond(challenge) {
-      if (typeof step === "object") {
-        const f = parseKv(text(challenge));
-        const e = f.get("e");
-        if (e !== undefined) throw new SaslAbort(e, true);
-        const v = Buffer.from(f.get("v") ?? "", "base64");
-        if (v.length !== step.verify.length || !timingSafeEqual(v, step.verify)) {
-          throw new SaslAbort("The server's SCRAM proof is wrong: it does not know your password, so it may not be the real server.");
-        }
-        step = "done";
-        return new Uint8Array(0);
+      if (step === "first") {
+        step = "final";
+        return utf8.encode(`n,,${clientFirstBare}`);
       }
+      const serverText = text(challenge);
+      const f = parseKv(serverText);
+      if (f.has("e") && step !== "done") return undefined;
       switch (step) {
-        case "first":
-          step = "final";
-          return utf8.encode(`n,,${clientFirstBare}`);
         case "final": {
-          const serverFirst = text(challenge);
-          const f = parseKv(serverFirst);
-          const e = f.get("e");
-          if (e !== undefined) throw new SaslAbort(e, true);
+          const serverFirst = serverText;
           if (f.has("m")) throw new SaslAbort("The server asked for a SCRAM extension honk does not know.");
           const r = f.get("r");
           const s = f.get("s");
@@ -136,8 +119,17 @@ export function scram(
           const authMessage = `${clientFirstBare},${serverFirst},${withoutProof}`;
           const signature = hmac(createHash(algorithm).update(clientKey).digest(), authMessage);
           const proof = Buffer.from(clientKey.map((b, k) => b ^ signature[k]!));
-          step = { verify: hmac(hmac(salted, "Server Key"), authMessage) };
+          verify = hmac(hmac(salted, "Server Key"), authMessage);
+          step = "proof";
           return utf8.encode(`${withoutProof},p=${proof.toString("base64")}`);
+        }
+        case "proof": {
+          const v = Buffer.from(f.get("v") ?? "", "base64");
+          if (v.length !== verify.length || !timingSafeEqual(v, verify)) {
+            throw new SaslAbort("The server's SCRAM proof is wrong: it does not know your password, so it may not be the real server.");
+          }
+          step = "done";
+          return new Uint8Array(0);
         }
         case "done":
           throw new SaslAbort("The server sent more SCRAM messages after its proof.");

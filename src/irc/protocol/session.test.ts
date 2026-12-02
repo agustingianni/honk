@@ -892,7 +892,10 @@ function scramServer(password: string, proof = true, hash: "sha256" | "sha512" =
 
 describe("Session: SCRAM (#376)", () => {
   /** Runs the exchange up to the server's proof. */
-  async function exchange(o: Partial<SessionOptions>, proof = true, list = "PLAIN,SCRAM-SHA-256", hash: "sha256" | "sha512" = "sha256") {
+  async function exchange(
+    o: Partial<SessionOptions>,
+    { proof = true, list = "PLAIN,SCRAM-SHA-256", hash = "sha256" }: { proof?: boolean; list?: string; hash?: "sha256" | "sha512" } = {},
+  ) {
     const t = setup({ username: "user", password: "pencil", ...o });
     const server = scramServer("pencil", proof, hash);
     await t.start();
@@ -922,7 +925,7 @@ describe("Session: SCRAM (#376)", () => {
   });
 
   test.each(["sasl", "scram"] as const)("authMethod %s on Libera's list: SCRAM-SHA-512, registered", async (authMethod) => {
-    const { s, srv } = await exchange({ authMethod }, true, "ECDSA-NIST256P-CHALLENGE,EXTERNAL,PLAIN,SCRAM-SHA-512", "sha512");
+    const { s, srv } = await exchange({ authMethod }, { list: "ECDSA-NIST256P-CHALLENGE,EXTERNAL,PLAIN,SCRAM-SHA-512", hash: "sha512" });
     expect(srv.written).toContain("AUTHENTICATE SCRAM-SHA-512");
     expect(srv.written.at(-1)).toBe("AUTHENTICATE +");
     srv.send(":s 903 user :SASL authentication successful");
@@ -932,7 +935,7 @@ describe("Session: SCRAM (#376)", () => {
   });
 
   test("a wrong server proof: AUTHENTICATE *, stopped, no PLAIN and no reconnect", async () => {
-    const { s, srv, advance } = await exchange({}, false);
+    const { s, srv, advance } = await exchange({}, { proof: false });
     expect(srv.written.at(-1)).toBe("AUTHENTICATE *");
     expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "sasl-aborted" } });
     await advance(60_000);

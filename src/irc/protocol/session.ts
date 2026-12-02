@@ -714,19 +714,17 @@ export class Session implements Disposable {
   }
 
   /**
-   * The SASL mechanisms for this attempt (see RegConfig): "sasl" is SCRAM-SHA-512, then
-   * SCRAM-SHA-256, then PLAIN, as the server lists them; "scram" is the two SCRAMs only.
-   * New SCRAMs for each attempt, so each has its own nonce.
+   * The SASL mechanisms for this attempt, best first (see RegConfig): "sasl" is
+   * SCRAM-SHA-512, SCRAM-SHA-256, PLAIN; "scram" is the two SCRAMs only. New SCRAMs for
+   * each attempt, so each has its own nonce.
    */
-  private mechanisms(): { sasl?: Mechanism; saslFirst?: readonly Mechanism[] } {
+  private mechanisms(): Mechanism[] | undefined {
     const method = this.authMethod;
     const password = this.o.password;
-    if (method === "saslExternal") return { sasl: external() };
-    if (password === undefined || (method !== "sasl" && method !== "scram")) return {};
-    const sha512 = scram(this.account, password, { hash: "SHA-512" });
-    const sha256 = scram(this.account, password);
-    if (method === "scram") return { sasl: sha256, saslFirst: [sha512] };
-    return { sasl: plain(this.account, password), saslFirst: [sha512, sha256] };
+    if (method === "saslExternal") return [external()];
+    if (password === undefined || (method !== "sasl" && method !== "scram")) return undefined;
+    const scrams = [scram(this.account, password, { hash: "SHA-512" }), scram(this.account, password)];
+    return method === "scram" ? scrams : [...scrams, plain(this.account, password)];
   }
 
   /**
@@ -880,6 +878,7 @@ export class Session implements Disposable {
   ): Promise<void> {
     const signal = ac.signal;
     const away = this.o.away?.();
+    const sasl = this.mechanisms();
     const reg = new Registration({
       nick: this.o.nick,
       username: this.account,
@@ -888,7 +887,7 @@ export class Session implements Disposable {
       wanted: this.wanted,
       caps: this.caps,
       ...(this.o.serverPassword !== undefined ? { serverPassword: this.o.serverPassword } : {}),
-      ...this.mechanisms(),
+      ...(sasl ? { sasl } : {}),
       ...(away ? { away } : {}),
       ...(password.hold ? { plaintextHold: password.hold } : {}),
     });

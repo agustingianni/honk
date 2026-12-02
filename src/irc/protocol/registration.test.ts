@@ -82,7 +82,7 @@ describe("Registration", () => {
   });
 
   test("SASL PLAIN with a UTF-8 password (#159); CAP END after 903, not 900", () => {
-    const { sent, registered } = talk({ sasl: plain("goose", "pässwörd-日本") }, [
+    const { sent, registered } = talk({ sasl: [plain("goose", "pässwörd-日本")] }, [
       ":s CAP * LS :sasl=PLAIN,EXTERNAL batch",
       ":s CAP * ACK :batch sasl",
       "AUTHENTICATE +",
@@ -100,7 +100,7 @@ describe("Registration", () => {
   });
 
   test("900 alone is not success: CAP END waits for 903", () => {
-    const { sent, r } = talk({ sasl: plain("a", "b") }, [
+    const { sent, r } = talk({ sasl: [plain("a", "b")] }, [
       ":s CAP * LS :sasl",
       ":s CAP * ACK :sasl",
       "AUTHENTICATE +",
@@ -111,7 +111,7 @@ describe("Registration", () => {
   });
 
   test("saslWaiting is true from AUTHENTICATE <mechanism> until the result", () => {
-    const { r } = talk({ sasl: plain("a", "b") }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]);
+    const { r } = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]);
     expect(r.saslWaiting).toBe(true);
     const m = parseMessage(":s 903 a :ok");
     if (m) r.handle(m);
@@ -119,18 +119,18 @@ describe("Registration", () => {
   });
 
   test("a 400-byte payload ends with AUTHENTICATE +", () => {
-    const { sent } = talk({ sasl: plain("a", "x".repeat(297)) }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
+    const { sent } = talk({ sasl: [plain("a", "x".repeat(297))] }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
     expect(sent.at(-2)?.length).toBe("AUTHENTICATE ".length + 400);
     expect(sent.at(-1)).toBe("AUTHENTICATE +");
   });
 
   test("EXTERNAL sends an empty payload", () => {
-    const { sent } = talk({ sasl: external() }, [":s CAP * LS :sasl=EXTERNAL", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
+    const { sent } = talk({ sasl: [external()] }, [":s CAP * LS :sasl=EXTERNAL", ":s CAP * ACK :sasl", "AUTHENTICATE +"]);
     expect(sent.slice(-2)).toEqual(["AUTHENTICATE EXTERNAL", "AUTHENTICATE +"]);
   });
 
   test("906 that honk did not cause: retry, not a stop (Solanum with its services down)", () => {
-    const { events, fatalCode } = talk({ sasl: plain("a", "b") }, [
+    const { events, fatalCode } = talk({ sasl: [plain("a", "b")] }, [
       ":s CAP * LS :sasl",
       ":s CAP * ACK :sasl",
       ":irc.solanum.lab 906 a :SASL authentication aborted",
@@ -142,21 +142,21 @@ describe("Registration", () => {
   });
 
   const fatalCases: [string, Partial<RegConfig>, string[], Fatal["code"]][] = [
-    ["a password and no sasl cap (#151)", { sasl: plain("a", "b") }, [":s CAP * LS :batch"], "sasl-unavailable"],
-    ["mechanism not offered", { sasl: plain("a", "b") }, [":s CAP * LS :sasl=EXTERNAL"], "sasl-mech-unavailable"],
+    ["a password and no sasl cap (#151)", { sasl: [plain("a", "b")] }, [":s CAP * LS :batch"], "sasl-unavailable"],
+    ["mechanism not offered", { sasl: [plain("a", "b")] }, [":s CAP * LS :sasl=EXTERNAL"], "sasl-mech-unavailable"],
     [
       "904",
-      { sasl: plain("a", "b") },
+      { sasl: [plain("a", "b")] },
       [":s CAP * LS :sasl", ":s CAP * ACK :sasl", "AUTHENTICATE +", ":s 904 * :SASL authentication failed"],
       "sasl-failed",
     ],
     [
       "908",
-      { sasl: plain("a", "b") },
+      { sasl: [plain("a", "b")] },
       [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * EXTERNAL :are available SASL mechanisms"],
       "sasl-mech-unavailable",
     ],
-    ["no CAP at all, with SASL set", { sasl: plain("a", "b") }, [":s 421 * CAP :Unknown command"], "sasl-unavailable"],
+    ["no CAP at all, with SASL set", { sasl: [plain("a", "b")] }, [":s 421 * CAP :Unknown command"], "sasl-unavailable"],
     ["432 at login", {}, [":s 432 * john.smith :Erroneous nickname"], "nick-refused"],
     ["464", {}, [":soju 464 * :Authentication required"], "password-refused"],
     ["465", {}, [":s 465 * :You're banned!"], "banned"],
@@ -166,10 +166,10 @@ describe("Registration", () => {
   }
 
   test("a mechanism list without honk's mechanism: no AUTHENTICATE, and the fatal names both (#157)", () => {
-    const { sent, events } = talk({ sasl: plain("a", "b") }, [":s CAP * LS :sasl=EXTERNAL"]);
+    const { sent, events } = talk({ sasl: [plain("a", "b")] }, [":s CAP * LS :sasl=EXTERNAL"]);
     expect(sent.some((l) => l.startsWith("AUTHENTICATE"))).toBe(false);
     expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "PLAIN", offered: ["EXTERNAL"] } });
-    const ext = talk({ sasl: external() }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * PLAIN :are available SASL mechanisms"]);
+    const ext = talk({ sasl: [external()] }, [":s CAP * LS :sasl", ":s CAP * ACK :sasl", ":s 908 * PLAIN :are available SASL mechanisms"]);
     expect(ext.events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "EXTERNAL", offered: ["PLAIN"] } });
   });
 
@@ -179,9 +179,11 @@ describe("Registration", () => {
     const FIRST = `r=${NONCE}%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096`;
     const FINAL = "c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=";
     const PROOF = "v=6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=";
-    const both = () => ({ sasl: plain("user", "pencil"), saslFirst: [scram("user", "pencil", { nonce: NONCE })] });
+    const both = () => ({ sasl: [scram("user", "pencil", { nonce: NONCE }), plain("user", "pencil")] });
     /** The lines up to the server's first message: honk's next line is its proof. */
-    const toFinal = (mechs = "PLAIN,SCRAM-SHA-256") => [`:s CAP * LS :sasl=${mechs}`, ":s CAP * ACK :sasl", "AUTHENTICATE +", `AUTHENTICATE ${b64(FIRST)}`];
+    /** CAP LS with `mechs` as the sasl value (none: no value), and the ACK. */
+    const lsAck = (mechs?: string) => [`:s CAP * LS :sasl${mechs ? `=${mechs}` : ""}`, ":s CAP * ACK :sasl"];
+    const toFinal = (mechs = "PLAIN,SCRAM-SHA-256") => [...lsAck(mechs), "AUTHENTICATE +", `AUTHENTICATE ${b64(FIRST)}`];
     const unb64 = (line: string) => Buffer.from(line.slice("AUTHENTICATE ".length), "base64").toString();
 
     test("offered: SCRAM instead of PLAIN, a full exchange, CAP END after 903", () => {
@@ -201,8 +203,8 @@ describe("Registration", () => {
     });
 
     test("not in the list, or no list: PLAIN as before", () => {
-      for (const ls of [":s CAP * LS :sasl=PLAIN", ":s CAP * LS :sasl"]) {
-        const { sent, r } = talk(both(), [ls, ":s CAP * ACK :sasl"]);
+      for (const mechs of ["PLAIN", undefined]) {
+        const { sent, r } = talk(both(), lsAck(mechs));
         expect(sent.at(-1)).toBe("AUTHENTICATE PLAIN");
         expect(r.mechanism?.name).toBe("PLAIN");
       }
@@ -231,8 +233,7 @@ describe("Registration", () => {
 
     test("e=other-error in place of the server-first message (an Atheme account with no SCRAM key): PLAIN after the 904", () => {
       const { sent, fatalCode } = talk(both(), [
-        ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256",
-        ":s CAP * ACK :sasl",
+        ...lsAck("PLAIN,SCRAM-SHA-256"),
         "AUTHENTICATE +",
         `AUTHENTICATE ${b64("e=other-error")}`,
         ":s 904 user :SASL authentication failed",
@@ -258,8 +259,7 @@ describe("Registration", () => {
 
     test("a second 904, after the PLAIN retry, is sasl-failed", () => {
       const { sent, events } = talk(both(), [
-        ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256",
-        ":s CAP * ACK :sasl",
+        ...lsAck("PLAIN,SCRAM-SHA-256"),
         ":s 904 user :SASL authentication failed",
         "AUTHENTICATE +",
         ":s 904 user :SASL authentication failed",
@@ -270,12 +270,12 @@ describe("Registration", () => {
 
     test("904 with no PLAIN in the list, or with authMethod scram: sasl-failed, no PLAIN; the hint only for scram", () => {
       const cases: [Partial<RegConfig>, string, object][] = [
-        [both(), ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
-        [{ sasl: scram("user", "pencil", { nonce: NONCE }) }, ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256", { plainMayWork: true }],
-        [{ sasl: scram("user", "pencil", { nonce: NONCE }) }, ":s CAP * LS :sasl=SCRAM-SHA-256", {}],
+        [both(), "SCRAM-SHA-256", {}],
+        [{ sasl: [scram("user", "pencil", { nonce: NONCE })] }, "PLAIN,SCRAM-SHA-256", { plainMayWork: true }],
+        [{ sasl: [scram("user", "pencil", { nonce: NONCE })] }, "SCRAM-SHA-256", {}],
       ];
-      for (const [cfg, ls, hint] of cases) {
-        const { sent, events } = talk(cfg, [ls, ":s CAP * ACK :sasl", ":s 904 user :SASL authentication failed"]);
+      for (const [cfg, mechs, hint] of cases) {
+        const { sent, events } = talk(cfg, [...lsAck(mechs), ":s 904 user :SASL authentication failed"]);
         expect(sent).not.toContain("AUTHENTICATE PLAIN");
         expect(events).toEqual([{ kind: "fatal", reason: { code: "sasl-failed", numeric: "904", text: "SASL authentication failed", ...hint } }]);
       }
@@ -294,8 +294,7 @@ describe("Registration", () => {
       const long = `${FIRST},x=${"a".repeat(500)}`;
       const chunks = b64(long).match(/.{1,400}/g)!;
       const { sent } = talk(both(), [
-        ":s CAP * LS :sasl=SCRAM-SHA-256",
-        ":s CAP * ACK :sasl",
+        ...lsAck("SCRAM-SHA-256"),
         "AUTHENTICATE +",
         ...chunks.map((c) => `AUTHENTICATE ${c}`),
       ]);
@@ -308,34 +307,33 @@ describe("Registration", () => {
       const long = `${FIRST},x=`.padEnd(600, "a");
       const chunks = b64(long).match(/.{1,400}/g)!;
       expect(chunks.map((c) => c.length)).toEqual([400, 400]);
-      const lines = [":s CAP * LS :sasl=SCRAM-SHA-256", ":s CAP * ACK :sasl", "AUTHENTICATE +", ...chunks.map((c) => `AUTHENTICATE ${c}`)];
+      const lines = [...lsAck("SCRAM-SHA-256"), "AUTHENTICATE +", ...chunks.map((c) => `AUTHENTICATE ${c}`)];
       expect(talk(both(), lines).sent.at(-1)).toBe(`AUTHENTICATE ${b64(`n,,n=user,r=${NONCE}`)}`);
       expect(unb64(talk(both(), [...lines, "AUTHENTICATE +"]).sent.at(-1)!)).toStartWith("c=biws,");
     });
 
     test("authMethod scram on a server without it: the fatal names SCRAM-SHA-256", () => {
-      const { events } = talk({ sasl: scram("user", "pencil") }, [":s CAP * LS :sasl=PLAIN"]);
+      const { events } = talk({ sasl: [scram("user", "pencil")] }, [":s CAP * LS :sasl=PLAIN"]);
       expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "SCRAM-SHA-256", offered: ["PLAIN"] } });
     });
 
     describe("SCRAM-SHA-512 too, best first", () => {
       /** As the session builds "sasl" and "scram". */
-      const sasl = () => ({ sasl: plain("u", "p"), saslFirst: [scram("u", "p", { hash: "SHA-512" }), scram("u", "p")] });
-      const scramOnly = () => ({ sasl: scram("u", "p"), saslFirst: [scram("u", "p", { hash: "SHA-512" })] });
+      const sasl = () => ({ sasl: [scram("u", "p", { hash: "SHA-512" }), scram("u", "p"), plain("u", "p")] });
+      const scramOnly = () => ({ sasl: [scram("u", "p", { hash: "SHA-512" }), scram("u", "p")] });
 
       test.each([
         ["Libera", "ECDSA-NIST256P-CHALLENGE,EXTERNAL,PLAIN,SCRAM-SHA-512", "SCRAM-SHA-512"],
         ["both SCRAMs", "PLAIN,SCRAM-SHA-256,SCRAM-SHA-512", "SCRAM-SHA-512"],
         ["Ergo", "PLAIN,EXTERNAL,SCRAM-SHA-256", "SCRAM-SHA-256"],
       ])("%s: sasl asks for the best mechanism the server lists", (_, list, first) => {
-        const { sent } = talk(sasl(), [`:s CAP * LS :sasl=${list}`, ":s CAP * ACK :sasl"]);
+        const { sent } = talk(sasl(), lsAck(list));
         expect(sent.at(-1)).toBe(`AUTHENTICATE ${first}`);
       });
 
       test("904: one SCRAM, then PLAIN, then sasl-failed: a wrong password costs two tries, not three", () => {
         const { sent, fatalCode } = talk(sasl(), [
-          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256,SCRAM-SHA-512",
-          ":s CAP * ACK :sasl",
+          ...lsAck("PLAIN,SCRAM-SHA-256,SCRAM-SHA-512"),
           ":s 904 u :SASL authentication failed",
           ":s 904 u :SASL authentication failed",
         ]);
@@ -345,8 +343,7 @@ describe("Registration", () => {
 
       test("scram on a server with both: a 904 to SCRAM-SHA-512 is sasl-failed, no SCRAM-SHA-256", () => {
         const { sent, fatalCode } = talk(scramOnly(), [
-          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256,SCRAM-SHA-512",
-          ":s CAP * ACK :sasl",
+          ...lsAck("PLAIN,SCRAM-SHA-256,SCRAM-SHA-512"),
           ":s 904 u :SASL authentication failed",
         ]);
         expect(sent).not.toContain("AUTHENTICATE SCRAM-SHA-256");
@@ -355,8 +352,7 @@ describe("Registration", () => {
 
       test("no list in CAP LS, then 908 with one: the listed mechanism after the 904", () => {
         const { sent, fatalCode } = talk(scramOnly(), [
-          ":s CAP * LS :sasl",
-          ":s CAP * ACK :sasl",
+          ...lsAck(),
           ":s 908 u PLAIN,EXTERNAL,SCRAM-SHA-512 :are available SASL mechanisms",
           ":s 904 u :SASL authentication failed",
         ]);
@@ -366,21 +362,20 @@ describe("Registration", () => {
 
       test("908 that lists only the refused one, or none of honk's, is still sasl-mech-unavailable", () => {
         for (const list of ["SCRAM-SHA-256", "EXTERNAL"]) {
-          const { fatalCode } = talk(scramOnly(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl", `:s 908 u ${list} :are available SASL mechanisms`]);
+          const { fatalCode } = talk(scramOnly(), [...lsAck(), `:s 908 u ${list} :are available SASL mechanisms`]);
           expect(fatalCode).toBe("sasl-mech-unavailable");
         }
       });
 
       test("scram: SCRAM-SHA-512 on Libera; on a PLAIN-only server the fatal names both", () => {
-        expect(talk(scramOnly(), [":s CAP * LS :sasl=PLAIN,SCRAM-SHA-512", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-512");
+        expect(talk(scramOnly(), [...lsAck("PLAIN,SCRAM-SHA-512")]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-512");
         const { events } = talk(scramOnly(), [":s CAP * LS :sasl=PLAIN"]);
         expect(events.find((e) => e.kind === "fatal")).toMatchObject({ reason: { wanted: "SCRAM-SHA-512 or SCRAM-SHA-256", offered: ["PLAIN"] } });
       });
 
       test("scram: a 904 to SCRAM-SHA-512 on Libera is sasl-failed with the PLAIN hint, and no PLAIN", () => {
         const { sent, events } = talk(scramOnly(), [
-          ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-512",
-          ":s CAP * ACK :sasl",
+          ...lsAck("PLAIN,SCRAM-SHA-512"),
           ":s 904 u :SASL authentication failed",
         ]);
         expect(sent).not.toContain("AUTHENTICATE PLAIN");
@@ -388,8 +383,8 @@ describe("Registration", () => {
       });
 
       test("no list: sasl is used", () => {
-        expect(talk(sasl(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE PLAIN");
-        expect(talk(scramOnly(), [":s CAP * LS :sasl", ":s CAP * ACK :sasl"]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-256");
+        expect(talk(sasl(), [...lsAck()]).sent.at(-1)).toBe("AUTHENTICATE PLAIN");
+        expect(talk(scramOnly(), [...lsAck()]).sent.at(-1)).toBe("AUTHENTICATE SCRAM-SHA-256");
       });
     });
   });
@@ -513,7 +508,7 @@ describe("Registration", () => {
     });
 
     test("with SASL: AWAY after 903, before CAP END", () => {
-      const { sent } = talk({ wanted, away: "lunch", sasl: plain("goose", "pw") }, [
+      const { sent } = talk({ wanted, away: "lunch", sasl: [plain("goose", "pw")] }, [
         ":s CAP * LS :sasl draft/pre-away",
         ":s CAP * ACK :draft/pre-away sasl",
         "AUTHENTICATE +",
