@@ -140,10 +140,17 @@ describe("/echo", () => {
     expect(sent).toEqual([]);
   });
 
-  test("keeps the inner spaces as typed", () => {
+  test("keeps the spaces as typed, also at the start", () => {
     const { replies, commands } = setup();
     commands.run("echo a  b");
-    expect(replies).toEqual(["system: a  b"]);
+    commands.run("echo    (o.o)");
+    expect(replies).toEqual(["system: a  b", "system:    (o.o)"]);
+  });
+
+  test("only spaces is no text", () => {
+    const { replies, commands } = setup();
+    expect(commands.run("echo    ")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /echo <text>"]);
   });
 
   test("with no text, says how to use it, and the input keeps the line", () => {

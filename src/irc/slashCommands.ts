@@ -1016,9 +1016,9 @@ export class Commands {
 
       case "echo": {
         // Your own text, shown here and sent nowhere: "/echo deploy at 5" -> "deploy at 5".
+        // As typed after "/echo ", with its spaces: "/echo    (o.o)" keeps the indent.
         if (!rest) return refuse(usage("echo"));
-        reply(rest);
-        return;
+        return reply(line.slice(spaceIdx + 1));
       }
 
       case "demo": {
