@@ -11,5 +11,5 @@
  */
 export function withNick(line: string, nick: string): string {
   // A function, not a string: "$&" or "$$" in a nick would be replacement patterns.
-  return line.replace(/\$nick(?![A-Za-z0-9_])/g, () => nick);
+  return line.replace(/\$nick(?!\w)/g, () => nick);
 }
