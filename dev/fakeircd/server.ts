@@ -84,6 +84,8 @@ interface Client {
   monitors: Map<string, string>;
   /** The AWAY text sent before registration (draft/pre-away). */
   preAway: string | null;
+  /** The draft/multiline batch this client has open: other lines are dropped until it ends, as ergo does. */
+  batch: { ref: string; target: string; command: string | null; parts: MultilinePart[] } | null;
   /** Its user modes, as letters: "iw". */
   userModes: string;
 }
@@ -132,7 +134,17 @@ interface StoredMessage {
   command: "PRIVMSG" | "NOTICE" | "EVENT";
   /** The channel. A QUIT or NICK is kept once in each channel the nick was in. */
   target: string;
+  /** For a draft/multiline message, its lines joined with "\n" (or nothing, for a concat line). */
   text: string;
+  /** The lines of a draft/multiline message, as sent. */
+  lines?: MultilinePart[];
+}
+
+/** One line of a draft/multiline batch. */
+interface MultilinePart {
+  text: string;
+  /** It had the draft/multiline-concat tag: it joins the line before it without "\n". */
+  concat: boolean;
 }
 
 const SERVER_NAME = "fake.irc";
@@ -294,6 +306,11 @@ export class FakeIrcd {
    * it before a client connects.
    */
   readonly withheldCaps = new Set<string>();
+  /**
+   * The value of draft/multiline in CAP LS, as ergo's default. maxLines undefined leaves
+   * max-lines out. Set it before a client connects. A batch over a limit gets FAIL BATCH.
+   */
+  multiline: { maxBytes: number; maxLines?: number } = { maxBytes: 4096, maxLines: 100 };
   /** Capabilities CAP LS offers on top of its own, such as "sts=port=6697". */
   readonly extraCaps: string[] = [];
   /** LIST answers with 321 and 323 and no channels while this is true, like an empty network. */
@@ -856,6 +873,7 @@ export class FakeIrcd {
       account: null,
       monitors: new Map(),
       preAway: null,
+      batch: null,
       userModes: "",
     };
     this.clients.add(c);
@@ -976,13 +994,17 @@ export class FakeIrcd {
     for (const c of told) this.send(c, line, tags);
   }
 
-  /** Delivers a PRIVMSG or NOTICE, stores it for CHATHISTORY, and echoes it to `sender`. */
+  /**
+   * Delivers a PRIVMSG or NOTICE, stores it for CHATHISTORY, and echoes it to `sender`.
+   * With `parts` it is a draft/multiline message, and `text` is its lines joined.
+   */
   private deliver(
     from: string,
     command: "PRIVMSG" | "NOTICE",
     target: string,
     text: string,
     sender: Client | null,
+    parts?: MultilinePart[],
   ): void {
     const msg: StoredMessage = {
       time: this.now(),
@@ -991,21 +1013,79 @@ export class FakeIrcd {
       command,
       target,
       text,
+      ...(parts && { lines: parts }),
     };
     this.history.push(msg);
-    const tags = { msgid: msg.msgid, time: new Date(msg.time).toISOString() };
-    const line = `:${hostmask(from)} ${command} ${target} :${text}`;
+    const to = (c: Client) => this.sendMessage(c, msg);
     if (isChannel(target)) {
       const ch = this.channels.get(this.lower(target));
-      if (ch) this.toMembers(ch, line, sender ?? undefined, tags);
+      for (const m of ch?.members.values() ?? []) if (m.client && m.client !== sender) to(m.client);
     } else {
-      const to = this.clientByNick(target);
-      if (to && to !== sender) this.send(to, line, tags);
+      const c = this.clientByNick(target);
+      if (c && c !== sender) to(c);
     }
     if (sender?.caps.has("echo-message")) {
-      if (this.holdEchoes) this.heldEchoes.push(() => this.send(sender, line, tags));
-      else this.send(sender, line, tags);
+      if (this.holdEchoes) this.heldEchoes.push(() => to(sender));
+      else to(sender);
     }
+  }
+
+  /**
+   * Sends one stored message to a client, inside History batch `batch` if given. A
+   * draft/multiline message goes as a batch, with the msgid on its BATCH line as ergo
+   * does, or as plain lines to a client without the cap.
+   */
+  private sendMessage(c: Client, m: StoredMessage, batch?: string): void {
+    const tags = { time: new Date(m.time).toISOString(), msgid: m.msgid, ...(batch && { batch }) };
+    const prefix = `:${hostmask(m.from)} ${m.command} ${m.target} :`;
+    if (!m.lines) return this.send(c, prefix + m.text, tags);
+    if (!c.caps.has("draft/multiline") || !c.caps.has("batch")) {
+      m.lines.forEach((p, i) => this.send(c, prefix + p.text, { ...tags, msgid: `${m.msgid}-${i}` }));
+      return;
+    }
+    const ref = `ml${this.nextBatch++}`;
+    this.send(c, `:${hostmask(m.from)} BATCH +${ref} draft/multiline ${m.target}`, tags);
+    for (const p of m.lines) {
+      this.send(c, prefix + p.text, { batch: ref, time: tags.time, ...(p.concat && { "draft/multiline-concat": "" }) });
+    }
+    this.send(c, `:${SERVER_NAME} BATCH -${ref}`, batch ? { batch } : {});
+  }
+
+  /**
+   * A line of a client's draft/multiline batch: "BATCH +x draft/multiline #c" opens it,
+   * "@batch=x PRIVMSG #c :text" adds a line, "BATCH -x" sends it. While it is open,
+   * any other line is dropped without a reply, as ergo does.
+   */
+  private onBatchLine(c: Client, tags: Record<string, string>, command: string, params: string[]): void {
+    const b = c.batch;
+    if (!b) {
+      const [ref = "", type, target] = params;
+      if (!ref.startsWith("+") || type !== "draft/multiline" || !target || !c.caps.has("draft/multiline")) {
+        return this.unknownCommand(c, "BATCH");
+      }
+      c.batch = { ref: ref.slice(1), target, command: null, parts: [] };
+      return;
+    }
+    if (command === "BATCH" && params[0] === `-${b.ref}`) {
+      c.batch = null;
+      return this.endBatch(c, b);
+    }
+    if (tags.batch !== b.ref || (command !== "PRIVMSG" && command !== "NOTICE")) return;
+    if (params[0] !== b.target || (b.command && b.command !== command)) b.target = "";
+    b.command = command;
+    b.parts.push({ text: params[1] ?? "", concat: "draft/multiline-concat" in tags });
+  }
+
+  private endBatch(c: Client, b: NonNullable<Client["batch"]>): void {
+    const fail = (code: string, rest: string) => this.send(c, `:${SERVER_NAME} FAIL BATCH ${code} ${rest}`);
+    if (!b.target || !b.command || b.parts.length === 0) return fail("MULTILINE_INVALID", ":Invalid multiline batch");
+    const text = b.parts.map((p, i) => (i === 0 || p.concat ? p.text : "\n" + p.text)).join("");
+    const { maxBytes, maxLines } = this.multiline;
+    if (maxLines !== undefined && b.parts.length > maxLines) {
+      return fail("MULTILINE_MAX_LINES", `${maxLines} :Multiline batch with too many lines`);
+    }
+    if (Buffer.byteLength(text) > maxBytes) return fail("MULTILINE_MAX_BYTES", `${maxBytes} :Multiline batch too long`);
+    this.onMessage(c, b.command as "PRIVMSG" | "NOTICE", [b.target, text], b.parts);
   }
 
   /** Sends the echoes held by holdEchoes, in order, and stops holding them. */
@@ -1032,6 +1112,8 @@ export class FakeIrcd {
         w.resolve(rec);
       }
     }
+
+    if (c.batch || command === "BATCH") return this.onBatchLine(c, tags, command, params);
 
     const before = ["CAP", "NICK", "USER", "PASS", "AUTHENTICATE", "PING", "PONG", "QUIT"];
     // draft/pre-away: AWAY before registration is kept, and applied by tryRegister.
@@ -1296,12 +1378,14 @@ export class FakeIrcd {
 
   /** The capabilities CAP LS offers. */
   private caps(): string[] {
+    const { maxBytes, maxLines } = this.multiline;
+    const multiline = `draft/multiline=max-bytes=${maxBytes}${maxLines === undefined ? "" : `,max-lines=${maxLines}`}`;
     const own = CAPS.filter(
       (x) =>
         !this.withheldCaps.has(x) &&
         (this.labeledResponse || x !== "labeled-response") &&
         (this.readMarkerCap || x !== "draft/read-marker"),
-    );
+    ).map((x) => (x === "draft/multiline" ? multiline : x));
     const registration =
       this.accountRegistration === null
         ? []
@@ -1660,7 +1744,7 @@ export class FakeIrcd {
     }
   }
 
-  private onMessage(c: Client, command: "PRIVMSG" | "NOTICE", params: string[]): void {
+  private onMessage(c: Client, command: "PRIVMSG" | "NOTICE", params: string[], parts?: MultilinePart[]): void {
     const [targets = "", text = ""] = params;
     for (const target of targets.split(",").filter(Boolean)) {
       if (isChannel(target)) {
@@ -1673,9 +1757,9 @@ export class FakeIrcd {
           if (command === "PRIVMSG") this.reply(c, "404", `${target} :Cannot send to channel`);
           continue;
         }
-        this.deliver(c.nick!, command, ch.name, text, c);
+        this.deliver(c.nick!, command, ch.name, text, c, parts);
       } else if (this.clientByNick(target) || this.isFakeUser(target)) {
-        this.deliver(c.nick!, command, target, text, c);
+        this.deliver(c.nick!, command, target, text, c, parts);
         const away = this.away.get(this.lower(target));
         if (away && command === "PRIVMSG") this.reply(c, "301", `${target} :${away}`);
         if (command === "PRIVMSG" && !this.clientByNick(target)) this.answerCtcp(c, target, text);
@@ -1875,7 +1959,7 @@ export class FakeIrcd {
     for (const m of lines) {
       const tags = { batch: ref, time: new Date(m.time).toISOString(), msgid: m.msgid };
       if (m.command !== "EVENT") {
-        this.send(c, `:${hostmask(m.from)} ${m.command} ${m.target} :${m.text}`, tags);
+        this.sendMessage(c, m, ref);
       } else if (c.caps.has("draft/event-playback")) {
         this.send(c, `:${hostmask(m.from)} ${m.text}`, tags);
       } else {

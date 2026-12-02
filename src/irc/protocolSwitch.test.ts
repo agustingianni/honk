@@ -333,7 +333,14 @@ test("#163: a paste goes out at a safe pace, with one PING per burst", async () 
   // A burst of 5, then 10 a second. The real pace, DEFAULT_RATE, is 1 a second:
   // too slow for a test, and the bucket works the same.
   const rate = { burst: 5, perSecond: 10 };
-  await inHonk({}, { irc: (i) => (i.safeRate = false), protocol: { rate } });
+  // Without draft/multiline: with it, the paste is one batch (multilineSend.test.ts).
+  await inHonk({}, {
+    irc: (i) => {
+      i.safeRate = false;
+      i.withheldCaps.add("draft/multiline");
+    },
+    protocol: { rate },
+  });
   const pingsBefore = received("PING").length;
   // JOIN and CHATHISTORY took tokens at login. Wait until the bucket is full again.
   await Bun.sleep(600);

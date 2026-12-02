@@ -169,7 +169,13 @@ import {
   batchOf,
   clampLimit,
   DEFAULT_CAPS,
+  byteLength,
+  fitsMultiline,
   formatMessage,
+  InvalidLineError,
+  multilineParts,
+  type MultilineLimits,
+  type MultilinePart,
   historyOf,
   linesOf,
   multilineMessage,
@@ -2076,6 +2082,8 @@ export class IrcManager {
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
     if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
+    // A draft/multiline batch of yours was refused: that Line is "not sent".
+    if (command.toUpperCase() === "BATCH") this.outbox.batchRefused(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
@@ -4209,15 +4217,32 @@ export class IrcManager {
   }
 
   /**
-   * Sends pasted lines to the active buffer, one message each. A line that starts with
-   * "/" is sent as text, not run as a command.
+   * Sends pasted lines to the active buffer. With draft/multiline they go out as one
+   * message, as big as the server's max-lines and max-bytes allow (#178). Without it,
+   * one message each, at most MAX_PASTE_LINES. A line that starts with "/" is sent as
+   * text, not run as a command.
    */
   sendLines(lines: string[]): void {
     if (!this.active) return;
+    const { serverId, buffer } = this.active;
+    const limits = lines.length > 1 ? this.multilineTo(serverId, buffer) : undefined;
+    if (limits) {
+      const text = lines.join("\n");
+      const bytes = byteLength(text);
+      const refuse = (what: string): void => {
+        this.pushMessage(serverId, buffer, makeMessage("error", `The paste has ${what} in one message. Nothing was sent.`));
+      };
+      if (lines.length > (limits.maxLines ?? Infinity)) {
+        return refuse(`${lines.length} lines; this server takes at most ${limits.maxLines}`);
+      }
+      if (bytes > limits.maxBytes) return refuse(`${bytes} bytes; this server takes at most ${limits.maxBytes}`);
+      this.sendText(text);
+      return;
+    }
     if (lines.length > MAX_PASTE_LINES) {
       this.pushMessage(
-        this.active.serverId,
-        this.active.buffer,
+        serverId,
+        buffer,
         makeMessage(
           "error",
           `The paste has ${lines.length} lines; at most ${MAX_PASTE_LINES} are sent at once. Nothing was sent.`,
@@ -4230,7 +4255,23 @@ export class IrcManager {
     }
   }
 
-  /** Sends one message to the active buffer. False (with an error shown) if it can't. */
+  /**
+   * The draft/multiline limits for a message to `buffer`, or undefined when it can't
+   * go as a batch: no cap, not connected, *status, a DCC chat or the demo.
+   */
+  private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
+    const server = this.servers.get(serverId);
+    const session = this.liveSession(serverId);
+    if (!server || !session || server.status !== "connected" || buffer === STATUS_BUFFER) return undefined;
+    if (this.demo.has(serverId) || server.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") return undefined;
+    return session.multiline;
+  }
+
+  /**
+   * Sends one message to the active buffer. False (with an error shown) if it can't.
+   * Text with "\n" (a paste, see sendLines) goes as one draft/multiline batch; so does a
+   * long line, as parts joined with draft/multiline-concat, when the server allows it.
+   */
   private sendText(raw: string): boolean {
     if (!raw.trim() || !this.active) return false;
     this.commands.textSent();
@@ -4269,6 +4310,7 @@ export class IrcManager {
     }
 
     this.clearReadDivider(serverId, buffer);
+    if (raw.includes("\n")) return this.sendMultiline(serverId, session, buffer, raw);
     // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
     // end that would go out as a message of their own are dropped.
     let text = raw;
@@ -4281,7 +4323,31 @@ export class IrcManager {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
+    const limits = parts.length > 1 ? this.multilineTo(serverId, buffer) : undefined;
+    const joined = limits && multilineParts(text, session.room("PRIVMSG", buffer));
+    if (limits && joined && fitsMultiline(text, joined, limits)) return this.sendMultiline(serverId, session, buffer, text);
     return this.send(serverId, session, buffer, "message", text, parts);
+  }
+
+  /** Sends `text` to `target` as one draft/multiline batch (see Outbox.sendMultiline). */
+  private sendMultiline(serverId: string, session: Session, target: string, text: string): boolean {
+    let parts: MultilinePart[];
+    try {
+      parts = multilineParts(text, session.room("PRIVMSG", target));
+    } catch (err) {
+      if (!(err instanceof RangeError)) throw err;
+      this.pushMessage(serverId, target, makeMessage("error", `Can't send to ${target.slice(0, 30)}...: the name is too long.`));
+      return false;
+    }
+    if (!this.mayTalkIn(serverId, target)) return false;
+    try {
+      this.outbox.sendMultiline(serverId, session, target, text, parts);
+    } catch (err) {
+      if (!(err instanceof InvalidLineError)) throw err;
+      this.pushMessage(serverId, target, makeMessage("error", `Can't send that line: ${err.message}.`));
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -4296,6 +4362,13 @@ export class IrcManager {
     text: string,
     parts: readonly string[],
   ): boolean {
+    if (!this.mayTalkIn(serverId, target)) return false;
+    this.outbox.send(serverId, session, target, kind, text, parts);
+    return true;
+  }
+
+  /** False, with the reason shown, for a channel you were kicked from or must join first. */
+  private mayTalkIn(serverId: string, target: string): boolean {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[this.bufferKey(serverId, target)];
     if (server && (buf?.kicked || buf?.joinOnEnter)) {
@@ -4303,7 +4376,6 @@ export class IrcManager {
       this.pushMessage(serverId, target, makeMessage("error", why));
       return false;
     }
-    this.outbox.send(serverId, session, target, kind, text, parts);
     return true;
   }
 

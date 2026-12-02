@@ -53,8 +53,9 @@ interface Segment {
 }
 
 export class SendQueue {
-  private readonly user: string[] = [];
-  private readonly background: string[] = [];
+  /** Each entry goes out whole: one line, or the lines of a group (see pushGroup). */
+  private readonly user: (readonly string[])[] = [];
+  private readonly background: (readonly string[])[] = [];
   private tokens: number;
   private last: number;
   private timerSet = false;
@@ -79,7 +80,18 @@ export class SendQueue {
   push(line: string, lane: Lane): void {
     if (this.signal.aborted) return;
     if (lane === "immediate") return this.write(line, lane);
-    (lane === "user" ? this.user : this.background).push(line);
+    this.pushGroup([line], lane);
+  }
+
+  /**
+   * Lines that go out together, with nothing between them: a draft/multiline batch,
+   * since ergo drops any other line, also a window marker, while a batch is open. The
+   * group waits for one token and spends one per line, and it goes past the window
+   * when nothing else is in flight, as one big line does.
+   */
+  pushGroup(lines: readonly string[], lane: Exclude<Lane, "immediate">): void {
+    if (this.signal.aborted || lines.length === 0) return;
+    (lane === "user" ? this.user : this.background).push(lines);
     this.drain();
   }
 
@@ -104,7 +116,9 @@ export class SendQueue {
   }
 
   get queued(): number {
-    return this.user.length + this.background.length;
+    let n = 0;
+    for (const group of [...this.user, ...this.background]) n += group.length;
+    return n;
   }
 
   /** Bytes and lines sent and not confirmed yet. */
@@ -136,22 +150,23 @@ export class SendQueue {
     for (;;) {
       const lane: Lane = this.user.length > 0 ? "user" : "background";
       const queue = lane === "user" ? this.user : this.background;
-      const line = queue[0];
-      if (line === undefined) break;
+      const group = queue[0];
+      if (group === undefined) break;
       if (rate && this.tokens < 1) break;
-      const size = byteLength(line) + 2;
+      let size = 0;
+      for (const line of group) size += byteLength(line) + 2;
       if (this.window) {
         const f = this.inFlight;
-        if (f.lines > 0 && (f.bytes + size > this.window.bytes || f.lines + 1 > this.window.lines)) {
+        if (f.lines > 0 && (f.bytes + size > this.window.bytes || f.lines + group.length > this.window.lines)) {
           this.mark(); // wait for the PONG; pong() drains again
           break;
         }
       }
       queue.shift();
-      if (rate) this.tokens -= 1;
+      if (rate) this.tokens -= group.length;
       this.open.bytes += size;
-      this.open.lines += 1;
-      this.write(line, lane);
+      this.open.lines += group.length;
+      for (const line of group) this.write(line, lane);
     }
     // The queue is empty: one marker after this burst. A paste pushes many lines in one
     // tick, so the marker waits for a microtask. It also says when the server has

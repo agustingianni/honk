@@ -31,6 +31,8 @@ import {
   type Message,
   type Tags,
 } from "./message.ts";
+import { MULTILINE_BATCH } from "./history.ts";
+import { multilineLimits, type MultilineLimits } from "./multiline.ts";
 import { redact } from "./redact.ts";
 import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
@@ -169,8 +171,8 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
  * The caps honk asks for when offered. Never "all": ergo drops a client that asks for
  * ergo.chat/nope. The layer can take one more that honk does not handle yet; add it
  * when it does: "soju.im/bouncer-networks" (one Server per network). A Bouncer is
- * still detected without it, from the offered caps. "draft/multiline" is only for
- * receiving: honk does not send a multiline batch yet (#178).
+ * still detected without it, from the offered caps. With "draft/multiline" and
+ * "batch", a paste goes out as one batch (#178; see multiline).
  */
 export const DEFAULT_CAPS: readonly string[] = [
   "account-notify",
@@ -494,6 +496,15 @@ export class Session implements Disposable {
   }
 
   /**
+   * What one draft/multiline message may hold, from the cap value. Undefined when the
+   * cap or batch is off, or the value has no max-bytes: send plain lines then.
+   */
+  get multiline(): MultilineLimits | undefined {
+    if (!this.caps.has(MULTILINE_BATCH) || !this.caps.has("batch")) return undefined;
+    return multilineLimits(this.caps.offered.get(MULTILINE_BATCH));
+  }
+
+  /**
    * The boundary with the manager: every line, closed batch and state change as a typed
    * event, called synchronously, in order, once per event. Returns "unsubscribe".
    */
@@ -558,6 +569,22 @@ export class Session implements Disposable {
     if (/[\r\n\0]/.test(line)) throw new InvalidLineError("a raw line has CR, LF or NUL");
     const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
     return this.sendLine(line, body, "raw line", "user");
+  }
+
+  /**
+   * Lines that go out together, with nothing between them, such as a draft/multiline
+   * batch (see multilineLines and SendQueue.pushGroup). Throws InvalidLineError as
+   * sendRaw does, before anything goes out; false when not registered.
+   */
+  sendGroup(lines: readonly string[]): boolean {
+    for (const line of lines) {
+      const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
+      const bytes = byteLength(body);
+      if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`line of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
+    }
+    if (this.st.kind !== "registered") return false;
+    this.attempt?.queue.pushGroup(lines, "user");
+    return true;
   }
 
   /** Throws when `body` (the line without tags) is too long; false when not registered. */

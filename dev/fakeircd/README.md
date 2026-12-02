@@ -47,6 +47,12 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   With `draft/pre-away`, an AWAY before CAP END gets its 306 at once, as Ergo does, and
   the away text is set at registration. A client that leaves is no longer away;
   `irc.awayOf("goose")` reads a nick's away text.
+- `draft/multiline`, offered as `max-bytes=4096,max-lines=100` like ergo (change
+  `irc.multiline` before a client connects; leave `maxLines` out to offer no max-lines).
+  A client's batch goes to clients with the cap as one batch, with the msgid on its
+  BATCH line, and to the others as plain lines. CHATHISTORY plays it back as a batch.
+  A batch over a limit gets `FAIL BATCH MULTILINE_MAX_LINES` or `MULTILINE_MAX_BYTES`.
+  While a batch is open, any other line from that client is dropped, as ergo does.
 - Channels with real members. Messages, JOIN, PART, NICK, QUIT, KICK and TOPIC go to the
   other members, and DMs between two clients work.
 - Each new channel starts with the fake users `@alice +bob carol`.

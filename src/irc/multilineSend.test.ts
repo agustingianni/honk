@@ -1,0 +1,128 @@
+import { afterEach, expect, test } from "bun:test";
+import { FakeIrcd } from "../../dev/fakeircd/server.ts";
+import { until } from "../../dev/fakeircd/testing.ts";
+import { IrcManager } from "./manager.ts";
+
+// #178: a paste goes out as one draft/multiline batch when the server offers the cap.
+
+let irc: FakeIrcd;
+let m: IrcManager;
+
+const server = () => m.getSnapshot().servers.find((s) => s.id === "alpha")!;
+const mine = () => server().buffers["#honk"]?.messages.filter((x) => x.from === "goose" && x.kind === "message") ?? [];
+const errors = () => server().buffers["#honk"]?.messages.filter((x) => x.kind === "error").map((x) => x.text) ?? [];
+/** What goose sent after joining, without PINGs and PONGs. */
+const wire = () =>
+  irc.received
+    .map((l) => l.raw)
+    .filter((raw) => /PRIVMSG|NOTICE|BATCH/.test(raw));
+
+async function start(setup: (irc: FakeIrcd) => void = () => {}): Promise<void> {
+  irc = await FakeIrcd.start({ network: "alpha" });
+  setup(irc);
+  m = new IrcManager();
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
+  await m.connectServer("alpha");
+  await until(() => Boolean(server().buffers["#honk"]));
+  m.setActive("alpha", "#honk");
+}
+
+afterEach(async () => {
+  m.disconnectAll();
+  await irc.stop();
+});
+
+test("a paste goes out as one batch and shows as one Line, which its Echo confirms", async () => {
+  await start();
+  m.sendLines(["one", "two", "three"]);
+  await until(() => mine()[0]?.msgid !== undefined);
+  expect(wire()).toEqual([
+    expect.stringMatching(/^BATCH \+(\S+) draft\/multiline #honk$/),
+    expect.stringMatching(/^@batch=\S+ PRIVMSG #honk one$/),
+    expect.stringMatching(/^@batch=\S+ PRIVMSG #honk two$/),
+    expect.stringMatching(/^@batch=\S+ PRIVMSG #honk three$/),
+    expect.stringMatching(/^BATCH -\S+$/),
+  ]);
+  const ref = /BATCH \+(\S+)/.exec(wire()[0]!)![1];
+  expect(wire().slice(1, 4).every((l) => l.startsWith(`@batch=${ref} `))).toBe(true);
+  expect(wire()[4]).toBe(`BATCH -${ref}`);
+  expect(mine().map((x) => [x.text, x.delivery])).toEqual([["one\ntwo\nthree", undefined]]);
+});
+
+test("the paste limit follows max-lines: 12 lines go out as one batch, past the old limit of 10", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 12 }));
+  const lines = Array.from({ length: 12 }, (_, i) => `line ${i}`);
+  m.sendLines(lines);
+  await until(() => mine()[0]?.msgid !== undefined);
+  expect(mine().map((x) => [x.text, x.delivery])).toEqual([[lines.join("\n"), undefined]]);
+  expect(wire().filter((l) => l.startsWith("@batch="))).toHaveLength(12);
+
+  m.sendLines([...lines, "one more"]);
+  await until(() => errors().length > 0);
+  expect(errors()).toEqual(["The paste has 13 lines; this server takes at most 12 in one message. Nothing was sent."]);
+  expect(mine()).toHaveLength(1);
+});
+
+test("a paste over max-bytes is refused; without max-lines, only max-bytes limits it", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 100 }));
+  // 20 lines of 4 bytes and 19 "\n": 99 bytes.
+  const lines = Array.from({ length: 20 }, (_, i) => `l${String(i).padStart(3, "0")}`);
+  m.sendLines(lines);
+  await until(() => mine()[0]?.msgid !== undefined);
+  expect(mine().map((x) => x.text)).toEqual([lines.join("\n")]);
+
+  m.sendLines([...lines, "x"]);
+  await until(() => errors().length > 0);
+  expect(errors()).toEqual(["The paste has 101 bytes; this server takes at most 100 in one message. Nothing was sent."]);
+  expect(mine()).toHaveLength(1);
+});
+
+test("a long typed line goes out as parts joined with draft/multiline-concat, and shows as one Line", async () => {
+  await start();
+  const text = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  m.handleInput(text);
+  await until(() => mine()[0]?.msgid !== undefined);
+  const lines = wire().filter((l) => l.startsWith("@batch="));
+  expect(lines.length).toBeGreaterThan(1);
+  expect(lines[0]).not.toContain("draft/multiline-concat");
+  expect(lines.slice(1).every((l) => /^@batch=\S+;draft\/multiline-concat PRIVMSG /.test(l))).toBe(true);
+  expect(mine().map((x) => [x.text, x.delivery])).toEqual([[text, undefined]]);
+});
+
+test("without draft/multiline a paste is one PRIVMSG per line, at most 10 lines, as before", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  m.sendLines(["one", "two"]);
+  await until(() => mine().length === 2 && mine().every((x) => x.msgid !== undefined));
+  expect(wire()).toEqual(["PRIVMSG #honk one", "PRIVMSG #honk two"]);
+  expect(mine().map((x) => x.text)).toEqual(["one", "two"]);
+
+  m.sendLines(Array.from({ length: 11 }, (_, i) => `l${i}`));
+  await until(() => errors().length > 0);
+  expect(errors()).toEqual(["The paste has 11 lines; at most 10 are sent at once. Nothing was sent."]);
+});
+
+test("a cap value without max-bytes sends plain lines, as the spec requires max-bytes", async () => {
+  await start((irc) => {
+    irc.withheldCaps.add("draft/multiline");
+    irc.extraCaps.push("draft/multiline=max-lines=5");
+  });
+  m.sendLines(["one", "two"]);
+  await until(() => mine().length === 2 && mine().every((x) => x.msgid !== undefined));
+  expect(wire()).toEqual(["PRIVMSG #honk one", "PRIVMSG #honk two"]);
+});
+
+test("a batch the server refuses with FAIL BATCH shows as not sent, and the next one still goes", async () => {
+  await start();
+  // The server now takes less than it offered at login.
+  irc.multiline = { maxBytes: 4096, maxLines: 2 };
+  m.sendLines(["one", "two", "three"]);
+  await until(() => mine()[0]?.delivery === "failed");
+  await Bun.sleep(100);
+  expect(mine().map((x) => [x.text, x.delivery])).toEqual([["one\ntwo\nthree", "failed"]]);
+  m.sendLines(["four", "five"]);
+  await until(() => mine()[1]?.msgid !== undefined);
+  expect(mine().map((x) => [x.text, x.delivery])).toEqual([
+    ["one\ntwo\nthree", "failed"],
+    ["four\nfive", undefined],
+  ]);
+});

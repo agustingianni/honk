@@ -142,6 +142,15 @@ export class DeliveryTracker {
   }
 
   /**
+   * Stops tracking line `messageId`, which the server refused in another way than
+   * reject finds (a FAIL BATCH names no target). Its PING stays, as in reject.
+   */
+  forget(serverId: string, messageId: string): void {
+    const probe = this.pending.get(serverId)?.find((p) => p.line?.messageId === messageId);
+    if (probe) probe.line = undefined;
+  }
+
+  /**
    * Forgets every line still waiting on `serverId` and returns them. Call when the
    * connection closes: those lines may not have arrived.
    */

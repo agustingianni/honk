@@ -20,7 +20,7 @@ import { DeliveryTracker, type SentLine } from "./delivery.ts";
 import { type ChatKind, EchoTracker, type SentPart } from "./echo.ts";
 import type { LineTags } from "./ircLine.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "./names.ts";
-import { formatMessage, InvalidLineError, isMarker, type Session } from "./protocol/index.ts";
+import { formatMessage, InvalidLineError, isMarker, multilineLines, type MultilinePart, type Session } from "./protocol/index.ts";
 import { hidePasswords } from "./protocol/redact.ts";
 import type { ChatMessage, ServerState } from "../types.ts";
 
@@ -79,6 +79,8 @@ interface Queue {
   markers: { token: string; confirms: string }[];
   /** Ids of your lines sent as one PRIVMSG and not confirmed yet: their echo confirms them. */
   oneLine: Set<string>;
+  /** Your draft/multiline batches sent, oldest first, for a FAIL BATCH (see batchRefused). */
+  multiline: SentLine[];
 }
 
 /** What Outbox needs from the manager. */
@@ -98,6 +100,8 @@ export interface OutboxHost {
 
 export class Outbox {
   private readonly queues = new Map<string, Queue>();
+  /** The last draft/multiline batch reference used: "honk3". */
+  private batches = 0;
   /** Matches the echo of each line you send to the line already shown. See echo.ts. */
   private readonly echoes = new EchoTracker();
   /** Confirms that the lines you send reach the server. See delivery.ts. */
@@ -130,8 +134,64 @@ export class Outbox {
     text: string,
     parts: readonly string[],
   ): void {
+    const command = commandOf(kind);
+    const wires = parts.map((part) => formatMessage(command, [target, part]));
+    const line = this.track(serverId, session, target, kind, text, parts.map((part) => sentPart(kind, part)), wires);
+    if (!line) return;
+    if (parts.length === 1) this.queue(serverId).oneLine.add(line.messageId);
+    for (const part of parts) session.send(command, [target, part]);
+  }
+
+  /**
+   * Sends one of your messages as a draft/multiline batch (#178): its lines, and the
+   * parts of a long line joined with draft/multiline-concat. It shows as one Line, and
+   * its Echo comes back as one message with the same text. The batch goes out whole
+   * (see Session.sendGroup).
+   */
+  sendMultiline(serverId: string, session: Session, target: string, text: string, parts: readonly MultilinePart[]): void {
+    const ref = `honk${++this.batches}`;
+    const wires = multilineLines("PRIVMSG", target, ref, parts);
+    const line = this.track(serverId, session, target, "message", text, [{ kind: "message", text }], wires);
+    if (!line) return;
+    const queue = this.queue(serverId);
+    // Its echo confirms it; a FAIL BATCH refuses it (see batchRefused).
+    queue.oneLine.add(line.messageId);
+    queue.multiline.push(line);
+    session.sendGroup(wires);
+  }
+
+  /**
+   * The server refused a draft/multiline batch (FAIL BATCH ...). It answers in order, so
+   * it is the oldest batch still on its way: mark it "not sent".
+   */
+  batchRefused(serverId: string): void {
+    const queue = this.queues.get(serverId);
+    if (!queue) return;
+    // A batch no longer in oneLine was confirmed or refused already.
+    while (queue.multiline[0] && !queue.oneLine.has(queue.multiline[0].messageId)) queue.multiline.shift();
+    const line = queue.multiline.shift();
+    if (!line) return;
+    queue.oneLine.delete(line.messageId);
+    this.delivery.forget(serverId, line.messageId);
+    this.setDelivery(serverId, [line], "failed");
+    this.echoes.forget(serverId, line.messageId);
+  }
+
+  /**
+   * Shows one of your lines as "sending" and queues its wire lines for the delivery
+   * check (see sent). Undefined when the server is gone.
+   */
+  private track(
+    serverId: string,
+    session: Session,
+    target: string,
+    kind: ChatKind,
+    text: string,
+    echoParts: SentPart[],
+    wires: readonly string[],
+  ): SentLine | undefined {
     const server = this.host.server(serverId);
-    if (!server) return;
+    if (!server) return undefined;
     const casemapping = casemappingOf(server);
     const nick = server.nick;
     const message = makeMessage(kind, text, { from: nick, isSelf: true });
@@ -142,22 +202,18 @@ export class Outbox {
     // even without it; a second copy of it is dropped by msgid (IrcManager.pushMessage).
     const echoed = session.caps.has("echo-message") || sameNick(target, nick, casemapping);
     const line: SentLine = { bufferName, messageId: message.id, echoed };
-    if (echoed) {
-      this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, parts.map((part) => sentPart(kind, part)));
-    }
-    // Its delivery check starts when its last part leaves the send queue. See sent.
+    if (echoed) this.echoes.add(serverId, nameKey(bufferName, casemapping), message.id, echoParts);
+    // Its delivery check starts when its last wire line leaves the send queue. See sent.
     const queue = this.queue(serverId);
-    const command = commandOf(kind);
-    const last = parts.length - 1;
-    parts.forEach((part, i) => {
+    const last = wires.length - 1;
+    wires.forEach((wire, i) => {
       queue.outgoing.push({
-        wire: formatMessage(command, [target, part]),
+        wire,
         ...(i === last ? { line } : {}),
         ...(i === 0 && last > 0 ? { first: line } : {}),
       });
     });
-    if (parts.length === 1) queue.oneLine.add(message.id);
-    for (const part of parts) session.send(command, [target, part]);
+    return line;
   }
 
   /**
@@ -246,6 +302,7 @@ export class Outbox {
     const mapping = casemappingOf(this.host.server(serverId));
     const refused = this.delivery.reject(serverId, target, mapping) ?? this.takeLeaving(serverId, target, mapping);
     if (!refused) return;
+    this.queues.get(serverId)?.oneLine.delete(refused.messageId);
     this.setDelivery(serverId, [refused], "failed");
     this.echoes.forget(serverId, refused.messageId);
   }
@@ -284,7 +341,7 @@ export class Outbox {
   private queue(serverId: string): Queue {
     let queue = this.queues.get(serverId);
     if (!queue) {
-      queue = { outgoing: [], unmarked: [], markers: [], oneLine: new Set() };
+      queue = { outgoing: [], unmarked: [], markers: [], oneLine: new Set(), multiline: [] };
       this.queues.set(serverId, queue);
     }
     return queue;
