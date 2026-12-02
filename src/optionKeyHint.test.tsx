@@ -3,8 +3,7 @@ import { act } from "react";
 import { applyPlatform, keyName } from "./keys.ts";
 import { optionKeyHint } from "./optionKeyHint.ts";
 import { description, SLASH_COMMANDS } from "./irc/commands.ts";
-import { IrcManager } from "./irc/manager.ts";
-import { renderApp } from "./testApp.tsx";
+import { oneServer, renderApp } from "./testApp.tsx";
 import { statusHints } from "./ui/statusHints.ts";
 
 let destroy: (() => void) | undefined;
@@ -20,9 +19,7 @@ const HINT = '"¬" is what Option+L types';
 /** honk with one server it does not connect to, rendered, on `platform`. */
 async function honk(platform: NodeJS.Platform) {
   applyPlatform(platform);
-  const manager = new IrcManager();
-  manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
-  const app = await renderApp({ off: "no log in this test" }, manager);
+  const app = await renderApp({ off: "no log in this test" }, oneServer());
   destroy = () => void app.destroy();
   return app;
 }

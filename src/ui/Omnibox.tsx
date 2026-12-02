@@ -1,6 +1,6 @@
-import { useKeyboard } from "@opentui/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keyName, keyOr, matches } from "../keys.ts";
+import { useKeys } from "./useKeys.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { ThemeEntry } from "../themes/index.ts";
 import { MatchLabel, windowStart } from "./matchList.tsx";
@@ -1015,30 +1015,28 @@ export function Omnibox({
     });
   };
 
-  useKeyboard((key) => {
+  useKeys((key) => {
     if (key.name === "escape") {
       onClose();
-      return;
+      return true;
     }
     if (key.name === "down" || (key.ctrl && key.name === "n")) {
       moveSelection(1);
-      return;
+      return true;
     }
     if (key.name === "up" || (key.ctrl && key.name === "p")) {
       moveSelection(-1);
-      return;
+      return true;
     }
     if (channelServer && matches(key, "reloadChannels")) {
-      // Not also to the query input.
-      key.preventDefault();
       onRequestChannels(channelServer.id, { includeSmall });
-      return;
+      return true;
     }
     if (channelServer?.canListSmall && matches(key, "smallChannels")) {
-      key.preventDefault();
       onRequestChannels(channelServer.id, { includeSmall: !includeSmall });
-      return;
+      return true;
     }
+    return false;
   });
 
   const select = (item: OmniboxItem | undefined) => {

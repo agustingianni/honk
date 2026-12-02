@@ -1,6 +1,5 @@
-import { CliRenderEvents, type KeyEvent } from "@opentui/core";
+import { CliRenderEvents } from "@opentui/core";
 import {
-  useKeyboard,
   useRenderer,
   useTerminalDimensions,
 } from "@opentui/react";
@@ -26,6 +25,7 @@ import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { matches, pinFor } from "./keys.ts";
+import { useKeys } from "./ui/useKeys.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
@@ -335,10 +335,7 @@ export function App({
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
 
-  // Whether a key ran an action. A key that did is kept from the focused input, which
-  // has keys of its own: without that, Ctrl+K would open the omnibox and also delete
-  // the input from the cursor to the end.
-  const runKey = (key: KeyEvent): boolean => {
+  useKeys((key) => {
     if (key.ctrl && key.name === "c") {
       quit();
       return true;
@@ -362,12 +359,12 @@ export function App({
       return true;
     }
     if (matches(key, "toggleSidebar")) {
-      setSidebarOpen((v) => !v);
+      toggleSidebar();
       return true;
     }
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
     if (matches(key, "toggleUserList")) {
-      setNicklistOpen((v) => !v);
+      toggleNicklist();
       return true;
     }
     if (matches(key, "listChannels")) {
@@ -396,9 +393,6 @@ export function App({
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
     return false;
-  };
-  useKeyboard((key) => {
-    if (runKey(key)) key.preventDefault();
   });
 
   const activeServer = snapshot.active
