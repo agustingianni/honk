@@ -37,7 +37,7 @@ describe("an address in the subnet of one of this machine's interfaces is local 
 });
 
 describe("a loopback host is this machine, by address or by the name localhost (#474)", () => {
-  test.each(["127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost", "LocalHost", "localhost."])(
+  test.each(["127.0.0.1", "127.1.2.3", "::1", "0:0:0:0:0:0:0:1", "::ffff:127.0.0.1", "localhost", "LocalHost", "localhost.", "irc.localhost", "a.b.LOCALHOST."])(
     "%s is loopback",
     (host) => expect(isLoopbackHost(host)).toBe(true),
   );

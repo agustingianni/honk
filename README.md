@@ -933,13 +933,17 @@ honk stopped reconnecting. Check the host and port, then type /connect. If this 
 an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".
 ```
 
-Trust that one certificate by its fingerprint. Get the fingerprint on the SSH
-host, where openssl checks the certificate against the real name and prints
-nothing if the check fails:
+Trust that one certificate by its fingerprint. Get the fingerprint through the
+tunnel, while `ssh -L` runs. openssl then gets the same certificate as honk
+(`-noservername`: honk sends no server name to an IP address), checks it
+against the real name, and prints nothing if the check fails:
 
 ```sh
-ssh myhost "openssl s_client -connect irc.libera.chat:6697 -verify_hostname irc.libera.chat -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256"
+openssl s_client -connect 127.0.0.1:6697 -noservername -verify_hostname irc.libera.chat -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null
 ```
+
+Use `127.0.0.1` in the config, not `localhost`: honk sends the name
+`localhost` to the server, which may then answer with another certificate.
 
 Then put it in `tlsFingerprint`:
 
