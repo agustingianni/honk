@@ -389,4 +389,10 @@ export interface StoreSnapshot {
   pins: ActiveBuffer[];
   /** Shown in the status bar. Null when honk is up to date, or before the check answers. */
   update: UpdateNotice | null;
+  /**
+   * The Lines from honk that have no server to go to, such as the first-run Log notice
+   * or a /connect error on the welcome screen. They move to the *status of the first
+   * server added. See IrcManager.addAppNotice.
+   */
+  notices: ChatMessage[];
 }

@@ -17,9 +17,7 @@ const themes = allThemes([]);
 
 /** A manager with only the welcome screen: no servers. */
 export function welcome(): IrcManager {
-  const manager = new IrcManager();
-  manager.initWelcome();
-  return manager;
+  return new IrcManager();
 }
 
 /** A manager with one server, "alpha", that it never connects to. */

@@ -173,9 +173,7 @@ if (!g.__ircHot) {
   const start = demo ? [] : startServers(config.servers, config.addedServer, state.servers[configPath] ?? []);
   if (demo) {
     manager.startDemo();
-  } else if (start.length === 0) {
-    manager.initWelcome();
-  } else {
+  } else if (start.length > 0) {
     // The DMs open when honk quit open again (#130), and the Pinned buffers (#268) of the
     // servers still here. The config's renamed channels join their new names.
     const startIds = start.map((s) => s.config.id);
@@ -223,7 +221,8 @@ if (!g.__ircHot) {
       if (JSON.stringify(active) !== JSON.stringify(state.active)) saveChange({ active });
     });
   }
-  // Before the first render. Problems go to *status, so they need a server.
+  // Before the first render. Problems go to the first server's *status, or with no
+  // server to the welcome screen.
   const userThemes = loadUserThemes();
   const themes = allThemes(userThemes.entries);
   const selected = selectTheme(config.theme, themes);

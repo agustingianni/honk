@@ -14,11 +14,12 @@ const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
 const texts = (id: string) => server(id)?.buffers[STATUS_BUFFER]?.messages.map((x) => x.text) ?? [];
 const connected = (id: string) => server(id)?.status === "connected";
 const remembered = () => m.rememberedServers();
+/** The Lines on the welcome screen, after the last server closed. */
+const notices = () => m.getSnapshot().notices.map((x) => x.text);
 
 beforeEach(async () => {
   irc = await FakeIrcd.start({ network: "Wargames" });
   m = new IrcManager();
-  m.initWelcome();
 });
 
 afterEach(async () => {
@@ -80,8 +81,8 @@ test("/close forgets it and says how to add it again; /connect brings it back, r
   m.runCommandOn(ID, "/close");
   await until(() => server(ID) === undefined);
   expect(remembered()).toEqual([]);
-  const active = m.getSnapshot().active!;
-  expect(texts(active.serverId)).toContain("honk forgot 127.0.0.1. To add it again, type /connect 127.0.0.1.");
+  await Bun.sleep(0); // the snapshot comes in a microtask
+  expect(notices()).toContain("honk forgot 127.0.0.1. To add it again, type /connect 127.0.0.1.");
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
   await until(() => remembered().length === 1);
   expect(remembered()[0]?.channels).toEqual(["#honk"]);
@@ -181,7 +182,7 @@ test("a server from the config is never remembered, and is not forgotten by /clo
   expect(texts("cfg").some((t) => t.startsWith("honk will remember"))).toBe(false);
   m.runCommandOn("cfg", "/close");
   await until(() => server("cfg") === undefined);
-  expect(texts(m.getSnapshot().active!.serverId).some((t) => t.startsWith("honk forgot"))).toBe(false);
+  expect(notices().some((t) => t.startsWith("honk forgot"))).toBe(false);
 });
 
 test("a server added with a password is not remembered: honk would log in without it next time", async () => {
@@ -214,7 +215,7 @@ test("Alt+W on an offline remembered server closes it for this run only: it stay
   m.closeActive();
   await until(() => server(ID) === undefined);
   expect(remembered()).toEqual([expect.objectContaining({ id: ID, channels: ["#honk"], connect: false })]);
-  expect(texts(m.getSnapshot().active!.serverId).some((t) => t.startsWith("honk forgot"))).toBe(false);
+  expect(notices().some((t) => t.startsWith("honk forgot"))).toBe(false);
   // /connect brings it back, still remembered.
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
   await until(() => connected(ID));

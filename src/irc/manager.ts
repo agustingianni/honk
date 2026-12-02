@@ -143,11 +143,9 @@ import {
   canCloseSoftly,
   isKicked,
   isOnline,
-  isWelcome,
   removeBuffer,
   renameBuffer,
   updateLines,
-  WELCOME_SERVER_ID,
   canPin,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
@@ -191,6 +189,8 @@ import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
 /** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
 const MAX_PASTE_LINES = 10;
+/** The most Lines kept in the notices while there is no server. See IrcManager.addAppNotice. */
+const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
 
@@ -627,7 +627,9 @@ export class IrcManager {
   private netWatcher = new NetworkWatcher({
     onChange: (online) => this.handleNetworkChange(online),
   });
-  private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null };
+  private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null, notices: [] };
+  /** The Lines from honk while there is no server. See addAppNotice. */
+  private notices: ChatMessage[] = [];
   private update: UpdateNotice | null = null;
   private wakeInterval: ReturnType<typeof setInterval> | null = null;
   /** Channels the user asked to /join, with when the request expires. The join switches to them. See joinKey. */
@@ -1070,6 +1072,7 @@ export class IrcManager {
       active: this.active ? { ...this.active } : null,
       pins: this.shownPins(),
       update: this.update,
+      notices: [...this.notices],
     };
     for (const listener of this.listeners) {
       listener();
@@ -1077,19 +1080,27 @@ export class IrcManager {
   }
 
   /** The nick last chosen on the welcome screen, for when it comes back after /close. */
-  private welcomeNick: string | undefined;
+  private chosenNick: string | undefined;
+
+  /**
+   * The nick the welcome screen starts with: the one last chosen there, or the default.
+   * A /connect that names no nick, with no server on screen, uses it too.
+   */
+  welcomeNick(): string {
+    return this.chosenNick ?? defaultNick();
+  }
 
   /**
    * Runs a line from the welcome screen (src/ui/Welcome.tsx), a /connect or /demo, with
    * `nick` the one chosen there. A server it puts on screen calls `onLogin` once, at its
    * first login, if it is still on screen then. A /connect error leaves the welcome
-   * screen up, with the error in its *status.
+   * screen up, with the error in the notices.
    */
   runFromWelcome(line: string, nick: string, onLogin: (serverId: string) => void): void {
-    this.welcomeNick = nick;
+    this.chosenNick = nick;
     this.handleInput(line);
     const server = this.active && this.servers.get(this.active.serverId);
-    if (!server || isWelcome(server)) return;
+    if (!server) return;
     const { id } = server;
     this.getControl(id).afterLogin = () => {
       if (this.active?.serverId === id) onLogin(id);
@@ -1101,51 +1112,42 @@ export class IrcManager {
     return shownPath(this.configPath ?? defaultConfigPath());
   }
 
-  initWelcome(): void {
-    if (this.serverOrder.length > 0) return;
-    const id = WELCOME_SERVER_ID;
-    const nick = this.welcomeNick ?? defaultNick();
-    // The welcome screen (src/ui/Welcome.tsx) draws itself. Its *status holds only the
-    // Lines honk has for it, such as the update notice or a /connect error.
-    const status = createBuffer(STATUS_BUFFER, "status");
-    const server: ServerState = {
-      id,
-      name: "local",
-      config: { id, host: "", nick },
-      status: "disconnected",
-      nick,
-      casemapping: DEFAULT_CASEMAPPING,
-      tls: false,
-      buffers: { [STATUS_BUFFER]: status },
-      bufferOrder: [STATUS_BUFFER],
-    };
-    this.servers.set(id, server);
-    this.controls.set(id, createControl());
-    this.serverOrder.push(id);
-    this.active = { serverId: id, buffer: STATUS_BUFFER };
+  /**
+   * Shows a line from honk itself, not from a server, such as the update notice.
+   * It goes to the first server's *status buffer, which is where honk starts. With no
+   * server, it goes to the notices, which the welcome screen shows, and which move to
+   * the *status of the first server added (see takeNotices). As a system line, it does
+   * not count as unread.
+   */
+  addAppNotice(text: string, kind: MessageKind = "system"): void {
+    const id = this.serverOrder[0];
+    if (id) return void this.pushMessage(id, STATUS_BUFFER, makeMessage(kind, text));
+    this.notices.push(makeMessage(kind, text));
+    // The welcome screen shows only the last few: /help alone writes many.
+    if (this.notices.length > MAX_NOTICES) this.notices.splice(0, this.notices.length - MAX_NOTICES);
     this.emit();
   }
 
   /**
-   * Shows a line from honk itself, not from a server, such as the update notice.
-   * It goes to the first server's *status buffer, which is where honk starts.
-   * As a system line, it does not count as unread.
+   * The first server added takes the notices into its *status, as if they were written
+   * there. There are none while a server is open: addAppNotice writes to its *status.
    */
-  addAppNotice(text: string): void {
+  private takeNotices(): void {
     const id = this.serverOrder[0];
     if (!id) return;
-    this.pushMessage(id, STATUS_BUFFER, makeMessage("system", text));
+    const notices = this.notices;
+    this.notices = [];
+    for (const notice of notices) this.pushMessage(id, STATUS_BUFFER, notice);
   }
 
   /**
    * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
-   * False when no buffer is on screen.
+   * With no buffer on screen, it goes where addAppNotice puts it: the welcome screen.
    */
-  addNoticeHere(text: string): boolean {
+  addNoticeHere(text: string): void {
     const active = this.active;
-    if (!active) return false;
+    if (!active) return this.addAppNotice(text);
     this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
-    return true;
   }
 
   /**
@@ -1180,7 +1182,6 @@ export class IrcManager {
     added?: ServerControl["added"],
     linkOnly?: LinkOnly,
   ): void {
-    this.dropWelcome();
     // Another server takes the id of one closed in this run: the closed one's pins are not its own.
     if (this.closedServers.delete(config.id)) {
       this.pins = this.pins.filter((p) => p.serverId !== config.id);
@@ -1212,6 +1213,7 @@ export class IrcManager {
       this.servers.set(config.id, server);
       this.controls.set(config.id, createControl());
       this.serverOrder.push(config.id);
+      this.takeNotices();
       if (!this.channelRenames.has(config.id)) this.channelRenames.set(config.id, renames);
     }
 
@@ -2929,12 +2931,11 @@ export class IrcManager {
    * server above it (or below) comes on screen; after the last one, the welcome screen.
    * A server from the config comes back at the next start, with its DMs, and so does a
    * remembered one, unless `forget` (a typed /close) forgets it. Alt+W and a middle click
-   * never forget. Returns false for the welcome screen's placeholder server, which never
-   * closes.
+   * never forget. Returns false if there is no such server.
    */
   closeServer(serverId: string, forget = false): boolean {
     const server = this.servers.get(serverId);
-    if (!server || isWelcome(server)) return false;
+    if (!server) return false;
     // Kept, so a /connect to its host brings it back as it was (see reopenServer), and
     // with the channels it should be in, which rememberedServers saves.
     const { added } = this.getControl(serverId);
@@ -2957,9 +2958,9 @@ export class IrcManager {
       this.active = null;
       const next = this.serverOrder[at - 1] ?? this.serverOrder[at];
       if (next) this.setActive(next, STATUS_BUFFER);
-      else this.initWelcome();
     }
-    // Said where you are: the closed server's *status is gone.
+    // Said where you are: the closed server's *status is gone. After the last server,
+    // on the welcome screen.
     if (forgotten) this.addNoticeHere(forgotText(server.config.host));
     this.emit();
     return true;
@@ -3690,7 +3691,7 @@ export class IrcManager {
    */
   saveServer(serverId: string): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
-    if (!server || isWelcome(server)) return [{ text: "There is no server to save here.", kind: "error" }];
+    if (!server) return [{ text: "There is no server to save here.", kind: "error" }];
     if (this.demo.has(serverId)) return [{ text: "The demo's servers can't be saved.", kind: "error" }];
     const { config } = server;
     const path = this.configPath;
@@ -3770,7 +3771,7 @@ export class IrcManager {
 
     for (const id of [...this.serverOrder]) {
       const server = this.servers.get(id);
-      if (!server || isWelcome(server) || this.demo.has(id) || wanted.has(id)) continue;
+      if (!server || this.demo.has(id) || wanted.has(id)) continue;
       // Only the config's own servers: one you added is not in the file.
       if (this.getControl(id).added !== undefined) continue;
       if (this.closeServer(id)) done.closed.push(server.name);
@@ -3871,7 +3872,7 @@ export class IrcManager {
    * this run, but not the demo's. One /close forgot has none, so its saved ones go away.
    */
   serverIds(): string[] {
-    return [...this.serverOrder, ...this.closedServers.keys()].filter((id) => id !== WELCOME_SERVER_ID && !this.demo.has(id));
+    return [...this.serverOrder, ...this.closedServers.keys()].filter((id) => !this.demo.has(id));
   }
 
   /** The ids of the servers /close forgot in this run (see closeServer). */
@@ -4028,6 +4029,8 @@ export class IrcManager {
     isTrying: (serverId) => this.isTrying(serverId),
     show: (serverId, buffer, message) => void this.pushMessage(serverId, buffer, message),
     showFrom: (serverId, kind, text) => this.showInActiveFrom(serverId, kind, text),
+    showNotice: (kind, text) => this.addAppNotice(text, kind),
+    welcomeNick: () => this.welcomeNick(),
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
@@ -4081,7 +4084,6 @@ export class IrcManager {
 
   /** Adds the demo networks, opens #honk, and starts the timeline of incoming messages. */
   startDemo(): void {
-    this.dropWelcome();
     // A second /demo brings back the demo servers you closed, fresh. The timeline goes on.
     const servers = demoServers(Date.now());
     for (const server of servers) {
@@ -4090,16 +4092,9 @@ export class IrcManager {
       this.controls.set(server.id, createControl());
       this.serverOrder.push(server.id);
     }
+    this.takeNotices();
     this.setActive(DEMO_START.serverId, DEMO_START.buffer);
     if (!this.demo.started) this.demo.start(servers.map((server) => server.id));
-  }
-
-  /** The welcome screen's placeholder server goes away, as it does for a real server. */
-  private dropWelcome(): void {
-    const welcome = this.servers.get(WELCOME_SERVER_ID);
-    if (!welcome || !isWelcome(welcome)) return;
-    this.removeServer(WELCOME_SERVER_ID);
-    if (this.active?.serverId === WELCOME_SERVER_ID) this.active = null;
   }
 
   /** Forgets a server and what honk keeps for it. Its connection must be closed first. */

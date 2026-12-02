@@ -10,7 +10,7 @@
  *   /frobnicate        -> "/frobnicate is not a command. Type /help to list the commands."
  */
 
-import { defaultNick, newServerId, serversFor } from "../config.ts";
+import { newServerId, serversFor } from "../config.ts";
 import { mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { ACCOUNT_REGISTRATION_CAP, registerParams } from "./accountRegistration.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./protocol/certErrors.ts";
@@ -115,13 +115,17 @@ export interface CommandHost {
   show(serverId: string, buffer: string, message: ChatMessage): void;
   /** Shows a reply for another server in the Buffer you are in, named after that server. */
   showFrom(serverId: string, kind: MessageKind, text: string): void;
+  /** Shows a reply when no Buffer is on screen, such as on the welcome screen. See IrcManager.addAppNotice. */
+  showNotice(kind: MessageKind, text: string): void;
+  /** The nick of a new server when /connect names none and no server is on screen. See IrcManager.welcomeNick. */
+  welcomeNick(): string;
   openBuffer(serverId: string, name: string): void;
   /** Closes a channel or DM: a channel is also left, with PART if connected. See IrcManager.close. */
   close(serverId: string, name: string, reason: string): void;
   /** Pins a channel or DM, or unpins it. False if it was pinned already, or not pinned. See IrcManager.pin. */
   pin(serverId: string, name: string): boolean;
   unpin(serverId: string, name: string): boolean;
-  /** Closes a server for this run. False for the welcome screen's. See IrcManager.closeServer. */
+  /** Closes a server for this run. See IrcManager.closeServer. */
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
@@ -242,12 +246,12 @@ export class Commands {
     } catch (err) {
       const active = this.host.active();
       const where = on ?? active;
-      if (!where) return;
       const text =
         err instanceof InvalidLineError
           ? `Can't send that line: ${err.message}.`
           : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
-      if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, "error", text);
+      if (!where) this.host.showNotice("error", text);
+      else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, "error", text);
       else this.host.show(where.serverId, where.buffer, makeMessage("error", text));
     }
   }
@@ -345,8 +349,8 @@ export class Commands {
     const elsewhere = Boolean(on && active && on.serverId !== active.serverId);
 
     const reply = (text: string, kind: MessageKind = "system") => {
-      if (!activeServerId) return;
-      if (elsewhere) this.host.showFrom(activeServerId, kind, text);
+      if (!activeServerId) this.host.showNotice(kind, text);
+      else if (elsewhere) this.host.showFrom(activeServerId, kind, text);
       else this.host.show(activeServerId, activeBuffer, makeMessage(kind, text));
     };
 
@@ -431,7 +435,7 @@ export class Commands {
           host,
           port,
           tls,
-          nick: nickArg || server?.nick || defaultNick(),
+          nick: nickArg || server?.nick || this.host.welcomeNick(),
           channels,
           // With a pin: connect once it is set.
           autoConnect: !fingerprint,
@@ -532,8 +536,8 @@ export class Commands {
 
       case "close":
         // /close with no name in *status closes the server. "/close *status" does not.
-        if (server && args[0] === undefined && activeBuffer === STATUS_BUFFER) {
-          if (!this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
+        if (args[0] === undefined && activeBuffer === STATUS_BUFFER) {
+          if (!server || !this.host.closeServer(server.id)) reply("There is no server to close here.", "error");
           return;
         }
         return this.close("close", server, args[0] ?? activeBuffer, "", reply);

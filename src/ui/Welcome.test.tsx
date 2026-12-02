@@ -102,7 +102,7 @@ test("Tab edits the nick; a bad nick says why and does not connect", async () =>
   await act(async () => app.mockInput.pressEnter());
   s = await app.screen();
   // Enter went back to the nick, and no server was added.
-  expect(manager!.getSnapshot().servers.map((x) => x.id)).toEqual(["local"]);
+  expect(manager!.getSnapshot().servers).toEqual([]);
   expect(s).toContain("invalid nick");
 });
 
@@ -194,7 +194,7 @@ test("a /command pasted outside a field opens the omnibox with it", async () => 
   const app = await start();
   await act(async () => app.mockInput.pasteBracketedText("/connect irc.example.org #chan"));
   expect(await app.screen()).toContain("/connect irc.example.org #chan");
-  expect(manager!.getSnapshot().servers.map((x) => x.id)).toEqual(["local"]);
+  expect(manager!.getSnapshot().servers).toEqual([]);
 });
 
 test("the error under the frame goes once you type in the field", async () => {

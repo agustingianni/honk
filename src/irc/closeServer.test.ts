@@ -79,16 +79,15 @@ test("a closed server's DMs stay in openDms, which honk saves, so they open agai
   expect(m.openDms()).toEqual({ beta: ["erin"] });
 });
 
-test("closing the last server shows the welcome screen, which /close can't close", async () => {
+test("closing the last server leaves no servers, and /close then says so", async () => {
   m.runCommandOn("alpha", "/close");
   m.runCommandOn("beta", "/close");
   await settle();
-  expect(ids()).toEqual(["local"]);
-  expect(active()).toEqual({ serverId: "local", buffer: STATUS_BUFFER });
+  expect(ids()).toEqual([]);
+  expect(active()).toBeNull();
   m.handleInput("/close");
   await settle();
-  expect(texts("local", STATUS_BUFFER)).toContain("There is no server to close here.");
-  expect(ids()).toEqual(["local"]);
+  expect(m.getSnapshot().notices.map((x) => x.text)).toEqual(["There is no server to close here."]);
 });
 
 test("Alt+W in the *status of a connected server only says how to close it", async () => {

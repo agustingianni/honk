@@ -220,23 +220,15 @@ export function isKicked(server: ServerState, name: string): boolean {
   return server.buffers[bufferKey(server, name)]?.kicked === true;
 }
 
-/** The id of the welcome screen's placeholder server, which a real server replaces. */
-export const WELCOME_SERVER_ID = "local";
-
-/** The welcome screen's placeholder. A real server may be called "local" too, but it has a host. */
-export function isWelcome(server: ServerState): boolean {
-  return server.id === WELCOME_SERVER_ID && !server.config.host;
-}
-
 /**
  * Whether one key or click may close `buf` (Alt+W, the sidebar's close mark, a middle
  * click): a channel or DM that is not `pinned`, or the *status of a server that is not
  * connected, so one stray press never drops every channel of a server, or a Buffer you
- * pinned. /close closes those too. The welcome screen's server never closes.
+ * pinned. /close closes those too.
  */
 export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: boolean): boolean {
   if (buf.kind !== "status") return !pinned;
-  return !isOnline(server) && !isWelcome(server);
+  return !isOnline(server);
 }
 
 /** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */

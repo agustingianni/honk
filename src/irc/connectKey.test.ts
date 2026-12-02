@@ -19,7 +19,6 @@ beforeEach(async () => {
   irc.setKey("#vault", "k2");
   irc.setKey("#a[b]", "k3");
   m = new IrcManager();
-  m.initWelcome();
 });
 
 afterEach(async () => {

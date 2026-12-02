@@ -70,6 +70,8 @@ function setup(buffer = "#rust", caps: string[] = []) {
     isTrying: () => true,
     show: (_id, _buffer, m) => void replies.push(`${m.kind}: ${m.text}`),
     showFrom: (_id, kind, text) => void replies.push(`${kind}: ${text}`),
+    showNotice: (kind, text) => void replies.push(`${kind}: ${text}`),
+    welcomeNick: () => "goose",
     openBuffer: () => {},
     close: (_id, name, reason) => void closed.push(reason ? `${name} (${reason})` : name),
     closeServer: () => true,
@@ -798,7 +800,7 @@ describe("Commands", () => {
       expect(replies).toEqual(["error: 127.0.0.1 is set to plain text, so it has no certificate to trust."]);
     });
 
-    test("/trust on a server with no host, such as the welcome screen's, says so", () => {
+    test("/trust on a server with no host says so", () => {
       const { server, connected, replies, commands } = setup(STATUS_BUFFER);
       server.config = { ...server.config, host: "" };
       commands.run(`trust ${PIN}`);

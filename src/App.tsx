@@ -24,7 +24,6 @@ import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { Welcome } from "./ui/Welcome.tsx";
-import { isWelcome } from "./irc/buffers.ts";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { matches, pinFor } from "./keys.ts";
 import { useKeys } from "./ui/useKeys.ts";
@@ -343,7 +342,9 @@ export function App({
   const optionHintShown = useRef(false);
   const optionHint = useCallback(
     (hint: string) => {
-      if (!optionHintShown.current && manager.addNoticeHere(hint)) optionHintShown.current = true;
+      if (optionHintShown.current) return;
+      manager.addNoticeHere(hint);
+      optionHintShown.current = true;
     },
     [manager],
   );
@@ -481,7 +482,7 @@ export function App({
     users !== undefined && panelsFit(width, NICKLIST_MIN, showSidebar ? SIDEBAR_MIN : 0);
 
   // With no servers, the welcome screen takes the window: no sidebar, no status bar.
-  const welcomeShown = activeServer !== undefined && isWelcome(activeServer) && !context;
+  const welcomeShown = snapshot.servers.length === 0 && !context;
 
   return (
     <ThemeVersion.Provider value={themeVersion}>
@@ -494,12 +495,12 @@ export function App({
       >
         {welcomeShown ? (
           <Welcome
-            nick={activeServer!.nick}
+            nick={manager.welcomeNick()}
             width={width}
             height={height}
             focused={!omniboxOpen && !previewOpen}
             configFile={manager.configFileShown()}
-            notices={activeBuffer?.messages ?? []}
+            notices={snapshot.notices}
             onRun={runFromWelcome}
             onCommand={(typed) => openOmnibox({ query: typed })}
           />
