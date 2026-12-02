@@ -1,6 +1,6 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
-import { theme } from "../theme.ts";
+import { serverColors, theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
@@ -328,6 +328,7 @@ export function Sidebar({
     return server && buf ? [{ server, buf, bufName: pin.buffer }] : [];
   });
   const pinnedKeys = new Set(pinnedRows.map((row) => rowKey(row.server.id, row.bufName)));
+  const colors = serverColors(servers.map((server) => server.name));
   const withServer = servers.length > 1;
   const isActive = (serverId: string, bufName: string) =>
     active?.serverId === serverId && active.buffer === bufName;
@@ -412,7 +413,7 @@ export function Sidebar({
                   return (
                     <>
                       <text>
-                        <span fg={theme.fgBright}>
+                        <span fg={colors[i]}>
                           <strong>{name}</strong>
                         </span>
                         {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
