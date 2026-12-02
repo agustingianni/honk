@@ -13,7 +13,8 @@ import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } fr
 import { imageProtocolFor } from "./images/protocol.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
-import { applyBindings, applyPlatform, resolveBindings } from "./keys.ts";
+import { applyKeys } from "./keyConfig.ts";
+import { applyBindings, applyPlatform, type KeyOverrides, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
@@ -79,6 +80,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
+  keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
 }
@@ -142,7 +145,13 @@ if (!g.__ircHot) {
     dcc: config.dcc,
     configPath,
     startArgs: process.argv.slice(2),
-    keys: config.keys,
+    onReload: (reloaded) => {
+      const hot = g.__ircHot!;
+      const keys = reloaded.keys ?? {};
+      if (!applyKeys(hot.keys, keys)) return [];
+      hot.keys = keys;
+      return ["changed the keys"];
+    },
     ...(demo
       ? {}
       : {
@@ -309,6 +318,7 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
   };
@@ -320,8 +330,8 @@ hot.version += 1;
 applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
 applyGlyphs(hot.ascii);
 applyPlatform(process.platform);
-// The config was checked when it was read, so this cannot fail.
-applyBindings(resolveBindings(hot.manager.keyOverrides));
+// "?? {}": a hot reload may keep a HotState from before "keys" was in it.
+applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
 hot.root.render(
   <App

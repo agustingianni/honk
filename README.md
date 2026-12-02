@@ -431,13 +431,17 @@ honk refuses a key that would get in the way, and says why:
 
 - A key without `ctrl` or `alt` that types a character, such as `"w"`.
 - A key honk or the input already uses, such as `"ctrl+w"` (delete a word) or `"ctrl+h"` (Backspace in most terminals).
-- A key most terminals can't send: `ctrl` with a digit or a symbol, and `shift` with a letter.
+- A key most terminals can't send as itself: `ctrl` with a digit or a symbol, `ctrl+shift` with a letter, and `ctrl` or `shift` with `tab`, `enter` or `esc` (but `shift+tab` is fine).
 - `super`, `cmd` and `hyper`: honk can't see them yet.
 - With `shift` and a digit or symbol, write the character Shift types instead: `"alt+!"`, not `"alt+shift+1"`.
 
 A key you give one action is taken from the keys another action has by default.
 With `"closeBuffer": ["alt+l"]`, Alt+L closes the buffer, and the channel list
-has no key until you give it one.
+has no key until you give it one. The omnibox is the exception: a key can take
+Ctrl+K only when `"omnibox"` gets another key too.
+
+A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
+`"alt+,,ctrl+g"` for Alt+Comma and Ctrl+G.
 
 | Action | Keys | What it does |
 |---|---|---|

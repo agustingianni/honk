@@ -6,7 +6,6 @@ import { dirname, join, resolve } from "node:path";
 import { isIrcUrl, mergeChannels, parseConnectArgs, resolvePort, type ConnectTarget } from "./connectTarget.ts";
 import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { readKeys } from "./keyConfig.ts";
-import type { KeyOverrides } from "./keys.ts";
 import {
   type AppConfig,
   AUTH_METHODS,
@@ -135,7 +134,7 @@ function parseArgs(argv: string[]) {
 /** A config file honk can't use. The message names the file and says what is wrong. */
 export class ConfigError extends Error {}
 
-function isNameList(value: unknown): value is string[] {
+export function isNameList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((v) => typeof v === "string");
 }
 
@@ -636,12 +635,15 @@ export function readConfigServers(path: string, argv: readonly string[] = []): S
   return readReloadable(path, argv).servers;
 }
 
-/** What /reload takes from the config file at `path`: its servers and its keys. Throws a ConfigError. */
-export function readReloadable(path: string, argv: readonly string[] = []): { servers: ServerConfig[]; keys: KeyOverrides } {
+/**
+ * The config file at `path` as /reload reads it: the command line applied again, and
+ * only the file's own servers, not the one the command line added. Throws a ConfigError.
+ */
+export function readReloadable(path: string, argv: readonly string[] = []): LoadedConfig {
   if (!existsSync(path)) throw new ConfigError(`${path} does not exist`);
   // The last --config wins: this file, also when honk started without the flag.
   const config = loadConfig([...argv, "--config", path]);
-  return { servers: config.servers.filter((s) => s.id !== config.addedServer?.id), keys: config.keys ?? {} };
+  return { ...config, servers: config.servers.filter((s) => s.id !== config.addedServer?.id) };
 }
 
 export function defaultConfigPath(): string {

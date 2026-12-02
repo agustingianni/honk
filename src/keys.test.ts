@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import {
+  ACTIONS,
   type Action,
+  checkKey,
   applyBindings,
   applyPlatform,
   type Bindings,
@@ -22,6 +24,8 @@ import {
 } from "./keys.ts";
 import { description, SLASH_COMMANDS } from "./irc/commands.ts";
 import { optionKeyHint } from "./optionKeyHint.ts";
+import { InputRenderable, parseKeypress } from "@opentui/core";
+import { createTestRenderer } from "@opentui/core/testing";
 
 afterEach(() => {
   applyBindings();
@@ -36,7 +40,6 @@ const press = (name: string, mods: Partial<KeyPress> = {}): KeyPress => ({
   ...mods,
 });
 
-const ACTIONS = Object.keys(DEFAULT_BINDINGS) as Action[];
 
 /** The defaults with `changes` applied, as a config override would. */
 function withKeys(changes: Partial<Record<Action, string[]>>): Bindings {
@@ -138,16 +141,32 @@ test("no two actions that work at the same time share a key", () => {
   expect(clashes).toEqual([]);
 });
 
-test("no default binding takes a key honk keeps for itself", () => {
-  const clashes = ACTIONS.flatMap((action) => {
+test("every default key is one honk would take from the config", () => {
+  const refused = ACTIONS.flatMap((action) => {
     const { keys, scope } = DEFAULT_BINDINGS[action];
-    return keys.flatMap((key) =>
-      FIXED_KEYS.filter((f) => scopesOverlap(scope, f.scope) && sameKey(parseKey(key)!, parseKey(f.key)!)).map(
-        (f) => `${action} uses ${f.key}, which ${f.why}`,
-      ),
-    );
+    return keys.flatMap((key) => {
+      const checked = checkKey(key, scope);
+      return "problem" in checked ? [`${action} uses ${key}, which ${checked.problem}`] : [];
+    });
   });
-  expect(clashes).toEqual([]);
+  expect(refused).toEqual([]);
+});
+
+test("the config refuses every key opentui's input uses, but the three honk's actions take", async () => {
+  const { renderer } = await createTestRenderer({ width: 20, height: 2 });
+  const input = new InputRenderable(renderer, {});
+  // A private field: if opentui renames it, this fails here, not quietly.
+  const map = (input as unknown as { _keyBindingsMap: Map<string, string> })._keyBindingsMap;
+  expect(map.size).toBeGreaterThan(20);
+  const taken = new Set(["ctrl+k", "ctrl+f", "ctrl+b"]);
+  const allowed = [...map.keys()].flatMap((id) => {
+    const [name, ctrl, shift, meta, superKey] = id.split(":");
+    if (superKey === "1") return [];
+    const text = [ctrl === "1" && "ctrl", meta === "1" && "alt", shift === "1" && "shift", name].filter(Boolean).join("+");
+    return taken.has(text) || "problem" in checkKey(text, "main") ? [] : [text];
+  });
+  expect(allowed).toEqual([]);
+  renderer.destroy();
 });
 
 test("the README names every default key", () => {
@@ -172,8 +191,9 @@ test("/help names the key of a command while it has one", () => {
   expect(description(close)).toBe("Close a channel or DM. In *status, close the server, and forget one you added");
 });
 
-test("Alt+W with caps lock or Shift arrives as \"W\" with no Shift, and is Alt+W, as in @opentui/keymap", () => {
-  expect(matches(press("W", { meta: true }), "closeBuffer")).toBe(true);
+test("with caps lock, Alt+W arrives as \"W\" with Shift, so it is not \"alt+w\", as in @opentui/keymap", () => {
+  expect(matches(parseKeypress("\x1bW")!, "closeBuffer")).toBe(false);
+  expect(matches(parseKeypress("\x1bw")!, "closeBuffer")).toBe(true);
 });
 
 test("the README lists every action name for the config", () => {

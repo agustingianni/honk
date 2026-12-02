@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseKeypress } from "@opentui/core";
 import { ConfigError, loadConfig } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
-import { readKeys } from "./keyConfig.ts";
-import { applyBindings, keyName, type KeyPress, matches, resolveBindings } from "./keys.ts";
+import { applyKeys, readKeys } from "./keyConfig.ts";
+import { applyBindings, type KeyOverrides, keyName, type KeyPress, matches, resolveBindings } from "./keys.ts";
 import { tempDir } from "./testTempDir.ts";
 
 afterEach(() => applyBindings());
@@ -29,12 +30,14 @@ test("a list, one string, a comma list, none and false", () => {
   expect(readKeys("honk.json", { closeBuffer: "none", search: false, preview: [] })).toEqual({ closeBuffer: [], search: [], preview: [] });
   // A comma right after "+" is the comma key.
   expect(readKeys("honk.json", { nextBuffer: "alt+,,alt+." })).toEqual({ nextBuffer: ["alt+,", "alt+."] });
+  // After "++", the plus key, a comma separates keys again.
+  expect(readKeys("honk.json", { nextBuffer: "alt++,alt+x" })).toEqual({ nextBuffer: ["alt++", "alt+x"] });
 });
 
-test("the names @opentui/keymap reads: option, meta, control, enter, plus", () => {
-  applyBindings(resolveBindings(readKeys("honk.json", { closeBuffer: "option+x", nextBuffer: "meta+enter", search: "control+t", preview: "alt+plus" })));
+test("the names @opentui/keymap reads: option, meta, control, pgup, plus", () => {
+  applyBindings(resolveBindings(readKeys("honk.json", { closeBuffer: "option+x", nextBuffer: "meta+pgup", search: "control+t", preview: "alt+plus" })));
   expect(matches(press("x", { option: true }), "closeBuffer")).toBe(true);
-  expect(matches(press("return", { meta: true }), "nextBuffer")).toBe(true);
+  expect(matches(press("pageup", { meta: true }), "nextBuffer")).toBe(true);
   expect(matches(press("t", { ctrl: true }), "search")).toBe(true);
   expect(matches(press("+", { meta: true }), "preview")).toBe(true);
 });
@@ -43,16 +46,32 @@ test("each refusal says what is wrong", () => {
   expect(refusal([])).toBe('"keys" must be an object, such as {"closeBuffer": ["ctrl+x"]}');
   expect(refusal({ closeBufer: [] })).toBe('"keys.closeBufer" is not an action. Did you mean "closeBuffer"? See "Keys" in the README');
   expect(refusal({ closeBuffer: [1] })).toBe('"keys.closeBuffer" must be a list of keys, such as ["ctrl+x"], or "none" for no key');
-  expect(refusal({ closeBuffer: "hyper+w" })).toContain("can't see Super, Cmd or Hyper yet");
-  expect(refusal({ closeBuffer: "alt+wat" })).toBe('"keys.closeBuffer" has "alt+wat", which is not a key');
+  expect(refusal({ closeBuffer: "hyper+w" })).toBe('"keys.closeBuffer" has "hyper+w", which honk can\'t see yet: Super, Cmd and Hyper need the kitty keyboard protocol, which honk does not turn on');
+  expect(refusal({ closeBuffer: "alt+wat" })).toBe('"keys.closeBuffer" has "alt+wat", which is not a key. Write keys such as "alt+w" or "ctrl+shift+up"');
   expect(refusal({ closeBuffer: "alt+alt+w" })).toContain("which is not a key. Write keys such as");
   expect(refusal({ closeBuffer: "w" })).toBe('"keys.closeBuffer" has "w", which types a character: add ctrl or alt');
   expect(refusal({ closeBuffer: "ctrl+1" })).toContain("can't send Ctrl with a digit or a symbol");
-  expect(refusal({ closeBuffer: "alt+shift+w" })).toContain("send Shift with a letter as the letter alone");
+  expect(refusal({ closeBuffer: "ctrl+shift+w" })).toContain("send Ctrl+Shift with a letter as Ctrl alone");
+  expect(refusal({ closeBuffer: "ctrl+tab" })).toBe('"keys.closeBuffer" has "ctrl+tab", which most terminals send as plain Tab');
+  expect(refusal({ closeBuffer: "shift+enter" })).toContain("send as plain Enter");
+  expect(refusal({ closeBuffer: "shift+tab" })).toContain("steps back in the completion list");
+  expect(refusal({ closeBuffer: "alt+constructor" })).toContain("is not a key");
+  expect(refusal({ closeBuffer: "tostring+w" })).toContain("is not a key");
+  expect(refusal({ pin1: "ctrl+k" })).toBe('"keys.pin1" has "ctrl+k", which opens the omnibox. Give "keys.omnibox" another key too');
   expect(refusal({ closeBuffer: "alt+shift+1" })).toContain('write the character it types, such as "alt+!"');
   expect(refusal({ closeBuffer: "ctrl+w" })).toBe('"keys.closeBuffer" has "ctrl+w", which deletes a word in the input');
   expect(refusal({ closeBuffer: "ctrl+h" })).toContain("is Backspace in most terminals");
   expect(refusal({ closeBuffer: "ctrl+x", nextBuffer: "ctrl+x" })).toBe('"keys.nextBuffer" has "ctrl+x", which "keys.closeBuffer" has too');
+});
+
+test("the omnibox's key can move when the config gives the omnibox another one", () => {
+  expect(readKeys("honk.json", { pin1: "ctrl+k", omnibox: "alt+o" })).toEqual({ pin1: ["ctrl+k"], omnibox: ["alt+o"] });
+});
+
+test("Alt+Shift+W reaches honk as \"W\" with Shift, and is \"alt+shift+w\"", () => {
+  applyBindings(resolveBindings(readKeys("honk.json", { closeBuffer: "alt+shift+w" })));
+  const key = parseKeypress("\x1bW")!;
+  expect(matches(key, "closeBuffer")).toBe(true);
 });
 
 test("two actions that never work at the same time may share a user key", () => {
@@ -80,7 +99,17 @@ test("the config file's keys reach loadConfig", () => {
 test("/reload reads the keys again, and keeps them when the file is wrong", () => {
   const path = join(tempDir("keys"), "config.json");
   writeFileSync(path, JSON.stringify({ servers: [] }));
-  const m = new IrcManager({ configPath: path });
+  // As index.tsx does it, with the keys in use kept here instead of in its hot state.
+  let inUse: KeyOverrides = {};
+  const m = new IrcManager({
+    configPath: path,
+    onReload: (config) => {
+      const keys = config.keys ?? {};
+      if (!applyKeys(inUse, keys)) return [];
+      inUse = keys;
+      return ["changed the keys"];
+    },
+  });
 
   writeFileSync(path, JSON.stringify({ servers: [], keys: { closeBuffer: "ctrl+x" } }));
   expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${path}: changed the keys.`);

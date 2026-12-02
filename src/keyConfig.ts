@@ -8,18 +8,18 @@
 // keys.ts holds the actions and their defaults.
 
 // A cycle with config.ts, which is fine: ConfigError is only used when a check fails.
-import { ConfigError } from "./config.ts";
+import { ConfigError, isNameList } from "./config.ts";
 import {
+  ACTIONS,
   type Action,
+  applyBindings,
+  checkKey,
+  clashingAction,
   DEFAULT_BINDINGS,
-  fixedReason,
   isAction,
   type KeyOverrides,
-  keyProblem,
-  type KeySpec,
   parseKey,
-  sameKey,
-  scopesOverlap,
+  resolveBindings,
 } from "./keys.ts";
 
 const EXAMPLE = '{"closeBuffer": ["ctrl+x"]}';
@@ -29,19 +29,21 @@ const EXAMPLE = '{"closeBuffer": ["ctrl+x"]}';
  *
  *   keyList("alt+down,ctrl+g") -> ["alt+down", "ctrl+g"]
  *   keyList("alt+,")           -> ["alt+,"]   (a comma right after "+" is the comma key)
+ *   keyList("ctrl++,alt+x")    -> ["ctrl++", "alt+x"]
  *   keyList("none")            -> []
  */
 function keyList(value: unknown): string[] | undefined {
   if (value === false || value === "none") return [];
   const items: unknown[] = Array.isArray(value) ? value : [value];
-  if (!items.every((k) => typeof k === "string")) return undefined;
-  return (items as string[]).flatMap((k) => k.split(/(?<!\+),/)).map((k) => k.trim()).filter((k) => k !== "");
+  if (!isNameList(items)) return undefined;
+  // A comma right after a lone "+" is the comma key: "alt+," but not "ctrl++,alt+x".
+  return items.flatMap((k) => k.split(/(?<!(?<!\+)\+),/)).map((k) => k.trim()).filter((k) => k !== "");
 }
 
 /** The action whose name is closest to `name`, for "Did you mean", or undefined. */
 function closestAction(name: string): Action | undefined {
   let best: { action: Action; distance: number } | undefined;
-  for (const action of Object.keys(DEFAULT_BINDINGS) as Action[]) {
+  for (const action of ACTIONS) {
     const distance = editDistance(name.toLowerCase(), action.toLowerCase());
     if (distance <= 3 && (!best || distance < best.distance)) best = { action, distance };
   }
@@ -74,7 +76,6 @@ export function readKeys(path: string, value: unknown): KeyOverrides {
     throw new ConfigError(`${path}: "keys" must be an object, such as ${EXAMPLE}`);
   }
   const out: Partial<Record<Action, string[]>> = {};
-  const seen: { action: Action; key: string; spec: KeySpec }[] = [];
   for (const [name, keys] of Object.entries(value)) {
     const where = `${path}: "keys.${name}"`;
     if (!isAction(name)) {
@@ -84,23 +85,34 @@ export function readKeys(path: string, value: unknown): KeyOverrides {
     const list = keyList(keys);
     if (!list) throw new ConfigError(`${where} must be a list of keys, such as ["ctrl+x"], or "none" for no key`);
     const scope = DEFAULT_BINDINGS[name].scope;
-    out[name] = [];
+    const own: string[] = [];
     for (const text of list) {
-      const key = text.toLowerCase();
-      if (/(^|\+)(super|cmd|command|hyper)\+/.test(key)) {
-        throw new ConfigError(`${where} has "${text}": honk can't see Super, Cmd or Hyper yet. It needs the kitty keyboard protocol, which honk does not turn on`);
-      }
-      const spec = parseKey(key);
-      if (!spec) throw new ConfigError(`${where} has "${text}", which is not a key. Write keys such as "alt+w" or "ctrl+shift+up"`);
-      const problem = keyProblem(spec);
-      if (problem) throw new ConfigError(`${where} has "${text}", which ${problem}`);
-      const fixed = fixedReason(spec, scope);
-      if (fixed) throw new ConfigError(`${where} has "${text}", which ${fixed}`);
-      const other = seen.find((s) => sameKey(s.spec, spec) && scopesOverlap(DEFAULT_BINDINGS[s.action].scope, scope));
-      if (other) throw new ConfigError(`${where} has "${text}", which "keys.${other.action}" has too`);
-      seen.push({ action: name, key, spec });
-      out[name].push(key);
+      const checked = checkKey(text, scope);
+      if ("problem" in checked) throw new ConfigError(`${where} has "${text}", which ${checked.problem}`);
+      const other = clashingAction({ ...out, [name]: own }, checked.spec, scope);
+      if (other) throw new ConfigError(`${where} has "${text}", which "keys.${other}" has too`);
+      own.push(text.toLowerCase());
+    }
+    out[name] = own;
+  }
+  // The omnibox reaches every action, so a key may not quietly take its last key.
+  if (!("omnibox" in out)) {
+    const [last, ...others] = DEFAULT_BINDINGS.omnibox.keys.map((key) => ({ key, taker: clashingAction(out, parseKey(key)!, "app") }));
+    if (last?.taker && others.every((k) => k.taker)) {
+      throw new ConfigError(
+        `${path}: "keys.${last.taker}" has "${last.key}", which opens the omnibox. Give "keys.omnibox" another key too`,
+      );
     }
   }
   return out;
+}
+
+/**
+ * Puts the config's keys in use when they differ from `current`, the keys in use now.
+ * Returns whether they did, for /reload to say "changed the keys".
+ */
+export function applyKeys(current: KeyOverrides, next: KeyOverrides): boolean {
+  if (Bun.deepEquals(current, next)) return false;
+  applyBindings(resolveBindings(next));
+  return true;
 }
