@@ -16,6 +16,8 @@ function setup(settings: Partial<DccSettings> = {}, timeouts: Partial<DccTimeout
   const shown: string[] = [];
   /** Each CTCP honk sent: "bob DCC SEND ...". */
   const sent: string[] = [];
+  /** Each CTCP reply (NOTICE) honk sent: "bob DCC REJECT ...". */
+  const notices: string[] = [];
   /** honk's address on the server connection. */
   const local: { address: string | undefined } = { address: "127.0.0.1" };
   const hosts = new Map<string, string>();
@@ -31,6 +33,10 @@ function setup(settings: Partial<DccSettings> = {}, timeouts: Partial<DccTimeout
         sent.push(`${nick} ${text}`);
         return true;
       },
+      sendCtcpReply: (_id, nick, text) => {
+        notices.push(`${nick} ${text}`);
+        return true;
+      },
       localAddress: () => local.address,
       hostOf: (_id, nick) => hosts.get(nick),
       sameNick: (_id, a, b) => a.toLowerCase() === b.toLowerCase(),
@@ -40,7 +46,7 @@ function setup(settings: Partial<DccSettings> = {}, timeouts: Partial<DccTimeout
     clock,
   );
   const run = (...words: string[]) => dcc.command("lab", words).map((l) => l.text);
-  return { dcc, shown, sent, local, hosts, clock, downloads, run };
+  return { dcc, shown, sent, notices, local, hosts, clock, downloads, run };
 }
 
 /** A file offer from 93.184.216.34 port 5000, of 1200 bytes. */
@@ -313,6 +319,15 @@ describe("/dcc send", () => {
     expect(run()).toEqual(["No DCC offers or transfers on this server."]);
   });
 
+  test("a file below 64 KB ends with no speed: the time is mostly the connect", async () => {
+    const { run, sent, shown } = setup(ACTIVE);
+    run("send", "bob", localFile("notes.txt", 25).path);
+    await until(() => sent.length === 1);
+    await DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3])).finished;
+    await until(() => shown.some((l) => l.startsWith("Sent")));
+    expect(shown.at(-1)).toBe("Sent notes.txt to bob (25 bytes).");
+  });
+
   test("a connection from another address than bob's host shows it, and still gets the file", async () => {
     const { run, sent, shown, hosts } = setup(ACTIVE);
     hosts.set("bob", "203.0.113.50");
@@ -339,11 +354,13 @@ describe("/dcc send", () => {
   });
 
   test("/dcc close cancels a waiting offer, and a transfer on its way", async () => {
-    const { run, sent, shown } = setup(ACTIVE);
-    run("send", "bob", localFile().path);
+    const { run, sent, shown, notices } = setup(ACTIVE);
+    run("send", "bob", localFile("my notes.txt").path);
     await until(() => sent.length === 1);
     expect(run("close", "1")).toEqual([]);
-    expect(shown.at(-1)).toBe("notes.txt was not sent to bob: you closed it.");
+    expect(shown.at(-1)).toBe("my notes.txt was not sent to bob: you closed it.");
+    // bob's client stops showing the offer. The name without quotes, as irssi and mIRC send it.
+    expect(notices).toEqual(["bob DCC REJECT SEND my notes.txt"]);
     run("send", "bob", localFile("big.bin", 10_000_000).path);
     await until(() => sent.length === 2);
     const bob = DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3]), { stall: true });
@@ -352,8 +369,27 @@ describe("/dcc send", () => {
     await until(() => /^2: sending big\.bin to bob, \d\d?% of 9\.5 MB/.test(run()[0] ?? ""));
     run("close", "2");
     expect(shown.at(-1)).toBe("big.bin was not sent to bob: you closed it.");
+    // bob sees the connection close: no REJECT.
+    expect(notices).toHaveLength(1);
     expect(bob.bytes).toBeLessThan(10_000_000);
     bob.stop();
+  });
+
+  test("/dcc close before the offer went out sends no REJECT", async () => {
+    const { run, sent, notices } = setup(ACTIVE);
+    run("send", "bob", localFile().path);
+    // honk is still looking for a port: no offer yet.
+    run("close", "1");
+    await Bun.sleep(50);
+    expect(sent).toEqual([]);
+    expect(notices).toEqual([]);
+  });
+
+  test("/dcc close of a passive offer sends a REJECT too", () => {
+    const { run, notices } = setup({ enabled: true, passive: "always" });
+    run("send", "bob", localFile().path);
+    run("close", "1");
+    expect(notices).toEqual(["bob DCC REJECT SEND notes.txt"]);
   });
 
   test("the path keeps its spaces, and may be in quotes", async () => {

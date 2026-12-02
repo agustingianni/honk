@@ -1216,13 +1216,16 @@ honk protects you from a sender who means harm:
 /dcc send bob ~/notes.txt
 Offering notes.txt (1.2 KB) to bob from 203.0.113.5 port 5000. The offer shows bob your IP address. honk waits 5 minutes for bob to connect. /dcc close 3 cancels it.
 bob connected from 203.0.113.5: sending notes.txt.
-Sent notes.txt to bob (1.2 KB, 640.0 KB/s).
+Sent notes.txt to bob (1.2 KB).
 ```
 
 `/dcc` lists the files you send with how far each one is and its speed, and
-`/dcc close 3` stops one. honk listens on the first free port from `ports`,
-takes only the first connection, and stops listening after it or after 5
-minutes. A folder, a missing or unreadable file, or anything that is not a
+`/dcc close 3` stops one. A file of less than 64 KB shows no speed: its time is
+mostly the connect. Closing an offer that still waits sends bob `DCC REJECT`,
+so a client that knows it, such as irssi or mIRC, stops showing the offer.
+HexChat and WeeChat ignore it. honk listens on the first free port from
+`ports`, takes only the first connection, and stops listening after it or after
+5 minutes. A folder, a missing or unreadable file, or anything that is not a
 regular file (a device, a pipe) is refused before any offer goes out. A symlink
 is followed, as `cat` would, and the offer gives the name you typed. The offer
 gives only the file's name, never its folder.

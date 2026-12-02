@@ -736,11 +736,7 @@ export class IrcManager {
       options.ctcpReplies === false
         ? undefined
         : new CtcpReplies(
-            {
-              // The background lane, so a reply never delays a line you type.
-              notice: (serverId, nick, text) =>
-                this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false,
-            },
+            { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },
             options.ctcpTime,
           );
     this.dcc = new Dcc(
@@ -757,6 +753,7 @@ export class IrcManager {
           void this.pushMessage(serverId, buffer, makeMessage(action ? "action" : "message", text, { from, dcc: true, isMention: true })),
         chatNote: (serverId, buffer, text) => void this.pushMessage(serverId, buffer, makeMessage("system", text)),
         sendCtcp: (serverId, nick, text) => this.liveSession(serverId)?.send("PRIVMSG", [nick, `\x01${text}\x01`]) ?? false,
+        sendCtcpReply: (serverId, nick, text) => this.ctcpNotice(serverId, nick, `\x01${text}\x01`),
         localAddress: (serverId) => this.liveSession(serverId)?.localAddress,
         hostOf: (serverId, nick) => this.conns.get(serverId)?.users.hostOf(nick),
         sameNick: (serverId, a, b) => this.key(serverId, a) === this.key(serverId, b),
@@ -995,6 +992,11 @@ export class IrcManager {
   }
 
   /** The Session of a server when it is registered, so it can send. */
+  /** Sends a CTCP reply NOTICE, on the background lane so it never delays a line you type. */
+  private ctcpNotice(serverId: string, nick: string, text: string): boolean {
+    return this.liveSession(serverId)?.send("NOTICE", [nick, text], { lane: "background" }) ?? false;
+  }
+
   private liveSession(serverId: string): Session | undefined {
     const session = this.conns.get(serverId)?.session;
     return session?.state.kind === "registered" ? session : undefined;
