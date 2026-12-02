@@ -303,21 +303,28 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
     }
     settings.ports = [p[0], p[1]];
   }
-  const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive);
+  // Like the other "dcc" keys, null is an error, not "left out".
+  const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive, false);
   if (passive !== undefined) settings.passive = passive;
   return settings;
 }
 
 /**
- * `value` when it is one of `values`, or undefined when the file leaves it out. Any
- * other value, null too, is a ConfigError that names `key` and the value. A key where
- * null means "left out" passes `value ?? undefined`:
+ * `value` when it is one of `values`, or undefined when the file leaves it out or writes
+ * null. Any other value is a ConfigError that names `key` and the value. With
+ * `nullIsLeftOut` false, null is an error too:
  *
  *   oneOf("honk.json", "joinPart", JOIN_PART_MODES, "some")
  *   // honk.json: "joinPart" must be one of "all", "smart", "none", not "some"
  */
-function oneOf<T extends string>(path: string, key: string, values: readonly T[], value: unknown): T | undefined {
-  if (value === undefined) return undefined;
+function oneOf<T extends string>(
+  path: string,
+  key: string,
+  values: readonly T[],
+  value: unknown,
+  nullIsLeftOut = true,
+): T | undefined {
+  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
   if (!values.includes(value as T)) {
     throw new ConfigError(
       `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
@@ -336,8 +343,8 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
     throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
   }
   const images = value as Record<string, unknown>;
-  const preview = oneOf(path, "images.preview", IMAGE_PREVIEW_MODES, images.preview ?? undefined);
-  const protocol = oneOf(path, "images.protocol", IMAGE_PROTOCOLS, images.protocol ?? undefined);
+  const preview = oneOf(path, "images.preview", IMAGE_PREVIEW_MODES, images.preview);
+  const protocol = oneOf(path, "images.protocol", IMAGE_PROTOCOLS, images.protocol);
   return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
@@ -409,7 +416,7 @@ function readConfigFile(path: string): AppConfig | null {
   if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
-  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime ?? undefined);
+  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -428,8 +435,8 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
-  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart ?? undefined);
-  const density = oneOf(path, "density", DENSITIES, parsed.density ?? undefined);
+  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
+  const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
   if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
     throw new ConfigError(
@@ -460,7 +467,7 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
-    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod ?? undefined);
+    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
