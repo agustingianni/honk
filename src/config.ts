@@ -1,3 +1,4 @@
+import { shownPath } from "./shownPath.ts";
 import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { isIP } from "node:net";
 import { homedir } from "node:os";
@@ -495,28 +496,16 @@ export type LoadedConfig = AppConfig & {
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
   const flags = parseArgs(argv);
 
-  // 1. Check explicit --config or default file locations
-  const candidates: string[] = [];
-  if (typeof flags.config === "string") {
-    candidates.push(resolve(flags.config));
-  } else {
-    candidates.push(resolve("honk.json"));
-    candidates.push(defaultConfigPath());
-  }
-
+  // 1. The file given with --config, else the one in your home folder. Never a file in
+  // the current folder: one in a folder you cloned could take your place, and /save
+  // would write your passwords into it.
+  const named = typeof flags.config === "string";
+  const file = named ? resolve(flags.config as string) : defaultConfigPath();
+  const loaded = readConfigFile(file);
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = {
-    servers: [],
-    path: typeof flags.config === "string" ? candidates[0] : undefined,
-  };
-
-  for (const candidate of candidates) {
-    const loaded = readConfigFile(candidate);
-    if (loaded) {
-      config = { ...loaded, path: candidate };
-      break;
-    }
-  }
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = loaded
+    ? { ...loaded, path: file }
+    : { servers: [], path: named ? file : undefined };
 
   if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
   const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? true);
@@ -648,6 +637,17 @@ export function readReloadable(path: string, argv: readonly string[] = []): Load
 
 export function defaultConfigPath(): string {
   return join(homedir(), ".config", "honk", "config.json");
+}
+
+/**
+ * The line honk shows in *status at start: which config file it read, or that there is
+ * none. `path` is the config file, `read` whether it existed.
+ *
+ *   configNotice({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
+ *   -> "Read the config from ~/.config/honk/config.json."
+ */
+export function configNotice({ path, read }: { path: string; read: boolean }, home = homedir()): string {
+  return read ? `Read the config from ${shownPath(path, home)}.` : `No config file at ${shownPath(path, home)}.`;
 }
 
 /**

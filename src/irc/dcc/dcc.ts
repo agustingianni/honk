@@ -49,10 +49,10 @@
 
 import { randomInt } from "node:crypto";
 import { BlockList, isIP } from "node:net";
-import { homedir } from "node:os";
 import { basename } from "node:path";
 import { systemClock, type Clock } from "../../clock.ts";
 import { withoutControls } from "../../safeText.ts";
+import { shownPath } from "../../shownPath.ts";
 import type { DccSettings } from "../../types.ts";
 import { parseSource } from "../protocol/message.ts";
 import { refusal } from "./address.ts";
@@ -140,12 +140,6 @@ interface Sending {
   passive: boolean;
   send: FileSend;
   token?: string;
-}
-
-/** A path with the home folder as "~", as lines show it. */
-function shownPath(path: string): string {
-  const home = homedir();
-  return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
 /**

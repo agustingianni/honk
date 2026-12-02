@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -226,7 +227,9 @@ if (!g.__ircHot) {
   const userThemes = loadUserThemes();
   const themes = allThemes(userThemes.entries);
   const selected = selectTheme(config.theme, themes);
-  const warnings = [...logNotices, ...userThemes.warnings];
+  // Which config file honk read. Not for the demo.
+  const configLines = demo ? [] : [configNotice({ path: configPath, read: existsSync(configPath) })];
+  const warnings = [...configLines, ...logNotices, ...userThemes.warnings];
   if (selected.warning) warnings.push(selected.warning);
   const timeFormat = selectTimeFormat(config.timestamps);
   if (timeFormat.warning) warnings.push(timeFormat.warning);

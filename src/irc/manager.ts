@@ -151,6 +151,8 @@ import {
   canPin,
 } from "./buffers.ts";
 import type { Log } from "../log/log.ts";
+import { defaultConfigPath } from "../config.ts";
+import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
 import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
@@ -1088,7 +1090,7 @@ export class IrcManager {
       ),
       makeMessage(
         "system",
-        "Or list your servers in honk.json (see honk.example.json) to connect at startup. Type /help to list the commands.",
+        `Or list your servers in ${shownPath(this.configPath ?? defaultConfigPath())} (see honk.example.json) to connect at startup. Type /help to list the commands.`,
       ),
       makeMessage("system", "To look around without connecting anywhere, type /demo."),
     );
