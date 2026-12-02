@@ -84,7 +84,7 @@ interface Client {
   monitors: Map<string, string>;
   /** The AWAY text sent before registration (draft/pre-away). */
   preAway: string | null;
-  /** The draft/multiline batch this client has open: other lines are dropped until it ends, as ergo does. */
+  /** The draft/multiline batch this client has open. See onBatchLine. */
   batch: { ref: string; target: string; command: string | null; parts: MultilinePart[] } | null;
   /** Its user modes, as letters: "iw". */
   userModes: string;
@@ -1053,13 +1053,22 @@ export class FakeIrcd {
 
   /**
    * A line of a client's draft/multiline batch: "BATCH +x draft/multiline #c" opens it,
-   * "@batch=x PRIVMSG #c :text" adds a line, "BATCH -x" sends it. While it is open,
-   * any other line is dropped without a reply, as ergo does.
+   * "@batch=x PRIVMSG #c :text" adds a line, "BATCH -x" sends it. As ergo does
+   * (irc/commands.go), any other command while it is open, PING too, ends it with
+   * FAIL BATCH MULTILINE_INVALID, and so does a line with another batch tag. A
+   * PRIVMSG or NOTICE without a batch tag goes out on its own.
    */
   private onBatchLine(c: Client, tags: Record<string, string>, command: string, params: string[]): void {
+    const fail = (rest: string) => {
+      c.batch = null;
+      this.send(c, `:${SERVER_NAME} FAIL BATCH ${rest}`);
+    };
+    const isMessage = command === "PRIVMSG" || command === "NOTICE";
     const b = c.batch;
     if (!b) {
+      if (isMessage) return fail("MULTILINE_INVALID :Incorrect batch tag sent");
       const [ref = "", type, target] = params;
+      if (ref.startsWith("-")) return fail("INVALID_PARAMS :Corrupt BATCH");
       if (!ref.startsWith("+") || type !== "draft/multiline" || !target || !c.caps.has("draft/multiline")) {
         return this.unknownCommand(c, "BATCH");
       }
@@ -1070,7 +1079,9 @@ export class FakeIrcd {
       c.batch = null;
       return this.endBatch(c, b);
     }
-    if (tags.batch !== b.ref || (command !== "PRIVMSG" && command !== "NOTICE")) return;
+    if (isMessage && tags.batch === undefined) return this.onMessage(c, command, params);
+    if (!isMessage) return fail("MULTILINE_INVALID :Command not allowed during a multiline batch");
+    if (tags.batch !== b.ref) return fail("MULTILINE_INVALID :Incorrect batch tag sent");
     if (params[0] !== b.target || (b.command && b.command !== command)) b.target = "";
     b.command = command;
     b.parts.push({ text: params[1] ?? "", concat: "draft/multiline-concat" in tags });
@@ -1113,7 +1124,9 @@ export class FakeIrcd {
       }
     }
 
-    if (c.batch || command === "BATCH") return this.onBatchLine(c, tags, command, params);
+    if (c.batch || command === "BATCH" || (tags.batch !== undefined && (command === "PRIVMSG" || command === "NOTICE"))) {
+      return this.onBatchLine(c, tags, command, params);
+    }
 
     const before = ["CAP", "NICK", "USER", "PASS", "AUTHENTICATE", "PING", "PONG", "QUIT"];
     // draft/pre-away: AWAY before registration is kept, and applied by tryRegister.

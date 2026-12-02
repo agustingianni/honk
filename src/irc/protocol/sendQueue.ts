@@ -84,10 +84,11 @@ export class SendQueue {
   }
 
   /**
-   * Lines that go out together, with nothing between them: a draft/multiline batch,
-   * since ergo drops any other line, also a window marker, while a batch is open. The
-   * group waits for one token and spends one per line, down to 0 at most, and it goes
-   * past the window when nothing else is in flight, as one big line does.
+   * Lines that go out together, with nothing between them: a draft/multiline batch.
+   * ergo ends a batch with FAIL when any other command, a window marker too, comes
+   * while it is open (irc/commands.go). The group waits for one token and spends one
+   * per line, down to 0 at most. It goes past the window when nothing else is in
+   * flight, as one big line does.
    */
   pushGroup(lines: readonly string[], lane: Exclude<Lane, "immediate">): void {
     if (this.signal.aborted || lines.length === 0) return;

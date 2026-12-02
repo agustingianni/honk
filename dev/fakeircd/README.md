@@ -52,7 +52,9 @@ Flags: `--port N`, `--network NAME`, `--tls`, `--control N` (default: the port +
   A client's batch goes to clients with the cap as one batch, with the msgid on its
   BATCH line, and to the others as plain lines. CHATHISTORY plays it back as a batch.
   A batch over a limit gets `FAIL BATCH MULTILINE_MAX_LINES` or `MULTILINE_MAX_BYTES`.
-  While a batch is open, any other line from that client is dropped, as ergo does.
+  While a batch is open, any other command from that client, PING too, ends the batch
+  with `FAIL BATCH MULTILINE_INVALID`, as ergo does; a PRIVMSG without a batch tag goes
+  out on its own.
 - Channels with real members. Messages, JOIN, PART, NICK, QUIT, KICK and TOPIC go to the
   other members, and DMs between two clients work.
 - Each new channel starts with the fake users `@alice +bob carol`.

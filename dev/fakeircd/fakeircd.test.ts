@@ -480,7 +480,7 @@ describe("FakeIrcd draft/multiline", () => {
     expect(a.lines.filter((l) => / BATCH \+\S+ draft\/multiline/.test(l))).toHaveLength(2);
   });
 
-  test("refuses a batch over max-lines or max-bytes with FAIL BATCH, and drops other lines while one is open", async () => {
+  test("refuses a batch over max-lines or max-bytes with FAIL BATCH", async () => {
     irc = await FakeIrcd.start();
     irc.multiline = { maxBytes: 10, maxLines: 2 };
     const a = await joined("goose", ML);
@@ -488,12 +488,27 @@ describe("FakeIrcd draft/multiline", () => {
     for (const t of ["a", "b", "c"]) a.send(`@batch=x PRIVMSG #honk :${t}`);
     a.send("BATCH -x");
     expect(await a.wait(/FAIL BATCH/)).toContain("FAIL BATCH MULTILINE_MAX_LINES 2");
+    // 10 bytes and the "\n" before "x": 12.
     a.send("BATCH +y draft/multiline #honk");
-    a.send("PING :inside");
     a.send("@batch=y PRIVMSG #honk :0123456789");
     a.send("@batch=y PRIVMSG #honk :x");
     a.send("BATCH -y");
     expect(await a.wait(/MULTILINE_MAX_BYTES/)).toContain("FAIL BATCH MULTILINE_MAX_BYTES 10");
-    expect(a.lines.some((l) => l.includes("inside"))).toBe(false);
+  });
+
+  test("another command while a batch is open ends the batch with FAIL, as ergo does; an untagged PRIVMSG goes out on its own", async () => {
+    irc = await FakeIrcd.start();
+    const a = await joined("goose", ML);
+    const b = await joined("duck", ML);
+    a.send("BATCH +x draft/multiline #honk");
+    a.send("@batch=x PRIVMSG #honk :one");
+    a.send("PRIVMSG #honk :plain");
+    a.send("PING :inside");
+    a.send("@batch=x PRIVMSG #honk :two");
+    a.send("BATCH -x");
+    expect(await a.wait(/FAIL BATCH/)).toContain("FAIL BATCH MULTILINE_INVALID :Command not allowed during a multiline batch");
+    await b.wait(/:plain$/);
+    expect(await a.quiet(150)).not.toContainEqual(expect.stringContaining("inside"));
+    expect(b.lines.some((l) => l.includes("BATCH +") || l.endsWith(":one") || l.endsWith(":two"))).toBe(false);
   });
 });
