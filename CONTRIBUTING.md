@@ -6,6 +6,10 @@ to set up the code, and what a pull request needs before it can merge.
 Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md). In
 short: be excellent to each other.
 
+## Ask a question
+
+Ask in `#honk` on Libera.Chat: `honk --nick yournick ircs://irc.libera.chat/#honk`.
+
 ## Report a bug or ask for a feature
 
 Open an issue on [GitHub Issues](https://github.com/agustingianni/honk/issues).

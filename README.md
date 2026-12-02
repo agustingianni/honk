@@ -1231,6 +1231,19 @@ OPENTUI_FORCE_WCWIDTH=1 honk
 `OPENTUI_FORCE_UNICODE=1` does the opposite, for a terminal that keeps an
 emoji sequence together but that honk does not recognize.
 
+## Community
+
+Ask questions and talk about honk in `#honk` on Libera.Chat. honk can take you
+there:
+
+```sh
+honk --nick yournick ircs://irc.libera.chat/#honk
+```
+
+Answers may take a few hours. For a bug, open an
+[issue](https://github.com/agustingianni/honk/issues) so it is not lost.
+Everyone follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Website
 
 The website is the plain HTML in `site/`. A push to `main` that changes
