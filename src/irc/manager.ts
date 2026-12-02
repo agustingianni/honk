@@ -3270,7 +3270,8 @@ export class IrcManager {
    */
   private missedTargetsCame(serverId: string, session: Session, lines: readonly Message[]): void {
     const paging = this.getControl(serverId).missedTargets;
-    if (!paging) return this.loadMissedDms(serverId, session, lines);
+    // Not a reply to askMissedDms, or one that came after its last page.
+    if (!paging) return;
     paging.lines.push(...lines);
     const next = nextTargetsFrom(targetsOf(lines), paging);
     if (next === undefined) return this.loadMissedDms(serverId, session, paging.lines);

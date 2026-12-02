@@ -155,18 +155,27 @@ test("a REDACT in a DM from someone else, such as an operator, still deletes the
 const targetsAsked = () => irc.received.filter((l) => l.command === "CHATHISTORY" && l.params[0] === "TARGETS");
 
 /**
- * Alice says a line in each of `count` channels, each at its own server time, so TARGETS
- * pages can move on. Then waits until honk's clock is past the server's again.
+ * Gives each server time its own millisecond, so TARGETS pages can move on. Returns the
+ * times given out, in order.
  */
+function steppedClock(): number[] {
+  const times: number[] = [];
+  irc.now = () => {
+    times.push(Math.max(Date.now(), (times.at(-1) ?? 0) + 1));
+    return times.at(-1)!;
+  };
+  return times;
+}
+
+/** Alice says a line in each of `count` channels. Then waits until honk's clock is past the server's again. */
 async function busyChannels(count: number): Promise<void> {
-  let last = 0;
-  irc.now = () => (last = Math.max(Date.now(), last + 1));
+  const times = steppedClock();
   for (let i = 1; i <= count; i++) irc.say("alice", `#c${i}`, `busy ${i}`);
-  await until(() => Date.now() > last);
+  await until(() => Date.now() > times.at(-1)!);
 }
 
 /** Loses the connection, lets `away` happen on the server, and reconnects. */
-async function whileAway(away: () => void): Promise<void> {
+async function dropAndReconnect(away: () => void): Promise<void> {
   irc.drop();
   await until(() => server().status === "reconnecting");
   away();
@@ -176,7 +185,7 @@ async function whileAway(away: () => void): Promise<void> {
 
 test("a DM you missed is loaded with its badge when more than one TARGETS page of channels was active", async () => {
   await busyChannels(60);
-  await whileAway(() => irc.say("bob", "goose", "are you there?"));
+  await dropAndReconnect(() => irc.say("bob", "goose", "are you there?"));
   await until(() => texts("bob").includes("are you there?"));
   expect(server().buffers["bob"]!.unread).toBe(1);
   expect(targetsAsked().length).toBeGreaterThan(1);
@@ -184,16 +193,16 @@ test("a DM you missed is loaded with its badge when more than one TARGETS page o
 
 test("with fewer targets than one page holds, honk sends one TARGETS", async () => {
   await busyChannels(10);
-  await whileAway(() => irc.say("bob", "goose", "are you there?"));
+  await dropAndReconnect(() => irc.say("bob", "goose", "are you there?"));
   await until(() => texts("bob").includes("are you there?"));
-  await Bun.sleep(100);
+  // bob loads after the last page: no TARGETS can follow.
   expect(targetsAsked().length).toBe(1);
 });
 
 test("TARGETS pages follow the server's page cap, and stop after MISSED_TARGETS_PAGES", async () => {
   irc.chathistoryLimit = 2;
   await busyChannels(60);
-  await whileAway(() => {});
+  await dropAndReconnect(() => {});
   await until(() => targetsAsked().length >= MISSED_TARGETS_PAGES);
   await Bun.sleep(200);
   expect(targetsAsked().map((l) => l.params[3])).toEqual(Array.from({ length: MISSED_TARGETS_PAGES }, () => "2"));
@@ -201,14 +210,8 @@ test("TARGETS pages follow the server's page cap, and stop after MISSED_TARGETS_
 
 test("when a later TARGETS page fails, the DMs of the earlier pages still load", async () => {
   irc.chathistoryLimit = 2;
-  await whileAway(() => {
-    const times: number[] = [];
-    let last = 0;
-    irc.now = () => {
-      last = Math.max(Date.now(), last + 1);
-      times.push(last);
-      return last;
-    };
+  await dropAndReconnect(() => {
+    const times = steppedClock();
     irc.say("bob", "goose", "are you there?");
     irc.say("alice", "#c1", "busy");
     irc.say("alice", "#c2", "busy");
