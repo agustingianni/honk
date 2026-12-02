@@ -17,6 +17,7 @@
  */
 
 import { isIPv4, isIPv6 } from "node:net";
+import { ipv4FromNumber } from "../../net/addressScope.ts";
 
 /** A DCC offer whose fields all have the right form. */
 export type DccOffer =
@@ -136,7 +137,7 @@ export function parseAddress(text: string): string | undefined {
   if (/^\d{1,10}$/.test(text)) {
     const n = Number(text);
     if (n > 0xffffffff) return undefined;
-    return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
+    return ipv4FromNumber(n);
   }
   // A dotted IPv4 address too: some clients send one.
   if (isIPv4(text)) return text;
