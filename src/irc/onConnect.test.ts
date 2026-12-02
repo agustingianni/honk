@@ -198,14 +198,8 @@ test("a /delay you type is refused: it works only in onConnect", async () => {
   expect(texts().at(-1)).toBe('/delay works only in a server\'s "onConnect" list in the config file, such as "/delay 2".');
 });
 
-test("$nick is the nick honk logged in with: an altNick when goose is taken", async () => {
+test("$nick is the nick honk logged in with: an altNick when goose is taken, also after a /delay", async () => {
   irc.refusedNicks.set("goose", "433");
-  await connect(["/raw MODE $nick +x"], { altNicks: ["goose_"] });
-  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose_ +x", "JOIN #honk"]);
-});
-
-test("$nick after a /delay is still the nick honk logged in with", async () => {
-  irc.refusedNicks.set("goose", "433");
-  await connect(["/delay 0.2", "/raw MODE $nick +x"], { altNicks: ["goose_"] });
-  expect(afterLogin().slice(0, 2)).toEqual(["MODE goose_ +x", "JOIN #honk"]);
+  await connect(["/raw MODE $nick +x", "/delay 0.01", "/raw MODE $nick +v"], { altNicks: ["goose_"] });
+  expect(afterLogin().slice(0, 3)).toEqual(["MODE goose_ +x", "MODE goose_ +v", "JOIN #honk"]);
 });

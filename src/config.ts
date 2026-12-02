@@ -23,6 +23,7 @@ import {
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
+import { onConnectDelay } from "./irc/onConnectLine.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
@@ -191,20 +192,6 @@ function readOnConnect(path: string, value: unknown): string[] | undefined {
     );
   }
   return value.length > 0 ? value : undefined;
-}
-
-/**
- * The pause of an onConnect "/delay <seconds>" line, in ms: more than 0 and at most 60
- * seconds. Undefined for any other line, null for a /delay honk can't use.
- *
- *   "/delay 2" -> 2000    "/delay 0.5" -> 500    "/delay 61" -> null    "/msg bot hi" -> undefined
- */
-export function onConnectDelay(line: string): number | null | undefined {
-  const arg = /^\/delay(?:\s+(.*))?$/is.exec(line.trim());
-  if (!arg) return undefined;
-  const text = arg[1]?.trim() ?? "";
-  const seconds = /^(?:\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
-  return seconds > 0 && seconds <= 60 ? Math.round(seconds * 1000) : null;
 }
 
 /**
