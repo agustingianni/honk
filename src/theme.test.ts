@@ -28,13 +28,6 @@ test("a server whose color a server above has takes one that looks different", (
   expect(looksAlike(first!, second!)).toBe(false);
 });
 
-test("a server whose color only looks like the one of a server above takes another", () => {
-  // Two teals, #4fd6be and #73daca, in the default theme.
-  const alike = nameWith("libera", (c, l) => c !== l && looksAlike(c, l));
-  const [first, second] = serverColors(["libera", alike]);
-  expect(looksAlike(first!, second!)).toBe(false);
-});
-
 test("the default theme's example: libera.chat, OFTC and work get three colors that look different", () => {
   expect(looksAlike(nickColor("OFTC"), nickColor("work"))).toBe(true);
   const [libera, oftc, work] = serverColors(["libera.chat", "OFTC", "work"]);

@@ -380,10 +380,7 @@ export function colorDistance(a: string, b: string): number {
 
 /** `hex` in OKLab: lightness, then green-red, then blue-yellow. See oklab.com. */
 function oklab(hex: string): [number, number, number] {
-  const [r, g, b] = channels(hex).map((v) => {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
+  const [r, g, b] = linearRgb(hex);
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -394,11 +391,20 @@ function oklab(hex: string): [number, number, number] {
   ];
 }
 
-function luminance(hex: string): number {
-  const [r, g, b] = channels(hex).map((v) => {
+/**
+ * `hex` as linear light, each channel 0 to 1: what the screen gives off, not the stored
+ * sRGB value. The sRGB standard's own cutoff, 0.04045 (WCAG writes 0.03928, which gives
+ * the same result for every 8-bit value).
+ */
+function linearRgb(hex: string): [number, number, number] {
+  return channels(hex).map((v) => {
     const c = v / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = linearRgb(hex);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 

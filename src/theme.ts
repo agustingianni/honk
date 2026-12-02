@@ -58,11 +58,12 @@ export function serverColors(names: readonly string[]): string[] {
   const used: string[] = [];
   return names.map((name) => {
     const start = nickIndex(name);
-    const order = palette.map((_, k) => palette[(start + k) % palette.length]!);
+    // The palette from this name's own color on, around the end.
+    const order = [...palette.slice(start), ...palette.slice(0, start)];
     const color =
       order.find((c) => used.every((u) => colorDistance(c, u) >= LOOK_ALIKE)) ??
       order.find((c) => !used.includes(c)) ??
-      palette[start]!;
+      order[0]!;
     used.push(color);
     return color;
   });
