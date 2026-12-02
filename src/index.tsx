@@ -152,6 +152,7 @@ if (!g.__ircHot) {
     ctcpReplies: config.ctcpReplies,
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
+    countBotUnread: config.countBotUnread,
     dcc: config.dcc,
     configPath,
     startArgs: args,

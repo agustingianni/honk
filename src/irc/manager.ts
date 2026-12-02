@@ -213,6 +213,11 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
 const REQUESTED_JOIN_TTL_MS = 30_000;
 /** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
 const FRESH_HOST_MS = 60_000;
+
+/** False for a line older than FRESH_HOST_MS by its server time: playback, whose nick may be someone else now. */
+function isRecent(t: { time: number; timeFromServer: boolean }, now: number): boolean {
+  return !(t.timeFromServer && now - t.time > FRESH_HOST_MS);
+}
 /**
  * Numerics that the protocol layer answers during login: a nick it retries or gives up
  * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
@@ -591,6 +596,7 @@ export class IrcManager {
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
+    isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
 
@@ -608,6 +614,16 @@ export class IrcManager {
 
   /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
   private readonly highlights: readonly string[];
+  /** The "countBotUnread" of the config. See countsInUnread. */
+  private readonly countBotUnread: boolean;
+
+  /**
+   * False for a bot's line with countBotUnread false: it adds nothing to the unread
+   * count, though a Mention in it still marks the row (#378).
+   */
+  private countsInUnread(message: ChatMessage): boolean {
+    return this.countBotUnread || !message.bot;
+  }
 
   /** Answers CTCP VERSION, CLIENTINFO, PING and TIME; none with "ctcpReplies": false. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies | undefined;
@@ -712,6 +728,8 @@ export class IrcManager {
       ctcpTime?: CtcpTime;
       /** The top-level "highlights" of the config. */
       highlights?: readonly string[];
+      /** The "countBotUnread" of the config; true when unset. */
+      countBotUnread?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
@@ -731,6 +749,7 @@ export class IrcManager {
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
+    this.countBotUnread = options.countBotUnread ?? true;
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -1882,8 +1901,12 @@ export class IrcManager {
     if (!this.servers.has(serverId)) return;
     // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
     // An old line, such as ZNC's playback, may carry a host the nick no longer has.
-    const fresh = !ev.replayed && !(line.timeFromServer && now - line.time > FRESH_HOST_MS);
+    const fresh = !ev.replayed && isRecent(line, now);
     if (fresh && msg.command !== "JOIN") conn.users.seen(msg.source);
+    // A PRIVMSG or NOTICE with the bot tag: its nick is a bot (#378). Not from an old
+    // line, whose nick may belong to someone else now.
+    const bot = msg.tags.has("bot");
+    if (fresh && bot && v && (v.type === "privmsg" || v.type === "notice") && v.from) conn.users.markBot(v.from);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1896,7 +1919,7 @@ export class IrcManager {
         return this.onSetname(serverId, msg, ev.replayed);
     }
     if (!v) return;
-    const tags = lineTags(line, msg.tags.get("msgid"));
+    const tags = lineTags(line, msg.tags.get("msgid"), bot);
     // A line of someone you ignore goes to the Log, not to the screen (#361).
     const ctcp = v.type === "privmsg" || v.type === "notice" ? v.ctcp : undefined;
     const hidden = this.ignores(serverId, msg.source, ignoreTypeOf(v.type, ctcp));
@@ -2389,6 +2412,8 @@ export class IrcManager {
     // is one more WHOIS line.
     const whoisKey = this.key(serverId, args[0] ?? "");
     if (ctrl.pendingWhois.has(whoisKey)) {
+      // "335 ci :is a Bot": ci is a bot (#378).
+      if (code === "335" && args[0]) this.conns.get(serverId)?.users.markBot(args[0]);
       const details = ctrl.whois.get(whoisKey)?.details ?? [];
       const line = whoisDetail(code, args);
       if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
@@ -2583,9 +2608,12 @@ export class IrcManager {
     if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
     const message = multilineMessage(batch);
     if (!message) return;
-    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid);
+    // The bot tag, on the BATCH line or on its lines (#378).
+    const bot = batch.tags.has("bot") || message.lines[0]?.msg.tags.has("bot") === true;
+    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid, bot);
     const v = message.view;
     if (v?.type !== "privmsg" && v?.type !== "notice") return;
+    if (bot && v.from && isRecent(tags, Date.now())) this.conns.get(serverId)?.users.markBot(v.from);
     this.hiding(this.ignores(serverId, message.lines[0]?.msg.source, ignoreTypeOf(v.type, v.ctcp)), () => {
       if (v.type === "privmsg") this.chat.privmsg(serverId, v, tags);
       else this.chat.notice(serverId, v, tags);
@@ -3364,8 +3392,10 @@ export class IrcManager {
     const afterMarker = isAfterMarker(marker, message);
     const seen = isActive && this.readMarkerTracker.isReading();
     const readAtOnce = seen && !hasBadge(buf);
-    const countsAsUnread =
+    const unreadLine =
       !readAtOnce && isReadableLine(message) && (!message.isHistory || afterMarker || missed);
+    // With countBotUnread: false, a bot's line is no unread line, but a Mention in it still marks the row.
+    const countsAsUnread = unreadLine && this.countsInUnread(message);
     // History you have not read gets the divider even when you see it come in.
     // History can arrive out of order, so the divider goes on the oldest unread line.
     // The first unread line in a buffer with no badge starts the divider over: the
@@ -3382,7 +3412,7 @@ export class IrcManager {
     const hasMention =
       buf.hasMention ||
       mentionEvent ||
-      (countsAsUnread &&
+      (unreadLine &&
         (Boolean(message.isMention) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
 
@@ -3429,8 +3459,11 @@ export class IrcManager {
     if (!server || !buf) return;
     const isActive = this.active?.serverId === serverId && this.active.buffer === bufferName;
     if (isActive && !hasBadge(buf)) return;
-    const state = unreadAfter(buf.messages, time, (m) =>
-      this.isForYou(serverId, buf.kind, m),
+    const state = unreadAfter(
+      buf.messages,
+      time,
+      (m) => this.isForYou(serverId, buf.kind, m),
+      (m) => this.countsInUnread(m),
     );
     if (
       state.unread === buf.unread &&

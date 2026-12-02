@@ -47,6 +47,12 @@ export class UserLists {
   private readonly dirty = new Set<string>();
   /** The sorted list of each channel, as last made. */
   private readonly sorted = new Map<string, NickEntry[]>();
+  /**
+   * The nick keys of bots: a line from them had the `bot` tag, or 335 said so (#378).
+   * Only nicks in a channel with you: honk hears their QUIT, and drops the mark when
+   * they leave the last one. A NICK moves it.
+   */
+  private readonly bots = new Set<string>();
 
   constructor(private readonly server: UserListServer) {}
 
@@ -99,6 +105,7 @@ export class UserLists {
     this.dropMembers(key);
     this.channels.set(key, list);
     for (const nickKey of list.keys()) this.index(nickKey, key);
+    this.dropGoneBots();
     this.dirty.add(key);
     return reply;
   }
@@ -126,6 +133,23 @@ export class UserLists {
     if (this.nicks.has(nickKey)) this.putHost(nickKey, source.slice(at + 1));
   }
 
+  /**
+   * `nick` is a bot: its line had the `bot` tag, or 335 said so. Its rows get the mark.
+   * A nick in none of your channels is not kept: honk would not hear it quit, and a
+   * person could take the nick.
+   */
+  markBot(nick: string): void {
+    const nickKey = this.server.fold(nick);
+    if (this.bots.has(nickKey) || !this.nicks.has(nickKey)) return;
+    this.bots.add(nickKey);
+    for (const key of this.nicks.get(nickKey) ?? []) this.dirty.add(key);
+  }
+
+  /** True if markBot marked `nick`, and it has not quit or changed nick since. */
+  isBot(nick: string): boolean {
+    return this.bots.has(this.server.fold(nick));
+  }
+
   /** CHGHOST: `nick` has a new host. */
   setHost(nick: string, host: string): void {
     this.putHost(this.server.fold(nick), host);
@@ -147,6 +171,7 @@ export class UserLists {
     const nickKey = this.server.fold(nick);
     if (!this.channels.get(key)?.delete(nickKey)) return;
     this.unindex(nickKey, key);
+    this.dropGoneBots();
     this.dirty.add(key);
   }
 
@@ -157,6 +182,7 @@ export class UserLists {
   forget(channel: string): void {
     const key = this.server.fold(channel);
     this.dropMembers(key);
+    this.dropGoneBots();
     this.channels.delete(key);
     this.names.delete(key);
     this.sorted.delete(key);
@@ -172,6 +198,7 @@ export class UserLists {
       this.dirty.add(key);
     }
     this.nicks.delete(nickKey);
+    this.bots.delete(nickKey);
     return chans;
   }
 
@@ -189,6 +216,7 @@ export class UserLists {
       this.dirty.add(key);
     }
     this.nicks.delete(fromKey);
+    if (this.bots.delete(fromKey)) this.bots.add(toKey);
     if (chans.length > 0) this.nicks.set(toKey, new Set([...(this.nicks.get(toKey) ?? []), ...chans]));
     return chans;
   }
@@ -252,6 +280,7 @@ export class UserLists {
     this.names.clear();
     this.sorted.clear();
     this.dirty.clear();
+    this.bots.clear();
     for (const key of had) this.dirty.add(key);
   }
 
@@ -296,7 +325,10 @@ export class UserLists {
     };
     const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick }));
     rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
-    return rows.map((r) => ({ prefix: symbols[r.rank] ?? "", nick: r.nick }));
+    return rows.map((r): NickEntry => {
+      const prefix = symbols[r.rank] ?? "";
+      return this.bots.has(r.key) ? { prefix, nick: r.nick, bot: true } : { prefix, nick: r.nick };
+    });
   }
 
   private putHost(nickKey: string, host: string): void {
@@ -311,6 +343,11 @@ export class UserLists {
     let set = this.nicks.get(nickKey);
     if (!set) this.nicks.set(nickKey, (set = new Set()));
     set.add(channelKey);
+  }
+
+  /** Drops the mark of each bot that is in none of your channels now. There are few bots. */
+  private dropGoneBots(): void {
+    for (const nickKey of this.bots) if (!this.nicks.has(nickKey)) this.bots.delete(nickKey);
   }
 
   private unindex(nickKey: string, channelKey: string): void {

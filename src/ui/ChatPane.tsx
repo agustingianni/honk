@@ -25,7 +25,7 @@ import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, cellWidth, useBarRows, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
@@ -290,6 +290,9 @@ export const MessageRow = memo(function MessageRow({
   const senderColor = msg.isSelf ? theme.accent : nickColor(sender);
   // A line you sent that the server hasn't confirmed yet (or never will) is dimmed.
   const unconfirmed = msg.delivery !== undefined;
+  // A bot's message or notice: its mark takes cells of the nick column.
+  const mark = msg.kind === "message" || msg.kind === "notice" ? botMark(msg) : "";
+  const nickRoom = nickRoomAfter(mark, nickWidth);
   let label: ReactNode;
   let labelFg: string;
   // What people write (messages, actions, notices) is parsed into segments, so
@@ -310,7 +313,7 @@ export const MessageRow = memo(function MessageRow({
 
   switch (msg.kind) {
     case "message":
-      label = <strong>{truncate(sender, nickWidth)}</strong>;
+      label = <strong>{truncate(sender, nickRoom)}</strong>;
       labelFg = senderColor;
       if (!msg.isSelf && isUserSender(sender)) clickableNick = sender;
       bg = mention ? theme.bgMention : theme.bgBase;
@@ -323,7 +326,7 @@ export const MessageRow = memo(function MessageRow({
       textFg = unconfirmed ? theme.fgMuted : theme.accentAlt;
       break;
     case "notice":
-      label = truncate(noticeLabel(msg.from), nickWidth);
+      label = truncate(noticeLabel(msg.from), nickRoom);
       labelFg = theme.yellow;
       textFg = theme.yellow;
       break;
@@ -378,9 +381,10 @@ export const MessageRow = memo(function MessageRow({
             {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
             <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
               {clickableNick && names ? (
-                <NickLabel nick={clickableNick} width={nickWidth} color={labelFg} onSelect={names.openNick} />
+                <NickLabel nick={clickableNick} width={nickRoom} mark={mark} color={labelFg} onSelect={names.openNick} />
               ) : (
                 <text fg={labelFg}>
+                  {mark && <span fg={theme.fgDim}>{mark}</span>}
                   {label}{" "}
                 </text>
               )}
@@ -432,12 +436,15 @@ export const MessageRow = memo(function MessageRow({
 function NickLabel({
   nick,
   width,
+  mark,
   color,
   onSelect,
 }: {
   nick: string;
-  /** The cells of the nick column: a longer nick is cut. */
+  /** The cells the nick gets: a longer nick is cut. */
   width: number;
+  /** The bot mark before the nick, or "". See botMark. */
+  mark: string;
   color: string;
   onSelect: (nick: string) => void;
 }) {
@@ -451,6 +458,7 @@ function NickLabel({
     >
       {(hovered) => (
         <text>
+          {mark && <span fg={theme.fgDim}>{mark}</span>}
           <span fg={color}>
             <strong>{hovered ? <u>{shown}</u> : shown}</strong>
           </span>{" "}

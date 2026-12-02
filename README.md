@@ -999,6 +999,28 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 
+### Bots
+
+A nick is a bot when its message or notice carries the IRCv3 `bot` tag, or
+when `/whois` says it is one. honk then draws a gear before the nick, on its
+lines and in the user list (`[b]` in ASCII mode):
+
+```text
+14:02      ⚙ci │ build passed
+14:02    alice │ nice
+```
+
+honk keeps the mark for each server until the bot quits. A nick change keeps
+it on the new nick. Lines from a bot count as unread like any other line. To
+leave them out of the unread count, set `countBotUnread` to false:
+
+```json
+{ "countBotUnread": false, "servers": [] }
+```
+
+A bot line that is a mention, such as one that names your nick, still marks
+the buffer and notifies you.
+
 ### Ignore list
 
 `/ignore spambot` hides the lines of `spambot` on the server you are on. They

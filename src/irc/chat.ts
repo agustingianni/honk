@@ -51,12 +51,22 @@ export interface ChatHost {
   takeEcho(serverId: string, target: string, part: SentPart, tags: LineTags): boolean;
   /** The server's STATUSMSG characters, such as "@+". See statusLine. */
   statusmsg(serverId: string): string;
+  /** True if `nick` is a bot (#378): its Lines get the mark. See UserLists.markBot. */
+  isBot(serverId: string, nick: string): boolean;
   /** True if a line from someone else is a Mention: see isMentionIn. */
   isMentionIn(serverId: string, target: string, text: string): boolean;
 }
 
 export class Chat {
   constructor(private readonly host: ChatHost) {}
+
+  /**
+   * `{ bot: true }` for a line from someone else that is a bot's: it has the `bot` tag,
+   * even when old, or its nick is a bot now (#378). Otherwise `{}`.
+   */
+  private botFlag(serverId: string, nick: string, tags: LineTags, self: boolean): { bot?: true } {
+    return !self && (tags.bot || this.host.isBot(serverId, nick)) ? { bot: true } : {};
+  }
 
   /** A PRIVMSG. /me is CTCP ACTION; other CTCP queries are not shown. */
   privmsg(serverId: string, v: ChatView, tags: LineTags): void {
@@ -84,7 +94,7 @@ export class Chat {
     this.host.show(
       serverId,
       target,
-      makeMessage("notice", text, { from, tags, isHistory: false }),
+      makeMessage("notice", text, { from, tags, isHistory: false, ...this.botFlag(serverId, from, tags, self) }),
     );
     // After the screen: a Buffer the notice opens loads the Log, which must not have it yet.
     if (logTarget) this.host.log(serverId, logTarget, { kind: "notice", from, text, tags, self });
@@ -129,6 +139,7 @@ export class Chat {
         isMention,
         isSelf,
         isHistory: false,
+        ...this.botFlag(serverId, from, tags, isSelf),
       }),
     );
     this.host.log(serverId, target, { kind, from, text: shown, tags, self: isSelf });

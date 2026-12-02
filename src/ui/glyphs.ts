@@ -32,6 +32,8 @@ export interface Glyphs {
   join: string;
   part: string;
   system: string;
+  /** Before the nick of a bot, on its Lines and in the user list (#378). */
+  bot: string;
   /** Repeated to draw the "new" divider. */
   rule: string;
   /** Ends a cut name or label. */
@@ -76,6 +78,7 @@ export const UNICODE_GLYPHS: Readonly<Glyphs> = {
   join: "→",
   part: "←",
   system: "·",
+  bot: "⚙",
   rule: "─",
   ellipsis: "…",
   topicSeparator: "—",
@@ -115,6 +118,7 @@ export const ASCII_GLYPHS: Readonly<Glyphs> = {
   join: "->",
   part: "<-",
   system: "-",
+  bot: "[b]",
   rule: "-",
   ellipsis: "...",
   topicSeparator: "-",

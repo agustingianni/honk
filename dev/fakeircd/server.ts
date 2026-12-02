@@ -902,6 +902,8 @@ export class FakeIrcd {
     if (tags.batch && c.caps.has("batch")) all.batch = tags.batch;
     if (c.caps.has("server-time")) all.time = tags.time ?? new Date(this.now()).toISOString();
     if (tags.msgid && c.caps.has("message-tags")) all.msgid = tags.msgid;
+    // The bot tag of IRCv3 bot-mode, on a line from a bot.
+    if ("bot" in tags && c.caps.has("message-tags")) all.bot = "";
     if (tags.label && c.caps.has("labeled-response")) all.label = tags.label;
     if ("draft/multiline-concat" in tags && c.caps.has("draft/multiline")) all["draft/multiline-concat"] = "";
     const tagStr = Object.entries(all)

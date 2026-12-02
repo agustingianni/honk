@@ -31,6 +31,7 @@ function setup(echoes: string[] = [], nick = "goose", statusmsg = "@+", highligh
       return echoes.includes(part.text);
     },
     statusmsg: () => statusmsg,
+    isBot: () => false,
     isMentionIn: (_id, target, text) => isMentionIn(server, target, text, highlights),
   };
   return { shown, mentions, logged, renamed, echoTargets, chat: new Chat(host) };
