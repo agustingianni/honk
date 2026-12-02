@@ -222,7 +222,13 @@ if (!g.__ircHot) {
   const cwdConfig = resolve("honk.json");
   const configLines = demo
     ? []
-    : configNotices({ path: configPath, read: existsSync(configPath), cwdConfig: existsSync(cwdConfig) ? cwdConfig : undefined });
+    : configNotices({
+        path: configPath,
+        read: existsSync(configPath),
+        named: config.named,
+        cwdConfig: existsSync(cwdConfig) ? cwdConfig : undefined,
+        cwdRemembered: (state.servers[cwdConfig]?.length ?? 0) > 0,
+      });
   const warnings = [...configLines, ...logNotices, ...userThemes.warnings];
   if (selected.warning) warnings.push(selected.warning);
   const timeFormat = selectTimeFormat(config.timestamps);

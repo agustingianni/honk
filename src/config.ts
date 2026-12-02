@@ -487,6 +487,8 @@ export type LoadedConfig = AppConfig & {
    * this run only: never in a config (#319).
    */
   link?: { serverId: string; channels: string[]; keys?: Record<string, string> };
+  /** The config file came from --config, not from the default place. */
+  named?: boolean;
 };
 
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
@@ -495,21 +497,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   // 1. The file given with --config, else the one in your home folder. Never a file in
   // the current folder: one in a folder you cloned could take your place, and /save
   // would write your passwords into it.
-  const candidates = [typeof flags.config === "string" ? resolve(flags.config) : defaultConfigPath()];
-
+  const named = typeof flags.config === "string";
+  const file = named ? resolve(flags.config as string) : defaultConfigPath();
+  const loaded = readConfigFile(file);
   // With --config, that file is the config file even before it exists.
-  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = {
-    servers: [],
-    path: typeof flags.config === "string" ? candidates[0] : undefined,
-  };
-
-  for (const candidate of candidates) {
-    const loaded = readConfigFile(candidate);
-    if (loaded) {
-      config = { ...loaded, path: candidate };
-      break;
-    }
-  }
+  let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link" | "named"> = loaded
+    ? { ...loaded, path: file, named }
+    : { servers: [], path: named ? file : undefined, named };
 
   if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
   const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? true);
@@ -638,21 +632,27 @@ export function defaultConfigPath(home = homedir()): string {
 /**
  * The lines honk shows in *status at start about its config file: the file it read or
  * would create, and a ./honk.json it no longer reads. `path` is the config file, `read`
- * whether it existed, and `cwdConfig` is ./honk.json when that file exists.
+ * whether it existed, `named` whether it came from --config, `cwdConfig` is ./honk.json
+ * when that file exists, and `cwdRemembered` whether honk remembers servers you added
+ * with /connect while it read that file (docs/adr/0006).
  *
  *   configNotices({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
  *   -> ["Read the config from ~/.config/honk/config.json."]
  */
 export function configNotices(
-  { path, read, cwdConfig }: { path: string; read: boolean; cwdConfig?: string },
+  opts: { path: string; read: boolean; named?: boolean; cwdConfig?: string; cwdRemembered?: boolean },
   home = homedir(),
 ): string[] {
+  const { path, read, named, cwdConfig, cwdRemembered } = opts;
   const shown = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
   const lines = [read ? `Read the config from ${shown(path)}.` : `No config file at ${shown(path)}.`];
   // Only without --config: a config you named is the one you meant.
-  if (cwdConfig && path === defaultConfigPath(home)) {
+  if (cwdConfig && !named) {
+    // A path the shell would split or change goes in quotes, in full: no ~ inside quotes.
+    const arg = /^[\w./~-]+$/.test(shown(cwdConfig)) ? shown(cwdConfig) : JSON.stringify(cwdConfig);
+    const back = cwdRemembered ? " --config also brings back the servers you added with /connect then." : "";
     lines.push(
-      `honk no longer reads ${shown(cwdConfig)} from the folder it starts in. To use it, start honk with --config ${shown(cwdConfig)}, or move it to ${shown(path)}.`,
+      `honk no longer reads ${shown(cwdConfig)} from the folder it starts in. To use it, start honk with --config ${arg}, or move it to ${shown(defaultConfigPath(home))}.${back}`,
     );
   }
   return lines;

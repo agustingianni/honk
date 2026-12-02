@@ -1081,7 +1081,7 @@ export class IrcManager {
       ),
       makeMessage(
         "system",
-        "Or list your servers in honk.json (see honk.example.json) to connect at startup. Type /help to list the commands.",
+        "Or list your servers in ~/.config/honk/config.json (see honk.example.json) to connect at startup. Type /help to list the commands.",
       ),
       makeMessage("system", "To look around without connecting anywhere, type /demo."),
     );

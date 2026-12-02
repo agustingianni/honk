@@ -553,7 +553,7 @@ describe("tlsCert and tlsKey", () => {
 });
 
 describe("a server on the command line", () => {
-  /** loadConfig with an empty config file, so ./honk.json and ~/.config do not count. */
+  /** loadConfig with an empty config file, so ~/.config does not count. */
   function load(args: string[], file = "{}") {
     const path = join(tempDir("config"), "config.json");
     writeFileSync(path, file);
@@ -741,6 +741,7 @@ const c = loadConfig([]); console.log(JSON.stringify({ theme: c.theme, path: c.p
     const script = `import { loadConfig } from ${JSON.stringify(join(import.meta.dir, "config.ts"))};
 console.log(loadConfig(["--config", "honk.json"]).theme);`;
     const run = Bun.spawnSync(["bun", "-e", script], { cwd: folder });
+    if (run.exitCode !== 0) throw new Error(run.stderr.toString());
     expect(run.stdout.toString().trim()).toBe("dracula");
   });
 });
@@ -766,10 +767,21 @@ describe("configNotices", () => {
   });
 
   test("no such line with --config: a config you named is the one you meant", () => {
-    const named = `${home}/work/honk.json`;
-    expect(configNotices({ path: named, read: true, cwdConfig: named }, home)).toEqual([
+    const cwd = `${home}/work/honk.json`;
+    expect(configNotices({ path: cwd, read: true, named: true, cwdConfig: cwd }, home)).toEqual([
       "Read the config from ~/work/honk.json.",
     ]);
-    expect(configNotices({ path: "/tmp/other.json", read: true, cwdConfig: named }, home)).toHaveLength(1);
+    // Also when --config names the default file.
+    expect(configNotices({ path: config, read: true, named: true, cwdConfig: cwd }, home)).toHaveLength(1);
+  });
+
+  test("the servers added with /connect come back with --config too", () => {
+    const [, line] = configNotices({ path: config, read: true, cwdConfig: `${home}/work/honk.json`, cwdRemembered: true }, home);
+    expect(line).toEndWith(" --config also brings back the servers you added with /connect then.");
+  });
+
+  test("a path the shell would split is quoted, in full", () => {
+    const [, line] = configNotices({ path: config, read: true, cwdConfig: `${home}/My Projects/honk.json` }, home);
+    expect(line).toContain('start honk with --config "/home/goose/My Projects/honk.json", or move it');
   });
 });
