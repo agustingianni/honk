@@ -449,6 +449,25 @@ describe("the altNicks setting (#364)", () => {
   });
 });
 
+describe("the proxy setting (#377)", () => {
+  test("the top level and each server keep their proxy URL", () => {
+    const config = load(
+      '{ "proxy": "socks5h://127.0.0.1:9050", "servers": [ { "host": "h", "proxy": "socks5://10.0.0.2:1080" }, { "host": "g" } ] }',
+    );
+    expect(config.proxy).toBe("socks5h://127.0.0.1:9050");
+    expect(config.servers.map((s) => s.proxy)).toEqual(["socks5://10.0.0.2:1080", undefined]);
+  });
+
+  test("a URL honk can't use is an error that says why", () => {
+    expect(String(loadError('{ "proxy": "http://127.0.0.1:8080", "servers": [] }'))).toContain(
+      '"proxy" must start with "socks5://" or "socks5h://", such as "socks5h://127.0.0.1:9050", not "http://127.0.0.1:8080"',
+    );
+    expect(String(loadError('{ "servers": [ { "host": "h", "proxy": 9050 } ] }'))).toContain(
+      '"proxy" of h must be a URL, such as "socks5h://127.0.0.1:9050", not 9050',
+    );
+  });
+});
+
 describe("the ignore setting (#361)", () => {
   test("a server keeps its entries", () => {
     const config = load('{ "servers": [ { "id": "lab", "host": "h", "ignore": ["spambot", "*!*@1.2.3.4 ctcp"] }, { "host": "g" } ] }');

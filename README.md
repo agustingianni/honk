@@ -636,7 +636,8 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert`, `tlsKey` and
+`proxy` (see [Proxy and Tor](#proxy-and-tor)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -760,6 +761,46 @@ rejoin, with its key if it had one, or close it.
 Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
 renaming the server would start a new log for it.
+
+### Proxy and Tor
+
+honk can connect through a SOCKS5 proxy, such as Tor. Set `proxy` at the top
+level for every server, or on one server; a server's own `proxy` wins:
+
+```json
+{
+  "proxy": "socks5h://127.0.0.1:9050",
+  "servers": [
+    { "id": "hidden", "host": "your-server-address.onion", "port": 6697, "nick": "goose" },
+    { "id": "lab", "host": "10.0.0.5", "nick": "goose", "proxy": "socks5://10.0.0.1:1080" }
+  ]
+}
+```
+
+- `socks5h://` sends the server's host name to the proxy, which looks it up.
+  Use it for Tor: a `.onion` host works only this way, and your own DNS server
+  never sees the name.
+- `socks5://` makes honk look up the host itself and send the proxy the
+  address.
+- `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
+  user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
+  Without a port, honk uses 1080. Tor listens on 9050.
+
+TLS goes through the proxy to the IRC server, so the certificate checks,
+`tlsFingerprint` and `tlsCert` work as without a proxy. With a proxy set, honk
+never connects straight to the server, also when the proxy fails. It says what
+went wrong and tries again later:
+
+```
+Connection problem with irc.example.org:6697: the proxy refused the connection: nothing listens on that port, or the server refused it.
+```
+
+Through a proxy, honk can't see the server's address, so it counts as public:
+honk sends a password without TLS only with `"allowPlaintextPassword": true`,
+also to a `.onion` host. A `/reload` with a new `proxy` connects again through
+it. Only the IRC connections go through the proxy. An image preview and a DCC
+connection still go straight from your machine, and show your IP address. honk
+makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
 
 ### Log
 

@@ -146,6 +146,7 @@ if (!g.__ircHot) {
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
     dcc: config.dcc,
+    proxy: config.proxy,
     configPath,
     startArgs: process.argv.slice(2),
     onReload: (reloaded) => {

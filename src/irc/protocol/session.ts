@@ -51,6 +51,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
+import type { SocksProxy } from "./socks5.ts";
 import { certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
@@ -218,6 +219,8 @@ export interface SessionOptions {
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
+  /** The SOCKS5 proxy every connection goes through, probes too (#377). See socks5.ts. */
+  readonly proxy?: SocksProxy;
   readonly nick: string;
   /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). Read at each connect. */
   readonly altNicks?: () => readonly string[] | undefined;
@@ -754,6 +757,7 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
+      ...(this.o.proxy ? { proxy: this.o.proxy } : {}),
     };
     const sts = up !== undefined;
     if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt, sts };
