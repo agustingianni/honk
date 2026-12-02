@@ -590,6 +590,19 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
   };
 }
 
+/**
+ * The servers of the config file at `path`, as a start with the command line `argv` reads
+ * them: --server, --nick and --password still apply to their server. The server that
+ * --server or a URL added, not in the file, is left out. Throws a ConfigError for a file
+ * honk can't use, also a missing one, so /reload can say why and change nothing.
+ */
+export function readConfigServers(path: string, argv: readonly string[] = []): ServerConfig[] {
+  if (!existsSync(path)) throw new ConfigError(`${path} does not exist`);
+  // The last --config wins: this file, also when honk started without the flag.
+  const config = loadConfig([...argv, "--config", path]);
+  return config.servers.filter((s) => s.id !== config.addedServer?.id);
+}
+
 export function defaultConfigPath(): string {
   return join(homedir(), ".config", "honk", "config.json");
 }

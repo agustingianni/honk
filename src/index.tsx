@@ -141,6 +141,7 @@ if (!g.__ircHot) {
     highlights: config.highlights,
     dcc: config.dcc,
     configPath,
+    startArgs: process.argv.slice(2),
     ...(demo
       ? {}
       : {

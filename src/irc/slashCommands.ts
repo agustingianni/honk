@@ -111,6 +111,8 @@ export interface CommandHost {
   closeServer(serverId: string): boolean;
   /** /save: copies the server into the config file. The lines to show. See IrcManager.saveServer. */
   saveServer(serverId: string): { text: string; kind: MessageKind }[];
+  /** /reload: makes the servers match the config file again. The lines to show. See IrcManager.reloadConfig. */
+  reloadConfig(): { text: string; kind: MessageKind }[];
   /** /ignore and /unignore: the server's new ignore list, saved if honk can. The lines to show. See IrcManager.setIgnoreList. */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[];
   /** The key honk knows for a channel it is not in: from a kick, or an irc:// link. See IrcManager.useKeys. */
@@ -433,6 +435,11 @@ export class Commands {
       case "save": {
         if (!server) return reply("There is no server to save here.", "error");
         for (const line of this.host.saveServer(server.id)) reply(line.text, line.kind);
+        return;
+      }
+
+      case "reload": {
+        for (const line of this.host.reloadConfig()) reply(line.text, line.kind);
         return;
       }
 

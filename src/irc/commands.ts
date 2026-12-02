@@ -188,6 +188,11 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   { name: "save", summary: "Save this server and its login to your config file, to connect at every start" },
   {
+    name: "reload",
+    summary: "Read the servers in your config file again, and connect to them as it says now",
+    more: "Other keys, such as the theme, change at the next start",
+  },
+  {
     name: "trust",
     args: [arg("<sha256-fingerprint>")],
     summary: "Trust this server's own certificate by its fingerprint",
