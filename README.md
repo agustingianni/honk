@@ -389,12 +389,12 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 | Ctrl+K | Open or close the omnibox: switch buffers, join channels, run actions |
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
-| Alt+U | Show or hide the user list |
-| Alt+L | List and search the channels on this server (see [Channel list](#channel-list)) |
+| Alt+U, Ctrl+X U | Show or hide the user list |
+| Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](#channel-list)) |
 | Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](#image-previews)) |
-| Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
-| Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
-| Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
+| Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
+| Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
+| Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
 | Tab, Shift+Tab | Complete a nick, channel or command. With one match, it goes in at once. With several, a list shows them and filters as you type: Tab, Shift+Tab, Up and Down move in it, Enter puts the selected match in, Esc closes it. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
@@ -403,6 +403,13 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
+
+Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W
+closes the buffer, and Ctrl+X 1 goes to pin 1. While honk waits for the second
+key, the status bar lists them. It waits 2 seconds, and Esc stops it. The second
+key never goes into the input line, also when it does nothing. Every Alt key has
+one of these, because the second key is a plain key: it works in every terminal,
+also where Option types characters, as it does by default on a Mac.
 
 #### Change the keys
 
@@ -417,6 +424,12 @@ Set `"keys"` in the config file to give an action other keys:
   }
 }
 ```
+
+`"<leader>w"` is the leader key, then W, and `"leader"` sets the leader key
+itself, such as `"leader": "ctrl+g"`. After the leader, a plain key such as
+`"<leader>q"` is fine: it never types into the input line. The leader key works
+in the chat view, so the channel list's keys can't start with `<leader>`, and
+Ctrl+C, Ctrl+Z, Ctrl+H, Ctrl+I, Ctrl+M and Ctrl+J stay out after it too.
 
 An action you leave out keeps its keys. `"none"`, `false` or `[]` leave an action
 with no key. A string can hold several keys with commas, such as
@@ -448,16 +461,17 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 
 | Action | Keys | What it does |
 |---|---|---|
+| `leader` | Ctrl+X | Start a key in two parts, such as Ctrl+X W |
 | `omnibox` | Ctrl+K | Open or close the omnibox |
 | `search` | Ctrl+F | Search your chat logs |
 | `preview` | Ctrl+O | Offer the newest image link |
 | `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
-| `toggleUserList` | Alt+U | Show or hide the user list |
-| `listChannels` | Alt+L | List the channels on this server |
-| `closeBuffer` | Alt+W | Close this channel or DM |
-| `previousBuffer` | Alt+Up | Go to the buffer above |
-| `nextBuffer` | Alt+Down | Go to the buffer below |
-| `pin1` to `pin9` | Alt+1 to Alt+9 | Go to the 1st to 9th pinned buffer |
+| `toggleUserList` | Alt+U, Ctrl+X U | Show or hide the user list |
+| `listChannels` | Alt+L, Ctrl+X L | List the channels on this server |
+| `closeBuffer` | Alt+W, Ctrl+X W | Close this channel or DM |
+| `previousBuffer` | Alt+Up, Ctrl+X Up | Go to the buffer above |
+| `nextBuffer` | Alt+Down, Ctrl+X Down | Go to the buffer below |
+| `pin1` to `pin9` | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th pinned buffer |
 | `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
 | `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
 
@@ -506,7 +520,8 @@ for d = 1, 9 do
 end
 ```
 
-Without the setting, use the omnibox instead: pick "Server: List Channels",
+Without the setting, use the leader key, such as Ctrl+X W or Ctrl+X 1 (see
+[Keys](#keys)). Or use the omnibox: pick "Server: List Channels",
 "View: Toggle User List" or "Close", type `/list`, or type part of a pinned
 buffer's name to go to it.
 
@@ -539,8 +554,9 @@ there instead, and a click on it unpins the row. With `--ascii`, the marks are
 ```
 
 With more than one server, a pinned row shows its server's `id` after its name.
-Alt+1 to Alt+9 go to the 1st to 9th pinned row, on any server, also with the
-sidebar hidden. The status bar names the keys you can use, such as `Alt+1-3 pins`.
+Alt+1 to Alt+9, or Ctrl+X 1 to Ctrl+X 9, go to the 1st to 9th pinned row, on any
+server, also with the sidebar hidden. The status bar names the keys you can use,
+such as `Alt+1-3 pins`, or `^X 1-3 pins` on macOS.
 A pinned row has no close mark, and Alt+W and a middle click don't close it.
 `/close` and `/part` do, and they also remove the pin. A kick keeps it.
 
