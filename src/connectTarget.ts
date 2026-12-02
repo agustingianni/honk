@@ -143,13 +143,24 @@ function readUrl(word: string): ConnectTarget | string {
     channels.push(isConnectChannel(name) ? name : `#${name}`);
   }
   const key = decodeUrlPart(m[5] ?? "");
-  // Before a name becomes a buffer or a JOIN (see NOT_IN_A_LINK).
-  const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
+  // Before a name becomes a buffer or a JOIN (see NOT_IN_A_LINK). The nick and host are
+  // checked as decoded too, "al%20ex" as "al ex", but not an IPv6 host: its zone is
+  // "%" and a name, such as "fe80::1%11".
+  const checked = {
+    channel: channels.join(""),
+    key,
+    nick: decodeUrlPart(nick ?? ""),
+    host: isIPv6(host) ? host : decodeUrlPart(host),
+  };
   for (const [part, text] of Object.entries(checked)) {
     if (NOT_IN_A_LINK.test(text)) return `The link's ${part} has a control or invisible character.`;
     // No IRC name has a space (RFC 2812): "#x%20y" would open a buffer that can never be
     // joined (#471).
     if (/\s/u.test(text)) return `The link's ${part} has a space.`;
+  }
+  // A "%2C" in a channel or key: JOIN would read two, and "#x,0" parts every channel.
+  for (const [part, text] of Object.entries({ channel: channels.join(" "), key })) {
+    if (text.includes(",")) return `The link's ${part} has a comma.`;
   }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
   return { host, ...(port ? { port } : {}), ...scheme, ...(nick ? { nick } : {}), channels, ...keys };

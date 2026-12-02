@@ -40,7 +40,7 @@ describe("open-link", () => {
     [["irc.libera.chat"], "a host, not a link"],
     [["https://example.com/"], "a web link"],
     [["ircs://"], "a link without a host"],
-    [["ircs://a/#x --config /tmp/evil.json"], "a space in the link (#471)"],
+    [["ircs://a/#x --config /tmp/evil.json"], "a space inside the one link (#471)"],
   ] as const)("refuses %j (%s)", (rest) => {
     expect(cliAction(["open-link", ...rest])).toEqual({ kind: "badOpenLink", text: expect.stringContaining("honk open-link") });
   });

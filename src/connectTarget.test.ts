@@ -146,6 +146,19 @@ describe("parseConnectArgs", () => {
     expect(one("ircs://a/#honk?my%20key")).toBe("The link's key has a space.");
     expect(one("ircs://al ex@a/#honk")).toBe("The link's nick has a space.");
     expect(one("ircs://evil.example --config x/#y")).toBe("The link's host has a space.");
+    // The nick and the host are %-encoded in a URL too.
+    expect(one("ircs://al%20ex@a/#honk")).toBe("The link's nick has a space.");
+    expect(one("ircs://evil%20x/#y")).toBe("The link's host has a space.");
+  });
+
+  test("a link with a comma in a channel or key is refused: JOIN would read two (#471)", () => {
+    const one = (link: string) => parseConnectArgs([link]);
+    // "JOIN #x,0" makes many servers part you from every channel.
+    expect(one("ircs://a/#x%2C0")).toBe("The link's channel has a comma.");
+    expect(one("ircs://a/#a%2C%23b")).toBe("The link's channel has a comma.");
+    expect(one("ircs://a/#honk?k%2Cey")).toBe("The link's key has a comma.");
+    // A comma between channels still lists them.
+    expect(one("ircs://a/#a,#b")).toMatchObject({ channels: ["#a", "#b"] });
   });
 });
 
@@ -178,6 +191,8 @@ describe("parseConnectArgs: IPv6 hosts (#320)", () => {
     expect(parse("ircs://[2001:db8::1]")).toEqual({ host: "2001:db8::1", tls: true, channels: [] });
     // RFC 6874 writes the zone's "%" as "%25" in a URL.
     expect(parse("ircs://[fe80::1%25en0]/")).toEqual({ host: "fe80::1%en0", tls: true, channels: [] });
+    // A number zone is not decoded as "%11", a control character (#471).
+    expect(parse("ircs://[fe80::1%2511]/")).toEqual({ host: "fe80::1%11", tls: true, channels: [] });
   });
 
   test("says what is wrong with a bracketed host", () => {
