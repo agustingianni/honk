@@ -132,6 +132,42 @@ function setup(buffer = "#rust", caps: string[] = []) {
   return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, registering, commands: new Commands(host) };
 }
 
+describe("names from other IRC clients", () => {
+  test("/quote is /raw: the line goes out as typed", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("quote PRIVMSG #rust :hi there")).toBeUndefined();
+    expect(sent).toEqual(["PRIVMSG #rust :hi there"]);
+  });
+
+  test("/server is /connect: alone, it connects the server you are on", () => {
+    const { connected, commands } = setup(STATUS_BUFFER);
+    commands.run("server");
+    expect(connected).toEqual(["lab"]);
+  });
+
+  test("/ns and /cs message NickServ and ChanServ", () => {
+    const { sent, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("ns identify goose hunter2")).toBeUndefined();
+    expect(commands.run("cs op #rust")).toBeUndefined();
+    expect(sent).toEqual(["message NickServ identify goose hunter2", "message ChanServ op #rust"]);
+  });
+
+  test("/ns and /cs with no text say how to use them, and the input keeps the line", () => {
+    const { sent, replies, commands } = setup(STATUS_BUFFER);
+    expect(commands.run("ns")).toBe("refused");
+    expect(commands.run("cs  ")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /ns <command>", "error: Usage: /cs <command>"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("/quote, /ns and /cs keep a password out of the input history, as /raw and /msg do", () => {
+    const secret = ["/quote PASS hunter2", "/ns IDENTIFY goose hunter2", "/NS identify hunter2", "/cs SET #honk PASSWORD hunter2"];
+    const plain = ["/quote WHO #rust", "/ns INFO goose", "/cs OP #honk", "/ns"];
+    expect(secret.filter((l) => !holdsPassword(l))).toEqual([]);
+    expect(plain.filter(holdsPassword)).toEqual([]);
+  });
+});
+
 describe("/echo", () => {
   test("shows the text in the buffer you are in, and sends nothing", () => {
     const { sent, replies, commands } = setup();

@@ -389,6 +389,18 @@ does not keep it in the Log, so it is gone at the next start:
 /echo deploy at 5
 ```
 
+Some commands also answer to the names other IRC clients use, so a line from
+an irssi or HexChat setup works as it is: `/quote` is `/raw`, `/server` is
+`/connect`, and `/ns` and `/cs` message NickServ and ChanServ.
+
+```
+/ns identify goose hunter2    same as /msg NickServ identify goose hunter2
+/cs op #honk                  same as /msg ChanServ op #honk
+```
+
+As with `/msg NickServ`, the Log keeps the first one as `identify (hidden)`,
+and Up in the input does not bring it back.
+
 ### Keys
 
 | Key | What it does |

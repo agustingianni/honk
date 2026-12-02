@@ -71,6 +71,8 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
   { name: "query", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Same as /msg", example: "/query alice" },
+  { name: "ns", args: [rest("<command>")], summary: "Message NickServ", more: "Same as /msg NickServ", example: "/ns info goose" },
+  { name: "cs", args: [rest("<command>")], summary: "Message ChanServ", more: "Same as /msg ChanServ", example: "/cs op #honk" },
   { name: "me", args: [rest("<action>")], summary: "Send an action", example: "/me waves" },
   { name: "notice", args: [arg("<nick|#channel>"), rest("<text>")], summary: "Send a notice", example: "/notice alice hi" },
   { name: "nick", args: [arg("<newnick>")], summary: "Change your nick", example: "/nick goose_" },
@@ -160,6 +162,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "history", args: [arg("[count]")], summary: "Load older messages", example: "/history 200" },
   {
     name: "connect",
+    aliases: ["server"],
     flags: [{ name: "-notls" }, { name: "-fingerprint", value: "<sha256>" }],
     // Told apart as parseConnectArgs does: a port by its digits, a channel by # or &.
     args: [
@@ -212,7 +215,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "honk keeps this line out of the Log and the input history",
     example: "/oper goose hunter2",
   },
-  { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
+  { name: "raw", aliases: ["quote"], args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
   { name: "echo", args: [rest("<text>")], summary: "Show text in this buffer", more: "Nothing is sent", example: "/echo deploy at 5" },
   {
@@ -382,17 +385,21 @@ function commandWords(name: string, line: string): string | undefined {
 /**
  * True for a typed line that holds a password, which the input history must not keep:
  * /oper, /register and /verify (its code), a line that /raw sends and the trace would
- * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
+ * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg, /ns or /cs that the Log would hide (see hidePasswords).
  *
  *   holdsPassword("/oper goose hunter2")                -> true
  *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
  *   holdsPassword("/msg alice identify yourself")       -> false
  */
+/** The services nick that /ns and /cs message, by command name. */
+export const SERVICE_COMMANDS: Readonly<Record<string, string>> = { ns: "NickServ", cs: "ChanServ" };
+
 export function holdsPassword(line: string): boolean {
   const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
   if (!m) return false;
   const rest = m[2]!;
-  switch (findSlashCommand(m[1]!)?.name) {
+  const name = findSlashCommand(m[1]!)?.name;
+  switch (name) {
     case "oper":
     case "register":
     case "verify":
@@ -404,6 +411,9 @@ export function holdsPassword(line: string): boolean {
       const [, target = "", text = ""] = /^(\S+)\s*(.*)$/.exec(rest) ?? [];
       return text !== "" && hidePasswords(target, text) !== text;
     }
+    case "ns":
+    case "cs":
+      return hidePasswords(SERVICE_COMMANDS[name]!, rest) !== rest;
     default:
       return false;
   }
