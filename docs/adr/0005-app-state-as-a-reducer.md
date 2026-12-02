@@ -38,3 +38,13 @@ the live nick. Synchronous calls with `ctx` had none of these problems.
 The measurements are in `docs/research/protocol-layer.md`, layer 7, and in
 `docs/research/protocol-notes/reducer-cost.md`. They are still correct; they
 answered whether a reducer can be fast, not whether honk needs one.
+
+## A changed Buffer or Line is a new object
+
+Added 2026-12-02 for ADR 0008. The manager changes `ServerState` in place,
+but never a `BufferState` or a `ChatMessage`. A changed Buffer is a new
+`BufferState` in a new `buffers` record (`putBuffer`), a new Line goes into a
+copy of the `messages` array (`placeLine`), and a changed Line is a new
+object. The Core finds what changed for its Clients by comparing two
+snapshots by object identity, so code that changes a Buffer or a Line in
+place would send nothing. A test of the differ guards this rule.

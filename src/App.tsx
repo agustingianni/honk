@@ -25,7 +25,8 @@ import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
 import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
-import { matches, pinFor } from "./keys.ts";
+import { type Action, matches, pinFor } from "./keys.ts";
+import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { ChatMessage, ImageProtocol, JoinPartMode } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
@@ -55,6 +56,8 @@ interface AppProps {
   nickColumnMax: number;
   /** Which join, part and quit lines a channel shows, from the config. */
   joinPart: JoinPartMode;
+  /** The status bar shows the lag above this many seconds; false never. From the config. */
+  lagThreshold: number | false;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -101,6 +104,7 @@ export function App({
   logSearch,
   nickColumnMax,
   joinPart,
+  lagThreshold,
   copyText,
   imageProtocol,
   loadImage,
@@ -354,6 +358,14 @@ export function App({
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
 
+  // The leader key works in the chat view only. Leaving it stops a leader that waits,
+  // so the omnibox, the welcome screen and the other views never get the key after it.
+  const chatView = !omniboxOpen && !previewOpen && !context && snapshot.servers.length > 0;
+  useEffect(() => {
+    if (!chatView) stopLeader();
+  }, [chatView]);
+  useEffect(() => stopLeader, []);
+
   useKeys((key) => {
     if (key.ctrl && key.name === "c") {
       quit();
@@ -361,58 +373,69 @@ export function App({
     }
     // The image preview takes every other key: any key closes it.
     if (previewOpen) return false;
-    if (matches(key, "omnibox")) {
+    const afterLeader = cameAfterLeader(key);
+    if (afterLeader) stopLeader();
+    // Right after the leader, only the keys after it count, such as "<leader>w".
+    const is = (action: Action) => matches(key, action, afterLeader);
+    if (is("omnibox")) {
       if (omniboxOpen) setOmnibox(null);
       else openOmnibox();
       return true;
     }
-    if (matches(key, "search")) {
+    if (is("search")) {
       openSearch("");
       return true;
     }
     // The Context view takes its own keys (Esc, scrolling).
     if (omniboxOpen || context) return false;
 
-    if (matches(key, "preview")) {
+    if (chatView && !afterLeader && is("leader")) {
+      startLeader();
+      return true;
+    }
+    if (is("preview")) {
       openPreview();
       return true;
     }
-    if (matches(key, "toggleSidebar")) {
+    if (is("toggleSidebar")) {
       toggleSidebar();
       return true;
     }
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
-    if (matches(key, "toggleUserList")) {
+    if (is("toggleUserList")) {
       toggleNicklist();
       return true;
     }
-    if (matches(key, "listChannels")) {
+    if (is("listChannels")) {
       const serverId = snapshot.active?.serverId;
       if (serverId) openChannels(serverId, "");
       return true;
     }
     // Alt+W, not Ctrl+W: Ctrl+W deletes a word in the input, as in a shell.
-    if (matches(key, "closeBuffer")) {
+    if (is("closeBuffer")) {
       manager.closeActive();
       return true;
     }
     // The pins, in the order the sidebar shows them.
-    const pin = pinFor(key);
+    const pin = pinFor(key, afterLeader);
     if (pin !== undefined) {
       manager.selectPin(pin);
       return true;
     }
-    if (matches(key, "previousBuffer")) {
+    if (is("previousBuffer")) {
       manager.cycleBuffer(-1);
       return true;
     }
-    if (matches(key, "nextBuffer")) {
+    if (is("nextBuffer")) {
       manager.cycleBuffer(1);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
-    return false;
-  });
+
+    // A key after the leader is used up, also when it does nothing, such as Esc: it
+    // must not type into the input. opencode does the same.
+    return afterLeader;
+  }, { afterLeader: true });
 
   const activeServer = snapshot.active
     ? snapshot.servers.find((s) => s.id === snapshot.active!.serverId)
@@ -572,6 +595,7 @@ export function App({
               pinCount={snapshot.pins.length}
               update={snapshot.update}
               copied={copied}
+              lagThreshold={lagThreshold}
             />
           </>
         )}

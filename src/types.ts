@@ -18,6 +18,8 @@ export interface ServerConfig {
   port?: number;
   tls?: boolean;
   nick: string;
+  /** Nicks to try at login, in order, when `nick` is refused, before honk adds "_" to it (#364). */
+  altNicks?: string[];
   username?: string;
   realname?: string;
   password?: string;
@@ -105,6 +107,11 @@ export interface AppConfig {
   ctcpReplies?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
+  /**
+   * The status bar shows the lag to the active server when it is above this many
+   * seconds: 1 when unset. 0 shows it always, false never. honk measures it either way.
+   */
+  lagThreshold?: number | false;
   /**
    * DCC: files and chats that other people offer you, straight from their computer.
    * Off unless "dcc": { "enabled": true }, since accepting shows the sender your IP
@@ -358,6 +365,14 @@ export interface ServerState {
    * on your nick. Unset until the server says, and again when the connection ends.
    */
   userModes?: string;
+  /**
+   * The round trip time of the last lag probe, in ms: a PING honk sends every 30 s.
+   * Through a Bouncer, it is the lag to the Bouncer. Unset until the first PONG, and
+   * again when the connection ends.
+   */
+  lagMs?: number;
+  /** When the lag probe that has no PONG yet went (Date.now() ms). The status bar shows the wait growing. */
+  lagWaitingSince?: number;
 }
 
 /** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */

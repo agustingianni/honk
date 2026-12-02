@@ -389,12 +389,12 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 | Ctrl+K | Open or close the omnibox: switch buffers, join channels, run actions |
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
-| Alt+U | Show or hide the user list |
-| Alt+L | List and search the channels on this server (see [Channel list](#channel-list)) |
+| Alt+U, Ctrl+X U | Show or hide the user list |
+| Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](#channel-list)) |
 | Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](#image-previews)) |
-| Alt+W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
-| Alt+Up, Alt+Down | Go to the previous or next buffer, in sidebar order |
-| Alt+1 to Alt+9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
+| Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
+| Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
+| Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
 | Tab, Shift+Tab | Complete a nick, channel or command. With one match, it goes in at once. With several, a list shows them and filters as you type: Tab, Shift+Tab, Up and Down move in it, Enter puts the selected match in, Esc closes it. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
@@ -403,6 +403,13 @@ On a narrow screen it shows what fits, the arguments first. Flags such as
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
 runs it, and Esc closes the omnibox.
+
+Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W
+closes the buffer, and Ctrl+X 1 goes to pin 1. While honk waits for the second
+key, the status bar lists them. It waits 2 seconds, and Esc stops it. The second
+key never goes into the input line, also when it does nothing. Every Alt key has
+one of these, because the second key is a plain key: it works in every terminal,
+also where Option types characters, as it does by default on a Mac.
 
 #### Change the keys
 
@@ -417,6 +424,12 @@ Set `"keys"` in the config file to give an action other keys:
   }
 }
 ```
+
+`"<leader>w"` is the leader key, then W, and `"leader"` sets the leader key
+itself, such as `"leader": "ctrl+g"`. After the leader, a plain key such as
+`"<leader>q"` is fine: it never types into the input line. The leader key works
+in the chat view, so the channel list's keys can't start with `<leader>`, and
+Ctrl+C, Ctrl+Z, Ctrl+H, Ctrl+I, Ctrl+M and Ctrl+J stay out after it too.
 
 An action you leave out keeps its keys. `"none"`, `false` or `[]` leave an action
 with no key. A string can hold several keys with commas, such as
@@ -448,16 +461,17 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 
 | Action | Keys | What it does |
 |---|---|---|
+| `leader` | Ctrl+X | Start a key in two parts, such as Ctrl+X W |
 | `omnibox` | Ctrl+K | Open or close the omnibox |
 | `search` | Ctrl+F | Search your chat logs |
 | `preview` | Ctrl+O | Offer the newest image link |
 | `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
-| `toggleUserList` | Alt+U | Show or hide the user list |
-| `listChannels` | Alt+L | List the channels on this server |
-| `closeBuffer` | Alt+W | Close this channel or DM |
-| `previousBuffer` | Alt+Up | Go to the buffer above |
-| `nextBuffer` | Alt+Down | Go to the buffer below |
-| `pin1` to `pin9` | Alt+1 to Alt+9 | Go to the 1st to 9th pinned buffer |
+| `toggleUserList` | Alt+U, Ctrl+X U | Show or hide the user list |
+| `listChannels` | Alt+L, Ctrl+X L | List the channels on this server |
+| `closeBuffer` | Alt+W, Ctrl+X W | Close this channel or DM |
+| `previousBuffer` | Alt+Up, Ctrl+X Up | Go to the buffer above |
+| `nextBuffer` | Alt+Down, Ctrl+X Down | Go to the buffer below |
+| `pin1` to `pin9` | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th pinned buffer |
 | `reloadChannels` | Ctrl+R | In the channel list: ask the server for the list again |
 | `smallChannels` | Ctrl+S | In the channel list: show or hide the small channels |
 
@@ -506,7 +520,8 @@ for d = 1, 9 do
 end
 ```
 
-Without the setting, use the omnibox instead: pick "Server: List Channels",
+Without the setting, use the leader key, such as Ctrl+X W or Ctrl+X 1 (see
+[Keys](#keys)). Or use the omnibox: pick "Server: List Channels",
 "View: Toggle User List" or "Close", type `/list`, or type part of a pinned
 buffer's name to go to it.
 
@@ -539,8 +554,9 @@ there instead, and a click on it unpins the row. With `--ascii`, the marks are
 ```
 
 With more than one server, a pinned row shows its server's `id` after its name.
-Alt+1 to Alt+9 go to the 1st to 9th pinned row, on any server, also with the
-sidebar hidden. The status bar names the keys you can use, such as `Alt+1-3 pins`.
+Alt+1 to Alt+9, or Ctrl+X 1 to Ctrl+X 9, go to the 1st to 9th pinned row, on any
+server, also with the sidebar hidden. The status bar names the keys you can use,
+such as `Alt+1-3 pins`, or `^X 1-3 pins` on macOS.
 A pinned row has no close mark, and Alt+W and a middle click don't close it.
 `/close` and `/part` do, and they also remove the pin. A kick keeps it.
 
@@ -617,10 +633,27 @@ curl -fL -o ~/.config/honk/config.json \
   https://raw.githubusercontent.com/agustingianni/honk/main/honk.example.json
 ```
 
-Each server takes `id`, `host`, `nick`, and optionally `port`, `tls`,
+Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+
+When the server refuses your `nick` at login, because someone else has it or
+the server holds it, honk tries each nick in `altNicks`, in order. When the
+server refuses them all, honk adds `_` to your nick, up to three times, and
+then stops. honk never sends the same nick twice at one login. When the server
+calls your nick erroneous (432), which some servers do for a nick held for
+services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved config keep your `nick`.
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose", "altNicks": ["goose_", "gooseirc"] }
+```
+
+```
+433 goose    -> NICK goose_
+433 goose_   -> NICK gooseirc
+001 gooseirc    (you are gooseirc)
+```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
 `authMethod` `sasl` or `NickServ` without a `password` (in the config, or from
@@ -673,9 +706,13 @@ certificate changes, someone may be between you and the server, so you check
 the new value and change the config yourself.
 
 honk sends `password` and `serverPassword` without TLS only to a server on
-your own machine, your private network or a VPN: an address such as
-`127.0.0.1`, `192.168.x.x`, `10.x.x.x` or Tailscale's `100.x.x.x`, or one in
-the same subnet as your machine, such as your LAN's global IPv6 addresses. The
+your own machine or your private network: an address such as `127.0.0.1`,
+`192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x` (Docker's networks),
+or an IPv6 address in `fc00::/7`. A global address is not enough, even in the
+same subnet as your machine: on a VPS that is another customer. Nor is
+`100.64.x.x` to `100.127.x.x`, which ISPs share between customers and some
+VPNs also use. For a bouncer reached at such an address, or at a global IPv6
+address, turn TLS on or set `"allowPlaintextPassword": true` on that server. The
 name does not matter, only the address honk connects to. That covers the SASL login, the server password, and the NickServ IDENTIFY. To
 a public address without TLS, anyone on the network path could read them, so
 honk first sends only `CAP LS`, which holds no secret. If the server offers STS
@@ -979,6 +1016,24 @@ talking:
 So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
+
+### Lag
+
+Every 30 seconds honk sends the server a PING and times how long the PONG takes
+to come back. When that lag is above 1 second, the status bar shows it after
+your nick, such as `nick: goose  lag 1.4s`. Above 5 seconds it turns yellow.
+While a PONG is late, the number keeps growing each second, so a link that
+stopped working shows it. Through a bouncer such as soju or ZNC, this is the
+lag to the bouncer, not to the network behind it.
+
+To show the lag only above another number of seconds:
+
+```json
+{ "lagThreshold": 3, "servers": [] }
+```
+
+`0` shows it all the time, and `false` never. honk measures the lag either way.
+Restart honk after you change it.
 
 ### Mouse
 
