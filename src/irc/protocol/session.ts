@@ -228,8 +228,16 @@ export interface SessionOptions {
   readonly realname?: string;
   /** The account password, used as `authMethod` says. Same names as honk's config. */
   readonly password?: string;
+  /**
+   * Reads `password` at the start of each attempt, such as from a password manager
+   * (#429). A throw stops the Session with the fatal "password-command": its message is
+   * what the user sees, so it must never hold the password.
+   */
+  readonly readPassword?: (signal: AbortSignal) => Promise<string>;
   /** PASS, sent before NICK. */
   readonly serverPassword?: string;
+  /** The same as readPassword, for `serverPassword`. */
+  readonly readServerPassword?: (signal: AbortSignal) => Promise<string>;
   /** Default: "sasl" when there is a password. */
   readonly authMethod?: AuthMethod;
   /**
@@ -739,7 +747,8 @@ export class Session implements Disposable {
    * account made on this connection with REGISTER, which logged us in already.
    */
   useLogin(account: string, password: string): void {
-    this.o = { ...this.o, username: account, password, authMethod: "sasl" };
+    // The new account's password, not the one the command reads.
+    this.o = { ...this.o, username: account, password, authMethod: "sasl", readPassword: undefined };
   }
 
   /** The account for SASL PLAIN, SCRAM and NickServ: the username, as honk uses it today. */
@@ -799,6 +808,14 @@ export class Session implements Disposable {
     const { target, stsUntil, sts } = this.target();
     const tlsFromSts = stsUntil !== undefined;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
+    try {
+      await this.readPasswords(signal);
+    } catch (e) {
+      if (signal.aborted) return;
+      const text = e instanceof Error ? e.message : String(e);
+      return this.end(ac, { why: text, fatal: { code: "password-command", text } });
+    }
+    if (signal.aborted) return;
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -859,6 +876,17 @@ export class Session implements Disposable {
     } finally {
       link.close();
     }
+  }
+
+  /** Runs readPassword and readServerPassword, for this attempt and the next ones until a new read. */
+  private async readPasswords(signal: AbortSignal): Promise<void> {
+    const { readPassword, readServerPassword } = this.o;
+    const [password, serverPassword] = await Promise.all([readPassword?.(signal), readServerPassword?.(signal)]);
+    this.o = {
+      ...this.o,
+      ...(password !== undefined ? { password } : {}),
+      ...(serverPassword !== undefined ? { serverPassword } : {}),
+    };
   }
 
   /**

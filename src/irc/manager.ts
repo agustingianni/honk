@@ -156,6 +156,7 @@ import type { Log } from "../log/log.ts";
 import { defaultConfigPath } from "../config.ts";
 import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
+import { runPasswordCommand } from "../passwordCommand.ts";
 import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
@@ -531,6 +532,9 @@ function sessionLogin(cfg: ServerConfig) {
     realname: cfg.realname || cfg.nick,
     ...(cfg.password !== undefined ? { password: cfg.password } : {}),
     ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+    // A password next to the command came from /register: it is the newer one.
+    ...(cfg.passwordCommand && cfg.password === undefined ? { passwordCommand: cfg.passwordCommand } : {}),
+    ...(cfg.serverPasswordCommand ? { serverPasswordCommand: cfg.serverPasswordCommand } : {}),
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
@@ -1350,8 +1354,11 @@ export class IrcManager {
   private openConnection(serverId: string, server: ServerState): Connection {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
+    const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
-      ...sessionLogin(cfg),
+      ...login,
+      ...(passwordCommand ? { readPassword: (signal) => runPasswordCommand(passwordCommand, { signal }) } : {}),
+      ...(serverPasswordCommand ? { readServerPassword: (signal) => runPasswordCommand(serverPasswordCommand, { key: "serverPasswordCommand", signal }) } : {}),
       port,
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
@@ -3867,16 +3874,17 @@ export class IrcManager {
       port,
       tls,
       nick: config.nick,
-      username: config.username,
-      password: config.password,
-      authMethod: config.authMethod,
+      // A server with passwordCommand keeps the login of its config entry (#429).
+      ...(config.passwordCommand ? {} : { username: config.username, password: config.password, authMethod: config.authMethod }),
       channels,
       tlsFingerprint: config.tlsFingerprint,
       ignore: config.ignore,
     });
+    // A /register on such a server made a password that honk can't save.
+    const unsaved = config.passwordCommand !== undefined && this.loginByCommand.has(serverId);
     let result: SaveResult;
     try {
-      const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
+      const changed = { login: this.loginByCommand.has(serverId) && !config.passwordCommand, pin: this.pinnedByCommand.has(serverId) };
       result = saveServerToConfig(path, entry, changed);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
@@ -3889,13 +3897,16 @@ export class IrcManager {
     }
     // The file holds the login from the command now.
     this.loginByCommand.delete(serverId);
-    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    const note = unsaved
+      ? [{ text: `honk did not save the password: ${server.name} reads it with passwordCommand. Store the new password where that command reads it.`, kind: "system" as const }]
+      : [];
+    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }, ...note];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
     this.ownedByFile(serverId);
     this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
+    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }, ...note];
   }
 
   /**
