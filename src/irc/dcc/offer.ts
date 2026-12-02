@@ -13,7 +13,7 @@
  * to the address is address.ts, and the file name on disk is fileName.ts. The offer
  * comes from anyone, so every field is checked here before it is used: an address is
  * an IP address (never a host name, which would need a DNS lookup), and each number
- * is digits only and in its range. This is the code that sending files (#385) shares.
+ * is digits only and in its range. Sending files (send.ts) builds its offers with offerText.
  */
 
 import { isIPv4, isIPv6 } from "node:net";

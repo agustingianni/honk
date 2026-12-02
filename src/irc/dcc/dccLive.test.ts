@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DccChatPeer, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
+import { DccChatPeer, DccFileReceiver, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { IrcManager } from "../manager.ts";
 import { DEFAULT_DCC } from "./settings.ts";
+import { DEFAULT_TIMEOUTS } from "./transfer.ts";
 
 /**
  * Two clients on one FakeIrcd: goose (honk, which receives) and bob (another honk,
@@ -24,13 +25,13 @@ describe("DCC between two clients through fakeircd", () => {
   const texts = (m: IrcManager, buffer: string) => server(m).buffers[buffer]?.messages.map((x) => x.text) ?? [];
   const all = (m: IrcManager) => Object.values(server(m).buffers).flatMap((b) => b.messages.map((x) => x.text));
 
-  async function connect(nick: string, dcc?: Partial<DccSettings>): Promise<IrcManager> {
+  async function connect(nick: string, dcc?: Partial<DccSettings>, offerMs?: number): Promise<IrcManager> {
     // A scratch config file, which /ignore writes to.
     const configPath = join(tempDir("dcc-config"), "config.json");
     writeFileSync(configPath, '{ "servers": [ { "id": "alpha", "host": "127.0.0.1" } ] }\n');
     const m = new IrcManager({
       configPath,
-      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { connectMs: 2000, idleMs: 2000 } } : {}),
+      ...(dcc ? { dcc: { ...DEFAULT_DCC, downloads, ...dcc }, dccTimeouts: { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 2000, ...(offerMs ? { offerMs } : {}) } } : {}),
     });
     m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: false, nick, channels: [], autoConnect: false });
     await m.connectServer("alpha");
@@ -145,5 +146,75 @@ describe("DCC between two clients through fakeircd", () => {
     await Bun.sleep(50);
     expect(sender.connections).toBe(0);
     sender.stop();
+  });
+
+  /** A file of `size` bytes to send: its path and data. */
+  function localFile(name: string, size: number) {
+    const path = join(tempDir("dcc-send"), name);
+    const data = new Uint8Array(size).map((_, i) => (i * 11) % 256);
+    writeFileSync(path, data);
+    return { path, data };
+  }
+
+  /** The DCC offers goose sent bob, as the server got them: the CTCP text. */
+  const offersToBob = () =>
+    irc.received.filter((l) => l.command === "PRIVMSG" && l.params[0] === "bob" && l.params[1]?.startsWith("\x01DCC SEND")).map((l) => l.params[1]!.slice(1, -1));
+
+  test("goose sends a file to bob with /dcc send, and bob accepts it (active DCC)", async () => {
+    const sender = await connect("sender", { enabled: true, passive: "never", ports: [0, 0] });
+    const { path, data } = localFile("report.bin", 400_000);
+    sender.handleInput(`/dcc send bob ${path}`);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("Offering report.bin (390.6 KB) to bob from 127.0.0.1 port ")));
+    // bob is a honk with DCC off: the offer only says so.
+    await until(() => texts(bob, "*status").some((t) => t.startsWith("sender offered the file report.bin (390.6 KB) over DCC. DCC is off")));
+    // goose has DCC on, with allowLan: it accepts the file of a sender on 127.0.0.1.
+    sender.handleInput(`/dcc send goose ${path}`);
+    await until(() => texts(goose, "*status").some((t) => /^sender \(.+\) offers the file report.bin \(390.6 KB\) from 127.0.0.1\. /.test(t)));
+    goose.handleInput("/dcc accept 1");
+    await until(() => texts(goose, "*status").some((t) => t.startsWith("Saved report.bin from sender")));
+    expect(new Uint8Array(readFileSync(join(downloads, "report.bin")))).toEqual(data);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("Sent report.bin to goose (390.6 KB, ")));
+    expect(texts(sender, "*status")).toContain("goose connected from 127.0.0.1: sending report.bin.");
+    sender.handleInput("/dcc close 1");
+    sender.disconnectAll();
+  });
+
+  test("goose sends a file by passive DCC, and connects to bob's answer", async () => {
+    // 127.0.0.1 is a private address: passive, with "auto".
+    const sender = await connect("sender", { enabled: true, allowLan: true });
+    const { path, data } = localFile("notes.txt", 5000);
+    sender.handleInput(`/dcc send bob ${path}`);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("Offering notes.txt (4.9 KB) to bob by passive DCC, since your address 127.0.0.1 is private")));
+    await until(() => offersToBob().length === 1);
+    const [name, address, port, size, token] = offersToBob()[0]!.split(" ").slice(2);
+    expect([name, address, port, size]).toEqual(["notes.txt", "2130706433", "0", "5000"]);
+    const receiver = await DccFileReceiver.listen();
+    // An answer played back from history is old: honk does not connect.
+    irc.sendRaw("BATCH +h1 chathistory sender");
+    irc.sendRaw(`@batch=h1;time=2026-12-01T14:00:00.000Z :bob!b@fake.host PRIVMSG sender :\x01${receiver.answer("notes.txt", 5000, token!)}\x01`);
+    irc.sendRaw("BATCH -h1");
+    // Nor to carol's answer with the same token.
+    irc.sendRaw(`:carol!c@fake.host PRIVMSG sender :\x01${receiver.answer("notes.txt", 5000, token!)}\x01`);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("carol (c@fake.host) offers the file notes.txt")));
+    expect(receiver.connections).toBe(0);
+    // bob's live answer.
+    bob.handleInput(`/ctcp sender ${receiver.answer("notes.txt", 5000, token!)}`);
+    expect(new Uint8Array(await receiver.finished)).toEqual(data);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("Sent notes.txt to bob (4.9 KB, ")));
+    expect(texts(sender, "*status")).toContain(`bob answered: connecting to 127.0.0.1 port ${receiver.port}...`);
+    expect(texts(sender, "*status")).toContain("Connected to bob: sending notes.txt.");
+    receiver.stop();
+    sender.disconnectAll();
+  });
+
+  test("an offer nobody takes ends after the wait, and /dcc close cancels one", async () => {
+    const sender = await connect("sender", { enabled: true, passive: "never", ports: [0, 0] }, 200);
+    sender.handleInput(`/dcc send bob ${localFile("a.txt", 10).path}`);
+    await until(() => texts(sender, "*status").at(-1) === "a.txt was not sent to bob: nobody connected in 0 seconds.");
+    sender.handleInput(`/dcc send bob ${localFile("b.txt", 10).path}`);
+    await until(() => texts(sender, "*status").some((t) => t.startsWith("Offering b.txt")));
+    sender.handleInput("/dcc close 2");
+    await until(() => texts(sender, "*status").at(-1) === "b.txt was not sent to bob: you closed it.");
+    sender.disconnectAll();
   });
 });

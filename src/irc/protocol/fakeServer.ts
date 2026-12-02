@@ -74,6 +74,7 @@ export function fakeServer(): FakeServer {
         },
         close,
         peer: server.peer,
+        local: "127.0.0.1",
       };
       return link;
     },

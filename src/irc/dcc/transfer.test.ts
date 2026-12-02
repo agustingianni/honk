@@ -3,10 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { tempDir } from "../../testTempDir.ts";
 import { downloadFolder, openDownload } from "./fileName.ts";
-import { ackBytes, FileReceive, type TransferEnd } from "./transfer.ts";
+import { ackBytes, DEFAULT_TIMEOUTS, FileReceive, type TransferEnd } from "./transfer.ts";
 
 /** Receives from `sender` into a new file; resolves with how it ended and the path of its .part. */
-function receive(sender: DccFileSender, size: number, timeouts = { connectMs: 2000, idleMs: 2000 }) {
+function receive(sender: DccFileSender, size: number, timeouts = { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 2000 }) {
   const { fd, part: path, discard } = openDownload(downloadFolder(tempDir("dcc")), "notes.txt", async () => undefined);
   return new Promise<{ end: TransferEnd; path: string }>((resolve) => {
     new FileReceive({ address: "127.0.0.1", port: sender.port, size, fd, discard, timeouts, done: (end) => resolve({ end, path }) });
@@ -48,7 +48,7 @@ describe("FileReceive", () => {
 
   test("an idle transfer times out, and the file is deleted", async () => {
     const sender = await DccFileSender.start(Buffer.from("hello"), { silent: true });
-    const { end, path } = await receive(sender, 5, { connectMs: 2000, idleMs: 200 });
+    const { end, path } = await receive(sender, 5, { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 200 });
     expect(end.ok).toBe(false);
     expect(end.ok === false && end.reason).toMatch(/^nothing came for/);
     expect(existsSync(path)).toBe(false);

@@ -1,18 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { DccChatPeer, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
+import { DccChatPeer, DccFileReceiver, DccFileSender } from "../../../dev/fakeircd/dccPeer.ts";
 import { until } from "../../../dev/fakeircd/testing.ts";
 import { fakeClock } from "../../fakeClock.ts";
 import { tempDir } from "../../testTempDir.ts";
 import type { DccSettings } from "../../types.ts";
 import { MAX_CHAT_LINES_PER_SECOND } from "./chat.ts";
 import { DEFAULT_DCC } from "./settings.ts";
+import { DEFAULT_TIMEOUTS, type DccTimeouts } from "./transfer.ts";
 import { Dcc, OFFER_BURST, OFFER_TTL_MS, OFFER_WINDOW_MS } from "./dcc.ts";
 
 /** A Dcc on a fake clock; `shown` holds each line as it would show. */
-function setup(settings: Partial<DccSettings> = {}) {
+function setup(settings: Partial<DccSettings> = {}, timeouts: Partial<DccTimeouts> = {}) {
   const shown: string[] = [];
+  /** Each CTCP honk sent: "bob DCC SEND ...". */
+  const sent: string[] = [];
+  /** honk's address on the server connection. */
+  const local: { address: string | undefined } = { address: "127.0.0.1" };
+  const hosts = new Map<string, string>();
   const downloads = join(tempDir("dcc"), "downloads");
   const clock = fakeClock(1_000_000);
   const dcc = new Dcc(
@@ -21,13 +27,20 @@ function setup(settings: Partial<DccSettings> = {}) {
       openChat: (_id, nick) => `=${nick}`,
       chatLine: (_id, buffer, from, text, action) => void shown.push(`${buffer} <${from}> ${action ? "* " : ""}${text}`),
       chatNote: (_id, buffer, text) => void shown.push(`${buffer}: ${text}`),
+      sendCtcp: (_id, nick, text) => {
+        sent.push(`${nick} ${text}`);
+        return true;
+      },
+      localAddress: () => local.address,
+      hostOf: (_id, nick) => hosts.get(nick),
+      sameNick: (_id, a, b) => a.toLowerCase() === b.toLowerCase(),
     },
     { ...DEFAULT_DCC, downloads, ...settings },
-    { connectMs: 2000, idleMs: 2000 },
+    { ...DEFAULT_TIMEOUTS, connectMs: 2000, idleMs: 2000, ...timeouts },
     clock,
   );
   const run = (...words: string[]) => dcc.command("lab", words).map((l) => l.text);
-  return { dcc, shown, clock, downloads, run };
+  return { dcc, shown, sent, local, hosts, clock, downloads, run };
 }
 
 /** A file offer from 93.184.216.34 port 5000, of 1200 bytes. */
@@ -241,5 +254,194 @@ describe("DCC on: accepting", () => {
     await until(() => shown.some((l) => l.includes("ended")));
     expect(dcc.chatIn("lab", "=bob")).toBeUndefined();
     peer.stop();
+  });
+});
+
+/** A file named `name` with `size` bytes in a temp folder: its path and data. */
+function localFile(name = "notes.txt", size = 1200) {
+  const path = join(tempDir("dcc-send"), name);
+  const data = new Uint8Array(size).map((_, i) => (i * 31) % 256);
+  writeFileSync(path, data);
+  return { path, data };
+}
+
+/** The fields of the last offer honk sent: [nick, name, address, port, size, token]. */
+function lastOffer(sent: string[]): string[] {
+  const m = /^(\S+) DCC SEND ("[^"]*"|\S+) (\S+) (\d+) (\d+)(?: (\d+))?$/.exec(sent.at(-1) ?? "");
+  if (!m) throw new Error(`no offer in ${JSON.stringify(sent)}`);
+  return m.slice(1);
+}
+
+/** Active DCC on a free port of 127.0.0.1. */
+const ACTIVE = { enabled: true, passive: "never", ports: [0, 0] } as const;
+
+describe("/dcc send", () => {
+  test("with DCC off, says so and names the key", () => {
+    const { run, sent } = setup();
+    expect(run("send", "bob", "/etc/hosts")).toEqual(['DCC is off. To allow it, set "dcc": { "enabled": true } in your config.']);
+    expect(sent).toEqual([]);
+  });
+
+  test("a folder, a missing file, a channel or a bad nick is refused before any offer", () => {
+    const { run, sent } = setup(ACTIVE);
+    const dir = tempDir("dcc-send");
+    expect(run("send", "bob", dir)).toEqual([`Can't send ${dir}: it is a folder.`]);
+    expect(run("send", "bob", join(dir, "nope.txt"))).toEqual([`Can't send ${join(dir, "nope.txt")}: there is no such file.`]);
+    expect(run("send", "#rust", localFile().path)[0]).toStartWith("#rust is not a nick.");
+    expect(run("send", "=bob", localFile().path)[0]).toStartWith("=bob is not a nick.");
+    expect(run("send", "bob\x01", localFile().path)[0]).toStartWith("bob is not a nick.");
+    expect(run("send", "bob")).toEqual(["Usage: /dcc send <nick> <file>"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("active: offers honk's address and port, and the first connection gets the file", async () => {
+    const { run, sent, shown } = setup(ACTIVE);
+    const { path, data } = localFile("my notes.txt", 300_000);
+    expect(run("send", "bob", path)).toEqual([]);
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatch(/^bob DCC SEND "my notes.txt" 2130706433 \d+ 300000$/);
+    const port = Number(lastOffer(sent)[3]);
+    expect(shown.at(-1)).toBe(
+      `Offering my notes.txt (293.0 KB) to bob from 127.0.0.1 port ${port}. The offer shows bob your IP address. honk waits 5 minutes for bob to connect. /dcc close 1 cancels it.`,
+    );
+    expect(run()).toEqual(["1: offering my notes.txt (293.0 KB) to bob, waiting for bob to connect. /dcc close 1 cancels it"]);
+    const bob = DccFileReceiver.connect("127.0.0.1", port);
+    expect(new Uint8Array(await bob.finished)).toEqual(data);
+    await until(() => shown.some((l) => l.startsWith("Sent")));
+    expect(shown).toContain("bob connected from 127.0.0.1: sending my notes.txt.");
+    expect(shown.at(-1)).toMatch(/^Sent my notes.txt to bob \(293.0 KB, .+\/s\)\.$/);
+    expect(run()).toEqual(["No DCC offers or transfers on this server."]);
+  });
+
+  test("a connection from another address than bob's host shows it, and still gets the file", async () => {
+    const { run, sent, shown, hosts } = setup(ACTIVE);
+    hosts.set("bob", "203.0.113.50");
+    run("send", "bob", localFile().path);
+    await until(() => sent.length === 1);
+    const bob = DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3]));
+    await bob.finished;
+    expect(shown).toContain("bob connected from 127.0.0.1, not bob's host 203.0.113.50: sending notes.txt.");
+    // A cloak is no address: nothing to compare.
+    hosts.set("bob", "user/bob");
+    run("send", "bob", localFile().path);
+    await until(() => sent.length === 2);
+    await DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3])).finished;
+    expect(shown).toContain("bob connected from 127.0.0.1: sending notes.txt.");
+  });
+
+  test("nobody connecting ends the offer after the wait", async () => {
+    const { run, sent, shown } = setup(ACTIVE, { offerMs: 100 });
+    run("send", "bob", localFile().path);
+    await until(() => shown.some((l) => l.includes("was not sent")));
+    expect(shown.at(-1)).toBe("notes.txt was not sent to bob: nobody connected in 0 seconds.");
+    const late = DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3]));
+    expect((await late.finished).length).toBe(0);
+  });
+
+  test("/dcc close cancels a waiting offer, and a transfer on its way", async () => {
+    const { run, sent, shown } = setup(ACTIVE);
+    run("send", "bob", localFile().path);
+    await until(() => sent.length === 1);
+    expect(run("close", "1")).toEqual([]);
+    expect(shown.at(-1)).toBe("notes.txt was not sent to bob: you closed it.");
+    run("send", "bob", localFile("big.bin", 10_000_000).path);
+    await until(() => sent.length === 2);
+    const bob = DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3]), { stall: true });
+    await until(() => run()[0]?.startsWith("2: sending big.bin to bob, 0% of 9.5 MB") === true);
+    run("close", "2");
+    expect(shown.at(-1)).toBe("big.bin was not sent to bob: you closed it.");
+    expect(bob.bytes).toBeLessThan(10_000_000);
+    bob.stop();
+  });
+
+  test("the path keeps its spaces, and may be in quotes", async () => {
+    const { dcc, sent } = setup(ACTIVE);
+    const { path } = localFile("my  notes.txt");
+    dcc.command("lab", ["send", "bob", ...path.split(/\s+/)], `send bob ${path}`);
+    await until(() => sent.length === 1);
+    dcc.command("lab", ["send", "bob", `"${path}"`], `send bob "${path}"`);
+    await until(() => sent.length === 2);
+    expect(sent.map((s) => s.split(" ")[3])).toEqual(['"my', '"my']);
+    expect(sent[0]).toContain('"my notes.txt"');
+  });
+
+  test("a DCC REJECT of a long name ends the offer too", async () => {
+    const { dcc, run, sent, shown } = setup(ACTIVE);
+    const long = `${"x".repeat(120)}.txt`;
+    run("send", "bob", localFile(long).path);
+    await until(() => sent.length === 1);
+    dcc.reject("lab", "bob!b@h", `REJECT SEND ${long}`);
+    expect(shown.at(-1)).toEndWith("was not sent to bob: bob declined it.");
+  });
+
+  test("a DCC REJECT from bob ends the offer", async () => {
+    const { dcc, run, sent, shown } = setup(ACTIVE);
+    run("send", "bob", localFile().path);
+    await until(() => sent.length === 1);
+    dcc.reject("lab", "carol!c@h", "REJECT SEND notes.txt");
+    dcc.reject("lab", "bob!b@h", "REJECT SEND other.txt");
+    expect(run()).toHaveLength(1);
+    dcc.reject("lab", "Bob!b@h", "REJECT SEND notes.txt");
+    expect(shown.at(-1)).toBe("notes.txt was not sent to bob: bob declined it.");
+  });
+
+  test("passive: a private address offers port 0 and a token, and bob's answer makes honk connect", async () => {
+    const { dcc, run, sent, shown, local } = setup({ enabled: true, allowLan: true });
+    local.address = "192.168.1.5";
+    const { path, data } = localFile();
+    expect(run("send", "bob", path)).toEqual([
+      "Offering notes.txt (1.2 KB) to bob by passive DCC, since your address 192.168.1.5 is private: bob listens, and honk connects to bob, who then sees your IP address. honk waits 5 minutes for bob's answer. /dcc close 1 cancels it.",
+    ]);
+    const [, , address, port, size, token] = lastOffer(sent);
+    expect([address, port, size]).toEqual(["3232235781", "0", "1200"]);
+    expect(token).toMatch(/^\d+$/);
+    expect(run()).toEqual(["1: offering notes.txt (1.2 KB) to bob, waiting for bob's answer. /dcc close 1 cancels it"]);
+    const bob = await DccFileReceiver.listen();
+    dcc.offer("lab", "bob!b@h", bob.answer("notes.txt", 1200, token!).slice(4));
+    expect(new Uint8Array(await bob.finished)).toEqual(data);
+    await until(() => shown.some((l) => l.startsWith("Sent")));
+    expect(shown).toContain("bob answered: connecting to 127.0.0.1 port " + bob.port + "...");
+    expect(shown).toContain("Connected to bob: sending notes.txt.");
+    bob.stop();
+  });
+
+  test("passive: only bob's live answer with honk's token, to an allowed address, makes honk connect", async () => {
+    const { dcc, run, sent, shown, local } = setup({ enabled: true, passive: "always" });
+    local.address = "192.168.1.5";
+    run("send", "bob", localFile().path);
+    const token = lastOffer(sent)[5]!;
+    const bob = await DccFileReceiver.listen();
+    // Another nick with the token, and bob with another token: an offer like any other.
+    dcc.offer("lab", "carol!c@h", bob.answer("notes.txt", 1200, token).slice(4));
+    dcc.offer("lab", "bob!b@h", bob.answer("notes.txt", 1200, String(Number(token) + 1)).slice(4));
+    // On another server: nothing.
+    dcc.offer("other", "bob!b@h", bob.answer("notes.txt", 1200, token).slice(4));
+    await Bun.sleep(50);
+    expect(bob.connections).toBe(0);
+    expect(run()[0]).toStartWith("1: offering notes.txt");
+    // bob's answer to an address on the LAN, without allowLan: refused, and the offer ends.
+    dcc.offer("lab", "bob!b@h", bob.answer("notes.txt", 1200, token).slice(4));
+    expect(shown.at(-1)).toBe(
+      'notes.txt was not sent to bob: honk refused bob\'s answer: 127.0.0.1 is this computer. To allow those, set "allowLan": true in "dcc" in your config.',
+    );
+    expect(bob.connections).toBe(0);
+    bob.stop();
+  });
+
+  test("passive: an answer to a port below 1024 or to a reserved address is refused", () => {
+    const { dcc, run, sent, shown } = setup({ enabled: true, allowLan: true, passive: "always" });
+    run("send", "bob", localFile().path);
+    dcc.offer("lab", "bob", `SEND notes.txt 2130706433 22 1200 ${lastOffer(sent)[5]}`);
+    expect(shown.at(-1)).toBe("notes.txt was not sent to bob: honk refused bob's answer: port 22 is below 1024.");
+    run("send", "bob", localFile().path);
+    dcc.offer("lab", "bob", `SEND notes.txt 169.254.169.254 5000 1200 ${lastOffer(sent)[5]}`);
+    expect(shown.at(-1)).toContain("169.254.169.254 is a link-local address");
+  });
+
+  test("the offer holds nothing but the cleaned name of the file", async () => {
+    const { run, sent } = setup(ACTIVE);
+    run("send", "bob", localFile("a\x01b\u202Ec \"d\".txt").path);
+    await until(() => sent.length === 1);
+    expect(sent[0]).toMatch(/^bob DCC SEND "abc d.txt" 2130706433 \d+ 1200$/);
   });
 });

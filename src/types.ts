@@ -183,7 +183,24 @@ export interface DccSettings {
    * stranger can't make honk connect to a machine only you can reach.
    */
   allowLan: boolean;
+  /**
+   * The IP address a file you send is offered from, such as "203.0.113.5": the address
+   * of your router, with the ports forwarded to this computer. Unset: the address of the
+   * connection to the server, and passive DCC when that is a private one (see `passive`).
+   */
+  publicAddress?: string;
+  /** The first and last port honk listens on for a file you send. [5000, 5010] when unset. */
+  ports: readonly [number, number];
+  /**
+   * When a file you send goes by passive DCC, where the other side listens and honk
+   * connects: "auto" (the default) when your address is private, "always", or "never".
+   */
+  passive: DccPassive;
 }
+
+/** The values of "passive" in "dcc". */
+export const DCC_PASSIVE = ["auto", "always", "never"] as const;
+export type DccPassive = (typeof DCC_PASSIVE)[number];
 
 /** How someone came or went, in a join, part, or quit Event. */
 export type Move = "join" | "part" | "quit";
