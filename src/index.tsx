@@ -1,9 +1,11 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import { createCliRenderer, type CliRenderer } from "@opentui/core";
 import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotices, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -216,7 +218,12 @@ if (!g.__ircHot) {
   const userThemes = loadUserThemes();
   const themes = allThemes(userThemes.entries);
   const selected = selectTheme(config.theme, themes);
-  const warnings = [...logNotices, ...userThemes.warnings];
+  // Which config file honk read, and a ./honk.json it no longer reads. Not for the demo.
+  const cwdConfig = resolve("honk.json");
+  const configLines = demo
+    ? []
+    : configNotices({ path: configPath, read: existsSync(configPath), cwdConfig: existsSync(cwdConfig) ? cwdConfig : undefined });
+  const warnings = [...configLines, ...logNotices, ...userThemes.warnings];
   if (selected.warning) warnings.push(selected.warning);
   const timeFormat = selectTimeFormat(config.timestamps);
   if (timeFormat.warning) warnings.push(timeFormat.warning);

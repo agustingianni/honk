@@ -44,7 +44,7 @@ Options:
   --password password     log in with SASL
   --sasl                  use SASL (needs --password, or a password or saslExternal in the config)
   --no-tls                connect without TLS
-  --config path           read this config file
+  --config path           read this config file, not ~/.config/honk/config.json
   --theme name            use this color theme, such as nord
   --timestamps format     the time on chat lines: HH:mm, HH:mm:ss, "h:mm a"
                           or none

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { chmodSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { ConfigError, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { ConfigError, configNotices, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -707,5 +707,69 @@ describe("a server on the command line", () => {
     const start = () => load(["ircs://irc.libera.chat/%1B%5D52%3Bc%3BaGk%3D%07x"]);
     expect(start).toThrow(ConfigError);
     expect(start).toThrow("The link's channel has a control or invisible character.");
+  });
+});
+
+describe("which config file honk reads", () => {
+  /**
+   * Runs loadConfig([]) in a new process started in `cwd`, with HOME set to `home`, and
+   * returns the theme and path it read. A process of its own, so the test changes
+   * neither this process's folder nor its HOME.
+   */
+  function loadFrom(cwd: string, home: string): { theme?: string; path?: string } {
+    const script = `import { loadConfig } from ${JSON.stringify(join(import.meta.dir, "config.ts"))};
+const c = loadConfig([]); console.log(JSON.stringify({ theme: c.theme, path: c.path }));`;
+    const run = Bun.spawnSync(["bun", "-e", script], { cwd, env: { ...process.env, HOME: home } });
+    if (run.exitCode !== 0) throw new Error(run.stderr.toString());
+    return JSON.parse(run.stdout.toString());
+  }
+
+  test("without --config, the file in the home folder, never ./honk.json", () => {
+    const home = tempDir("home");
+    const folder = tempDir("cloned");
+    writeFileSync(join(folder, "honk.json"), '{ "theme": "dracula" }');
+    expect(loadFrom(folder, home)).toEqual({});
+    const path = join(home, ".config", "honk", "config.json");
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, '{ "theme": "nord" }');
+    expect(loadFrom(folder, home)).toEqual({ theme: "nord", path });
+  });
+
+  test("--config honk.json reads it, from the folder honk starts in", () => {
+    const folder = tempDir("cloned");
+    writeFileSync(join(folder, "honk.json"), '{ "theme": "dracula" }');
+    const script = `import { loadConfig } from ${JSON.stringify(join(import.meta.dir, "config.ts"))};
+console.log(loadConfig(["--config", "honk.json"]).theme);`;
+    const run = Bun.spawnSync(["bun", "-e", script], { cwd: folder });
+    expect(run.stdout.toString().trim()).toBe("dracula");
+  });
+});
+
+describe("configNotices", () => {
+  const home = "/home/goose";
+  const config = `${home}/.config/honk/config.json`;
+
+  test("names the file honk read, with ~ for the home folder", () => {
+    expect(configNotices({ path: config, read: true }, home)).toEqual(["Read the config from ~/.config/honk/config.json."]);
+    expect(configNotices({ path: "/etc/honk.json", read: true }, home)).toEqual(["Read the config from /etc/honk.json."]);
+  });
+
+  test("says when there is no config file", () => {
+    expect(configNotices({ path: config, read: false }, home)).toEqual(["No config file at ~/.config/honk/config.json."]);
+  });
+
+  test("a ./honk.json honk no longer reads: how to keep using it", () => {
+    expect(configNotices({ path: config, read: true, cwdConfig: `${home}/work/honk.json` }, home)).toEqual([
+      "Read the config from ~/.config/honk/config.json.",
+      "honk no longer reads ~/work/honk.json from the folder it starts in. To use it, start honk with --config ~/work/honk.json, or move it to ~/.config/honk/config.json.",
+    ]);
+  });
+
+  test("no such line with --config: a config you named is the one you meant", () => {
+    const named = `${home}/work/honk.json`;
+    expect(configNotices({ path: named, read: true, cwdConfig: named }, home)).toEqual([
+      "Read the config from ~/work/honk.json.",
+    ]);
+    expect(configNotices({ path: "/tmp/other.json", read: true, cwdConfig: named }, home)).toHaveLength(1);
   });
 });

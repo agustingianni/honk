@@ -492,14 +492,10 @@ export type LoadedConfig = AppConfig & {
 export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig {
   const flags = parseArgs(argv);
 
-  // 1. Check explicit --config or default file locations
-  const candidates: string[] = [];
-  if (typeof flags.config === "string") {
-    candidates.push(resolve(flags.config));
-  } else {
-    candidates.push(resolve("honk.json"));
-    candidates.push(defaultConfigPath());
-  }
+  // 1. The file given with --config, else the one in your home folder. Never a file in
+  // the current folder: one in a folder you cloned could take your place, and /save
+  // would write your passwords into it.
+  const candidates = [typeof flags.config === "string" ? resolve(flags.config) : defaultConfigPath()];
 
   // With --config, that file is the config file even before it exists.
   let config: AppConfig & Pick<LoadedConfig, "addedServer" | "link"> = {
@@ -635,8 +631,31 @@ export function readConfigServers(path: string, argv: readonly string[] = []): S
   return config.servers.filter((s) => s.id !== config.addedServer?.id);
 }
 
-export function defaultConfigPath(): string {
-  return join(homedir(), ".config", "honk", "config.json");
+export function defaultConfigPath(home = homedir()): string {
+  return join(home, ".config", "honk", "config.json");
+}
+
+/**
+ * The lines honk shows in *status at start about its config file: the file it read or
+ * would create, and a ./honk.json it no longer reads. `path` is the config file, `read`
+ * whether it existed, and `cwdConfig` is ./honk.json when that file exists.
+ *
+ *   configNotices({ path: "/home/goose/.config/honk/config.json", read: true }, "/home/goose")
+ *   -> ["Read the config from ~/.config/honk/config.json."]
+ */
+export function configNotices(
+  { path, read, cwdConfig }: { path: string; read: boolean; cwdConfig?: string },
+  home = homedir(),
+): string[] {
+  const shown = (file: string) => (file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file);
+  const lines = [read ? `Read the config from ${shown(path)}.` : `No config file at ${shown(path)}.`];
+  // Only without --config: a config you named is the one you meant.
+  if (cwdConfig && path === defaultConfigPath(home)) {
+    lines.push(
+      `honk no longer reads ${shown(cwdConfig)} from the folder it starts in. To use it, start honk with --config ${shown(cwdConfig)}, or move it to ${shown(path)}.`,
+    );
+  }
+  return lines;
 }
 
 /**

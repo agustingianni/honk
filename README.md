@@ -537,11 +537,19 @@ Missing something you need?
 ## Configuration
 
 To connect to several servers at startup, create a config file. honk reads the
-first one it finds:
+file given with `--config`, else `~/.config/honk/config.json`. At start, it
+says in `*status` which file it read:
 
-1. the file given with `--config`
-2. `./honk.json`
-3. `~/.config/honk/config.json`
+```
+Read the config from ~/.config/honk/config.json.
+```
+
+honk never reads a config file from the folder you start it in. Such a file in
+a folder you cloned could replace your config, and `/save` would write your
+passwords into it. Up to version 0.2, honk read `./honk.json` first; if you
+keep your config there, start honk with `--config honk.json`, or move the file
+to `~/.config/honk/config.json`. honk reminds you in `*status` while
+`./honk.json` exists.
 
 Start from [`honk.example.json`](honk.example.json):
 
