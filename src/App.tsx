@@ -23,6 +23,7 @@ import type { LogSearch } from "./ui/logSearch.ts";
 import type { CopyText } from "./clipboard.ts";
 import { Sidebar, sidebarWidth } from "./ui/Sidebar.tsx";
 import { StatusBar } from "./ui/StatusBar.tsx";
+import { Welcome } from "./ui/Welcome.tsx";
 import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { matches, pinFor } from "./keys.ts";
 import { useKeys } from "./ui/useKeys.ts";
@@ -67,11 +68,14 @@ interface AppProps {
 
 /**
  * The open omnibox. `key` changes each time it opens, so it starts fresh. `search` opens
- * it in search mode with that text; `hitId` selects that hit.
+ * it in search mode with that text; `hitId` selects that hit. `query` opens it in its
+ * main mode with that text typed.
  */
 interface OmniboxOpen {
   key: number;
   search?: string;
+  /** Opens it with this text typed, such as "/" from the welcome screen. */
+  query?: string;
   hitId?: number;
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
@@ -265,6 +269,17 @@ export function App({
     },
     [manager, quit, openSearch, openChannels, openPreview],
   );
+  // A server picked on the welcome screen opens its channel list once it logs in, unless
+  // the omnibox is open by then.
+  const omniboxOpenRef = useRef(omniboxOpen);
+  omniboxOpenRef.current = omniboxOpen;
+  const runFromWelcome = useCallback(
+    (line: string, nick: string) =>
+      manager.runFromWelcome(line, nick, (serverId) => {
+        if (!omniboxOpenRef.current) openChannels(serverId, "");
+      }),
+    [manager, openChannels],
+  );
   const runCommandOn = useCallback(
     (serverId: string, command: string) => {
       if (manager.runCommandOn(serverId, command) === "quit") quit();
@@ -327,7 +342,9 @@ export function App({
   const optionHintShown = useRef(false);
   const optionHint = useCallback(
     (hint: string) => {
-      if (!optionHintShown.current && manager.addNoticeHere(hint)) optionHintShown.current = true;
+      if (optionHintShown.current) return;
+      manager.addNoticeHere(hint);
+      optionHintShown.current = true;
     },
     [manager],
   );
@@ -464,6 +481,9 @@ export function App({
   const nicklistFits =
     users !== undefined && panelsFit(width, NICKLIST_MIN, showSidebar ? SIDEBAR_MIN : 0);
 
+  // With no servers, the welcome screen takes the window: no sidebar, no status bar.
+  const welcomeShown = snapshot.servers.length === 0 && !context;
+
   return (
     <ThemeVersion.Provider value={themeVersion}>
       <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse}>
@@ -473,76 +493,92 @@ export function App({
         height="100%"
         backgroundColor={theme.bgBase}
       >
-        <box flexDirection="row" flexGrow={1} width="100%">
-          {showSidebar && (
-            <Sidebar
-              width={layout.sidebar}
-              servers={snapshot.servers}
-              active={snapshot.active}
-              pins={snapshot.pins}
-              onSelect={selectBuffer}
-              onConnectServer={(serverId) =>
-                void manager.connectServer(serverId)
-              }
-              onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
-              onSetPinned={setPinned}
-            />
-          )}
-
-          {context ? (
-            <ContextView
-              context={context.view}
-              focused={!omniboxOpen && !previewOpen}
-              paneWidth={chatWidth}
-              onBack={closeHit}
-              nickColumnMax={nickColumnMax}
-              server={snapshot.servers.find((s) => s.id === context.view.serverId)}
-            />
-          ) : (
-          <ChatPane
-            server={activeServer}
-            buffer={activeBuffer}
-            inputFocused={!omniboxOpen && !previewOpen}
-            paneWidth={chatWidth}
-            onSubmit={submit}
-            onPasteLines={pasteLines}
-            onSelectUser={selectUser}
-            onJoinChannel={joinChannel}
-            onCompleteChannel={completeChannel}
-            onLoadOlder={loadOlder}
-            onOptionHint={optionHint}
-            nickColumnMax={nickColumnMax}
-            nickColumnMemory={nickColumnMemory}
-            joinPart={joinPart}
-            jump={jumpShown}
+        {welcomeShown ? (
+          <Welcome
+            nick={manager.welcomeNick()}
+            width={width}
+            height={height}
+            focused={!omniboxOpen && !previewOpen}
+            configFile={manager.configFileShown()}
+            notices={snapshot.notices}
+            onRun={runFromWelcome}
+            onCommand={(typed) => openOmnibox({ query: typed })}
           />
-          )}
+        ) : (
+          <>
+            <box flexDirection="row" flexGrow={1} width="100%">
+              {showSidebar && (
+                <Sidebar
+                  width={layout.sidebar}
+                  servers={snapshot.servers}
+                  active={snapshot.active}
+                  pins={snapshot.pins}
+                  onSelect={selectBuffer}
+                  onConnectServer={(serverId) =>
+                    void manager.connectServer(serverId)
+                  }
+                  onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
+                  onSetPinned={setPinned}
+                />
+              )}
 
-          {showNicklist && (
-            <Nicklist
-              width={layout.nicklist}
-              users={activeBuffer!.users}
-              myNick={activeServer?.nick ?? ""}
-              casemapping={casemappingOf(activeServer)}
-              onSelectUser={selectUser}
+              {context ? (
+                <ContextView
+                  context={context.view}
+                  focused={!omniboxOpen && !previewOpen}
+                  paneWidth={chatWidth}
+                  onBack={closeHit}
+                  nickColumnMax={nickColumnMax}
+                  server={snapshot.servers.find((s) => s.id === context.view.serverId)}
+                />
+              ) : (
+              <ChatPane
+                server={activeServer}
+                buffer={activeBuffer}
+                inputFocused={!omniboxOpen && !previewOpen}
+                paneWidth={chatWidth}
+                onSubmit={submit}
+                onPasteLines={pasteLines}
+                onSelectUser={selectUser}
+                onJoinChannel={joinChannel}
+                onCompleteChannel={completeChannel}
+                onLoadOlder={loadOlder}
+                onOptionHint={optionHint}
+                nickColumnMax={nickColumnMax}
+                nickColumnMemory={nickColumnMemory}
+                joinPart={joinPart}
+                jump={jumpShown}
+              />
+              )}
+
+              {showNicklist && (
+                <Nicklist
+                  width={layout.nicklist}
+                  users={activeBuffer!.users}
+                  myNick={activeServer?.nick ?? ""}
+                  casemapping={casemappingOf(activeServer)}
+                  onSelectUser={selectUser}
+                />
+              )}
+            </box>
+
+            <StatusBar
+              server={activeServer}
+              width={width}
+              sidebarFits={sidebarFits}
+              nicklistFits={nicklistFits}
+              pinCount={snapshot.pins.length}
+              update={snapshot.update}
+              copied={copied}
             />
-          )}
-        </box>
-
-        <StatusBar
-          server={activeServer}
-          width={width}
-          sidebarFits={sidebarFits}
-          nicklistFits={nicklistFits}
-          pinCount={snapshot.pins.length}
-          update={snapshot.update}
-          copied={copied}
-        />
+          </>
+        )}
 
         {omnibox && (
           <Omnibox
             key={omnibox.key}
             initialSearch={omnibox.search}
+            initialQuery={omnibox.query}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
             onRequestChannels={requestChannels}

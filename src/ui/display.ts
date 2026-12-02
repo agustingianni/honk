@@ -171,6 +171,20 @@ export function bufferBadge(buf: Pick<BufferState, "kind" | "hasMention" | "unre
   return text ? { text, filled, color: buf.hasMention ? theme.red : theme.accent } : undefined;
 }
 
+/**
+ * The colors of a text input. Set the focused ones too: the input copies them once,
+ * when it is created.
+ */
+export function inputColors() {
+  return {
+    backgroundColor: theme.bgInput,
+    focusedBackgroundColor: theme.bgInput,
+    textColor: theme.fgBright,
+    focusedTextColor: theme.fgBright,
+    placeholderColor: theme.fgMuted,
+  };
+}
+
 export function scrollboxStyle(bg: string) {
   return {
     rootOptions: { backgroundColor: bg },

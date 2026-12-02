@@ -37,7 +37,7 @@ test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then
 
   const app = await renderApp(log);
   try {
-    expect(await app.screen()).toContain("Welcome to honk");
+    expect(await app.screen()).toContain("[ honk dev ]");
 
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
     expect(await app.screen()).toContain("from:alice  in:#rust  on:libera");
@@ -52,7 +52,7 @@ test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then
     expect(screen).toContain("filler 59");
     expect(screen).toContain("the borrow checker is happy");
     expect(screen).toContain("filler 61");
-    expect(screen).not.toContain("Welcome to honk");
+    expect(screen).not.toContain("[ honk dev ]");
 
     await app.escape();
     screen = await app.screen();
@@ -61,14 +61,14 @@ test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then
 
     await app.escape();
     screen = await app.screen();
-    expect(screen).toContain("Welcome to honk");
+    expect(screen).toContain("[ honk dev ]");
     expect(screen).not.toContain("borrow");
   } finally {
     app.destroy();
   }
 });
 
-test("/search typed in the input opens search with its words", async () => {
+test("/search typed on the welcome screen opens search with its words", async () => {
   log.add("libera", { name: "#rust", kind: "channel" }, {
     kind: "message",
     nick: "alice",
@@ -78,9 +78,11 @@ test("/search typed in the input opens search with its words", async () => {
   });
   const app = await renderApp(log);
   try {
-    await act(async () => app.mockInput.typeText("/search lifetimes"));
+    // "/" opens the omnibox, and the rest goes into its input.
+    await act(async () => app.mockInput.typeText("/"));
+    await act(async () => app.mockInput.typeText("search lifetimes"));
     await act(async () => app.mockInput.pressEnter());
-    expect(await app.screen()).toContain("alice: lifetimes again");
+    expect(await app.screenUntil((s) => s.includes("alice: lifetimes again"))).toContain("alice: lifetimes again");
   } finally {
     app.destroy();
   }

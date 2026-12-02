@@ -152,15 +152,6 @@ test("the *status of a disconnected server has a close mark", async () => {
   expect(s.closed).toEqual([STATUS_BUFFER]);
 });
 
-test("the welcome screen's *status has no close mark", async () => {
-  const welcome = lab("disconnected", "");
-  welcome.id = "local";
-  const s = await render(welcome);
-  const y = await s.rowOf(STATUS_BUFFER);
-  await act(() => s.mockMouse.moveTo(3, y));
-  expect((await s.screen())[y]).not.toContain("×");
-});
-
 test("a click on the header of a server honk stopped retrying opens its *status and connects it", async () => {
   const s = await render([lab("error"), oftc("connected")]);
   const y = await s.rowOf("lab");
