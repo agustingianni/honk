@@ -214,6 +214,7 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   },
   { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
+  { name: "echo", args: [rest("<text>")], summary: "Show text in this buffer", more: "Nothing is sent", example: "/echo deploy at 5" },
   {
     name: "search",
     args: [rest("[words]")],

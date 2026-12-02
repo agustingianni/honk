@@ -132,6 +132,41 @@ function setup(buffer = "#rust", caps: string[] = []) {
   return { server, isupport, sent, replies, closed, asked, cleared, pins, added, connected, joining, link, trusted, registering, commands: new Commands(host) };
 }
 
+describe("/echo", () => {
+  test("shows the text in the buffer you are in, and sends nothing", () => {
+    const { sent, replies, commands } = setup();
+    expect(commands.run("echo deploy at 5")).toBeUndefined();
+    expect(replies).toEqual(["system: deploy at 5"]);
+    expect(sent).toEqual([]);
+  });
+
+  test("keeps the spaces as typed, also at the start", () => {
+    const { replies, commands } = setup();
+    commands.run("echo a  b");
+    commands.run("echo    (o.o)");
+    expect(replies).toEqual(["system: a  b", "system:    (o.o)"]);
+  });
+
+  test("only spaces is no text", () => {
+    const { replies, commands } = setup();
+    expect(commands.run("echo    ")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /echo <text>"]);
+  });
+
+  test("with no text, says how to use it, and the input keeps the line", () => {
+    const { replies, commands } = setup();
+    expect(commands.run("echo")).toBe("refused");
+    expect(replies).toEqual(["error: Usage: /echo <text>"]);
+  });
+
+  test("works when the server is not connected", () => {
+    const { link, replies, commands } = setup();
+    link.up = false;
+    commands.run("echo offline note");
+    expect(replies).toEqual(["system: offline note"]);
+  });
+});
+
 describe("Commands", () => {
   test("/clear empties the buffer and says which one, so honk does not fill it again", () => {
     const { server, cleared, commands } = setup();
