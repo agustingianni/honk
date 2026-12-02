@@ -140,6 +140,7 @@ if (!g.__ircHot) {
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
     configPath,
+    startArgs: process.argv.slice(2),
     ...(demo
       ? {}
       : {

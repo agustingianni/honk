@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
@@ -120,11 +120,53 @@ test("a disconnected server takes the new config, and stays disconnected", async
   expect(server("otw")!.config.port).toBe(beta.port);
 });
 
+test("a missing file changes nothing: every server would close", async () => {
+  await startOnAlpha();
+  rmSync(configPath);
+  expect(reload()).toBe(`${configPath} does not exist. Nothing changed.`);
+  expect(ids()).toEqual(["otw"]);
+});
+
+test("a connected server keeps the nick the server knows, such as one from /nick", async () => {
+  await startOnAlpha();
+  m.runCommandOn("otw", "/nick goose2");
+  await until(() => server("otw")?.nick === "goose2");
+  writeConfig([entry("otw", alpha, ["#honk", "#more"])]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await settle();
+  expect(server("otw")!.nick).toBe("goose2");
+  await until(() => alpha.channelList()["#more"]?.includes("goose2") ?? false);
+});
+
+test("the command line still applies: --nick from the start does not reconnect", async () => {
+  alpha = await FakeIrcd.start({ network: "alpha" });
+  beta = await FakeIrcd.start({ network: "beta" });
+  configPath = join(tempDir("reload"), "config.json");
+  const startArgs = ["--server", "127.0.0.1", "--port", String(alpha.port), "--no-tls", "--nick", "other"];
+  m = new IrcManager({ configPath, startArgs });
+  writeConfig([entry("otw", alpha)]);
+  for (const s of readConfigServers(configPath, startArgs)) m.addServer(s);
+  await until(() => alpha.channelList()["#honk"]?.includes("other") ?? false);
+  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+});
+
+test("when the file takes a server you added, the file's pin wins over the one it came with", async () => {
+  configPath = join(tempDir("reload"), "config.json");
+  m = new IrcManager({ configPath });
+  const lab: ServerConfig = { id: "lab", host: "lab.example", port: 6697, tls: true, nick: "goose", channels: [], autoConnect: false };
+  m.addServer({ ...lab, tlsFingerprint: "aa".repeat(32) }, [], {}, "remembered");
+  writeConfig([{ ...lab, tlsFingerprint: "bb".repeat(32) }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated lab.`);
+  await settle();
+  expect(server("lab")!.config.tlsFingerprint).toBe(readConfigServers(configPath)[0]!.tlsFingerprint!);
+});
+
 test("needsReconnect: by the keys a Session reads, and ports by their defaults", () => {
   const a: ServerConfig = { id: "x", host: "irc.example", nick: "goose", channels: ["#a"] };
   expect(needsReconnect(a, { ...a, channels: ["#b"], name: "X" })).toBe(false);
   expect(needsReconnect(a, { ...a, port: 6697, tls: true })).toBe(false);
   expect(needsReconnect(a, { ...a, allowPlaintextPassword: false })).toBe(false);
+  expect(needsReconnect(a, { ...a, host: "IRC.example" })).toBe(false);
   expect(needsReconnect(a, { ...a, port: 6667 })).toBe(true);
   expect(needsReconnect(a, { ...a, username: "goose/otw" })).toBe(true);
   expect(needsReconnect(a, { ...a, password: "hunter2", authMethod: "sasl" })).toBe(true);

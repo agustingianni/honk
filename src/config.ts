@@ -408,7 +408,6 @@ export type LoadedConfig = AppConfig & {
    */
   addedServer?: AddedServer;
   /**
-/**
    * The channels of a URL on the command line, which a web page may have chosen: honk
    * opens their buffers but joins one only when you press Enter there. Their keys are for
    * this run only: never in a config (#319).
@@ -538,14 +537,16 @@ export function loadConfig(argv: string[] = process.argv.slice(2)): LoadedConfig
 }
 
 /**
- * The servers of a config file, with the checks loadConfig makes. Throws a ConfigError
- * for a file honk can't use, so /reload can say why and change nothing. A missing file
- * has no servers.
+ * The servers of the config file at `path`, as a start with the command line `argv` reads
+ * them: --server, --nick and --password still apply to their server. The server that
+ * --server or a URL added, not in the file, is left out. Throws a ConfigError for a file
+ * honk can't use, also a missing one, so /reload can say why and change nothing.
  */
-export function readConfigServers(path: string): ServerConfig[] {
-  const servers = readConfigFile(path)?.servers ?? [];
-  checkServers(servers, path);
-  return servers;
+export function readConfigServers(path: string, argv: readonly string[] = []): ServerConfig[] {
+  if (!existsSync(path)) throw new ConfigError(`${path} does not exist`);
+  // The last --config wins: this file, also when honk started without the flag.
+  const config = loadConfig([...argv, "--config", path]);
+  return config.servers.filter((s) => s.id !== config.addedServer?.id);
 }
 
 /** The checks of each server that need its final settings: after the command line, at start. */
@@ -564,7 +565,6 @@ function checkServers(servers: readonly ServerConfig[], path: string | undefined
     }
   }
 }
-
 
 export function defaultConfigPath(): string {
   return join(homedir(), ".config", "honk", "config.json");
