@@ -19,9 +19,10 @@ test.each([
 
 describe("an address in the subnet of one of this machine's interfaces is local too", () => {
   // HOME: en0 is 192.168.1.20/24 and 2a02:1:2:3::99/64, eth1 is the public 203.0.114.7/24.
-  test.each(["2a02:1:2:3::5", "203.0.114.9", "192.168.86.253", "100.64.0.1", "100.127.255.255"])("%s is local", (address) => {
-    expect(isLocalAddress(address, HOME)).toBe(true);
-  });
+  test.each(["2a02:1:2:3::5", "203.0.114.9", "192.168.86.253", "100.64.0.1", "100.127.255.255", "::ffff:100.70.1.2"])(
+    "%s is local",
+    (address) => expect(isLocalAddress(address, HOME)).toBe(true),
+  );
 
   test.each(["2a02:1:2:4::5", "203.0.115.9", "203.0.113.5", ""])("%s is not", (address) => {
     expect(isLocalAddress(address, HOME)).toBe(false);

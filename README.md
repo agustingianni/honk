@@ -706,9 +706,10 @@ certificate changes, someone may be between you and the server, so you check
 the new value and change the config yourself.
 
 honk sends `password` and `serverPassword` without TLS only to a server on
-your own machine or your private network: an address such as `127.0.0.1`,
-`192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x` (Docker's networks),
-or an IPv6 address in `fc00::/7`. A global address is not enough, even in the
+your own machine or your private network: an address such as `127.0.0.1` or
+`::1`, `192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x` (Docker's
+networks), a link-local `169.254.x.x` or `fe80::`, or an IPv6 address in
+`fc00::/7`. A global address is not enough, even in the
 same subnet as your machine: on a VPS that is another customer. Nor is
 `100.64.x.x` to `100.127.x.x`, which ISPs share between customers and some
 VPNs also use. For a bouncer reached at such an address, or at a global IPv6
