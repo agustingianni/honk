@@ -220,10 +220,7 @@ export interface SessionOptions {
   readonly cert?: string;
   readonly key?: string;
   readonly nick: string;
-  /**
-   * Nicks to try at login, in order, when `nick` is refused, before honk makes one up
-   * (#364). Read at each connect, as `away` is, so a new list needs no new Session (#445).
-   */
+  /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). Read at each connect. */
   readonly altNicks?: () => readonly string[] | undefined;
   /** Also the account name for SASL PLAIN and NickServ. Default: the nick. */
   readonly username?: string;

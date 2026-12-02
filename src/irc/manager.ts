@@ -1300,7 +1300,6 @@ export class IrcManager {
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
       away: () => this.servers.get(serverId)?.away || undefined,
-      // Read at each login, so a reload that changes them needs no reconnect (#445).
       altNicks: () => this.servers.get(serverId)?.config.altNicks,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
