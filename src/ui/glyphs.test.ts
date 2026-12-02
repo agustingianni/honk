@@ -27,6 +27,31 @@ test("only glyphs.ts in src/ui and src/App.tsx holds characters outside ASCII", 
   expect(found).toEqual([]);
 });
 
+/** The lines of `source` that set a border prop by hand, on its own line or in a one-line tag. */
+function borderSetByHand(source: string): number[] {
+  const prop = String.raw`(border|borderStyle|customBorderChars)(?=[=\s>/]|$)`;
+  const byHand = new RegExp(String.raw`^\s*${prop}|<[a-z]\w*\b[^>\n]*\s${prop}`);
+  return source.split("\n").flatMap((line, i) => (byHand.test(line) ? [i + 1] : []));
+}
+
+test("borderSetByHand finds a border prop, not the word border in other text", () => {
+  expect(borderSetByHand(`<box\n  width={3}\n  border\n  borderColor={c}\n>`)).toEqual([3]);
+  expect(borderSetByHand(`<box\n  {...borderProps("rounded")}\n  borderStyle="double"\n>`)).toEqual([3]);
+  expect(borderSetByHand(`<box\n  customBorderChars={glyphs.border}\n>`)).toEqual([2]);
+  expect(borderSetByHand(`<box flexGrow={1} border={["left"]} borderColor={c} />`)).toEqual([1]);
+  expect(borderSetByHand(`<box\n  {...borderProps("rounded")}\n  borderColor={c}\n>`)).toEqual([]);
+  expect(borderSetByHand(`  // Inside the border and the padding.\n  const border = 2;\n<text>a border</text>`)).toEqual([]);
+});
+
+test("every bordered box in src/ui spreads borderProps, so ASCII mode draws ASCII borders", () => {
+  const found: string[] = [];
+  for (const path of new Bun.Glob("**/*.tsx").scanSync(import.meta.dir)) {
+    if (path.endsWith(".test.tsx")) continue;
+    for (const line of borderSetByHand(readFileSync(join(import.meta.dir, path), "utf-8"))) found.push(`${path}:${line}`);
+  }
+  expect(found).toEqual([]);
+});
+
 test("the ASCII set is ASCII, and draws no scrollbar", () => {
   const { border, frame, scrollbar, ...symbols } = ASCII_GLYPHS;
   for (const glyph of [...Object.values(symbols), ...Object.values(border!), ...Object.values(frame)]) {
