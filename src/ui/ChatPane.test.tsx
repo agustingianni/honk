@@ -1325,3 +1325,13 @@ describe("the command hint", () => {
     expect(pane.row()).not.toContain("Join channels");
   });
 });
+
+test("a draft/multiline message shows each of its lines on a row of its own, under the text, with its indent", async () => {
+  const code = { ...message(1), from: "goose", text: 'fn main() {\n    println!("hello");\n}' };
+  const screen = await renderLines({ messages: [message(0), code, { ...message(2), from: "duck" }] });
+  const rows = screen.filter((l) => l.includes("│")).map((l) => l.trimEnd());
+  const text = (row: string) => row.slice(row.indexOf("│") + 2);
+  expect(rows.map(text)).toEqual(["line 0", "fn main() {", '    println!("hello");', "}", "line 2"]);
+  // The rows after the first hang under the text, with no time and no nick.
+  expect(rows[2]!.slice(0, rows[2]!.indexOf("│")).trim()).toBe("");
+});

@@ -156,8 +156,15 @@ function splitSegmentUrls(seg: FormattedSegment): FormattedSegment[] {
  * Parses mIRC formatting codes (\x02 bold, \x1D italic, \x1F underline,
  * \x1E strikethrough, \x11 monospace, \x16 reverse, \x03 color, \x04 hex color,
  * \x0F reset) and splits out URLs.
+ *
+ * The "\n" of a draft/multiline message shows as a space, so the text stays on one
+ * row (a notification, a topic). With `lineBreaks`, for a chat line, it stays a line
+ * break, in a segment of its own, and formatting ends there: each line of the batch
+ * starts fresh for a client without draft/multiline, and honk shows what it shows.
+ *
+ *   parseIrcText("\x02a\nb", { lineBreaks: true }) -> [{ "a", bold }, { "\n" }, { "b" }]
  */
-export function parseIrcText(input: string): FormattedSegment[] {
+export function parseIrcText(input: string, o: { lineBreaks?: boolean } = {}): FormattedSegment[] {
   const rawSegments: FormattedSegment[] = [];
   let bold = false;
   let italic = false;
@@ -190,6 +197,17 @@ export function parseIrcText(input: string): FormattedSegment[] {
     buf = "";
   };
 
+  const reset = () => {
+    bold = false;
+    italic = false;
+    underline = false;
+    strikethrough = false;
+    monospace = false;
+    reverse = false;
+    fg = undefined;
+    bg = undefined;
+  };
+
   for (let i = 0; i < input.length; i++) {
     const code = input.charCodeAt(i);
 
@@ -212,14 +230,7 @@ export function parseIrcText(input: string): FormattedSegment[] {
         break;
       case 0x0f: // Reset all
         flush();
-        bold = false;
-        italic = false;
-        underline = false;
-        strikethrough = false;
-        monospace = false;
-        reverse = false;
-        fg = undefined;
-        bg = undefined;
+        reset();
         break;
       case 0x1e: // Strikethrough
         flush();
@@ -265,7 +276,13 @@ export function parseIrcText(input: string): FormattedSegment[] {
       }
       case 0x0a:
         // The line break of a draft/multiline message: a space keeps its words apart.
-        buf += " ";
+        if (!o.lineBreaks) {
+          buf += " ";
+          break;
+        }
+        flush();
+        reset();
+        rawSegments.push({ text: "\n" });
         break;
       default:
         // Strip other low ASCII control characters (except tab)

@@ -298,7 +298,8 @@ export const MessageRow = memo(function MessageRow({
   // the names in it can be found and underlined. Other lines are a plain body.
   const segments = useMemo(() => {
     if (msg.kind !== "message" && msg.kind !== "action" && msg.kind !== "notice") return undefined;
-    const parsed = parseIrcText(msg.text);
+    // A draft/multiline message keeps its line breaks: a pasted code block keeps its shape.
+    const parsed = parseIrcText(msg.text, { lineBreaks: true });
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...parsed] : parsed;
   }, [msg.kind, msg.text, sender, senderColor, themeVersion]);
