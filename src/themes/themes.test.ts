@@ -19,6 +19,7 @@ import {
   MIN_SELECTION_CONTRAST,
   MIN_TEXT_CONTRAST,
   mix,
+  readabilityProblem,
   schemeToTheme,
   type Theme,
 } from "./scheme.ts";
@@ -49,9 +50,9 @@ function scheme16(palette: Record<string, string> = PALETTE16) {
   return { system: "base16", name: "Test", author: "me", variant: "dark", palette };
 }
 
-function yaml(palette: Record<string, string> = PALETTE16): string {
+function yaml(palette: Record<string, string> = PALETTE16, variant = "dark"): string {
   const lines = Object.entries(palette).map(([k, v]) => `  ${k}: "${v}"`);
-  return `system: "base16"\nname: "Test"\nauthor: "me"\nvariant: "dark"\npalette:\n${lines.join("\n")}\n`;
+  return `system: "base16"\nname: "Test"\nauthor: "me"\nvariant: "${variant}"\npalette:\n${lines.join("\n")}\n`;
 }
 
 describe("bundled themes", () => {
@@ -76,6 +77,8 @@ describe("bundled themes", () => {
         const [worst, surface] = worstContrast(t, color);
         expect(worst, `${label} on ${surface}`).toBeGreaterThanOrEqual(min);
       }
+      // As a user theme, it would load without a warning.
+      expect(readabilityProblem(t)).toBeUndefined();
       // Secondary text (the nicklist), muted text (timestamps, hints) and dim
       // text (join and part lines) get weaker in that order.
       expect(contrast(t.fgMuted, t.bgBase), "fgMuted weaker than fgSecondary").toBeLessThan(
@@ -250,6 +253,41 @@ describe("user themes", () => {
     // A user file replaces the bundled theme with the same id.
     const nord = allThemes(entries).find((t) => t.id === "nord")!;
     expect(nord.source).toBe("user");
+  });
+
+  test("#75: warns once when no accent color is readable on the selected row", () => {
+    // A light theme with a black selection: the selected row (also the new
+    // messages bar) is a mid gray that even the gray text cannot reach 3:1
+    // on. It is worst under the mouse.
+    const palette = {
+      ...PALETTE16,
+      base00: "#ffffff", base02: "#000000", base03: "#909090", base04: "#707070",
+      base05: "#595959", base06: "#595959", base07: "#595959",
+    };
+    const dir = tempDir("themes");
+    writeFileSync(join(dir, "gray.yaml"), yaml(palette, "light"));
+
+    const { entries, warnings } = loadUserThemes(dir);
+    expect(warnings).toEqual([
+      'theme "gray": accents are hard to read on the new messages bar under the mouse (2.3:1); try a softer base02',
+    ]);
+    // The theme still loads, with the same colors as before the warning.
+    const t = entries[0]!.theme;
+    expect(t.accent).toBe("#595959");
+    expect(t.red).toBe("#595959");
+    expect(t.fgMuted).toBe("#636363");
+  });
+
+  test("#75: the warning names the text slot that accents or muted text move toward", () => {
+    const t = builtinThemes()[0]!.theme;
+    // Accents move toward the brightest of base05..base07.
+    expect(readabilityProblem({ ...t, red: t.bgBase })).toBe(
+      "accents are hard to read on the chat (1.0:1); try text colors (base05 to base07) with more contrast",
+    );
+    // Muted text moves toward base05.
+    expect(readabilityProblem({ ...t, fgMuted: t.bgBase })).toBe(
+      "muted text is hard to read on the chat (1.0:1); try a base05 with more contrast",
+    );
   });
 
   test("a missing folder gives no themes and no warnings", () => {
