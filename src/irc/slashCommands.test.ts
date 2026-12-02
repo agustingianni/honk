@@ -158,6 +158,70 @@ describe("Commands", () => {
     expect(replies).toEqual(["system: The topic was too long for one line, so honk cut it to 5 bytes."]);
   });
 
+  describe("TOPICLEN, AWAYLEN, KICKLEN and NICKLEN (#371)", () => {
+    test("a topic at TOPICLEN is set; one byte over is refused, and nothing is sent", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "TOPICLEN=4", "are supported"]);
+      commands.run("topic abcd");
+      commands.run("topic abcde");
+      expect(sent).toEqual(["TOPIC #rust abcd"]);
+      expect(replies).toEqual(["error: The topic can be at most 4 bytes here; this one is 5."]);
+    });
+
+    test("an away message at AWAYLEN is set; one byte over is refused, and honk does not wait for its reply", () => {
+      const { isupport, sent, asked, replies, commands } = setup();
+      isupport.apply(["goose", "AWAYLEN=5", "are supported"]);
+      commands.run("away lunch");
+      commands.run("away dinner");
+      commands.run("away");
+      expect(sent).toEqual(["AWAY lunch", "AWAY"]);
+      expect(asked).toEqual(["away lunch", "away"]);
+      expect(replies).toEqual(["error: The away message can be at most 5 bytes here; this one is 6."]);
+    });
+
+    test("a nick at NICKLEN is sent; one byte over is refused", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "NICKLEN=5", "are supported"]);
+      commands.run("nick gosling");
+      commands.run("nick gooze");
+      expect(sent).toEqual(["NICK gooze"]);
+      expect(replies).toEqual(["error: The nick can be at most 5 bytes here; this one is 7."]);
+    });
+
+    test("a kick reason over KICKLEN is refused before /kickban bans anyone; a short one goes out", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "KICKLEN=4", "are supported"]);
+      commands.run("kick bob spam");
+      commands.run("kick bob spam!");
+      commands.run("kickban bob flood");
+      commands.run("kick bob");
+      expect(sent).toEqual(["KICK #rust bob spam", "KICK #rust bob"]);
+      expect(replies).toEqual([
+        "error: The kick reason can be at most 4 bytes here; this one is 5.",
+        "error: The kick reason can be at most 4 bytes here; this one is 5.",
+      ]);
+    });
+
+    test("the limit counts UTF-8 bytes, not characters", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "TOPICLEN=4", "are supported"]);
+      // "caé" is 3 characters and 4 bytes; "café" is 4 characters and 5 bytes.
+      commands.run("topic caé");
+      commands.run("topic café");
+      expect(sent).toEqual(["TOPIC #rust caé"]);
+      expect(replies).toEqual(["error: The topic can be at most 4 bytes here; this one is 5."]);
+    });
+
+    test("without the tokens, long text goes out as before", () => {
+      const { sent, replies, commands } = setup();
+      const long = "x".repeat(500);
+      commands.run(`away ${long}`);
+      commands.run(`nick ${long}`);
+      expect(sent).toEqual([`AWAY ${long}`, `NICK ${long}`]);
+      expect(replies).toEqual([]);
+    });
+  });
+
   test("/topic with no text asks for the topic and says that you asked", () => {
     const { sent, asked, commands } = setup();
     commands.run("topic");
