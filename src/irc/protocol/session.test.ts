@@ -384,7 +384,7 @@ describe("Session", () => {
     test.each([
       ["100.70.1.2", "the carrier-grade NAT range, which an ISP shares between customers"],
       ["::ffff:100.70.1.2", "the carrier-grade NAT range, written as IPv6"],
-      ["198.51.100.7", "a public address, even next to this machine's own on a VPS"],
+      ["198.51.100.7", "a public address, whatever this machine's interfaces are"],
       ["2a02:1:2:3::5", "a global IPv6 address, even on a home network"],
     ])(
       "to %s (%s), it does not log in",

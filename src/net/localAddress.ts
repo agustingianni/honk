@@ -6,9 +6,10 @@
  *   wrong "yes" leaks the password, so it checks fixed ranges only and never guesses
  *   from this machine's interfaces. On a VPS, the next address in its subnet is another
  *   customer.
- * - isLocalAddress, broad: addressScope calls such an address "lan", and DCC and image
- *   previews refuse it (addressScope.ts). A wrong "yes" only refuses, so it also counts
- *   100.64.0.0/10 and the subnets of this machine's interfaces.
+ * - isLocalAddress, broad: addressScope calls such an address "lan" (addressScope.ts).
+ *   Image previews refuse it, and DCC refuses it unless "allowLan" is on, which is
+ *   your choice to trust your LAN. So it also counts 100.64.0.0/10 and the subnets of
+ *   this machine's interfaces.
  */
 
 import { BlockList, isIP } from "node:net";
@@ -28,12 +29,14 @@ PRIVATE.addSubnet("fc00::", 7, "ipv6");
 PRIVATE.addSubnet("fe80::", 10, "ipv6");
 
 /**
- * Shared address space, 100.64.0.0/10 (RFC 6598): an ISP's carrier-grade NAT, shared
- * between its customers, and also Tailscale's addresses. Not private enough for a
- * password, but not a public host either.
+ * Not private enough for a password, but not a public host either: shared address
+ * space, 100.64.0.0/10 (RFC 6598), which an ISP's carrier-grade NAT shares between its
+ * customers and which Tailscale also uses, and Tailscale's IPv6 range, which sits
+ * inside fc00::/7. A bouncer over Tailscale gets the same answer over IPv4 and IPv6.
  */
 const SHARED = new BlockList();
 SHARED.addSubnet("100.64.0.0", 10, "ipv4");
+SHARED.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
 
 /**
  * True if `address` is on this machine or a private network (see PRIVATE). A password
@@ -42,11 +45,14 @@ SHARED.addSubnet("100.64.0.0", 10, "ipv4");
  *
  *   isPrivateAddress("192.168.86.253") -> true     isPrivateAddress("172.18.0.3") -> true
  *   isPrivateAddress("100.101.102.103") -> false   (carrier-grade NAT, or Tailscale)
+ *   isPrivateAddress("fd7a:115c:a1e0::1") -> false (Tailscale)
  *   isPrivateAddress("203.0.113.5") -> false       isPrivateAddress("localhost") -> false
  */
 export function isPrivateAddress(address: string): boolean {
   const family = isIP(address);
-  return family !== 0 && PRIVATE.check(address, family === 6 ? "ipv6" : "ipv4");
+  if (family === 0) return false;
+  const type = family === 6 ? "ipv6" : "ipv4";
+  return PRIVATE.check(address, type) && !SHARED.check(address, type);
 }
 
 /** The narrowest prefix an interface's subnet may have to count as a LAN. Wider is a VPN pool or worse. */
@@ -56,7 +62,7 @@ const LAN_PREFIX = { ipv4: 16, ipv6: 48 } as const;
 export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
 
 /**
- * True if `address` is private (see isPrivateAddress), in 100.64.0.0/10, or in the
+ * True if `address` is private (see isPrivateAddress), in SHARED, or in the
  * subnet of one of this machine's network interfaces: the same LAN, or the same VPS
  * block. For addressScope, where "local" means refused, so a wide answer is the safe
  * one. Never for a password: see isPrivateAddress.

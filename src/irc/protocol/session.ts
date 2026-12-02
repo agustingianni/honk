@@ -805,7 +805,8 @@ export class Session implements Disposable {
       return this.end(ac, { why: text, code });
     }
     // Anyone on the path reads a password sent without TLS. The check is on the address
-    // the socket reached: a Bouncer at home or over a VPN, by any name, passes. An STS
+    // the socket reached: a Bouncer on this machine or a private network passes, by any
+    // name (isPrivateAddress); a VPN or a global address does not. An STS
     // upgrade made `target` TLS, so it passes too. Without the flag nothing secret goes
     // out: Registration sends CAP LS alone, to see if the server offers STS (#158).
     const plaintextPassword = !target.tls && this.sendsPassword && !isPrivateAddress(link.peer);
