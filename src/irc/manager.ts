@@ -3278,6 +3278,8 @@ export class IrcManager {
     paging.from = next;
     paging.pages++;
     requestTargets(session, next, paging.to, paging.limit);
+    // The Sync marker waits SETTLE_MS for each page, not for all of them.
+    this.logRecorder?.askedTargets(serverId);
   }
 
   /**
