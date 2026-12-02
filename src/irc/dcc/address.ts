@@ -32,12 +32,9 @@
 
 import { BlockList, isIPv4 } from "node:net";
 import { networkInterfaces } from "node:os";
-import { isLocalAddress } from "../protocol/session.ts";
+import { isLocalAddress, type Interfaces } from "../protocol/session.ts";
 
 export type AddressScope = "public" | "lan" | "loopback" | "linklocal" | "blocked";
-
-/** This computer's network interfaces, as os.networkInterfaces() gives them. Tests pass their own. */
-export type Interfaces = NodeJS.Dict<readonly { address: string; cidr: string | null; family: string }[]>;
 
 /** A BlockList of IPv4 and IPv6 subnets, written "10.0.0.0/8" or "fc00::/7". */
 function blockList(subnets: readonly string[]): BlockList {
@@ -49,10 +46,10 @@ function blockList(subnets: readonly string[]): BlockList {
   return list;
 }
 
-/** Loopback, told apart from the rest of isPrivateAddress for the line's wording. */
+/** Loopback: this computer, told apart from the LAN for the line's wording. */
 const LOOPBACK = blockList(["127.0.0.0/8", "::1/128"]);
 
-/** Link-local: only on the network a machine is plugged into. isPrivateAddress counts them too, so this comes before the LAN check. */
+/** Link-local: only on the network a machine is plugged into. */
 const LINK_LOCAL = blockList(["169.254.0.0/16", "fe80::/10"]);
 
 /** IANA special-purpose ranges that are not LAN or loopback, and every multicast range. */
@@ -88,11 +85,13 @@ const GLOBAL_V6 = blockList(["2000::/3"]);
  * at each call, so a network you join later counts too.
  */
 export function addressScope(address: string, interfaces: Interfaces = networkInterfaces()): AddressScope {
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1];
-  const ip = mapped ?? address;
+  // BlockList matches IPv4 rules against "::ffff:8.8.8.8" by itself, but GLOBAL_V6
+  // would then call it blocked: it is outside 2000::/3.
+  const ip = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address)?.[1] ?? address;
   const family = isIPv4(ip) ? "ipv4" : "ipv6";
-  // Link-local first, even for this computer's own fe80:: address: without a zone such
-  // as %lo0, which an offer can't carry, fe80::1 may be the router on en0 as well.
+  // Link-local first: isLocalAddress counts it as LAN, and this computer's own fe80::
+  // address too, since without a zone such as %lo0, which an offer can't carry,
+  // fe80::1 may be the router on en0 as well.
   if (LINK_LOCAL.check(ip, family)) return "linklocal";
   if (LOOPBACK.check(ip, family) || ownAddresses(interfaces).check(ip, family)) return "loopback";
   // The same rule that decides where a password may go in plain text (session.ts):

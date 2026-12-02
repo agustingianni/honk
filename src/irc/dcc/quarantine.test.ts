@@ -13,8 +13,8 @@ describe("quarantine", () => {
     const calls: string[][] = [];
     const run = async (cmd: string[]) => (calls.push(cmd), 0);
     const path = "/tmp/dl/$(rm -rf ~); x.zip";
-    expect(await quarantine(path, { platform: "darwin", now: 1_733_130_000_000, run })).toBeUndefined();
-    expect(calls).toEqual([["/usr/bin/xattr", "-w", "com.apple.quarantine", "0081;674d7710;honk;", path]]);
+    expect(await quarantine(path, { platform: "darwin", run })).toBeUndefined();
+    expect(calls).toEqual([["/usr/bin/xattr", "-w", "com.apple.quarantine", expect.stringMatching(/^0081;[0-9a-f]+;honk;$/), path]]);
   });
 
   test("does nothing on Linux", async () => {

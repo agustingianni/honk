@@ -55,6 +55,8 @@ export const MAX_OFFER_NAME = 1024;
 
 /** A size: at most 15 digits, so it stays below 2^53, the largest whole number a JS number holds. */
 const SIZE = /^\d{1,15}$/;
+/** A token of passive DCC: at most 20 digits. */
+const TOKEN = /^\d{1,20}$/;
 
 /**
  * The offer in the text of a CTCP DCC, which is everything after "DCC ". The file name
@@ -98,7 +100,7 @@ export function parseDccOffer(text: string): ParsedOffer {
   if (type === "CHAT") {
     if (fields.length > 3) return fail("it has more fields than a DCC CHAT has");
     const token = third;
-    if (token !== undefined && !/^\d{1,20}$/.test(token)) return fail("its token is not a number");
+    if (token !== undefined && !TOKEN.test(token)) return fail("its token is not a number");
     return { ok: true, offer: { type, address, port, ...(token !== undefined ? { token } : {}) } };
   }
   if (fields.length > 4) return fail("it has more fields than a DCC SEND has");
@@ -107,7 +109,7 @@ export function parseDccOffer(text: string): ParsedOffer {
     if (!SIZE.test(third)) return fail("its size is not a whole number of bytes");
     size = Number(third);
   }
-  if (fourth !== undefined && !/^\d{1,20}$/.test(fourth)) return fail("its token is not a number");
+  if (fourth !== undefined && !TOKEN.test(fourth)) return fail("its token is not a number");
   return {
     ok: true,
     offer: {

@@ -5,11 +5,11 @@ import { tempDir } from "../../testTempDir.ts";
 import { downloadFolder, openDownload } from "./fileName.ts";
 import { ackBytes, FileReceive, type TransferEnd } from "./transfer.ts";
 
-/** Receives from `sender` into a new file; resolves with how it ended and the path. */
+/** Receives from `sender` into a new file; resolves with how it ended and the path of its .part. */
 function receive(sender: DccFileSender, size: number, timeouts = { connectMs: 2000, idleMs: 2000 }) {
-  const { fd, part: path } = openDownload(downloadFolder(tempDir("dcc")), "notes.txt");
+  const { fd, part: path, discard } = openDownload(downloadFolder(tempDir("dcc")), "notes.txt", async () => undefined);
   return new Promise<{ end: TransferEnd; path: string }>((resolve) => {
-    new FileReceive({ address: "127.0.0.1", port: sender.port, size, fd, path, timeouts, done: (end) => resolve({ end, path }) });
+    new FileReceive({ address: "127.0.0.1", port: sender.port, size, fd, discard, timeouts, done: (end) => resolve({ end, path }) });
   });
 }
 

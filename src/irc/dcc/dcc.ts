@@ -32,7 +32,6 @@
  * - The manager never passes an offer from someone you ignore for "ctcp" (ignore.ts).
  */
 
-import { renameSync, rmSync } from "node:fs";
 import { BlockList, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename } from "node:path";
@@ -44,7 +43,6 @@ import { refusal } from "./address.ts";
 import { DccChat } from "./chat.ts";
 import { type Download, downloadFolder, openDownload, safeFileName } from "./fileName.ts";
 import { formatSize, parseDccOffer, type DccOffer } from "./offer.ts";
-import { quarantine } from "./quarantine.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts } from "./transfer.ts";
 
@@ -60,8 +58,10 @@ const MAX_RUNNING = { SEND: 3, CHAT: 5 } as const;
 /** The longest file name a line shows, in characters. */
 const SHOWN_NAME = 80;
 
+/** Which key turns DCC on. */
+const ENABLE_HINT = 'To allow it, set "dcc": { "enabled": true } in your config.';
 /** Says that DCC is off, and which key turns it on. */
-const DCC_OFF = 'DCC is off. To allow it, set "dcc": { "enabled": true } in your config.';
+const DCC_OFF = `DCC is off. ${ENABLE_HINT}`;
 
 /** A line that /dcc shows. */
 export interface Reply {
@@ -86,9 +86,10 @@ export interface DccHost {
 interface Waiting {
   id: number;
   serverId: string;
+  /** The nick. */
   from: string;
-  /** " (e@93.184.216.34)": who sent it, as the server says, for the lines. "" when unknown. */
-  mask: string;
+  /** "eve!e@93.184.216.34", as the server says, or just the nick when it gave no more. */
+  source: string;
   offer: DccOffer;
   at: number;
 }
@@ -105,16 +106,15 @@ function shownPath(path: string): string {
 }
 
 /**
- * The user and host of a source such as "eve!e@93.184.216.34", as a line shows them
- * after the nick. The server sets the host, so it tells you who sent an offer when
- * anyone can take a nick:
+ * The user and host of a source such as "eve!e@93.184.216.34" (from parseSource), as
+ * a line shows them after the nick. The server sets the host, so it tells you who sent
+ * an offer when anyone can take a nick:
  *
- *   senderMask("eve!e@93.184.216.34") -> " (e@93.184.216.34)"
- *   senderMask("eve!~eve@user/eve")   -> " (~eve@user/eve)"
- *   senderMask("eve")                 -> ""
+ *   senderMask("e", "93.184.216.34")   -> " (e@93.184.216.34)"
+ *   senderMask("~eve", "user/eve")     -> " (~eve@user/eve)"
+ *   senderMask(undefined, undefined)   -> ""
  */
-function senderMask(source: string | undefined): string {
-  const { user, host } = parseSource(source ?? "");
+function senderMask(user: string | undefined, host: string | undefined): string {
   if (!host) return "";
   return ` (${user ? `${shown(user)}@` : ""}${shown(host)})`;
 }
@@ -124,11 +124,10 @@ function senderMask(source: string | undefined): string {
  * names. Not a refusal: NAT, a bouncer, or IPv6 next to IPv4 make that normal. A cloak
  * such as user/eve is no address, so it is never a mismatch.
  *
- *   otherHost("eve!e@203.0.113.50", "93.184.216.34") -> true
- *   otherHost("eve!e@::ffff:93.184.216.34", "93.184.216.34") -> false
+ *   otherHost("203.0.113.50", "93.184.216.34")        -> true
+ *   otherHost("::ffff:93.184.216.34", "93.184.216.34") -> false
  */
-function otherHost(source: string | undefined, address: string): boolean {
-  const host = parseSource(source ?? "").host ?? "";
+function otherHost(host: string, address: string): boolean {
   const family = isIP(host);
   if (family === 0) return false;
   const same = new BlockList();
@@ -157,22 +156,23 @@ export class Dcc {
   ) {}
 
   /**
-   * A live CTCP DCC from `from` to you alone, with its text after "DCC ". `source` is
-   * the whole "nick!user@host", for the lines. The manager never passes one from a
-   * History batch or a playback: those are old, and never acceptable.
+   * A live CTCP DCC to you alone, with its text after "DCC ". `source` is who sent it:
+   * "nick!user@host", or just the nick. The manager never passes one from a History
+   * batch or a playback: those are old, and never acceptable.
    */
-  offer(serverId: string, from: string, text: string, source?: string): void {
+  offer(serverId: string, source: string, text: string): void {
     const parsed = parseDccOffer(text);
     // RESUME and ACCEPT answer an offer of yours, and honk sends none: nothing to show.
     if (!parsed.ok && parsed.type !== "SEND" && parsed.type !== "CHAT") return;
     if (!this.mayShow(serverId)) return;
+    const { name: from, user, host } = parseSource(source);
     const nick = shown(from);
     if (!this.settings.enabled) {
       const type = parsed.ok ? parsed.offer.type : parsed.type;
       const what = parsed.ok && type === "SEND" ? `${describe(parsed.offer)} over DCC` : type === "CHAT" ? "a DCC chat" : "a file over DCC";
       return this.host.show(
         serverId,
-        `${nick} offered ${what}. DCC is off: accepting would show ${nick} your IP address. To allow it, set "dcc": { "enabled": true } in your config.`,
+        `${nick} offered ${what}. DCC is off: accepting would show ${nick} your IP address. ${ENABLE_HINT}`,
         "system",
       );
     }
@@ -185,15 +185,14 @@ export class Dcc {
     this.prune();
     if (this.waiting.length >= MAX_PENDING) this.waiting.shift();
     const id = this.nextId++;
-    const mask = senderMask(source);
-    this.waiting.push({ id, serverId, from, mask, offer, at: this.clock.now() });
+    this.waiting.push({ id, serverId, from, source, offer, at: this.clock.now() });
     const accept =
       offer.type === "SEND"
         ? `Type /dcc accept ${id} to save it in ${shownPath(this.settings.downloads)}, or /dcc decline ${id}.`
         : `Type /dcc accept ${id} to chat, or /dcc decline ${id}.`;
     this.host.show(
       serverId,
-      `${nick}${mask} offers ${describe(offer)} from ${offer.address}${otherHost(source, offer.address) ? `, not ${nick}'s host` : ""}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
+      `${nick}${senderMask(user, host)} offers ${describe(offer)} from ${offer.address}${host && otherHost(host, offer.address) ? `, not ${nick}'s host` : ""}. Accepting connects to ${nick}, who then sees your IP address. ${accept}`,
       "system",
     );
   }
@@ -261,7 +260,8 @@ export class Dcc {
     const lines: string[] = [];
     for (const w of this.waiting) {
       if (w.serverId !== serverId) continue;
-      lines.push(`${w.id}: ${shown(w.from)}${w.mask} offers ${describe(w.offer)}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
+      const { user, host } = parseSource(w.source);
+      lines.push(`${w.id}: ${shown(w.from)}${senderMask(user, host)} offers ${describe(w.offer)}. /dcc accept ${w.id} or /dcc decline ${w.id}`);
     }
     for (const [id, r] of this.running) {
       if (r.serverId !== serverId) continue;
@@ -292,13 +292,14 @@ export class Dcc {
     const i = this.waitingIndex(serverId, id);
     if (i === -1) return say(`There is no DCC offer ${id} on this server. Type /dcc to see the offers.`, "error");
     const w = this.waiting[i]!;
-    const type = w.offer.type;
+    const offer = w.offer;
+    const type = offer.type;
     const max = MAX_RUNNING[type];
     if ([...this.running.values()].filter((r) => r.kind === type).length >= max) {
       const what = type === "SEND" ? `${max} files` : `${max} DCC chats`;
       return say(`honk takes at most ${what} at once. Wait for one to end, or stop one with /dcc close.`, "error");
     }
-    const started = w.offer.type === "SEND" ? this.receive(w, w.offer, rename) : this.chat(w, w.offer);
+    const started = type === "SEND" ? this.receive(w, offer, rename) : this.chat(w, offer);
     if (started.ok) this.waiting.splice(i, 1);
     return started.lines;
   }
@@ -312,6 +313,7 @@ export class Dcc {
   private receive(w: Waiting, offer: Extract<DccOffer, { type: "SEND" }>, rename: string): Started {
     const nick = shown(w.from);
     const size = offer.size!;
+    const show = (text: string, kind: Reply["kind"] = "system") => this.host.show(w.serverId, text, kind);
     let file: Download;
     try {
       file = openDownload(downloadFolder(this.settings.downloads), safeFileName(rename || offer.file));
@@ -319,58 +321,35 @@ export class Dcc {
       return { ok: false, lines: say(`Can't save the file from ${nick}: ${shown((err as Error).message)}.`, "error") };
     }
     const name = shown(basename(file.path));
-    // Marked before any byte comes, so a .part that a crash leaves is marked too. The
-    // rename at the end waits for it: a rename keeps the mark, but xattr on a .part
-    // that is gone already would fail.
-    const marked = quarantine(file.part);
     let shownQuarter = 0;
     const receive = new FileReceive({
       address: offer.address,
       port: offer.port,
       size,
       fd: file.fd,
-      path: file.part,
+      discard: file.discard,
       timeouts: this.timeouts,
       progress: (bytes) => {
         // A line at each quarter of a file of 1 MB or more. /dcc shows the rest.
         const quarter = Math.floor((bytes / size) * 4);
         if (size < 1024 * 1024 || quarter <= shownQuarter || quarter >= 4) return;
         shownQuarter = quarter;
-        this.host.show(w.serverId, `${name} from ${nick}: ${quarter * 25}% of ${formatSize(size)}`, "system");
+        show(`${name} from ${nick}: ${quarter * 25}% of ${formatSize(size)}`);
       },
-      done: (end) => {
+      done: async (end) => {
         this.running.delete(w.id);
         if (!end.ok) {
-          // FileReceive deleted the .part; the empty file that kept the name goes too.
-          rmSync(file.path, { force: true });
-          return this.host.show(
-            w.serverId,
-            `The file ${name} from ${nick} did not arrive: ${shown(end.reason)}. honk deleted the incomplete file.`,
+          return show(`The file ${name} from ${nick} did not arrive: ${shown(end.reason)}. honk deleted the incomplete file.`, "error");
+        }
+        const { error, markError } = await file.complete();
+        if (error) return show(`Can't save ${name} from ${nick}: ${shown(error)}. honk deleted it.`, "error");
+        show(`Saved ${name} from ${nick} (${formatSize(size)}) in ${shownPath(file.path)}.`);
+        if (markError) {
+          show(
+            `honk could not mark ${name} as downloaded from the internet (${shown(markError)}), so macOS will not check it before you open it.`,
             "error",
           );
         }
-        void marked.then((why) => {
-          try {
-            renameSync(file.part, file.path);
-          } catch (err) {
-            try {
-              rmSync(file.part, { force: true });
-              rmSync(file.path, { force: true });
-            } catch {
-              // Something else is at the path now, such as a folder: leave it.
-            }
-            const reason = shown((err as NodeJS.ErrnoException).code ?? (err as Error).message);
-            return this.host.show(w.serverId, `Can't save ${name} from ${nick}: ${reason}. honk deleted it.`, "error");
-          }
-          this.host.show(w.serverId, `Saved ${name} from ${nick} (${formatSize(size)}) in ${shownPath(file.path)}.`, "system");
-          if (why) {
-            this.host.show(
-              w.serverId,
-              `honk could not mark ${name} as downloaded from the internet (${shown(why)}), so macOS will not check it before you open it.`,
-              "error",
-            );
-          }
-        });
       },
     });
     this.running.set(w.id, { kind: "SEND", serverId: w.serverId, from: w.from, name, receive });

@@ -7,7 +7,7 @@
  * A Buffer's name ignores case, the way this server compares names (its CASEMAPPING).
  */
 
-import { casemappingOf, sameNick, STATUS_BUFFER } from "./names.ts";
+import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -242,7 +242,7 @@ export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: bo
 /** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */
 export function canPin(buf: BufferState): boolean {
   // A DCC chat lasts one connection: there would be nothing to pin at the next start.
-  return buf.kind !== "status" && buf.kind !== "dcc";
+  return viaServer(buf.kind);
 }
 
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */

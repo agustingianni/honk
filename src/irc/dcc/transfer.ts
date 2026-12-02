@@ -12,7 +12,7 @@
  *   sender -> 176 bytes         receiver -> 00 00 04 b0   (1200: done, honk closes)
  */
 
-import { unlinkSync, write } from "node:fs";
+import { write } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { closeQuietly } from "./fileName.ts";
 
@@ -81,13 +81,14 @@ export interface FileReceiveOptions {
   port: number;
   /** The size the offer gave. Bytes past it are never written. */
   size: number;
-  /** The open file and its path (the .part of openDownload), to delete it when the transfer fails. */
+  /** The open file: the .part of openDownload. */
   fd: number;
-  path: string;
+  /** Deletes the files of a failed transfer (Download.discard). Called after the fd is closed. */
+  discard: () => void;
   timeouts?: DccTimeouts;
   /** Called after each chunk is on disk, with the bytes so far. */
   progress?: (received: number) => void;
-  /** Called once, when the transfer ends. A failed one has deleted its file. */
+  /** Called once, when the transfer ends. A failed one has called `discard`. */
   done: (end: TransferEnd) => void;
 }
 
@@ -196,11 +197,7 @@ export class FileReceive {
   /** Closes and deletes the incomplete file, and says why the transfer failed. */
   private discard(reason: string): void {
     closeQuietly(this.o.fd);
-    try {
-      unlinkSync(this.o.path);
-    } catch {
-      // Gone already.
-    }
+    this.o.discard();
     this.o.done({ ok: false, reason });
   }
 }

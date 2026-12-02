@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { addressScope, refusal, type AddressScope, type Interfaces } from "./address.ts";
+import type { Interfaces } from "../protocol/session.ts";
+import { addressScope, refusal, type AddressScope } from "./address.ts";
 
 /** A computer with no network interfaces, so only the address ranges decide. */
 const NONE: Interfaces = {};
@@ -39,6 +40,7 @@ describe("addressScope", () => {
       "fe80::1": "linklocal",
       "fe80::1c2b:3aff:fe4d:5e6f": "linklocal",
       "::ffff:192.168.1.1": "lan",
+      "::ffff:8.8.8.8": "public",
       "0.0.0.0": "blocked",
       "224.0.0.1": "blocked",
       "239.255.255.250": "blocked",

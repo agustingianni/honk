@@ -30,13 +30,16 @@ function setup(settings: Partial<DccSettings> = {}) {
   return { dcc, shown, clock, downloads, run };
 }
 
+/** A file offer from 93.184.216.34 port 5000, of 1200 bytes. */
+const NOTES = "SEND notes.txt 1572395042 5000 1200";
+
 const ON = { enabled: true } as const;
 const LAN = { enabled: true, allowLan: true } as const;
 
 describe("DCC off (the default)", () => {
   test("an offer only says that DCC is off, and nothing can accept it", () => {
     const { dcc, shown, run } = setup();
-    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200");
+    dcc.offer("lab", "bob", NOTES);
     expect(shown).toEqual([
       'bob offered the file notes.txt (1.2 KB) over DCC. DCC is off: accepting would show bob your IP address. To allow it, set "dcc": { "enabled": true } in your config.',
     ]);
@@ -54,28 +57,27 @@ describe("DCC off (the default)", () => {
 describe("DCC on: the offer", () => {
   test("waits for /dcc accept, and says what accepting shows", () => {
     const { dcc, shown, run } = setup(ON);
-    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200");
+    dcc.offer("lab", "bob", NOTES);
     expect(shown[0]).toContain("bob offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting connects to bob, who then sees your IP address. Type /dcc accept 1");
     expect(run()).toEqual(["1: bob offers the file notes.txt (1.2 KB). /dcc accept 1 or /dcc decline 1"]);
   });
 
   test("the line shows who sent it, as the server says, and when the host is another address", () => {
     const { dcc, shown, run } = setup(ON);
-    const offer = "SEND notes.txt 1572395042 5000 1200"; // 93.184.216.34
-    dcc.offer("lab", "bob", offer, "bob!b@93.184.216.34");
+    dcc.offer("lab", "bob!b@93.184.216.34", NOTES);
     expect(shown.at(-1)).toStartWith("bob (b@93.184.216.34) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting");
-    dcc.offer("lab", "bob", offer, "bob!~bob@user/bob");
+    dcc.offer("lab", "bob!~bob@user/bob", NOTES);
     expect(shown.at(-1)).toStartWith("bob (~bob@user/bob) offers the file notes.txt (1.2 KB) from 93.184.216.34. Accepting");
-    dcc.offer("lab", "bob", offer, "bob!b@203.0.113.50");
+    dcc.offer("lab", "bob!b@203.0.113.50", NOTES);
     expect(shown.at(-1)).toStartWith("bob (b@203.0.113.50) offers the file notes.txt (1.2 KB) from 93.184.216.34, not bob's host. Accepting");
     expect(run()[2]).toBe("3: bob (b@203.0.113.50) offers the file notes.txt (1.2 KB). /dcc accept 3 or /dcc decline 3");
   });
 
   test("the same address written another way is the sender's host, and a hostile host shows clean", () => {
     const { dcc, shown } = setup(ON);
-    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200", "bob!b@::ffff:93.184.216.34");
+    dcc.offer("lab", "bob!b@::ffff:93.184.216.34", NOTES);
     expect(shown.at(-1)).not.toContain("not bob's host");
-    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200", "bob!b\x1b[31m@evil\u202Ehost");
+    dcc.offer("lab", "bob!b\x1b[31m@evil\u202Ehost", NOTES);
     expect(shown.at(-1)).toStartWith("bob (b[31m@evilhost) offers");
   });
 
@@ -127,7 +129,7 @@ describe("DCC on: the offer", () => {
 
   test("an offer you do not answer expires", () => {
     const { dcc, clock, run } = setup(ON);
-    dcc.offer("lab", "bob", "SEND notes.txt 1572395042 5000 1200");
+    dcc.offer("lab", "bob", NOTES);
     clock.advance(OFFER_TTL_MS);
     expect(run("accept", "1")).toEqual(["There is no DCC offer 1 on this server. Type /dcc to see the offers."]);
   });
@@ -198,7 +200,7 @@ describe("DCC on: accepting", () => {
     sender.stop();
   });
 
-  test("the data goes into a .part until the file is whole, and a stopped one leaves nothing", async () => {
+  test("the data goes into a .part until the file is whole, and one closed with /dcc close leaves nothing", async () => {
     const silent = await DccFileSender.start(Buffer.from("hello"), { silent: true });
     const { dcc, shown, run, downloads } = setup(LAN);
     dcc.offer("lab", "bob", silent.offer("movie.mkv").slice(4));
@@ -211,11 +213,14 @@ describe("DCC on: accepting", () => {
     await until(() => shown.some((l) => l.includes("did not arrive")));
     expect(readdirSync(downloads)).toEqual([]);
     silent.stop();
+  });
 
+  test("a file whose sender stops early leaves nothing", async () => {
     const broken = await DccFileSender.start(Buffer.from("hello world"), { stopAfter: 5 });
+    const { dcc, shown, run, downloads } = setup(LAN);
     dcc.offer("lab", "bob", broken.offer("movie.mkv").slice(4));
-    run("accept", "2");
-    await until(() => shown.filter((l) => l.includes("did not arrive")).length === 2);
+    run("accept", "1");
+    await until(() => shown.some((l) => l.includes("did not arrive")));
     expect(readdirSync(downloads)).toEqual([]);
     broken.stop();
   });

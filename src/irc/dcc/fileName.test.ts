@@ -4,6 +4,9 @@ import { join } from "node:path";
 import { tempDir } from "../../testTempDir.ts";
 import { downloadFolder, insideFolder, MAX_NAME_BYTES, openDownload, safeFileName } from "./fileName.ts";
 
+/** No quarantine mark: these tests look at the files only. */
+const NO_MARK = async () => undefined;
+
 describe("safeFileName", () => {
   test("a path traversal name keeps only its last part, with no leading dot", () => {
     expect(safeFileName("../../.bashrc")).toBe("bashrc");
@@ -45,7 +48,7 @@ describe("safeFileName", () => {
   test("half of a UTF-16 pair becomes U+FFFD, so the file can be saved", () => {
     expect(safeFileName("\uD800.txt")).toBe("\uFFFD.txt");
     const folder = downloadFolder(tempDir("dcc"));
-    const { fd, path } = openDownload(folder, safeFileName("\uD800.txt"));
+    const { fd, path } = openDownload(folder, safeFileName("\uD800.txt"), NO_MARK);
     closeSync(fd);
     expect(path).toBe(join(folder, "\uFFFD.txt"));
   });
@@ -75,7 +78,7 @@ describe("the download folder", () => {
     const folder = downloadFolder(tempDir("dcc"));
     writeFileSync(join(folder, "notes.txt"), "keep me");
     writeFileSync(join(folder, "notes (1).txt"), "keep me too");
-    const { fd, path, part } = openDownload(folder, "notes.txt");
+    const { fd, path, part } = openDownload(folder, "notes.txt", NO_MARK);
     writeSync(fd, "new");
     closeSync(fd);
     expect(path).toBe(join(folder, "notes (2).txt"));
@@ -94,7 +97,7 @@ describe("the download folder", () => {
     const folder = downloadFolder(tempDir("dcc"));
     const target = join(outside, "victim.txt");
     symlinkSync(target, join(folder, "notes.txt"));
-    const { fd, path } = openDownload(folder, "notes.txt");
+    const { fd, path } = openDownload(folder, "notes.txt", NO_MARK);
     closeSync(fd);
     expect(path).toBe(join(folder, "notes (1).txt"));
     expect(existsSync(target)).toBe(false);
@@ -104,7 +107,7 @@ describe("the download folder", () => {
   test("a .part that a crash left keeps its name taken, and is never written over", () => {
     const folder = downloadFolder(tempDir("dcc"));
     writeFileSync(join(folder, "movie.mkv.part"), "half of an old movie");
-    const { fd, path, part } = openDownload(folder, "movie.mkv");
+    const { fd, path, part } = openDownload(folder, "movie.mkv", NO_MARK);
     closeSync(fd);
     expect(path).toBe(join(folder, "movie (1).mkv"));
     expect(part).toBe(join(folder, "movie (1).mkv.part"));
@@ -117,7 +120,7 @@ describe("the download folder", () => {
     const outside = tempDir("dcc-outside");
     const folder = downloadFolder(tempDir("dcc"));
     symlinkSync(join(outside, "victim.txt"), join(folder, "notes.txt.part"));
-    const { fd, part } = openDownload(folder, "notes.txt");
+    const { fd, part } = openDownload(folder, "notes.txt", NO_MARK);
     closeSync(fd);
     expect(part).toBe(join(folder, "notes (1).txt.part"));
     expect(readdirSync(outside)).toEqual([]);

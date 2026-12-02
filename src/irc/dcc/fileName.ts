@@ -13,9 +13,10 @@
  * nothing but the cleaned file name, and the path is checked to stay in the folder.
  */
 
-import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, rmSync } from "node:fs";
+import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, renameSync, rmSync } from "node:fs";
 import { basename, dirname, extname, join, sep } from "node:path";
 import { byteLength, cutText } from "../protocol/splitter.ts";
+import { quarantine } from "./quarantine.ts";
 
 /** The longest file name honk writes, in UTF-8 bytes. Most file systems allow 255. */
 export const MAX_NAME_BYTES = 200;
@@ -80,7 +81,18 @@ export function downloadFolder(folder: string): string {
 const MAX_TRIES = 1000;
 
 /** What the data goes into until the file is complete: "notes.txt.part". */
-export const PART = ".part";
+const PART = ".part";
+
+/** Marks a file as downloaded, as quarantine does. Resolves with why it failed, or undefined. */
+export type Mark = (path: string) => Promise<string | undefined>;
+
+/** How Download.complete ended. Both reasons are as part of a sentence: "EACCES". */
+export interface Completed {
+  /** Why the rename failed. Both files are gone then. */
+  error?: string;
+  /** Why the mark failed, or undefined. A file saved unmarked is not checked by macOS. */
+  markError: string | undefined;
+}
 
 /** A file being received: the data goes into `part`, which becomes `path` once complete. */
 export interface Download {
@@ -90,6 +102,10 @@ export interface Download {
   path: string;
   /** `path` + ".part". */
   part: string;
+  /** Deletes both files, for a transfer that failed. Never throws. */
+  discard(): void;
+  /** Waits for the mark, then renames `part` to `path`. Deletes both files if the rename fails. */
+  complete(): Promise<Completed>;
 }
 
 /**
@@ -105,8 +121,11 @@ export interface Download {
  * over a file. O_EXCL makes each create fail if anything is at the path, a symlink too,
  * so a symlink planted in the folder can't send the data elsewhere; O_NOFOLLOW is a
  * second check.
+ *
+ * `mark` (quarantine by default; tests pass their own) marks the .part before any byte
+ * comes, so a .part that a crash leaves is marked too.
  */
-export function openDownload(folder: string, name: string): Download {
+export function openDownload(folder: string, name: string, mark: Mark = quarantine): Download {
   const ext = extname(name);
   const stem = name.slice(0, name.length - ext.length);
   const flags = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0);
@@ -132,9 +151,39 @@ export function openDownload(folder: string, name: string): Download {
       // A .part that a crash left keeps this name taken: try the next one.
       if (fd === undefined) rmSync(path, { force: true });
     }
-    if (fd !== undefined) return { fd, path, part };
+    if (fd !== undefined) return download(fd, path, part, mark(part));
   }
   throw new Error(`${MAX_TRIES} files named like ${name} are in ${folder} already`);
+}
+
+/** The Download of the files openDownload made. `marked` is the mark of `part`, on its way. */
+function download(fd: number, path: string, part: string, marked: Promise<string | undefined>): Download {
+  const discard = () => {
+    for (const p of [part, path]) {
+      try {
+        rmSync(p, { force: true });
+      } catch {
+        // Something else is at the path now, such as a folder: leave it.
+      }
+    }
+  };
+  return {
+    fd,
+    path,
+    part,
+    discard,
+    async complete() {
+      // A rename keeps the mark, but xattr on a .part that is gone already would fail.
+      const markError = await marked;
+      try {
+        renameSync(part, path);
+      } catch (err) {
+        discard();
+        return { error: (err as NodeJS.ErrnoException).code ?? (err as Error).message, markError };
+      }
+      return { markError };
+    },
+  };
 }
 
 /** `folder`/`name`, after a check that it is a file right in `folder`. Throws if not. */

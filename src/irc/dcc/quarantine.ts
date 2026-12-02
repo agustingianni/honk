@@ -32,10 +32,10 @@ export function quarantineValue(ms: number): string {
  */
 export async function quarantine(
   path: string,
-  options: { platform?: NodeJS.Platform; now?: number; run?: Run } = {},
+  options: { platform?: NodeJS.Platform; run?: Run } = {},
 ): Promise<string | undefined> {
   if ((options.platform ?? process.platform) !== "darwin") return undefined;
-  const value = quarantineValue(options.now ?? Date.now());
+  const value = quarantineValue(Date.now());
   try {
     const code = await (options.run ?? run)(["/usr/bin/xattr", "-w", "com.apple.quarantine", value, path]);
     return code === 0 ? undefined : `xattr exited with ${code}`;
