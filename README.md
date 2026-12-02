@@ -395,6 +395,25 @@ buffer of that server:
 A topic that starts with a channel name names the channel twice:
 `/topic #rust #rust is the place`.
 
+`/echo` shows your own text in the buffer you are in, and sends nothing. honk
+does not keep it in the Log, so it is gone at the next start:
+
+```
+/echo deploy at 5
+```
+
+Some commands also answer to the names other IRC clients use, so a line from
+an irssi or HexChat setup works as it is: `/quote` is `/raw`, and `/ns` and
+`/cs` message NickServ and ChanServ. There is no `/server`: in those clients its
+third word is the server password, and `/connect` would send it as your nick.
+
+```
+/ns identify goose hunter2    same as /msg NickServ identify goose hunter2
+/cs op #honk                  same as /msg ChanServ op #honk
+```
+
+They hide a password as `/msg NickServ` does.
+
 ### Keys
 
 | Key | What it does |
@@ -649,7 +668,7 @@ curl -fL -o ~/.config/honk/config.json \
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `onConnect`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -666,6 +685,68 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 433 goose    -> NICK goose_
 433 goose_   -> NICK gooseirc
 001 gooseirc    (you are gooseirc)
+```
+
+`onConnect` is a list of slash commands that honk runs, in order, each time it
+logs in to the server: at the start, and again after each reconnect, when the
+server's welcome (its MOTD) ends. They run before honk joins the channels, so a
+`/mode` that hides your host is set before anyone sees you join. Each runs as if
+you typed it in the server's *status, but it does not move you to another
+buffer. When honk refuses a command, it says why in *status, and the next one
+still runs. An error from the server shows where its errors always show. A line
+without `/` is a config error. Channels go in `channels`, not in a `/join` here:
+honk rejoins those by itself after a reconnect.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose",
+  "onConnect": ["/mode goose +x", "/msg bot hi"] }
+```
+
+```
+376 goose        (end of the MOTD)
+MODE goose +x
+PRIVMSG bot hi
+JOIN #honk
+```
+
+A `/msg` here opens its DM, as a typed one does. A `/msg NickServ IDENTIFY`
+reaches the Log as `IDENTIFY (hidden)`, and `/oper` and `/raw PASS` are never
+written down.
+
+`/delay <seconds>` in the list waits before the next line, for a server that
+needs time to answer one line before the next one makes sense. It takes more
+than 0 and at most 60 seconds, such as `/delay 2` or `/delay 0.5`. The channels
+wait too: honk joins them after the last line. A disconnect during a delay
+stops the rest of the list, and the next login runs it again from the top.
+`/delay` works only here: typed, honk refuses it.
+
+```json
+"onConnect": ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+```
+
+```
+376 goose        (end of the MOTD)
+PRIVMSG BotServ :LOGIN goose pw
+                 (3 seconds)
+PRIVMSG bot !op
+JOIN #honk
+```
+
+In a line, `$nick` is the nick honk logged in with, which is not always your
+`nick`: when the server refuses it, honk takes one from `altNicks`. Only the exact
+lowercase word `$nick` changes: `$nickname`, `$NICK` and `$$` stay as you wrote
+them, so a password with `$` in it is safe.
+
+```json
+{ "id": "lab", "host": "irc.example.org", "nick": "goose", "altNicks": ["goose_"],
+  "onConnect": ["/mode $nick +x"] }
+```
+
+```
+433 goose        (goose is taken)
+001 goose_       (you are goose_)
+376 goose_       (end of the MOTD)
+MODE goose_ +x
 ```
 
 With a `password`, honk logs in with SASL unless `authMethod` says otherwise.
@@ -1017,6 +1098,24 @@ To let it grow wider, up to 32, or keep it narrower:
 The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
+
+### Short terminals
+
+The headers above the sidebar, the chat and the user list, the input line, and
+the status bar each have a row of padding above and below their text. On a
+terminal with fewer than 30 rows, such as 80x24, they drop it and the chat gets
+6 more rows.
+The switch follows a resize. To choose yourself:
+
+```json
+{ "density": "compact", "servers": [] }
+```
+
+| Value | Padding |
+|---|---|
+| `"auto"` | only with 30 rows or more (the default) |
+| `"comfortable"` | always |
+| `"compact"` | never |
 
 ### Join and part lines
 

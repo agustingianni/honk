@@ -41,6 +41,8 @@ export interface ServerConfig {
    * the types, such as ["spambot", "*!*@1.2.3.4 ctcp"]. See src/irc/ignore.ts.
    */
   ignore?: string[];
+  /** Slash commands run after each login, before the channels are joined (#363). */
+  onConnect?: string[];
   /**
    * The SHA-256 fingerprint of the server's own certificate, "6C:BA:...". It replaces the
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
@@ -85,6 +87,12 @@ export interface AppConfig {
    * See quietEvents in src/ui/eventRuns.ts.
    */
   joinPart?: JoinPartMode;
+  /**
+   * Whether the headers, the input bar and the status bar keep a row of padding above and below:
+   * "comfortable" keeps it, "compact" drops it, and "auto" (the default) drops it on a
+   * screen with fewer than 30 rows. See isCompact in src/ui/display.ts.
+   */
+  density?: Density;
   /**
    * The time on each chat line, such as "HH:mm:ss", in the config file or with
    * --timestamps. An unknown format is kept so startup can warn about it. See
@@ -151,6 +159,10 @@ export type MessageKind =
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
+
+/** The values of the "density" config key. */
+export const DENSITIES = ["auto", "comfortable", "compact"] as const;
+export type Density = (typeof DENSITIES)[number];
 
 /**
  * The values of "images.preview": "click" (the default) shows a placeholder line under

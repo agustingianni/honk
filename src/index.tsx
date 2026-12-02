@@ -36,7 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { ImageProtocol, JoinPartMode } from "./types.ts";
+import type { Density, ImageProtocol, JoinPartMode } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -81,6 +81,8 @@ interface HotState {
   nickColumnMax: number;
   /** The "joinPart" config key. */
   joinPart: JoinPartMode;
+  /** The "density" config key. */
+  density: Density;
   /** The "lagThreshold" config key. */
   lagThreshold: number | false;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
@@ -322,6 +324,7 @@ if (!g.__ircHot) {
     logSearch: opened.log ?? { off: opened.off },
     nickColumnMax: config.nickColumnMax,
     joinPart: config.joinPart,
+    density: config.density,
     lagThreshold: config.lagThreshold,
     keys: config.keys ?? {},
     imageProtocol:
@@ -338,7 +341,7 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// "?? DEFAULT_LAG_THRESHOLD" below: a hot reload may keep a HotState from before "lagThreshold" was in it.
+// "?? DEFAULT_LAG_THRESHOLD" and "?? \"auto\"" below: a hot reload may keep a HotState from before "lagThreshold" or "density" was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -351,6 +354,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     nickColumnMax={hot.nickColumnMax}
     joinPart={hot.joinPart}
+    density={hot.density ?? "auto"}
     lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
