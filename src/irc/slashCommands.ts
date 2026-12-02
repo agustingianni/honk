@@ -246,16 +246,24 @@ export class Commands {
     try {
       return this.runCommand(line, on);
     } catch (err) {
-      const active = this.host.active();
-      const where = on ?? active;
       const text =
         err instanceof InvalidLineError
           ? `Can't send that line: ${err.message}.`
           : `A bug in honk: /${line.split(" ")[0]} failed (${err instanceof Error ? err.message : String(err)}).`;
-      if (!where) this.host.showNotice("error", text);
-      else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, "error", text);
-      else this.host.show(where.serverId, where.buffer, makeMessage("error", text));
+      this.replyTo(on, text, "error");
     }
+  }
+
+  /**
+   * Shows a command's reply in the buffer you are in. A command for another server (`on`)
+   * names that server. With no buffer on screen, the reply goes to the welcome screen.
+   */
+  private replyTo(on: ActiveBuffer | undefined, text: string, kind: MessageKind): void {
+    const active = this.host.active();
+    const where = on ?? active;
+    if (!where) this.host.showNotice(kind, text);
+    else if (on && active && on.serverId !== active.serverId) this.host.showFrom(on.serverId, kind, text);
+    else this.host.show(where.serverId, where.buffer, makeMessage(kind, text));
   }
 
   /**
@@ -347,14 +355,7 @@ export class Commands {
     const server = activeServerId ? this.host.server(activeServerId) : undefined;
     // Set while the server is registered, so a command can go out.
     const session = activeServerId ? this.host.session(activeServerId) : undefined;
-    // A command for another server answers in the buffer you are in, not in its *status.
-    const elsewhere = Boolean(on && active && on.serverId !== active.serverId);
-
-    const reply = (text: string, kind: MessageKind = "system") => {
-      if (!activeServerId) this.host.showNotice(kind, text);
-      else if (elsewhere) this.host.showFrom(activeServerId, kind, text);
-      else this.host.show(activeServerId, activeBuffer, makeMessage(kind, text));
-    };
+    const reply = (text: string, kind: MessageKind = "system") => this.replyTo(on, text, kind);
 
     // Any other command, even one that fails, drops the question of "/join 0".
     const leaveAllAsked = this.leaveAllAsked;

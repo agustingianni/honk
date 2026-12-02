@@ -15,8 +15,8 @@ import { fuzzyMatch } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 
 /**
- * True for a Server with a Channel list to show: a real server, not the welcome screen or
- * the demo, which have no host to ask.
+ * True for a Server with a Channel list to show: a real server, not the demo, which has
+ * no host to ask.
  */
 export function canListChannels(server: ServerState | undefined): boolean {
   return Boolean(server?.config.host);

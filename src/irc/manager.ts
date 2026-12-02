@@ -628,7 +628,7 @@ export class IrcManager {
     onChange: (online) => this.handleNetworkChange(online),
   });
   private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null, notices: [] };
-  /** The Lines from honk while there is no server. See addAppNotice. */
+  /** The Lines from honk while there is no server. Replaced, never changed: the snapshot shares it. See addAppNotice. */
   private notices: ChatMessage[] = [];
   private update: UpdateNotice | null = null;
   private wakeInterval: ReturnType<typeof setInterval> | null = null;
@@ -1072,7 +1072,7 @@ export class IrcManager {
       active: this.active ? { ...this.active } : null,
       pins: this.shownPins(),
       update: this.update,
-      notices: [...this.notices],
+      notices: this.notices,
     };
     for (const listener of this.listeners) {
       listener();
@@ -1126,9 +1126,14 @@ export class IrcManager {
   addAppNotice(text: string, kind: MessageKind = "system"): void {
     const id = this.serverOrder[0];
     if (id) return void this.pushMessage(id, STATUS_BUFFER, makeMessage(kind, text));
-    this.notices.push(makeMessage(kind, text));
     // The welcome screen shows only the last few: /help alone writes many.
-    if (this.notices.length > MAX_NOTICES) this.notices.splice(0, this.notices.length - MAX_NOTICES);
+    this.notices = [...this.notices, makeMessage(kind, text)].slice(-MAX_NOTICES);
+    this.emit();
+  }
+
+  /** /clear with no server: the welcome screen's lines go. */
+  clearNotices(): void {
+    this.notices = [];
     this.emit();
   }
 
@@ -4036,10 +4041,7 @@ export class IrcManager {
     showFrom: (serverId, kind, text) => this.showInActiveFrom(serverId, kind, text),
     showNotice: (kind, text) => this.addAppNotice(text, kind),
     welcomeNick: () => this.welcomeNick(),
-    clearNotices: () => {
-      this.notices = [];
-      this.emit();
-    },
+    clearNotices: () => this.clearNotices(),
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
     openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
     close: (serverId, name, reason) => this.close(serverId, name, reason),
