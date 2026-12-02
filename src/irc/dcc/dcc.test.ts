@@ -347,7 +347,9 @@ describe("/dcc send", () => {
     run("send", "bob", localFile("big.bin", 10_000_000).path);
     await until(() => sent.length === 2);
     const bob = DccFileReceiver.connect("127.0.0.1", Number(lastOffer(sent)[3]), { stall: true });
-    await until(() => run()[0]?.startsWith("2: sending big.bin to bob, 0% of 9.5 MB") === true);
+    // Any percent below 100: bob reads nothing, but the socket buffers still take some
+    // of the file, and on Linux they can hold more than 1% (95 KB) of it.
+    await until(() => /^2: sending big\.bin to bob, \d\d?% of 9\.5 MB/.test(run()[0] ?? ""));
     run("close", "2");
     expect(shown.at(-1)).toBe("big.bin was not sent to bob: you closed it.");
     expect(bob.bytes).toBeLessThan(10_000_000);
