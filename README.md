@@ -925,32 +925,28 @@ ssh -N -L 6697:irc.libera.chat:6697 myhost
 ```
 
 honk then connects to `127.0.0.1`, but the server's certificate is for
-`irc.libera.chat`, so honk rejects it:
+`irc.libera.chat`, so honk rejects it. On a host such as `127.0.0.1`, `::1` or
+`localhost`, the error says how to trust that one certificate:
 
 ```text
 The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
-honk stopped reconnecting. Check the host and port, then type /connect. If this is
-an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".
+honk stopped reconnecting. If this is an SSH tunnel to irc.libera.chat, type /trust
+6C:BA:6D:...:F2:A2. To trust it at every start, add "tlsFingerprint": "6C:BA:6D:...:F2:A2"
+to this server in your config.
 ```
 
-Trust that one certificate by its fingerprint. Get the fingerprint through the
-tunnel, while `ssh -L` runs. openssl then gets the same certificate as honk
-(`-noservername`: honk sends no server name to an IP address), checks it
-against the real name, and prints nothing if the check fails:
-
-```sh
-openssl s_client -connect 127.0.0.1:6697 -noservername -verify_hostname irc.libera.chat -verify_return_error </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256 2>/dev/null
-```
-
-Use `127.0.0.1` in the config, not `localhost`: honk sends the name
-`localhost` to the server, which may then answer with another certificate.
-
-Then put it in `tlsFingerprint`:
+Only the name failed: an authority your computer trusts signed this certificate
+for the names in the error. If those names are the server at the other end of
+the tunnel, it is that server's certificate. Type the `/trust` line, or put the
+fingerprint in the config:
 
 ```json
 { "id": "libera", "host": "127.0.0.1", "port": 6697, "tls": true, "nick": "goose",
   "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
 ```
+
+Use `127.0.0.1` in the config, not `localhost`: honk sends the name
+`localhost` to the server, which may then answer with another certificate.
 
 A pin trusts one certificate only. When the server gets a new one, which
 public servers do every few months, honk stops with an error, and you get the

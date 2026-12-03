@@ -211,18 +211,27 @@ describe("describeEnd", () => {
   });
 
   test("a certificate for another host name on a loopback host says how to trust it through an SSH tunnel (#474)", () => {
-    const end = (code: string, names?: string[]) =>
-      ({ why: "x", code, fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}) } }) as const;
-    const libera = end("ERR_TLS_CERT_ALTNAME_INVALID", ["irc.libera.chat"]);
+    const fp = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    const end = (code: string, names?: string[], fingerprint?: string) =>
+      ({ why: "x", code, fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}), ...(fingerprint ? { fingerprint } : {}) } }) as const;
+    const libera = end("ERR_TLS_CERT_ALTNAME_INVALID", ["irc.libera.chat"], fp);
+    // The chain passed, so the certificate is the real one for the names it lists.
     expect(describeEnd(libera, { host: "127.0.0.1", port: 6697 })).toBe(
       "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1. honk stopped reconnecting. " +
+        `If this is an SSH tunnel to irc.libera.chat, type /trust ${fp}. To trust it at every start, add "tlsFingerprint": "${fp}" to this server in your config.`,
+    );
+    expect(describeEnd(end("ERR_TLS_CERT_ALTNAME_INVALID", ["a.test", "b.test"], fp), { host: "::1", port: 6697 })).toContain(
+      `If this is an SSH tunnel to a.test or b.test, type /trust ${fp}.`,
+    );
+    // Without a fingerprint, the hint says where to put one.
+    expect(describeEnd(end("ERR_TLS_CERT_ALTNAME_INVALID", ["irc.libera.chat"]), { host: "localhost", port: 6697 })).toBe(
+      "The TLS certificate of localhost:6697 was rejected: it is for irc.libera.chat, not localhost. honk stopped reconnecting. " +
         'Check the host and port, then type /connect. If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".',
     );
-    // Without the names, the reason is the code's, and the hint still shows.
-    expect(describeEnd(end("ERR_TLS_CERT_ALTNAME_INVALID"), { host: "localhost", port: 6697 })).toContain("If this is an SSH tunnel");
     // Other hosts, and other certificate errors, keep today's message.
     expect(describeEnd(libera, { host: "irc.libera.chat", port: 6697 })).not.toContain("SSH");
-    expect(describeEnd(end("CERT_HAS_EXPIRED"), { host: "127.0.0.1", port: 6697 })).not.toContain("SSH");
+    expect(describeEnd(libera, { host: "irc.libera.chat", port: 6697 })).not.toContain(fp);
+    expect(describeEnd(end("CERT_HAS_EXPIRED", undefined, fp), { host: "127.0.0.1", port: 6697 })).not.toContain("SSH");
   });
 
   test("a password without TLS says what to set (#153)", () => {

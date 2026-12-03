@@ -128,7 +128,7 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   expect(irc.received).toEqual([]);
 });
 
-test("#474: a trusted certificate for another name on 127.0.0.1 says how to trust it through an SSH tunnel, and /trust then connects", async () => {
+test("#474: a trusted certificate for another name on 127.0.0.1 shows its fingerprint for an SSH tunnel, and /trust with it connects", async () => {
   // As behind "ssh -L 6697:irc.fake.test:6697": the certificate is the far server's.
   irc = await FakeIrcd.start({ network: "alpha", tls: true, certName: "irc.fake.test" });
   // Trusted, so only its name is wrong.
@@ -136,9 +136,12 @@ test("#474: a trusted certificate for another name on 127.0.0.1 says how to trus
   m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false });
   await m.connectServer("alpha");
   await until(() => rejected() !== "");
-  expect(rejected()).toStartWith(`The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1.`);
-  expect(rejected()).toEndWith('If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".');
-  m.handleInput(`/trust ${irc.certFingerprint}`);
+  const pin = irc.certFingerprint;
+  expect(rejected()).toBe(
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1. honk stopped reconnecting. ` +
+      `If this is an SSH tunnel to irc.fake.test, type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
+  );
+  m.handleInput(`/trust ${pin}`);
   await until(() => server().status === "connected");
 });
 

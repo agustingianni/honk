@@ -53,7 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import { certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
@@ -826,7 +826,11 @@ export class Session implements Disposable {
         // Not after STS made this TLS: the config said plain text, and a failed upgrade
         // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
         const pinnable = !sts && code !== undefined && isPinnable(code);
-        const fingerprint = sentFingerprint(e) ?? (pinnable ? await this.readFingerprint(target, signal) : undefined);
+        // A name mismatch carries its certificate: its fingerprint is for /trust behind an SSH tunnel (#474).
+        const fingerprint =
+          sentFingerprint(e) ??
+          (code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certFingerprint(e) : undefined) ??
+          (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
           text,

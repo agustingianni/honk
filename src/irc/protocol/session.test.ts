@@ -1452,6 +1452,27 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["ircs.overthewire.org"] } });
   });
 
+  test("a certificate for another host name keeps its fingerprint, for /trust behind an SSH tunnel (#474)", async () => {
+    const { s, srv, start } = setup({ tls: true, port: 6697 });
+    const fp = "6c:ba:6d:cd:e5:ab:d0:54:7f:7a:a8:64:8d:84:76:76:ec:53:1f:4a:c7:0b:76:ce:34:03:05:b8:2d:e5:f2:a2";
+    srv.failNext(
+      Object.assign(new Error("Hostname/IP does not match certificate's altnames"), {
+        code: "ERR_TLS_CERT_ALTNAME_INVALID",
+        cert: { subjectaltname: "DNS:irc.libera.chat", fingerprint256: fp },
+      }),
+    );
+    await start();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", fingerprint: fp.toUpperCase() } });
+    // A fingerprint that is not one is left out: it goes into the text.
+    const { s: s2, srv: srv2, start: start2 } = setup({ tls: true, port: 6697 });
+    srv2.failNext(
+      Object.assign(new Error("x"), { code: "ERR_TLS_CERT_ALTNAME_INVALID", cert: { subjectaltname: "DNS:a.test", fingerprint256: "\x1b[2Jhi" } }),
+    );
+    await start2();
+    expect(s2.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed" } });
+    expect(s2.state.kind === "stopped" && "fingerprint" in (s2.state.fatal ?? {})).toBe(false);
+  });
+
   test("a line over 64 KiB is an event, not a bug", async () => {
     const { srv, start, events, bugs } = setup();
     await start();
