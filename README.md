@@ -459,8 +459,12 @@ If honk refuses a link, it exits at once, and the terminal may close before you
 can read why. To see the error, run the same command in a terminal, such as
 `honk open-link 'ircs://irc.example.org/#chat'`.
 
-On macOS, a link handler must be an app, and honk has none yet. See
-[#457](https://github.com/agustingianni/honk/issues/457).
+On macOS, a link handler must be an app, and honk has none. Copy the link
+and paste it into honk with `/connect`, which takes the same links:
+
+```
+/connect ircs://irc.libera.chat/#honk
+```
 
 ### Keys
 
