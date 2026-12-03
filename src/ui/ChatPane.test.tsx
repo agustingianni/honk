@@ -1433,6 +1433,8 @@ describe("asking before a big paste", () => {
       await pane.paste([`a first line that goes on ${"and on ".repeat(10)}to the end`, ...lines(9)].join("\n"));
       const dialog = inDialog(pane.rows());
       expect(dialog[0]).toBe("Paste 10 lines to #honk?");
+      // Who sees it wraps; it is never cut.
+      expect(dialog.slice(1, 3).join(" ")).toBe("It goes out as one message. Everyone in #honk will see it.");
       expect(dialog.join("\n")).not.toContain("to the end");
       expect(dialog.at(-1)).toContain("Enter Send");
       expect(dialog.at(-1)).toContain("Esc Cancel");

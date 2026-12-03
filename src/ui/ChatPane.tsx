@@ -502,12 +502,13 @@ function PasteDialog({ lines, messages, target, channel, width, rows }: {
   const boxWidth = Math.max(24, Math.min(72, width - 4));
   // Inside the border and the padding.
   const inner = boxWidth - 4;
-  // A short pane shows fewer lines; "... and N more" takes a row too.
-  const room = Math.max(1, rows - PASTE_DIALOG_ROWS - 1);
+  const as = messages === 1 ? "one message" : `${messages} messages`;
+  const what = `It goes out as ${as}. ${channel ? `Everyone in ${target}` : target} will see it.`;
+  // A short pane shows fewer lines. The rows `what` wraps onto and "... and N more"
+  // take room too.
+  const room = Math.max(1, rows - PASTE_DIALOG_ROWS - (Math.ceil(cellWidth(what) / inner) - 1) - 1);
   const shown = lines.slice(0, Math.min(PASTE_PREVIEW_LINES, room));
   const more = lines.length - shown.length;
-  const as = messages === 1 ? "one message" : `${messages} messages`;
-  const who = channel ? `Everyone in ${target} will see it.` : `${target} will see it.`;
   const send = cellWidth(`Enter Send ${lines.length} lines   Esc Cancel`) <= inner ? `Send ${lines.length} lines` : "Send";
   return (
     <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={150} alignItems="center" justifyContent="center">
@@ -523,8 +524,9 @@ function PasteDialog({ lines, messages, target, channel, width, rows }: {
         <text fg={theme.fgPrimary} wrapMode="none">
           <strong>{truncate(`Paste ${lines.length} lines to ${target}?`, inner)}</strong>
         </text>
-        <text fg={theme.fgMuted} wrapMode="none">
-          {truncate(`It goes out as ${as}. ${who}`, inner)}
+        {/* Who sees it wraps on a narrow pane; it is never cut. */}
+        <text fg={theme.fgMuted} wrapMode="word">
+          {what}
         </text>
         <box flexDirection="column" marginTop={1} backgroundColor={theme.bgInput}>
           {shown.map((line, i) => (
