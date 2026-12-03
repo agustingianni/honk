@@ -81,9 +81,13 @@ afterEach(async () => {
 });
 
 test("a top-level word is a Mention on every server: highlighted, marked and notified", async () => {
+  // Each server has its own connection, so two lines sent at once may arrive in either
+  // order. Beta speaks only after honk has alpha's line, so the notifications below
+  // come in a known order.
   alpha.say("alice", "#honk", "anyone tried Honk?");
+  await until(() => Boolean(line("alpha", "anyone tried Honk?")));
   beta.say("bob", "#honk", "HONK is nice");
-  await until(() => Boolean(line("alpha", "anyone tried Honk?") && line("beta", "HONK is nice")));
+  await until(() => Boolean(line("beta", "HONK is nice")));
   expect(line("alpha", "anyone tried Honk?")!.isMention).toBe(true);
   expect(line("beta", "HONK is nice")!.isMention).toBe(true);
   expect([honk("alpha").hasMention, honk("beta").hasMention]).toEqual([true, true]);
