@@ -119,9 +119,10 @@ async function setup(spec: SetupSpec) {
     const perTenant = spec.serversPerTenant ?? 1;
     const ids: string[] = [];
     for (let s = 0; s < perTenant; s++) {
-      ids.push(`s${s}`);
+      const id = `s${s}`;
+      ids.push(id);
       manager.addServer({
-        id: `s${s}`,
+        id,
         name: `net${s}`,
         host: "127.0.0.1",
         port: spec.port,
@@ -234,11 +235,10 @@ async function handle(req: Request): Promise<unknown> {
       );
       return counts();
     }
-    case "heapSnapshot": {
+    case "heapSnapshot":
       Bun.gc(true);
       writeFileSync(req.path as string, Bun.generateHeapSnapshot("v8"));
       return null;
-    }
     case "flushLogs":
       // Leave time for batched Log writes to land, so their memory is counted.
       await Bun.sleep(1500);

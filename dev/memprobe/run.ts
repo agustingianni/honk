@@ -20,6 +20,7 @@ const flag = (name: string, fallback?: string) => {
   return i >= 0 ? argv[i + 1] : fallback;
 };
 const has = (name: string) => argv.includes(`--${name}`);
+const numbers = (name: string, fallback: string) => flag(name, fallback)!.split(",").map(Number);
 const OUT = resolve(flag("out", "memprobe-out")!);
 const SMOL = has("smol");
 /** Run `channels` and `tenants` without a Log, to tell SQLite's memory from the rest. */
@@ -30,15 +31,15 @@ const SOAK_SECONDS = Number(flag("soak-seconds", "300"));
 /** Close the DMs at each sample, so the slope shows leaks, not DM buffers that stay open. */
 const CLOSE_DMS = has("close-dms");
 const SOAK_RATE = Number(flag("soak-rate", "100"));
-const TENANT_COUNTS = (flag("tenants", "1,10,25,50") ?? "").split(",").map(Number);
-const CHANNEL_COUNTS = (flag("channels", "10,50,200") ?? "").split(",").map(Number);
-/** Progress on stderr, so a stuck run shows where it is. */
-const say = (text: string) => console.error(`   ${new Date().toISOString().slice(11, 19)} ${text}`);
-const PROC_COUNTS = (flag("procs", "1,10,25") ?? "").split(",").map(Number);
+const TENANT_COUNTS = numbers("tenants", "1,10,25,50");
+const CHANNEL_COUNTS = numbers("channels", "10,50,200");
+const PROC_COUNTS = numbers("procs", "1,10,25");
 const VALUED = new Set(["--lines", "--channels", "--out", "--core-bin", "--soak-seconds", "--soak-rate", "--tenants", "--procs"]);
 const scenarios = argv.filter((a, i) => !a.startsWith("--") && !VALUED.has(argv[i - 1] ?? ""));
 mkdirSync(OUT, { recursive: true });
 const DATA = join(OUT, "data");
+/** Progress on stderr, so a stuck run shows where it is. */
+const say = (text: string) => console.error(`   ${new Date().toISOString().slice(11, 19)} ${text}`);
 
 // ---- The Core process ----
 
@@ -64,13 +65,12 @@ class Core {
   private next = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   private proc!: ReturnType<typeof Bun.spawn>;
-  private ready!: Promise<void>;
 
   static async start(smol = SMOL): Promise<Core> {
     const core = new Core();
     let ready!: () => void;
     let failed!: (e: Error) => void;
-    core.ready = new Promise((r, f) => ((ready = r), (failed = f)));
+    const isReady = new Promise<void>((r, f) => ((ready = r), (failed = f)));
     const cmd = CORE_BIN
       ? [CORE_BIN]
       : [process.execPath, ...(smol ? ["--smol"] : []), join(import.meta.dir, "core.ts")];
@@ -96,7 +96,7 @@ class Core {
       for (const p of core.pending.values()) p.reject(err);
       core.pending.clear();
     });
-    await core.ready;
+    await isReady;
     return core;
   }
 
@@ -174,10 +174,6 @@ async function markAll(irc: FakeIrcd, core: Core | Core[], channels: string[]) {
 
 const MB = (b: number) => (b / 1024 / 1024).toFixed(1);
 const KB = (b: number) => (b / 1024).toFixed(2);
-function table(rows: Record<string, unknown>[]) {
-  if (rows.length === 0) return;
-  console.table(rows);
-}
 function save(name: string, data: unknown) {
   writeFileSync(join(OUT, `${name}.json`), JSON.stringify(data, null, 2));
 }
@@ -244,7 +240,8 @@ async function floor() {
         await core.call("setup", { tenants: 9, port: irc.port, channels: ["#c0"], log, dataDir, first: 1 });
         await core.call("flushLogs");
         const ten = await core.stats();
-        raw[label] = { bare, loaded, one, ten };
+        // The object type counts are too long to keep.
+        raw[label] = Object.fromEntries(Object.entries({ bare, loaded, one, ten }).map(([k, st]) => [k, { ...st, types: undefined }]));
         rows.push(
           { run: label, stage: "bun alone", ...brief(bare) },
           { run: label, stage: "honk modules loaded", ...brief(loaded) },
@@ -256,8 +253,8 @@ async function floor() {
       });
     }
   }
-  table(rows);
-  save("floor", { rows, raw: Object.fromEntries(Object.entries(raw).map(([k, v]: [string, any]) => [k, Object.fromEntries(Object.entries(v).map(([s, st]: [string, any]) => [s, { ...st, types: undefined }]))])) });
+  console.table(rows);
+  save("floor", { rows, raw });
 }
 
 /** Cost per channel, and per line of scrollback, with the Log on. */
@@ -297,7 +294,7 @@ async function channels() {
       await core.exit();
     });
   }
-  table(rows);
+  console.table(rows);
   save("channels", rows);
 }
 
@@ -326,7 +323,7 @@ async function members() {
       await core.exit();
     });
   }
-  table(rows);
+  console.table(rows);
   save("members", rows);
 }
 
@@ -445,14 +442,14 @@ async function churn() {
     await core.call("heapSnapshot", { path: join(OUT, "churn-end.heapsnapshot") });
     await core.exit();
   });
-  table(rows);
+  console.table(rows);
   save("churn", { rows, detail });
 }
 
 /** The "typical" paying user used by `tenants`: 20 channels of 100 people, full buffers. */
 const TYPICAL = { channels: 20, members: 100, lines: Number(flag("lines", "500")) };
 
-async function typicalIrcd(irc: FakeIrcd): Promise<string[]> {
+function typicalIrcd(irc: FakeIrcd): string[] {
   const chans = channelNames(TYPICAL.channels);
   for (const ch of chans) irc.setUsers(ch, nicksOf(TYPICAL.members, `${ch.slice(1)}m`));
   return chans;
@@ -463,7 +460,7 @@ async function tenants() {
   const rows: Record<string, unknown>[] = [];
   for (const k of TENANT_COUNTS) {
     await withIrcd(async (irc) => {
-      const chans = await typicalIrcd(irc);
+      const chans = typicalIrcd(irc);
       const core = await Core.start();
       await core.call("load");
       const base = await core.stats();
@@ -493,7 +490,7 @@ async function tenants() {
   }
   for (const k of PROC_COUNTS) {
     await withIrcd(async (irc) => {
-      const chans = await typicalIrcd(irc);
+      const chans = typicalIrcd(irc);
       const dir = freshData(`procs-${k}`);
       const cores: Core[] = [];
       for (let i = 0; i < k; i++) {
@@ -520,7 +517,7 @@ async function tenants() {
       await Promise.all(cores.map((c) => c.exit()));
     });
   }
-  table(rows);
+  console.table(rows);
   save("tenants", rows);
 }
 
