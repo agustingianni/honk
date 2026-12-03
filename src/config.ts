@@ -25,6 +25,7 @@ import {
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { onConnectDelay } from "./irc/onConnectLine.ts";
 import { onionProblem, parseProxyUrl } from "./irc/protocol/socks5.ts";
+import { stsHost } from "./irc/protocol/sts.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
@@ -403,22 +404,31 @@ function configRelativePath(configPath: string, file: string): string {
 }
 
 /**
- * A server's "tlsServerName" (#489), in lower case and without a trailing dot:
- * "IRC.Libera.Chat." -> "irc.libera.chat". Throws a ConfigError for a value that is no host name, such as an
- * IP address (RFC 6066 has no SNI for one), and for a server without TLS.
+ * Throws a ConfigError when `key` is set on a server without TLS: there is no
+ * certificate then, so the key would be ignored without a word.
+ */
+function requireTls(path: string, key: string, s: ServerConfig): void {
+  if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
+    throw new ConfigError(`${path}: "${key}" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
+  }
+}
+
+/**
+ * A server's "tlsServerName" (#489), in the form stsHost gives a host: lower case,
+ * punycode, no trailing dot. "IRC.Libera.Chat." -> "irc.libera.chat". Throws a
+ * ConfigError for a value that is no host name, such as an IP address (RFC 6066 has
+ * no SNI for one), and for a server without TLS.
  */
 function readServerName(path: string, s: ServerConfig): string {
   const value: unknown = s.tlsServerName;
+  // domainToASCII in stsHost drops a space or control character at the ends.
+  const name = typeof value === "string" && !/[\s\x00-\x1f\x7f]/.test(value) ? stsHost(value) : undefined;
   // Labels of letters, digits, "-" and "_", as the certificate check compares them: no
-  // port, scheme, wildcard or brackets. Lower case, as the check ignores case.
-  const name = typeof value === "string" ? value.replace(/\.$/, "").toLowerCase() : "";
-  if (!/^[a-z0-9_][a-z0-9_-]*(\.[a-z0-9_][a-z0-9_-]*)*$/.test(name) || isIP(name) !== 0) {
+  // port, scheme or wildcard.
+  if (name === undefined || !/^[a-z0-9_][a-z0-9_-]*(\.[a-z0-9_][a-z0-9_-]*)*$/.test(name)) {
     throw new ConfigError(`${path}: "tlsServerName" must be a host name, such as "irc.libera.chat", not ${JSON.stringify(value)}`);
   }
-  // Without TLS there is no certificate, so the name would be ignored without a word.
-  if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
-    throw new ConfigError(`${path}: "tlsServerName" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
-  }
+  requireTls(path, "tlsServerName", s);
   return name;
 }
 
@@ -539,10 +549,7 @@ function readConfigFile(path: string): AppConfig | null {
           `${path}: "tlsFingerprint" must be ${FINGERPRINT_EXAMPLE}, not ${JSON.stringify(s.tlsFingerprint)}`,
         );
       }
-      // Without TLS there is no certificate, so the pin would be ignored without a word.
-      if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
-        throw new ConfigError(`${path}: "tlsFingerprint" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
-      }
+      requireTls(path, "tlsFingerprint", s);
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }

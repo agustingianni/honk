@@ -814,7 +814,8 @@ export class Session implements Disposable {
    * the server asked for TLS with STS (a stored policy, or an upgrade in this run).
    */
   private target(): { target: Target; stsUntil: number | undefined; sts: boolean } {
-    const policy = this.o.sts?.get(this.o.host, this.clock.now());
+    const key = this.stsKey();
+    const policy = key === undefined ? undefined : this.o.sts?.get(key, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
       host: this.o.host,
@@ -1438,15 +1439,21 @@ export class Session implements Disposable {
   }
 
   /**
-   * Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes
-   * it. Not with a servername: the policy is that name's, such as at the far end of an
-   * "ssh -L" to localhost, and kept for the host it would move other servers there to TLS (#489).
+   * The host this Session's STS policy is kept for. None with a servername: the policy is
+   * that name's, such as at the far end of an "ssh -L" to localhost, and kept for the
+   * host it would move other servers there to TLS (#489).
    */
+  private stsKey(): string | undefined {
+    return this.o.servername ? undefined : this.o.host;
+  }
+
+  /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
   private storeSts(a: Attempt, duration: number): void {
-    if (this.o.servername) return;
+    const key = this.stsKey();
+    if (key === undefined) return;
     a.stsDuration = duration;
     a.stsSavedAt = this.clock.now();
-    this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
+    this.o.sts?.set(key, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
   }
 
   private cleanup(err: Error): void {

@@ -189,15 +189,10 @@ test("#474: through a proxy, a certificate for another name on 127.0.0.1 gets no
   }
 });
 
-test("#489: with tlsServerName, a tunnel to 127.0.0.1 sends that name as SNI, checks the certificate against it, and joins", async () => {
+test("#489: with tlsServerName, a tunnel to 127.0.0.1 sends that name as SNI, checks the certificate against it, and joins, also after a drop", async () => {
   await tunnel({ tlsServerName: "irc.fake.test" });
   await until(() => lines("#honk").some((x) => x.kind === "join"));
   expect(irc.servernames).toEqual(["irc.fake.test"]);
-});
-
-test("#489: after a drop, the reconnect sends tlsServerName again", async () => {
-  await tunnel({ tlsServerName: "irc.fake.test" });
-  await until(() => server().status === "connected");
   irc.drop();
   await until(() => irc.servernames.length === 2 && server().status === "connected");
   expect(irc.servernames).toEqual(["irc.fake.test", "irc.fake.test"]);

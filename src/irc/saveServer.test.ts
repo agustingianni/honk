@@ -230,22 +230,18 @@ test("/save writes a pin set with /trust in this run to the server's entry (#413
 });
 
 test("/save keeps tlsServerName: in a new entry, and in an entry it updates (#489)", async () => {
-  const secure = await FakeIrcd.start({ network: "Wargames", tls: true });
-  try {
-    const pin = secure.certFingerprint!;
-    const text = `{ "servers": [ { "id": "lab", "host": "127.0.0.1", "port": ${secure.port}, "nick": "goose", "tlsServerName": "irc.fake.test" } ] }\n`;
-    writeFileSync(path, text);
-    for (const s of loadConfig(["--config", path]).servers) m.addServer({ ...s, autoConnect: false });
-    m.runCommandOn("lab", `/trust ${pin}`);
-    m.runCommandOn("lab", "/save");
-    await settle();
-    expect(readFileSync(path, "utf-8")).toBe(text.replace('"irc.fake.test"', `"irc.fake.test", "tlsFingerprint": "${pin}"`));
-    // The entry is gone from the file, as after an edit: /save writes the whole server again.
-    writeFileSync(path, "{}\n");
-    m.runCommandOn("lab", "/save");
-    await settle();
-    expect(saved().servers).toEqual([expect.objectContaining({ id: "lab", tlsServerName: "irc.fake.test", tlsFingerprint: pin })]);
-  } finally {
-    await secure.stop();
-  }
+  // Never connected: /trust only sets the pin.
+  const pin = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+  const text = `{ "servers": [ { "id": "lab", "host": "127.0.0.1", "port": 6697, "nick": "goose", "tlsServerName": "irc.fake.test" } ] }\n`;
+  writeFileSync(path, text);
+  for (const s of loadConfig(["--config", path]).servers) m.addServer({ ...s, autoConnect: false });
+  m.runCommandOn("lab", `/trust ${pin}`);
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(readFileSync(path, "utf-8")).toBe(text.replace('"irc.fake.test"', `"irc.fake.test", "tlsFingerprint": "${pin}"`));
+  // The entry is gone from the file, as after an edit: /save writes the whole server again.
+  writeFileSync(path, "{}\n");
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(saved().servers).toEqual([expect.objectContaining({ id: "lab", tlsServerName: "irc.fake.test", tlsFingerprint: pin })]);
 });

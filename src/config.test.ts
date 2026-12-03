@@ -664,6 +664,7 @@ describe("tlsServerName (#489)", () => {
     expect(load(server("irc.libera.chat.")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
     expect(load(server("IRC.Libera.Chat")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
     expect(load(server("bnc_1.home")).servers[0]?.tlsServerName).toBe("bnc_1.home");
+    expect(load(server("irc.bücher.example")).servers[0]?.tlsServerName).toBe("irc.xn--bcher-kva.example");
   });
 
   test("a server without it has none", () => {
