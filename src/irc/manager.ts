@@ -196,6 +196,7 @@ import {
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
 import { socksProxy } from "./protocol/socks5.ts";
+import { RenderGate } from "./renderGate.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -1142,17 +1143,14 @@ export class IrcManager {
     return () => this.missedListeners.delete(listener);
   }
 
-  private emitQueued = false;
+  private readonly renders = new RenderGate(() => {
+    this.syncUsers();
+    this.flush();
+  });
 
-  /** Coalesces all state changes made in one tick (a socket read, a history batch) into one render. */
+  /** Coalesces all state changes made in one tick (a socket read, a history batch) into one render. See RenderGate. */
   private emit(): void {
-    if (this.emitQueued) return;
-    this.emitQueued = true;
-    queueMicrotask(() => {
-      this.emitQueued = false;
-      this.syncUsers();
-      this.flush();
-    });
+    this.renders.request();
   }
 
   /** Puts the user lists that changed into their channel buffers. See Membership.syncUsers. */
@@ -1425,6 +1423,7 @@ export class IrcManager {
       altNicks: () => this.servers.get(serverId)?.config.altNicks,
       // A listener of the layer threw, or the layer dropped a line.
       onBug: (err, where) => this.reportBug(serverId, describeEventError(where.replace(/^(listener|subscriber) on /, ""), err)),
+      onReadBurst: (reading) => this.renders.burst(reading),
       ...this.protocol,
     });
     const users = new UserLists({

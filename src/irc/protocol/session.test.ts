@@ -1769,3 +1769,49 @@ describe("the connect timeout with a proxy (#377)", () => {
     set.s.stop();
   });
 });
+
+describe("a burst of lines (#198)", () => {
+  /** A session whose every PRIVMSG takes `ms` on the clock, and what ran in which order. */
+  async function slowLines(ms: number) {
+    const bursts: boolean[] = [];
+    const t = setup({ onReadBurst: (reading) => bursts.push(reading) });
+    const order: string[] = [];
+    t.s.subscribe((ev) => {
+      if (ev.kind !== "message" || ev.line.msg.command !== "PRIVMSG") return;
+      order.push(ev.line.msg.params[1]!);
+      t.clock.advance(ms);
+    });
+    await t.start();
+    await t.welcome();
+    return { ...t, bursts, order };
+  }
+
+  test("pauses after 8 ms of work, so other work runs, and says when the burst starts and ends", async () => {
+    const t = await slowLines(3);
+    const lines = Array.from({ length: 10 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`);
+    t.srv.send(lines.join("\r\n"));
+    setImmediate(() => t.order.push("other work"));
+    await flush(20);
+    // 3 ms each: the pause comes after the third line, once the slice is over 8 ms.
+    expect(t.order).toEqual(["0", "1", "2", "other work", "3", "4", "5", "6", "7", "8", "9"]);
+    expect(t.bursts).toEqual([true, false]);
+  });
+
+  test("quick lines need no pause and start no burst", async () => {
+    const t = await slowLines(0);
+    t.srv.send(Array.from({ length: 50 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`).join("\r\n"));
+    setImmediate(() => t.order.push("other work"));
+    await flush(20);
+    expect(t.order.indexOf("other work")).toBe(50);
+    expect(t.bursts).toEqual([]);
+  });
+
+  test("a connection that ends in a burst ends the burst", async () => {
+    const t = await slowLines(5);
+    t.srv.send(Array.from({ length: 10 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`).join("\r\n"));
+    await flush(1);
+    t.s.stop();
+    await flush(20);
+    expect(t.bursts).toEqual([true, false]);
+  });
+});

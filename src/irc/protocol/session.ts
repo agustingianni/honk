@@ -123,6 +123,73 @@ export interface Timeouts {
 const PROBE_MS = 5_000;
 /** The longest first line the probe reads: an IRC line is at most 512 bytes. */
 const PLAIN_PROBE_BYTES = 512;
+/**
+ * How long the read loop works through a burst of lines before it lets keys and frames
+ * run (#198). 20,000 lines in one write took about 1 s with no break.
+ */
+const READ_SLICE_MS = 8;
+
+/**
+ * Splits the reading of a burst of lines into slices of READ_SLICE_MS, with a pause
+ * between them that lets keys and frames run (#198). The next chunk of a burst is
+ * often waiting already, and reading it lets nothing else run, so a slice goes on
+ * across chunks; only a wait for the socket starts a new one.
+ *
+ *   chunk(); ...lines...; if (due()) await pause(); ...; chunkDone();
+ *
+ * `onBurst(true)` runs at the first pause, and `onBurst(false)` once a chunk ends and
+ * no next one is waiting.
+ */
+export class ReadBurst {
+  private sliceStart = 0;
+  private lastWork = -Infinity;
+  private reading = false;
+  private chunks = 0;
+
+  constructor(
+    private readonly onBurst: (reading: boolean) => void,
+    private readonly now: () => number,
+  ) {}
+
+  /** A chunk starts. After a wait for the socket, other work ran, so a new slice starts. */
+  chunk(): void {
+    this.chunks++;
+    const now = this.now();
+    if (now - this.lastWork > 1) this.sliceStart = now;
+  }
+
+  /** True when this slice has run long enough. */
+  due(): boolean {
+    return this.now() - this.sliceStart > READ_SLICE_MS;
+  }
+
+  /** Lets keys and frames run, then starts a new slice. */
+  async pause(): Promise<void> {
+    if (!this.reading) {
+      this.reading = true;
+      this.onBurst(true);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    this.sliceStart = this.now();
+  }
+
+  /** A chunk is read. When no next chunk starts before other work runs, the burst is over. */
+  chunkDone(): void {
+    this.lastWork = this.now();
+    if (!this.reading) return;
+    const chunks = this.chunks;
+    setImmediate(() => {
+      if (this.chunks === chunks) this.stop();
+    });
+  }
+
+  /** The burst is over, or the connection ended. */
+  stop(): void {
+    if (!this.reading) return;
+    this.reading = false;
+    this.onBurst(false);
+  }
+}
 
 /**
  * A first line that only a plain-text IRC listener sends: a NOTICE, a CAP reply, a PING,
@@ -279,6 +346,11 @@ export interface SessionOptions {
   readonly limits?: StreamLimits;
   /** A bug in a listener, or a line honk had to drop. */
   readonly onBug?: (err: unknown, where: string) => void;
+  /**
+   * True when the read loop pauses in a burst of lines to let keys and frames run, and
+   * false once the burst is read. Between the two, more lines are waiting (#198).
+   */
+  readonly onReadBurst?: (reading: boolean) => void;
   readonly trace?: (t: Trace) => void;
   /** 0..1, for the backoff jitter. */
   readonly random?: () => number;
@@ -1067,11 +1139,13 @@ export class Session implements Disposable {
 
     const framer = new LineFramer();
     let heard = false;
+    const burst = new ReadBurst((reading) => this.o.onReadBurst?.(reading), () => this.clock.now());
     // See PROXY_CLOSED_SILENTLY; connectSocket does the same for a TLS handshake.
     const silentProxy = () => (!heard && a.target.proxy ? { why: PROXY_CLOSED_SILENTLY } : undefined);
     try {
       for await (const chunk of link.chunks()) {
         if (signal.aborted) break;
+        burst.chunk();
         heard = true;
         a.lastHeard = this.clock.now();
         a.pingSentAt = undefined;
@@ -1087,11 +1161,18 @@ export class Session implements Disposable {
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
           if (signal.aborted) break;
+          if (burst.due()) {
+            await burst.pause();
+            if (signal.aborted) break;
+          }
         }
+        burst.chunkDone();
       }
       this.end(ac, silentProxy() ?? { why: "connection closed by the server" });
     } catch (e) {
       this.end(ac, (isReset(e) && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
+    } finally {
+      burst.stop();
     }
   }
 
