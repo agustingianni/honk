@@ -75,13 +75,61 @@ test("serverPasswordCommand sends its output with PASS, and its error names it",
   expect(status().at(-1)).toStartWith("Login failed: serverPasswordCommand sh exited with code 3. ");
 });
 
-test("a reconnect runs the command again", async () => {
-  const runs = join(tempDir("password-command"), "runs");
+/**
+ * A password command that reads the password from the file `secret`, and adds a line to
+ * the file `runs` each time it runs. A YubiKey may need a touch for each run.
+ */
+function counted(password: string) {
+  const dir = tempDir("password-command");
+  const runs = join(dir, "runs");
+  const secret = join(dir, "secret");
   writeFileSync(runs, "");
-  await connect({ passwordCommand: ["sh", "-c", `echo run >> '${runs}'; echo 'correct horse'`] });
-  await until(() => irc!.clientList().some((c) => c.registered));
+  writeFileSync(secret, `${password}\n`);
+  return {
+    command: ["sh", "-c", `echo run >> '${runs}'; cat '${secret}'`],
+    runs: () => readFileSync(runs, "utf-8").split("\n").filter(Boolean).length,
+    change: (next: string) => writeFileSync(secret, `${next}\n`),
+  };
+}
+
+const loggedIn = () => irc!.clientList().some((c) => c.registered && c.account === "goose");
+
+test("a reconnect by itself reuses the password, and a typed /connect runs the command again", async () => {
+  const cmd = counted("correct horse");
+  await connect({ passwordCommand: cmd.command });
+  await until(loggedIn);
   irc!.drop();
-  await until(() => readFileSync(runs, "utf-8") === "run\nrun\n" && irc!.clientList().some((c) => c.registered && c.account === "goose"));
+  await until(() => irc!.clientList().length === 0);
+  await until(loggedIn);
+  expect(cmd.runs()).toBe(1);
+
+  m!.runCommandOn("fake", "/connect");
+  await until(() => cmd.runs() === 2);
+  await until(loggedIn);
+});
+
+test("when the server refuses the kept password, honk runs the command again and logs in with the new one", async () => {
+  const cmd = counted("correct horse");
+  await connect({ passwordCommand: cmd.command });
+  await until(loggedIn);
+  // The password changed while honk ran, in the account and in the password manager.
+  irc!.accounts.set("goose", { name: "goose", password: "battery staple", code: null });
+  cmd.change("battery staple");
+  irc!.drop();
+  await until(() => irc!.clientList().length === 0);
+  await until(loggedIn);
+  expect(cmd.runs()).toBe(2);
+  expect(status()).toContain("The server refused the password. It may have changed since honk read it: honk runs the password command again.");
+  expect(status().join("\n")).not.toContain("battery staple");
+  expect(written()).not.toContain("battery staple");
+});
+
+test("a wrong password just read from the command stops honk: it does not run the command again", async () => {
+  const cmd = counted("wrong horse");
+  await connect({ passwordCommand: cmd.command });
+  await until(() => status().some((t) => t.startsWith("Login failed")));
+  await Bun.sleep(200);
+  expect(cmd.runs()).toBe(1);
 });
 
 test("a password next to the command, from --password or /register, wins: the command does not run", async () => {
@@ -95,4 +143,13 @@ test("saslExternal needs no password: the command does not run", async () => {
   // fakeircd fails EXTERNAL without a certificate: a Login failed, but not the command's.
   await until(() => status().some((t) => t.startsWith("Login failed")));
   expect(status().join("\n")).not.toContain("passwordCommand");
+});
+
+test("at start, the password commands of several servers run one after the other", async () => {
+  const log = join(tempDir("password-command"), "log");
+  const command = (name: string) => ["sh", "-c", `echo ${name} start >> '${log}'; sleep 0.2; echo ${name} end >> '${log}'; echo 'correct horse'`];
+  await connect({ passwordCommand: command("a") });
+  m!.addServer({ id: "second", host: "127.0.0.1", port: irc!.port, tls: false, nick: "gander", authMethod: "sasl", passwordCommand: command("b") });
+  await until(() => irc!.clientList().filter((c) => c.registered).length === 2);
+  expect(readFileSync(log, "utf-8")).toBe("a start\na end\nb start\nb end\n");
 });

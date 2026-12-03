@@ -28,6 +28,7 @@ export async function runPasswordCommand(
   }: { key?: "passwordCommand" | "serverPasswordCommand"; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<string> {
   const name = `${key} ${argv[0]}`;
+  if (signal?.aborted) throw new Error(`${name} was stopped`);
   let proc;
   try {
     proc = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "pipe" });
@@ -73,4 +74,22 @@ function reason(stderr: string, stdout: string): string {
   if (line === undefined) return "";
   for (const secret of stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) line = line.replaceAll(secret, "(hidden)");
   return `: ${line}`;
+}
+
+/**
+ * A queue that runs jobs one after the other, in the order given, also when one fails.
+ * honk runs all password commands through one, so at start a password manager behind a
+ * YubiKey asks for one touch at a time, and each command gets its whole time limit.
+ *
+ *   const next = oneAtATime();
+ *   next(() => runPasswordCommand(["pass", "show", "libera"]));
+ *   next(() => runPasswordCommand(["pass", "show", "oftc"])); // starts when the first ends
+ */
+export function oneAtATime(): <T>(job: () => Promise<T>) => Promise<T> {
+  let last: Promise<unknown> = Promise.resolve();
+  return (job) => {
+    const run = last.then(job, job);
+    last = run.catch(() => {});
+    return run;
+  };
 }

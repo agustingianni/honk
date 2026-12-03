@@ -812,9 +812,9 @@ logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
 to `sasl`, unless it is `scram` or `saslExternal`.
 
 To keep a password in a password manager instead of the config file, give the
-command that prints it as `passwordCommand`. honk runs it each time it
-connects, also after a reconnect, and uses the first line it prints as the
-password. Without `authMethod`, honk logs in with SASL, as with `password`.
+command that prints it as `passwordCommand`. honk runs it when it connects
+and uses the first line it prints as the password. Without `authMethod`, honk
+logs in with SASL, as with `password`.
 
 ```json
 { "id": "libera", "host": "irc.libera.chat", "nick": "goose",
@@ -838,6 +838,20 @@ does the same for `serverPassword`. A server can't have both `password` and
 `passwordCommand`, or both `serverPassword` and `serverPasswordCommand`.
 `--password` on the command line replaces `passwordCommand` for that run.
 `/save` never writes a password to a server with `passwordCommand`.
+
+honk keeps the password in memory until it quits, as it keeps one from the
+config. A reconnect that honk starts by itself, after a lost connection, a
+network change or sleep, uses the kept password and does not run the command.
+So a password manager behind a YubiKey does not ask for a touch while you are
+away. honk runs the command again when you type `/connect`, and once more when
+the server refuses the kept password, which may have changed. If the server
+refuses a password the command just gave, honk stops. When several servers
+have a command, honk runs them one after the other, never at the same time, so
+you touch the key once for each, and each command gets its own 60 seconds.
+
+Never write the password itself in the command, as in
+`["sh", "-c", "echo hunter2"]`: it is then in your config file again, and any
+user of the computer sees the command's words in `ps`.
 
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate

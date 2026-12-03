@@ -156,7 +156,7 @@ import type { Log } from "../log/log.ts";
 import { defaultConfigPath } from "../config.ts";
 import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { runPasswordCommand } from "../passwordCommand.ts";
+import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
 import { saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
@@ -552,6 +552,8 @@ export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
 }
 
 export class IrcManager {
+  /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
+  private passwordCommands = oneAtATime();
   /** The Session of each Server that has connected, with what honk keeps beside it. */
   private conns = new Map<string, Connection>();
   private servers = new Map<string, ServerState>();
@@ -859,7 +861,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The computer woke from sleep. Reconnecting..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       }
     }
   }
@@ -882,7 +884,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The network changed. Reconnecting now..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       } else if (server.status === "connected") {
         const session = this.liveSession(id);
         if (session) this.outbox.probe(id, session);
@@ -1323,9 +1325,12 @@ export class IrcManager {
 
   /**
    * Connects, or connects again now: the Session's backoff starts over. The Session
-   * reconnects by itself after a lost connection; see onEvent.
+   * reconnects by itself after a lost connection; see onEvent. `readPasswords`: run
+   * passwordCommand and serverPasswordCommand again, as for a connect you asked for. A
+   * reconnect that honk starts by itself (after sleep, a network change, /reload) keeps
+   * the passwords they gave, so a YubiKey needs no touch while you are away (#429).
    */
-  async connectServer(serverId: string): Promise<void> {
+  async connectServer(serverId: string, { readPasswords = true } = {}): Promise<void> {
     const server = this.servers.get(serverId);
     if (!server || !server.config.host) return;
 
@@ -1347,6 +1352,7 @@ export class IrcManager {
       conn = undefined;
     }
     if (conn) conn.config = server.config;
+    if (conn && readPasswords) conn.session.readPasswordsAgain();
     conn ??= this.openConnection(serverId, server);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
@@ -1360,8 +1366,12 @@ export class IrcManager {
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
       ...login,
-      ...(passwordCommand ? { readPassword: (signal) => runPasswordCommand(passwordCommand, { signal }) } : {}),
-      ...(serverPasswordCommand ? { readServerPassword: (signal) => runPasswordCommand(serverPasswordCommand, { key: "serverPasswordCommand", signal }) } : {}),
+      ...(passwordCommand
+        ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
+        : {}),
+      ...(serverPasswordCommand
+        ? { readServerPassword: (signal) => this.passwordCommands(() => runPasswordCommand(serverPasswordCommand, { key: "serverPasswordCommand", signal })) }
+        : {}),
       port,
       tls,
       ...(this.sts ? { sts: this.sts } : {}),

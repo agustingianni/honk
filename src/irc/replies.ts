@@ -13,6 +13,7 @@ import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
 import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
+import { PASSWORD_READ_AGAIN } from "./protocol/session.ts";
 
 /**
  * The error numerics honk has words for, by number, with the usual ircd source names that
@@ -524,6 +525,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
     }
   }
   const why = end.why;
+  if (why === PASSWORD_READ_AGAIN) return "The server refused the password. It may have changed since honk read it: honk runs the password command again.";
   const problem = `Connection problem with ${hostPort(at.host, at.port)}: ${reasonOf(why)}.`;
   if (end.code) return describeSocketError(end.code, at) ?? problem;
   if (why.startsWith("server said: ")) {
