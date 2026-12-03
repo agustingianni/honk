@@ -136,17 +136,18 @@ test("the WHO after a join waits behind the lines you type, as History does", as
   // No SAFERATE: honk paces its lines with a token bucket.
   irc.safeRate = false;
   await start(irc);
-  // Use up the token bucket (5 at once, then 1 a second), so the next lines wait.
-  for (let i = 1; i <= 5; i++) m.handleInput(`/msg alice early ${i}`);
+  // The token bucket sends 5 lines at once, then 1 a second. The JOIN goes first, and
+  // your lines after it still wait for seconds when the server's JOIN comes back.
   m.handleInput("/join #rust");
+  for (let i = 1; i <= 8; i++) m.handleInput(`/msg alice early ${i}`);
   await until(() => Boolean(server().buffers["#rust"]), 5000);
   m.handleInput("/msg alice typed after the join");
-  await until(() => irc.received.some((l) => l.command === "WHO" && l.params[0] === "#rust"), 8000);
-  await until(() => irc.received.some((l) => l.raw === "PRIVMSG alice :typed after the join"), 8000);
+  await until(() => irc.received.some((l) => l.command === "WHO" && l.params[0] === "#rust"), 12000);
+  await until(() => irc.received.some((l) => l.raw === "PRIVMSG alice :typed after the join"), 12000);
   const order = irc.received.map((l) => l.raw);
   expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeGreaterThan(-1);
   expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order.indexOf("WHO #rust"));
-}, 15000);
+}, 20000);
 
 test("with WHOX, the end of honk's own WHO does not answer a /who you typed meanwhile", async () => {
   irc = await FakeIrcd.start();
