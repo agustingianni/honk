@@ -48,8 +48,13 @@ export function rowLabelColor(t: Theme, row: RowLook, color?: string): string {
   return color ?? (row === "plain" ? t.fgPrimary : t.fgBright);
 }
 
-/** How a list row looks: plain, under the mouse, or selected. */
+/** How a row of a list or of the sidebar looks: plain, under the mouse, or selected. */
 export type RowLook = "plain" | "hovered" | "selected";
+
+/** The look of a row: the selection wins over the mouse. */
+export function rowLook(selected: boolean, hovered: boolean): RowLook {
+  return selected ? "selected" : hovered ? "hovered" : "plain";
+}
 
 /**
  * The selection marker and the label of a list row, with the characters the query
@@ -76,7 +81,7 @@ export function MatchLabel({
   /** Under the mouse. */
   hovered?: boolean;
 }) {
-  const fg = rowLabelColor(theme, selected ? "selected" : hovered ? "hovered" : "plain", color);
+  const fg = rowLabelColor(theme, rowLook(selected, hovered), color);
   return (
     <>
       <span fg={selected ? theme.accent : theme.bgOverlay}>{selected ? glyphs.selectedRow : " "}</span>

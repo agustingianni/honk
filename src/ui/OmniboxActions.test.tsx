@@ -57,6 +57,34 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
 }
 
 /**
+ * The omnibox after typing `query`, with #rust on screen, and these servers, pins, and
+ * calls to onSetPinned and onMovePin (`calls`). `render` draws a frame and returns its
+ * lines.
+ */
+async function openOmnibox(servers: ServerState[], query: string, pins: ActiveBuffer[] = [], calls: string[] = []) {
+  const { renderOnce, captureCharFrame, captureSpans, mockInput, mockMouse, renderer } = await testRender(
+    <Omnibox {...omniboxProps(servers, pins, calls)} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText(query));
+  const render = async () => {
+    await act(async () => {
+      await renderOnce();
+    });
+    return captureCharFrame().split("\n");
+  };
+  return { render, captureCharFrame, captureSpans, mockInput, mockMouse };
+}
+
+/** The color of the span that shows `text` in `lines`. */
+function fgOf(lines: CapturedLine[], text: string) {
+  const span = lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
+  if (!span) throw new Error(`"${text}" is not on screen`);
+  return span.fg;
+}
+
+/**
  * The screen after typing `query` in the omnibox, with #rust on screen, and these
  * servers, pins, and calls to onSetPinned and onMovePin (`calls`). Fills `lines` with the
  * colored text on screen.
@@ -68,16 +96,13 @@ async function actions(
   calls: string[] = [],
   lines: CapturedLine[] = [],
 ): Promise<string> {
-  const servers = Array.isArray(server) ? server : [server];
-  const { renderOnce, captureCharFrame, captureSpans, mockInput, renderer } = await testRender(
-    <Omnibox {...omniboxProps(servers, pins, calls)} />,
-    { width: 80, height: 30 },
+  const { render, captureCharFrame, captureSpans, mockInput } = await openOmnibox(
+    Array.isArray(server) ? server : [server],
+    query,
+    pins,
+    calls,
   );
-  destroy = () => act(() => renderer.destroy());
-  await act(async () => mockInput.typeText(query));
-  await act(async () => {
-    await renderOnce();
-  });
+  await render();
   lines.push(...captureSpans().lines);
   if (calls.length > 0) {
     // Run the selected row: the first one.
@@ -146,40 +171,19 @@ test("an alias such as /exit offers its command, not an unknown one", async () =
 test("#73: the selected row draws its label bright, the others in the text color", async () => {
   const lines: CapturedLine[] = [];
   await actions(lab(false), ">channel", [], [], lines);
-  const fgOf = (text: string) => {
-    const span = lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
-    if (!span) throw new Error(`"${text}" is not on screen`);
-    return span.fg;
-  };
   // "Channel" is a match, in orange: the rest of the label has the label's color.
-  expect(fgOf("Join a").equals(parseColor(theme.fgBright))).toBe(true);
-  expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
+  expect(fgOf(lines, "Join a").equals(parseColor(theme.fgBright))).toBe(true);
+  expect(fgOf(lines, "Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
 });
 
 test("#493: the row under the mouse draws its label bright", async () => {
-  const { renderOnce, captureCharFrame, captureSpans, mockInput, mockMouse, renderer } = await testRender(
-    <Omnibox {...omniboxProps([lab(false)], [], [])} />,
-    { width: 80, height: 30 },
-  );
-  destroy = () => act(() => renderer.destroy());
-  await act(async () => mockInput.typeText(">channel"));
-  const render = async () => {
-    await act(async () => {
-      await renderOnce();
-    });
-    return captureCharFrame().split("\n");
-  };
-  const fgOf = (text: string) => {
-    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
-    if (!span) throw new Error(`"${text}" is not on screen`);
-    return span.fg;
-  };
+  const { render, captureSpans, mockMouse } = await openOmnibox([lab(false)], ">channel");
   const y = (await render()).findIndex((l) => l.includes("Set Topic"));
   expect(y).toBeGreaterThanOrEqual(0);
-  expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
+  expect(fgOf(captureSpans().lines, "Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
   await act(() => mockMouse.moveTo(10, y));
   await render();
-  expect(fgOf("Set Topic").equals(parseColor(theme.fgBright))).toBe(true);
+  expect(fgOf(captureSpans().lines, "Set Topic").equals(parseColor(theme.fgBright))).toBe(true);
 });
 
 test("Join a Channel... on a server's row puts that server's + Join row first (#497)", async () => {
