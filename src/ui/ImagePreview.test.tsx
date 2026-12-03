@@ -423,16 +423,15 @@ test("a preview closes the omnibox, and while it is open a click elsewhere close
     };
     const app = await renderApp(noLog, manager, { imageProtocol: "blocks", loadImage: load });
     try {
-      // Filler first, so the image line sits low on the screen, beside the omnibox.
-      for (let i = 0; i < 15; i++) irc.say("bob", "#honk", `line ${i}`);
       irc.say("alice", "#honk", "https://i.example.com/cat.png");
       await app.screenUntil((s) => s.includes("[image] cat.png"));
+      // A click on the chat would only close the omnibox: /preview opens the box from it.
       await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
-      let screen = (await app.screenUntil((s) => s.includes("[image] cat.png") && s.includes("Jump to buffer"))).split("\n");
-      const at = cellOf(screen, "[image] cat.png", 0, 2);
-      await act(() => app.mockMouse.click(at.x, at.y));
+      await app.screenUntil((s) => s.includes("Jump to buffer"));
+      await act(async () => app.mockInput.typeText("/preview https://i.example.com/cat.png"));
+      await act(async () => app.mockInput.pressEnter());
       await Bun.sleep(DOUBLE_CLICK_MS + 50);
-      screen = (await app.screenUntil((s) => s.includes("any key closes"))).split("\n");
+      const screen = (await app.screenUntil((s) => s.includes("any key closes"))).split("\n");
       expect(opened).toEqual(["https://i.example.com/cat.png"]);
       // The omnibox closed, so it no longer takes keys under the box.
       expect(screen.join("\n")).not.toContain("Jump to buffer");

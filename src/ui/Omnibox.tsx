@@ -23,7 +23,7 @@ import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
-import { Clickable } from "./Clickable.tsx";
+import { Clickable, DOUBLE_CLICK_MS, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
 import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
@@ -979,6 +979,17 @@ export function Omnibox({
     });
   };
 
+  // A click outside the box closes it, as on a web page. The backdrop also keeps that
+  // click from the sidebar or the chat under it.
+  const guarded = useGuardedClick();
+  // A click right after the box opens is not meant for it: the second half of the
+  // double-click on a nick that opened it.
+  const openedAt = useRef(performance.now());
+  const clickClose = () => {
+    if (performance.now() - openedAt.current >= DOUBLE_CLICK_MS) onClose();
+  };
+  const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
+
   useKeys((key) => {
     if (key.name === "escape") {
       onClose();
@@ -1019,116 +1030,128 @@ export function Omnibox({
   return (
     <box
       position="absolute"
-      top={1}
-      left={leftOffset}
-      width={modalWidth}
+      top={0}
+      left={0}
+      width="100%"
+      height="100%"
       zIndex={100}
-      flexDirection="column"
-      backgroundColor={theme.bgOverlay}
-      {...borderProps("rounded")}
-      borderColor={theme.borderOverlay}
+      {...guarded(LEFT_BUTTON, "omnibox backdrop", clickClose)}
     >
-      {/* Input row */}
       <box
-        height={1}
-        paddingLeft={1}
-        paddingRight={1}
-        backgroundColor={theme.bgInput}
-        flexDirection="row"
+        position="absolute"
+        top={1}
+        left={leftOffset}
+        width={modalWidth}
+        flexDirection="column"
+        backgroundColor={theme.bgOverlay}
+        {...borderProps("rounded")}
+        borderColor={theme.borderOverlay}
+        // A click in the box, but not on a row, is not a click outside.
+        onMouseDown={stop}
+        onMouseUp={stop}
       >
-        <text fg={theme.accent}>
-          <strong>{glyphs.prompt} </strong>
-        </text>
-        <input
-          flexGrow={1}
-          focused
-          value={query}
-          placeholder={
-            mode === "theme"
-              ? "Color theme (Up/Down to preview, Enter to keep, Esc to cancel)"
-              : mode === "search"
-                ? `Search your chat logs${glyphs.ellipsis}`
-                : mode === "channels"
-                  ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
-                : mode === "menu" && initialMenu
-                  ? `Actions for ${menuTitle(initialMenu, servers)}${glyphs.ellipsis}`
-                : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
-          }
-          {...inputColors()}
-          onInput={setQuery}
-          onSubmit={executeSelected}
-        />
-      </box>
+        {/* Input row */}
+        <box
+          height={1}
+          paddingLeft={1}
+          paddingRight={1}
+          backgroundColor={theme.bgInput}
+          flexDirection="row"
+        >
+          <text fg={theme.accent}>
+            <strong>{glyphs.prompt} </strong>
+          </text>
+          <input
+            flexGrow={1}
+            focused
+            value={query}
+            placeholder={
+              mode === "theme"
+                ? "Color theme (Up/Down to preview, Enter to keep, Esc to cancel)"
+                : mode === "search"
+                  ? `Search your chat logs${glyphs.ellipsis}`
+                  : mode === "channels"
+                    ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
+                  : mode === "menu" && initialMenu
+                    ? `Actions for ${menuTitle(initialMenu, servers)}${glyphs.ellipsis}`
+                  : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
+            }
+            {...inputColors()}
+            onInput={setQuery}
+            onSubmit={executeSelected}
+          />
+        </box>
 
-      {/* Results list */}
-      <box flexDirection="column" paddingTop={1} paddingBottom={0}>
-        {header?.map((line, i) => (
-          <box key={`header-${i}`} height={1} paddingLeft={2}>
-            <text fg={i === 0 ? theme.accent : theme.fgMuted}>{truncate(line, rowWidth)}</text>
-          </box>
-        ))}
-        {items.length === 0 ? (
-          (note ?? ["No matching results"]).map((line, i) => (
-            <box key={i} height={1} paddingLeft={2}>
-              <text fg={theme.fgMuted}>{truncate(line, rowWidth)}</text>
+        {/* Results list */}
+        <box flexDirection="column" paddingTop={1} paddingBottom={0}>
+          {header?.map((line, i) => (
+            <box key={`header-${i}`} height={1} paddingLeft={2}>
+              <text fg={i === 0 ? theme.accent : theme.fgMuted}>{truncate(line, rowWidth)}</text>
             </box>
-          ))
-        ) : (
-          visible.map((item, row) => {
-            const isSel = firstRow + row === selectedIndex;
-            const { label, detail } = fitRow(item, rowWidth);
-            return (
-              <Clickable
-                key={item.id}
-                height={1}
-                // A badge has its own spaces: see unreadBadge.
-                paddingRight={item.badge ? 0 : 1}
-                flexDirection="row"
-                justifyContent="space-between"
-                backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
-                hoverColor={isSel ? undefined : theme.bgOverlayHover}
-                // Only the left button: a right-click opens this menu on a nick (#27), and a
-                // second one over "Ban alice" must not ban her.
-                onMouseDown={(event) => {
-                  if (event.button === MouseButton.LEFT) select(item);
-                }}
-              >
-                {(hovered) => (
-                  <>
-                    <text>
-                      <MatchLabel
-                        label={label}
-                        full={item.label}
-                        highlights={item.highlights}
-                        color={item.labelColor}
-                        selected={isSel}
-                        hovered={hovered}
-                      />
-                    </text>
+          ))}
+          {items.length === 0 ? (
+            (note ?? ["No matching results"]).map((line, i) => (
+              <box key={i} height={1} paddingLeft={2}>
+                <text fg={theme.fgMuted}>{truncate(line, rowWidth)}</text>
+              </box>
+            ))
+          ) : (
+            visible.map((item, row) => {
+              const isSel = firstRow + row === selectedIndex;
+              const { label, detail } = fitRow(item, rowWidth);
+              return (
+                <Clickable
+                  key={item.id}
+                  height={1}
+                  // A badge has its own spaces: see unreadBadge.
+                  paddingRight={item.badge ? 0 : 1}
+                  flexDirection="row"
+                  justifyContent="space-between"
+                  backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
+                  hoverColor={isSel ? undefined : theme.bgOverlayHover}
+                  // Only the left button: a right-click opens this menu on a nick (#27), and a
+                  // second one over "Ban alice" must not ban her.
+                  onMouseDown={(event) => {
+                    if (event.button === MouseButton.LEFT) select(item);
+                  }}
+                >
+                  {(hovered) => (
+                    <>
+                      <text>
+                        <MatchLabel
+                          label={label}
+                          full={item.label}
+                          highlights={item.highlights}
+                          color={item.labelColor}
+                          selected={isSel}
+                          hovered={hovered}
+                        />
+                      </text>
 
-                    <text>
-                      {detail ? <span fg={theme.fgMuted}>{detail}</span> : null}
-                      {item.hint ? (
-                        <span fg={theme.cyan}> {item.hint}</span>
-                      ) : null}
-                      {item.badge ? <BadgeText badge={item.badge} surface={theme.bgOverlay} /> : null}
-                    </text>
-                  </>
-                )}
-              </Clickable>
-            );
-          })
-        )}
-        {more > 0 ? (
-          <box height={1} paddingLeft={2}>
-            <text fg={theme.fgMuted}>{`${more} more, type to narrow the list`}</text>
-          </box>
-        ) : null}
-        {scrolls && items.length > MAX_RESULTS ? (
-          <box height={1} paddingLeft={2}>
-            <text fg={theme.fgMuted}>{`${selectedIndex + 1} of ${items.length}${moreHits ? "+" : ""}`}</text>
-          </box>
-        ) : null}
+                      <text>
+                        {detail ? <span fg={theme.fgMuted}>{detail}</span> : null}
+                        {item.hint ? (
+                          <span fg={theme.cyan}> {item.hint}</span>
+                        ) : null}
+                        {item.badge ? <BadgeText badge={item.badge} surface={theme.bgOverlay} /> : null}
+                      </text>
+                    </>
+                  )}
+                </Clickable>
+              );
+            })
+          )}
+          {more > 0 ? (
+            <box height={1} paddingLeft={2}>
+              <text fg={theme.fgMuted}>{`${more} more, type to narrow the list`}</text>
+            </box>
+          ) : null}
+          {scrolls && items.length > MAX_RESULTS ? (
+            <box height={1} paddingLeft={2}>
+              <text fg={theme.fgMuted}>{`${selectedIndex + 1} of ${items.length}${moreHits ? "+" : ""}`}</text>
+            </box>
+          ) : null}
+        </box>
       </box>
     </box>
   );
