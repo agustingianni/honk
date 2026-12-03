@@ -52,7 +52,7 @@ jobs:
       - run: |
           mkdir -p dist/docker/amd64
           cp dist/honk node_modules/@opentui/core-linux-x64/libopentui.so dist/docker/amd64/
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - run: sh scripts/verify-base-image.sh
       - run: docker build --platform linux/amd64 -t honk-test:latest .
       - run: sh scripts/test-docker-image.sh honk-test:latest
