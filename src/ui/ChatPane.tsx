@@ -317,9 +317,11 @@ export const MessageRow = memo(function MessageRow({
     if (msg.kind !== "message" && msg.kind !== "action" && msg.kind !== "notice") return undefined;
     // A draft/multiline message keeps its line breaks: a pasted code block keeps its shape.
     let parsed = parseIrcText(msg.text, { lineBreaks: true });
-    // The nicks and channel names in the text, in their colors. Found when the row is
-    // first drawn: a nick who joins later does not color older lines.
-    if (colorNames && names) {
+    // The nicks and channel names in the text, in their colors. Not on a line the server
+    // has not confirmed: all of it stays dimmed. Found when the row is drawn: a nick who
+    // joins later does not color older lines (ChatPane waits for the user list, so the
+    // lines drawn before it come in get their colors when it does).
+    if (colorNames && names && !unconfirmed) {
       const plain = parsed.map((seg) => seg.text).join("");
       const ranges = namesIn(plain, names.findNick).map((name) => ({
         ...name,
@@ -329,7 +331,7 @@ export const MessageRow = memo(function MessageRow({
     }
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...parsed] : parsed;
-  }, [msg.kind, msg.text, sender, senderColor, themeVersion, names, colorNames]);
+  }, [msg.kind, msg.text, sender, senderColor, themeVersion, names, colorNames, unconfirmed]);
   // The image links get a placeholder line each, from the segments parsed above.
   const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
@@ -1061,7 +1063,7 @@ export function ChatPane({
                   highlightMentions={buffer.kind === "channel"}
                   highlighted={msg.id === jump?.lineId}
                   names={names}
-                  colorNames={colorNamesInText}
+                  colorNames={colorNamesInText && users.length > 0}
                   nickWidth={nickWidth}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}

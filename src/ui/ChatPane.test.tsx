@@ -1667,24 +1667,31 @@ test("#73: a search hit draws its text bright on the selection color, other line
 });
 
 describe("names in messages", () => {
-  /** The text color of the cell where `text` starts, with colorNamesInText set to `on`. */
+  const line: ChatMessage = { ...message(0), text: "bob: ask in #rust, hello carol" };
+
+  /** The text color of the cell where each of `texts` starts. */
+  function colorsOn(screen: string[], spans: ReturnType<Awaited<ReturnType<typeof renderPane>>["captureSpans"]>, texts: string[]) {
+    return texts.map((text) => {
+      const { x, y } = cellOf(screen, text, 0, 0);
+      let left = x;
+      for (const span of spans.lines[y]!.spans) {
+        if (left < span.width) return span.fg;
+        left -= span.width;
+      }
+      throw new Error(`no span at ${x}, ${y}`);
+    });
+  }
+
+  /** The text colors of `texts` in `line`, with colorNamesInText set to `on`. */
   async function colorOf(on: boolean | undefined, ...texts: string[]) {
+    return colorIn(line, on, texts);
+  }
+
+  async function colorIn(msg: ChatMessage, on: boolean | undefined, texts: string[]) {
     const props = on === undefined ? {} : { colorNamesInText: on };
-    const pane = await renderPane(
-      { users: nicks("bob", "carol"), messages: [{ ...message(0), text: "bob: ask in #rust, hello carol" }] },
-      60,
-      props,
-    );
+    const pane = await renderPane({ users: nicks("bob", "carol"), messages: [msg] }, 60, props);
     try {
-      return texts.map((text) => {
-        const { x, y } = cellOf(pane.screen, text, 0, 0);
-        let left = x;
-        for (const span of pane.captureSpans().lines[y]!.spans) {
-          if (left < span.width) return span.fg;
-          left -= span.width;
-        }
-        throw new Error(`no span at ${x}, ${y}`);
-      });
+      return colorsOn(pane.screen, pane.captureSpans(), texts);
     } finally {
       pane.destroy();
     }
@@ -1701,5 +1708,25 @@ describe("names in messages", () => {
   test('"colorNamesInText": false draws the whole message in one color', async () => {
     const colors = await colorOf(false, "bob:", "#rust", "ask", "carol");
     for (const fg of colors) expect(fg!.equals(parseColor(theme.fgPrimary))).toBe(true);
+  });
+
+  test("a line the server has not confirmed stays dimmed, names too", async () => {
+    const colors = await colorIn({ ...line, isSelf: true, delivery: "pending" }, undefined, ["bob:", "#rust", "ask"]);
+    for (const fg of colors) expect(fg!.equals(parseColor(theme.fgMuted))).toBe(true);
+  });
+
+  test("lines drawn before the user list comes in get their colors when it does", async () => {
+    // Handlers that keep their identity, as App's do, so the rows render again only for the users.
+    const handlers = { onSelectUser: () => {}, onNickMenu: () => {}, onJoinChannel: () => {}, onChannelMenu: () => {} };
+    const pane = await statefulPane({ users: [], messages: [line] }, handlers);
+    try {
+      const [before] = colorsOn(await pane.screen(), pane.captureSpans(), ["bob:"]);
+      expect(before!.equals(parseColor(theme.fgPrimary))).toBe(true);
+      await pane.update({ buffer: { users: nicks("bob", "carol") } });
+      const [after] = colorsOn(await pane.screen(), pane.captureSpans(), ["bob:"]);
+      expect(after!.equals(parseColor(nickColor("bob")))).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
   });
 });

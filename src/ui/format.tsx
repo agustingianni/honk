@@ -378,7 +378,8 @@ export function underlineRange(segments: FormattedSegment[], range: TextRange): 
 
 /**
  * Gives each range its color, counted in the shown text as in underlineRange. Text
- * the sender colored, and links, keep their own color.
+ * the sender colored (its text or its background), links, and monospace text keep
+ * their own color.
  */
 export function colorRanges(
   segments: FormattedSegment[],
@@ -392,7 +393,7 @@ export function colorRanges(
       const from = Math.max(range.start - at, 0);
       const to = Math.min(range.end - at, seg.text.length);
       at += seg.text.length;
-      if (from >= to || seg.fg !== undefined || seg.href) {
+      if (from >= to || seg.fg !== undefined || seg.bg !== undefined || seg.href || seg.monospace) {
         next.push(seg);
         continue;
       }

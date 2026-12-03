@@ -307,3 +307,11 @@ test("colorRanges colors plain text, and leaves the sender's colors and links al
   expect(fg("red")).not.toBe("#222222");
   expect(fg("https://x.example")).toBe(theme.cyan);
 });
+
+test("colorRanges leaves monospace text and text on the sender's background alone", () => {
+  const segs = colorRanges(parseIrcText("\x11bob\x11 \x0399,04bob\x03"), [
+    { start: 0, end: 3, fg: "#111111" },
+    { start: 4, end: 7, fg: "#111111" },
+  ]);
+  expect(segs.some((s) => s.fg === "#111111")).toBe(false);
+});

@@ -49,3 +49,10 @@ test("namesIn finds every nick and channel name in a line, in order", () => {
   expect(found).toEqual(["nick bob", "channel #rust", "nick bob"]);
   expect(namesIn("nothing here", findNick)).toEqual([]);
 });
+
+test("namesIn takes little time on a very long word", () => {
+  const started = performance.now();
+  namesIn(`#${".".repeat(100_000)}x ${"a-".repeat(100_000)} [${"{".repeat(100_000)}`, findNick);
+  // Linear in the text: about 10 ms. Looking at each index again would take minutes.
+  expect(performance.now() - started).toBeLessThan(1000);
+});
