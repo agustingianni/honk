@@ -85,6 +85,13 @@ export function onionProblem(proxy: SocksProxy, host: string): string | undefine
 /** The `code` of every proxy error, so a test or a caller can tell one apart. */
 export const PROXY_ERROR = "ERR_SOCKS_PROXY";
 
+/**
+ * Why a connection ended when the proxy said "connected" and then closed before the
+ * server sent a byte. shadowsocks, xray and 3proxy do that when they can't reach the
+ * server. The transport uses it for a TLS handshake, Session for plain text (#490).
+ */
+export const PROXY_CLOSED_SILENTLY = "the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port";
+
 /** The text of each reply code of RFC 1928, section 6. */
 const REPLIES: Record<number, string> = {
   1: "the proxy could not connect to the server, and gave no reason (SOCKS error 1)",

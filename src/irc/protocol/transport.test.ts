@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
+import { fakeSocks5 } from "./fakeSocks5.ts";
+import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, socksProxy } from "./socks5.ts";
 
 /**
  * Opens TLS to a port that takes the connection and never sends a byte, as a plain-text
@@ -84,4 +86,59 @@ test("certNames reads the names a rejected certificate is for", () => {
   // No subjectAltName: the subject CN, which node:tls checks then.
   expect(certNames({ cert: { subject: { CN: "only.cn.test" } } })).toEqual(["only.cn.test"]);
   expect(certNames(undefined)).toEqual([]);
+});
+
+/** A port that reads the TLS hello, then does `then`: hang up, or answer in plain text. */
+function plainPort(then: "hang up" | "answer") {
+  return Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: (s) => void (then === "hang up" ? s.end() : s.write(":irc.example.org NOTICE * :*** Looking up your hostname\r\n")) },
+  });
+}
+
+async function openTls(port: number, proxy?: string): Promise<unknown> {
+  const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(proxy) } : {}) };
+  return tcpTransport.open(t, new AbortController().signal).then(
+    (link) => (link.close(), new Error("connected")),
+    (e: unknown) => e,
+  );
+}
+
+test("without a proxy, a port that hangs up on the TLS hello keeps its reset: Session may probe it", async () => {
+  const server = plainPort("hang up");
+  try {
+    const e = await openTls(server.port);
+    expect(errorCode(e)).toBe("ECONNRESET");
+    expect(mayBePlainText(e)).toBe(true);
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("through a proxy, a plain-text answer to the TLS hello stays WRONG_VERSION_NUMBER: the proxy did connect (#490)", async () => {
+  const server = plainPort("answer");
+  const proxy = await fakeSocks5();
+  try {
+    const e = await openTls(server.port, `socks5://127.0.0.1:${proxy.port}`);
+    expect(errorCode(e)).toBe("ERR_SSL_WRONG_VERSION_NUMBER");
+    expect(mayBePlainText(e)).toBe(true);
+  } finally {
+    server.stop(true);
+    await proxy.stop();
+  }
+});
+
+test("through a proxy, a hang-up during the TLS handshake is a proxy error, and no sign of a plain-text port (#490)", async () => {
+  const server = plainPort("hang up");
+  const proxy = await fakeSocks5();
+  try {
+    const e = await openTls(server.port, `socks5://127.0.0.1:${proxy.port}`);
+    expect(errorCode(e)).toBe(PROXY_ERROR);
+    expect((e as Error).message).toBe(PROXY_CLOSED_SILENTLY);
+    expect(mayBePlainText(e)).toBe(false);
+  } finally {
+    server.stop(true);
+    await proxy.stop();
+  }
 });

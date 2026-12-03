@@ -53,7 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import type { SocksProxy } from "./socks5.ts";
+import { PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
 import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
@@ -1066,7 +1066,7 @@ export class Session implements Disposable {
     // when they can't reach it. The server never said a word, so the end names the proxy.
     const silentProxy = () =>
       !heard && a.target.proxy
-        ? { why: "the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port" }
+        ? { why: PROXY_CLOSED_SILENTLY }
         : undefined;
     try {
       for await (const chunk of link.chunks()) {

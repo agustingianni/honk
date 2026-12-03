@@ -76,7 +76,7 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
 - `socks5h` and `socks5`, with a host name, an IPv4 and an IPv6 address;
 - plain text, TLS checked with the lab's certificate, an untrusted certificate,
   a pin, and an STS upgrade;
-- a closed port and an unknown host behind the proxy.
+- a closed port, in plain text and with TLS, and an unknown host behind the proxy.
 
 And once each:
 

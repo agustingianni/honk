@@ -8,7 +8,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { hostPort } from "../../connectTarget.ts";
-import { PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
+import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
 
 export interface Target {
   readonly host: string;
@@ -230,7 +230,13 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   }
   // handshake() checks for an abort; without TLS, open() does.
   if (!tlsOptions) return raw;
-  return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true);
+  // A proxy that says "connected" to every CONNECT closes here when it can't reach the
+  // server: the server sent nothing, so the error names the proxy and is no sign of a
+  // plain-text port (#490). WRONG_VERSION_NUMBER means the server's bytes came through.
+  return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true).catch((e: unknown) => {
+    const code = errorCode(e);
+    throw !signal.aborted && (code === "ECONNRESET" || code === "EPIPE") ? proxyError(PROXY_CLOSED_SILENTLY) : e;
+  });
 }
 
 /** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */
