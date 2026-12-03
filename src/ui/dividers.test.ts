@@ -9,7 +9,7 @@ const offlineOnly = (marks: readonly DividerMark[] | undefined) => marks?.filter
 
 let nextId = 0;
 function line(time: Date): ChatMessage {
-  return { id: String(++nextId), kind: "message", from: "alice", text: "hi", timestamp: time };
+  return { id: String(++nextId), kind: "message", from: "alice", text: "hi", timestamp: time.getTime(), timeFromServer: false };
 }
 
 /** An offline time that started after the Line `last`. */
@@ -87,9 +87,9 @@ test("an offline time across midnight names both days", () => {
 test("a day divider goes where the date changes, and above a first Line from another day", () => {
   const lines = [line(new Date(2026, 10, 26, 9, 0)), line(new Date(2026, 10, 26, 23, 59)), line(at(0, 1))];
   expect(dividers(lines, { now: NOW })).toEqual([
-    [{ kind: "day", label: dayLabel(lines[0]!.timestamp, NOW) }],
+    [{ kind: "day", label: dayLabel(new Date(lines[0]!.timestamp), NOW) }],
     [],
-    [{ kind: "day", label: dayLabel(lines[2]!.timestamp, NOW) }],
+    [{ kind: "day", label: dayLabel(new Date(lines[2]!.timestamp), NOW) }],
     [],
   ]);
 });

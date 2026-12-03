@@ -86,9 +86,9 @@ describe("Outbox", () => {
     outbox.echo("lab", "#rust", { kind: "message", text: "hi" }, echoTags({ serverTime: Date.parse("2099-01-01T00:00:00Z") }));
     const line = server.buffers["#rust"]!.messages[0]!;
     expect(line.timestamp).toEqual(sentAt);
-    expect(line.timeFromServer).toBeUndefined();
+    expect(line.timeFromServer).toBe(false);
     // A History copy without a msgid matches it by this time (ADR 0003, rule 6).
-    expect(line.serverTime).toEqual(new Date("2099-01-01T00:00:00Z"));
+    expect(line.serverTime).toBe(Date.parse("2099-01-01T00:00:00Z"));
     outbox.drop("lab");
   });
 

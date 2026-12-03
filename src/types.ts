@@ -275,14 +275,15 @@ export interface ChatMessage {
   msgid?: string;
   /** The row id of a Line loaded from the Log. See src/log/scrollback.ts. */
   logId?: number;
-  timestamp: Date;
+  /** In ms since the epoch, like LineTime and LogLine. */
+  timestamp: number;
   /** True if `timestamp` is the server's (a time tag), not honk's clock. See src/irc/replay.ts. */
-  timeFromServer?: boolean;
+  timeFromServer: boolean;
   /**
    * The server's time, when it was too far ahead of honk's clock (a broken server
    * clock) and `timestamp` holds honk's time instead. A Replay matches by this time.
    */
-  serverTime?: Date;
+  serverTime?: number;
   kind: MessageKind;
   from?: string;
   text: string;

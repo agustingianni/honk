@@ -39,11 +39,11 @@ export interface ReplayLine {
   /** What an Event was done to: the kicked nick, or the new nick of a nick change. */
   subject?: string;
   text: string;
-  timestamp: Date;
-  /** True if `timestamp` came from the server, false or unset if from honk's clock. */
-  timeFromServer?: boolean;
+  timestamp: number;
+  /** True if `timestamp` came from the server, false if from honk's clock. */
+  timeFromServer: boolean;
   /** The server's time, when `timestamp` holds honk's because that one was far ahead. */
-  serverTime?: Date;
+  serverTime?: number;
   msgid?: string;
   isHistory?: boolean;
 }
@@ -60,18 +60,18 @@ export type ReplayVerdict<T> =
   | { type: "give-msgid"; line: T; msgid: string };
 
 /** A time cut to the second, as soju's file store keeps it. */
-function wholeSecond(time: Date): number {
-  return Math.floor(time.getTime() / 1000);
+function wholeSecond(time: number): number {
+  return Math.floor(time / 1000);
 }
 
 /**
  * The time rule 2 compares, and whether the server gave it: the server's time that a
  * Line keeps aside when it was far ahead, else its own (ADR 0003, rule 6).
  */
-function matchTime(line: ReplayLine): { time: Date; fromServer: boolean } {
-  return line.serverTime
+function matchTime(line: ReplayLine): { time: number; fromServer: boolean } {
+  return line.serverTime !== undefined
     ? { time: line.serverTime, fromServer: true }
-    : { time: line.timestamp, fromServer: line.timeFromServer === true };
+    : { time: line.timestamp, fromServer: line.timeFromServer };
 }
 
 /** What rule 2 compares: kind, nick, text without formatting, and the whole second. */
@@ -110,7 +110,7 @@ function matches(kept: ReplayLine, line: ReplayLine, key: MatchKey): boolean {
   const sameTime =
     a.fromServer && b.fromServer
       ? wholeSecond(a.time) === key.second
-      : Math.abs(a.time.getTime() - b.time.getTime()) < LOCAL_CLOCK_WINDOW_MS;
+      : Math.abs(a.time - b.time) < LOCAL_CLOCK_WINDOW_MS;
   return sameTime && stripIrcFormatting(kept.text) === key.plain;
 }
 

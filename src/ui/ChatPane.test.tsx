@@ -29,7 +29,8 @@ function noonToday(): Date {
 function message(i: number): ChatMessage {
   return {
     id: `m${i}`,
-    timestamp: noonToday(),
+    timestamp: noonToday().getTime(),
+    timeFromServer: false,
     kind: "message",
     from: "fern",
     text: `line ${i}`,
@@ -225,7 +226,7 @@ test("a day divider goes above the first line of each day, and above the new div
   const screen = await renderLines(
     {
       messages: [
-        { ...message(0), timestamp: yesterday, text: "late" },
+        { ...message(0), timestamp: yesterday.getTime(), text: "late" },
         { ...message(1), text: "early" },
         { ...message(2), text: "later" },
       ],
@@ -250,8 +251,8 @@ describe("the offline marker", () => {
   const today = noonToday();
   const at = (minutes: number) => new Date(today.getTime() + minutes * 60_000);
   const lines = [
-    { ...message(0), timestamp: at(0), text: "before" },
-    { ...message(1), from: "rue", timestamp: at(30), text: "after" },
+    { ...message(0), timestamp: at(0).getTime(), text: "before" },
+    { ...message(1), from: "rue", timestamp: at(30).getTime(), text: "after" },
   ];
   /** The rows of a Buffer on a Server with `offline`, dividers shortened to "- label -". */
   async function rows(buffer: Partial<BufferState>, offline: ServerState["offline"]) {
@@ -524,8 +525,8 @@ test("the formatting codes of a part, quit or kick reason never show as digits, 
   const reason = "\x0304bye\x03 \x02bold\x02 \x1funder\x0f \x0303,01green\x03";
   // The kick between the quit and the part keeps the two from folding into one run.
   const messages: ChatMessage[] = [
-    { id: "q", timestamp: noonToday(), kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
-    { id: "k", timestamp: noonToday(), kind: "error", text: kickText("eve", "op", reason) },
+    { id: "q", timestamp: noonToday().getTime(), timeFromServer: false, kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
+    { id: "k", timestamp: noonToday().getTime(), timeFromServer: false, kind: "error", text: kickText("eve", "op", reason) },
     ...storedMessages("#honk", [storedLine({ id: 1, time: noonToday().getTime(), kind: "part", nick: "ann", text: reason })]),
   ];
   const screen = (await renderLines({ messages }, 80)).join("\n");
@@ -540,9 +541,9 @@ test("server text in an error, join or part line shows no formatting codes, and 
   const { screen, mockMouse, destroy } = await renderPane(
     {
       messages: [
-        { id: "e", timestamp: noonToday(), kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
+        { id: "e", timestamp: noonToday().getTime(), timeFromServer: false, kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
         // A code right after the URL ends the link: it must not open .../faqnow.
-        { id: "p", timestamp: noonToday(), kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
+        { id: "p", timestamp: noonToday().getTime(), timeFromServer: false, kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
       ],
     },
     80,
@@ -717,7 +718,7 @@ describe("the header while scrolled up", () => {
     days.flatMap((daysAgo) =>
       Array.from({ length: 20 }, (_, i) => ({
         ...message(daysAgo * 1000 + i),
-        timestamp: noonDaysAgo(daysAgo),
+        timestamp: noonDaysAgo(daysAgo).getTime(),
         ...(text === undefined ? {} : { text }),
       })),
     );
@@ -782,7 +783,8 @@ describe("the header while scrolled up", () => {
     // while Line 4 of the Buffer is a join from 2 days ago.
     const joins = Array.from({ length: 30 }, (_, i) => ({
       id: `j${i}`,
-      timestamp: noonDaysAgo(2),
+      timestamp: noonDaysAgo(2).getTime(),
+      timeFromServer: false,
       kind: "join" as const,
       text: joinText(`n${i}`, "#honk"),
       event: { nick: `n${i}`, move: "join" as const },
@@ -799,7 +801,7 @@ describe("the header while scrolled up", () => {
   test("adds the year for a Line from another year", async () => {
     const lastYear = noonToday();
     lastYear.setFullYear(lastYear.getFullYear() - 1, 2, 5);
-    const old = linesOn([0]).map((line, i) => ({ ...line, id: `old${i}`, timestamp: lastYear }));
+    const old = linesOn([0]).map((line, i) => ({ ...line, id: `old${i}`, timestamp: lastYear.getTime() }));
     const pane = await renderDays({ messages: [...old, ...linesOn([0])] });
     try {
       await pane.wheel("up", 9);
@@ -833,13 +835,14 @@ describe("a run of joins, parts and quits", () => {
   const at = (minute: number) => {
     const date = noonToday();
     date.setMinutes(minute);
-    return date;
+    return date.getTime();
   };
   const say = (i: number, text: string): ChatMessage => ({ ...message(i), timestamp: at(i), text });
   /** A join, part, or quit Event at minute `i`, as honk makes it live. */
   const event = (i: number, nick: string, move: Move): ChatMessage => ({
     id: `e${i}`,
     timestamp: at(i),
+    timeFromServer: false,
     kind: move === "join" ? "join" : "part",
     text: move === "join" ? joinText(nick, "#honk") : move === "part" ? partText(nick, "#honk") : quitText(nick, "Ping timeout"),
     event: { nick, move },

@@ -286,10 +286,10 @@ export class Outbox {
       // Hidden as the line it takes over was (#427): "IDENTIFY (hidden)".
       text: hidePasswords(target, part.text),
       ...(tags.msgid && { msgid: tags.msgid }),
-      ...(tags.timeFromServer && { timestamp: new Date(tags.time), timeFromServer: true }),
+      ...(tags.timeFromServer && { timestamp: tags.time, timeFromServer: true }),
       // A broken server clock: the line keeps the time you sent it, and the echo's
       // time goes aside for the Replay rule (ADR 0003, rule 6).
-      ...(tags.serverTime !== undefined && { serverTime: new Date(tags.serverTime) }),
+      ...(tags.serverTime !== undefined && { serverTime: tags.serverTime }),
     }));
     if (tags.timeFromServer) moveOwnLine(server, bufferName, shownId);
     this.host.logEchoed(serverId, bufferName, shownId);

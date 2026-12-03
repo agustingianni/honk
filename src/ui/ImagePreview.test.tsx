@@ -41,9 +41,8 @@ beforeEach(() => {
 const link = () => `http://127.0.0.1:${server.port}/cat.png`;
 
 function line(text: string, id = "m1"): ChatMessage {
-  const timestamp = new Date();
-  timestamp.setHours(12, 0, 0, 0);
-  return { id, timestamp, kind: "message", from: "olaf", text };
+  const timestamp = new Date().setHours(12, 0, 0, 0);
+  return { id, timestamp, timeFromServer: false, kind: "message", from: "olaf", text };
 }
 
 async function renderChat(text: string | string[], preview: { open: (href: string) => void; mouse: boolean } | null) {

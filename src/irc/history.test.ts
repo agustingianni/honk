@@ -117,7 +117,7 @@ describe("History requests", () => {
 
   test("/history asks from just after the oldest chat Line, with the Lines of its time on top", () => {
     const { session, sent } = fakeSession();
-    const at = (s: number) => new Date(Date.UTC(2026, 10, 28, 21, 35, s));
+    const at = (s: number) => Date.UTC(2026, 10, 28, 21, 35, s);
     const messages = [
       makeMessage("system", "Topic: Rust talk", { timestamp: at(0) }),
       makeMessage("message", "one", { from: "alice", timestamp: at(7) }),
@@ -127,7 +127,7 @@ describe("History requests", () => {
     const pending: HistoryRequest[] = [];
     askOlder(session, pending, "#rust", "#rust", messages, 50);
     expect(sent).toEqual([`CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:07.001Z 52 ${pending[0]?.label}`]);
-    expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[1]!.id, before: at(7).getTime() });
+    expect(pending[0]?.history).toEqual({ asked: 52, beforeLineId: messages[1]!.id, before: at(7) });
   });
 
   test("/history in an empty Buffer asks for the latest Lines, without a label when there is no labeled-response", () => {
@@ -143,7 +143,7 @@ describe("History requests", () => {
   test("/history anchors on the oldest line of the last batch, an Event too, when it is older than the screen (#150)", () => {
     const { session, sent } = fakeSession();
     const at = (s: number) => Date.UTC(2026, 10, 28, 21, 35, s);
-    const messages = [makeMessage("message", "hi", { from: "alice", timestamp: new Date(at(9)) })];
+    const messages = [makeMessage("message", "hi", { from: "alice", timestamp: at(9) })];
     const pending: HistoryRequest[] = [];
     // The last batch was Events only, the oldest two of them at 21:35:02.
     askOlder(session, pending, "#rust", "#rust", messages, 50, { time: at(2), count: 2 });
@@ -155,7 +155,7 @@ describe("History requests", () => {
   test("/history asks for the larger count on top when the edge and the screen have the same time", () => {
     const { session, sent } = fakeSession([]);
     const at = Date.UTC(2026, 10, 28, 21, 35, 2);
-    const messages = [makeMessage("message", "hi", { from: "alice", timestamp: new Date(at) })];
+    const messages = [makeMessage("message", "hi", { from: "alice", timestamp: at })];
     askOlder(session, [], "#rust", "#rust", messages, 50, { time: at, count: 3 });
     expect(sent).toEqual(["CHATHISTORY BEFORE #rust timestamp=2026-11-28T21:35:02.001Z 53"]);
   });

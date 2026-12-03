@@ -172,7 +172,7 @@ test("a live REDACT shows the Line as deleted, in its place and with its time, a
   await until(() => texts("#honk").includes("after"));
   irc.sendRaw(":alice!a@h REDACT #honk m42 :oops");
   await until(() => !texts("#honk").includes("my password is hunter2"));
-  expect(said("#honk").map((x) => [x.kind, x.from, x.text, x.msgid, x.timestamp.toISOString()])).toEqual([
+  expect(said("#honk").map((x) => [x.kind, x.from, x.text, x.msgid, new Date(x.timestamp).toISOString()])).toEqual([
     ["message", "alice", "[message deleted by alice]", "m42", "2026-11-01T10:00:00.000Z"],
     ["message", "bob", "after", undefined, "2026-11-01T10:00:01.000Z"],
   ]);

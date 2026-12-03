@@ -29,7 +29,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
+import { messageTime, systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
 import { hideYourPasswords } from "../irc/protocol/redact.ts";
@@ -225,9 +225,9 @@ function keptLine(row: KeptRow): KeptLine {
     from: row.nick,
     subject: row.subject ?? undefined,
     text: row.text,
-    timestamp: new Date(row.ts),
+    timestamp: row.ts,
     timeFromServer: row.ts_server === 1,
-    ...(row.server_ts !== null && { serverTime: new Date(row.server_ts) }),
+    ...(row.server_ts !== null && { serverTime: row.server_ts }),
     msgid: row.msgid ?? undefined,
   };
 }
@@ -958,9 +958,7 @@ export class Log {
           from: line.nick,
           subject: line.subject,
           text: line.text,
-          timestamp: new Date(line.time),
-          timeFromServer: line.timeFromServer,
-          ...(line.serverTime !== undefined && { serverTime: new Date(line.serverTime) }),
+          ...messageTime(line),
           msgid: line.msgid,
           isHistory: true,
         },

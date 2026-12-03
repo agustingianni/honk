@@ -348,7 +348,7 @@ test("your IDENTIFY sent from your other IRC client shows with its password hidd
 
 test("the History copy of your hidden IDENTIFY is a Replay, and gives it its msgid (#427)", async () => {
   const { fake, server, mine } = await nickServ(["/msg NickServ IDENTIFY goose hunter2"], ["echo-message"]);
-  const time = mine()[0]!.timestamp.toISOString();
+  const time = new Date(mine()[0]!.timestamp).toISOString();
   fake.sendRaw(":fake.irc BATCH +h chathistory NickServ");
   fake.sendRaw(`@batch=h;msgid=id1;time=${time} :goose!g@h PRIVMSG NickServ :IDENTIFY goose hunter2`);
   fake.sendRaw(":fake.irc BATCH -h");
@@ -981,9 +981,9 @@ test("a live line from a server clock far ahead shows at the time it came, and m
   fake.now = () => Date.now();
   await until(() => rows().some((r) => r.text === "from 2099"));
   const line = server().buffers["#honk"]!.messages.find((x) => x.text === "from 2099")!;
-  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
-  expect(line.timestamp.getTime()).toBeLessThan(YEAR_2099);
-  expect(line.serverTime?.getTime()).toBe(YEAR_2099);
+  expect(line.timestamp).toBeGreaterThanOrEqual(before);
+  expect(line.timestamp).toBeLessThan(YEAR_2099);
+  expect(line.serverTime).toBe(YEAR_2099);
   // Reading #honk sends no marker in 2099 (#142).
   manager.setActive("net", "#honk");
   manager.setActive("net", "*status");
@@ -1007,10 +1007,10 @@ test("a live line whose time tag has no Z shows and is logged at the time it cam
   fake.sendRaw(`@time=${NO_ZONE} :alice!a@h PRIVMSG #honk :no zone`);
   await until(() => rows().some((r) => r.text === "no zone"));
   const line = server().buffers["#honk"]!.messages.find((x) => x.text === "no zone")!;
-  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
-  expect(line.timeFromServer).toBeUndefined();
+  expect(line.timestamp).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBe(false);
   const [row] = logTimes(query, "no zone");
-  expect(row!.ts).toBe(line.timestamp.getTime());
+  expect(row!.ts).toBe(line.timestamp);
   expect(row!.ts_server).toBe(0);
 });
 
@@ -1024,9 +1024,9 @@ test("a draft/multiline message whose BATCH time has no Z shows and is logged at
   fake.sendRaw(":fake.irc BATCH -m");
   await until(() => rows().some((r) => r.text === "one\ntwo"));
   const line = server().buffers["#honk"]!.messages.find((x) => x.text === "one\ntwo")!;
-  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
-  expect(line.timeFromServer).toBeUndefined();
-  expect(logTimes(query, "one\ntwo")).toEqual([{ ts: line.timestamp.getTime(), ts_server: 0 }]);
+  expect(line.timestamp).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBe(false);
+  expect(logTimes(query, "one\ntwo")).toEqual([{ ts: line.timestamp, ts_server: 0 }]);
 });
 
 test("a History line whose time tag has no Z shows and is logged at the time it came (#234)", async () => {
@@ -1037,9 +1037,9 @@ test("a History line whose time tag has no Z shows and is logged at the time it 
   fake.sendRaw(":fake.irc BATCH -h");
   await until(() => rows().some((r) => r.text === "old no zone"));
   const line = server().buffers["#honk"]!.messages.find((x) => x.text === "old no zone")!;
-  expect(line.timestamp.getTime()).toBeGreaterThanOrEqual(before);
-  expect(line.timeFromServer).toBeUndefined();
-  expect(logTimes(query, "old no zone")).toEqual([{ ts: line.timestamp.getTime(), ts_server: 0 }]);
+  expect(line.timestamp).toBeGreaterThanOrEqual(before);
+  expect(line.timeFromServer).toBe(false);
+  expect(logTimes(query, "old no zone")).toEqual([{ ts: line.timestamp, ts_server: 0 }]);
 });
 
 test("60 DMs while honk was closed: the Log fills the gap past the first 50, each Line once", async () => {

@@ -8,7 +8,8 @@ import { glyphs } from "./glyphs.ts";
 let n = 0;
 const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
   id: `e${n++}`,
-  timestamp: new Date(2026, 10, 29, 14, n),
+  timestamp: new Date(2026, 10, 29, 14, n).getTime(),
+  timeFromServer: false,
   kind,
   text,
   ...(moved && { event: moved }),
@@ -151,10 +152,11 @@ describe("feedRows with hidden Lines", () => {
 });
 
 describe("quietEvents", () => {
-  const at = (minute: number) => new Date(2026, 10, 29, 14, minute);
+  const at = (minute: number) => new Date(2026, 10, 29, 14, minute).getTime();
   const said = (from: string, minute: number, kind: ChatMessage["kind"] = "message"): ChatMessage => ({
     id: `s${n++}`,
     timestamp: at(minute),
+    timeFromServer: false,
     kind,
     from,
     text: "hi",
@@ -162,6 +164,7 @@ describe("quietEvents", () => {
   const moved = (nick: string, move: "join" | "part" | "quit", minute: number): ChatMessage => ({
     id: `m${n++}`,
     timestamp: at(minute),
+    timeFromServer: false,
     kind: move === "join" ? "join" : "part",
     text: `${nick} ${move}`,
     event: { nick, move },
@@ -203,8 +206,8 @@ describe("quietEvents", () => {
   });
 
   test("a Line with no Event, such as your own join or a kick, is never hidden", () => {
-    const own: ChatMessage = { id: "own", timestamp: at(0), kind: "join", text: "You joined #rust", isSelf: true };
-    const kick: ChatMessage = { id: "kick", timestamp: at(0), kind: "error", text: kickText("kim", "op") };
+    const own: ChatMessage = { id: "own", timestamp: at(0), timeFromServer: false, kind: "join", text: "You joined #rust", isSelf: true };
+    const kick: ChatMessage = { id: "kick", timestamp: at(0), timeFromServer: false, kind: "error", text: kickText("kim", "op") };
     expect(hidden([own, kick], "none")).toEqual([]);
   });
 });

@@ -37,7 +37,7 @@ export function quietEvents(
   const pass = (order: readonly ChatMessage[]) => {
     const lastTalk = new Map<string, number>();
     for (const line of order) {
-      const at = line.timestamp.getTime();
+      const at = line.timestamp;
       if (line.event) {
         const talk = lastTalk.get(nameKey(line.event.nick, casemapping));
         if (talk !== undefined && Math.abs(at - talk) <= ACTIVE_WINDOW_MS) near.add(line.id);

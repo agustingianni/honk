@@ -14,7 +14,7 @@ function line(overrides: Partial<ChatMessage> = {}): ChatMessage {
     kind: "message",
     from: "alice",
     text: "lol",
-    timestamp: new Date(T),
+    timestamp: T,
     timeFromServer: true,
     ...overrides,
   };
@@ -53,14 +53,14 @@ describe("checkReplay", () => {
   });
 
   test("a kept Line that shows honk's time matches History by the server time it keeps", () => {
-    const year2099 = new Date("2099-01-01T00:00:00Z");
+    const year2099 = Date.parse("2099-01-01T00:00:00Z");
     // The Log stored it with honk's time, because the server's was far ahead (#143).
-    const kept = [line({ timestamp: new Date(T), timeFromServer: false, serverTime: year2099 })];
+    const kept = [line({ timestamp: T, timeFromServer: false, serverTime: year2099 })];
     // soju's file store plays it back with the 2099 time and no msgid.
     expect(summary(receive(kept, [history({ timestamp: year2099 })]))).toEqual(["alice lol -"]);
     // The same from both sides: a Line kept at 2099 matches one that keeps 2099 aside.
     const at2099 = [line({ timestamp: year2099 })];
-    const incoming = history({ timestamp: new Date(T), timeFromServer: false, serverTime: year2099 });
+    const incoming = history({ timestamp: T, timeFromServer: false, serverTime: year2099 });
     expect(summary(receive(at2099, [incoming]))).toEqual(["alice lol -"]);
   });
 
@@ -80,14 +80,14 @@ describe("checkReplay", () => {
   test("soju file store: a Replay without msgid, cut to whole seconds, is dropped (rule 2)", () => {
     const kept = receive([], [line({ msgid: "AB12" })]);
     const after = receive(kept, [
-      history({ timestamp: new Date("2026-11-27T21:35:07.000Z") }),
+      history({ timestamp: Date.parse("2026-11-27T21:35:07.000Z") }),
     ]);
     expect(summary(after)).toEqual(["alice lol AB12"]);
   });
 
   test("soju file store: the same text in another second is new", () => {
     const kept = receive([], [line()]);
-    const after = receive(kept, [history({ timestamp: new Date("2026-11-27T21:35:08.000Z") })]);
+    const after = receive(kept, [history({ timestamp: Date.parse("2026-11-27T21:35:08.000Z") })]);
     expect(after).toHaveLength(2);
   });
 
@@ -116,13 +116,13 @@ describe("checkReplay", () => {
   });
 
   test("the old bug: a real 'lol' repeated within 2 seconds stays", () => {
-    const kept = receive([], [line({ timestamp: new Date(T - 1500) })]);
-    const after = receive(kept, [history({ timestamp: new Date(T) })]);
+    const kept = receive([], [line({ timestamp: T - 1500 })]);
+    const after = receive(kept, [history({ timestamp: T })]);
     expect(after).toHaveLength(2);
   });
 
   describe("counting (rule 2)", () => {
-    const second = (ms: number) => new Date(Date.parse("2026-11-27T21:35:07.000Z") + ms);
+    const second = (ms: number) => Date.parse("2026-11-27T21:35:07.000Z") + ms;
 
     test("History has 'lol' twice in one second and honk has it once: one more is kept", () => {
       const kept = receive([], [line({ timestamp: second(100) })]);
@@ -158,7 +158,7 @@ describe("checkReplay", () => {
       const after = receive(kept, [
         history(),
         history({ from: "bob" }),
-        history({ timestamp: new Date(T + 1000) }),
+        history({ timestamp: T + 1000 }),
       ]);
       expect(summary(after)).toEqual(["alice lol -", "bob lol -", "alice lol -"]);
     });
@@ -191,8 +191,8 @@ describe("checkReplay", () => {
 
   describe("a kept Line whose time came from honk's clock", () => {
     // Honk's clock and the server's can be a little apart, so whole seconds can differ.
-    const local = (ms: number) => line({ timestamp: new Date(ms), timeFromServer: false });
-    const at = (iso: string) => history({ timestamp: new Date(iso) });
+    const local = (ms: number) => line({ timestamp: ms, timeFromServer: false });
+    const at = (iso: string) => history({ timestamp: Date.parse(iso) });
 
     test("matches History within 2 seconds, even in another second", () => {
       const kept = [local(Date.parse("2026-11-27T21:35:07.950Z"))];
@@ -205,7 +205,7 @@ describe("checkReplay", () => {
     });
 
     test("a kept Line with the server's time matches whole seconds only", () => {
-      const kept = [line({ timestamp: new Date("2026-11-27T21:35:07.950Z") })];
+      const kept = [line({ timestamp: Date.parse("2026-11-27T21:35:07.950Z") })];
       expect(receive(kept, [at("2026-11-27T21:35:08.100Z")])).toHaveLength(2);
     });
   });
@@ -323,7 +323,7 @@ describe("through the manager", () => {
     irc.holdEchoes = true; // the Echo never comes, so the line keeps honk's time
     m.handleInput("hi");
     await until(() => lines().some((l) => l.text === "hi"));
-    const sent = lines().find((l) => l.text === "hi")!.timestamp.getTime();
+    const sent = lines().find((l) => l.text === "hi")!.timestamp;
     // The server's time is in the next second, but less than 2 seconds later.
     const serverTime = new Date((Math.floor(sent / 1000) + 1) * 1000 + 100).toISOString();
     await replay("r1", [`time=${serverTime} :goose!goose@fake PRIVMSG #honk :hi`]);
@@ -339,7 +339,7 @@ describe("through the manager", () => {
     const now = Date.now();
     irc.sendRaw(`@time=${new Date(now + 1000).toISOString()} :bob!b@host PRIVMSG #honk :later`);
     irc.sendRaw(`@time=${new Date(now + 2000).toISOString()} :goose!goose@fake PRIVMSG #honk :hi`);
-    await until(() => lines().some((l) => l.text === "hi" && l.timestamp.getTime() === now + 2000));
+    await until(() => lines().some((l) => l.text === "hi" && l.timestamp === now + 2000));
     expect(lines().map((l) => l.text).slice(-2)).toEqual(["later", "hi"]);
   });
 

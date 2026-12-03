@@ -33,9 +33,13 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
     const lastId = messages[idx - 1]!.id;
     return [{ kind: "offline", label: offlineLabel(time, time.filled?.[lastId], input) }];
   };
+  // Each Line's Date is made once, and is the next Line's `prev`.
+  let prev: Date | undefined;
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
-    const day = dayLabelBefore(messages[idx - 1]?.timestamp, msg.timestamp, input.now);
+    const date = new Date(msg.timestamp);
+    const day = dayLabelBefore(prev, date, input.now);
+    prev = date;
     if (day !== null) above.push({ kind: "day", label: day });
     above.push(...offlineMark(idx));
     if (msg.id === input.firstUnreadId) above.push({ kind: "new", label: "new" });

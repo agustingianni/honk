@@ -151,7 +151,7 @@ export function timestampParam(ms: number): string {
 /**
  * The time and msgid of a line, in ms as a LogLine holds them. The time is the one
  * Stream decided (see LineTime): honk never parses a time tag a second time. A
- * ChatMessage takes them as Dates (makeMessage's `tags`).
+ * ChatMessage keeps the same ms (makeMessage's `tags`).
  */
 export interface LineTags extends LineTime {
   readonly msgid?: string;

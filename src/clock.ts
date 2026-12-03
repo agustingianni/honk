@@ -1,3 +1,5 @@
+import type { ChatMessage } from "./types.ts";
+
 /**
  * The time now and timers, in one object, so a tracker can run on a fake clock in a
  * test (see fakeClock.ts) instead of on real time:
@@ -40,6 +42,20 @@ export interface LineTime {
 export function timeOf(t: LineTime): LineTime {
   return {
     time: t.time,
+    timeFromServer: t.timeFromServer,
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
+  };
+}
+
+/**
+ * A LineTime as a ChatMessage holds it, where `time` is called `timestamp`:
+ *
+ *   messageTime({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01 })
+ *   -> { timestamp: 10:00, timeFromServer: false, serverTime: 2099-01-01 }
+ */
+export function messageTime(t: LineTime): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime"> {
+  return {
+    timestamp: t.time,
     timeFromServer: t.timeFromServer,
     ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
   };

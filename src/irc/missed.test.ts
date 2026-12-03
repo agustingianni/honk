@@ -23,7 +23,8 @@ function line(overrides: Partial<ChatMessage> = {}): ChatMessage {
     kind: "message",
     from: "alice",
     text: "goose: you there?",
-    timestamp: new Date(SINCE + 60_000),
+    timestamp: SINCE + 60_000,
+    timeFromServer: false,
     isHistory: true,
     ...overrides,
   };
@@ -35,7 +36,7 @@ describe("isMissedLine", () => {
   });
 
   test("a line a little before the window still counts, for clock differences", () => {
-    const at = (ms: number) => line({ timestamp: new Date(SINCE + ms) });
+    const at = (ms: number) => line({ timestamp: SINCE + ms });
     expect(isMissedLine(window, "#honk", at(-MISSED_MARGIN_MS))).toBe(true);
     expect(isMissedLine(window, "#honk", at(-MISSED_MARGIN_MS - 1))).toBe(false);
   });

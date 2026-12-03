@@ -3,8 +3,8 @@ import { offlineFill } from "./offlineTimes.ts";
 
 /** The time of the Buffer's last Line from before the drop, and that Line: with the server's clock, or honk's. */
 const LAST = 1_000_000;
-const SERVER = { timestamp: new Date(LAST), timeFromServer: true };
-const LOCAL = { timestamp: new Date(LAST), timeFromServer: false };
+const SERVER = { timestamp: LAST, timeFromServer: true };
+const LOCAL = { timestamp: LAST, timeFromServer: false };
 
 test("a reply that is not full fills the offline time, and counts its new Lines after the last one", () => {
   const reply = { newTimes: [LAST + 1, LAST + 2], oldest: LAST + 1, full: false, incomplete: false };
