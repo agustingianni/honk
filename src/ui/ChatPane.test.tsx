@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { cellWidth } from "./display.ts";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
-import { parseColor, TextAttributes, type MousePointerStyle } from "@opentui/core";
+import { parseColor, type RGBA, TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
-import { theme } from "../theme.ts";
+import { nickColor, theme } from "../theme.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
@@ -669,14 +669,8 @@ describe("names in messages", () => {
       const nick = at("bob:");
       const plain = at("look");
       /** True when the cell at (x, y) is underlined. */
-      const underlined = (x: number, y: number) => {
-        let left = x;
-        for (const span of captureSpans().lines[y]!.spans) {
-          if (left < span.width) return (span.attributes & TextAttributes.UNDERLINE) !== 0;
-          left -= span.width;
-        }
-        return false;
-      };
+      const underlined = (x: number, y: number) =>
+        ((spanAt(captureSpans(), x, y)?.attributes ?? 0) & TextAttributes.UNDERLINE) !== 0;
       await act(() => mockMouse.moveTo(nick.x, nick.y));
       await renderOnce();
       expect(underlined(nick.x, nick.y)).toBe(true);
@@ -1664,4 +1658,90 @@ test("#73: a search hit draws its text bright on the selection color, other line
   } finally {
     pane.destroy();
   }
+});
+
+/** The span that draws the cell at (x, y) of a captureSpans() frame. */
+function spanAt<Span extends { width: number }>(frame: { lines: { spans: Span[] }[] }, x: number, y: number) {
+  let left = x;
+  for (const span of frame.lines[y]!.spans) {
+    if (left < span.width) return span;
+    left -= span.width;
+  }
+  return undefined;
+}
+
+describe("colors of names in messages", () => {
+  const line: ChatMessage = { ...message(0), text: "bob: ask in #rust, hello carol" };
+
+  /** For each of `texts`, whether the cell where it starts has the text color `fg`. */
+  function colored(frame: Parameters<typeof spanAt<{ width: number; fg: RGBA }>>[0], screen: string[], texts: string[], fg: string) {
+    return texts.map((text) => {
+      const { x, y } = cellOf(screen, text, 0, 0);
+      return spanAt(frame, x, y)?.fg.equals(parseColor(fg)) ?? false;
+    });
+  }
+
+  async function render(msg: ChatMessage, props: Partial<PaneProps> = {}, users = nicks("bob", "carol")) {
+    const pane = await renderPane({ users, messages: [msg] }, 60, props);
+    return { ...pane, colored: (texts: string[], fg: string) => colored(pane.captureSpans(), pane.screen, texts, fg) };
+  }
+
+  test("nicks get their color and channels the channel color, by default", async () => {
+    const pane = await render(line);
+    try {
+      expect(pane.colored(["bob:"], nickColor("bob"))).toEqual([true]);
+      expect(pane.colored(["carol"], nickColor("carol"))).toEqual([true]);
+      expect(pane.colored(["#rust"], theme.accent)).toEqual([true]);
+      expect(pane.colored(["ask"], theme.fgPrimary)).toEqual([true]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test('"colorNamesInText": false draws the whole message in one color', async () => {
+    const pane = await render(line, { colorNamesInText: false });
+    try {
+      expect(pane.colored(["bob:", "#rust", "ask", "carol"], theme.fgPrimary)).toEqual([true, true, true, true]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a line the server has not confirmed stays dimmed, names too", async () => {
+    const pane = await render({ ...line, isSelf: true, delivery: "pending" });
+    try {
+      expect(pane.colored(["bob:", "#rust", "ask"], theme.fgMuted)).toEqual([true, true, true]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("with only you in the user list, channels are colored and nicks wait for the list", async () => {
+    // Your own JOIN puts you in the list before the NAMES reply.
+    const pane = await render(line, {}, nicks("me"));
+    try {
+      expect(pane.colored(["#rust"], theme.accent)).toEqual([true]);
+      expect(pane.colored(["bob:"], theme.fgPrimary)).toEqual([true]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("lines drawn before the user list comes in get their nick colors when it does", async () => {
+    // Handlers that keep their identity, as App's do, so the rows render again only for the users.
+    const handlers = { onSelectUser: () => {}, onNickMenu: () => {}, onJoinChannel: () => {}, onChannelMenu: () => {} };
+    const pane = await statefulPane({ users: [], messages: [line] }, handlers);
+    try {
+      /** Draws a frame, then whether "bob:" has the color `fg` in it. */
+      const bobIs = async (fg: string) => {
+        const screen = await pane.screen();
+        return colored(pane.captureSpans(), screen, ["bob:"], fg);
+      };
+      expect(await bobIs(theme.fgPrimary)).toEqual([true]);
+      await pane.update({ buffer: { users: nicks("bob", "carol") } });
+      expect(await bobIs(nickColor("bob"))).toEqual([true]);
+    } finally {
+      await pane.destroy();
+    }
+  });
 });

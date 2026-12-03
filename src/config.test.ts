@@ -167,6 +167,19 @@ describe("the mouse setting", () => {
   });
 });
 
+describe("the colorNamesInText setting", () => {
+  test("comes from the file, and is true when the key is missing", () => {
+    expect(load('{ "colorNamesInText": false, "servers": [] }').display.colorNamesInText).toBe(false);
+    expect(load('{ "servers": [] }').display.colorNamesInText).toBe(true);
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "colorNamesInText": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "colorNamesInText" must be true or false, not "no"');
+  });
+});
+
 describe("the countBotUnread setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "countBotUnread": false, "servers": [] }').countBotUnread).toBe(false);

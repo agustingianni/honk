@@ -49,6 +49,7 @@ export const DEFAULT_APP_DISPLAY: AppDisplay = {
   lagThreshold: DEFAULT_LAG_THRESHOLD,
   density: "auto",
   pasteConfirmLines: DEFAULT_PASTE_CONFIRM_LINES,
+  colorNamesInText: true,
 };
 
 /**
@@ -62,6 +63,7 @@ export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
     lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
     density: from.density ?? DEFAULT_APP_DISPLAY.density,
     pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
+    colorNamesInText: from.colorNamesInText ?? DEFAULT_APP_DISPLAY.colorNamesInText,
   };
 }
 
@@ -523,6 +525,10 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
     );
   }
+  const colorNamesInText = parsed.colorNamesInText ?? undefined;
+  if (colorNamesInText !== undefined && typeof colorNamesInText !== "boolean") {
+    throw new ConfigError(`${path}: "colorNamesInText" must be true or false, not ${JSON.stringify(colorNamesInText)}`);
+  }
   const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
   const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
@@ -586,6 +592,7 @@ function readConfigFile(path: string): AppConfig | null {
     timestamps,
     nickColumnMax,
     pasteConfirmLines,
+    colorNamesInText,
     joinPart,
     density,
     lagThreshold,

@@ -103,7 +103,7 @@ export function App({
   initialRecentActions,
   onRecentActionsChanged,
   logSearch,
-  display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
+  display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines, colorNamesInText },
   copyText,
   imageProtocol,
   dcc = false,
@@ -608,6 +608,7 @@ export function App({
                 nickColumnMax={nickColumnMax}
                 nickColumnMemory={nickColumnMemory}
                 joinPart={joinPart}
+                colorNamesInText={colorNamesInText}
                 jump={jumpShown}
               />
               )}
