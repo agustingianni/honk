@@ -9,18 +9,17 @@ import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
+  type AppDisplay,
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
   DCC_PASSIVE,
   DENSITIES,
-  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImageSettings,
   JOIN_PART_MODES,
-  type JoinPartMode,
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -38,6 +37,27 @@ export const DEFAULT_LAG_THRESHOLD = 1;
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
 const NICK_COL_MAX_LIMIT = 32;
+
+/** The AppDisplay of a config that sets none of its keys. */
+export const DEFAULT_APP_DISPLAY: AppDisplay = {
+  nickColumnMax: NICK_COL_MAX_DEFAULT,
+  joinPart: "all",
+  lagThreshold: DEFAULT_LAG_THRESHOLD,
+  density: "auto",
+};
+
+/**
+ * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
+ * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
+ */
+export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
+  return {
+    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
+    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
+    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
+    density: from.density ?? DEFAULT_APP_DISPLAY.density,
+  };
+}
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -532,11 +552,9 @@ export interface AddedServer {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & {
-  nickColumnMax: number;
-  joinPart: JoinPartMode;
-  density: Density;
-  lagThreshold: number | false;
+export type LoadedConfig = Omit<AppConfig, keyof AppDisplay> & {
+  /** The only way to read the display keys, so none is read without its default. */
+  display: AppDisplay;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -667,10 +685,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   return {
     ...config,
-    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
-    joinPart: config.joinPart ?? "all",
-    density: config.density ?? "auto",
-    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
+    display: appDisplay(config),
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }

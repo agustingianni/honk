@@ -158,6 +158,16 @@ export type MessageKind =
   | "part"
   | "error";
 
+/**
+ * The display keys of the config that App takes, as one prop, with their values filled
+ * in. They are part of the display settings that belong to one Client (docs/adr/0008);
+ * the others, such as the theme and ascii, are applied before App renders. The file
+ * keeps these at the top level, such as { "density": "compact" }. A new key goes here,
+ * in AppConfig, in DEFAULT_APP_DISPLAY and appDisplay (src/config.ts), and in
+ * readConfig's checks; App's callers pass it on by themselves.
+ */
+export type AppDisplay = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density">>;
+
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
 export type JoinPartMode = (typeof JOIN_PART_MODES)[number];
