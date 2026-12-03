@@ -94,7 +94,7 @@ function shown(text: string, max = 80): string {
   return clean.length > max ? `${clean.slice(0, max - 3)}...` : clean;
 }
 
-/** "img.example.com", or "::1" for an IPv6 address: the host without the brackets of a URL. */
+/** The host of a URL, safe to show (see shown): "img.example.com", or "::1" for an IPv6 address. */
 const hostOf = (url: URL) => shown(bareHost(url));
 
 /**
