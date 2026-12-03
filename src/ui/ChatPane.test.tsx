@@ -1821,6 +1821,42 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     }
   });
 
+  test("after a search hit far up, going back leaves the view where it is", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 3; i++) await pane.press("pageup");
+      await pane.update({ jump: { lineId: "m20", onBack: () => {} } });
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      const top = await pane.top();
+      expect(top).toBeLessThan(30);
+      await pane.update({ jump: undefined });
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      expect(await pane.top()).toBe(top);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("new Lines one row above the bottom don't move the view", async () => {
+    const pane = await longPane(300);
+    try {
+      await pane.screen();
+      // The scrollbox: the closest parent of a row that scrolls.
+      let sb = pane.renderer.root.findDescendantById("row-m299") as unknown as { parent: unknown; scrollBy?: (n: number) => void };
+      while (!sb.scrollBy) sb = sb.parent as typeof sb;
+      await act(async () => sb.scrollBy!(-1));
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      const top = await pane.top();
+      for (let n = 310; n <= 340; n += 10) {
+        await pane.update({ buffer: { messages: lines(0, n) } });
+        for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+        expect(await pane.top()).toBe(top);
+      }
+    } finally {
+      await pane.destroy();
+    }
+  });
+
   test("a search hit far up is drawn and shown", async () => {
     const pane = await longPane(300, { jump: { lineId: "m20", onBack: () => {} } });
     try {

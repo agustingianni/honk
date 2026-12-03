@@ -14,15 +14,13 @@ export function windowRows(height: number): number {
   return Math.max(MIN_WINDOW_ROWS, 2 * height);
 }
 
-/** An anchor that draws every row, such as after older Lines were loaded above. */
-export const FROM_FIRST = "";
-
 /**
  * The index of the first row of `feed` to draw. At the bottom (`anchorId` null), it is
  * the last `rows` rows. Scrolled up, the window starts at the row that holds Line
- * `anchorId`, so new Lines don't move what you read. With FROM_FIRST, or when that
- * Line is gone (a full scrollback dropped it), every row is drawn. A row holding Line
- * `keepId` (a search hit) is always drawn, with a window of rows above it.
+ * `anchorId`, so new Lines don't move what you read; when that Line is gone (a full
+ * scrollback dropped it), every row is drawn. A row that holds a Line of `keepIds` (a
+ * search hit, or the Line that was first before older Lines loaded) is always drawn,
+ * with a window of rows above it.
  *
  *   600 rows, rows 100, at the bottom          -> 500
  *   600 rows, rows 100, anchored on row 300    -> 300
@@ -32,13 +30,12 @@ export function windowStart(
   lines: readonly ChatMessage[],
   rows: number,
   anchorId: string | null,
-  keepId?: string,
+  keepIds: readonly (string | null | undefined)[] = [],
 ): number {
   let start = Math.max(0, feed.length - rows);
-  if (anchorId === FROM_FIRST) start = 0;
-  else if (anchorId !== null) start = Math.min(start, rowIndex(feed, lines, anchorId) ?? 0);
-  if (keepId !== undefined) {
-    const keep = rowIndex(feed, lines, keepId);
+  if (anchorId !== null) start = Math.min(start, rowIndex(feed, lines, anchorId) ?? 0);
+  for (const id of keepIds) {
+    const keep = id == null ? undefined : rowIndex(feed, lines, id);
     if (keep !== undefined) start = Math.min(start, Math.max(0, keep - rows));
   }
   return start;

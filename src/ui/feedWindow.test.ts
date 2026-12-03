@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatMessage } from "../types.ts";
 import { type FeedRow, feedRows } from "./eventRuns.ts";
-import { FROM_FIRST, MIN_WINDOW_ROWS, windowRows, windowStart } from "./feedWindow.ts";
+import { MIN_WINDOW_ROWS, windowRows, windowStart } from "./feedWindow.ts";
 
 function say(i: number): ChatMessage {
   return { id: `m${i}`, timestamp: i * 1000, timeFromServer: false, kind: "message", from: "fern", text: `line ${i}` };
@@ -52,11 +52,6 @@ describe("windowStart", () => {
     expect(windowStart(feed, lines, 100, "gone")).toBe(0);
   });
 
-  test("FROM_FIRST draws every row", () => {
-    const { lines, feed } = plain(600);
-    expect(windowStart(feed, lines, 100, FROM_FIRST)).toBe(0);
-  });
-
   test("an anchor inside a folded run starts at the run", () => {
     const lines = [...Array.from({ length: 200 }, (_, i) => say(i)), join(200, "a"), join(201, "b"), join(202, "c"), say(203)];
     const feed = feedRows(lines, () => false, () => false, () => false);
@@ -65,10 +60,12 @@ describe("windowStart", () => {
     expect(windowStart(feed, lines, 2, "m201")).toBe(run);
   });
 
-  test("a search hit far up is drawn, with a window of rows above it", () => {
+  test("a Line to keep is drawn, with a window of rows above it", () => {
     const { lines, feed } = plain(600);
-    expect(windowStart(feed, lines, 100, null, "m250")).toBe(150);
-    expect(windowStart(feed, lines, 100, null, "m30")).toBe(0);
-    expect(windowStart(feed, lines, 100, null, "m590")).toBe(490);
+    expect(windowStart(feed, lines, 100, null, ["m250"])).toBe(150);
+    expect(windowStart(feed, lines, 100, null, ["m30"])).toBe(0);
+    expect(windowStart(feed, lines, 100, null, ["m590"])).toBe(490);
+    expect(windowStart(feed, lines, 100, "m400", [undefined, "m350", null])).toBe(250);
+    expect(windowStart(feed, lines, 100, null, ["gone"])).toBe(500);
   });
 });
