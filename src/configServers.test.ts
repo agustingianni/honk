@@ -17,6 +17,12 @@ import { tempDir } from "./testTempDir.ts";
 const modeOf = (p: string) => (statSync(p).mode & 0o777).toString(8);
 const otw = { id: "ircs.overthewire.org", host: "ircs.overthewire.org", nick: "goose" };
 
+test("the entry has tlsServerName only with TLS, as the config allows it only there (#489)", () => {
+  const s = { id: "a", name: "127.0.0.1", host: "127.0.0.1", nick: "goose", channels: [] as string[], tlsServerName: "a.example" };
+  expect(savedServer({ ...s, port: 6697, tls: true }).tlsServerName).toBe("a.example");
+  expect(savedServer({ ...s, port: 6697, tls: false }).tlsServerName).toBeUndefined();
+});
+
 test("the entry leaves out what the defaults already say", () => {
   const s = { id: "a", name: "a.example", host: "a.example", nick: "goose", channels: [] as string[] };
   expect(savedServer({ ...s, port: 6697, tls: true })).toEqual({ id: "a", host: "a.example", nick: "goose" });

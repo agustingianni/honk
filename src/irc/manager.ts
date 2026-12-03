@@ -571,6 +571,7 @@ function sessionLogin(cfg: ServerConfig) {
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
+    ...(cfg.tlsServerName ? { servername: cfg.tlsServerName } : {}),
     ...cfg.clientCert,
   };
 }
@@ -1658,6 +1659,7 @@ export class IrcManager {
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
       proxyHost: conn.proxyHost,
+      serverName: conn.config.tlsServerName,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
@@ -4047,6 +4049,7 @@ export class IrcManager {
       authMethod: config.authMethod,
       channels,
       tlsFingerprint: config.tlsFingerprint,
+      tlsServerName: config.tlsServerName,
       ignore: config.ignore,
     });
     let outcome: SaveOutcome;

@@ -57,6 +57,11 @@ export interface ServerConfig {
    * certificate checks for this server, for a bouncer with a self-signed certificate (#180).
    */
   tlsFingerprint?: string;
+  /**
+   * The host name honk sends as SNI and checks the certificate against, when it is not
+   * `host`, such as "irc.libera.chat" behind "ssh -L" to 127.0.0.1 (#489).
+   */
+  tlsServerName?: string;
   /** Paths to a client certificate and its key (PEM), shown in the TLS handshake for saslExternal (#157). */
   tlsCert?: string;
   tlsKey?: string;
