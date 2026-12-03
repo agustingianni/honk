@@ -1,19 +1,13 @@
 import { describe, expect, test } from "bun:test";
+import { fakeClock } from "../fakeClock.ts";
 import { BURST_RENDER_MS, RenderGate } from "./renderGate.ts";
 
-/** A gate on a clock the test sets, and how many renders ran. */
+/** A gate on a fake clock, and how many renders ran. */
 function setup() {
-  let now = 1000;
+  const clock = fakeClock(1000);
   let renders = 0;
-  const gate = new RenderGate(
-    () => renders++,
-    () => now,
-  );
-  return {
-    gate,
-    renders: () => renders,
-    at: (t: number) => (now = t),
-  };
+  const gate = new RenderGate(() => renders++, clock);
+  return { gate, clock, renders: () => renders };
 }
 
 const microtasks = () => new Promise<void>((r) => queueMicrotask(r));
@@ -36,11 +30,11 @@ describe("RenderGate", () => {
     t.gate.request();
     await microtasks();
     t.gate.burst(true);
-    t.at(1000 + BURST_RENDER_MS - 1);
+    t.clock.advance(BURST_RENDER_MS - 1);
     t.gate.request();
     await microtasks();
     expect(t.renders()).toBe(1);
-    await Bun.sleep(5);
+    t.clock.advance(1);
     expect(t.renders()).toBe(2);
   });
 
@@ -65,7 +59,7 @@ describe("RenderGate", () => {
     t.gate.burst(false);
     await microtasks();
     expect(t.renders()).toBe(2);
-    await Bun.sleep(BURST_RENDER_MS + 10);
+    t.clock.advance(BURST_RENDER_MS);
     expect(t.renders()).toBe(2);
   });
 });

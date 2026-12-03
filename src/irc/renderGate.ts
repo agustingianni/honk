@@ -1,5 +1,7 @@
 // When the Manager's state changes reach React (#198).
 
+import { type Clock, systemClock } from "../clock.ts";
+
 /** During a burst of lines, the shortest time between two renders. */
 export const BURST_RENDER_MS = 100;
 
@@ -20,34 +22,34 @@ export class RenderGate {
   /** How many connections are reading a burst of lines. */
   private bursts = 0;
   private last = -Infinity;
-  private held: ReturnType<typeof setTimeout> | undefined;
+  private held: unknown;
 
   constructor(
     private readonly render: () => void,
-    private readonly now: () => number = () => performance.now(),
+    private readonly clock: Clock = systemClock,
   ) {}
 
   /** Asks for a render. */
   request(): void {
     if (this.queued) return;
     this.queued = true;
-    const wait = this.bursts > 0 ? this.last + BURST_RENDER_MS - this.now() : 0;
-    if (wait > 0) this.held = setTimeout(() => this.run(), wait);
+    const wait = this.bursts > 0 ? this.last + BURST_RENDER_MS - this.clock.now() : 0;
+    if (wait > 0) this.held = this.clock.setTimeout(() => this.run(), wait);
     else queueMicrotask(() => this.run());
   }
 
   /** A connection starts or ends reading a burst of lines. At the end of the last one, a held render runs at once. */
   burst(reading: boolean): void {
-    this.bursts = Math.max(0, this.bursts + (reading ? 1 : -1));
+    this.bursts += reading ? 1 : -1;
     if (this.bursts === 0 && this.held !== undefined) queueMicrotask(() => this.run());
   }
 
   private run(): void {
     if (!this.queued) return;
-    clearTimeout(this.held);
+    if (this.held !== undefined) this.clock.clearTimeout(this.held);
     this.held = undefined;
     this.queued = false;
-    this.last = this.now();
+    this.last = this.clock.now();
     this.render();
   }
 }

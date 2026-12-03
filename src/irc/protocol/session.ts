@@ -135,27 +135,40 @@ const READ_SLICE_MS = 8;
  * often waiting already, and reading it lets nothing else run, so a slice goes on
  * across chunks; only a wait for the socket starts a new one.
  *
- *   chunk(); ...lines...; if (due()) await pause(); ...; chunkDone();
+ *   for await (const chunk of burst.chunks(link.chunks())) {
+ *     for (const line of lines(chunk)) { ...; if (burst.due()) await burst.pause(); }
+ *   }
  *
  * `onBurst(true)` runs at the first pause, and `onBurst(false)` once a chunk ends and
- * no next one is waiting.
+ * no next one is waiting, or the chunks end.
  */
 export class ReadBurst {
   private sliceStart = 0;
   private lastWork = -Infinity;
   private reading = false;
-  private chunks = 0;
+  private count = 0;
 
   constructor(
     private readonly onBurst: (reading: boolean) => void,
     private readonly now: () => number,
   ) {}
 
-  /** A chunk starts. After a wait for the socket, other work ran, so a new slice starts. */
-  chunk(): void {
-    this.chunks++;
-    const now = this.now();
-    if (now - this.lastWork > 1) this.sliceStart = now;
+  /** The chunks of `source`, read in slices. */
+  async *chunks<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+    try {
+      for await (const chunk of source) {
+        const count = ++this.count;
+        const now = this.now();
+        // A wait for the socket let other work run, so a new slice starts.
+        if (now - this.lastWork > 1) this.sliceStart = now;
+        yield chunk;
+        this.lastWork = this.now();
+        // When no next chunk starts before other work runs, the burst is over.
+        if (this.reading) setImmediate(() => this.count === count && this.stop());
+      }
+    } finally {
+      this.stop();
+    }
   }
 
   /** True when this slice has run long enough. */
@@ -173,18 +186,7 @@ export class ReadBurst {
     this.sliceStart = this.now();
   }
 
-  /** A chunk is read. When no next chunk starts before other work runs, the burst is over. */
-  chunkDone(): void {
-    this.lastWork = this.now();
-    if (!this.reading) return;
-    const chunks = this.chunks;
-    setImmediate(() => {
-      if (this.chunks === chunks) this.stop();
-    });
-  }
-
-  /** The burst is over, or the connection ended. */
-  stop(): void {
+  private stop(): void {
     if (!this.reading) return;
     this.reading = false;
     this.onBurst(false);
@@ -1143,9 +1145,8 @@ export class Session implements Disposable {
     // See PROXY_CLOSED_SILENTLY; connectSocket does the same for a TLS handshake.
     const silentProxy = () => (!heard && a.target.proxy ? { why: PROXY_CLOSED_SILENTLY } : undefined);
     try {
-      for await (const chunk of link.chunks()) {
+      for await (const chunk of burst.chunks(link.chunks())) {
         if (signal.aborted) break;
-        burst.chunk();
         heard = true;
         a.lastHeard = this.clock.now();
         a.pingSentAt = undefined;
@@ -1160,19 +1161,13 @@ export class Session implements Disposable {
           if (this.o.trace) this.trace({ kind: "in", text: redact(text, this.account, reg.mechanism), encoding });
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
+          if (burst.due()) await burst.pause();
           if (signal.aborted) break;
-          if (burst.due()) {
-            await burst.pause();
-            if (signal.aborted) break;
-          }
         }
-        burst.chunkDone();
       }
       this.end(ac, silentProxy() ?? { why: "connection closed by the server" });
     } catch (e) {
       this.end(ac, (isReset(e) && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
-    } finally {
-      burst.stop();
     }
   }
 

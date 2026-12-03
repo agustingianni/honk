@@ -1148,7 +1148,7 @@ export class IrcManager {
     this.flush();
   });
 
-  /** Coalesces all state changes made in one tick (a socket read, a history batch) into one render. See RenderGate. */
+  /** Asks for a render of the state. See RenderGate. */
   private emit(): void {
     this.renders.request();
   }
