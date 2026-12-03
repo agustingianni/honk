@@ -1433,6 +1433,23 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.pinnable).toBeFalsy();
   });
 
+  test("a certificate for another host name after an STS upgrade keeps no fingerprint: the upgrade must hold (#474)", async () => {
+    const { s, srv, start, clock } = setup();
+    await start();
+    srv.failNext(
+      Object.assign(new Error("Hostname/IP does not match certificate's altnames"), {
+        code: "ERR_TLS_CERT_ALTNAME_INVALID",
+        cert: { subjectaltname: "DNS:irc.libera.chat", fingerprint256: "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" },
+      }),
+    );
+    srv.send(":s CAP * LS :sts=port=6697");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["irc.libera.chat"] } });
+    expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.fingerprint).toBeFalsy();
+  });
+
   test("a self-signed certificate from the config's own TLS port gets a pin offer (#180)", async () => {
     const { s, srv, start } = setup({ tls: true, port: 6697 });
     srv.failNext(Object.assign(new Error("self signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));

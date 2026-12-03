@@ -373,13 +373,13 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
     const tunnel = code === "ERR_TLS_CERT_ALTNAME_INVALID" && isLoopbackHost(at.host);
     // Only the name failed: the chain passed, so this is the certificate of the names it
     // lists, and the user checks just that these are the server at the far end.
-    if (tunnel && names.length && fingerprint) {
-      return (
-        `${rejected} If this is an SSH tunnel to ${listNames(names)}, type /trust ${fingerprint}. ` +
-        `To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
-      );
-    }
-    const hint = tunnel ? ' If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".' : "";
+    const hint = !tunnel
+      ? ""
+      : names.length && fingerprint
+        ? ` If this is an SSH tunnel to ${listNames(names)}, type /trust ${fingerprint}. ` +
+          `To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
+        : ' If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".';
+    // A loopback host can also be a typo, so the check comes first.
     return `${rejected} Check the host and port, then type /connect.${hint}`;
   }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).

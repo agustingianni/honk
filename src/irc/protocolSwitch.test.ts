@@ -139,10 +139,22 @@ test("#474: a trusted certificate for another name on 127.0.0.1 shows its finger
   const pin = irc.certFingerprint;
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1. honk stopped reconnecting. ` +
-      `If this is an SSH tunnel to irc.fake.test, type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
+      `Check the host and port, then type /connect. If this is an SSH tunnel to irc.fake.test, type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
   );
   m.handleInput(`/trust ${pin}`);
   await until(() => server().status === "connected");
+});
+
+test("#474: an untrusted certificate for another name on 127.0.0.1 is self-signed first: no SSH tunnel /trust line", async () => {
+  // The tunnel line says the certificate is the real one for its names. That holds only
+  // because node:tls checks the chain before the name, and reports the chain error.
+  irc = await FakeIrcd.start({ network: "alpha", tls: true, certName: "irc.fake.test" });
+  m = new IrcManager();
+  m.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: irc.port, tls: true, nick: "goose", autoConnect: false });
+  await m.connectServer("alpha");
+  await until(() => rejected() !== "");
+  expect(rejected()).toContain("was rejected: it is self-signed.");
+  expect(rejected()).not.toContain("SSH tunnel");
 });
 
 test("#180: /trust with the fingerprint from the error connects", async () => {

@@ -993,9 +993,9 @@ honk then connects to `127.0.0.1`, but the server's certificate is for
 
 ```text
 The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
-honk stopped reconnecting. If this is an SSH tunnel to irc.libera.chat, type /trust
-6C:BA:6D:...:F2:A2. To trust it at every start, add "tlsFingerprint": "6C:BA:6D:...:F2:A2"
-to this server in your config.
+honk stopped reconnecting. Check the host and port, then type /connect. If this is an
+SSH tunnel to irc.libera.chat, type /trust 6C:BA:6D:...:F2:A2. To trust it at every start,
+add "tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
 ```
 
 Only the name failed: an authority your computer trusts signed this certificate
@@ -1012,9 +1012,12 @@ Use `127.0.0.1` in the config, not `localhost`: honk sends the name
 `localhost` to the server, which may then answer with another certificate.
 
 A pin trusts one certificate only. When the server gets a new one, which
-public servers do every few months, honk stops with an error, and you get the
-new fingerprint the same way. If the name points to several servers, each one
-may have its own certificate: forward to the name of one server instead.
+public servers do every few months, honk stops: the certificate does not match
+`tlsFingerprint`. Don't copy the fingerprint from that error, as nothing has
+checked it. Remove `tlsFingerprint` from the config and start honk again. The
+error is then the one above, with the new fingerprint, checked the same way.
+If the name points to several servers, each one may have its own certificate:
+forward to the name of one server instead.
 
 ### Log
 

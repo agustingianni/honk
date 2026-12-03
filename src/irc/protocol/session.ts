@@ -863,10 +863,11 @@ export class Session implements Disposable {
         // Not after STS made this TLS: the config said plain text, and a failed upgrade
         // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
         const pinnable = !sts && code !== undefined && isPinnable(code);
-        // A name mismatch carries its certificate: its fingerprint is for /trust behind an SSH tunnel (#474).
+        // A name mismatch carries its certificate: its fingerprint is for /trust behind an
+        // SSH tunnel (#474). Not after STS, as for pinnable above.
         const fingerprint =
           sentFingerprint(e) ??
-          (code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certFingerprint(e) : undefined) ??
+          (!sts && code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certFingerprint(e) : undefined) ??
           (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
