@@ -164,6 +164,8 @@ export interface CommandHost {
   askingMotd(serverId: string): void;
   /** You typed /away: its 306 reply shows `text`, "" to come back. */
   askingAway(serverId: string, text: string): void;
+  /** You typed /nick: honk no longer takes your configured nick back (#469). */
+  typedNick(serverId: string): void;
   /**
    * You send the CTCP `command` with `text` to `nick`, so its reply shows. What goes
    * between the \x01, such as "PING 1733061802123". See CtcpQueries.ask.
@@ -671,6 +673,7 @@ export class Commands {
         if (!args[0]) return refuse(usage("nick"));
         const refused = tooLong(session, "NICKLEN", "nick", args[0]);
         if (refused) return refuse(refused);
+        if (server) this.host.typedNick(server.id);
         session.send("NICK", [args[0]]);
         return;
       }

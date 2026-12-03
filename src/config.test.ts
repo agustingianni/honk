@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
-import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { appDisplay, ConfigError, configNotice, DEFAULT_APP_DISPLAY, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -218,13 +218,13 @@ describe("the ctcpTime setting", () => {
 
 describe("the lagThreshold setting", () => {
   test("is a number of seconds from 0 up, or false; 1 when the key is missing or null", () => {
-    expect(load('{ "lagThreshold": 3 }').lagThreshold).toBe(3);
-    expect(load('{ "lagThreshold": 0.5 }').lagThreshold).toBe(0.5);
-    expect(load('{ "lagThreshold": 0 }').lagThreshold).toBe(0);
-    expect(load('{ "lagThreshold": false }').lagThreshold).toBe(false);
-    expect(load('{ "servers": [] }').lagThreshold).toBe(1);
-    expect(load('{ "lagThreshold": null }').lagThreshold).toBe(1);
-    expect(load(null).lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": 3 }').display.lagThreshold).toBe(3);
+    expect(load('{ "lagThreshold": 0.5 }').display.lagThreshold).toBe(0.5);
+    expect(load('{ "lagThreshold": 0 }').display.lagThreshold).toBe(0);
+    expect(load('{ "lagThreshold": false }').display.lagThreshold).toBe(false);
+    expect(load('{ "servers": [] }').display.lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": null }').display.lagThreshold).toBe(1);
+    expect(load(null).display.lagThreshold).toBe(1);
   });
 
   test("any other value is a ConfigError", () => {
@@ -277,7 +277,8 @@ describe("the dcc setting", () => {
       ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],
-      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never"'],
+      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never", not "yes"'],
+      ['{ "passive": null }', '"dcc.passive" must be one of "auto", "always", "never", not null'],
     ]) {
       const err = loadError(`{ "dcc": ${text} }`);
       expect(err).toBeInstanceOf(ConfigError);
@@ -337,9 +338,9 @@ describe("the timestamps setting", () => {
 
 describe("the nickColumnMax setting", () => {
   test("comes from the file, and is 16 when missing", () => {
-    expect(load('{ "nickColumnMax": 20, "servers": [] }').nickColumnMax).toBe(20);
-    expect(load('{ "servers": [] }').nickColumnMax).toBe(16);
-    expect(load(null).nickColumnMax).toBe(16);
+    expect(load('{ "nickColumnMax": 20, "servers": [] }').display.nickColumnMax).toBe(20);
+    expect(load('{ "servers": [] }').display.nickColumnMax).toBe(16);
+    expect(load(null).display.nickColumnMax).toBe(16);
   });
 
   test("a value that is not a whole number from 8 to 32 is a ConfigError", () => {
@@ -353,13 +354,32 @@ describe("the nickColumnMax setting", () => {
   });
 });
 
+describe("the pasteConfirmLines setting", () => {
+  test("comes from the file, and is 5 when missing; 0 turns the question off", () => {
+    expect(load('{ "pasteConfirmLines": 20, "servers": [] }').display.pasteConfirmLines).toBe(20);
+    expect(load('{ "pasteConfirmLines": 0, "servers": [] }').display.pasteConfirmLines).toBe(0);
+    expect(load('{ "servers": [] }').display.pasteConfirmLines).toBe(5);
+    expect(load(null).display.pasteConfirmLines).toBe(5);
+  });
+
+  test("a value that is not a whole number from 0 up is a ConfigError", () => {
+    for (const value of ['"5"', "-1", "2.5", "true"]) {
+      const err = loadError(`{ "pasteConfirmLines": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${value}`,
+      );
+    }
+  });
+});
+
 describe("the joinPart setting", () => {
   test("comes from the file, and is \"all\" when missing", () => {
     for (const mode of JOIN_PART_MODES) {
-      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).joinPart).toBe(mode);
+      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).display.joinPart).toBe(mode);
     }
-    expect(load('{ "servers": [] }').joinPart).toBe("all");
-    expect(load(null).joinPart).toBe("all");
+    expect(load('{ "servers": [] }').display.joinPart).toBe("all");
+    expect(load(null).display.joinPart).toBe("all");
   });
 
   test("any other value is a ConfigError", () => {
@@ -373,12 +393,32 @@ describe("the joinPart setting", () => {
   });
 });
 
+test("null is the same as leaving out joinPart, density, images.preview and a server's authMethod", () => {
+  const config = load(
+    '{ "joinPart": null, "density": null, "images": { "preview": null }, "servers": [{ "host": "irc.example", "authMethod": null }] }',
+  );
+  expect([config.display.joinPart, config.display.density, config.images.preview]).toEqual(["all", "auto", "click"]);
+  expect(config.servers[0]!.authMethod).toBeUndefined();
+});
+
+describe("the display keys App takes", () => {
+  test("come together in one object, with the defaults for the keys the file leaves out", () => {
+    expect(load('{ "density": "compact", "servers": [] }').display).toEqual({ ...DEFAULT_APP_DISPLAY, density: "compact" });
+  });
+
+  test("are read from any object that has some of them, such as the state a hot reload keeps", () => {
+    // A state from before "display" has the keys at the top level, one of them unset.
+    const old = { version: 3, nickColumnMax: 24, joinPart: "smart" as const, density: undefined };
+    expect(appDisplay(old)).toEqual({ ...DEFAULT_APP_DISPLAY, nickColumnMax: 24, joinPart: "smart" });
+  });
+});
+
 describe("the density setting", () => {
   test("comes from the file, and is \"auto\" when missing", () => {
-    expect(load('{ "density": "compact", "servers": [] }').density).toBe("compact");
-    expect(load('{ "density": "comfortable", "servers": [] }').density).toBe("comfortable");
-    expect(load('{ "servers": [] }').density).toBe("auto");
-    expect(load(null).density).toBe("auto");
+    expect(load('{ "density": "compact", "servers": [] }').display.density).toBe("compact");
+    expect(load('{ "density": "comfortable", "servers": [] }').display.density).toBe("comfortable");
+    expect(load('{ "servers": [] }').display.density).toBe("auto");
+    expect(load(null).display.density).toBe("auto");
   });
 
   test("any other value is a ConfigError", () => {
@@ -479,6 +519,21 @@ describe("the altNicks setting (#364)", () => {
     for (const altNicks of ['[""]', '["goose irc"]', "[1]", '"goose_"']) {
       expect(String(loadError(`{ "servers": [ { "host": "h", "altNicks": ${altNicks} } ] }`))).toContain(
         '"altNicks" must be a list of nicks, such as ["goose_", "gooseirc"]',
+      );
+    }
+  });
+});
+
+describe("the regainNick setting (#469)", () => {
+  test("is on unless false", () => {
+    const config = load('{ "servers": [ { "host": "h" }, { "host": "g", "regainNick": false }, { "host": "f", "regainNick": true } ] }');
+    expect(config.servers.map((s) => s.regainNick)).toEqual([undefined, false, undefined]);
+  });
+
+  test("a value that is not true or false is an error", () => {
+    for (const value of ['"no"', "0", "null", "[]"]) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "regainNick": ${value} } ] }`))).toContain(
+        '"regainNick" must be true or false',
       );
     }
   });
@@ -592,7 +647,7 @@ describe("a server set to log in without a password", () => {
       const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect(String(err)).toContain(
-        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
+        `server "libera" uses authMethod "${method}" but has no password. Add "password" or "passwordCommand" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   });
@@ -606,6 +661,36 @@ describe("a server set to log in without a password", () => {
 
   test("a server with no authMethod and no password connects without logging in, as before", () => {
     expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.authMethod).toBeUndefined();
+  });
+});
+
+describe("passwordCommand (#429)", () => {
+  test("a server with passwordCommand logs in with SASL, as with a password", () => {
+    const text = '{ "servers": [ { "host": "h", "passwordCommand": ["pass", "show", "libera"] } ] }';
+    expect(load(text).servers[0]).toMatchObject({ passwordCommand: ["pass", "show", "libera"], authMethod: "sasl" });
+  });
+
+  test("password and passwordCommand on the same server is a ConfigError", () => {
+    const err = loadError('{ "servers": [ { "host": "h", "password": "p", "passwordCommand": ["pass", "show", "h"] } ] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(String(err)).toContain('h has both "password" and "passwordCommand": keep one');
+  });
+
+  test("--password comes next to passwordCommand, which stays so /save knows the file has it, and --sasl takes passwordCommand as the password", () => {
+    const text = '{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "passwordCommand": ["pass", "show", "libera"] } ] }';
+    const typed = load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]!;
+    expect(typed).toMatchObject({ password: "hunter2", passwordCommand: ["pass", "show", "libera"] });
+    expect(load(text, "--server", "irc.libera.chat", "--sasl").servers[0]).toMatchObject({ passwordCommand: ["pass", "show", "libera"], authMethod: "sasl" });
+  });
+
+  test("a command that is not a list of words is a ConfigError, also for serverPasswordCommand", () => {
+    for (const bad of ['"pass show h"', "[]", '[""]', '["pass", 3]']) {
+      for (const key of ["passwordCommand", "serverPasswordCommand"]) {
+        const err = loadError(`{ "servers": [ { "host": "h", "${key}": ${bad} } ] }`);
+        expect(err).toBeInstanceOf(ConfigError);
+        expect(String(err)).toContain(`"${key}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(JSON.parse(bad))}`);
+      }
+    }
   });
 });
 
@@ -696,7 +781,7 @@ describe("a server on the command line", () => {
   });
 
   test("--sasl without a password is an error: honk would connect without logging in (#157)", () => {
-    expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal"));
+    expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password, a passwordCommand, or uses saslExternal"));
     expect(load(["--server", "irc.example.org", "--sasl", "--password", "p"]).servers[0]).toMatchObject({ password: "p", authMethod: "sasl" });
     // A configured server's own password counts.
     const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p" }] });

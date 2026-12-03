@@ -129,8 +129,8 @@ test("another server connects with the nick, and its channel list opens after th
   irc.setTopic("#honk", "talk about honk");
   const app = await start();
   await app.connectAs("alex", `-notls 127.0.0.1 ${irc.port}`);
-  const s = await app.screenUntil((x) => x.includes("Channels on Wargames"));
-  expect(s).toContain("#honk");
+  // The header shows while the list still loads, so wait for the channel too.
+  const s = await app.screenUntil((x) => x.includes("Channels on Wargames") && x.includes("#honk"));
   expect(s).not.toContain("[ honk dev ]");
   const server = manager!.getSnapshot().servers.find((x) => x.id === "127.0.0.1");
   expect(server?.nick).toBe("alex");
@@ -237,4 +237,24 @@ test("a long notice wraps under the frame and is not cut", async () => {
   const s = (await app.screen()).replace(/\s+/g, "");
   expect(s).toContain(`honkkeepsalogofyourchatsin${path}.`);
   expect(s).toContain("[honkdev]");
+});
+
+test("notices whose long words wrap onto extra rows leave no room for the logo, so the frame is not cut", async () => {
+  const app = await start({ width: 80, height: 32 });
+  // 4 words of 31 letters: one word per row of 60 cells, so 4 rows, not the 3 their
+  // length suggests.
+  const notice = (c: string) => ["a", "b", "c", "d"].map((x) => c.repeat(30) + x).join(" ");
+  await act(async () => {
+    for (const c of "xyz") manager!.addAppNotice(notice(c));
+  });
+  const s = await app.screen();
+  expect(s).toContain("[ honk dev ]");
+  expect(s).toContain(notice("z").slice(-31));
+  expect(s).not.toContain("▓▓");
+  // One row more is enough for both.
+  await app.resize(80, 33);
+  const taller = await app.screen();
+  expect(taller).toContain("▓▓");
+  expect(taller).toContain("[ honk dev ]");
+  expect(taller).toContain(notice("z").slice(-31));
 });

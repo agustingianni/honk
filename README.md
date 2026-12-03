@@ -366,7 +366,7 @@ honk --demo
 ```
 
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
-`--password` (uses SASL), `--sasl` (needs `--password`, or a `password` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
+`--password` (uses SASL), `--sasl` (needs `--password`, or a `password`, `passwordCommand` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
 `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
 TLS is on by default. Type `/help` inside the client for the commands, and
 `/help connect` for one of them.
@@ -714,9 +714,10 @@ curl -fL -o ~/.config/honk/config.json \
 ```
 
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
-`channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
+`channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
+`serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `onConnect`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -733,6 +734,26 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 433 goose    -> NICK goose_
 433 goose_   -> NICK gooseirc
 001 gooseirc    (you are gooseirc)
+```
+
+Often the nick is taken by your own ghost: after a dropped connection, the old
+session stays online until the server's ping timeout, which can take a few
+minutes. So when the server refused `nick` as taken, honk watches it with
+IRCv3 MONITOR and takes it back when it goes offline. *status then says
+`You are goose again.` honk tries once each time the nick goes offline, so two
+clients that want the same nick never take it back and forth. After a `/nick`
+you type, honk stops until the next login. Behind a Bouncer, or on a server
+without MONITOR, honk does nothing. `"regainNick": false` turns it off.
+
+```
+433 * goose :Nickname is already in use
+NICK goose_
+001 goose_
+MONITOR + goose                  (honk watches the nick it wanted)
+731 goose_ :goose                (the ghost timed out)
+NICK goose
+:goose_!u@h NICK goose           (you are goose again)
+MONITOR - goose
 ```
 
 `onConnect` is a list of slash commands that honk runs, in order, each time it
@@ -805,10 +826,52 @@ your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
 `scram` uses SCRAM only, and stops on a server without it. `authMethod`
-`sasl`, `scram` or `NickServ` without a `password` (in the config, or from
+`sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
 to `sasl`, unless it is `scram` or `saslExternal`.
+
+To keep a password in a password manager instead of the config file, give the
+command that prints it as `passwordCommand`. honk runs it when it connects
+and uses the first line it prints as the password. Without `authMethod`, honk
+logs in with SASL, as with `password`.
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose",
+  "passwordCommand": ["pass", "show", "libera.chat/goose"] }
+```
+
+```json
+"passwordCommand": ["security", "find-generic-password", "-s", "libera", "-w"]
+"passwordCommand": ["op", "read", "op://Private/Libera/password"]
+```
+
+The command is a list of words, and honk runs it without a shell, so no word
+needs quotes. For a pipe or a variable, write `["sh", "-c", "..."]`. The
+command gets no terminal: a password manager that asks for a passphrase must
+ask in a window, such as pinentry-mac for pass, or the fingerprint prompt of
+1Password. A prompt in the terminal can't work. When the command fails, prints
+nothing, or takes longer than 60 seconds, honk does not connect, says why in
+*status, and stops until you type `/connect`. The message has the command's
+last error line, never what it printed on its output. `serverPasswordCommand`
+does the same for `serverPassword`. A server can't have both `password` and
+`passwordCommand`, or both `serverPassword` and `serverPasswordCommand`.
+`--password` on the command line replaces `passwordCommand` for that run.
+`/save` never writes a password to a server with `passwordCommand`.
+
+honk keeps the password in memory until it quits, as it keeps one from the
+config. A reconnect that honk starts by itself, after a lost connection, a
+network change or sleep, uses the kept password and does not run the command.
+So a password manager behind a YubiKey does not ask for a touch while you are
+away. honk runs the command again when you type `/connect`, and once more when
+the server refuses the kept password, which may have changed. If the server
+refuses a password the command just gave, honk stops. When several servers
+have a command, honk runs them one after the other, never at the same time, so
+you touch the key once for each, and each command gets its own 60 seconds.
+
+Never write the password itself in the command, as in
+`["sh", "-c", "echo hunter2"]`: it is then in your config file again, and any
+user of the computer sees the command's words in `ps`.
 
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate
@@ -1049,10 +1112,19 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 
+### Away users
+
+The user list shows away users dimmed, and you too while you are `/away`.
+honk learns who is away from a WHO it sends after it joins a channel, and then
+from each AWAY the server sends when someone leaves or comes back. This needs
+a server with the IRCv3 `away-notify` capability. Without it, nothing tells
+honk when someone comes back, so it dims no one but you.
+
 ### Bots
 
-A nick is a bot when its message or notice carries the IRCv3 `bot` tag, or
-when `/whois` says it is one. honk then draws a gear before the nick, on its
+A nick is a bot when its message or notice carries the IRCv3 `bot` tag, when
+`/whois` says it is one, or when the WHO that honk sends after it joins a
+channel has the server's bot flag for it. honk then draws a gear before the nick, on its
 lines and in the user list (`[b]` in ASCII mode):
 
 ```text
@@ -1256,6 +1328,35 @@ talking:
 So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
+
+### Pasting
+
+A paste with line breaks goes out at once if it has 5 lines or fewer. A bigger
+paste asks first, in a dialog over the chat, because everyone in the channel
+sees it and it can't be taken back:
+
+```text
+Paste 40 lines to #honk?
+It goes out as 3 messages. Everyone in #honk will see it.
+
+fn main() {
+    let names = ["goose", "duck", "swan"];
+    ...
+... and 34 more lines
+
+                                   Enter Send 40 lines   Esc Cancel
+```
+
+The first lines are there so you notice a wrong clipboard. Esc gives back what
+you had typed before the paste. On a server with draft/multiline, a paste goes
+out as one message, or as several when it is bigger than the server allows in
+one, up to 100 lines. Without it, each line is its own message, up to 10 lines.
+A bigger paste is refused, with no question.
+To ask from another number of lines, or never (`0`):
+
+```json
+{ "pasteConfirmLines": 20, "servers": [] }
+```
 
 ### Lag
 

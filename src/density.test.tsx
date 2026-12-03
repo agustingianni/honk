@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import type { Density } from "./types.ts";
@@ -22,7 +23,7 @@ afterEach(async () => {
 async function filledApp(size: { width: number; height: number }, density: Density = "auto") {
   const status = oneServer();
   for (let i = 1; i <= 60; i++) status.addAppNotice(`line ${i}`);
-  const app = await renderApp({ off: "no log in this test" }, status, { density }, size);
+  const app = await renderApp({ off: "no log in this test" }, status, { display: { ...DEFAULT_APP_DISPLAY, density } }, size);
   destroy = app.destroy;
   return app;
 }

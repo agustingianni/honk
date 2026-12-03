@@ -20,10 +20,19 @@ export interface ServerConfig {
   nick: string;
   /** Nicks to try at login, in order, when `nick` is refused, before honk adds "_" to it (#364). */
   altNicks?: string[];
+  /**
+   * When the server refused `nick` at login, take it back once MONITOR says it is free,
+   * such as when your ghost times out. On unless false (#469).
+   */
+  regainNick?: boolean;
   username?: string;
   realname?: string;
   password?: string;
+  /** A command, such as ["pass", "show", "libera"], whose first line of output is `password` (#429). */
+  passwordCommand?: string[];
   serverPassword?: string;
+  /** The same as passwordCommand, for `serverPassword`. */
+  serverPasswordCommand?: string[];
   authMethod?: AuthMethod;
   /** Send `password` or `serverPassword` without TLS, to a host that is not this machine (#153). */
   allowPlaintextPassword?: boolean;
@@ -81,6 +90,11 @@ export interface AppConfig {
    * longest nick in the buffer, from 8 cells up to this. 16 when unset.
    */
   nickColumnMax?: number;
+  /**
+   * A paste of more lines than this asks first: "Paste 40 lines as 3 messages? Enter:
+   * yes, Esc: no". 5 when unset; 0 never asks.
+   */
+  pasteConfirmLines?: number;
   /**
    * Which join, part and quit lines a channel shows: "all" (the default), "smart"
    * (only those of people who talked within 10 minutes of the line), or "none".
@@ -157,6 +171,16 @@ export type MessageKind =
   | "join"
   | "part"
   | "error";
+
+/**
+ * The display keys of the config that App takes, as one prop, with their values filled
+ * in. They are part of the display settings that belong to one Client (docs/adr/0008);
+ * the others, such as the theme and ascii, are applied before App renders. The file
+ * keeps these at the top level, such as { "density": "compact" }. A new key goes here,
+ * in AppConfig, in DEFAULT_APP_DISPLAY and appDisplay (src/config.ts), and in
+ * readConfig's checks; App's callers pass it on by themselves.
+ */
+export type AppDisplay = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density" | "pasteConfirmLines">>;
 
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;
@@ -283,6 +307,8 @@ export interface NickEntry {
   nick: string;
   /** A bot (#378): the user list marks it. See UserLists.markBot. */
   bot?: boolean;
+  /** Away (#189): the user list dims it. See UserLists.setAway. */
+  away?: boolean;
 }
 
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */

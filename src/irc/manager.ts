@@ -111,7 +111,9 @@ import {
   whoisDetail,
   whoisLines,
   whoLines,
+  whoQuery,
   whoRow,
+  whoxRow,
   whowasEntries,
   whowasLines,
   type Endpoint,
@@ -156,7 +158,8 @@ import type { Log } from "../log/log.ts";
 import { defaultConfigPath } from "../config.ts";
 import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
+import { saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -173,6 +176,7 @@ import {
   formatMessage,
   multilineBatches,
   type MultilineLimits,
+  type MultilinePart,
   historyOf,
   linesOf,
   multilineMessage,
@@ -190,10 +194,21 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
+
+/**
+ * The parts `raw` goes out as without draft/multiline, as splitForSend cuts it, and
+ * the text they come from. Spaces at the start and the end are kept, as in ASCII art
+ * (#183). But spaces at the end that would go out as a message of their own are dropped.
+ */
+function messageParts(session: Session, buffer: string, raw: string): { text: string; parts: string[] | string } {
+  const parts = splitForSend(session, buffer, "message", raw);
+  if (typeof parts === "string" || parts.length < 2 || parts.at(-1)!.trim()) return { text: raw, parts };
+  const text = raw.trimEnd();
+  return { text, parts: splitForSend(session, buffer, "message", text) };
+}
 
 /** Why a paste of `lines` lines is refused, when it has more than `max`. */
 function pasteTooLong(lines: number, max: number): string {
@@ -236,6 +251,12 @@ function isRecent(t: { time: number; timeFromServer: boolean }, now: number): bo
  * says it in words instead.
  */
 const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
+/**
+ * Numerics that refuse a NICK after login: invalid (432), in use (433), banned in a
+ * channel (435, 447), collision (436), held (437), too fast (438). honk's own NICK to
+ * take your nick back shows none of them (#469).
+ */
+const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
 /**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
  * your ID, your server notice modes, the user counts, a SASL login that worked), or a
@@ -421,8 +442,12 @@ interface Connection {
   how?: string;
   /** This connection's 005 named its Network, and *status said so. */
   networkSaid?: boolean;
-  /** MONITOR for the nicks of open DMs. See monitor.ts. */
+  /** MONITOR for the nicks of open DMs, and for your own nick to take back (`self`). See monitor.ts. */
   readonly monitor: DmMonitor;
+  /** At this login the server refused the configured nick as taken (433, 436, 437). */
+  nickTaken?: string;
+  /** honk sent NICK to take `monitor.self` back (#469), and its answer has not come. */
+  regainAsked?: boolean;
 }
 
 /** "TLS", "no TLS", or why a config without TLS connects with it. */
@@ -531,6 +556,12 @@ function sessionLogin(cfg: ServerConfig) {
     realname: cfg.realname || cfg.nick,
     ...(cfg.password !== undefined ? { password: cfg.password } : {}),
     ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+    // A password next to the command came from --password or /register: it wins.
+    // saslExternal sends no password, so honk does not ask for one.
+    ...(cfg.passwordCommand && cfg.password === undefined && cfg.authMethod !== "saslExternal"
+      ? { passwordCommand: cfg.passwordCommand }
+      : {}),
+    ...(cfg.serverPasswordCommand ? { serverPasswordCommand: cfg.serverPasswordCommand } : {}),
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
@@ -545,6 +576,8 @@ export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
 }
 
 export class IrcManager {
+  /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
+  private passwordCommands = oneAtATime();
   /** The Session of each Server that has connected, with what honk keeps beside it. */
   private conns = new Map<string, Connection>();
   private servers = new Map<string, ServerState>();
@@ -852,7 +885,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The computer woke from sleep. Reconnecting..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       }
     }
   }
@@ -875,7 +908,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The network changed. Reconnecting now..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       } else if (server.status === "connected") {
         const session = this.liveSession(id);
         if (session) this.outbox.probe(id, session);
@@ -1316,9 +1349,12 @@ export class IrcManager {
 
   /**
    * Connects, or connects again now: the Session's backoff starts over. The Session
-   * reconnects by itself after a lost connection; see onEvent.
+   * reconnects by itself after a lost connection; see onEvent. `readPasswords`: run
+   * passwordCommand and serverPasswordCommand again, as for a connect you asked for. A
+   * reconnect that honk starts by itself (after sleep, a network change, /reload) keeps
+   * the passwords they gave, so a YubiKey needs no touch while you are away (#429).
    */
-  async connectServer(serverId: string): Promise<void> {
+  async connectServer(serverId: string, { readPasswords = true } = {}): Promise<void> {
     const server = this.servers.get(serverId);
     if (!server || !server.config.host) return;
 
@@ -1340,6 +1376,7 @@ export class IrcManager {
       conn = undefined;
     }
     if (conn) conn.config = server.config;
+    if (conn && readPasswords) conn.session.readPasswordsAgain();
     conn ??= this.openConnection(serverId, server);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
@@ -1350,8 +1387,15 @@ export class IrcManager {
   private openConnection(serverId: string, server: ServerState): Connection {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
+    const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
-      ...sessionLogin(cfg),
+      ...login,
+      ...(passwordCommand
+        ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
+        : {}),
+      ...(serverPasswordCommand
+        ? { readServerPassword: (signal) => this.passwordCommands(() => runPasswordCommand(serverPasswordCommand, { key: "serverPasswordCommand", signal })) }
+        : {}),
       port,
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
@@ -1468,7 +1512,7 @@ export class IrcManager {
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
-          return this.onNickRetry(serverId, ev.tried, ev.next);
+          return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":
@@ -1513,7 +1557,10 @@ export class IrcManager {
     const ctrl = this.getControl(serverId);
     if (!server) return;
     // A new link, or none: the server's MONITOR list is gone. onReady sends it again.
-    if (st.kind !== "registered") conn.monitor.stop();
+    if (st.kind !== "registered") {
+      conn.monitor.stop();
+      conn.regainAsked = false;
+    }
     // Your user modes are gone on any new login, also a second 001 on the same link
     // (ZNC's network reconnected). The MODE or 221 after it says the new ones.
     server.userModes = undefined;
@@ -1541,6 +1588,7 @@ export class IrcManager {
       case "registering":
         ctrl.linkUp = true;
         ctrl.nickRefused = undefined;
+        conn.nickTaken = undefined;
         conn.reported.clear();
         conn.reportedTooLong = false;
         conn.users.clear();
@@ -1741,7 +1789,56 @@ export class IrcManager {
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
-    conn.monitor.start(conn.session.isupport.monitorLimit, this.openDmNicks(serverId), conn.session.isBouncer);
+    this.startMonitor(serverId, conn);
+  }
+
+  /**
+   * MONITOR for the open DMs, and for your own nick when the server refused it at this
+   * login (#469): when it goes offline, such as your ghost timing out, honk takes it back.
+   * Not behind a Bouncer, which keeps your nick on the Network itself, nor with
+   * "regainNick": false.
+   */
+  private startMonitor(serverId: string, conn: Connection): void {
+    const { session } = conn;
+    // An onConnect line, such as a /nick or a NickServ REGAIN, may have changed the nick by now.
+    const taken = conn.nickTaken;
+    const self =
+      taken !== undefined &&
+      !this.same(serverId, session.nick, taken) &&
+      !session.isBouncer &&
+      this.servers.get(serverId)?.config.regainNick !== false
+        ? taken
+        : undefined;
+    conn.monitor.start(session.isupport.monitorLimit, this.openDmNicks(serverId), session.isBouncer, self);
+    conn.regainAsked = false;
+  }
+
+  /**
+   * MONITOR says the nick honk waits to take back went offline (731): honk sends NICK
+   * for it once. If someone else takes it first, the next 731 tries again, so two
+   * clients that want one nick never take it back and forth.
+   */
+  private regain(conn: Connection): void {
+    const nick = conn.monitor.self;
+    // A NICK went out already: its answer says if it worked.
+    if (nick === undefined || conn.regainAsked) return;
+    conn.regainAsked = true;
+    conn.session.send("NICK", [nick]);
+  }
+
+  /**
+   * Your nick changed to `to`, or you typed /nick: honk stops waiting to take the nick
+   * back, and MONITOR drops it. Returns the line for *status when honk's own NICK got it.
+   */
+  private stopRegain(serverId: string, conn: Connection, to?: string): string | undefined {
+    // Also before "ready": a /nick in onConnect means honk never starts.
+    conn.nickTaken = undefined;
+    const nick = conn.monitor.self;
+    if (nick === undefined) return undefined;
+    const asked = conn.regainAsked;
+    conn.regainAsked = false;
+    conn.monitor.stopSelf();
+    return asked && this.same(serverId, to, nick) ? `You are ${to} again.` : undefined;
   }
 
   /**
@@ -1860,10 +1957,12 @@ export class IrcManager {
   }
 
   /** At login, the server refused our nick: the Session tries the next one. */
-  private onNickRetry(serverId: string, tried: string, next: string): void {
+  private onNickRetry(serverId: string, conn: Connection, tried: string, next: string, numeric: string): void {
     const server = this.servers.get(serverId);
     if (!server) return;
     server.nick = next;
+    // Taken, maybe by your own ghost: honk may take it back later (#469). A 432 (invalid) never frees up.
+    if (numeric !== "432" && this.same(serverId, tried, conn.config.nick)) conn.nickTaken = tried;
     this.getControl(serverId).nickRefused ??= tried;
     this.pushMessage(
       serverId,
@@ -1989,8 +2088,11 @@ export class IrcManager {
       }
       case "kick":
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
-      case "nick":
-        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags);
+      case "nick": {
+        const own = this.same(serverId, v.from, ev.nickBefore);
+        const ownText = own ? this.stopRegain(serverId, conn, v.to) : undefined;
+        return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags, ownText);
+      }
       case "rename":
         return this.membership.rename(serverId, conn.users, v, tags);
       case "topic":
@@ -2011,6 +2113,12 @@ export class IrcManager {
         return this.onNumericLine(serverId, conn, v.code, v.args);
       case "chghost":
         return conn.users.setHost(v.nick, v.host);
+      case "away":
+        // An old line, such as a Bouncer's playback, may be about someone who came back.
+        // Your own away state is server.away, from 305 and 306.
+        if (!fresh || this.same(serverId, v.nick, ev.ctx.nick)) return;
+        conn.users.setAway(v.nick, v.text !== "");
+        return this.emit();
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;
@@ -2085,6 +2193,13 @@ export class IrcManager {
     // ask only for the newer ones. A channel the Log never held gets the latest 50.
     // (/join opens the Buffer before the server's JOIN, so being open says nothing.)
     const session = conn.session;
+    // Who is away, and who is a bot, of the users already in it (#189). AWAY and bot
+    // tags keep it up to date after that. Not shown: see onWhoRow. Without away-notify
+    // and BOT=, the reply would change nothing.
+    if (session.caps.has("away-notify") || session.isupport.has("BOT")) {
+      // On the background lane, as History: it waits behind the lines you type.
+      session.send("WHO", whoQuery(channel, session.isupport.has("WHOX")), { lane: "background" });
+    }
     if (session.caps.has("draft/chathistory")) {
       const held = buf?.messages.some((m) => m.logId !== undefined) === true;
       const since = held ? this.logRecorder?.historySince(serverId) : undefined;
@@ -2215,14 +2330,25 @@ export class IrcManager {
 
   /** A numeric reply. `args` are its params after your nick. */
   private onNumericLine(serverId: string, conn: Connection, code: string, args: readonly string[]): void {
-    // MONITOR: a DM's nick is online, offline, or did not fit in the list (args[1]). The
+    // MONITOR: a DM's nick, or your own nick to take back, is online, offline, or did not
+    // fit in the list (args[1]). The
     // server sends these at any time, so they come before an asked reply's follow-up check.
     if (code === "730" || code === "731") {
       const changes = conn.monitor.status(code === "730" ? "online" : "offline", args[0] ?? "");
-      for (const change of changes) this.showPresence(serverId, change);
+      for (const change of changes) {
+        if (change.self) this.regain(conn);
+        else this.showPresence(serverId, change);
+      }
       return;
     }
     if (code === "734") return conn.monitor.listFull(args[1] ?? "");
+    // honk's own NICK to take your nick back was refused, such as when someone took it
+    // first. Nothing shows, and the next 731 tries again.
+    // A typed /nick ends the wait, so this refusal answers honk's NICK.
+    if (conn.regainAsked && NICK_REFUSALS.has(code)) {
+      conn.regainAsked = false;
+      return;
+    }
     const ctrl = this.getControl(serverId);
     const session = conn.session;
     ctrl.asked.numeric();
@@ -2343,9 +2469,22 @@ export class IrcManager {
         return;
       }
       // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
-      case "352":
-        ctrl.whoRows.push(whoRow(args, parsePrefix(session.isupport.prefix).symbols));
+      case "352": {
+        const row = whoRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
+        this.onWhoRow(serverId, conn, row);
+        ctrl.whoRows.push(row);
         return;
+      }
+      // A WHOX reply. Only the WHO honk sends after a join asks for one: see whoQuery.
+      case "354": {
+        const row = whoxRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
+        // Another token: someone's /raw WHO. It shows as any other reply.
+        if (!row) break;
+        this.onWhoRow(serverId, conn, row);
+        // As a 352: the 315 after it may answer a /who of yours for the same channel.
+        ctrl.whoRows.push(row);
+        return;
+      }
       case "315": {
         const mask = args[0] ?? "";
         const rows = ctrl.whoRows;
@@ -2479,6 +2618,19 @@ export class IrcManager {
     if (!unchanged) this.motds?.set(serverId, hash);
     const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
     for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
+  }
+
+  /**
+   * One row of a WHO reply, the one honk sends after a join or one you asked for: the
+   * user list learns who is away and who is a bot. The away flag counts only with
+   * away-notify, which keeps it up to date: without it, nothing would say when they
+   * come back. Your own away state is server.away, which 305 clears: your row is not kept.
+   */
+  private onWhoRow(serverId: string, conn: Connection, row: WhoRow): void {
+    const mine = this.same(serverId, row.nick, this.servers.get(serverId)?.nick);
+    if (conn.session.caps.has("away-notify") && !mine) conn.users.setAway(row.nick, row.away);
+    if (row.bot) conn.users.markBot(row.nick);
+    this.emit();
   }
 
   /**
@@ -3874,28 +4026,34 @@ export class IrcManager {
       tlsFingerprint: config.tlsFingerprint,
       ignore: config.ignore,
     });
-    let result: SaveResult;
+    let outcome: SaveOutcome;
     try {
       const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
-      result = saveServerToConfig(path, entry, changed);
+      outcome = saveServerToConfig(path, entry, changed);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
+    const { result, passwordLeftOut } = outcome;
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
     if (result === "several") {
       return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
     }
-    // The file holds the login from the command now.
-    this.loginByCommand.delete(serverId);
-    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    // A /register on a server whose entry has passwordCommand: honk keeps that login
+    // until it quits, also across a /reload (see keepFromCommands), but can't save it.
+    const note = passwordLeftOut
+      ? [{ text: `honk did not save the password: ${server.name} reads it with passwordCommand. Store the new password where that command reads it.`, kind: "system" as const }]
+      : [];
+    // Else the file holds the login from the command now.
+    if (!passwordLeftOut) this.loginByCommand.delete(serverId);
+    if (result === "up-to-date") return note.length ? note : [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
     this.ownedByFile(serverId);
     this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
+    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }, ...note];
   }
 
   /**
@@ -3958,6 +4116,8 @@ export class IrcManager {
       const trying = this.isTrying(entry.id);
       const reconnect = trying && needsReconnect(server.config, config);
       setConfig(server, config);
+      const conn = this.conns.get(entry.id);
+      if (conn && config.regainNick === false) this.stopRegain(entry.id, conn);
       // A connected server keeps the nick the network knows, such as goose_, until a new login.
       if (!trying) server.nick = config.nick;
       this.logRecorder?.setNetwork(entry.id, { display: config.name || config.host, exclude: config.logExclude ?? [] });
@@ -3968,7 +4128,6 @@ export class IrcManager {
       }
       done.updated.push(server.name);
       // A channel new in the file is joined now, not at the next login.
-      const conn = this.conns.get(entry.id);
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
     // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
@@ -4221,6 +4380,10 @@ export class IrcManager {
     leaveAll: (serverId) => this.leaveAll(serverId),
     askingMotd: (serverId) => void (this.getControl(serverId).motdAsked = true),
     askingAway: (serverId, text) => void (this.getControl(serverId).awayAsked = text),
+    typedNick: (serverId) => {
+      const conn = this.conns.get(serverId);
+      if (conn) this.stopRegain(serverId, conn);
+    },
     split: (session, target, kind, text) => splitForSend(session, target, kind, text),
     send: (serverId, session, target, kind, text, parts) => this.send(serverId, session, target, kind, text, parts),
     pending: (serverId) => this.getControl(serverId).historyRequests,
@@ -4344,6 +4507,38 @@ export class IrcManager {
   }
 
   /**
+   * How many messages sendLines(lines) sends to the active buffer: batches with
+   * draft/multiline, one or more per line without it. Undefined when sendLines would
+   * send nothing and say why (too many lines, not connected). Sends nothing itself.
+   */
+  pasteMessages(lines: string[]): number | undefined {
+    if (!this.active) return undefined;
+    const { serverId, buffer } = this.active;
+    const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
+    // A DCC chat and the demo take one message per line, with no server.
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return plain;
+    }
+    const session = this.liveSession(serverId);
+    if (!session || this.whyNotSend(serverId, buffer) || this.whyNotTalk(serverId, buffer)) return undefined;
+    const limits = session.multiline;
+    if (limits && lines.length > 1) {
+      // Cutting only adds lines: a paste over the limit is refused before it is cut.
+      if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
+      const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
+      return typeof batches === "string" ? undefined : batches.length;
+    }
+    if (plain === undefined) return undefined;
+    let n = 0;
+    for (const line of lines) {
+      const { parts } = messageParts(session, buffer, line);
+      if (typeof parts === "string") return undefined;
+      n += parts.length;
+    }
+    return n;
+  }
+
+  /**
    * The draft/multiline limits for a message to `buffer`, or undefined when it can't
    * go as a batch: no cap or no connection, a DCC chat, or the demo.
    */
@@ -4372,27 +4567,9 @@ export class IrcManager {
       return true;
     }
     const session = this.liveSession(serverId);
-    if (!server || !session || server.status !== "connected") {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "error",
-          notConnectedText(server),
-        ),
-      );
-      return false;
-    }
-
-    if (buffer === STATUS_BUFFER) {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "system",
-          "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
-        ),
-      );
+    const why = this.whyNotSend(serverId, buffer);
+    if (why || !session) {
+      if (why) this.pushMessage(serverId, buffer, makeMessage(why.kind, why.text));
       return false;
     }
 
@@ -4400,14 +4577,7 @@ export class IrcManager {
     // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
     const limits = session.multiline;
     if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
-    // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
-    // end that would go out as a message of their own are dropped.
-    let text = raw;
-    let parts = splitForSend(session, buffer, "message", text);
-    if (typeof parts !== "string" && parts.length > 1 && !parts.at(-1)!.trim()) {
-      text = raw.trimEnd();
-      parts = splitForSend(session, buffer, "message", text);
-    }
+    const { text, parts } = messageParts(session, buffer, raw);
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
@@ -4424,17 +4594,22 @@ export class IrcManager {
    * more than MAX_MULTILINE_PASTE_LINES lines.
    */
   private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
-    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
-    const why = typeof lines === "string" ? lines
-      : lines.length > MAX_MULTILINE_PASTE_LINES ? pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES)
-      : undefined;
-    if (why !== undefined || typeof lines === "string") {
-      this.pushMessage(serverId, buffer, makeMessage("error", why ?? ""));
+    const batches = this.batchesFor(session, buffer, text, limits);
+    if (typeof batches === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", batches));
       return false;
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
-    for (const batch of multilineBatches(lines, limits)) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
     return true;
+  }
+
+  /** The batches `text` goes out as (see multilineBatches), or why it can't go. */
+  private batchesFor(session: Session, buffer: string, text: string, limits: MultilineLimits): MultilinePart[][] | string {
+    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
+    if (typeof lines === "string") return lines;
+    if (lines.length > MAX_MULTILINE_PASTE_LINES) return pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES);
+    return multilineBatches(lines, limits);
   }
 
   /**
@@ -4456,14 +4631,37 @@ export class IrcManager {
 
   /** False, with the reason shown, for a channel you were kicked from or must join first. */
   private mayTalkIn(serverId: string, target: string): boolean {
+    const why = this.whyNotTalk(serverId, target);
+    if (why) this.pushMessage(serverId, target, makeMessage("error", why));
+    return !why;
+  }
+
+  /**
+   * Why no message can go from `buffer` (not connected, or *status), as the line to
+   * show, or undefined. A DCC chat and the demo don't ask: they need no server.
+   */
+  private whyNotSend(serverId: string, buffer: string): { kind: "error" | "system"; text: string } | undefined {
+    const server = this.servers.get(serverId);
+    if (!server || !this.liveSession(serverId) || server.status !== "connected") {
+      return { kind: "error", text: notConnectedText(server) };
+    }
+    if (buffer === STATUS_BUFFER) {
+      return {
+        kind: "system",
+        text: "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
+      };
+    }
+    return undefined;
+  }
+
+  /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */
+  private whyNotTalk(serverId: string, target: string): string | undefined {
     const server = this.servers.get(serverId);
     const buf = server?.buffers[this.bufferKey(serverId, target)];
-    if (server && (buf?.kicked || buf?.joinOnEnter)) {
-      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, server.name);
-      this.pushMessage(serverId, target, makeMessage("error", why));
-      return false;
-    }
-    return true;
+    if (!server || !buf) return undefined;
+    if (buf.kicked) return kickedText(buf.name);
+    if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
+    return undefined;
   }
 
   /**

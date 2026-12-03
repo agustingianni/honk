@@ -28,7 +28,7 @@ import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
-import type { ChatMessage, Density, ImageProtocol, JoinPartMode } from "./types.ts";
+import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
@@ -52,14 +52,8 @@ interface AppProps {
   onRecentActionsChanged: (recent: Record<string, number>) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The most cells the nick column in the chat takes, from the config. */
-  nickColumnMax: number;
-  /** Which join, part and quit lines a channel shows, from the config. */
-  joinPart: JoinPartMode;
-  /** The status bar shows the lag above this many seconds; false never. From the config. */
-  lagThreshold: number | false;
-  /** The "density" config key: whether the headers, the input bar and the status bar keep their padding. */
-  density: Density;
+  /** The display keys of the config. See AppDisplay. */
+  display: AppDisplay;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -104,10 +98,7 @@ export function App({
   initialRecentActions,
   onRecentActionsChanged,
   logSearch,
-  nickColumnMax,
-  joinPart,
-  lagThreshold,
-  density,
+  display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
   imageProtocol,
   loadImage,
@@ -347,6 +338,12 @@ export function App({
     },
     [manager],
   );
+  // A paste of more than pasteConfirmLines lines asks first, with the messages it makes.
+  const confirmPaste = useCallback(
+    (lines: string[]) =>
+      pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? manager.pasteMessages(lines) : undefined,
+    [manager, pasteConfirmLines],
+  );
   // A Mac terminal that types "\u00ac" for Option+L: say why once per run, not at each press.
   const optionHintShown = useRef(false);
   const optionHint = useCallback(
@@ -568,6 +565,7 @@ export function App({
                 paneWidth={chatWidth}
                 onSubmit={submit}
                 onPasteLines={pasteLines}
+                confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}
@@ -585,6 +583,7 @@ export function App({
                   width={layout.nicklist}
                   users={activeBuffer!.users}
                   myNick={activeServer?.nick ?? ""}
+                  myAway={activeServer?.away !== undefined}
                   casemapping={casemappingOf(activeServer)}
                   onSelectUser={selectUser}
                 />

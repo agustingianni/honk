@@ -14,7 +14,10 @@ import {
   whoisDetail,
   whoisLines,
   whoLines,
+  whoQuery,
   whoRow,
+  whoxRow,
+  WHOX_TOKEN,
   whowasEntries,
   whowasLines,
 } from "./replies.ts";
@@ -332,13 +335,39 @@ describe("WHO, WHOWAS and NAMES (#365)", () => {
       prefix: "@",
       away: false,
       operator: false,
+      bot: false,
     });
     expect(row("G*+")).toMatchObject({ prefix: "+", away: true, operator: true });
     // multi-prefix gives all the modes: the highest shows, as in the user list.
     expect(row("H+@")).toMatchObject({ prefix: "@" });
     // "B" (a bot, on some servers) is not a channel mode.
-    expect(row("HB")).toMatchObject({ prefix: "", away: false });
+    expect(row("HB")).toMatchObject({ prefix: "", away: false, bot: false });
     expect(row("H", "0")).toMatchObject({ realname: "" });
+  });
+
+  test("with BOT=B in ISUPPORT, a B in the flags marks a bot (#189)", () => {
+    const row = (flags: string) => whoRow(["#honk", "~c", "c.host", "s", "ci", flags, "0 CI"], "@+", "B");
+    expect(row("HB")).toMatchObject({ bot: true, away: false });
+    expect(row("GB@")).toMatchObject({ bot: true, away: true, prefix: "@" });
+    expect(row("H@")).toMatchObject({ bot: false });
+  });
+
+  test("a 354 with honk's token gives the same row as a 352; another token gives none (#189)", () => {
+    expect(whoQuery("#honk", true)).toEqual(["#honk", `%tcuhnfar,${WHOX_TOKEN}`]);
+    expect(whoQuery("#honk", false)).toEqual(["#honk"]);
+    const args = [WHOX_TOKEN, "#honk", "~a", "a.host", "alice", "G@B", "aliceacct", "Alice Liddell"];
+    expect(whoxRow(args, "@+", "B")).toEqual({
+      channel: "#honk",
+      nick: "alice",
+      username: "~a",
+      host: "a.host",
+      realname: "Alice Liddell",
+      prefix: "@",
+      away: true,
+      operator: false,
+      bot: true,
+    });
+    expect(whoxRow(["7", ...args.slice(1)], "@+")).toBeUndefined();
   });
 
   test("a WHO reply counts the people, then one line each", () => {

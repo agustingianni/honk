@@ -9,19 +9,17 @@ import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
+  type AppDisplay,
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
   DCC_PASSIVE,
-  type DccPassive,
   DENSITIES,
-  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImageSettings,
   JOIN_PART_MODES,
-  type JoinPartMode,
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -35,10 +33,35 @@ import { addressScope, unmapped } from "./net/addressScope.ts";
 export const NICK_COL_MIN = 8;
 /** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
 export const DEFAULT_LAG_THRESHOLD = 1;
+/** The default for the "pasteConfirmLines" config key: a paste of 6 lines or more asks first. */
+export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
 const NICK_COL_MAX_LIMIT = 32;
+
+/** The AppDisplay of a config that sets none of its keys. */
+export const DEFAULT_APP_DISPLAY: AppDisplay = {
+  nickColumnMax: NICK_COL_MAX_DEFAULT,
+  joinPart: "all",
+  lagThreshold: DEFAULT_LAG_THRESHOLD,
+  density: "auto",
+  pasteConfirmLines: DEFAULT_PASTE_CONFIRM_LINES,
+};
+
+/**
+ * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
+ * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
+ */
+export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
+  return {
+    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
+    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
+    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
+    density: from.density ?? DEFAULT_APP_DISPLAY.density,
+    pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
+  };
+}
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -67,8 +90,8 @@ const isSasl = (m: AuthMethod | undefined): boolean => m === "sasl" || m === "sc
  * password, else not at all. /save uses it too, to leave out an "authMethod" the file
  * already means (see loginKeys).
  */
-export function authMethodOf(s: { authMethod?: AuthMethod; password?: string }): AuthMethod | undefined {
-  return s.authMethod ?? (s.password ? "sasl" : undefined);
+export function authMethodOf(s: { authMethod?: AuthMethod; password?: string; passwordCommand?: string[] }): AuthMethod | undefined {
+  return s.authMethod ?? (s.password || s.passwordCommand ? "sasl" : undefined);
 }
 
 /** True if `config` is the server at `host`, and at `port` when one is given. */
@@ -170,6 +193,16 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
     throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
   }
   return value.length > 0 ? value : undefined;
+}
+
+/**
+ * A server's "regainNick" (#469): on unless false, so only false is kept. Anything but
+ * true or false is an error.
+ */
+function readRegainNick(path: string, value: unknown): false | undefined {
+  if (value === undefined || value === true) return undefined;
+  if (value === false) return false;
+  throw new ConfigError(`${path}: "regainNick" must be true or false, not ${JSON.stringify(value)}`);
 }
 
 /**
@@ -304,13 +337,34 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
     }
     settings.ports = [p[0], p[1]];
   }
-  if (dcc.passive !== undefined) {
-    if (!DCC_PASSIVE.includes(dcc.passive as DccPassive)) {
-      throw new ConfigError(`${path}: "dcc.passive" must be one of ${DCC_PASSIVE.map((v) => `"${v}"`).join(", ")}`);
-    }
-    settings.passive = dcc.passive as DccPassive;
-  }
+  // Like the other "dcc" keys, null is an error, not "left out".
+  const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive, false);
+  if (passive !== undefined) settings.passive = passive;
   return settings;
+}
+
+/**
+ * `value` when it is one of `values`, or undefined when the file leaves it out or writes
+ * null. Any other value is a ConfigError that names `key` and the value. With
+ * `nullIsLeftOut` false, null is an error too:
+ *
+ *   oneOf("honk.json", "joinPart", JOIN_PART_MODES, "some")
+ *   // honk.json: "joinPart" must be one of "all", "smart", "none", not "some"
+ */
+function oneOf<T extends string>(
+  path: string,
+  key: string,
+  values: readonly T[],
+  value: unknown,
+  nullIsLeftOut = true,
+): T | undefined {
+  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
+  if (!values.includes(value as T)) {
+    throw new ConfigError(
+      `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
+    );
+  }
+  return value as T;
 }
 
 /** The "images" settings when the config leaves them out. */
@@ -323,18 +377,8 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
     throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
   }
   const images = value as Record<string, unknown>;
-  const pick = <T extends string>(key: "preview" | "protocol", values: readonly T[]): T | undefined => {
-    const v = images[key];
-    if (v === undefined || v === null) return undefined;
-    if (!values.includes(v as T)) {
-      throw new ConfigError(
-        `${path}: "images.${key}" must be one of ${values.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(v)}`,
-      );
-    }
-    return v as T;
-  };
-  const preview = pick("preview", IMAGE_PREVIEW_MODES);
-  const protocol = pick("protocol", IMAGE_PROTOCOLS);
+  const preview = oneOf(path, "images.preview", IMAGE_PREVIEW_MODES, images.preview);
+  const protocol = oneOf(path, "images.protocol", IMAGE_PROTOCOLS, images.protocol);
   return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
@@ -406,12 +450,7 @@ function readConfigFile(path: string): AppConfig | null {
   if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
-  const ctcpTime = parsed.ctcpTime ?? undefined;
-  if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
-    throw new ConfigError(
-      `${path}: "ctcpTime" must be one of ${CTCP_TIMES.map((t) => `"${t}"`).join(", ")}, not ${JSON.stringify(ctcpTime)}`,
-    );
-  }
+  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -430,18 +469,17 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
-  const joinPart = parsed.joinPart ?? undefined;
-  if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
+  const pasteConfirmLines = parsed.pasteConfirmLines ?? undefined;
+  if (
+    pasteConfirmLines !== undefined &&
+    (typeof pasteConfirmLines !== "number" || !Number.isInteger(pasteConfirmLines) || pasteConfirmLines < 0)
+  ) {
     throw new ConfigError(
-      `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
+      `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
     );
   }
-  const density = parsed.density ?? undefined;
-  if (density !== undefined && !DENSITIES.includes(density)) {
-    throw new ConfigError(
-      `${path}: "density" must be one of ${DENSITIES.map((d) => `"${d}"`).join(", ")}, not ${JSON.stringify(density)}`,
-    );
-  }
+  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
+  const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
   if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
     throw new ConfigError(
@@ -472,10 +510,15 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
-    if (s.authMethod != null && !AUTH_METHODS.includes(s.authMethod)) {
-      throw new ConfigError(
-        `${path}: "authMethod" must be one of ${AUTH_METHODS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(s.authMethod)}`,
-      );
+    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
+    for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
+      const argv: unknown = s[command];
+      if (argv !== undefined && !(isNameList(argv) && argv.length > 0 && argv[0] !== "")) {
+        throw new ConfigError(`${path}: "${command}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(argv)}`);
+      }
+      if (s[key] !== undefined && s[command] !== undefined) {
+        throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
+      }
     }
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
@@ -494,6 +537,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpTime,
     timestamps,
     nickColumnMax,
+    pasteConfirmLines,
     joinPart,
     density,
     lagThreshold,
@@ -510,10 +554,13 @@ function readConfigFile(path: string): AppConfig | null {
       ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
       altNicks: readAltNicks(path, s.altNicks),
+      regainNick: readRegainNick(path, s.regainNick),
       username: s.username,
       realname: s.realname,
       password: s.password,
+      ...(s.passwordCommand ? { passwordCommand: s.passwordCommand } : {}),
       serverPassword: s.serverPassword,
+      ...(s.serverPasswordCommand ? { serverPasswordCommand: s.serverPasswordCommand } : {}),
       authMethod: authMethodOf(s),
       allowPlaintextPassword: s.allowPlaintextPassword === true,
       channels: s.channels ?? [],
@@ -541,11 +588,9 @@ export interface AddedServer {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & {
-  nickColumnMax: number;
-  joinPart: JoinPartMode;
-  density: Density;
-  lagThreshold: number | false;
+export type LoadedConfig = Omit<AppConfig, keyof AppDisplay> & {
+  /** The only way to read the display keys, so none is read without its default. */
+  display: AppDisplay;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -618,11 +663,13 @@ export function loadConfig(argv: string[]): LoadedConfig {
     // username...); the CLI flags only override what they set.
     const existing = serversFor(config.servers, wanted, (s) => s)[0];
     // Without a password, SASL PLAIN has nothing to send, and honk would connect without logging in.
-    if (flags.sasl === true && !password && !existing?.password && existing?.authMethod !== "saslExternal") {
-      throw new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal");
+    if (flags.sasl === true && !password && !existing?.password && !existing?.passwordCommand && existing?.authMethod !== "saslExternal") {
+      throw new ConfigError("--sasl needs --password, unless the server in your config has a password, a passwordCommand, or uses saslExternal");
     }
     const merged: ServerConfig = existing
       ? {
+          // A typed --password wins over a passwordCommand, which stays so /save
+          // knows the file has one (see sessionLogin in manager.ts).
           ...existing,
           ...(wanted.port !== undefined ? { port } : {}),
           ...(wanted.tls !== undefined ? { tls } : {}),
@@ -667,19 +714,16 @@ export function loadConfig(argv: string[]): LoadedConfig {
     }
     // Without a password, honk would connect without logging in, and say nothing.
     // saslExternal is the one method without a password: it needs tlsCert, checked above.
-    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
+    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password && !s.passwordCommand) {
       throw new ConfigError(
-        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" or "passwordCommand" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   }
 
   return {
     ...config,
-    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
-    joinPart: config.joinPart ?? "all",
-    density: config.density ?? "auto",
-    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
+    display: appDisplay(config),
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }

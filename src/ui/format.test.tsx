@@ -31,6 +31,42 @@ test("the line break of a draft/multiline message shows as a space, so its words
   expect(parseIrcText("one\ntwo").map((s) => s.text).join("")).toBe("one two");
 });
 
+describe("lineBreaks: the line breaks of a chat line", () => {
+  test("a line break stays, as a segment of its own, and leading spaces stay", () => {
+    expect(parseIrcText("fn main() {\n    run();\n}", { lineBreaks: true })).toEqual([
+      { text: "fn main() {" },
+      { text: "\n" },
+      { text: "    run();" },
+      { text: "\n" },
+      { text: "}" },
+    ]);
+  });
+
+  test("formatting ends at a line break, as each line of the batch starts fresh for a client without draft/multiline", () => {
+    expect(parseIrcText("\x02\x034bold red\nplain", { lineBreaks: true })).toEqual([
+      { text: "bold red", fg: expect.any(String), bold: true },
+      { text: "\n" },
+      { text: "plain" },
+    ]);
+  });
+
+  test("blank lines at the start and the end go, and a run of blank lines shows as one", () => {
+    const texts = (t: string) => parseIrcText(t, { lineBreaks: true }).map((s) => s.text);
+    expect(texts("\n \nhi\n\n\n\nthere\n\n")).toEqual(["hi", "\n", "\n", "there"]);
+    // Only blank lines, formatting codes or not: nothing, not a screen of empty rows.
+    expect(texts("\x02" + "\n".repeat(100))).toEqual([]);
+  });
+
+  test("a blank line stays a blank line", () => {
+    expect(parseIrcText("hello\n\nhow are you", { lineBreaks: true }).map((s) => s.text)).toEqual([
+      "hello",
+      "\n",
+      "\n",
+      "how are you",
+    ]);
+  });
+});
+
 describe("strikethrough and monospace", () => {
   test("\\x1E toggles strikethrough, and reset ends it", () => {
     expect(parseIrcText("I \x1Ehate\x1E love \x1Ethis\x0F too")).toEqual([

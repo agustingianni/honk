@@ -119,6 +119,15 @@ describe("copy on release", () => {
     expect(h.copies).toEqual(["colors", "0.9.8 adds renderer-wide selection colors"]);
   });
 
+  test("a drag over a draft/multiline message with wide text and a blank line copies its lines", async () => {
+    // Halloy crashed here: it cut UTF-8 inside a character (squidowl/halloy#2391).
+    const h = await setup({
+      messages: [{ id: "m", timestamp: at(2), kind: "message", from: "kai", text: "日本語です\n\n二行目 🎉\nend" }],
+    });
+    await h.drag(h.cell("日本語"), h.cell("end", 2));
+    expect(h.copies).toEqual(["日本語です\n\n二行目 🎉\nend"]);
+  });
+
   test("hidden bidi characters from the server are not copied", async () => {
     const h = await setup();
     await h.drag(h.cell("photo"), h.cell("exe", 2));
