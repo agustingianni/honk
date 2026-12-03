@@ -36,6 +36,11 @@ export interface UserListServer {
   chanmodes(): string;
 }
 
+/** Every rank `entry` has, such as "@+": its `ranks`, or its one `prefix`. ranksOf({ prefix: "@", nick: "bob" }) -> "@". */
+export function ranksOf(entry: NickEntry): string {
+  return entry.ranks ?? entry.prefix;
+}
+
 export class UserLists {
   /** Channel key -> its members by nick key. */
   private readonly channels = new Map<string, Map<string, Member>>();
@@ -338,11 +343,12 @@ export class UserLists {
       }
       return best;
     };
-    const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick }));
+    const rows = [...list].map(([key, m]) => ({ key, rank: rank(m.prefixes), nick: m.nick, prefixes: m.prefixes }));
     rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
     return rows.map((r): NickEntry => {
       const prefix = symbols[r.rank] ?? "";
       const entry: NickEntry = { prefix, nick: r.nick };
+      if (r.prefixes.length > 1) entry.ranks = r.prefixes;
       if (this.bots.has(r.key)) entry.bot = true;
       if (this.away.has(r.key)) entry.away = true;
       return entry;

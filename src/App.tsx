@@ -16,7 +16,7 @@ import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelsOpen, type NickMenu, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
@@ -61,6 +61,8 @@ interface AppProps {
    * imageProtocolFor). Left out: previews are off ("images.preview": "off").
    */
   imageProtocol?: ImageProtocol;
+  /** DCC is on ("dcc": { "enabled": true }): the nick menu offers to send a file. */
+  dcc?: boolean;
   /** Downloads an image for the preview. For tests: the real download when left out. */
   loadImage?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
 }
@@ -78,6 +80,8 @@ interface OmniboxOpen {
   hitId?: number;
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
+  /** Open on the actions for a nick that was right-clicked (#27). */
+  nick?: NickMenu;
 }
 
 /**
@@ -101,6 +105,7 @@ export function App({
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
   imageProtocol,
+  dcc = false,
   loadImage,
 }: AppProps) {
   const renderer = useRenderer();
@@ -281,8 +286,8 @@ export function App({
     [manager, openChannels],
   );
   const runCommandOn = useCallback(
-    (serverId: string, command: string) => {
-      if (manager.runCommandOn(serverId, command) === "quit") quit();
+    (serverId: string, command: string, buffer?: string) => {
+      if (manager.runCommandOn(serverId, command, buffer) === "quit") quit();
     },
     [manager, quit],
   );
@@ -465,6 +470,18 @@ export function App({
     },
     [manager, activeServerId],
   );
+  /**
+   * A right-click on a nick in the Buffer on screen: the omnibox with its actions (#27).
+   * It reads the Buffer at the click, so it stays the same function across a switch and
+   * the memoized user list rows do not render again.
+   */
+  const nickMenu = useCallback(
+    (nick: string) => {
+      const on = manager.getSnapshot().active;
+      if (on) openOmnibox({ nick: { ...on, nick } });
+    },
+    [manager, openOmnibox],
+  );
   const joinChannel = useCallback(
     (channel: string) => {
       if (activeServerId) manager.openChannel(activeServerId, channel);
@@ -567,6 +584,7 @@ export function App({
                 onPasteLines={pasteLines}
                 confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
+                onNickMenu={nickMenu}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}
                 onLoadOlder={loadOlder}
@@ -586,6 +604,7 @@ export function App({
                   myAway={activeServer?.away !== undefined}
                   casemapping={casemappingOf(activeServer)}
                   onSelectUser={selectUser}
+                  onNickMenu={nickMenu}
                 />
               )}
             </box>
@@ -610,6 +629,8 @@ export function App({
             initialQuery={omnibox.query}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
+            initialNick={omnibox.nick}
+            dcc={dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}
             logSearch={logSearch}

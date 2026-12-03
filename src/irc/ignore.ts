@@ -203,6 +203,11 @@ export function withEntry(list: readonly string[], entry: IgnoreEntry, mapping: 
   return [...withoutMask(list, entry.mask, mapping), ignoreEntryText(entry)];
 }
 
+/** True if the list has an entry for `mask`, which /unignore can remove: hasMask(["bob ctcp"], "BOB") -> true. */
+export function hasMask(list: readonly string[], mask: string, mapping: Casemapping): boolean {
+  return list.some((text) => sameNick(maskOf(text), mask, mapping));
+}
+
 /** The list without the entry for `mask`: withoutMask(["bob ctcp", "eve"], "BOB") -> ["eve"]. */
 export function withoutMask(list: readonly string[], mask: string, mapping: Casemapping): string[] {
   return list.filter((text) => !sameNick(maskOf(text), mask, mapping));

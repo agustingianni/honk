@@ -1,3 +1,4 @@
+import { MouseButton } from "@opentui/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keyName, keyOr, matches } from "../keys.ts";
 import { useKeys } from "./useKeys.ts";
@@ -16,7 +17,9 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, isOnline } from "../irc/buffers.ts";
+import { canPin, channelMember, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
+import { ranksOf } from "../irc/userList.ts";
+import { hasMask } from "../irc/ignore.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
@@ -70,8 +73,11 @@ interface OmniboxProps {
   onSelectBuffer: (serverId: string, buffer: string) => void;
   onOpenDm: (serverId: string, nick: string) => void;
   onRunCommand: (command: string) => void;
-  /** Runs a slash command on a given server, which may not be the active one. */
-  onRunCommandOn: (serverId: string, command: string) => void;
+  /**
+   * Runs a slash command on a given server, which may not be the active one, as if typed
+   * in its `buffer` (its *status when left out).
+   */
+  onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
   onToggleSidebar: () => void;
   onToggleNicklist: () => void;
   themes: ThemeEntry[];
@@ -100,6 +106,106 @@ interface OmniboxProps {
   onJoinChannel: (serverId: string, channel: string) => void;
   /** Open on the Channel list of a Server, with words typed. */
   initialChannels?: ChannelsOpen;
+  /** Open on the actions for one nick: a right-click on it (#27). */
+  initialNick?: NickMenu;
+  /** DCC is on: the nick actions offer to send a file. */
+  dcc?: boolean;
+}
+
+/** A nick that was right-clicked, in the user list or the chat of `buffer` (#27). */
+export interface NickMenu {
+  serverId: string;
+  /** The Buffer the click was in: a channel's actions (Op, Kick...) run there. */
+  buffer: string;
+  nick: string;
+}
+
+/** What the actions of nickActions do, and whether DCC is on. */
+interface NickActionContext extends Pick<OmniboxProps, "onOpenDm" | "onRunCommandOn"> {
+  /** Searches the Log with this text typed, such as "from:alice on:lab". Undefined when the Log is off. */
+  onSearch?: (text: string) => void;
+  /** Types this command in the omnibox, for the rest of it: "/dcc send alice ". */
+  onFill: (text: string) => void;
+  /** "dcc": { "enabled": true }: offer to send a file. */
+  dcc: boolean;
+}
+
+/**
+ * The actions for a right-clicked nick (#27), in this order: Message (open the DM),
+ * Whois, Search their messages (when the Log is on), Send a File (when DCC is on),
+ * Ignore or Unignore. In a channel where you are an operator, also Op or Deop, Halfop or
+ * Dehalfop (when the server has halfops), Voice or Devoice, Kick, Ban and Kickban. A
+ * halfop gets only Voice or Devoice and Kick. None of these on someone who outranks you
+ * (see powerOver). On your own nick, only Whois.
+ *
+ *   alice (voiced) in #rust, where you have "@" -> Message alice, Whois alice,
+ *     Search alice's messages, Ignore alice, Op alice, Devoice alice, Kick alice,
+ *     Ban alice, Kickban alice
+ */
+export function nickActions(menu: NickMenu, server: ServerState, ctx: NickActionContext): OmniboxItem[] {
+  const { nick, buffer } = menu;
+  /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
+  const row = (verb: string, detail = server.name, command = `/${verb.toLowerCase()} ${nick}`): OmniboxItem => ({
+    id: `nick-${verb.toLowerCase()}`,
+    label: `${verb} ${nick}`,
+    detail,
+    onSelect: () => ctx.onRunCommandOn(server.id, command, buffer),
+  });
+  const whois = row("Whois");
+  if (sameNick(nick, server.nick, server.casemapping)) return [whois];
+  const rows: OmniboxItem[] = [
+    { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
+    whois,
+  ];
+  const { onSearch } = ctx;
+  if (onSearch) {
+    rows.push({
+      id: "nick-search",
+      label: `Search ${nick}'s messages`,
+      detail: "the log",
+      keepOpen: true,
+      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
+    });
+  }
+  if (ctx.dcc) {
+    rows.push({
+      id: "nick-dcc-send",
+      label: `Send a File to ${nick}...`,
+      detail: "DCC",
+      keepOpen: true,
+      // The filled line runs in the buffer on screen, which is the clicked one: the
+      // menu opens only on a nick in the active buffer.
+      onSelect: () => ctx.onFill(`/dcc send ${nick} `),
+    });
+  }
+  // The ignore list is kept in the config of a real server; the demo has none.
+  if (server.config.host) {
+    const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
+    rows.push(row(ignored ? "Unignore" : "Ignore"));
+  }
+  const power = powerOver(server, buffer, nick);
+  if (!power) return rows;
+  const member = channelMember(server, buffer, nick);
+  const ranks = member ? ranksOf(member) : "";
+  /**
+   * One row that gives or takes the rank of `mode`, from whether she has it: "Op alice"
+   * runs /op, "Deop alice" /deop. Halfops have no command of their own: /mode +h.
+   */
+  const toggle = (mode: string, give: string) => {
+    const symbol = rankSymbol(server, mode);
+    if (!symbol) return;
+    const has = ranks.includes(symbol);
+    const verb = has ? `De${give.toLowerCase()}` : give;
+    rows.push(row(verb, buffer, mode === "h" ? `/mode ${has ? "-" : "+"}h ${nick}` : undefined));
+  };
+  if (power === "op") {
+    toggle("o", "Op");
+    toggle("h", "Halfop");
+  }
+  toggle("v", "Voice");
+  rows.push(row("Kick", buffer));
+  if (power === "op") rows.push(row("Ban", buffer), row("Kickban", buffer));
+  return rows;
 }
 
 /** Which Server's Channel list to show, with these words typed in the search field. */
@@ -124,8 +230,9 @@ interface ListView {
 /**
  * "main": buffers and the prefix modes. "theme": the color theme list. "search": search
  * the Log (Ctrl+F, /search). "channels": the Channel list of a Server (Alt+L, /list).
+ * "nick": the actions for one nick (a right-click on it).
  */
-type OmniboxMode = "main" | "theme" | "search" | "channels";
+type OmniboxMode = "main" | "theme" | "search" | "channels" | "nick";
 
 const MAX_RESULTS = 10;
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
@@ -391,9 +498,11 @@ export function Omnibox({
   onRequestChannels,
   onJoinChannel,
   initialChannels,
+  initialNick,
+  dcc = false,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
+    initialNick ? "nick" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
@@ -536,8 +645,32 @@ export function Omnibox({
     // minuteTick: the header's age is read again every 30 s.
   }, [channelServerId, channelServerName, channelServerDown, channelList, channelHits, onJoinChannel, minuteTick]);
 
+  /** In "nick" mode: the actions for the nick, filtered by what is typed. */
+  const nickServer = initialNick && servers.find((s) => s.id === initialNick.serverId);
+  const searchOn = !("off" in logSearch);
+  // The rows are built when the menu opens or the server changes, not on each key typed.
+  const nickRows = useMemo(() => {
+    if (mode !== "nick" || !initialNick || !nickServer) return undefined;
+    return nickActions(initialNick, nickServer, {
+      onOpenDm,
+      onRunCommandOn,
+      onSearch: searchOn ? openSearch : undefined,
+      // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
+      onFill: (text) => {
+        setMode("main");
+        setQuery(text);
+      },
+      dcc,
+    });
+    // themeVersion: the rows carry theme colors. openSearch and setQuery only call state setters.
+  }, [mode, initialNick, nickServer, onOpenDm, onRunCommandOn, searchOn, dcc, themeVersion]);
+  const nickView = useMemo<ListView | undefined>(
+    () => nickRows && { items: rankActions(query.trim(), nickRows), more: 0, note: ["No matching actions"] },
+    [nickRows, query],
+  );
+
   const mainList = useMemo<ListView | undefined>(() => {
-    if (mode === "search" || mode === "channels") return undefined;
+    if (mode === "search" || mode === "channels" || mode === "nick") return undefined;
     const trimmed = query.trimStart();
     const top = (list: OmniboxItem[]) => ({
       items: list.slice(0, MAX_RESULTS),
@@ -978,7 +1111,7 @@ export function Omnibox({
     onToggleSidebar,
     onToggleNicklist,
   ]);
-  const { items, more, note, moreHits, header } = searchList ?? channelView ?? mainList ?? { items: [], more: 0 };
+  const { items, more, note, moreHits, header } = searchList ?? channelView ?? nickView ?? mainList ?? { items: [], more: 0 };
 
   const foundIndex = items.findIndex((item) => item.id === selectedId);
   // The theme list opens on the theme in use.
@@ -1089,6 +1222,8 @@ export function Omnibox({
                 ? `Search your chat logs${glyphs.ellipsis}`
                 : mode === "channels"
                   ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
+                : mode === "nick" && initialNick
+                  ? `Actions for ${initialNick.nick}${glyphs.ellipsis}`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
           {...inputColors()}
@@ -1124,7 +1259,11 @@ export function Omnibox({
                 justifyContent="space-between"
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
                 hoverColor={isSel ? undefined : theme.bgOverlayHover}
-                onMouseDown={() => select(item)}
+                // Only the left button: a right-click opens this menu on a nick (#27), and a
+                // second one over "Ban alice" must not ban her.
+                onMouseDown={(event) => {
+                  if (event.button === MouseButton.LEFT) select(item);
+                }}
               >
                 <text>
                   <MatchLabel

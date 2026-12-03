@@ -8,7 +8,9 @@
  */
 
 import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
-import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
+import { parsePrefix } from "./protocol/channels.ts";
+import { DEFAULT_PREFIX } from "./protocol/isupport.ts";
+import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 
 /** Messages kept per buffer from live traffic. */
@@ -229,6 +231,62 @@ export function isKicked(server: ServerState, name: string): boolean {
 export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: boolean): boolean {
   if (buf.kind !== "status") return !pinned;
   return !isOnline(server);
+}
+
+/** The server's PREFIX as mode letters and their symbols: "(ov)@+" until it sends one. */
+function prefixOf(server: ServerState): { modes: string; symbols: string } {
+  return parsePrefix(server.modeSyntax?.prefix ?? DEFAULT_PREFIX);
+}
+
+/** The rank symbol of channel mode `mode` on this server: "o" -> "@". Undefined when it has none, as "h" on many servers. */
+export function rankSymbol(server: ServerState, mode: string): string | undefined {
+  const { modes, symbols } = prefixOf(server);
+  const at = modes.indexOf(mode);
+  return at === -1 ? undefined : symbols[at];
+}
+
+/**
+ * What you may do to others in channel `name`, from your rank in its user list: "op"
+ * for "@" (+o) or a rank above it, such as "~" or "&"; "halfop" for "%" (+h). Voice
+ * ("+") or no rank: undefined.
+ */
+export function channelPower(server: ServerState, name: string): "op" | "halfop" | undefined {
+  const me = channelMember(server, name, server.nick);
+  const { modes, symbols } = prefixOf(server);
+  const rank = me?.prefix ? symbols.indexOf(me.prefix) : -1;
+  if (rank === -1) return undefined;
+  /** True if your rank is `mode`'s or above it. */
+  const atLeast = (mode: string) => {
+    const i = modes.indexOf(mode);
+    return i !== -1 && rank <= i;
+  };
+  return atLeast("o") ? "op" : atLeast("h") ? "halfop" : undefined;
+}
+
+/**
+ * Your power over `nick` in channel `name`: channelPower, unless her highest rank is
+ * above yours, or, for a halfop, the same as yours. An operator may act on another
+ * operator, as servers allow; "@" over "~" is nothing.
+ */
+export function powerOver(server: ServerState, name: string, nick: string): "op" | "halfop" | undefined {
+  const power = channelPower(server, name);
+  if (!power) return undefined;
+  const { symbols } = prefixOf(server);
+  /** 0 for the highest rank; no rank is below them all. */
+  const rankOf = (entry: NickEntry | undefined) => {
+    const i = entry?.prefix ? symbols.indexOf(entry.prefix) : -1;
+    return i === -1 ? symbols.length : i;
+  };
+  const mine = rankOf(channelMember(server, name, server.nick));
+  const hers = rankOf(channelMember(server, name, nick));
+  return (power === "op" ? hers >= mine : hers > mine) ? power : undefined;
+}
+
+/** The user list entry of `nick` in channel `name`, compared in the server's case. Undefined outside a channel. */
+export function channelMember(server: ServerState, name: string, nick: string): NickEntry | undefined {
+  const buf = server.buffers[bufferKey(server, name)];
+  if (buf?.kind !== "channel") return undefined;
+  return buf.users.find((u) => sameNick(u.nick, nick, casemappingOf(server)));
 }
 
 /** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */

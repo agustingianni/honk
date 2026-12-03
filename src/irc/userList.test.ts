@@ -77,6 +77,18 @@ describe("UserLists", () => {
     expect(shown(lists, "#honk")).toEqual(["%bob", "+alice"]);
   });
 
+  test("a user with more than one rank lists them all in `ranks`, for the nick menu (#27)", () => {
+    const { lists } = setup();
+    lists.namesReply("#honk", "@+alice bob");
+    lists.endOfNames("#honk");
+    expect(lists.list("#honk")).toEqual([
+      { prefix: "@", ranks: "@+", nick: "alice" },
+      { prefix: "", nick: "bob" },
+    ]);
+    lists.mode("#honk", ["-v", "alice"]);
+    expect(lists.list("#honk")[0]).toEqual({ prefix: "@", nick: "alice" });
+  });
+
   test("QUIT and NICK touch only that nick's channels, and say which", () => {
     const { lists } = setup();
     lists.join("#a", "bob");
