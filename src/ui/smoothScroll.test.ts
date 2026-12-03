@@ -133,4 +133,41 @@ describe("SmoothScroll", () => {
     scroller.scroll(3);
     expect(target.steps).toEqual([1, 1]);
   });
+
+  test("onEnd runs when a slide ends: after its rows, at the top, and when something else moved the view", () => {
+    const s = setup();
+    let ends = 0;
+    s.scroller.onEnd = () => ends++;
+    s.scroller.scroll(3);
+    s.frames(5);
+    expect(ends).toBe(1);
+
+    const top = setup(new View(1000, 2));
+    top.scroller.onEnd = () => ends++;
+    top.scroller.scroll(-9);
+    top.frames(5);
+    expect(ends).toBe(2);
+
+    s.scroller.scroll(9);
+    s.target.jump(100);
+    s.frames(1);
+    expect(ends).toBe(3);
+  });
+
+  test("sliding is true during every step, the last one too, and false after", () => {
+    const seen: boolean[] = [];
+    let scroller: SmoothScroll | undefined;
+    const view = new View();
+    const scrollBy = view.scrollBy.bind(view);
+    view.scrollBy = (rows: number) => {
+      scrollBy(rows);
+      seen.push(scroller!.sliding);
+    };
+    const s = setup(view);
+    scroller = s.scroller;
+    s.scroller.scroll(3);
+    s.frames(5);
+    expect(seen).toEqual([true, true, true]);
+    expect(s.scroller.sliding).toBe(false);
+  });
 });

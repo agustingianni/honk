@@ -56,6 +56,17 @@ export class SmoothScroll {
     if (this.frame === null) this.step();
   }
 
+  /** Runs when a slide ends: it went its rows, hit the top or the bottom, or something else moved the view. */
+  onEnd: (() => void) | null = null;
+
+  /** Set while a step moves the view, so the scroll it fires sees a slide that runs. */
+  private stepping = false;
+
+  /** True while a slide runs, also inside its own steps, the last one too. */
+  get sliding(): boolean {
+    return this.frame !== null || this.pending !== 0 || this.stepping;
+  }
+
   /** Drops the rows still to go. */
   stop(): void {
     this.pending = 0;
@@ -73,8 +84,13 @@ export class SmoothScroll {
     return this.last?.target !== target || this.last.top !== target?.scrollTop;
   }
 
+  private end(): void {
+    this.stop();
+    this.onEnd?.();
+  }
+
   private step(): void {
-    if (this.movedElsewhere()) return this.stop();
+    if (this.movedElsewhere()) return this.end();
     this.frame = null;
     const target = this.target();
     if (this.pending === 0 || !target) return this.stop();
@@ -84,15 +100,23 @@ export class SmoothScroll {
     // between would undo that: scrollBy is applied again after the layout, and setting
     // scrollTop replaces the jump that waits for it.
     if (rows < 0) rows = Math.max(rows, -target.scrollTop);
-    if (rows === 0) return this.stop();
+    if (rows === 0) return this.end();
     this.pending -= rows;
     const before = target.scrollTop;
-    target.scrollBy(rows);
+    this.stepping = true;
+    try {
+      target.scrollBy(rows);
+    } finally {
+      this.stepping = false;
+    }
     this.last = { target, top: target.scrollTop };
-    if (target.scrollTop === before || this.pending === 0) return this.stop();
+    if (target.scrollTop === before || this.pending === 0) return this.end();
     this.frame = this.frames.request(() => this.step());
     // No frame will come, so the next scroll steps at once.
-    if (this.frame === null) this.pending = 0;
+    if (this.frame === null) {
+      this.pending = 0;
+      this.onEnd?.();
+    }
   }
 }
 
