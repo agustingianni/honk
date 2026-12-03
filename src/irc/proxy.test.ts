@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FakeIrcd } from "../../dev/fakeircd/server.ts";
-import { until } from "../../dev/fakeircd/testing.ts";
+import { FAST_RECONNECT, until } from "../../dev/fakeircd/testing.ts";
 import { readConfigServers } from "../config.ts";
 import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
@@ -66,7 +66,8 @@ test("a proxy that says connected and then closes, as shadowsocks does for a clo
     port: 0,
     socket: {
       data: (s, d) => {
-        if (d.length === 3) s.write(new Uint8Array([5, 0]));
+        // The greeting: version, the number of methods, then the methods.
+        if (d.length === 2 + d[1]!) s.write(new Uint8Array([5, 0]));
         else s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
       },
     },
@@ -132,4 +133,46 @@ test("/reload with a new top-level proxy leaves a disconnected server alone", as
   m.disconnectServer("file");
   file(url(1));
   expect(m.reloadConfig()[0]?.text).toContain("are the same as before");
+});
+
+test("without a user name in the proxy URL, each server sends its own, so Tor gives each its own circuit (#485)", async () => {
+  const { irc, proxies, server, url } = await setup([{ auth: "any" }]);
+  const m = manager({ proxy: url(0) });
+  m.addServer(server({ id: "libera" }));
+  m.addServer(server({ id: "oftc" }));
+  await until(() => irc.clientList().filter((c) => c.registered).length === 2);
+  expect(proxies[0]!.requests.map((r) => r.auth?.user).sort()).toEqual(["honk-libera", "honk-oftc"]);
+});
+
+test("a proxy that refuses the made-up user name gets no login on the next attempt (#485)", async () => {
+  const { irc, proxies, server, url } = await setup([{ auth: { user: "alice", password: "pw", orNone: true } }]);
+  const m = manager({ proxy: url(0), protocol: FAST_RECONNECT });
+  m.addServer(server());
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(proxies[0]!.greetings).toEqual([[0, 2], [0]]);
+  expect(status(m).some((t) => t.includes("the proxy refused honk's own user name honk-fake"))).toBe(true);
+});
+
+test("a proxy that closes the connection on the made-up user name, with no status, also gets no login next (#485)", async () => {
+  const { irc, proxies, server, url } = await setup([{ auth: { user: "alice", password: "pw", orNone: true }, loginReply: "close" }]);
+  const m = manager({ proxy: url(0), protocol: FAST_RECONNECT });
+  m.addServer(server());
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(proxies[0]!.greetings).toEqual([[0, 2], [0]]);
+});
+
+test("a connect timeout while the proxy reads the made-up user name keeps the name for the next attempt (#485)", async () => {
+  const { proxies, server, url } = await setup([{ auth: "any", loginReply: "none" }]);
+  const m = manager({ proxy: url(0), protocol: { timeouts: { ...FAST_RECONNECT.timeouts, connect: 100 } } });
+  m.addServer(server());
+  await until(() => proxies[0]!.greetings.length >= 2);
+  expect(proxies[0]!.greetings.slice(0, 2)).toEqual([[0, 2], [0, 2]]);
+});
+
+test("a user name in the proxy URL is used as written (#485)", async () => {
+  const { irc, proxies, server, url } = await setup([{ auth: "any" }]);
+  const m = manager({ proxy: url(0).replace("//", "//alice:pw@") });
+  m.addServer(server());
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(proxies[0]!.requests.map((r) => r.auth)).toEqual([{ user: "alice", password: "pw" }]);
 });

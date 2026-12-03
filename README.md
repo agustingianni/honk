@@ -992,6 +992,18 @@ Set `proxy` at the top level for every server, or on one server; a server's own
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.
 
+Without a user name in the URL, honk sends one of its own for each server, such
+as `honk-libera` for the server with the `id` "libera". Tor puts connections
+with different user names on different circuits, so the Tor exit, or someone
+who watches it, can't link your nick on one network to your nick on another.
+It costs Tor about one second, once per server. Other proxies, such as Dante,
+microsocks and `ssh -D`, pick "no login" and never see the name. If a proxy
+takes the name and then refuses it, honk says so and the next attempt asks for
+no login. Write a user name in the URL, such as
+`socks5h://shared:x@127.0.0.1:9050`, to keep every server on one circuit: honk
+uses it as written. A reconnect sends the same name as before, so it needs no
+new circuit.
+
 TLS goes through the proxy to the IRC server, so the certificate checks,
 `tlsFingerprint` and `tlsCert` work as without a proxy. With a proxy set, honk
 never connects straight to the server, also when the proxy fails. It says what

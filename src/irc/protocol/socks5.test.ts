@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
-import { ipv6Bytes, isOnion, parseProxyUrl, PROXY_ERROR } from "./socks5.ts";
+import { ipv6Bytes, isOnion, parseProxyUrl, PROXY_ERROR, socksProxy } from "./socks5.ts";
 import { errorCode, isCertError, tcpTransport, type Link } from "./transport.ts";
 
 let cleanup: (() => unknown)[] = [];
@@ -325,4 +325,13 @@ test("a general failure says the proxy gave no reason (microsocks sends it for a
     .open({ host: "no-such-host.invalid", port: 6667, tls: false, proxy: { host: "127.0.0.1", port: proxy.port, resolve: "proxy" } }, new AbortController().signal)
     .catch((x: unknown) => x);
   expect((e as Error).message).toBe("the proxy could not connect to the server, and gave no reason (SOCKS error 1)");
+});
+
+test("socksProxy makes up a user name for each server, but never over one in the URL (#485)", () => {
+  expect(socksProxy("socks5h://127.0.0.1:9050", "libera").madeUpUser).toBe("honk-libera");
+  const own = socksProxy("socks5h://alice:pw@127.0.0.1:9050", "libera");
+  expect([own.username, own.password, own.madeUpUser]).toEqual(["alice", "pw", undefined]);
+  // RFC 1929 has one byte for the name's length: 250 letters and "honk-" are 255 bytes.
+  expect(socksProxy("socks5h://127.0.0.1:9050", "a".repeat(250)).madeUpUser).toHaveLength(255);
+  expect(socksProxy("socks5h://127.0.0.1:9050", "a".repeat(251)).madeUpUser).toBeUndefined();
 });

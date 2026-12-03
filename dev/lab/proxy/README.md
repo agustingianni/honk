@@ -89,7 +89,13 @@ And once each:
 - a DCC offer, which must be passive and name no address;
 - microsocks stopped and started during a session (`docker compose stop`, `start`);
 - Tor: the lab's onion in plain text, with TLS and a pin, with a user and
-  password, and `socks5`, which never looks up an onion.
+  password, and `socks5`, which never looks up an onion;
+- Tor: two servers without a user name in the URL get two circuits, and two
+  with one user name share a circuit (#485). check.ts reads `GETINFO
+  stream-status` from Tor's control port, which listens only inside the
+  container (`ControlPort 127.0.0.1:9051` in `tor/torrc`);
+- dante-auth and microsocks-auth refuse honk's made-up user name, and the next
+  attempt offers no login (#485).
 
 ## From Linux
 

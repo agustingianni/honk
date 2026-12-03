@@ -6,6 +6,10 @@ SocksPolicy accept 192.168.0.0/16
 SocksPolicy accept 10.0.0.0/8
 SocksPolicy reject *
 DataDirectory /var/lib/tor
+# For check.ts only (#485): GETINFO stream-status shows each stream's circuit. It listens
+# inside the container alone, and docker compose exec reads it, with the cookie.
+ControlPort 127.0.0.1:9051
+CookieAuthentication 1
 HiddenServiceDir /var/lib/tor/irc
 # ergo's fixed address in compose.yaml: Tor takes no host name here.
 # Plain text goes to ergo-plain: ergo's STS would move it to TLS.

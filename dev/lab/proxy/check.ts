@@ -97,7 +97,7 @@ function waitFor(check: () => boolean, ms: number): Promise<boolean> {
 /** A second IRC client, through `proxy`, with its own read loop: the other side of a test. */
 async function rawClient(nick: string, proxy: string, channel: string) {
   const ac = new AbortController();
-  const link: Link = await tcpTransport.open({ host: "ergo-plain", port: 6667, tls: false, proxy: socksProxy(proxy) }, ac.signal);
+  const link: Link = await tcpTransport.open({ host: "ergo-plain", port: 6667, tls: false, proxy: socksProxy(proxy, nick) }, ac.signal);
   const got: string[] = [];
   void (async () => {
     let rest = "";
@@ -141,6 +141,33 @@ async function traffic({ m, lines }: Ctx): Promise<string> {
   } finally {
     bob.close();
   }
+}
+
+/**
+ * The circuit of each open stream from Tor to the onion's port 6667, by Tor's control port
+ * (torrc: ControlPort inside the container, with the cookie).
+ */
+function torCircuits(): string[] {
+  const script =
+    'printf "AUTHENTICATE %s\\r\\nGETINFO stream-status\\r\\nQUIT\\r\\n" "$(hexdump -ve \'1/1 "%.2x"\' /var/lib/tor/control_auth_cookie)" | nc 127.0.0.1 9051';
+  // A stream line: "<StreamID> SUCCEEDED <CircuitID> <target>". With one stream, Tor puts
+  // it on the reply's own line: "250-stream-status=12 SUCCEEDED 5 x.onion:6667".
+  const reply = compose("exec", "-T", "tor", "sh", "-c", script);
+  return [...reply.matchAll(/^(?:250-stream-status=)?\d+ SUCCEEDED (\d+) \S+\.onion:6667\r?$/gm)].map((x) => x[1]!);
+}
+
+/** A second server, "lab2", to the same onion: how many circuits the two use. `want` is 1 or 2. */
+function circuitsFor(want: number) {
+  return async ({ m }: Ctx): Promise<string> => {
+    const first = m.getSnapshot().servers[0]!.config;
+    m.addServer({ ...first, id: "lab2" });
+    const lab2 = () => m.getSnapshot().servers.find((s) => s.id === "lab2");
+    if (!(await waitFor(() => lab2()?.status === "connected", 120_000))) return "lab2 did not connect";
+    const circuits = torCircuits();
+    if (circuits.length !== 2) return `Tor has ${circuits.length} streams to the onion, not 2`;
+    const distinct = new Set(circuits).size;
+    return distinct === want ? "" : `the two servers use ${distinct} circuits (${circuits.join(", ")}), not ${want}`;
+  };
 }
 
 /**
@@ -196,6 +223,14 @@ function cases(): Case[] {
       { name: `${label}: the right password`, config: { proxy: `socks5h://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
       { name: `${label}: a wrong password`, config: { proxy: `socks5h://alice:nope@${proxy}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
       { name: `${label}: no password`, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: /wants a user name and password|refused every login method/ },
+      // Without a user name in the URL, honk offers "honk-lab" (#485): this proxy refuses it,
+      // and the next attempt offers no login, which it refuses too.
+      {
+        name: `${label}: the made-up user name is refused, then no login`,
+        config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] },
+        want: /refused honk's own user name honk-lab/,
+        then: [{ run: () => {}, want: /wants a user name and password/ }],
+      },
     );
   }
   // soju sends no 900 after SASL: "Connected ... as goose" means the login worked, since a
@@ -230,6 +265,10 @@ function cases(): Case[] {
   list.push(
     { name: "tor: socks5h to the lab's onion, plain", ...tor, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
     { name: "tor: socks5h to the lab's onion, TLS with a pin", ...tor, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
+    // #485: without a user name in the URL, honk sends "honk-lab" and "honk-lab2", so Tor
+    // puts the two servers on two circuits; one user name in the URL puts them on one.
+    { name: "tor: two servers get two circuits", ...tor, hostOnly: true, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false }, extra: circuitsFor(2) },
+    { name: "tor: a user name in the URL shares one circuit", ...tor, hostOnly: true, config: { proxy: `socks5h://honk:shared@${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false }, extra: circuitsFor(1) },
     { name: "tor: a user and password (Tor's stream isolation)", ...tor, config: { proxy: `socks5h://honk:circuit-a@${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
     // loadConfig refuses this config, so the manager gets the proxy past it, as for a server added later.
     { name: "tor: socks5 never looks up an onion", config: { servers: [server({ host, port: 6667, tls: false })] }, proxy: `socks5://${TOR}`, want: /only the proxy can look up the onion/ },

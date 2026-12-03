@@ -21,7 +21,20 @@ export interface SocksProxy {
   readonly resolve: "local" | "proxy";
   readonly username?: string;
   readonly password?: string;
+  /**
+   * The user name honk makes up for one server when the URL has none, such as
+   * "honk-libera" (#485). Tor keeps connections with different user names on different
+   * circuits (IsolateSOCKSAuth), so two networks can't link your nicks. A proxy that
+   * needs no login picks "no login" and never sees it.
+   */
+  readonly madeUpUser?: string;
 }
+
+/** The password that goes with madeUpUser. Tor takes any; RFC 1929 wants at least one byte. */
+const MADE_UP_PASSWORD = "honk";
+
+/** RFC 1929 gives the user name and the password one byte each for their length. */
+const MAX_LOGIN_BYTES = 255;
 
 /** The port of a proxy URL that names none, as curl uses. Tor listens on 9050. */
 const DEFAULT_PORT = 1080;
@@ -56,19 +69,25 @@ export function parseProxyUrl(text: string): SocksProxy | string {
     return "has a user name or password with a wrong %-escape";
   }
   if (!username && password) return "has a password but no user name";
-  // RFC 1929 gives each one byte for its length.
-  if (Buffer.byteLength(username) > 255 || Buffer.byteLength(password) > 255) return "has a user name or password longer than 255 bytes";
+  if (Buffer.byteLength(username) > MAX_LOGIN_BYTES || Buffer.byteLength(password) > MAX_LOGIN_BYTES) return "has a user name or password longer than 255 bytes";
   return { host, port, resolve: scheme === "socks5h:" ? "proxy" : "local", ...(username ? { username, password } : {}) };
 }
 
 /**
  * The proxy of a "proxy" URL that config.ts checked, so a bad one is a bug: it throws,
  * as honk must never connect straight to a server that should go through a proxy.
+ * Without a user name in the URL, the server `serverId` gets a made-up one:
+ *
+ *   ("socks5h://127.0.0.1:9050", "libera")          -> { ..., madeUpUser: "honk-libera" }
+ *   ("socks5h://alice:pw@127.0.0.1:9050", "libera") -> { ..., username: "alice", password: "pw" }
  */
-export function socksProxy(url: string): SocksProxy {
+export function socksProxy(url: string, serverId: string): SocksProxy {
   const proxy = parseProxyUrl(url);
   if (typeof proxy === "string") throw new Error(`the proxy URL ${url} ${proxy}`);
-  return proxy;
+  const madeUpUser = `honk-${serverId}`;
+  // A server id too long for MAX_LOGIN_BYTES sends no name.
+  if (proxy.username !== undefined || Buffer.byteLength(madeUpUser) > MAX_LOGIN_BYTES) return proxy;
+  return { ...proxy, madeUpUser };
 }
 
 /**
@@ -109,6 +128,14 @@ const REPLIES: Record<number, string> = {
 
 export function proxyError(text: string): Error {
   return Object.assign(new Error(text), { code: PROXY_ERROR });
+}
+
+/** The proxy refused madeUpUser: the next attempt offers no login. */
+export class MadeUpUserRefused extends Error {
+  readonly code = PROXY_ERROR;
+  constructor(user: string) {
+    super(`the proxy refused honk's own user name ${user}, which honk sends when the proxy URL has none, so the next attempt asks for no login`);
+  }
 }
 
 /** Reads exactly the bytes asked for from a socket, in order. */
@@ -218,15 +245,21 @@ export async function socks5Connect(sock: Socket, proxy: SocksProxy, target: str
   const reader = new Reader(sock, `the proxy ${hostPort(proxy.host, proxy.port)} closed the connection`);
   try {
     const login = proxy.username !== undefined;
-    sock.write(Buffer.from(login ? [5, 2, 0, 2] : [5, 1, 0]));
+    const user = login ? proxy.username! : proxy.madeUpUser;
+    sock.write(Buffer.from(user !== undefined ? [5, 2, 0, 2] : [5, 1, 0]));
     const [version, method] = await reader.read(2);
     if (version !== 5) throw proxyError("the proxy does not speak SOCKS5");
-    if (method === 2 && login) {
-      const user = Buffer.from(proxy.username!);
-      const pass = Buffer.from(proxy.password ?? "");
-      sock.write(Buffer.concat([Buffer.from([1, user.length]), user, Buffer.from([pass.length]), pass]));
-      const [, status] = await reader.read(2);
-      if (status !== 0) throw proxyError("the proxy refused the user name and password");
+    if (method === 2 && user !== undefined) {
+      const name = Buffer.from(user);
+      const pass = Buffer.from(login ? (proxy.password ?? "") : MADE_UP_PASSWORD);
+      sock.write(Buffer.concat([Buffer.from([1, name.length]), name, Buffer.from([pass.length]), pass]));
+      const refusal = login ? proxyError("the proxy refused the user name and password") : new MadeUpUserRefused(user);
+      // Some proxies close the connection on a wrong login, with no status: for the made-up
+      // name, that is a refusal too.
+      const [, status] = await reader.read(2).catch((e: unknown) => {
+        throw login ? e : refusal;
+      });
+      if (status !== 0) throw refusal;
     } else if (method !== 0) {
       throw proxyError(
         login ? "the proxy refused every login method honk offers" : "the proxy wants a user name and password: put them in the proxy URL",
