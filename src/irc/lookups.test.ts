@@ -30,6 +30,10 @@ beforeEach(async () => {
   });
   await m.connectServer("alpha");
   await until(() => users("#honk").includes("carol"));
+  // honk sends a WHO of its own after the join. Its reply may answer a /who typed while
+  // it is on the way, with rows from before the test changed anything: wait for it.
+  await until(() => irc.received.some((l) => l.command === "WHO" && l.params[0] === "#honk"));
+  await settle();
   m.setActive("alpha", "#honk");
 });
 
