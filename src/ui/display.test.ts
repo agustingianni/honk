@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { borderProps, cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge } from "./display.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { borderProps, cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge, wrappedRows } from "./display.ts";
 import { applyGlyphs, ASCII_GLYPHS } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
@@ -126,4 +126,26 @@ test("borderProps draws the style's lines, or ASCII ones in ASCII mode", () => {
   expect(borderProps("single", ["left"])).toEqual({ border: ["left"], borderStyle: "single", customBorderChars: undefined });
   applyGlyphs(true);
   expect(borderProps("rounded")).toEqual({ border: true, borderStyle: "rounded", customBorderChars: ASCII_GLYPHS.border });
+});
+
+describe("wrappedRows", () => {
+  test("counts the rows of a word wrap that breaks at spaces", () => {
+    expect(wrappedRows("", 10)).toBe(1);
+    expect(wrappedRows("one two", 10)).toBe(1);
+    // "three" doesn't fit after "one two": it starts a row.
+    expect(wrappedRows("one two three", 10)).toBe(2);
+    // A word moves whole, so 4 words of 31 cells take 4 rows of 60, not the 3 their
+    // length (127 cells) suggests.
+    const word = "x".repeat(31);
+    expect(wrappedRows([word, word, word, word].join(" "), 60)).toBe(4);
+  });
+
+  test("a word longer than a row is cut across rows", () => {
+    expect(wrappedRows("x".repeat(25), 10)).toBe(3);
+    expect(wrappedRows(`ab ${"x".repeat(25)}`, 10)).toBe(4);
+  });
+
+  test("counts wide characters by their cells", () => {
+    expect(wrappedRows("日本語 日本語", 8)).toBe(2);
+  });
 });

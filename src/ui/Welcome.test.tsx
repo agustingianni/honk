@@ -39,13 +39,7 @@ async function start(size?: { width: number; height: number }) {
     await type(host);
     await act(async () => app.mockInput.pressEnter());
   };
-  // The welcome screen measures its frame on the first frame and adds the logo on the
-  // next, so a screen is read after two.
-  const screen = async () => {
-    await app.screen();
-    return app.screen();
-  };
-  return { ...app, screen, press, type, connectAs };
+  return { ...app, press, type, connectAs };
 }
 
 test("the logo is 38 cells wide and 6 rows, a shade per row", () => {

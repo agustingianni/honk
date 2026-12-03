@@ -99,6 +99,35 @@ export function indexAtCell(str: string, col: number): number {
 }
 
 /**
+ * The rows `text` takes in a word wrap `width` cells wide that breaks at spaces, and
+ * cuts a word longer than a row. OpenTUI's word wrap also breaks after a hyphen, so it
+ * never needs more rows than this: a layout that counts on this many always fits.
+ *
+ *   wrappedRows("one two three", 10) -> 2   ("one two", "three")
+ */
+export function wrappedRows(text: string, width: number): number {
+  let rows = 1;
+  let used = 0;
+  for (const word of text.split(" ")) {
+    let w = cellWidth(word);
+    if (used > 0 && used + 1 + w > width) {
+      rows++;
+      used = 0;
+    } else if (used > 0) {
+      used++;
+    }
+    // A word longer than what is left of the row goes on across rows.
+    while (used + w > width) {
+      w -= width - used;
+      rows++;
+      used = 0;
+    }
+    used += w;
+  }
+  return rows;
+}
+
+/**
  * Cuts `str` to at most `max` terminal cells, with `glyphs.ellipsis` at the end
  * when it cuts: "abcde…", or "abc..." with --ascii for `max` 6.
  * It measures cells, not UTF-16 code units: "田中さん" is 4 code units and 8 cells.

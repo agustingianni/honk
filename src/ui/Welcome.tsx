@@ -12,14 +12,14 @@
 // server logs in.
 
 import { useKeyboard, usePaste } from "@opentui/react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { parseConnectArgs } from "../connectTarget.ts";
 import { keyName } from "../keys.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage } from "../types.ts";
 import { mix } from "../themes/scheme.ts";
 import { VERSION } from "../version.ts";
-import { cellWidth, inputColors, truncate } from "./display.ts";
+import { cellWidth, inputColors, truncate, wrappedRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { clamp } from "./panelWidths.ts";
 
@@ -64,6 +64,8 @@ const MARK = 3;
 /** The cells from the label to its value, dots included. */
 const LABEL = 24;
 const NICK_FIELD = 16;
+/** The frame's rows: 2 borders, the nick, the list, and 3 blank rows. */
+const FRAME_ROWS = 2 + 1 + ROWS.length + 3;
 /**
  * The most notices under the frame, the newest. The screen does not scroll, and a
  * command such as /help writes many lines.
@@ -169,18 +171,16 @@ export function Welcome({ nick: startNick, width, height, focused, configFile, n
   const inner = clamp(width - 2, MARK + LABEL + 8, FRAME_MAX);
   const valueWidth = inner - MARK - LABEL - 1;
   const shownNotices = notices.slice(-MAX_NOTICES);
-  // The rows of the frame and the text under it, as the layout wraps them: a notice
-  // wraps, such as the one that names the Log's path. Unknown on the first frame.
-  const [frameRows, setFrameRows] = useState<number | null>(null);
-  const measure = useCallback(function (this: { height: number }) {
-    setFrameRows(this.height);
-  }, []);
+  // A notice wraps, such as the one that names the Log's path. The count is never below
+  // what the screen shows, so the logo goes before the frame is cut.
+  const rowsOf = (text: string) => wrappedRows(text, inner);
   const footer = `honk remembers the servers you add. To set them up by hand, edit ${configFile} (see honk.example.json).`;
+  // The blank row above the text under the frame, and the text.
+  const footerRows = 1 + rowsOf(error ?? problem?.reason ?? footer);
+  const noticeRows = shownNotices.length > 0 ? 1 + shownNotices.reduce((n, line) => n + rowsOf(line.text), 0) : 0;
   const logo = logoLines(glyphs.logoShades);
   const logoWidth = Math.max(...logo.map(cellWidth));
-  // The logo and the row under it go on top only where the frame leaves room. The frame
-  // does not depend on the logo, so showing it does not change what was measured.
-  const showLogo = frameRows !== null && width >= logoWidth && height >= logo.length + 1 + frameRows;
+  const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + footerRows + noticeRows;
   const { topLeft, topRight, bottomLeft, bottomRight, horizontal: across, vertical: down } = glyphs.frame;
 
   /** A border with `title` in the middle, or plain when the title does not fit. */
@@ -225,7 +225,7 @@ export function Welcome({ nick: startNick, width, height, focused, configFile, n
           ))}
         </box>
       )}
-      <box flexDirection="column" flexShrink={0} onSizeChange={measure}>
+      <box flexDirection="column">
         <text fg={theme.gutter}>{topLeft + border(`[ honk ${VERSION} ]`) + topRight}</text>
         {blank("top")}
         {row(
