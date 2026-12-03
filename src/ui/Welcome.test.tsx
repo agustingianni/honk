@@ -243,11 +243,9 @@ test("notices whose long words wrap onto extra rows leave no room for the logo, 
   const app = await start({ width: 80, height: 32 });
   // 4 words of 31 letters: one word per row of 60 cells, so 4 rows, not the 3 their
   // length suggests.
-  const notice = (c: string) => ["a", "b", "c", "d"].map((x) => (c + x).repeat(16).slice(0, 31)).join(" ");
+  const notice = (c: string) => ["a", "b", "c", "d"].map((x) => c.repeat(30) + x).join(" ");
   await act(async () => {
-    manager!.addAppNotice(notice("x"));
-    manager!.addAppNotice(notice("y"));
-    manager!.addAppNotice(notice("z"));
+    for (const c of "xyz") manager!.addAppNotice(notice(c));
   });
   const s = await app.screen();
   expect(s).toContain("[ honk dev ]");

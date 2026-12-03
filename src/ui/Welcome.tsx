@@ -171,13 +171,12 @@ export function Welcome({ nick: startNick, width, height, focused, configFile, n
   const inner = clamp(width - 2, MARK + LABEL + 8, FRAME_MAX);
   const valueWidth = inner - MARK - LABEL - 1;
   const shownNotices = notices.slice(-MAX_NOTICES);
-  // A notice wraps, such as the one that names the Log's path. The count is never below
-  // what the screen shows, so the logo goes before the frame is cut.
-  const rowsOf = (text: string) => wrappedRows(text, inner);
   const footer = `honk remembers the servers you add. To set them up by hand, edit ${configFile} (see honk.example.json).`;
-  // The blank row above the text under the frame, and the text.
-  const footerRows = 1 + rowsOf(error ?? problem?.reason ?? footer);
-  const noticeRows = shownNotices.length > 0 ? 1 + shownNotices.reduce((n, line) => n + rowsOf(line.text), 0) : 0;
+  // The blank row above the text under the frame, and the text. A notice wraps, such as
+  // the one that names the Log's path. wrappedRows is never below what the screen shows,
+  // so the logo goes before the frame is cut.
+  const footerRows = 1 + wrappedRows(error ?? problem?.reason ?? footer, inner);
+  const noticeRows = shownNotices.length > 0 ? 1 + shownNotices.reduce((n, line) => n + wrappedRows(line.text, inner), 0) : 0;
   const logo = logoLines(glyphs.logoShades);
   const logoWidth = Math.max(...logo.map(cellWidth));
   const showLogo = width >= logoWidth && height >= logo.length + 1 + FRAME_ROWS + footerRows + noticeRows;

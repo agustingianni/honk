@@ -108,28 +108,25 @@ export function indexAtCell(str: string, col: number): number {
  *   wrappedRows("a\nb", 10)          -> 2
  */
 export function wrappedRows(text: string, width: number): number {
-  let rows = 0;
-  for (const line of text.split("\n")) rows += lineRows(line, width);
-  return rows;
+  return text.split("\n").reduce((n, line) => n + lineRows(line, width), 0);
 }
 
 /** wrappedRows for a line with no line break. Every space counts, at a row's start too. */
 function lineRows(line: string, width: number): number {
   let rows = 1;
   let used = 0;
-  line.split(" ").forEach((word, i) => {
-    let space = i > 0 ? 1 : 0;
+  for (const [i, word] of line.split(" ").entries()) {
     const w = cellWidth(word);
-    if (used > 0 && used + space + w > width) {
+    if (used > 0 && used + 1 + w > width) {
       // The row ends at this space.
       rows++;
       used = 0;
-      space = 0;
+    } else if (i > 0) {
+      used++;
     }
-    used += space;
     if (used + w <= width) {
       used += w;
-      return;
+      continue;
     }
     // Longer than the row: cut it between characters. A 2-cell character never splits,
     // so a row can hold a cell less than its width.
@@ -141,7 +138,7 @@ function lineRows(line: string, width: number): number {
       }
       used += g;
     }
-  });
+  }
   return rows;
 }
 
