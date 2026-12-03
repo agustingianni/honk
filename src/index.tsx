@@ -343,7 +343,7 @@ if (!g.__ircHot) {
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
-    openLink: linkOpener(config.linkCommand),
+    openLink: linkOpener(config.linkCommand, { onFail: (text) => manager.addAppNotice(text, "error") }),
   };
   g.__ircHot = hot;
 }
@@ -373,7 +373,8 @@ hot.root.render(
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     dcc={hot.dcc}
-    openLink={hot.openLink}
+    // "in": a hot reload may keep a HotState from before "openLink"; undefined is "linkCommand": false.
+    openLink={"openLink" in hot ? hot.openLink : linkOpener(undefined)}
     copyText={hot.copyText}
   />,
 );

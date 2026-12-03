@@ -1062,7 +1062,7 @@ connection still go straight from your machine, and show your IP address. honk
 makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
 A clicked link opens in your normal browser, outside the proxy, unless you set
 `linkCommand` (see [Clicked links](#clicked-links)), such as
-`["open", "-a", "Tor Browser"]`.
+`["/usr/bin/open", "-a", "Tor Browser"]`.
 A DCC offer through a proxy is passive and names no address, but the peer
 still sees your address when honk connects to it. With a proxy set, at the top
 level or on any server, honk does not ask GitHub for a new version, so it
@@ -1683,13 +1683,19 @@ config file. honk adds the URL as one more word and runs the command without a
 shell, so the URL can't add options or commands of its own:
 
 ```json
-{ "linkCommand": ["open", "-a", "Tor Browser"], "servers": [] }
+{ "linkCommand": ["/usr/bin/open", "-a", "Tor Browser"], "servers": [] }
 ```
 
-A click on `https://example.com/a b` then runs:
+A click on `https://example.com/café` then runs:
 
 ```
-open -a "Tor Browser" https://example.com/a%20b
+/usr/bin/open -a "Tor Browser" https://example.com/caf%C3%A9
+```
+
+If the command can't start, or exits with an error, honk says so in `*status`:
+
+```
+could not open the link: "linkCommand" ["/usr/bin/open","-a","Tor Browsr"] exited with code 1
 ```
 
 honk runs `linkCommand` everywhere, also over SSH, where it runs on the remote
@@ -1880,7 +1886,7 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
 | Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
-| Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `"linkCommand"`, such as `["open", "-a", "Tor Browser"]`, or `false` |
+| Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `"linkCommand"`, such as `["/usr/bin/open", "-a", "Tor Browser"]`, or `false` |
 
 ### Image previews
 

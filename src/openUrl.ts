@@ -40,7 +40,7 @@ export function safeLinkUrl(text: string): string | undefined {
  * links are left to the terminal's own Cmd+click.
  *
  * `command` is the "linkCommand" config key (#515). A list of words, such as
- * ["open", "-a", "Tor Browser"], runs with the URL as one more word, wherever honk
+ * ["/usr/bin/open", "-a", "Tor Browser"], runs with the URL as one more word, wherever honk
  * runs: you chose it. false opens nothing. Unset, honk uses the system's browser,
  * except:
  *
@@ -50,25 +50,41 @@ export function safeLinkUrl(text: string): string | undefined {
  * - on a platform without a known command.
  *
  * The URL passes through safeLinkUrl again, and goes to the command as one
- * argument, so no shell reads it. A missing command is ignored.
+ * argument, so no shell reads it. A missing xdg-open is ignored, but a
+ * "linkCommand" that can't start or exits with an error calls `onFail`: you set
+ * it, so a typo in it should not look like a click that did nothing.
  */
 export function linkOpener(
   command: string[] | false | undefined,
-  platform: NodeJS.Platform = process.platform,
-  env: Record<string, string | undefined> = process.env,
-  spawn: (cmd: string[]) => void = (cmd) => {
-    Bun.spawn(cmd, { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-  },
+  {
+    platform = process.platform,
+    env = process.env,
+    spawn = (cmd) => Bun.spawn(cmd, { stdin: "ignore", stdout: "ignore", stderr: "ignore" }).exited,
+    onFail = () => {},
+  }: {
+    platform?: NodeJS.Platform;
+    env?: Record<string, string | undefined>;
+    /** Runs the command and resolves to its exit code. */
+    spawn?: (cmd: string[]) => Promise<number>;
+    /** A "linkCommand" failed: `text` says how. */
+    onFail?: (text: string) => void;
+  } = {},
 ): ((url: string) => void) | undefined {
   const argv = command ?? systemOpener(platform, env);
   if (!argv) return undefined;
+  const fail = (why: string) => {
+    if (command) onFail(`could not open the link: "linkCommand" ${JSON.stringify(command)} ${why}`);
+  };
   return (url) => {
     const safe = safeLinkUrl(url);
     if (!safe) return;
     try {
-      spawn([...argv, safe]);
-    } catch {
+      spawn([...argv, safe]).then((code) => {
+        if (code !== 0) fail(`exited with code ${code}`);
+      });
+    } catch (err) {
       // No such command, or a URL too long for the command line: nothing opens.
+      fail(`did not start: ${(err as Error).message}`);
     }
   };
 }

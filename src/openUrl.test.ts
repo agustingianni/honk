@@ -10,7 +10,14 @@ function opener(
   command?: string[] | false,
 ) {
   const calls: string[][] = [];
-  const open = linkOpener(command, platform, env, (cmd) => void calls.push(cmd));
+  const open = linkOpener(command, {
+    platform,
+    env,
+    spawn: async (cmd) => {
+      calls.push(cmd);
+      return 0;
+    },
+  });
   return { calls, open };
 }
 
@@ -64,11 +71,39 @@ test("linkCommand false opens nothing, like a platform without a browser", () =>
   expect(opener("linux", DESKTOP, false).open).toBeUndefined();
 });
 
-test("a missing command is not an error", () => {
-  const open = linkOpener(undefined, "linux", DESKTOP, () => {
-    throw new Error("ENOENT: xdg-open");
+test("a missing xdg-open is not an error, and says nothing", () => {
+  const failed: string[] = [];
+  const open = linkOpener(undefined, {
+    platform: "linux",
+    env: DESKTOP,
+    spawn: () => {
+      throw new Error("ENOENT: xdg-open");
+    },
+    onFail: (text) => failed.push(text),
   });
   expect(() => open!("https://example.com")).not.toThrow();
+  expect(failed).toEqual([]);
+});
+
+test("a linkCommand that can't start or exits with an error says so", async () => {
+  const failed: string[] = [];
+  const missing = linkOpener(["opn", "-a", "Tor Browser"], {
+    spawn: () => {
+      throw new Error("Executable not found in $PATH: \"opn\"");
+    },
+    onFail: (text) => failed.push(text),
+  });
+  missing!("https://example.com");
+  const typo = linkOpener(["open", "-a", "Tor Browsr"], {
+    spawn: async () => 1,
+    onFail: (text) => failed.push(text),
+  });
+  typo!("https://example.com");
+  await Bun.sleep(0);
+  expect(failed).toEqual([
+    'could not open the link: "linkCommand" ["opn","-a","Tor Browser"] did not start: Executable not found in $PATH: "opn"',
+    'could not open the link: "linkCommand" ["open","-a","Tor Browsr"] exited with code 1',
+  ]);
 });
 
 describe("safeLinkUrl", () => {

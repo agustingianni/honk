@@ -501,7 +501,7 @@ function readConfigFile(path: string): AppConfig | null {
   const linkCommand = parsed.linkCommand ?? undefined;
   if (linkCommand !== undefined && linkCommand !== false && !(isNameList(linkCommand) && linkCommand.length > 0 && linkCommand[0] !== "")) {
     throw new ConfigError(
-      `${path}: "linkCommand" must be a command as a list of words, such as ["open", "-a", "Tor Browser"], or false, not ${JSON.stringify(linkCommand)}`,
+      `${path}: "linkCommand" must be a command as a list of words, such as ["/usr/bin/open", "-a", "Tor Browser"], or false, not ${JSON.stringify(linkCommand)}`,
     );
   }
   const timestamps = parsed.timestamps ?? undefined;
