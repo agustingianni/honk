@@ -72,6 +72,12 @@ export function errorCode(e: unknown): string | undefined {
   return typeof e.code === "string" ? e.code : undefined;
 }
 
+/** The peer, or a proxy on the way, closed the socket hard: ECONNRESET or EPIPE. */
+export function isReset(e: unknown): boolean {
+  const code = errorCode(e);
+  return code === "ECONNRESET" || code === "EPIPE";
+}
+
 /**
  * How a TLS hello to a plain-text IRC port fails, measured on libera, oftc and
  * overthewire port 6667 and on fake servers: the server's first bytes are text, not a
@@ -230,14 +236,12 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   }
   // handshake() checks for an abort; without TLS, open() does.
   if (!tlsOptions) return raw;
-  // A proxy that says "connected" to every CONNECT closes here when it can't reach the
-  // server. If the server sent nothing, the error names the proxy and is no sign of a
-  // plain-text port (#490). A byte from the server means the proxy did reach it.
+  // See PROXY_CLOSED_SILENTLY; Session's silentProxy does the same for plain text. Not
+  // mayBePlainText, so no probe through the same proxy. A byte from the server means the
+  // proxy did reach it.
   const replied = raw.bytesRead;
   return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true).catch((e: unknown) => {
-    const code = errorCode(e);
-    const silent = raw.bytesRead === replied && (code === "ECONNRESET" || code === "EPIPE");
-    throw !signal.aborted && silent ? proxyError(PROXY_CLOSED_SILENTLY) : e;
+    throw !signal.aborted && raw.bytesRead === replied && isReset(e) ? proxyError(PROXY_CLOSED_SILENTLY) : e;
   });
 }
 
