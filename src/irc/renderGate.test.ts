@@ -31,7 +31,7 @@ describe("RenderGate", () => {
     await microtasks();
     t.gate.burst(true);
     t.clock.advance(BURST_RENDER_MS - 1);
-    t.gate.request();
+    t.gate.request(true);
     await microtasks();
     expect(t.renders()).toBe(1);
     t.clock.advance(1);
@@ -41,9 +41,27 @@ describe("RenderGate", () => {
   test("during a burst, a render long after the last one runs at once", async () => {
     const t = setup();
     t.gate.burst(true);
-    t.gate.request();
+    t.gate.request(true);
     await microtasks();
     expect(t.renders()).toBe(1);
+  });
+
+  test("during a burst, a render for anything but lines never waits, and runs a held one at once", async () => {
+    const t = setup();
+    t.gate.request();
+    await microtasks();
+    t.gate.burst(true);
+    t.gate.request();
+    await microtasks();
+    expect(t.renders()).toBe(2);
+    t.gate.request(true);
+    await microtasks();
+    expect(t.renders()).toBe(2);
+    t.gate.request();
+    await microtasks();
+    expect(t.renders()).toBe(3);
+    t.clock.advance(BURST_RENDER_MS);
+    expect(t.renders()).toBe(3);
   });
 
   test("the end of the burst runs a held render at once; another burst still holds it", async () => {
@@ -52,7 +70,7 @@ describe("RenderGate", () => {
     await microtasks();
     t.gate.burst(true);
     t.gate.burst(true);
-    t.gate.request();
+    t.gate.request(true);
     t.gate.burst(false);
     await microtasks();
     expect(t.renders()).toBe(1);

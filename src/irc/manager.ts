@@ -1148,9 +1148,12 @@ export class IrcManager {
     this.flush();
   });
 
-  /** Asks for a render of the state. See RenderGate. */
+  /** How deep the Manager is in handling a Session's events. See emit. */
+  private inEvent = 0;
+
+  /** Asks for a render of the state. One that a Session's event asks for may wait during a burst; see RenderGate. */
   private emit(): void {
-    this.renders.request();
+    this.renders.request(this.inEvent > 0);
   }
 
   /** Puts the user lists that changed into their channel buffers. See Membership.syncUsers. */
@@ -1445,7 +1448,14 @@ export class IrcManager {
         (nick) => this.key(serverId, nick),
         (nick) => users.channelsOf(nick).length > 0,
       ),
-      unsubscribe: session.subscribe((ev) => this.onEvent(serverId, conn, ev)),
+      unsubscribe: session.subscribe((ev) => {
+        this.inEvent++;
+        try {
+          this.onEvent(serverId, conn, ev);
+        } finally {
+          this.inEvent--;
+        }
+      }),
     };
     this.conns.set(serverId, conn);
     return conn;
