@@ -332,6 +332,33 @@ describe("describeEnd", () => {
     );
   });
 
+  describe("a password held behind a proxy on this machine, to a loopback host (#475)", () => {
+    const held = { why: "x", fatal: { code: "plaintext-password", address: "" } } as const;
+    const sshD = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        `Through a proxy on this machine, such as ssh -D, ${host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
+        "If it does not, add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+    const today = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        "Turn TLS on, or add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+
+    test.each([
+      ["127.0.0.1", "localhost", sshD],
+      ["::1", "127.0.0.1", sshD],
+      ["127.0.0.1", "irc.example.org", today],
+      ["10.0.0.1", "localhost", today],
+      [undefined, "localhost", today],
+    ])("proxy %p, server %p", (proxyHost, host, text) => {
+      expect(describeEnd(held, { host, port: 6667 }, { proxied: proxyHost !== undefined, proxyHost })).toBe(text(host));
+    });
+  });
+
   test("the STS advice names the host as the file keeps it", () => {
     const end = { why: "tls", code: "CERT_HAS_EXPIRED", fatal: { code: "tls-failed" as const, text: "x", stsUntil: Date.UTC(2026, 11, 7) } };
     expect(describeEnd(end, { host: "IRC.Example.Org.", port: 6697 })).toContain(`remove "irc.example.org" from`);

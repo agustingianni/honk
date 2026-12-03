@@ -137,6 +137,16 @@ test("through a proxy, honk can't tell where the server is: a password without T
   m.addServer(server({ password: "hunter2", authMethod: "sasl" }));
   await until(() => status(m).some((t) => t.startsWith("Not logging in to 127.0.0.1")));
   expect(irc.received.some((l) => l.raw.includes("AUTHENTICATE") || l.raw.includes("hunter2"))).toBe(false);
+  // Both on loopback, as with ssh -D to a bouncer: the message says why the key is safe there (#475).
+  expect(status(m).find((t) => t.startsWith("Not logging in"))).toContain("such as ssh -D, 127.0.0.1 is the far machine's own loopback");
+});
+
+test("through a proxy on this machine, allowPlaintextPassword logs in to a loopback host (#475)", async () => {
+  const { irc, server, url } = await setup([{}]);
+  const m = manager({ proxy: url(0) });
+  m.addServer(server({ serverPassword: "hunter2", allowPlaintextPassword: true }));
+  await until(() => irc.received.some((l) => l.raw === "PASS hunter2"));
+  expect(status(m).some((t) => t.startsWith("Not logging in"))).toBe(false);
 });
 
 test("/reload after /trust: a new channel alone needs no new connection", async () => {

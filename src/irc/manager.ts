@@ -194,7 +194,7 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { socksProxy } from "./protocol/socks5.ts";
+import { parseProxyUrl, socksProxy } from "./protocol/socks5.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -1651,9 +1651,11 @@ export class IrcManager {
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
+    const proxy = conn.proxy === undefined ? undefined : parseProxyUrl(conn.proxy);
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
       proxied: conn.proxy !== undefined,
+      proxyHost: typeof proxy === "object" ? proxy.host : undefined,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
