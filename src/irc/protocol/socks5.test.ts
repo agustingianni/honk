@@ -227,6 +227,38 @@ function scriptedProxy(reply: Buffer) {
   return { host: "127.0.0.1", port: server.port, resolve: "proxy" } as const;
 }
 
+/**
+ * A proxy that sends `bytes` as soon as honk connects, in two writes split at `at`, a
+ * moment apart: the greeting's answer, the CONNECT reply and the IRC bytes, cut anywhere.
+ */
+function splitProxy(bytes: Buffer, at: number) {
+  const server = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      open: (s) => {
+        s.write(new Uint8Array(bytes.subarray(0, at)));
+        setTimeout(() => s.write(new Uint8Array(bytes.subarray(at))), 5);
+      },
+      data: () => {},
+    },
+  });
+  cleanup.push(() => server.stop(true));
+  return { host: "127.0.0.1", port: server.port, resolve: "proxy" } as const;
+}
+
+test("a proxy's answer cut at any byte still connects, and hands every byte after it to the read loop", async () => {
+  const tail = ":irc.test NOTICE * :hi\r\n";
+  // The answer to the greeting, then a CONNECT reply with a host name as its address.
+  const bytes = Buffer.concat([Buffer.from([5, 0, 5, 0, 0, 3, 4]), Buffer.from("host"), Buffer.from([0, 80]), Buffer.from(tail)]);
+  for (let at = 0; at <= bytes.length; at++) {
+    const ac = new AbortController();
+    cleanup.push(() => ac.abort());
+    const link = await tcpTransport.open({ host: "irc.test", port: 6667, tls: false, proxy: splitProxy(bytes, at) }, ac.signal);
+    expect(await readUntil(link, "hi\r\n")).toBe(tail);
+  }
+});
+
 test("bytes from the IRC server in the same packet as the proxy's reply reach the read loop", async () => {
   const success = Buffer.from([5, 0, 0, 1, 127, 0, 0, 1, 0, 0]);
   const via = scriptedProxy(Buffer.concat([success, Buffer.from(":irc.test NOTICE * :*** Looking up your hostname\r\n")]));
@@ -236,6 +268,16 @@ test("bytes from the IRC server in the same packet as the proxy's reply reach th
   // Session attaches its reader a little later, after other awaits.
   await Bun.sleep(50);
   expect(await readUntil(link, "hostname")).toBe(":irc.test NOTICE * :*** Looking up your hostname\r\n");
+});
+
+test("Tor's onion codes (ExtendedErrors) get words; a code nobody defined shows its number", async () => {
+  const refused = async (code: number) => {
+    const via = scriptedProxy(Buffer.from([5, code, 0, 1, 0, 0, 0, 0, 0, 0]));
+    return ((await tcpTransport.open({ host: "abc.onion", port: 6667, tls: false, proxy: via }, new AbortController().signal).catch((x: unknown) => x)) as Error).message;
+  };
+  expect(await refused(0xf0)).toBe("Tor can't find the onion: it is offline, or the address is wrong");
+  expect(await refused(0xf6)).toBe("the onion address is invalid: check it, letter by letter");
+  expect(await refused(0xf8)).toBe("the proxy refused the connection (code 248)");
 });
 
 test("a reply with an address type honk does not know is a proxy error", async () => {

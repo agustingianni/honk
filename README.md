@@ -938,6 +938,14 @@ went wrong and tries again later:
 Connection problem with irc.example.org:6697: the proxy refused the connection: nothing listens on that port, or the server refused it.
 ```
 
+For an onion, Tor can say why it failed, such as an onion that is offline or an
+address with a typo, when its `SocksPort` has `ExtendedErrors` (Tor Browser's
+has it). Without it, Tor gives no reason. In your `torrc`:
+
+```
+SocksPort 9050 ExtendedErrors
+```
+
 Through a proxy, honk can't see the server's address, so it counts as public:
 honk sends a password without TLS only with `"allowPlaintextPassword": true`,
 also to a `.onion` host. A `/reload` with a new `proxy` connects again through

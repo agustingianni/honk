@@ -95,6 +95,16 @@ const REPLIES: Record<number, string> = {
   6: "the proxy's connection timed out",
   7: "the proxy does not support CONNECT",
   8: "the proxy does not support this kind of address",
+  // Tor's own codes for an onion, sent with "ExtendedErrors" on its SocksPort (Tor
+  // Browser's has it): tor's doc/socks-extensions.txt.
+  0xf0: "Tor can't find the onion: it is offline, or the address is wrong",
+  0xf1: "Tor found the onion's descriptor, but it is invalid",
+  0xf2: "Tor could not reach the onion: its introduction failed",
+  0xf3: "Tor could not reach the onion: the rendezvous failed",
+  0xf4: "the onion asks for client authorization, which honk can't give: add the key to Tor (ClientOnionAuthDir)",
+  0xf5: "the onion refused Tor's client authorization: check the key in ClientOnionAuthDir",
+  0xf6: "the onion address is invalid: check it, letter by letter",
+  0xf7: "Tor could not reach the onion in time: its introduction timed out",
 };
 
 export function proxyError(text: string): Error {
