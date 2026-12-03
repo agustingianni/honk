@@ -1,9 +1,9 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
-import { usePaste, useRenderer } from "@opentui/react";
+import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useKeys } from "./useKeys.ts";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   type Casemapping,
   casemappingOf,
@@ -24,9 +24,10 @@ import { type Completion, getCompletions, splitLastWord } from "./completion.ts"
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
-import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
+import { type FeedRow, feedRows, quietEvents, rowIndexWith, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
+import { windowRows, windowStart } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
 import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
@@ -34,6 +35,7 @@ import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
 import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
+import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
@@ -103,7 +105,7 @@ const openLink = linkOpener();
 const NO_USERS: NickEntry[] = [];
 const NO_MESSAGES: ChatMessage[] = [];
 /** The renderable id of the box that shows a Line, to scroll to it. */
-const rowId = (messageId: string) => `row-${messageId}`;
+export const rowId = (messageId: string) => `row-${messageId}`;
 const GROUP_WINDOW_MS = 5 * 60_000;
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
@@ -118,14 +120,25 @@ function isChannelWord(input: string): boolean {
 }
 
 /**
- * The open list of Tab completions. The input keeps what you typed: it is the search,
- * and the list filters again as you type. Enter puts the selected match in.
+ * The open list of Tab completions. The selected match is in the input, so Tab, Shift+Tab,
+ * Up and Down change the input as they move. Typing goes on from the match and closes
+ * the list, Enter closes it and keeps the match (as in zsh and fish: a second Enter
+ * sends), and Esc puts back what you typed.
+ *
+ *   al<Tab>    input "alan: "    list: > alan, alice, kalle
+ *   <Tab>      input "alice: "   list: alan, > alice, kalle
+ *   <Esc>      input "al"
  */
 interface TabCompletion {
-  /** The matches for the word you are typing, best first. */
+  /** The matches for `typed`, best first. */
   matches: Completion[];
-  /** The selected match, which Enter puts in. */
+  /**
+   * The selected match, which is in the input. With no matches yet (the channel list is
+   * loading), the input holds `typed`, and the best match goes in when it comes.
+   */
   index: number;
+  /** The input as you typed it, before a match went in. Esc puts it back. */
+  typed: string;
   /** The Buffer the matches came from. Another Buffer shown closes the list. */
   bufferKey: string;
 }
@@ -138,11 +151,10 @@ function listComing(input: string, list: ChannelList | undefined): boolean {
 /** True when the list shows: it has matches, or more are coming (see listComing). */
 function completionShown(
   c: TabCompletion | null,
-  input: string,
   bufferKey: string,
   list: ChannelList | undefined,
 ): c is TabCompletion {
-  return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(input, list));
+  return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(c.typed, list));
 }
 
 /** The line under the matches while the channel list loads: "loading channels... 1,834". */
@@ -154,6 +166,15 @@ function loadingNote(list: ChannelList): string {
 /** True when the view shows the last row of `sb`. */
 function isAtBottom(sb: ScrollBoxRenderable): boolean {
   return sb.scrollTop + sb.viewport.height >= sb.scrollHeight - 1;
+}
+
+/**
+ * True when the view is all the way down, where the scrollbox follows new rows. Unlike
+ * isAtBottom, one row above the end is not: there the scrollbox doesn't follow, so the
+ * drawn rows must stay (see the anchor in ChatPane).
+ */
+function isAtEnd(sb: ScrollBoxRenderable): boolean {
+  return sb.scrollTop + sb.viewport.height >= sb.scrollHeight;
 }
 
 /**
@@ -569,7 +590,8 @@ export function ChatPane({
   // the input held before it, which Esc gives back.
   const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
-  const mouse = useRenderer().useMouse;
+  const renderer = useRenderer();
+  const mouse = renderer.useMouse;
   const casemapping = casemappingOf(server);
 
   // Tab completion: the open list of matches. The ref is for the key handler, the state
@@ -587,9 +609,8 @@ export function ChatPane({
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
 
-  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
-  const setInputText = (next: string) => {
-    setCompletion(null);
+  /** Puts `next` in the input, as no typing does: handleInput does not see it. */
+  const putInInput = (next: string) => {
     programmaticRef.current = true;
     setInputValue(next);
     if (inputRef.current) {
@@ -597,27 +618,40 @@ export function ChatPane({
     }
     programmaticRef.current = false;
   };
+  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
+  const setInputText = (next: string) => {
+    setCompletion(null);
+    putInInput(next);
+  };
+  /** Selects match `index` of the open list and puts it in the input. */
+  const selectMatch = (active: TabCompletion, index: number) => {
+    setCompletion({ ...active, index });
+    putInInput(active.matches[index]!.line);
+  };
 
   // The server's Channel list, which "#" words complete from. Tab may start loading it.
   const channelList = server?.channelList;
   const channelListLoading = isLoading(channelList);
   /**
-   * Filters the open list again for `line`, and closes it when nothing matches and no
-   * channel list is on its way. `keepSelection`: the selected match stays selected if it
-   * is still there; otherwise the best match is.
+   * Finds the matches of the open list again for `typed`, and closes the list when
+   * nothing matches and no channel list is on its way. A selected match stays selected,
+   * or the best one takes its place in the input.
    */
-  const refreshCompletion = (line: string, keepSelection: boolean) => {
+  const refreshCompletion = (typed: string) => {
     const active = completionRef.current;
     if (!active) return;
     // Only a Tab press loads the channel list, so a failed LIST is not sent again here.
-    const matches = completionsOf(line, channelList);
-    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing(line, channelList))) {
+    const matches = completionsOf(typed, channelList);
+    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing(typed, channelList))) {
       setCompletion(null);
       return;
     }
-    const selected = keepSelection ? active.matches[active.index]?.label : undefined;
-    const index = Math.max(0, matches.findIndex((m) => m.label === selected));
-    setCompletion({ ...active, matches, index });
+    const next = { ...active, matches, typed };
+    const selected = active.matches[active.index]?.label;
+    const index = matches.findIndex((m) => m.label === selected);
+    // The selected match is still there, and the input already holds it.
+    if (index >= 0 || matches.length === 0) setCompletion({ ...next, index: Math.max(0, index) });
+    else selectMatch(next, 0);
   };
   /** The Tab completions of `line` in this Buffer, with `list` for a "#" word. */
   const completionsOf = (line: string, list: ChannelList | undefined) =>
@@ -652,18 +686,17 @@ export function ChatPane({
     }
 
     // The open list takes Esc, Enter, Tab, Shift+Tab, Up and Down. Other keys edit the
-    // input as usual, and the list filters again (see handleInput).
-    if (completionShown(active, current, bufferKey, channelList)) {
+    // input as usual (see handleInput).
+    if (completionShown(active, bufferKey, channelList)) {
       if (key.name === "escape") {
+        // With no matches yet, the input still holds what you typed.
+        if (active.matches.length > 0) putInInput(active.typed);
         setCompletion(null);
         return true;
       }
       if (key.name === "return" || key.name === "enter") {
-        // Puts the match in instead of sending the line. With no match yet, Enter only
-        // closes the list.
-        const match = active.matches[active.index];
-        if (match) setInputText(match.line);
-        else setCompletion(null);
+        // Keeps the match and does not send: "/q" Tab Enter must not run /quit.
+        setCompletion(null);
         return true;
       }
       let step = 0;
@@ -672,7 +705,7 @@ export function ChatPane({
       else if (plain && key.name === "down") step = 1;
       if (step !== 0) {
         const count = active.matches.length;
-        if (count > 0) setCompletion({ ...active, index: (active.index + step + count) % count });
+        if (count > 0) selectMatch(active, (active.index + step + count) % count);
         return true;
       }
     }
@@ -692,8 +725,10 @@ export function ChatPane({
       if (matches.length === 1 && !coming) {
         // The only match: put it in at once, with no list.
         setInputText(matches[0]!.line);
-      } else if (matches.length > 0 || coming) {
-        setCompletion({ matches, index: 0, bufferKey });
+      } else if (matches.length > 0) {
+        selectMatch({ matches, index: 0, typed: current, bufferKey }, 0);
+      } else if (coming) {
+        setCompletion({ matches, index: 0, typed: current, bufferKey });
       }
       return true;
     }
@@ -776,7 +811,7 @@ export function ChatPane({
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {
-    refreshCompletion(inputRef.current?.value ?? "", true);
+    refreshCompletion(completionRef.current?.typed ?? "");
   }, [channelList?.channels, channelListLoading]);
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
@@ -785,27 +820,64 @@ export function ChatPane({
   const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
   // Reaching the top loads older Lines above. The Line that was at the top stays there,
   // so the view does not jump: this holds its id until the next render scrolls to it.
+  // That render also draws the loaded rows above it (see windowStart).
   const keepAtTopRef = useRef<string | null>(null);
+  // True from drawing more rows above the view until the layout that places them.
+  const drawingAboveRef = useRef(false);
   const loadOlderRef = useRef(onLoadOlder);
   loadOlderRef.current = onLoadOlder;
-  /** Loads older Lines if the view is at the top and no load waits for its render. */
-  const loadOlderAtTop = () => {
+  /**
+   * Within a screen of the top of the drawn rows, draws more rows above, so a scroll up
+   * never stops at their top. True if it did. As opencode's revealOlderRows, but never
+   * during a slide: the anchor that keeps the view still would take that frame's step.
+   * The end of the slide calls this again (see useSmoothScroll).
+   */
+  const drawMoreAbove = (): boolean => {
     const sb = scrollRef.current;
-    if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null) return;
+    const { feed, start, rows } = windowRef.current;
+    if (!sb || start === 0 || sb.scrollTop > sb.viewport.height || sliding()) return false;
+    if (keepAtTopRef.current !== null || drawingAboveRef.current) return false;
+    // The rows go in above without moving the view: see drawnRef. Until the layout that
+    // places them, the view still looks like it is near the top.
+    drawingAboveRef.current = true;
+    sb.afterLayout(() => (drawingAboveRef.current = false));
+    setAnchor({ key: bufferKey, id: feed[Math.max(0, start - rows)]!.line.id });
+    return true;
+  };
+  /**
+   * At the top of the view, when no load waits for its render: draws more of the rows
+   * above it, or loads older Lines once every row is drawn.
+   */
+  const loadOlderAtTop = () => {
+    if (drawMoreAbove()) return;
+    const sb = scrollRef.current;
+    if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null || drawingAboveRef.current) return;
+    if (windowRef.current.start > 0) return;
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
-  const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
+  // At the end of a slide near the top, more rows are drawn above: see drawMoreAbove.
+  const { scrollboxProps, slide, slidePage, sliding } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove());
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
   const foldsRef = useRef(new Map<string, { line: ChatMessage; glyph: string }>());
-  /** The rows of the feed, one box each in rowsRef. */
+  /** The rows of the feed that are drawn, one box each in rowsRef: windowRef's feed from its start. */
   const feedRef = useRef<readonly FeedRow[]>([]);
+  // Scrolled up, the Buffer and the Line whose row the drawn rows start at. Null at the
+  // bottom, where only the last rows are drawn. See windowStart. It names its Buffer, so
+  // the first render of another one doesn't look for this Line there.
+  const [anchor, setAnchor] = useState<{ key: string; id: string } | null>(null);
+  const anchorId = anchor?.key === bufferKey ? anchor.id : null;
+  /** The whole feed, the index of its first drawn row, and the window size, for callbacks. */
+  const windowRef = useRef({ feed: [] as readonly FeedRow[], start: 0, rows: 0 });
   useEffect(() => {
     setLastSeenId(null);
     setTopDay(null);
+    // The old scrollbox is gone, and with it the layout that would clear this.
+    drawingAboveRef.current = false;
+    drawnRef.current.anchored = false;
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
@@ -829,9 +901,19 @@ export function ChatPane({
     const onChange = () => {
       const top = sb.scrollTop <= 0;
       if (top && !atTop) loadOlderAtTop();
+      else drawMoreAbove();
       atTop = top;
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
+      // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
+      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
+      const atEnd = isAtEnd(sb);
+      setAnchor((prev) => {
+        if (atEnd) return null;
+        const { feed, start } = windowRef.current;
+        const id = feed[start]?.line.id;
+        return prev?.key === bufferKey || id === undefined ? prev : { key: bufferKey, id };
+      });
       setLastSeenId((prev) => {
         if (atBottom) return null;
         if (prev !== null) return prev;
@@ -858,6 +940,42 @@ export function ChatPane({
     const row = rowWith(feedRef.current, messagesRef.current, id);
     if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
   }, [buffer?.messages]);
+  // Scrolled up, the drawn rows only grow upward: a search hit, a load or a taller
+  // terminal that drew more rows above keeps them, so going back can't take rows from
+  // above the view. Once a full scrollback drops the anchor's Line, every row is drawn
+  // (see windowStart), and moving the anchor would only cost a render per new Line.
+  useEffect(() => {
+    const first = feed[start]?.line.id;
+    if (anchorId === null || first === undefined || first === anchorId) return;
+    if (rowIndexWith(feed, messages, anchorId) !== -1) setAnchor({ key: bufferKey, id: first });
+  });
+  // When the first drawn row changes away from the end, the scrollbox keeps the row that
+  // was drawn last before at its place through the next layout, so the rows that go in
+  // or out above don't move what you read. That row has its place from the last layout;
+  // a new one has none yet. After a load of older Lines, keepAtTopRef does this, and a
+  // search hit opened here scrolls to itself (see the effect on `jump`). At the end, the
+  // scrollbox follows new rows by itself.
+  // Two commits can come before one layout: the anchor of the first one holds through
+  // both, since only rows above it change, and a second one would hold a row with no place.
+  const drawnRef = useRef<{ first?: string; last?: string; jump?: string; anchored?: boolean }>({});
+  useLayoutEffect(() => {
+    const before = drawnRef.current;
+    const first = feedRef.current[0]?.line.id;
+    const opened = jump !== undefined && jump.lineId !== before.jump;
+    drawnRef.current = { ...before, first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
+    const sb = scrollRef.current;
+    if (!sb || first === before.first || opened || before.anchored || keepAtTopRef.current !== null) return;
+    if (isAtEnd(sb)) return;
+    // The rows are children of rowsRef: no need to look through the whole tree.
+    const box = before.last && rowsRef.current?.getRenderable(rowId(before.last));
+    if (!box) return;
+    const release = sb.anchor(box);
+    drawnRef.current.anchored = true;
+    sb.afterLayout(() => {
+      release();
+      drawnRef.current.anchored = false;
+    });
+  });
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
@@ -933,7 +1051,8 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      refreshCompletion(val, false);
+      // Typing goes on from the match in the input, and the list closes.
+      if (completionRef.current) setCompletion(null);
       historyIdxRef.current = -1;
     }
   };
@@ -985,7 +1104,16 @@ export function ChatPane({
     (line) => line.id === jump?.lineId,
     (i) => quiet.has(messages[i]!.id),
   );
-  feedRef.current = feed;
+  const rows = windowRows(useTerminalDimensions().height);
+  // While text is selected, the drawn rows keep their first one, also at the end: the
+  // selection may start far up (as opencode does). The scrollbox fires no scroll for new
+  // rows at the end, so this is decided here.
+  const selection = renderer.getSelection();
+  const heldTop = anchorId === null && selection !== null && hasText(selection) ? (drawnRef.current.first ?? null) : null;
+  const start = windowStart(feed, messages, rows, anchorId ?? heldTop, [jump?.lineId, keepAtTopRef.current]);
+  const shown = start === 0 ? feed : feed.slice(start);
+  feedRef.current = shown;
+  windowRef.current = { feed, start, rows };
   const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
   // The folded Line of each run, kept from the last render while its run and width
   // stay the same, so its memoized row does not draw again for each new Line.
@@ -1054,23 +1182,24 @@ export function ChatPane({
         onMouseScroll={(event: { scroll?: { direction?: string } }) => {
           // Scrolling up at the top loads older Lines, also in a Buffer that fits on
           // the screen, whose scroll position never moves.
-          if (event.scroll?.direction === "up") loadOlderAtTop();
+          // The slide starts first, so more rows drawn above wait for its end.
           scrollboxProps.onMouseScroll(event);
+          if (event.scroll?.direction === "up") loadOlderAtTop();
         }}
         style={scrollboxStyle(theme.bgBase)}
       >
         {/* No top padding: the header's own bottom padding is the gap. A compact header has
             none, and its background sets it apart from the first Line. */}
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
-          {buffer?.scrollbackFull && (
+          {buffer?.scrollbackFull && start === 0 && (
             <text fg={theme.fgMuted} paddingLeft={2}>
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (${keyOr("search")}) for older ones.`}
             </text>
           )}
-          {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {
+          {buffer && shown.map(({ line, index: idx, run, hidden }, row) => {
             // The Line on the row above, so two Lines of one nick still group when a
-            // hidden quit sits between them.
-            const prev = feed[row - 1]?.line;
+            // hidden quit sits between them. It may be above the drawn rows.
+            const prev = feed[start + row - 1]?.line;
             const above = marks[idx] ?? [];
             const folded = run && foldedLine(line, run);
             const msg = folded?.line ?? line;
@@ -1121,17 +1250,17 @@ export function ChatPane({
         </Clickable>
       )}
 
-      {inputFocused && completionShown(completion, inputValue, bufferKey, channelList) ? (
+      {inputFocused && completionShown(completion, bufferKey, channelList) ? (
         <CompletionList
           matches={completion.matches}
           selected={completion.index}
-          note={listComing(inputValue, channelList) ? loadingNote(channelList!) : undefined}
+          note={listComing(completion.typed, channelList) ? loadingNote(channelList!) : undefined}
           // Under the word being completed: after the prompt and the text before the word.
           left={
             INPUT_BAR_PADDING +
             cellWidth(promptLabel) +
             cellWidth(PROMPT_ARROW) +
-            cellWidth(splitLastWord(inputValue).before)
+            cellWidth(splitLastWord(completion.typed).before)
           }
           // Right above the input line: over the input bar's empty top row, if it has one.
           bottom={bar.paddingBottom + 1}

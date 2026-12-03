@@ -25,7 +25,7 @@ export function rowsFor(count: number, height: number): number {
 
 /**
  * The matches of a Tab completion, drawn just above the input line. The selected match
- * is the one Enter puts in. The letters the typed word matched are highlighted:
+ * is the one in the input. The letters the typed word matched are highlighted:
  *
  *   ╭──────────╮
  *   │ > alice  │

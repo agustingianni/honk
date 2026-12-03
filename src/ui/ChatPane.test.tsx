@@ -8,7 +8,7 @@ import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { nickColor, theme } from "../theme.ts";
-import { ChatPane } from "./ChatPane.tsx";
+import { ChatPane, rowId } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
@@ -1046,11 +1046,11 @@ describe("the Tab completion list", () => {
     return { ...pane, press, screen, input };
   }
 
-  test("Tab shows all the matches, the best one selected, and keeps what you typed", async () => {
+  test("Tab puts the best match in and shows all the matches, the best one selected", async () => {
     const pane = await typedPane("al");
     try {
       await pane.press("TAB");
-      expect(pane.input()).toBe("al");
+      expect(pane.input()).toBe("alan:");
       const screen = pane.screen();
       expect(screen).toContain(`${glyphs.selectedRow} alan`);
       expect(screen).toContain("  alice");
@@ -1060,71 +1060,66 @@ describe("the Tab completion list", () => {
     }
   });
 
-  test("Tab, Shift+Tab, Up and Down move the selection, and Enter puts it in without sending", async () => {
-    const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
-    try {
-      await pane.press("TAB");
-      await pane.press("TAB");
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
-      await pane.press("ARROW_DOWN");
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} kalle`);
-      await pane.press("ARROW_UP");
-      await pane.press("TAB", { shift: true });
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} alan`);
-      await pane.press("ARROW_DOWN");
-      expect(pane.input()).toBe("al");
-      await pane.press("RETURN");
-      expect(pane.input()).toBe("alice:");
-      expect(pane.screen()).not.toContain("kalle");
-      expect(sent).toEqual([]);
-    } finally {
-      pane.destroy();
-    }
-  });
-
-  test("typing filters the list, and Backspace widens it again", async () => {
+  test("Tab, Shift+Tab, Up and Down put the next or previous match in", async () => {
     const pane = await typedPane("al");
     try {
       await pane.press("TAB");
-      await act(async () => pane.mockInput.typeText("i"));
-      await pane.renderOnce();
-      expect(pane.input()).toBe("ali");
-      // alice is the only match left: the list shows it, and Enter puts it in.
+      await pane.press("TAB");
       expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
-      expect(pane.screen()).not.toContain("kalle");
-      await pane.press("BACKSPACE");
-      expect(pane.input()).toBe("al");
-      expect(pane.screen()).toContain("  kalle");
-      await pane.press("RETURN");
+      expect(pane.input()).toBe("alice:");
+      await pane.press("ARROW_DOWN");
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} kalle`);
+      expect(pane.input()).toBe("kalle:");
+      await pane.press("ARROW_UP");
+      await pane.press("TAB", { shift: true });
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} alan`);
       expect(pane.input()).toBe("alan:");
     } finally {
       pane.destroy();
     }
   });
 
-  test("Esc closes the list and keeps what you typed", async () => {
-    const pane = await typedPane("al");
+  test("typing goes on from the match and closes the list, and Enter sends the line", async () => {
+    const sent: string[] = [];
+    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
-      await pane.press("ESCAPE");
-      expect(pane.input()).toBe("al");
+      await pane.press("TAB");
+      await act(async () => pane.mockInput.typeText("hi"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("alice: hi");
       expect(pane.screen()).not.toContain("kalle");
+      await pane.press("RETURN");
+      expect(sent).toEqual(["alice: hi"]);
     } finally {
       pane.destroy();
     }
   });
 
-  test("a space ends the word and closes the list, and Enter sends again", async () => {
+  test("Enter with the list open closes it and keeps the match, and the next Enter sends", async () => {
     const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
+    const pane = await typedPane("hello al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
-      await act(async () => pane.mockInput.typeText(" hi"));
-      await pane.renderOnce();
+      await pane.press("RETURN");
+      expect(sent).toEqual([]);
+      expect(pane.input()).toBe("hello alan");
       expect(pane.screen()).not.toContain("kalle");
       await pane.press("RETURN");
-      expect(sent).toEqual(["al hi"]);
+      expect(sent).toEqual(["hello alan "]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc closes the list and puts back what you typed", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("TAB");
+      await pane.press("ESCAPE");
+      expect(pane.input()).toBe("al");
+      expect(pane.screen()).not.toContain("kalle");
     } finally {
       pane.destroy();
     }
@@ -1171,7 +1166,6 @@ describe("the Tab completion list", () => {
       const rows = pane.screen().split("\n");
       expect(rows.find((row) => row.includes(`${glyphs.selectedRow} #rust`))).toMatch(/#rust +1,051 /);
       expect(rows.find((row) => row.includes("#ruby"))).toMatch(/#ruby +412 /);
-      await pane.press("RETURN");
       // The command hint follows: the argument still to type, and what /join does.
       expect(pane.input()).toBe("/join #rust [key]  - Join channels");
     } finally {
@@ -1186,7 +1180,7 @@ describe("the Tab completion list", () => {
       await pane.press("TAB");
       await act(async () => pane.mockInput.pasteBracketedText("x\ny"));
       await pane.renderOnce();
-      expect(pasted).toEqual([["alx", "y"]]);
+      expect(pasted).toEqual([["alan: x", "y"]]);
       expect(pane.screen()).not.toContain("kalle");
     } finally {
       pane.destroy();
@@ -1229,7 +1223,7 @@ describe("the Tab completion list", () => {
   });
 });
 
-test("Tab on a # word waits for the channel list, then shows its matches", async () => {
+test("Tab on a # word waits for the channel list, then puts the best match in", async () => {
   const withList = (list: ChannelList) => testServer("test", [fullBuffer()], { nick: "me", channelList: list });
   const loading: ChannelList = { channels: [], state: "loading", received: 1834, includeSmall: false };
   const pane = await statefulPane(
@@ -1250,9 +1244,39 @@ test("Tab on a # word waits for the channel list, then shows its matches", async
     ];
     await pane.update({ server: withList({ channels, state: "idle", received: 2, includeSmall: false }) });
     rows = await pane.screen();
-    expect(inputRow(rows)).toContain("/join #ru");
+    // The Tab is still waiting, so the best match goes in when it comes.
+    expect(inputRow(rows)).toContain("/join #rust");
     expect(rows.join("\n")).not.toContain("loading channels");
     expect(rows.find((row) => row.includes(`${glyphs.selectedRow} #rust`))).toMatch(/#rust +1,051 /);
+  } finally {
+    await pane.destroy();
+  }
+});
+
+test("while the channel list loads, typing closes the list, and Enter sends nothing", async () => {
+  const withList = (list: ChannelList) => testServer("test", [fullBuffer()], { nick: "me", channelList: list });
+  const loading: ChannelList = { channels: [], state: "loading", received: 3, includeSmall: false };
+  const sent: string[] = [];
+  const pane = await statefulPane(
+    {},
+    {
+      inputFocused: true,
+      onCompleteChannel: () => loading,
+      onSubmit: (text) => void sent.push(text),
+      server: withList(loading),
+    },
+    16,
+  );
+  try {
+    await act(async () => pane.mockInput.typeText("/join #ru"));
+    await act(async () => pane.mockInput.pressKey("TAB"));
+    expect((await pane.screen()).join("\n")).toContain("loading channels");
+    await act(async () => pane.mockInput.pressEnter());
+    expect(sent).toEqual([]);
+    expect((await pane.screen()).join("\n")).not.toContain("loading channels");
+    await act(async () => pane.mockInput.pressKey("TAB"));
+    await act(async () => pane.mockInput.typeText("s"));
+    expect((await pane.screen()).join("\n")).not.toContain("loading channels");
   } finally {
     await pane.destroy();
   }
@@ -1743,6 +1767,190 @@ describe("colors of names in messages", () => {
       expect(await bobIs(theme.fgPrimary)).toEqual([true]);
       await pane.update({ buffer: { users: nicks("bob", "carol") } });
       expect(await bobIs(nickColor("bob"))).toEqual([true]);
+    } finally {
+      await pane.destroy();
+    }
+  });
+});
+
+describe("a long Buffer draws only the rows near the screen (#510)", () => {
+  // At 24 rows the window is MIN_WINDOW_ROWS: 100 rows.
+  const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => message(from + i));
+  const drawn = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) =>
+    pane.renderer.root.findDescendantById(rowId(id)) !== undefined;
+
+  /** A pane of `count` Lines with the keys, and a PageUp/PageDown that runs its slide to the end. */
+  async function longPane(count: number, props: Partial<PaneProps> = {}) {
+    const scrollFrames = manualFrames();
+    const pane = await statefulPane({ messages: lines(0, count) }, { inputFocused: true, scrollFrames, ...props }, 24);
+    /** A few frames: the new rows render, then the scroll that keeps the view in place. */
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+    };
+    const press = async (key: "pageup" | "pagedown") => {
+      await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
+      await scrollFrames.runAll((run) => act(async () => run()));
+      await settle();
+    };
+    const top = async () => firstLineNumber((await pane.screen()).join("\n"));
+    return { ...pane, press, settle, top };
+  }
+
+  test("at the bottom, only the last 100 rows are drawn", async () => {
+    const pane = await longPane(300);
+    try {
+      await pane.screen();
+      expect(drawn(pane, "m199")).toBe(false);
+      expect(drawn(pane, "m200")).toBe(true);
+      expect(drawn(pane, "m299")).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("scrolling up draws more rows without a jump, and loads older Lines only at the real top", async () => {
+    let loads = 0;
+    const pane = await longPane(300, { onLoadOlder: () => (loads++, 0) });
+    try {
+      const tops = [await pane.top()];
+      for (let i = 0; i < 60 && tops.at(-1)! > 0; i++) {
+        await pane.press("pageup");
+        tops.push(await pane.top());
+        if (tops.at(-1)! > 0) expect(loads).toBe(0);
+      }
+      expect(tops.at(-1)).toBe(0);
+      // Each PageUp moves the view up by the same rows, also where more rows are drawn
+      // above; only the last one stops at the top.
+      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
+      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
+      expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
+      expect(drawn(pane, "m0")).toBe(true);
+      expect(loads).toBeGreaterThan(0);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      const top = await pane.top();
+      expect(drawn(pane, "m150")).toBe(true);
+      await pane.update({ buffer: { messages: lines(0, 450) } });
+      expect(await pane.top()).toBe(top);
+      for (let i = 0; i < 80; i++) await pane.press("pagedown");
+      await pane.screen();
+      expect(drawn(pane, "m349")).toBe(false);
+      expect(drawn(pane, "m350")).toBe(true);
+      // At the end again, the view follows new Lines.
+      await pane.update({ buffer: { messages: lines(0, 460) } });
+      await pane.settle();
+      expect((await pane.screen()).join("\n")).toContain("line 459");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("after a search hit far up, going back leaves the view where it is", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 3; i++) await pane.press("pageup");
+      await pane.update({ jump: { lineId: "m20", onBack: () => {} } });
+      await pane.settle();
+      const top = await pane.top();
+      expect(top).toBeLessThan(30);
+      await pane.update({ jump: undefined });
+      await pane.settle();
+      expect(await pane.top()).toBe(top);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("new Lines one row above the bottom don't move the view", async () => {
+    const pane = await longPane(300);
+    try {
+      await pane.screen();
+      // The scrollbox: the closest parent of a row that scrolls.
+      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollBy?: (n: number) => void };
+      while (!sb.scrollBy) sb = sb.parent as typeof sb;
+      await act(async () => sb.scrollBy!(-1));
+      await pane.settle();
+      const top = await pane.top();
+      for (let n = 310; n <= 340; n += 10) {
+        await pane.update({ buffer: { messages: lines(0, n) } });
+        await pane.settle();
+        expect(await pane.top()).toBe(top);
+      }
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a selection that starts far up keeps its text when it reaches the end", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      const screen = await pane.screen();
+      const top = await pane.top();
+      const y = screen.findIndex((row) => row.includes(`line ${top}`));
+      const x = screen[y]!.indexOf(`line ${top}`);
+      await act(() => pane.mockMouse.pressDown(x, y));
+      await act(() => pane.mockMouse.moveTo(x + 6, y + 2));
+      // As the scrollbox scrolls while a drag holds the bottom edge: a key would end the selection.
+      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollHeight?: number; scrollTo?: (n: number) => void };
+      while (!sb.scrollTo) sb = sb.parent as typeof sb;
+      await act(async () => sb.scrollTo!(sb.scrollHeight!));
+      await pane.settle();
+      await act(() => pane.mockMouse.moveTo(x + 6, y + 3));
+      await act(() => pane.mockMouse.release(x + 6, y + 3));
+      await pane.settle();
+      const text = pane.renderer.getSelection()?.getSelectedText() ?? "";
+      expect(text.startsWith(`line ${top}`)).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a click leaves no selection that keeps old rows drawn at the end", async () => {
+    const pane = await longPane(300);
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("line 290"));
+      await act(() => pane.mockMouse.click(screen[y]!.indexOf("line 290") + 2, y));
+      await pane.update({ buffer: { messages: lines(0, 350) } });
+      await pane.settle();
+      expect(drawn(pane, "m249")).toBe(false);
+      expect(drawn(pane, "m349")).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a selection made at the end keeps its text while new Lines come", async () => {
+    const pane = await longPane(300);
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("line 290"));
+      const x = screen[y]!.indexOf("line 290");
+      await act(() => pane.mockMouse.drag(x, y, x + 7, y));
+      expect(pane.renderer.getSelection()?.getSelectedText()).toBe("line 290");
+      for (let n = 310; n <= 450; n += 10) {
+        await pane.update({ buffer: { messages: lines(0, n) } });
+        await pane.settle();
+      }
+      expect(pane.renderer.getSelection()?.getSelectedText()).toBe("line 290");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a search hit far up is drawn and shown", async () => {
+    const pane = await longPane(300, { jump: { lineId: "m20", onBack: () => {} } });
+    try {
+      const screen = (await pane.screen()).join("\n");
+      expect(screen).toContain("line 20");
     } finally {
       await pane.destroy();
     }
