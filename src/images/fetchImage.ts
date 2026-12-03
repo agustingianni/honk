@@ -35,7 +35,7 @@
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type Socket } from "node:net";
-import { MadeUpUserRefused, PROXY_ERROR, type SocksProxy } from "../irc/protocol/socks5.ts";
+import { isOnion, MadeUpUserRefused, PROXY_ERROR, type SocksProxy } from "../irc/protocol/socks5.ts";
 import { connectSocket, unlessAborted } from "../irc/protocol/transport.ts";
 import { bareHost } from "../net/ip.ts";
 import { withoutControls } from "../safeText.ts";
@@ -66,7 +66,7 @@ export interface FetchImageOptions {
   isAllowed?: (address: string) => boolean;
   /** Extra certificate authorities for https. For tests. */
   ca?: string;
-  /** The proxy of the server the link came from (see previewProxy). Every connection goes through it. */
+  /** The proxy of the server the link came from (see previewRoute.ts). Every connection goes through it. */
   proxy?: SocksProxy;
 }
 
@@ -168,26 +168,39 @@ async function open(
   signal: AbortSignal,
 ): Promise<Socket> {
   const host = bareHost(url);
-  let address = host;
+  let addresses = [host];
   if (isIP(host)) {
     if (!isAllowed(host)) throw refused(url, host);
+  } else if (isOnion(host) && proxy?.resolve !== "proxy") {
+    // A lookup would send the onion's name to your DNS server, and find nothing.
+    throw new PreviewError(`honk loads an image from an onion such as ${hostOf(url)} only through a socks5h:// proxy.`);
   } else if (proxy?.resolve === "proxy") {
     if (localName(host)) throw new PreviewError(`honk does not load images from ${hostOf(url)}, a local name.`);
   } else {
-    const addresses = await unlessAborted(resolve(host), signal).catch((err: unknown) => {
+    addresses = await unlessAborted(resolve(host), signal).catch((err: unknown) => {
       throw signal.aborted || err instanceof PreviewError ? err : new PreviewError(`honk could not find ${hostOf(url)}.`);
     });
     if (addresses.length === 0) throw new PreviewError(`${hostOf(url)} has no address.`);
     const bad = addresses.find((a) => !isAllowed(a));
     if (bad !== undefined) throw refused(url, bad);
-    address = addresses[0]!;
   }
   const https = url.protocol === "https:";
-  return connectSocket(
-    { host: address, port: portOf(url), tls: https, ...(address !== host ? { servername: host } : {}), ...(proxy ? { proxy } : {}) },
-    signal,
-    https ? (ca ? { ca } : {}) : undefined,
-  );
+  const connect = (address: string) =>
+    connectSocket(
+      { host: address, port: portOf(url), tls: https, ...(address !== host ? { servername: host } : {}), ...(proxy ? { proxy } : {}) },
+      signal,
+      https ? (ca ? { ca } : {}) : undefined,
+    );
+  // Straight, each checked address in turn, as on a network with broken IPv6. Through a
+  // proxy, one attempt: a proxy that fails would fail again for the next address.
+  if (proxy) return connect(addresses[0]!);
+  for (let i = 0; ; i++) {
+    try {
+      return await connect(addresses[i]!);
+    } catch (err) {
+      if (signal.aborted || i === addresses.length - 1) throw err;
+    }
+  }
 }
 
 /** The request honk sends: a GET with REQUEST_HEADERS, and nothing about you. */
@@ -220,6 +233,9 @@ function parseHead(text: string, url: URL): Head {
   return { status: Number(match[1]), headers };
 }
 
+/** An interim answer, which a real one follows. 101 (Switching Protocols) is final, and refused as a status. */
+const isInterim = (status: number) => status >= 100 && status < 200 && status !== 101;
+
 /**
  * The body of an answer as it arrives: `length` bytes, chunks (Transfer-Encoding:
  * chunked), or everything until the server closes. The cap counts the body's own bytes.
@@ -239,6 +255,11 @@ class Body {
     private readonly url: URL,
   ) {
     if (mode.kind === "length" && mode.length === 0) this.complete = true;
+  }
+
+  /** The body has no length: the server closing the connection ends it. */
+  get endsWithClose(): boolean {
+    return this.mode.kind === "close";
   }
 
   get bytes(): Uint8Array {
@@ -373,12 +394,19 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
           return finishIfComplete();
         }
         head = Buffer.concat([head!, data]);
-        const end = head.indexOf("\r\n\r\n");
-        if (end < 0) {
-          if (head.length > MAX_HEAD_BYTES) throw new PreviewError(`${hostOf(url)} sent headers longer than ${MAX_HEAD_BYTES / 1024} KB.`);
-          return;
-        }
-        const next = checkHead(parseHead(head.subarray(0, end).toString("latin1"), url), url, maxBytes);
+        let end: number;
+        let parsed: Head;
+        // An interim answer, such as "103 Early Hints", comes before the real one: skip it.
+        do {
+          end = head.indexOf("\r\n\r\n");
+          if (end < 0) {
+            if (head.length > MAX_HEAD_BYTES) throw new PreviewError(`${hostOf(url)} sent headers longer than ${MAX_HEAD_BYTES / 1024} KB.`);
+            return;
+          }
+          parsed = parseHead(head.subarray(0, end).toString("latin1"), url);
+          if (isInterim(parsed.status)) head = head.subarray(end + 4);
+        } while (isInterim(parsed.status));
+        const next = checkHead(parsed, url, maxBytes);
         const rest = head.subarray(end + 4);
         head = undefined;
         if (next.kind !== "body") return settle(next);
@@ -398,7 +426,11 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
         settle(err as Error);
       }
     };
-    const onError = (err: Error) => settle(err);
+    // A body that ends with the connection may end in a reset too: the bytes that came are the body.
+    const onError = (err: Error) => {
+      if (reading?.body.endsWithClose && (err as { code?: unknown }).code === "ECONNRESET") onEnd();
+      else settle(err);
+    };
     const onAbort = () => settle(signal.reason as Error);
 
     if (signal.aborted) return onAbort();

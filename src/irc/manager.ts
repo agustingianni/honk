@@ -4208,7 +4208,6 @@ export class IrcManager {
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
   }
 
-  /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
   /**
    * How an image preview from a Buffer of `serverId` loads (#512): through the proxy its
    * IRC link uses, or not at all for an onion. Without a Server, the top-level proxy.
@@ -4218,6 +4217,7 @@ export class IrcManager {
     return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId);
   }
 
+  /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
   private proxyMoved(serverId: string, config: ServerConfig): boolean {
     const conn = this.conns.get(serverId);
     return conn !== undefined && conn.proxy !== (config.proxy ?? this.proxy);

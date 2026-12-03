@@ -80,6 +80,15 @@ const routes: Record<string, Route> = {
   },
   "/bad-chunk.png": (s) => s.end("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nhello\r\n"),
   "/not-http.png": (s) => s.end("SSH-2.0-OpenSSH_9.6\r\n\r\n"),
+  // An interim answer first, as a CDN with Early Hints sends.
+  "/early-hints.png": (s) => {
+    s.write("HTTP/1.1 103 Early Hints\r\nLink: </style.css>; rel=preload\r\n\r\n");
+    answer(s, "200 OK", { "Content-Type": "image/png", "Content-Length": PNG.length }, PNG);
+  },
+  // No length: the body ends with the connection, here with a TCP reset after the last byte.
+  "/reset-after.png": (s) => {
+    s.write(Buffer.concat([Buffer.from("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n"), PNG]), () => setTimeout(() => s.resetAndDestroy(), 20));
+  },
   // Headers, then nothing.
   "/stalls.png": (s) => s.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n"),
   // Nothing at all.
@@ -205,6 +214,12 @@ describe("fetchImage", () => {
     test("with the real rules, localhost is refused too", async () => {
       expect(await failure(fetchImage(`http://localhost:${port}/cat.png`))).toContain("private, local or reserved");
       expect(requests).toHaveLength(0);
+    });
+
+    test("when the first address can't be reached, the next checked address is tried", async () => {
+      // Nothing listens on ::1 at this port, as on a network with broken IPv6.
+      const dual = { resolve: async () => ["::1", "127.0.0.1"], isAllowed: (ip: string) => ip === "::1" || ip === "127.0.0.1" };
+      expect((await fetchImage(url("/cat.png", "dual.test"), opts(dual))).header.format).toBe("png");
     });
 
     test("a name with no address says so", async () => {
@@ -333,6 +348,14 @@ describe("fetchImage", () => {
       expect(Buffer.from(image.bytes).equals(PNG)).toBe(true);
     });
 
+    test("an interim 1xx answer, such as 103 Early Hints, is skipped", async () => {
+      expect((await fetchImage(url("/early-hints.png"), opts())).header.format).toBe("png");
+    });
+
+    test("a body with no length that ends in a reset keeps the bytes that came", async () => {
+      expect(Buffer.from((await fetchImage(url("/reset-after.png"), opts())).bytes).equals(PNG)).toBe(true);
+    });
+
     test("an answer shorter than its Content-Length, broken chunks, or no HTTP at all are refused", async () => {
       expect(await failure(fetchImage(url("/short.png"), opts()))).toBe("img.test stopped sending the image before its end.");
       expect(await failure(fetchImage(url("/bad-chunk.png"), opts()))).toBe("img.test sent the image in broken chunks.");
@@ -383,6 +406,21 @@ describe("fetchImage", () => {
         }
         expect(proxy.requests).toHaveLength(0);
         expect(proxy.greetings).toHaveLength(0);
+      });
+    });
+
+    test("an onion image link is never looked up with your DNS: only a socks5h proxy gets its name", async () => {
+      const onion = "http://abcdefgh.onion/cat.png";
+      const refusal = "honk loads an image from an onion such as abcdefgh.onion only through a socks5h:// proxy.";
+      expect(await failure(fetchImage(onion, { resolve: noDns }))).toBe(refusal);
+      await withProxy("socks5", async (proxy, more) => {
+        expect(await failure(fetchImage(onion, { ...more, resolve: noDns }))).toBe(refusal);
+        expect(proxy.greetings).toHaveLength(0);
+      });
+      await withProxy("socks5h", async (proxy, more) => {
+        // The fake proxy can't reach it; what matters is who got the name.
+        await failure(fetchImage(onion, { ...more, resolve: noDns, timeoutMs: 1000 }));
+        expect(proxy.requests.map((r) => [r.kind, r.host])).toEqual([["name", "abcdefgh.onion"]]);
       });
     });
 
