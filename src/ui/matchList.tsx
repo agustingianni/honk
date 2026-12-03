@@ -3,6 +3,7 @@
  */
 
 import { theme } from "../theme.ts";
+import type { Theme } from "../themes/scheme.ts";
 import { glyphs } from "./glyphs.ts";
 
 /**
@@ -38,6 +39,15 @@ export function windowStart(selected: number, count: number, rows: number): numb
 }
 
 /**
+ * The color of a list row's label in theme `t`: its own `color`, or else the text color.
+ * The selected row draws plain text bright, as the sidebar does for the active channel:
+ * the text color is too faint on the selection in some themes (#73).
+ */
+export function rowLabelColor(t: Theme, selected: boolean, color?: string): string {
+  return color ?? (selected ? t.fgBright : t.fgPrimary);
+}
+
+/**
  * The selection marker and the label of a list row, with the characters the query
  * matched in bold orange, as in VS Code and fzf. Goes inside a <text>.
  *
@@ -55,15 +65,17 @@ export function MatchLabel({
   /** The whole label: when it differs from `label`, the label was cut. */
   full: string;
   highlights?: readonly number[];
-  color: string;
+  /** The label's own color. Without one, it has the text color: see rowLabelColor. */
+  color?: string;
   selected: boolean;
 }) {
+  const fg = rowLabelColor(theme, selected, color);
   return (
     <>
       <span fg={selected ? theme.accent : theme.bgOverlay}>{selected ? glyphs.selectedRow : " "}</span>
-      <span fg={color}> </span>
+      <span fg={fg}> </span>
       {highlightRuns(label, label !== full, highlights).map((run, i) => (
-        <span key={i} fg={run.hit ? theme.orange : color}>
+        <span key={i} fg={run.hit ? theme.orange : fg}>
           {selected || run.hit ? <strong>{run.text}</strong> : run.text}
         </span>
       ))}

@@ -1,11 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
+import { parseColor, type CapturedLine } from "@opentui/core";
 import { act } from "react";
 import { addBuffer } from "../irc/buffers.ts";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { allThemes } from "../themes/index.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
+import { theme } from "../theme.ts";
 import { Omnibox } from "./Omnibox.tsx";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
@@ -23,17 +25,19 @@ function lab(kicked: boolean): ServerState {
 
 /**
  * The screen after typing `query` in the omnibox, with #rust on screen, and these
- * servers, pins, and calls to onSetPinned and onMovePin (`calls`).
+ * servers, pins, and calls to onSetPinned and onMovePin (`calls`). Fills `lines` with the
+ * colored text on screen.
  */
 async function actions(
   server: ServerState | ServerState[],
   query: string,
   pins: ActiveBuffer[] = [],
   calls: string[] = [],
+  lines: CapturedLine[] = [],
 ): Promise<string> {
   const themes = allThemes([]);
   const noop = () => {};
-  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, captureSpans, mockInput, renderer } = await testRender(
     <Omnibox
       servers={Array.isArray(server) ? server : [server]}
       active={{ serverId: "lab", buffer: "#rust" }}
@@ -67,6 +71,7 @@ async function actions(
   await act(async () => {
     await renderOnce();
   });
+  lines.push(...captureSpans().lines);
   if (calls.length > 0) {
     // Run the selected row: the first one.
     calls.length = 0;
@@ -129,4 +134,17 @@ test("an alias such as /exit offers its command, not an unknown one", async () =
   const s = await actions(lab(false), "/exit");
   expect(s).toContain("/quit");
   expect(s).not.toContain("unknown command");
+});
+
+test("#73: the selected row draws its label bright, the others in the text color", async () => {
+  const lines: CapturedLine[] = [];
+  await actions(lab(false), ">channel", [], [], lines);
+  const fgOf = (text: string) => {
+    const span = lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
+    if (!span) throw new Error(`"${text}" is not on screen`);
+    return span.fg;
+  };
+  // "Channel" is a match, in orange: the rest of the label has the label's color.
+  expect(fgOf("Join a").equals(parseColor(theme.fgBright))).toBe(true);
+  expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
 });
