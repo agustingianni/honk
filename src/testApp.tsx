@@ -57,7 +57,8 @@ export async function renderApp(
       display={DEFAULT_APP_DISPLAY}
       {...props}
     />,
-    size,
+    // As in index.tsx: honk's own key handler decides what Ctrl+C does.
+    { ...size, exitOnCtrlC: false },
   );
   const screen = async () => {
     await act(async () => {

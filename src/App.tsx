@@ -397,7 +397,11 @@ export function App({
 
   useKeys((key) => {
     if (key.ctrl && key.name === "c") {
-      quit();
+      // Over the chat, Ctrl+C closes the box, as in fzf: people press it to cancel, and
+      // quitting would drop every server. The image preview closes on any key itself.
+      if (previewOpen) return false;
+      if (omniboxOpen) setOmnibox(null);
+      else quit();
       return true;
     }
     // The image preview takes every other key: any key closes it.

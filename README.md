@@ -484,10 +484,10 @@ and paste it into honk with `/connect`, which takes the same links:
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines |
-| Ctrl+C | Quit. With text selected, copy it and clear the selection instead |
+| Ctrl+C | Quit. With text selected, copy it and clear the selection instead. With the omnibox or an image preview open, close it instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
-runs it, and Esc closes the omnibox.
+runs it, and Esc or Ctrl+C closes the omnibox.
 
 Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W
 closes the buffer, and Ctrl+X 1 goes to pin 1. While honk waits for the second
