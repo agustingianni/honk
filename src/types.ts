@@ -84,6 +84,11 @@ export interface AppConfig {
    */
   nickColumnMax?: number;
   /**
+   * A paste of more lines than this asks first: "Paste 40 lines as 3 messages? Enter:
+   * yes, Esc: no". 5 when unset; 0 never asks.
+   */
+  pasteConfirmLines?: number;
+  /**
    * Which join, part and quit lines a channel shows: "all" (the default), "smart"
    * (only those of people who talked within 10 minutes of the line), or "none".
    * See quietEvents in src/ui/eventRuns.ts.
@@ -164,6 +169,16 @@ export type MessageKind =
   | "join"
   | "part"
   | "error";
+
+/**
+ * The display keys of the config that App takes, as one prop, with their values filled
+ * in. They are part of the display settings that belong to one Client (docs/adr/0008);
+ * the others, such as the theme and ascii, are applied before App renders. The file
+ * keeps these at the top level, such as { "density": "compact" }. A new key goes here,
+ * in AppConfig, in DEFAULT_APP_DISPLAY and appDisplay (src/config.ts), and in
+ * readConfig's checks; App's callers pass it on by themselves.
+ */
+export type AppDisplay = Required<Pick<AppConfig, "nickColumnMax" | "joinPart" | "lagThreshold" | "density" | "pasteConfirmLines">>;
 
 /** The values of the "joinPart" config key. */
 export const JOIN_PART_MODES = ["all", "smart", "none"] as const;

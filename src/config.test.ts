@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
-import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { appDisplay, ConfigError, configNotice, DEFAULT_APP_DISPLAY, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";
@@ -218,13 +218,13 @@ describe("the ctcpTime setting", () => {
 
 describe("the lagThreshold setting", () => {
   test("is a number of seconds from 0 up, or false; 1 when the key is missing or null", () => {
-    expect(load('{ "lagThreshold": 3 }').lagThreshold).toBe(3);
-    expect(load('{ "lagThreshold": 0.5 }').lagThreshold).toBe(0.5);
-    expect(load('{ "lagThreshold": 0 }').lagThreshold).toBe(0);
-    expect(load('{ "lagThreshold": false }').lagThreshold).toBe(false);
-    expect(load('{ "servers": [] }').lagThreshold).toBe(1);
-    expect(load('{ "lagThreshold": null }').lagThreshold).toBe(1);
-    expect(load(null).lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": 3 }').display.lagThreshold).toBe(3);
+    expect(load('{ "lagThreshold": 0.5 }').display.lagThreshold).toBe(0.5);
+    expect(load('{ "lagThreshold": 0 }').display.lagThreshold).toBe(0);
+    expect(load('{ "lagThreshold": false }').display.lagThreshold).toBe(false);
+    expect(load('{ "servers": [] }').display.lagThreshold).toBe(1);
+    expect(load('{ "lagThreshold": null }').display.lagThreshold).toBe(1);
+    expect(load(null).display.lagThreshold).toBe(1);
   });
 
   test("any other value is a ConfigError", () => {
@@ -277,7 +277,8 @@ describe("the dcc setting", () => {
       ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],
-      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never"'],
+      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never", not "yes"'],
+      ['{ "passive": null }', '"dcc.passive" must be one of "auto", "always", "never", not null'],
     ]) {
       const err = loadError(`{ "dcc": ${text} }`);
       expect(err).toBeInstanceOf(ConfigError);
@@ -337,9 +338,9 @@ describe("the timestamps setting", () => {
 
 describe("the nickColumnMax setting", () => {
   test("comes from the file, and is 16 when missing", () => {
-    expect(load('{ "nickColumnMax": 20, "servers": [] }').nickColumnMax).toBe(20);
-    expect(load('{ "servers": [] }').nickColumnMax).toBe(16);
-    expect(load(null).nickColumnMax).toBe(16);
+    expect(load('{ "nickColumnMax": 20, "servers": [] }').display.nickColumnMax).toBe(20);
+    expect(load('{ "servers": [] }').display.nickColumnMax).toBe(16);
+    expect(load(null).display.nickColumnMax).toBe(16);
   });
 
   test("a value that is not a whole number from 8 to 32 is a ConfigError", () => {
@@ -353,13 +354,32 @@ describe("the nickColumnMax setting", () => {
   });
 });
 
+describe("the pasteConfirmLines setting", () => {
+  test("comes from the file, and is 5 when missing; 0 turns the question off", () => {
+    expect(load('{ "pasteConfirmLines": 20, "servers": [] }').display.pasteConfirmLines).toBe(20);
+    expect(load('{ "pasteConfirmLines": 0, "servers": [] }').display.pasteConfirmLines).toBe(0);
+    expect(load('{ "servers": [] }').display.pasteConfirmLines).toBe(5);
+    expect(load(null).display.pasteConfirmLines).toBe(5);
+  });
+
+  test("a value that is not a whole number from 0 up is a ConfigError", () => {
+    for (const value of ['"5"', "-1", "2.5", "true"]) {
+      const err = loadError(`{ "pasteConfirmLines": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${value}`,
+      );
+    }
+  });
+});
+
 describe("the joinPart setting", () => {
   test("comes from the file, and is \"all\" when missing", () => {
     for (const mode of JOIN_PART_MODES) {
-      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).joinPart).toBe(mode);
+      expect(load(`{ "joinPart": "${mode}", "servers": [] }`).display.joinPart).toBe(mode);
     }
-    expect(load('{ "servers": [] }').joinPart).toBe("all");
-    expect(load(null).joinPart).toBe("all");
+    expect(load('{ "servers": [] }').display.joinPart).toBe("all");
+    expect(load(null).display.joinPart).toBe("all");
   });
 
   test("any other value is a ConfigError", () => {
@@ -373,12 +393,32 @@ describe("the joinPart setting", () => {
   });
 });
 
+test("null is the same as leaving out joinPart, density, images.preview and a server's authMethod", () => {
+  const config = load(
+    '{ "joinPart": null, "density": null, "images": { "preview": null }, "servers": [{ "host": "irc.example", "authMethod": null }] }',
+  );
+  expect([config.display.joinPart, config.display.density, config.images.preview]).toEqual(["all", "auto", "click"]);
+  expect(config.servers[0]!.authMethod).toBeUndefined();
+});
+
+describe("the display keys App takes", () => {
+  test("come together in one object, with the defaults for the keys the file leaves out", () => {
+    expect(load('{ "density": "compact", "servers": [] }').display).toEqual({ ...DEFAULT_APP_DISPLAY, density: "compact" });
+  });
+
+  test("are read from any object that has some of them, such as the state a hot reload keeps", () => {
+    // A state from before "display" has the keys at the top level, one of them unset.
+    const old = { version: 3, nickColumnMax: 24, joinPart: "smart" as const, density: undefined };
+    expect(appDisplay(old)).toEqual({ ...DEFAULT_APP_DISPLAY, nickColumnMax: 24, joinPart: "smart" });
+  });
+});
+
 describe("the density setting", () => {
   test("comes from the file, and is \"auto\" when missing", () => {
-    expect(load('{ "density": "compact", "servers": [] }').density).toBe("compact");
-    expect(load('{ "density": "comfortable", "servers": [] }').density).toBe("comfortable");
-    expect(load('{ "servers": [] }').density).toBe("auto");
-    expect(load(null).density).toBe("auto");
+    expect(load('{ "density": "compact", "servers": [] }').display.density).toBe("compact");
+    expect(load('{ "density": "comfortable", "servers": [] }').display.density).toBe("comfortable");
+    expect(load('{ "servers": [] }').display.density).toBe("auto");
+    expect(load(null).display.density).toBe("auto");
   });
 
   test("any other value is a ConfigError", () => {

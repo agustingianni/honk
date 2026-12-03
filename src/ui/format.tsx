@@ -2,6 +2,7 @@ import { TextAttributes } from "@opentui/core";
 import { useMemo, type ReactNode } from "react";
 import { theme, themeGeneration, useThemeVersion } from "../theme.ts";
 import { readableOn } from "../themes/scheme.ts";
+import { stripIrcFormatting } from "../notify.ts";
 import { safeLinkUrl } from "../openUrl.ts";
 import { cellWidth, truncate } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
@@ -73,6 +74,10 @@ function readableColor(color: string): string {
   return readable;
 }
 
+/**
+ * A run of text with one look. With parseIrcText's `lineBreaks`, a segment whose
+ * text is "\n" is a line break: code that counts cells or cuts text must expect it.
+ */
 export interface FormattedSegment {
   text: string;
   fg?: string;
@@ -156,8 +161,12 @@ function splitSegmentUrls(seg: FormattedSegment): FormattedSegment[] {
  * Parses mIRC formatting codes (\x02 bold, \x1D italic, \x1F underline,
  * \x1E strikethrough, \x11 monospace, \x16 reverse, \x03 color, \x04 hex color,
  * \x0F reset) and splits out URLs.
+ *
+ * The "\n" of a draft/multiline message shows as a space, so the text stays on one
+ * row (a notification, the topic). With `lineBreaks`, for a chat line, see parseLines.
  */
-export function parseIrcText(input: string): FormattedSegment[] {
+export function parseIrcText(input: string, o: { lineBreaks?: boolean } = {}): FormattedSegment[] {
+  if (o.lineBreaks && input.includes("\n")) return parseLines(input);
   const rawSegments: FormattedSegment[] = [];
   let bold = false;
   let italic = false;
@@ -281,6 +290,27 @@ export function parseIrcText(input: string): FormattedSegment[] {
     finalSegments.push(...splitSegmentUrls(seg));
   }
   return finalSegments;
+}
+
+/**
+ * The lines of a draft/multiline message, each parsed on its own and joined with a
+ * "\n" segment. So formatting ends at a line break: each line of the batch starts
+ * fresh for a client without draft/multiline, and honk shows what it shows. A
+ * draft/multiline-concat part continues its line, so formatting runs on across it.
+ * Blank lines at the start and the end go, and a run of them shows as one, so a batch
+ * of blank lines can't push the chat off the screen.
+ *
+ *   "\x02a\n\n\n\nb\n" -> [{ "a", bold }, { "\n" }, { "\n" }, { "b" }]
+ */
+function parseLines(input: string): FormattedSegment[] {
+  const kept: string[] = [];
+  for (const line of input.split("\n")) {
+    // A blank line is kept as "", once per run, and never first.
+    if (stripIrcFormatting(line).trim() !== "") kept.push(line);
+    else if (kept.length > 0 && kept.at(-1) !== "") kept.push("");
+  }
+  if (kept.at(-1) === "") kept.pop();
+  return kept.flatMap((line, i) => (i > 0 ? [{ text: "\n" }, ...parseIrcText(line)] : parseIrcText(line)));
 }
 
 /**
