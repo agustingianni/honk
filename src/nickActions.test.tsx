@@ -148,3 +148,19 @@ test("a right-click on a row of the menu runs nothing: only a left-click picks a
   await click(app, "Message alice");
   await app.screenUntil(() => manager.getSnapshot().active?.buffer === "alice");
 });
+
+test("a right-click on a nick inside a message, or in a /me line, opens that nick's actions", async () => {
+  const app = await inRust();
+  irc.say("dave", "#rust", "ask alice about it");
+  // The user list row comes first on screen, then the nick in the text.
+  const menu = await click(app, "alice", MouseButtons.RIGHT, 1);
+  expect(menu).toContain("Message alice");
+  expect(menu).toContain("Whois alice");
+  expect(manager.getSnapshot().servers[0]?.buffers["alice"]).toBeUndefined();
+  await app.escape();
+
+  irc.say("alice", "#rust", "waves", { ctcp: "ACTION" });
+  // "* alice waves": the third alice on screen.
+  await app.screenUntil((s) => s.includes("waves"));
+  expect(await click(app, "alice", MouseButtons.RIGHT, 2)).toContain("Whois alice");
+});

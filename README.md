@@ -1508,8 +1508,9 @@ click never drops all of its channels. A channel or DM also shows a pin mark
 retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
 `--ascii`) in place of its status under the mouse.
 
-A right-click on a nick, in the user list or as the sender of someone else's
-message, opens the omnibox with that nick's actions: Message (open the DM),
+A right-click on a nick, in the user list, as the sender of someone else's
+message, or inside a message (`ask alice`, `* alice waves`), opens the omnibox
+with that nick's actions: Message (open the DM),
 Whois, Search their messages in the log (`from:alice on:libera`), Send a File
 (when DCC is on; you type the path next), and Ignore or Unignore.
 

@@ -1,4 +1,11 @@
-import type { CliRenderer, MouseEvent, MousePointerStyle, Selection, TextRenderable } from "@opentui/core";
+import {
+  type CliRenderer,
+  MouseButton,
+  type MouseEvent,
+  type MousePointerStyle,
+  type Selection,
+  type TextRenderable,
+} from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { indexAtCell } from "./display.ts";
@@ -403,7 +410,10 @@ type NameTextProps = {
  * A line of chat whose nicks and channel names work like links: under the
  * mouse a name is underlined and the pointer is a hand, and a plain click
  * opens a DM with the nick or joins the channel. The text is drawn as usual,
- * not as terminal links, so the terminal's own Cmd+click never sees them.
+ * not as terminal links, so the terminal's own Cmd+click never sees them. A
+ * right-click on a nick opens its actions (`names.nickMenu`, #27) at once: the
+ * right button selects no text, and the menu only lists actions, so it needs
+ * none of the guards below.
  *
  * Names come from other people's messages, so a click guards like LinkArea:
  * the same name must be under the mouse at press and at release, a click that
@@ -444,7 +454,12 @@ export function NameText({
       onMouseOut={clear}
       onMouseDown={(event) => {
         open.cancel();
-        pressed.current = at(event);
+        const name = at(event);
+        if (event.button === MouseButton.RIGHT) {
+          if (name?.kind === "nick") names.nickMenu?.(name.name);
+          return;
+        }
+        pressed.current = name;
       }}
       onMouseUp={(event) => {
         const before = pressed.current;
