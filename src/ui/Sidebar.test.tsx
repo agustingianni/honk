@@ -87,6 +87,14 @@ test("a row under the mouse shows its close mark in place of the unread count", 
   expect(row).not.toContain("3");
 });
 
+test("#493: a channel with unread lines draws its name bright under the mouse", async () => {
+  const s = await render(lab("connected"));
+  expect((await s.colorOf("rust")).equals(parseColor(theme.fgPrimary))).toBe(true);
+  const y = await s.rowOf("#rust");
+  await act(() => s.mockMouse.moveTo(3, y));
+  expect((await s.colorOf("rust")).equals(parseColor(theme.fgBright))).toBe(true);
+});
+
 test("a channel or DM under the mouse shows its pin mark before the close mark", async () => {
   const s = await render(lab("connected"));
   const y = await s.rowOf("#rust");

@@ -25,6 +25,8 @@ import {
 } from "./scheme.ts";
 import { tempDir } from "../testTempDir.ts";
 import { rowLabelColor } from "../ui/matchList.tsx";
+import { bufferNameColor } from "../ui/Sidebar.tsx";
+import { buffer } from "../testFixtures.ts";
 
 // A valid Base16 palette (Catppuccin Mocha).
 const PALETTE16 = {
@@ -33,6 +35,9 @@ const PALETTE16 = {
   base08: "#f38ba8", base09: "#fab387", base0A: "#f9e2af", base0B: "#a6e3a1",
   base0C: "#94e2d5", base0D: "#89b4fa", base0E: "#cba6f7", base0F: "#f2cdcd",
 };
+
+/** A channel with unread lines: the sidebar draws its name in the text color. */
+const UNREAD_CHANNEL = buffer("#rust", { unread: 3 });
 
 const ACCENTS = ["accent", "accentAlt", "red", "green", "yellow", "cyan", "orange"] as const;
 
@@ -73,13 +78,15 @@ describe("bundled themes", () => {
         ["chat", t.fgPrimary, t.bgBase],
         ["mention", t.fgBright, t.bgMention],
         ["sidebar", t.fgPrimary, t.bgSidebar],
+        ["sidebar channel under the mouse", bufferNameColor(t, UNREAD_CHANNEL, "hovered"), t.bgRowHover],
         ["active channel", t.fgBright, t.bgActiveRow],
         ["nicklist", t.fgPrimary, t.bgNicklist],
         ["topic bar", t.fgPrimary, t.bgHeader],
         ["status bar", t.fgPrimary, t.bgFooter],
         ["input bar", t.fgBright, t.bgInput],
-        ["omnibox row", rowLabelColor(t, false), t.bgOverlay],
-        ["selected omnibox row", rowLabelColor(t, true), t.bgOverlaySel],
+        ["omnibox row", rowLabelColor(t, "plain"), t.bgOverlay],
+        ["omnibox row under the mouse", rowLabelColor(t, "hovered"), t.bgOverlayHover],
+        ["selected omnibox row", rowLabelColor(t, "selected"), t.bgOverlaySel],
       ] as const) {
         expect(contrast(fg, bg), label).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
       }

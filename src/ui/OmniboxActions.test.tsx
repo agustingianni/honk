@@ -156,6 +156,31 @@ test("#73: the selected row draws its label bright, the others in the text color
   expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
 });
 
+test("#493: the row under the mouse draws its label bright", async () => {
+  const { renderOnce, captureCharFrame, captureSpans, mockInput, mockMouse, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false)], [], [])} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText(">channel"));
+  const render = async () => {
+    await act(async () => {
+      await renderOnce();
+    });
+    return captureCharFrame().split("\n");
+  };
+  const fgOf = (text: string) => {
+    const span = captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
+    if (!span) throw new Error(`"${text}" is not on screen`);
+    return span.fg;
+  };
+  const y = (await render()).findIndex((l) => l.includes("Set Topic"));
+  expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
+  await act(() => mockMouse.moveTo(10, y));
+  await render();
+  expect(fgOf("Set Topic").equals(parseColor(theme.fgBright))).toBe(true);
+});
+
 test("Join a Channel... on a server's row puts that server's + Join row first (#497)", async () => {
   const beta = testServer("beta");
   addBuffer(beta, buffer(STATUS_BUFFER));

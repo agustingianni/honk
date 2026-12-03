@@ -1073,23 +1073,28 @@ export function Omnibox({
                   if (event.button === MouseButton.LEFT) select(item);
                 }}
               >
-                <text>
-                  <MatchLabel
-                    label={label}
-                    full={item.label}
-                    highlights={item.highlights}
-                    color={item.labelColor}
-                    selected={isSel}
-                  />
-                </text>
+                {(hovered) => (
+                  <>
+                    <text>
+                      <MatchLabel
+                        label={label}
+                        full={item.label}
+                        highlights={item.highlights}
+                        color={item.labelColor}
+                        selected={isSel}
+                        hovered={hovered}
+                      />
+                    </text>
 
-                <text>
-                  {detail ? <span fg={theme.fgMuted}>{detail}</span> : null}
-                  {item.hint ? (
-                    <span fg={theme.cyan}> {item.hint}</span>
-                  ) : null}
-                  {item.badge ? <BadgeText badge={item.badge} surface={theme.bgOverlay} /> : null}
-                </text>
+                    <text>
+                      {detail ? <span fg={theme.fgMuted}>{detail}</span> : null}
+                      {item.hint ? (
+                        <span fg={theme.cyan}> {item.hint}</span>
+                      ) : null}
+                      {item.badge ? <BadgeText badge={item.badge} surface={theme.bgOverlay} /> : null}
+                    </text>
+                  </>
+                )}
               </Clickable>
             );
           })
