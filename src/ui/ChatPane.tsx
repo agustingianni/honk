@@ -361,7 +361,11 @@ export const MessageRow = memo(function MessageRow({
     }
   }
 
-  if (highlighted) bg = theme.bgOverlaySel;
+  if (highlighted) {
+    bg = theme.bgOverlaySel;
+    // Plain text is too faint on the selection in some themes: bright, as in the omnibox (#73).
+    if (textFg === theme.fgPrimary) textFg = theme.fgBright;
+  }
 
   // After the message, so its words are not names.
   const notSent = msg.delivery === "failed" && <span fg={theme.red}> (not sent)</span>;

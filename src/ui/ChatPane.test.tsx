@@ -2,11 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { cellWidth } from "./display.ts";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
-import { TextAttributes, type MousePointerStyle } from "@opentui/core";
+import { parseColor, TextAttributes, type MousePointerStyle } from "@opentui/core";
 import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
+import { theme } from "../theme.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
@@ -1597,4 +1598,22 @@ describe("asking before a big paste", () => {
       pane.destroy();
     }
   });
+});
+
+test("#73: a search hit draws its text bright on the selection color, other lines in the text color", async () => {
+  const pane = await renderPane({ messages: [message(1), message(2)] }, 60, {
+    jump: { lineId: "m1", onBack: () => {} },
+  });
+  try {
+    const span = (text: string) => {
+      const found = pane.captureSpans().lines.flatMap((l) => l.spans).find((sp) => sp.text.includes(text));
+      if (!found) throw new Error(`"${text}" is not on screen`);
+      return found;
+    };
+    expect(span("line 1").bg.equals(parseColor(theme.bgOverlaySel))).toBe(true);
+    expect(span("line 1").fg.equals(parseColor(theme.fgBright))).toBe(true);
+    expect(span("line 2").fg.equals(parseColor(theme.fgPrimary))).toBe(true);
+  } finally {
+    pane.destroy();
+  }
 });
