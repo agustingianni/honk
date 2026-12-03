@@ -147,3 +147,17 @@ test("the WHO after a join waits behind the lines you type, as History does", as
   expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeGreaterThan(-1);
   expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order.indexOf("WHO #rust"));
 }, 15000);
+
+test("with WHOX, the end of honk's own WHO does not answer a /who you typed meanwhile", async () => {
+  irc = await FakeIrcd.start();
+  irc.whox = true;
+  await start(irc);
+  // Honk's WHOX reply ends with a 315 for #honk, then the reply to your /who.
+  m.handleInput("/who #honk");
+  irc.sendRaw(`:fake.irc 354 goose ${WHOX_TOKEN} #honk ~a fake.host alice H@ 0 :alice`);
+  irc.sendRaw(":fake.irc 315 goose #honk :End of /WHO list.");
+  await until(() => irc.received.filter((l) => l.command === "WHO").length === 2);
+  const lines = () => Object.values(server().buffers).flatMap((b) => b.messages.map((x) => x.text));
+  await until(() => lines().some((t) => t.startsWith("#honk: ")));
+  expect(lines().filter((t) => t.includes("No one matches"))).toEqual([]);
+});

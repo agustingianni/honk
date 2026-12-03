@@ -310,6 +310,11 @@ interface ServerControl {
   /** The rows (352) of the WHO reply arriving, until its 315. */
   whoRows: WhoRow[];
   /**
+   * A 354 with honk's token came since the last 315: the next 315 ends honk's own WHOX
+   * after a join, not a /who you typed. A server answers one command at a time.
+   */
+  inOwnWhox: boolean;
+  /**
    * Channels (by nameKey) you /cycle, until the server answers the JOIN: their PART
    * keeps the buffer open, and a refused JOIN marks it as left. The key is in joinKeys.
    */
@@ -398,6 +403,7 @@ function createControl(): ServerControl {
     pendingWhois: new Set(),
     asked: new AskedReplies(),
     whoRows: [],
+    inOwnWhox: false,
     cycling: new Set(),
     topicOnJoin: new Set(),
     historyRequests: [],
@@ -1029,6 +1035,7 @@ export class IrcManager {
     ctrl.pendingWhois.clear();
     ctrl.asked.clear();
     ctrl.whoRows = [];
+    ctrl.inOwnWhox = false;
     ctrl.cycling.clear();
     ctrl.motdAsked = false;
     ctrl.awayAsked = undefined;
@@ -2381,12 +2388,18 @@ export class IrcManager {
         const row = whoxRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
         // Another token: someone's /raw WHO. It shows as any other reply.
         if (!row) break;
+        ctrl.inOwnWhox = true;
         return this.onWhoRow(serverId, conn, row);
       }
       case "315": {
         const mask = args[0] ?? "";
         const rows = ctrl.whoRows;
         ctrl.whoRows = [];
+        // The end of honk's own WHOX: it answers no /who of yours.
+        if (ctrl.inOwnWhox) {
+          ctrl.inOwnWhox = false;
+          return;
+        }
         if (ctrl.asked.answered("who", this.key(serverId, mask))) {
           this.showReply(serverId, whoLines(mask, rows), this.replyWhere(serverId, mask));
         }
