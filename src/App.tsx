@@ -627,6 +627,7 @@ export function App({
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
             initialNick={omnibox.nick}
+            dcc={snapshot.dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}
             logSearch={logSearch}

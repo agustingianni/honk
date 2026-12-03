@@ -233,17 +233,35 @@ export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: bo
   return !isOnline(server);
 }
 
+/** The server's PREFIX as mode letters and their symbols: "(ov)@+" until it sends one. */
+function prefixOf(server: ServerState): { modes: string; symbols: string } {
+  return parsePrefix(server.modeSyntax?.prefix ?? DEFAULT_PREFIX);
+}
+
+/** The rank symbol of channel mode `mode` on this server: "o" -> "@". Undefined when it has none, as "h" on many servers. */
+export function rankSymbol(server: ServerState, mode: string): string | undefined {
+  const { modes, symbols } = prefixOf(server);
+  const at = modes.indexOf(mode);
+  return at === -1 ? undefined : symbols[at];
+}
+
 /**
- * True if you are an operator of channel `name`: your rank in its user list is "@" (+o)
- * or one above it, such as "~" or "&". A halfop ("%") or voice ("+") is not.
+ * What you may do to others in channel `name`, from your rank in its user list: "op"
+ * for "@" (+o) or a rank above it, such as "~" or "&"; "halfop" for "%" (+h). Voice
+ * ("+") or no rank: undefined.
  */
-export function isChannelOperator(server: ServerState, name: string): boolean {
+export function channelPower(server: ServerState, name: string): "op" | "halfop" | undefined {
   const buf = server.buffers[bufferKey(server, name)];
-  if (buf?.kind !== "channel") return false;
+  if (buf?.kind !== "channel") return undefined;
   const me = buf.users.find((u) => sameNick(u.nick, server.nick, casemappingOf(server)));
-  const { modes, symbols } = parsePrefix(server.modeSyntax?.prefix ?? DEFAULT_PREFIX);
+  const { modes, symbols } = prefixOf(server);
   const rank = me?.prefix ? symbols.indexOf(me.prefix) : -1;
-  return rank !== -1 && rank <= modes.indexOf("o");
+  if (rank === -1) return undefined;
+  const at = (mode: string) => {
+    const i = modes.indexOf(mode);
+    return i !== -1 && rank <= i;
+  };
+  return at("o") ? "op" : at("h") ? "halfop" : undefined;
 }
 
 /** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */

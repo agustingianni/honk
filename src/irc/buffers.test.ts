@@ -4,12 +4,13 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
-  isChannelOperator,
+  channelPower,
   makeMessage,
   MAX_MESSAGES,
   mergeBuffers,
   placeLine,
   placeOwnLine,
+  rankSymbol,
   removeBuffer,
   renameBuffer,
 } from "./buffers.ts";
@@ -130,21 +131,27 @@ describe("makeMessage", () => {
   });
 });
 
-describe("isChannelOperator", () => {
+describe("channelPower and rankSymbol", () => {
+  const owners = { modeSyntax: { prefix: "(qaohv)~&@%+", chanmodes: "" } };
   const inRust = (prefix: string, extra: Partial<ServerState> = {}) =>
     testServer("lab", [testBuffer("#rust", { users: [{ prefix, nick: "Goose" }, { prefix: "@", nick: "alice" }] })], extra);
 
-  test("is true for @ and the ranks above it, false for + and %", () => {
-    const owners = { modeSyntax: { prefix: "(qaohv)~&@%+", chanmodes: "" } };
-    expect(isChannelOperator(inRust("@"), "#rust")).toBe(true);
-    expect(isChannelOperator(inRust("~", owners), "#rust")).toBe(true);
-    expect(isChannelOperator(inRust("%", owners), "#rust")).toBe(false);
-    expect(isChannelOperator(inRust("+"), "#rust")).toBe(false);
-    expect(isChannelOperator(inRust(""), "#rust")).toBe(false);
+  test("is op for @ and the ranks above it, halfop for %, nothing for + or no rank", () => {
+    expect(channelPower(inRust("@"), "#rust")).toBe("op");
+    expect(channelPower(inRust("~", owners), "#rust")).toBe("op");
+    expect(channelPower(inRust("%", owners), "#rust")).toBe("halfop");
+    expect(channelPower(inRust("+"), "#rust")).toBeUndefined();
+    expect(channelPower(inRust(""), "#rust")).toBeUndefined();
   });
 
-  test("finds your nick in any case, and is false outside a channel", () => {
-    expect(isChannelOperator(inRust("@"), "#RUST")).toBe(true);
-    expect(isChannelOperator(inRust("@"), "#go")).toBe(false);
+  test("finds your nick in any case, and is nothing outside a channel", () => {
+    expect(channelPower(inRust("@"), "#RUST")).toBe("op");
+    expect(channelPower(inRust("@"), "#go")).toBeUndefined();
+  });
+
+  test("rankSymbol reads the server's PREFIX", () => {
+    expect(rankSymbol(inRust(""), "o")).toBe("@");
+    expect(rankSymbol(inRust(""), "h")).toBeUndefined();
+    expect(rankSymbol(inRust("", owners), "h")).toBe("%");
   });
 });

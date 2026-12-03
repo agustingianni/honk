@@ -310,7 +310,13 @@ export interface ChatMessage {
 }
 
 export interface NickEntry {
+  /** The highest rank, such as "@", shown before the nick; "" for none. */
   prefix: string;
+  /**
+   * Every rank the user has, in any order, such as "@+", when there is more than
+   * `prefix` (the server sends them all with multi-prefix). The nick menu reads it (#27).
+   */
+  ranks?: string;
   nick: string;
   /** A bot (#378): the user list marks it. See UserLists.markBot. */
   bot?: boolean;
@@ -466,4 +472,6 @@ export interface StoreSnapshot {
    * server added. See IrcManager.addAppNotice.
    */
   notices: ChatMessage[];
+  /** DCC is on ("dcc": { "enabled": true }), so the nick menu offers to send a file. */
+  dcc: boolean;
 }

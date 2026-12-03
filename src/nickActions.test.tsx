@@ -3,6 +3,7 @@ import { type MouseButton, MouseButtons } from "@opentui/core/testing";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
+import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
@@ -21,10 +22,10 @@ afterEach(async () => {
 });
 
 /** honk as "goose" in #rust on "alpha", with alice there, and the App on screen. */
-async function inRust() {
+async function inRust({ dcc = false } = {}) {
   irc = await FakeIrcd.start({ network: "alpha" });
   irc.setUsers("#rust", ["alice"]);
-  manager = new IrcManager();
+  manager = new IrcManager(dcc ? { dcc: { ...DEFAULT_DCC, enabled: true } } : {});
   manager.addServer({
     id: "alpha",
     name: "alpha",
@@ -80,7 +81,7 @@ test("a left-click on a user list row still opens the DM", async () => {
   expect(await app.screen()).not.toContain("Whois alice");
 });
 
-test("as an operator of the channel, the actions add Op, Deop, Voice, Devoice, Kick and Ban", async () => {
+test("as an operator of the channel, the actions add Op, Voice, Kick, Ban and Kickban", async () => {
   const app = await inRust();
   expect(await rightClick(app, "alice")).not.toContain("Kick alice");
   await app.escape();
@@ -88,9 +89,28 @@ test("as an operator of the channel, the actions add Op, Deop, Voice, Devoice, K
   irc.op("#rust", "goose");
   await app.screenUntil((s) => s.includes("@goose"));
   const screen = await rightClick(app, "alice");
-  for (const verb of ["Message", "Whois", "Ignore", "Op", "Deop", "Voice", "Devoice", "Kick", "Ban"]) {
+  for (const verb of ["Message", "Whois", "Ignore", "Op", "Voice", "Kick", "Ban", "Kickban"]) {
     expect(screen).toContain(`${verb} alice`);
   }
+  // She has no rank to take.
+  expect(screen).not.toContain("Deop alice");
+});
+
+test("Search alice's messages opens the log search with from: and on: typed", async () => {
+  const app = await inRust();
+  await rightClick(app, "alice");
+  expect(await click(app, "Search alice's messages")).toContain("from:alice on:alpha");
+});
+
+test("with DCC on, Send a File fills in /dcc send for the path", async () => {
+  const app = await inRust({ dcc: true });
+  expect(await rightClick(app, "alice")).toContain("Send a File to alice...");
+  expect(await click(app, "Send a File to alice...")).toContain("/dcc send alice");
+});
+
+test("with DCC off, there is no Send a File", async () => {
+  const app = await inRust();
+  expect(await rightClick(app, "alice")).not.toContain("Send a File");
 });
 
 test("Kick runs in the channel that was clicked", async () => {

@@ -709,7 +709,7 @@ export class IrcManager {
   private netWatcher = new NetworkWatcher({
     onChange: (online) => this.handleNetworkChange(online),
   });
-  private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null, notices: [] };
+  private snapshot: StoreSnapshot = { servers: [], active: null, pins: [], update: null, notices: [], dcc: false };
   /** The Lines from honk while there is no server. Replaced, never changed: the snapshot shares it. See addAppNotice. */
   private notices: ChatMessage[] = [];
   private update: UpdateNotice | null = null;
@@ -1171,6 +1171,7 @@ export class IrcManager {
       pins: this.shownPins(),
       update: this.update,
       notices: this.notices,
+      dcc: this.dcc.enabled,
     };
     for (const listener of this.listeners) {
       listener();

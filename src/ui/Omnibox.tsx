@@ -17,7 +17,7 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, isChannelOperator, isOnline } from "../irc/buffers.ts";
+import { canPin, channelPower, isOnline, rankSymbol } from "../irc/buffers.ts";
 import { hasMask } from "../irc/ignore.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
@@ -107,6 +107,8 @@ interface OmniboxProps {
   initialChannels?: ChannelsOpen;
   /** Open on the actions for one nick: a right-click on it (#27). */
   initialNick?: NickMenu;
+  /** DCC is on: the nick actions offer to send a file. */
+  dcc?: boolean;
 }
 
 /** A nick that was right-clicked, in the user list or the chat of `buffer` (#27). */
@@ -117,42 +119,86 @@ export interface NickMenu {
   nick: string;
 }
 
-/** What the actions of nickActions do. */
-type NickActionHandlers = Pick<OmniboxProps, "onOpenDm" | "onRunCommandOn">;
+/** What the actions of nickActions do, and whether DCC is on. */
+interface NickActionContext extends Pick<OmniboxProps, "onOpenDm" | "onRunCommandOn"> {
+  /** Searches the Log with this text typed, such as "from:alice on:lab". */
+  onSearch: (text: string) => void;
+  /** Types this command in the omnibox, for the rest of it: "/dcc send alice ". */
+  onFill: (text: string) => void;
+  /** "dcc": { "enabled": true }: offer to send a file. */
+  dcc: boolean;
+}
 
 /**
- * The actions for a right-clicked nick, in this order: Message (open the DM), Whois,
- * Ignore or Unignore. In a channel where you are an operator, also Op, Deop, Voice,
- * Devoice, Kick and Ban. On your own nick, only Whois.
+ * The actions for a right-clicked nick (#27), in this order: Message (open the DM),
+ * Whois, Search their messages, Send a File (when DCC is on), Ignore or Unignore. In a
+ * channel where you are an operator, also Op or Deop, Halfop or Dehalfop (when the
+ * server has halfops), Voice or Devoice, Kick, Ban and Kickban. A halfop gets only Voice
+ * or Devoice and Kick. On your own nick, only Whois.
  *
- *   alice in #rust, where you have "@" -> Message alice, Whois alice, Ignore alice,
- *     Op alice, Deop alice, Voice alice, Devoice alice, Kick alice, Ban alice
+ *   alice (voiced) in #rust, where you have "@" -> Message alice, Whois alice,
+ *     Search alice's messages, Ignore alice, Op alice, Devoice alice, Kick alice,
+ *     Ban alice, Kickban alice
  */
-export function nickActions(menu: NickMenu, server: ServerState, handlers: NickActionHandlers): OmniboxItem[] {
+export function nickActions(menu: NickMenu, server: ServerState, ctx: NickActionContext): OmniboxItem[] {
   const { nick, buffer } = menu;
   /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
-  const row = (verb: string, detail = server.name): OmniboxItem => ({
+  const row = (verb: string, detail = server.name, command = `/${verb.toLowerCase()} ${nick}`): OmniboxItem => ({
     id: `nick-${verb.toLowerCase()}`,
     label: `${verb} ${nick}`,
     detail,
-    onSelect: () => handlers.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
+    onSelect: () => ctx.onRunCommandOn(server.id, command, buffer),
   });
   const whois = row("Whois");
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
   const rows: OmniboxItem[] = [
-    { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => handlers.onOpenDm(server.id, nick) },
+    { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
     whois,
+    {
+      id: "nick-search",
+      label: `Search ${nick}'s messages`,
+      detail: "the log",
+      keepOpen: true,
+      onSelect: () => ctx.onSearch(`from:${nick} on:${server.id}`),
+    },
   ];
+  if (ctx.dcc) {
+    rows.push({
+      id: "nick-dcc-send",
+      label: `Send a File to ${nick}...`,
+      detail: "DCC",
+      keepOpen: true,
+      onSelect: () => ctx.onFill(`/dcc send ${nick} `),
+    });
+  }
   // The ignore list is kept in the config of a real server; the demo has none.
   if (server.config.host) {
     const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
     rows.push(row(ignored ? "Unignore" : "Ignore"));
   }
-  if (isChannelOperator(server, buffer)) {
-    for (const verb of ["Op", "Deop", "Voice", "Devoice", "Kick", "Ban"]) {
-      rows.push(row(verb, buffer));
-    }
+  const power = channelPower(server, buffer);
+  if (!power) return rows;
+  // Every rank she has: with multi-prefix, `prefix` shows only the highest.
+  const target = server.buffers[buffer]?.users.find((u) => sameNick(u.nick, nick, server.casemapping));
+  const ranks = target?.ranks ?? target?.prefix ?? "";
+  /**
+   * One row that gives or takes the rank of `mode`, from whether she has it: "Op alice"
+   * runs /op, "Deop alice" /deop. Halfops have no command of their own: /mode +h.
+   */
+  const toggle = (mode: string, give: string) => {
+    const symbol = rankSymbol(server, mode);
+    if (!symbol) return;
+    const has = ranks.includes(symbol);
+    const verb = has ? `De${give.toLowerCase()}` : give;
+    rows.push(row(verb, buffer, mode === "h" ? `/mode ${has ? "-" : "+"}h ${nick}` : undefined));
+  };
+  if (power === "op") {
+    toggle("o", "Op");
+    toggle("h", "Halfop");
   }
+  toggle("v", "Voice");
+  rows.push(row("Kick", buffer));
+  if (power === "op") rows.push(row("Ban", buffer), row("Kickban", buffer));
   return rows;
 }
 
@@ -447,6 +493,7 @@ export function Omnibox({
   onJoinChannel,
   initialChannels,
   initialNick,
+  dcc = false,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
     initialNick ? "nick" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
@@ -596,10 +643,20 @@ export function Omnibox({
   const nickServer = initialNick && servers.find((s) => s.id === initialNick.serverId);
   const nickView = useMemo<ListView | undefined>(() => {
     if (mode !== "nick" || !initialNick || !nickServer) return undefined;
-    const rows = nickActions(initialNick, nickServer, { onOpenDm, onRunCommandOn });
+    const rows = nickActions(initialNick, nickServer, {
+      onOpenDm,
+      onRunCommandOn,
+      onSearch: openSearch,
+      // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
+      onFill: (text) => {
+        setMode("main");
+        setQuery(text);
+      },
+      dcc,
+    });
     return { items: rankActions(query.trim(), rows), more: 0, note: ["No matching actions"] };
-    // themeVersion: the rows carry theme colors.
-  }, [mode, initialNick, nickServer, query, onOpenDm, onRunCommandOn, themeVersion]);
+    // themeVersion: the rows carry theme colors. openSearch and setQuery only call state setters.
+  }, [mode, initialNick, nickServer, query, onOpenDm, onRunCommandOn, dcc, themeVersion]);
 
   const mainList = useMemo<ListView | undefined>(() => {
     if (mode === "search" || mode === "channels" || mode === "nick") return undefined;
