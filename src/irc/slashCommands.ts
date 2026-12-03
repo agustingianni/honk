@@ -92,10 +92,12 @@ function dccTargetText(target: string): string {
   return `${target} is a DCC chat: type in its buffer to talk there.`;
 }
 
-/** The mode each of /op, /deop, /voice, /devoice and /ban, /unban gives or takes. */
+/** The mode each of /op, /deop, /halfop, /dehalfop, /voice, /devoice and /ban, /unban gives or takes. */
 const MODE_COMMANDS: Readonly<Record<string, string>> = {
   op: "+o",
   deop: "-o",
+  halfop: "+h",
+  dehalfop: "-h",
   voice: "+v",
   devoice: "-v",
   ban: "+b",
@@ -746,6 +748,8 @@ export class Commands {
 
       case "op":
       case "deop":
+      case "halfop":
+      case "dehalfop":
       case "voice":
       case "devoice":
       case "ban":
@@ -753,6 +757,10 @@ export class Commands {
         if (!session || !server) return refuse(notConnectedText(server));
         if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
         if (args.length === 0) return refuse(usage(cmd));
+        // Many servers have no halfops: PREFIX says which ranks there are.
+        if ((cmd === "halfop" || cmd === "dehalfop") && !session.isupport.prefixModes.includes("h")) {
+          return refuse(`${server.name} has no halfops.`);
+        }
         const host = (nick: string) => this.host.hostOf(server.id, nick);
         const targets =
           cmd === "ban" ? args.map((a) => banMask(a, host(a))) : cmd === "unban" ? args.flatMap((a) => unbanMasks(a, host(a))) : args;
