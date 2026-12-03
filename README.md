@@ -1834,6 +1834,34 @@ refuse it: NAT, a bouncer or IPv6 make that normal, and a cloak such as
 honk does not support DCC RESUME, receiving with passive DCC (an offer with
 port 0), or encrypted DCC (SSEND, SCHAT).
 
+### Typing
+
+When someone in a channel or DM types, and their client sends typing notices
+(Goguma, gamja and senpai do), honk shows it at the right end of the input
+line, dimmed:
+
+```
+  libera/#honk > hello wor_              alice is typing
+```
+
+The text you type comes first: when it reaches the notice, the notice hides
+until there is room again. A notice shows for 6 seconds after the last
+"typing" from that person, or 30 seconds after "paused", and goes away at once
+when they send their message, stop, leave or quit.
+
+honk sends no typing notices of its own unless you add this to the top level
+of the config file:
+
+```json
+{ "sendTyping": true, "servers": [] }
+```
+
+Then honk tells the channel or DM you type in that you are typing, at most
+once every 3 seconds, and that you stopped when you clear the input without
+sending. It tells nothing while you type a slash command, and nothing to a
+server whose `CLIENTTAGDENY` blocks the `+typing` tag. Changing the key needs
+a restart of honk.
+
 ### What honk tells other people
 
 A feature that tells other people something about you is off by default, and
@@ -1844,7 +1872,7 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | VERSION    | honk's version and website, nothing about your OS        | `"ctcpReplies": false` turns all CTCP replies off |
 | PING       | your own text back                                       | `"ctcpReplies": false`                      |
 | TIME       | the time in UTC; your local time only with the key       | `"ctcpTime": "local"`                       |
-| Typing     | nothing: honk sends no typing notices                    | none yet                                    |
+| Typing     | nothing; with the key, that you are typing in a channel or DM, and when you stop | `"sendTyping": true`         |
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
 | Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |

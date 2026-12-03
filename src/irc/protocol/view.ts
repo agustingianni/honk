@@ -49,6 +49,11 @@ export type Known =
    * means never read.
    */
   | { readonly type: "markread"; readonly target: string; readonly time: number | undefined }
+  /**
+   * A TAGMSG: client-only tags with no text (IRCv3 message-tags), such as `+typing`.
+   * The tags are on the Message.
+   */
+  | { readonly type: "tagmsg"; readonly from: string; readonly target: string }
   | { readonly type: "error"; readonly text: string }
   /** `from`, an IRC operator or a server, wrote `text` to every user with +w. */
   | { readonly type: "wallops"; readonly from: string; readonly text: string }
@@ -115,6 +120,8 @@ export function view(m: Message): Known | undefined {
     case "MARKREAD":
       // "MARKREAD #honk timestamp=2026-11-26T22:14:03.120Z", or "*" for never read.
       return { type: "markread", target: param(m, 0), time: parseTimestampParam(m.params[1]) };
+    case "TAGMSG":
+      return { type: "tagmsg", from: nick, target: param(m, 0) };
     case "ERROR":
       return { type: "error", text: param(m, 0) };
     case "WALLOPS":

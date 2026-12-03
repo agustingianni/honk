@@ -288,6 +288,8 @@ export class FakeIrcd {
   loginRealname: string | null = null;
   /** CHANMODES in 005, such as libera's "eIbq,k,flj,CFLMPQScgimnprstuz". Null: none sent. */
   chanmodes: string | null = null;
+  /** CLIENTTAGDENY in 005, such as "*" or "*,-typing". Null: none sent. */
+  clientTagDeny: string | null = null;
   /** False: the welcome sends no 005, and a test sends its own with sendRaw. */
   sendIsupport = true;
   /** CHATHISTORY in 005: the most lines one reply holds. Replies hold at most this many. */
@@ -956,6 +958,8 @@ export class FakeIrcd {
     if ("bot" in tags && c.caps.has("message-tags")) all.bot = "";
     if (tags.label && c.caps.has("labeled-response")) all.label = tags.label;
     if ("draft/multiline-concat" in tags && c.caps.has("draft/multiline")) all["draft/multiline-concat"] = "";
+    // Client-only tags, such as +typing, pass through to a client with message-tags.
+    for (const [k, v] of Object.entries(tags)) if (k.startsWith("+") && c.caps.has("message-tags")) all[k] = v;
     const tagStr = Object.entries(all)
       .map(([k, v]) => (v ? `${k}=${v}` : k))
       .join(";");
@@ -1566,6 +1570,7 @@ export class FakeIrcd {
         ...(this.knock ? ["KNOCK"] : []),
         ...(this.whox ? ["WHOX"] : []),
         ...(this.botMode ? ["BOT=B"] : []),
+        ...(this.clientTagDeny === null ? [] : [`CLIENTTAGDENY=${this.clientTagDeny}`]),
         `CHANTYPES=# PREFIX=(ov)${PREFIXES} CHATHISTORY=${this.chathistoryLimit} ELIST=U SAFELIST :are supported by this server`,
       ].join(" "),
     );

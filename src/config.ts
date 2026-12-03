@@ -498,6 +498,10 @@ function readConfigFile(path: string): AppConfig | null {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
+  const sendTyping = parsed.sendTyping ?? undefined;
+  if (sendTyping !== undefined && typeof sendTyping !== "boolean") {
+    throw new ConfigError(`${path}: "sendTyping" must be true or false, not ${JSON.stringify(sendTyping)}`);
+  }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -589,6 +593,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpReplies,
     countBotUnread,
     ctcpTime,
+    sendTyping,
     timestamps,
     nickColumnMax,
     pasteConfirmLines,

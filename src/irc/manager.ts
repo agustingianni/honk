@@ -30,9 +30,11 @@ import {
   isDccName,
   isUserSender,
   parseCasemapping,
+  routeLine,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
+import { systemClock } from "../clock.ts";
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
@@ -74,6 +76,7 @@ import {
 } from "./history.ts";
 import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
+import { Typing, isTypingState } from "./typing.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
@@ -186,6 +189,7 @@ import {
   Session,
   type Batch,
   type Known,
+  type ViewOf,
   type Line,
   type Message,
   type ProtocolEvent,
@@ -626,6 +630,8 @@ export class IrcManager {
     log: (serverId, line) => this.logRecorder?.redact(serverId, line),
     emit: () => this.emit(),
   });
+  /** Who is typing in each Buffer, and your own typing notices. See typing.ts. */
+  private readonly typing: Typing;
   /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
   private readonly channelLists: ChannelLists;
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
@@ -792,6 +798,8 @@ export class IrcManager {
       highlights?: readonly string[];
       /** The "countBotUnread" of the config; true when unset. */
       countBotUnread?: boolean;
+      /** The "sendTyping" of the config: honk sends typing notices only when true. */
+      sendTyping?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
@@ -815,6 +823,17 @@ export class IrcManager {
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
     this.countBotUnread = options.countBotUnread ?? true;
+    const sendTyping = options.sendTyping === true;
+    this.typing = new Typing(
+      {
+        server: (serverId) => this.servers.get(serverId),
+        canSend: (serverId) => sendTyping && this.tagGoesThrough(serverId, "typing"),
+        send: (serverId, target, state) =>
+          void this.liveSession(serverId)?.send("TAGMSG", [target], { tags: { "+typing": state }, lane: "background" }),
+        emit: () => this.emit(),
+      },
+      systemClock,
+    );
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -1387,6 +1406,7 @@ export class IrcManager {
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
 
     let conn = this.conns.get(serverId);
     // A Session keeps its login. A /connect with another nick needs a new one. Else the
@@ -1492,6 +1512,7 @@ export class IrcManager {
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
 
     const conn = this.conns.get(serverId);
     // Sends QUIT when registered. The Session stays, with the channels to rejoin and
@@ -1683,6 +1704,7 @@ export class IrcManager {
     stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
     conn.users.clear();
 
     if (st.kind === "stopped") {
@@ -2098,7 +2120,8 @@ export class IrcManager {
           if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, msg.source ?? v.from, v.ctcp.text);
           return;
         }
-        return this.chat.privmsg(serverId, v, tags);
+        this.chat.privmsg(serverId, v, tags);
+        return this.typingEnds(serverId, v.from, v.target);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
@@ -2110,15 +2133,20 @@ export class IrcManager {
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
-        return this.chat.notice(serverId, v, tags);
+        this.chat.notice(serverId, v, tags);
+        return this.typingEnds(serverId, v.from, v.target);
+      case "tagmsg":
+        return this.onTagmsg(serverId, v, msg.tags, fresh);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
         if (fresh) conn.users.seen(msg.source);
         return;
       case "part":
+        this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit": {
+        this.typing.quit(serverId, v.nick);
         this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
         // A 731 that came before this QUIT waited for it. See monitor.ts.
         const offline = conn.monitor.quit(v.nick);
@@ -2126,10 +2154,13 @@ export class IrcManager {
         return;
       }
       case "kick":
+        this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick": {
         const own = this.same(serverId, v.from, ev.nickBefore);
         const ownText = own ? this.stopRegain(serverId, conn, v.to) : undefined;
+        // A new nick is someone else to Typing: its next notice shows the new one.
+        this.typing.quit(serverId, v.from);
         return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags, ownText);
       }
       case "rename":
@@ -2171,6 +2202,63 @@ export class IrcManager {
         if (!fresh || !this.same(serverId, v.nick, ev.ctx.nick)) return;
         return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", killText(v.by, v.reason)));
     }
+  }
+
+  /**
+   * A TAGMSG: client-only tags with no text (IRCv3 message-tags). Each tag honk knows
+   * goes to the module for it; the others are dropped.
+   *
+   *   @+typing=active :alice!a@h TAGMSG #honk   -> Typing: "alice is typing" in #honk
+   *
+   * Only for a Buffer that is open: a tag opens no DM. Not from your other clients,
+   * from an old line (a Bouncer's playback), or from someone you ignore.
+   */
+  private onTagmsg(serverId: string, v: ViewOf<"tagmsg">, tags: ReadonlyMap<string, string>, fresh: boolean): void {
+    if (!fresh || this.hidingLine || this.same(serverId, v.from, this.servers.get(serverId)?.nick)) return;
+    const buffer = this.senderBuffer(serverId, v.from, v.target);
+    if (buffer === undefined) return;
+    const typing = tags.get("+typing");
+    if (isTypingState(typing)) this.typing.received(serverId, buffer, v.from, typing);
+  }
+
+  /** A message from `from` to `target` ends their typing there (typing.md). */
+  private typingEnds(serverId: string, from: string, target: string): void {
+    const buffer = this.senderBuffer(serverId, from, target);
+    if (buffer !== undefined) this.typing.stopped(serverId, buffer, from);
+  }
+
+  /**
+   * The key of the open Buffer a line from `from` to `target` belongs to: the channel,
+   * also for "@#honk", or the DM with `from`. Undefined when that Buffer is not open.
+   */
+  private senderBuffer(serverId: string, from: string, target: string): string | undefined {
+    const server = this.servers.get(serverId);
+    if (!server || !from) return undefined;
+    const statusmsg = this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
+    const name = routeLine(target, "", from, false, statusmsg, server.chantypes).target;
+    const key = this.bufferKey(serverId, name);
+    return server.buffers[key] ? key : undefined;
+  }
+
+  /**
+   * True when a client-only tag such as "typing" can go to the server now: it is
+   * connected with message-tags, and its CLIENTTAGDENY does not block the tag.
+   */
+  private tagGoesThrough(serverId: string, tag: string): boolean {
+    const session = this.liveSession(serverId);
+    return session !== undefined && session.caps.has("message-tags") && session.isupport.allowsClientTag(tag);
+  }
+
+  /**
+   * The input of the active Buffer holds `text` now, after a change you typed. Sends
+   * your typing notices there with "sendTyping": true. See Typing.typed.
+   */
+  typed(text: string): void {
+    if (!this.active) return;
+    const { serverId, buffer } = this.active;
+    const kind = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind;
+    if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
+    this.typing.typed(serverId, buffer, text);
   }
 
   /** Your own JOIN: the focus, the "You joined" Line, and the channel's latest History. See Membership.join. */
@@ -3305,6 +3393,7 @@ export class IrcManager {
     this.forgetPendingRequests(serverId);
     this.accountRegistrations.forget(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
     this.closeConnection(serverId, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
     this.removeServer(serverId);
@@ -4684,6 +4773,7 @@ export class IrcManager {
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
     for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    this.typing.sentMessage(serverId, buffer);
     return true;
   }
 
@@ -4709,6 +4799,7 @@ export class IrcManager {
   ): boolean {
     if (!this.mayTalkIn(serverId, target)) return false;
     this.outbox.send(serverId, session, target, kind, text, parts);
+    this.typing.sentMessage(serverId, target);
     return true;
   }
 

@@ -195,6 +195,21 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the sendTyping setting", () => {
+  test("comes from the file, and is unset (off) when the key is missing or null", () => {
+    expect(load('{ "sendTyping": true, "servers": [] }').sendTyping).toBe(true);
+    expect(load('{ "sendTyping": false }').sendTyping).toBe(false);
+    expect(load('{ "servers": [] }').sendTyping).toBeUndefined();
+    expect(load('{ "sendTyping": null }').sendTyping).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "sendTyping": "yes", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "sendTyping" must be true or false, not "yes"');
+  });
+});
+
 describe("the ctcpReplies setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "ctcpReplies": false, "servers": [] }').ctcpReplies).toBe(false);

@@ -52,6 +52,11 @@ interface ChatPaneProps {
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
   /**
+   * The input holds `text` now, after a change you typed: not one honk made, such as
+   * the input cleared by Enter. For your typing notices (#190).
+   */
+  onTyped?: (text: string) => void;
+  /**
    * For a paste that asks first: the number of messages it goes out as. Undefined
    * sends it at once. App asks above the "pasteConfirmLines" config key.
    */
@@ -111,8 +116,24 @@ const GROUP_WINDOW_MS = 5 * 60_000;
 const SHIFT_SCROLL_LINES = 3;
 /** The columns left of the prompt in the input bar. */
 const INPUT_BAR_PADDING = 2;
+/** The columns right of the input in the input bar. */
+const INPUT_BAR_PADDING_RIGHT = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
 const PROMPT_ARROW = ` ${glyphs.prompt} `;
+
+/**
+ * Who is typing, as the input row shows it (#190):
+ *
+ *   ["alice"]                 -> "alice is typing"
+ *   ["alice", "bob"]          -> "alice and bob are typing"
+ *   ["alice", "bob", "carol"] -> "alice, bob and carol are typing"
+ *   four or more              -> "4 people are typing"
+ */
+export function typingText(nicks: readonly string[]): string {
+  if (nicks.length === 1) return `${nicks[0]} is typing`;
+  if (nicks.length > 3) return `${nicks.length} people are typing`;
+  return `${nicks.slice(0, -1).join(", ")} and ${nicks.at(-1)} are typing`;
+}
 
 /** The longest line the input holds. Tab leaves out a match that would make it longer. */
 const INPUT_MAX_LENGTH = 1000;
@@ -571,6 +592,7 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
+  onTyped,
   confirmPaste,
   onSelectUser,
   onNickMenu,
@@ -1071,12 +1093,19 @@ export function ChatPane({
     ? `${server.name}/${title}`
     : title;
 
+  // Who is typing, at the right end of the input row, while the text you type leaves
+  // room for it: one cell for the cursor between them.
+  const typingLabel = buffer?.typing?.length ? typingText(buffer.typing) : "";
+  const inputRoom = paneWidth - INPUT_BAR_PADDING - INPUT_BAR_PADDING_RIGHT - cellWidth(promptLabel) - cellWidth(PROMPT_ARROW);
+  const typingShown = typingLabel !== "" && cellWidth(inputValue) + 1 + cellWidth(typingLabel) <= inputRoom;
+
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
       // Typing goes on from the match in the input, and the list closes.
       if (completionRef.current) setCompletion(null);
       historyIdxRef.current = -1;
+      onTyped?.(val);
     }
   };
 
@@ -1297,7 +1326,7 @@ export function ChatPane({
       <box
         {...bar}
         paddingLeft={INPUT_BAR_PADDING}
-        paddingRight={2}
+        paddingRight={INPUT_BAR_PADDING_RIGHT}
         backgroundColor={theme.bgInput}
         flexDirection="row"
         alignItems="flex-start"
@@ -1335,6 +1364,7 @@ export function ChatPane({
           onInput={handleInput}
           onSubmit={handleSubmit}
         />
+        {typingShown ? <text fg={theme.fgMuted}>{typingLabel}</text> : null}
       </box>
       {/* Hidden while another window (the omnibox) has the keys. */}
       {pendingPaste && buffer && inputFocused ? (

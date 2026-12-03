@@ -343,6 +343,7 @@ export function App({
     setHit(null);
     openOmnibox({ search: hit.query, hitId: hit.hitId });
   }, [hit, openOmnibox]);
+  const typed = useCallback((text: string) => manager.typed(text), [manager]);
   const pasteLines = useCallback(
     (lines: string[]) => {
       setHit(null);
@@ -630,6 +631,7 @@ export function App({
                 paneWidth={chatWidth}
                 onSubmit={submit}
                 onPasteLines={pasteLines}
+                onTyped={typed}
                 confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onNickMenu={nickMenu}

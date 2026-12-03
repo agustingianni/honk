@@ -166,6 +166,8 @@ export function silenceMask(mask: string): string {
 const KIND_TYPES: Readonly<Record<string, IgnoreType>> = {
   privmsg: "msgs",
   message: "msgs",
+  // A TAGMSG, such as a typing notice, is part of what someone writes.
+  tagmsg: "msgs",
   action: "msgs",
   notice: "notices",
   join: "joins",
