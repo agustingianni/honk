@@ -7,7 +7,7 @@ import type { KeyInput } from "@opentui/core/testing";
 import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
-import { theme } from "../theme.ts";
+import { nickColor, theme } from "../theme.ts";
 import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
@@ -1664,4 +1664,42 @@ test("#73: a search hit draws its text bright on the selection color, other line
   } finally {
     pane.destroy();
   }
+});
+
+describe("names in messages", () => {
+  /** The text color of the cell where `text` starts, with colorNamesInText set to `on`. */
+  async function colorOf(on: boolean | undefined, ...texts: string[]) {
+    const props = on === undefined ? {} : { colorNamesInText: on };
+    const pane = await renderPane(
+      { users: nicks("bob", "carol"), messages: [{ ...message(0), text: "bob: ask in #rust, hello carol" }] },
+      60,
+      props,
+    );
+    try {
+      return texts.map((text) => {
+        const { x, y } = cellOf(pane.screen, text, 0, 0);
+        let left = x;
+        for (const span of pane.captureSpans().lines[y]!.spans) {
+          if (left < span.width) return span.fg;
+          left -= span.width;
+        }
+        throw new Error(`no span at ${x}, ${y}`);
+      });
+    } finally {
+      pane.destroy();
+    }
+  }
+
+  test("nicks get their color and channels the channel color, by default", async () => {
+    const [bob, rust, ask, carol] = await colorOf(undefined, "bob:", "#rust", "ask", "carol");
+    expect(bob!.equals(parseColor(nickColor("bob")))).toBe(true);
+    expect(carol!.equals(parseColor(nickColor("carol")))).toBe(true);
+    expect(rust!.equals(parseColor(theme.accent))).toBe(true);
+    expect(ask!.equals(parseColor(theme.fgPrimary))).toBe(true);
+  });
+
+  test('"colorNamesInText": false draws the whole message in one color', async () => {
+    const colors = await colorOf(false, "bob:", "#rust", "ask", "carol");
+    for (const fg of colors) expect(fg!.equals(parseColor(theme.fgPrimary))).toBe(true);
+  });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { nameAt } from "./nameAt.ts";
+import { nameAt, namesIn } from "./nameAt.ts";
 
 const findNick = (word: string) => ["bob", "x[m]"].find((nick) => nick === word.toLowerCase());
 
@@ -42,4 +42,10 @@ test("punctuation around a channel name and a number after # are not names", () 
 
 test("a nick after # is part of the channel name", () => {
   expect(at("#bob", " ^")).toBe("channel #bob -> #bob");
+});
+
+test("namesIn finds every nick and channel name in a line, in order", () => {
+  const found = namesIn("bob, join #rust or [BOB]. hello", findNick).map((n) => `${n.kind} ${n.name}`);
+  expect(found).toEqual(["nick bob", "channel #rust", "nick bob"]);
+  expect(namesIn("nothing here", findNick)).toEqual([]);
 });

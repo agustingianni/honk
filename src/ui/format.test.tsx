@@ -6,7 +6,7 @@ import { applyTheme, theme } from "../theme.ts";
 import { builtinThemes, DEFAULT_THEME_ID } from "../themes/index.ts";
 import { contrast, MIN_ACCENT_CONTRAST } from "../themes/scheme.ts";
 import { applyGlyphs } from "./glyphs.ts";
-import { FormattedText, parseIrcText, plainSegments, truncateSegments, underlineRange } from "./format.tsx";
+import { colorRanges, FormattedText, parseIrcText, plainSegments, truncateSegments, underlineRange } from "./format.tsx";
 
 const plain = (text: string) =>
   plainSegments(text)
@@ -292,4 +292,18 @@ describe("strikethrough and monospace on screen", () => {
     expect(span("bun test")[2]).toEqual(parseColor(theme.fgMuted));
     expect(span("run")[3]).not.toEqual(parseColor(theme.bgActiveRow));
   });
+});
+
+test("colorRanges colors plain text, and leaves the sender's colors and links alone", () => {
+  const segs = colorRanges(parseIrcText("bob \x0304red\x03 https://x.example bob"), [
+    { start: 0, end: 3, fg: "#111111" }, // bob
+    { start: 4, end: 7, fg: "#222222" }, // red, colored by the sender
+    { start: 8, end: 25, fg: "#333333" }, // the link
+    { start: 26, end: 29, fg: "#444444" }, // bob again
+  ]);
+  const fg = (text: string, nth = 0) => segs.filter((s) => s.text === text)[nth]!.fg;
+  expect(fg("bob")).toBe("#111111");
+  expect(fg("bob", 1)).toBe("#444444");
+  expect(fg("red")).not.toBe("#222222");
+  expect(fg("https://x.example")).toBe(theme.cyan);
 });

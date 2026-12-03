@@ -27,7 +27,8 @@ import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
-import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
+import { colorRanges, FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
+import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
 import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
 import { PasteDialog } from "./PasteDialog.tsx";
@@ -85,6 +86,8 @@ interface ChatPaneProps {
   nickColumnMemory?: WidthMemory;
   /** Which join, part and quit lines show, from the "joinPart" config key. "all" when left out. */
   joinPart?: JoinPartMode;
+  /** Whether the nicks and channel names in a message get their colors, from the "colorNamesInText" config key. */
+  colorNamesInText?: boolean;
   /**
    * A search hit opened here (#119): its Line is highlighted and scrolled into view,
    * each time a new object comes, also for the same Line again. Esc calls `onBack`.
@@ -269,6 +272,7 @@ export const MessageRow = memo(function MessageRow({
   grouped,
   highlightMentions,
   names,
+  colorNames = false,
   highlighted = false,
   nickWidth,
   eventGlyph,
@@ -284,6 +288,8 @@ export const MessageRow = memo(function MessageRow({
   highlightMentions: boolean;
   /** What a click on a name does. None in a Context view: there no name opens anything. */
   names?: NameActions;
+  /** Draw the nicks and channel names in the text in their colors. Needs `names` to find them. */
+  colorNames?: boolean;
   /** The search hit in a Context view. */
   highlighted?: boolean;
   /** For a folded run of Events: the glyph of its first kind, in place of the one of `msg.kind`. */
@@ -310,10 +316,20 @@ export const MessageRow = memo(function MessageRow({
   const segments = useMemo(() => {
     if (msg.kind !== "message" && msg.kind !== "action" && msg.kind !== "notice") return undefined;
     // A draft/multiline message keeps its line breaks: a pasted code block keeps its shape.
-    const parsed = parseIrcText(msg.text, { lineBreaks: true });
+    let parsed = parseIrcText(msg.text, { lineBreaks: true });
+    // The nicks and channel names in the text, in their colors. Found when the row is
+    // first drawn: a nick who joins later does not color older lines.
+    if (colorNames && names) {
+      const plain = parsed.map((seg) => seg.text).join("");
+      const ranges = namesIn(plain, names.findNick).map((name) => ({
+        ...name,
+        fg: name.kind === "nick" ? nickColor(name.name) : theme.accent,
+      }));
+      parsed = colorRanges(parsed, ranges);
+    }
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...parsed] : parsed;
-  }, [msg.kind, msg.text, sender, senderColor, themeVersion]);
+  }, [msg.kind, msg.text, sender, senderColor, themeVersion, names, colorNames]);
   // The image links get a placeholder line each, from the segments parsed above.
   const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
@@ -516,6 +532,7 @@ export function ChatPane({
   nickColumnMax = NICK_COL_MAX_DEFAULT,
   nickColumnMemory,
   joinPart = "all",
+  colorNamesInText = true,
   jump,
   scrollFrames,
 }: ChatPaneProps) {
@@ -1044,6 +1061,7 @@ export function ChatPane({
                   highlightMentions={buffer.kind === "channel"}
                   highlighted={msg.id === jump?.lineId}
                   names={names}
+                  colorNames={colorNamesInText}
                   nickWidth={nickWidth}
                   eventGlyph={folded?.glyph}
                   modeSyntax={server?.modeSyntax}

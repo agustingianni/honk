@@ -71,3 +71,22 @@ export function nameAt(
   }
   return { kind: "nick", name: nick, start, end };
 }
+
+/**
+ * Every nick and channel name in `text`, in order, as `nameAt` finds them.
+ *
+ *   namesIn("alice: join #rust", findNick)  -> alice (nick), #rust (channel)
+ */
+export function namesIn(text: string, findNick: (word: string) => string | undefined): NameInText[] {
+  const out: NameInText[] = [];
+  for (let i = 0; i < text.length; ) {
+    const name = nameAt(text, i, findNick);
+    if (name) {
+      out.push(name);
+      i = name.end;
+    } else {
+      i++;
+    }
+  }
+  return out;
+}

@@ -1423,6 +1423,18 @@ The sidebar and the user list fit the names in them too. On a narrow terminal
 they get smaller, so the chat keeps at least 40 columns, and they hide when
 even that is not enough.
 
+### Names in messages
+
+The nicks and channel names in a message are drawn in their colors. A nick has
+the same color as in the user list, and a channel name has the channel color,
+so in `bob: ask in #bun` you see at once who the line is for. Only nicks of
+people in the channel count, and text the sender colored keeps its own colors.
+To draw messages in one color:
+
+```json
+{ "colorNamesInText": false, "servers": [] }
+```
+
 ### Short terminals
 
 The headers above the sidebar, the chat and the user list, the input line, and
