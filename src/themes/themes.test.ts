@@ -126,9 +126,12 @@ describe("bundled themes", () => {
 test("TEXT_ROWS checks the omnibox rows in the colors the omnibox draws them", () => {
   const t = builtinThemes()[0]!.theme;
   expect(t.fgBright).not.toBe(t.fgPrimary);
-  const fgOn = (bg: string) => TEXT_ROWS.find(([, b]) => b === bg)?.[0];
-  expect(t[fgOn("bgOverlay")!]).toBe(rowLabelColor(t, false));
-  expect(t[fgOn("bgOverlaySel")!]).toBe(rowLabelColor(t, true));
+  expect(TEXT_ROWS).toContainEqual(["fgPrimary", "bgOverlay"]);
+  expect(TEXT_ROWS).toContainEqual(["fgBright", "bgOverlaySel"]);
+  for (const [fg, bg] of TEXT_ROWS) {
+    if (bg === "bgOverlay") expect(t[fg], bg).toBe(rowLabelColor(t, false));
+    if (bg === "bgOverlaySel") expect(t[fg], bg).toBe(rowLabelColor(t, true));
+  }
 });
 
 describe("checkScheme", () => {
@@ -283,7 +286,7 @@ describe("user themes", () => {
 
     const { entries, warnings } = loadUserThemes(dir);
     expect(warnings).toEqual([
-      'theme "gray": text is hard to read on the selected row (2.4:1); try a softer base02',
+      'theme "gray": text is hard to read on the selected row (2.4:1); try a softer base02, or text colors (base05 to base07) with more contrast',
     ]);
     // The theme still loads, with the same colors as before the warning.
     const t = entries[0]!.theme;
@@ -306,10 +309,21 @@ describe("user themes", () => {
 
     const { entries, warnings } = loadUserThemes(dir);
     expect(warnings).toEqual([
-      'theme "dimsel": text is hard to read on the selected row (3.2:1); try a softer base02',
+      'theme "dimsel": text is hard to read on the selected row (3.2:1); try a softer base02, or text colors (base05 to base07) with more contrast',
     ]);
     // The theme still loads.
     expect(entries.map((e) => e.id)).toEqual(["dimsel"]);
+  });
+
+  test("#494: a text warning also points at the text colors", () => {
+    // A normal selection, but dim text: a softer base02 alone cannot fix it.
+    const palette = { ...PALETTE16, base05: "#8a8a9a", base06: "#8a8a9a", base07: "#8a8a9a" };
+    const dir = tempDir("themes");
+    writeFileSync(join(dir, "dimtext.yaml"), yaml(palette));
+
+    expect(loadUserThemes(dir).warnings).toEqual([
+      'theme "dimtext": text is hard to read on the selected row (3.7:1); try a softer base02, or text colors (base05 to base07) with more contrast',
+    ]);
   });
 
   test("#75: the warning names the text slot that accents or muted text move toward", () => {

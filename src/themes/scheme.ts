@@ -18,6 +18,8 @@
 //   reaches 3:1 on all of them. Muted text is moved the same way to 2:1.
 //   When even the bright text cannot reach that, the color stops there, and
 //   a user theme gets a warning (see readabilityProblem).
+// - The text itself is not moved. A user theme whose text is below 4.5:1 on
+//   a row it is drawn on (see TEXT_ROWS) also gets that warning.
 // There is no hue check: Gruvbox's yellow-green "green" or Rose Pine's teal
 // cannot be told apart from a mistake.
 
@@ -366,7 +368,13 @@ export function readabilityProblem(t: Theme): string | undefined {
   const [name, slot] = SURFACES[worst.bg];
   // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
   const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
-  const advice = slot ? `try a softer ${slot}` : `try ${text} with more contrast`;
+  // Plain text can be too dim on any background, so its warning names the
+  // text colors too. Accents and muted text already moved as far as they can.
+  const advice = !slot
+    ? `try ${text} with more contrast`
+    : worst.kind === "text"
+      ? `try a softer ${slot}, or ${text} with more contrast`
+      : `try a softer ${slot}`;
   return `${what} hard to read on ${name} (${ratio}:1); ${advice}`;
 }
 
