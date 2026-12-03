@@ -123,6 +123,85 @@ export interface Timeouts {
 const PROBE_MS = 5_000;
 /** The longest first line the probe reads: an IRC line is at most 512 bytes. */
 const PLAIN_PROBE_BYTES = 512;
+/**
+ * How long the read loop works through a burst of lines before it lets keys and frames
+ * run (#198). 20,000 lines in one write took about 1 s with no break.
+ */
+const READ_SLICE_MS = 8;
+
+/**
+ * Splits the reading of a burst of lines into slices of READ_SLICE_MS, with a pause
+ * between them that lets keys and frames run (#198). The next chunk of a burst is
+ * often waiting already, and reading it lets nothing else run, so a slice goes on
+ * across chunks; only a wait for the socket starts a new one. A wait is known by a
+ * setImmediate that ran, not by time: a render between two chunks takes time too.
+ *
+ *   for await (const chunk of burst.chunks(link.chunks())) {
+ *     for (const line of lines(chunk)) { ...; if (burst.due()) await burst.pause(); }
+ *   }
+ *
+ * `onBurst(true)` runs at the first pause, and `onBurst(false)` once a chunk ends and
+ * no next one is waiting, or the chunks end.
+ */
+export class ReadBurst {
+  private sliceStart = 0;
+  /** True once other work ran after the last chunk. */
+  private waited = true;
+  private reading = false;
+
+  constructor(
+    private readonly onBurst: (reading: boolean) => void,
+    private readonly now: () => number,
+    private readonly onBug: (err: unknown) => void = () => {},
+  ) {}
+
+  /** The chunks of `source`, read in slices. */
+  async *chunks<T>(source: AsyncIterable<T>): AsyncGenerator<T> {
+    try {
+      for await (const chunk of source) {
+        if (this.waited) this.sliceStart = this.now();
+        this.waited = false;
+        yield chunk;
+        // Runs only when no next chunk was waiting: then the burst is over.
+        setImmediate(() => {
+          this.waited = true;
+          this.stop();
+        });
+      }
+    } finally {
+      this.stop();
+    }
+  }
+
+  /** True when this slice has run long enough. */
+  due(): boolean {
+    return this.now() - this.sliceStart > READ_SLICE_MS;
+  }
+
+  /** Lets keys and frames run, then starts a new slice. */
+  async pause(): Promise<void> {
+    if (!this.reading) {
+      this.reading = true;
+      this.report(true);
+    }
+    await new Promise((resolve) => setImmediate(resolve));
+    this.sliceStart = this.now();
+  }
+
+  private stop(): void {
+    if (!this.reading) return;
+    this.reading = false;
+    this.report(false);
+  }
+
+  private report(reading: boolean): void {
+    try {
+      this.onBurst(reading);
+    } catch (e) {
+      this.onBug(e);
+    }
+  }
+}
 
 /**
  * A first line that only a plain-text IRC listener sends: a NOTICE, a CAP reply, a PING,
@@ -279,6 +358,11 @@ export interface SessionOptions {
   readonly limits?: StreamLimits;
   /** A bug in a listener, or a line honk had to drop. */
   readonly onBug?: (err: unknown, where: string) => void;
+  /**
+   * True when the read loop pauses in a burst of lines to let keys and frames run, and
+   * false once the burst is read. Between the two, more lines are waiting (#198).
+   */
+  readonly onReadBurst?: (reading: boolean) => void;
   readonly trace?: (t: Trace) => void;
   /** 0..1, for the backoff jitter. */
   readonly random?: () => number;
@@ -1067,10 +1151,15 @@ export class Session implements Disposable {
 
     const framer = new LineFramer();
     let heard = false;
+    const burst = new ReadBurst(
+      (reading) => this.o.onReadBurst?.(reading),
+      () => this.clock.now(),
+      (e) => this.bug(e, "listener on a read burst"),
+    );
     // See PROXY_CLOSED_SILENTLY; connectSocket does the same for a TLS handshake.
     const silentProxy = () => (!heard && a.target.proxy ? { why: PROXY_CLOSED_SILENTLY } : undefined);
     try {
-      for await (const chunk of link.chunks()) {
+      for await (const chunk of burst.chunks(link.chunks())) {
         if (signal.aborted) break;
         heard = true;
         a.lastHeard = this.clock.now();
@@ -1087,6 +1176,10 @@ export class Session implements Disposable {
           const msg = parseMessage(text);
           if (msg) this.onLine(a, msg, encoding);
           if (signal.aborted) break;
+          if (burst.due()) {
+            await burst.pause();
+            if (signal.aborted) break;
+          }
         }
       }
       this.end(ac, silentProxy() ?? { why: "connection closed by the server" });

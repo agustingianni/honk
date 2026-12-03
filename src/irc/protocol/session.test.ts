@@ -7,7 +7,7 @@ import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, ReadBurst, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -1767,5 +1767,89 @@ describe("the connect timeout with a proxy (#377)", () => {
     await set.advance(6_000);
     expect(why(set.events)).toEqual(["connect timed out after 5 s"]);
     set.s.stop();
+  });
+});
+
+describe("a burst of lines (#198)", () => {
+  /** A session whose every PRIVMSG takes `ms` on the clock, and what ran in which order. */
+  async function slowLines(ms: number) {
+    const bursts: boolean[] = [];
+    const t = setup({ onReadBurst: (reading) => bursts.push(reading) });
+    const order: string[] = [];
+    t.s.subscribe((ev) => {
+      if (ev.kind !== "message" || ev.line.msg.command !== "PRIVMSG") return;
+      order.push(ev.line.msg.params[1]!);
+      t.clock.advance(ms);
+    });
+    await t.start();
+    await t.welcome();
+    return { ...t, bursts, order };
+  }
+
+  test("pauses after 8 ms of work, so other work runs, and says when the burst starts and ends", async () => {
+    const t = await slowLines(3);
+    const lines = Array.from({ length: 10 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`);
+    t.srv.send(lines.join("\r\n"));
+    setImmediate(() => t.order.push("other work"));
+    await flush(20);
+    // 3 ms each: the pause comes after the third line, once the slice is over 8 ms.
+    expect(t.order).toEqual(["0", "1", "2", "other work", "3", "4", "5", "6", "7", "8", "9"]);
+    expect(t.bursts).toEqual([true, false]);
+  });
+
+  test("quick lines need no pause and start no burst", async () => {
+    const t = await slowLines(0);
+    t.srv.send(Array.from({ length: 50 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`).join("\r\n"));
+    setImmediate(() => t.order.push("other work"));
+    await flush(20);
+    expect(t.order.indexOf("other work")).toBe(50);
+    expect(t.bursts).toEqual([]);
+  });
+
+  test("chunks that end with an error in a burst end the burst at once", async () => {
+    const bursts: boolean[] = [];
+    let now = 0;
+    const burst = new ReadBurst((reading) => bursts.push(reading), () => now);
+    async function* source() {
+      yield "a";
+      throw new Error("reset");
+    }
+    try {
+      for await (const _ of burst.chunks(source())) {
+        now += 20;
+        if (burst.due()) await burst.pause();
+      }
+    } catch {
+      expect(bursts).toEqual([true, false]);
+    }
+    expect(bursts).toEqual([true, false]);
+  });
+
+  test("a slow render between two waiting chunks does not start a new slice", async () => {
+    const bursts: boolean[] = [];
+    let now = 0;
+    const burst = new ReadBurst((reading) => bursts.push(reading), () => now);
+    async function* source() {
+      for (let i = 0; i < 3; i++) yield i;
+    }
+    let pauses = 0;
+    for await (const _ of burst.chunks(source())) {
+      now += 4; // the chunk's lines
+      if (burst.due()) {
+        pauses++;
+        await burst.pause();
+      }
+      queueMicrotask(() => (now += 10)); // a render, before the next chunk
+    }
+    expect(pauses).toBe(1);
+  });
+
+  test("a connection that ends in a burst ends the burst", async () => {
+    const t = await slowLines(5);
+    t.srv.send(Array.from({ length: 10 }, (_, i) => `:fern!f@h PRIVMSG #c :${i}`).join("\r\n"));
+    await flush(1);
+    t.s.stop();
+    await flush(20);
+    expect(t.bursts).toEqual([true, false]);
   });
 });
