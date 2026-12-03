@@ -175,6 +175,17 @@ export function isNameList(value: unknown): value is string[] {
 }
 
 /**
+ * Throws a ConfigError unless `value` is a command as a list of words with a first
+ * word, such as ["pass", "show", "libera"]: "passwordCommand" and "linkCommand".
+ * `orFalse` is the end of the message for a key that also takes false.
+ */
+function checkCommand(path: string, key: string, example: string, value: unknown, orFalse = ""): void {
+  if (!(isNameList(value) && value[0])) {
+    throw new ConfigError(`${path}: "${key}" must be a command as a list of words, such as ${example}${orFalse}, not ${JSON.stringify(value)}`);
+  }
+}
+
+/**
  * A "highlights" list, top level or of a server: words such as ["honk", "deploy failed"].
  * A blank word would match every space, so it is an error.
  */
@@ -499,10 +510,8 @@ function readConfigFile(path: string): AppConfig | null {
   }
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const linkCommand = parsed.linkCommand ?? undefined;
-  if (linkCommand !== undefined && linkCommand !== false && !(isNameList(linkCommand) && linkCommand.length > 0 && linkCommand[0] !== "")) {
-    throw new ConfigError(
-      `${path}: "linkCommand" must be a command as a list of words, such as ["/usr/bin/open", "-a", "Tor Browser"], or false, not ${JSON.stringify(linkCommand)}`,
-    );
+  if (linkCommand !== undefined && linkCommand !== false) {
+    checkCommand(path, "linkCommand", '["/usr/bin/open", "-a", "Tor Browser"]', linkCommand, ", or false");
   }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
@@ -569,9 +578,7 @@ function readConfigFile(path: string): AppConfig | null {
     s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
       const argv: unknown = s[command];
-      if (argv !== undefined && !(isNameList(argv) && argv.length > 0 && argv[0] !== "")) {
-        throw new ConfigError(`${path}: "${command}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(argv)}`);
-      }
+      if (argv !== undefined) checkCommand(path, command, '["pass", "show", "libera"]', argv);
       if (s[key] !== undefined && s[command] !== undefined) {
         throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
       }

@@ -55,7 +55,7 @@ export function safeLinkUrl(text: string): string | undefined {
  * it, so a typo in it should not look like a click that did nothing.
  */
 export function linkOpener(
-  command: string[] | false | undefined,
+  command?: string[] | false,
   {
     platform = process.platform,
     env = process.env,

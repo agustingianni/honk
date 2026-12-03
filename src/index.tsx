@@ -94,8 +94,8 @@ interface HotState {
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
   dcc?: boolean;
-  /** Opens a clicked link, from "linkCommand". Undefined where a click opens nothing. See linkOpener. */
-  openLink?: (href: string) => void;
+  /** The "linkCommand" of the config. See linkOpener. */
+  linkCommand?: string[] | false;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -343,7 +343,7 @@ if (!g.__ircHot) {
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
-    openLink: linkOpener(config.linkCommand, { onFail: (text) => manager.addAppNotice(text, "error") }),
+    linkCommand: config.linkCommand,
   };
   g.__ircHot = hot;
 }
@@ -373,8 +373,7 @@ hot.root.render(
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     dcc={hot.dcc}
-    // "in": a hot reload may keep a HotState from before "openLink"; undefined is "linkCommand": false.
-    openLink={"openLink" in hot ? hot.openLink : linkOpener(undefined)}
+    openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addAppNotice(text, "error") })}
     copyText={hot.copyText}
   />,
 );
