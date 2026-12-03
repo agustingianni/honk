@@ -18,9 +18,9 @@ const users = () => honk().users ?? [];
 const away = () => users().filter((u) => u.away).map((u) => u.nick);
 
 /** Connects honk to `ircd` (a new fakeircd by default), in #honk with alice. */
-async function start(ircd?: FakeIrcd): Promise<void> {
+async function start(ircd?: FakeIrcd, options: ConstructorParameters<typeof IrcManager>[0] = {}): Promise<void> {
   irc = ircd ?? (await FakeIrcd.start());
-  m = new IrcManager();
+  m = new IrcManager(options);
   m.addServer({
     id: "fake",
     name: "fake",
@@ -135,21 +135,19 @@ test("the WHO after a join waits behind the lines you type, as History does", as
   irc = await FakeIrcd.start();
   // No SAFERATE: honk paces its lines with a token bucket.
   irc.safeRate = false;
-  await start(irc);
-  // The token bucket sends 5 lines at once, then 1 a second. The JOIN goes first, and
-  // your lines after it still wait for seconds when the server's JOIN comes back.
+  // A token bucket of 1 line at once, then 10 a second: the JOIN goes first, and your
+  // lines after it still wait for about a second when the server's JOIN comes back.
+  await start(irc, { protocol: { rate: { burst: 1, perSecond: 10 } } });
   m.handleInput("/join #rust");
-  for (let i = 1; i <= 8; i++) m.handleInput(`/msg alice early ${i}`);
-  await until(() => Boolean(server().buffers["#rust"]), 5000);
+  for (let i = 1; i <= 10; i++) m.handleInput(`/msg alice early ${i}`);
+  await until(() => Boolean(server().buffers["#rust"]));
   m.handleInput("/msg alice typed after the join");
-  await until(() => irc.received.some((l) => l.command === "WHO" && l.params[0] === "#rust"), 12000);
-  await until(() => irc.received.some((l) => l.raw === "PRIVMSG alice :typed after the join"), 12000);
-  const order = irc.received.map((l) => l.raw);
-  expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeGreaterThan(-1);
-  expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order.indexOf("WHO #rust"));
-}, 20000);
+  const order = () => irc.received.map((l) => l.raw);
+  await until(() => order().includes("WHO #rust") && order().includes("PRIVMSG alice :typed after the join"));
+  expect(order().indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order().indexOf("WHO #rust"));
+});
 
-test("with WHOX, the end of honk's own WHO does not answer a /who you typed meanwhile", async () => {
+test("with WHOX, a /who you typed while honk's own WHO is answered shows the people, not 'No one matches'", async () => {
   irc = await FakeIrcd.start();
   irc.whox = true;
   await start(irc);

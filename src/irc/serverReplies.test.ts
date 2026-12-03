@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { isMarker } from "./protocol/sendQueue.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -425,9 +426,9 @@ test("a line to a DM is delivered when the other person changes nick before the 
   const isHi = (l: { command: string; params: string[] }) => l.command === "PRIVMSG" && l.params[1] === "hi";
   const markerAfterHi = () => {
     const sent = irc.received.findIndex(isHi);
-    return irc.received.slice(sent + 1).find((l) => l.command === "PING" && l.params[0]!.startsWith("honk-w"));
+    return sent === -1 ? undefined : irc.received.slice(sent + 1).find((l) => isMarker(l.raw));
   };
-  await until(() => irc.received.some(isHi) && Boolean(markerAfterHi()));
+  await until(() => Boolean(markerAfterHi()));
   irc.sendRaw(":bob!b@fake.host NICK bobby");
   await until(() => Boolean(server().buffers["bobby"]));
   irc.sendRaw(`:fake.irc PONG fake.irc :${markerAfterHi()!.params[0]}`);
