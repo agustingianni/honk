@@ -679,8 +679,6 @@ also searches channels: `/msg alis LIST *rust*`.
 - Ignore a user.
 - Moderation commands such as `/kick`, `/ban` and `/mode`. Send them with
   `/raw` for now, such as `/raw KICK #channel nick`.
-- Connect to IRC through a proxy. Only `honk upgrade` and the update check use
-  `HTTPS_PROXY`.
 - Send files over DCC (honk can receive them: see [DCC](#dcc)), scripts and plugins.
 
 Of the CTCP requests, honk answers only VERSION, CLIENTINFO, PING and TIME (see
@@ -1086,19 +1084,16 @@ honk copies to your own computer's clipboard through the terminal (see
 [Notifications](#notifications)).
 
 To run honk on your own computer, use the SSH host as a SOCKS5 proxy with
-`ssh -D` (see [Through ssh -D](#through-ssh--d)). honk asks the proxy for the
-server's real name, so all of the certificate checks still work:
-
-```sh
-ssh -N -D 1080 myhost
-```
+`ssh -D 1080 myhost` (see [Through ssh -D](#through-ssh--d)). Keep the server's
+real name in `host`: honk asks the proxy for it, so all of the certificate
+checks still work.
 
 ```json
-{ "proxy": "socks5h://127.0.0.1:1080" }
+{ "proxy": "socks5h://127.0.0.1:1080",
+  "servers": [{ "id": "libera", "host": "irc.libera.chat", "port": 6697, "nick": "goose" }] }
 ```
 
-The last way forwards one port with `ssh -L`. Use it only when you can't use
-`ssh -D`, as it needs a pin:
+If you can't use `ssh -D`, forward one port with `ssh -L`. This needs a pin:
 
 ```sh
 ssh -N -L 6697:irc.libera.chat:6697 myhost
@@ -1106,14 +1101,13 @@ ssh -N -L 6697:irc.libera.chat:6697 myhost
 
 honk then connects to `127.0.0.1`, but the server's certificate is for
 `irc.libera.chat`, so honk rejects it. On a host such as `127.0.0.1`, `::1` or
-`localhost`, the error says how to trust that one certificate:
+`localhost`, without a proxy, the error suggests `ssh -D`, and then how to
+trust that one certificate:
 
 ```text
 The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
-honk stopped reconnecting. Check the host and port, then type /connect. If this is an
-SSH tunnel to irc.libera.chat, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080"
-instead: honk then checks the certificate in full. Or type /trust 6C:BA:6D:...:F2:A2. To
-trust it at every start, add "tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
+... Or type /trust 6C:BA:6D:...:F2:A2. To trust it at every start, add
+"tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
 ```
 
 Only the name failed: an authority your computer trusts signed this certificate
