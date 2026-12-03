@@ -81,7 +81,7 @@ interface OmniboxOpen {
   hitId?: number;
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
-  /** Open on the actions for a nick that was right-clicked (#27). */
+  /** Open on the actions for what was right-clicked: a nick (#27), a sidebar row or a channel name (#497). */
   menu?: ContextMenu;
 }
 

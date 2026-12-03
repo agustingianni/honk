@@ -177,3 +177,53 @@ test("Join a Channel... on a server's row puts that server's + Join row first (#
   // beta first, though lab is the server on screen.
   expect(joins.map((line) => line.match(/\b(beta|lab)\b/)?.[1])).toEqual(["beta", "lab"]);
 });
+
+test("Set Topic... on a channel of another server runs the typed line on that server (#497)", async () => {
+  const beta = testServer("beta");
+  for (const name of [STATUS_BUFFER, "#go"]) addBuffer(beta, buffer(name));
+  const ran: string[] = [];
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox
+      {...omniboxProps([lab(false), beta], [], [])}
+      initialMenu={{ kind: "buffer", serverId: "beta", buffer: "#go" }}
+      onRunCommand={(line) => void ran.push(`on screen: ${line}`)}
+      onRunCommandOn={(id, line, buf) => void ran.push(`${id} ${buf}: ${line}`)}
+    />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  // Set Topic... is the first row.
+  await act(async () => mockInput.pressEnter());
+  await act(async () => mockInput.typeText("gophers"));
+  await act(async () => {
+    await renderOnce();
+  });
+  expect(captureCharFrame()).toContain("Run /topic #go gophers on beta");
+  await act(async () => mockInput.pressEnter());
+  expect(ran).toEqual(["beta #go: /topic #go gophers"]);
+});
+
+test("the > list's Join a Channel... puts the server on screen first again, after a server row's (#497)", async () => {
+  const beta = testServer("beta");
+  addBuffer(beta, buffer(STATUS_BUFFER));
+  const menu = { kind: "buffer", serverId: "beta", buffer: STATUS_BUFFER } as const;
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false), beta], [], [])} initialMenu={menu} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText("join"));
+  await act(async () => mockInput.pressEnter());
+  // Back to the > list, and its own Join a Channel...
+  await act(async () => mockInput.pressBackspace());
+  await act(async () => mockInput.typeText(">join a channel"));
+  await act(async () => mockInput.pressEnter());
+  await act(async () => mockInput.typeText("elixir"));
+  await act(async () => {
+    await renderOnce();
+  });
+  const joins = captureCharFrame()
+    .split("\n")
+    .filter((line) => line.includes("+ Join #elixir"));
+  expect(joins.map((line) => line.match(/\b(beta|lab)\b/)?.[1])).toEqual(["lab", "beta"]);
+});

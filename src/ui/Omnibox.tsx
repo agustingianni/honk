@@ -29,30 +29,20 @@ import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, tr
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
-import { bufferActions, type ContextMenu, type MenuContext, menuActions, menuTitle, type MenuRow, serverActions } from "./menus.ts";
-
-export interface OmniboxItem {
-  id: string;
-  label: string;
-  labelColor?: string;
-  detail?: string;
-  badge?: BufferBadge;
-  hint?: string;
-  /** Runs before the omnibox closes. */
-  onSelect: () => void;
-  /** Keep the omnibox open after selecting (items that change the query, like "?" help). */
-  keepOpen?: boolean;
-  /** In the theme list: the theme this row previews when selected. */
-  themeId?: string;
-  /** Indexes of the label's characters that the query matched, shown highlighted. */
-  highlights?: readonly number[];
-  /**
-   * In the actions list: the key that remembers this action was used (see state.ts), so
-   * it ranks first among equal matches. Rows for each server share one key, such as
-   * "cmd-reconnect", so the active server's row still comes first.
-   */
-  historyKey?: string;
-}
+import {
+  activeFirst,
+  bufferActions,
+  type OmniboxItem,
+  connectedServers,
+  type ContextMenu,
+  joinRows,
+  type MenuContext,
+  menuActions,
+  menuTitle,
+  type MenuRow,
+  pinRow,
+  serverActions,
+} from "./menus.ts";
 
 /** When each action was last used: a higher number is more recent. See state.ts. */
 export type RecentActions = Readonly<Record<string, number>>;
@@ -238,25 +228,6 @@ function collectUsers(servers: ServerState[]): KnownUser[] {
   return [...users.values()];
 }
 
-/** The servers with the active one first, the rest in their usual order. */
-function activeFirst(servers: ServerState[], active: ServerState | undefined): ServerState[] {
-  return active ? [active, ...servers.filter((s) => s !== active)] : servers;
-}
-
-/**
- * The servers a "+ Join" or "Message" row can act on: connected ones, the active server
- * first. `nameFilter` (the second word typed, as in "#rust beta") narrows them by name.
- */
-function connectedServers(
-  servers: ServerState[],
-  active: ServerState | undefined,
-  nameFilter: string,
-): ServerState[] {
-  return activeFirst(servers, active).filter(
-    (s) => s.status === "connected" && fuzzyMatch(nameFilter, s.name) !== null,
-  );
-}
-
 interface QuickOpenContext {
   servers: ServerState[];
   active: ActiveBuffer | null;
@@ -410,6 +381,11 @@ export function Omnibox({
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
   const [channelServerId, setChannelServerId] = useState(initialChannels?.serverId);
+  /**
+   * Where a line a menu row typed runs, while the query still starts with it: Set Topic
+   * of a channel on another server. Otherwise a typed line runs on the buffer on screen.
+   */
+  const [fillTarget, setFillTarget] = useState<(ActiveBuffer & { text: string }) | undefined>(undefined);
   /** The server whose "+ Join" rows come first in the "#" list: a server row's "Join a Channel...". */
   const [joinServerId, setJoinServerId] = useState<string | undefined>(undefined);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
@@ -552,14 +528,15 @@ export function Omnibox({
 
   const searchOn = !("off" in logSearch);
   /** What the rows of a menu, and the > list's rows from menus.ts, do. */
-  const menuContext = (): MenuContext => ({
+  const menuCtx = useMemo<MenuContext>(() => ({
     onOpenDm,
     onRunCommandOn,
     onSearch: searchOn ? openSearch : undefined,
     // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
-    onFill: (text) => {
+    onFill: (text, on) => {
       setMode("main");
       setQuery(text);
+      setFillTarget({ ...on, text });
     },
     dcc,
     pins,
@@ -570,13 +547,15 @@ export function Omnibox({
       setQuery("#");
       setJoinServerId(serverId);
     },
-  });
+    active,
+    // openSearch and openChannels call only state setters and onRequestChannels.
+  }), [onOpenDm, onRunCommandOn, searchOn, dcc, pins, onSetPinned, active, onRequestChannels]);
   /** In "menu" mode: the actions for what was right-clicked, filtered by what is typed. */
   // The rows are built when the menu opens or a server changes, not on each key typed.
   const menuRows = useMemo(
-    () => (mode === "menu" && initialMenu ? menuActions(initialMenu, servers, menuContext()) : undefined),
-    // themeVersion: the rows carry theme colors. The setters in menuContext never change.
-    [mode, initialMenu, servers, onOpenDm, onRunCommandOn, searchOn, dcc, pins, onSetPinned, themeVersion],
+    () => (mode === "menu" && initialMenu ? menuActions(initialMenu, servers, menuCtx) : undefined),
+    // themeVersion: the rows carry theme colors.
+    [mode, initialMenu, servers, menuCtx, themeVersion],
   );
   const menuView = useMemo<ListView | undefined>(
     () => menuRows && { items: rankActions(query.trim(), menuRows), more: 0, note: ["No matching actions"] },
@@ -682,15 +661,18 @@ export function Omnibox({
           },
         ]);
       }
-      // Arguments typed (or started): one item that runs the line as typed.
+      // Arguments typed (or started): one item that runs the line as typed, on the
+      // server a menu row typed it for.
       if (restWords.length > 0) {
+        const target = fillTarget && slash.startsWith(fillTarget.text) ? fillTarget : undefined;
+        const elsewhere = target && target.serverId !== active?.serverId ? servers.find((s) => s.id === target.serverId) : undefined;
         return top([
           {
             id: "slash-run",
-            label: `Run ${slash.trimEnd()}`,
+            label: `Run ${slash.trimEnd()}${elsewhere ? ` on ${elsewhere.name}` : ""}`,
             labelColor: theme.cyan,
             detail: known ? syntax(known) : "unknown command",
-            onSelect: () => onRunCommand(slash),
+            onSelect: () => (target ? onRunCommandOn(target.serverId, slash, target.buffer) : onRunCommand(slash)),
           },
         ]);
       }
@@ -725,7 +707,14 @@ export function Omnibox({
     // > -- command palette: actions that fit the current buffer and server
     if (trimmed.startsWith(">")) {
       const q = trimmed.slice(1).trim();
-      const fill = (next: string) => ({ onSelect: () => setQuery(next), keepOpen: true });
+      const fill = (next: string) => ({
+        onSelect: () => {
+          // Its own "#": the server on screen's "+ Join" rows first again.
+          setJoinServerId(undefined);
+          setQuery(next);
+        },
+        keepOpen: true,
+      });
       const online = activeServer ? isOnline(activeServer) : false;
       const commands: OmniboxItem[] = [];
       // Every action is remembered when used (see historyKey), by its id unless it says otherwise.
@@ -736,29 +725,19 @@ export function Omnibox({
         { id: "cmd-join", label: "Channel: Join a Channel...", hint: "#", ...fill("#") },
         { id: "cmd-dm", label: "User: Open a DM...", hint: "@", ...fill("@") },
       );
-      const ctx = menuContext();
+      const ctx = menuCtx;
       /** A row from menus.ts, with its group before the label: "Chat: Clear Buffer". */
       const grouped = (row: MenuRow): OmniboxItem => ({ ...row, label: `${row.group}: ${row.label}` });
-      // The buffer on screen: its rows, but Clear Buffer, which comes after the log search.
-      const here = activeServer && active ? bufferActions(activeServer, active.buffer, ctx, { here: true }) : [];
-      add(...here.filter((row) => row.id !== "cmd-clear").map(grouped));
+      if (activeServer && active) add(...bufferActions(activeServer, active.buffer, ctx).map(grouped));
       // Once you type, Pin or Unpin any other channel or DM of any server ("pin rust").
       // Not all of them with nothing typed: that list could be long.
-      for (const s of activeFirst(servers, activeServer)) {
-        for (const name of s.bufferOrder) {
-          const b = s.buffers[name];
-          const isHere = s.id === active?.serverId && name === active.buffer;
-          if (!b || !canPin(b) || isHere || !q) continue;
-          const pinned = isPinned(pins, s.id, name);
-          const verb = pinned ? "Unpin" : "Pin";
-          add({
-            id: `cmd-${verb.toLowerCase()}-${s.id}:${name}`,
-            label: `Sidebar: ${verb} ${bufferDisplayName(b)}`,
-            detail: s.name,
-            // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
-            historyKey: undefined,
-            onSelect: () => onSetPinned(s.id, name, !pinned),
-          });
+      if (q) {
+        for (const s of activeFirst(servers, activeServer)) {
+          for (const name of s.bufferOrder) {
+            if (s.id === active?.serverId && name === active.buffer) continue;
+            const pin = pinRow(s, name, ctx);
+            if (pin) add(grouped(pin));
+          }
         }
       }
       // Stays open, so Enter again moves the pin one more place.
@@ -774,7 +753,6 @@ export function Omnibox({
         }
       }
       add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
-      add(...here.filter((row) => row.id === "cmd-clear").map(grouped));
       add(
         themeAction("cmd-theme"),
         { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: keyName("toggleSidebar", "short"), onSelect: onToggleSidebar },
@@ -795,7 +773,7 @@ export function Omnibox({
       }
       // Every server you can connect to, the active one first.
       for (const s of activeFirst(servers, activeServer)) {
-        add(...serverActions(s, ctx, { here: s === activeServer }).map(grouped));
+        add(...serverActions(s, ctx).map(grouped));
       }
       add(
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },
@@ -911,16 +889,7 @@ export function Omnibox({
     const [chan = "", serverWord = ""] = q.split(/\s+/);
     if (channelOnly && chan.length > 1) {
       const first = servers.find((s) => s.id === joinServerId) ?? activeServer;
-      for (const s of connectedServers(servers, first, serverWord)) {
-        if (s.bufferOrder.some((b) => sameNick(b, chan, s.casemapping))) continue;
-        result.items.push({
-          id: `join-${s.id}:${chan}`,
-          label: `+ Join ${chan}`,
-          labelColor: theme.green,
-          detail: s.name,
-          onSelect: () => onRunCommandOn(s.id, `/join ${chan}`),
-        });
-      }
+      result.items.push(...joinRows(chan, servers, first, serverWord, onRunCommandOn));
     }
 
     return result;
@@ -946,9 +915,9 @@ export function Omnibox({
     onRunCommandOn,
     onToggleSidebar,
     onToggleNicklist,
-    searchOn,
-    dcc,
+    menuCtx,
     joinServerId,
+    fillTarget,
   ]);
   const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
 

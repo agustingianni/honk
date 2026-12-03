@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { STATUS_BUFFER } from "../irc/names.ts";
 import { buffer, nicks, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
-import { type ContextMenu, menuActions } from "./menus.ts";
+import { type ContextMenu, type MenuContext, menuActions } from "./menus.ts";
 
 /**
  * The rows of the menu for `menu`, and what choosing each one does: a command run on a
@@ -12,26 +12,29 @@ import { type ContextMenu, menuActions } from "./menus.ts";
 function actionsFor(
   menu: ContextMenu,
   servers: ServerState[],
-  { log = true, pins = [] as ActiveBuffer[] } = {},
+  opts: { log?: boolean; pins?: ActiveBuffer[] } = {},
 ): { label: string; runs: string }[] {
   let ran = "";
-  const ctx = {
-    onOpenDm: (serverId: string, nick: string) => void (ran = `dm ${serverId} ${nick}`),
-    onRunCommandOn: (serverId: string, command: string, buf?: string) =>
-      void (ran = `${serverId} ${buf ?? STATUS_BUFFER} ${command}`),
-    onSearch: log ? (text: string) => void (ran = `search ${text}`) : undefined,
-    onFill: (text: string) => void (ran = `fill ${text}`),
-    onSetPinned: (serverId: string, buf: string, pinned: boolean) =>
-      void (ran = `${pinned ? "pin" : "unpin"} ${serverId} ${buf}`),
-    onListChannels: (serverId: string) => void (ran = `list ${serverId}`),
-    onJoinOn: (serverId: string) => void (ran = `join on ${serverId}`),
-    pins,
-    dcc: false,
-  };
-  return menuActions(menu, servers, ctx).map((row) => {
+  return menuActions(menu, servers, context((what) => (ran = what), opts)).map((row) => {
     row.onSelect();
     return { label: row.label, runs: ran };
   });
+}
+
+/** A context whose rows tell `ran` what they do; #rust of "lab" is on screen. */
+function context(ran: (what: string) => void, { log = true, pins = [] as ActiveBuffer[] } = {}): MenuContext {
+  return {
+    onOpenDm: (serverId, nick) => ran(`dm ${serverId} ${nick}`),
+    onRunCommandOn: (serverId, command, buf) => ran(`${serverId} ${buf ?? STATUS_BUFFER} ${command}`),
+    onSearch: log ? (text) => ran(`search ${text}`) : undefined,
+    onFill: (text) => ran(`fill ${text}`),
+    onSetPinned: (serverId, buf, pinned) => ran(`${pinned ? "pin" : "unpin"} ${serverId} ${buf}`),
+    onListChannels: (serverId) => ran(`list ${serverId}`),
+    onJoinOn: (serverId) => ran(`join on ${serverId}`),
+    active: { serverId: "lab", buffer: "#rust" },
+    pins,
+    dcc: false,
+  };
 }
 
 const labels = (menu: ContextMenu, servers: ServerState[]) => actionsFor(menu, servers).map((a) => a.label);
@@ -89,11 +92,12 @@ test("a DM offers the nick's actions but Message, then Close, Pin and the chat r
   expect(actionsFor(onLab("alice"), [lab()])[0]!.runs).toBe("lab alice /whois alice");
 });
 
-test("a connected server's row offers Reconnect, List Channels, Join a Channel, Disconnect and Close", () => {
+test("a connected server's row offers List Channels, Join a Channel, Reconnect, Disconnect and Close", () => {
+  // Not Reconnect first: an Enter right after the menu opens must not drop the link.
   expect(actionsFor(onLab(STATUS_BUFFER), [lab()])).toEqual([
-    { label: "Reconnect lab", runs: "lab *status /connect" },
     { label: "List Channels on lab", runs: "list lab" },
     { label: "Join a Channel...", runs: "join on lab" },
+    { label: "Reconnect lab", runs: "lab *status /connect" },
     { label: "Disconnect lab", runs: "lab *status /disconnect" },
     { label: "Close lab", runs: "lab *status /close" },
     { label: "Clear Buffer", runs: "lab *status /clear" },
@@ -130,23 +134,26 @@ test("a channel name in a message that you are not in offers Join on each connec
   const inText: ContextMenu = { kind: "channel", serverId: "lab", channel: "#elixir" };
   // gamma is in #elixir already, and "down" cannot join.
   expect(actionsFor(inText, [beta, down, inGo, lab()])).toEqual([
-    { label: "Join #elixir", runs: "lab *status /join #elixir" },
-    { label: "Join #elixir", runs: "beta *status /join #elixir" },
+    { label: "+ Join #elixir", runs: "lab *status /join #elixir" },
+    { label: "+ Join #elixir", runs: "beta *status /join #elixir" },
     { label: "Search #elixir", runs: "search in:#elixir" },
   ]);
 });
 
+test("a server where you were kicked from the channel, or only have it from a link, still offers Join", () => {
+  const kicked = testServer("kicked", [buffer(STATUS_BUFFER), buffer("#elixir", { kicked: true })]);
+  const linked = testServer("linked", [buffer(STATUS_BUFFER), buffer("#elixir", { joinOnEnter: true })]);
+  const inText: ContextMenu = { kind: "channel", serverId: "lab", channel: "#elixir" };
+  expect(actionsFor(inText, [lab(), kicked, linked]).map((a) => a.runs)).toEqual([
+    "lab *status /join #elixir",
+    "kicked *status /join #elixir",
+    "linked *status /join #elixir",
+    "search in:#elixir",
+  ]);
+});
+
 test("each row says which group it belongs to, for the > list's labels", () => {
-  const rows = menuActions(onLab("#go"), [lab()], {
-    onOpenDm: () => {},
-    onRunCommandOn: () => {},
-    onFill: () => {},
-    onSetPinned: () => {},
-    onListChannels: () => {},
-    onJoinOn: () => {},
-    pins: [],
-    dcc: false,
-  });
+  const rows = menuActions(onLab("#go"), [lab()], context(() => {}, { log: false }));
   expect(rows.map((r) => `${r.group}: ${r.label}`)).toEqual([
     "Channel: Set Topic...",
     "Channel: Ban List",

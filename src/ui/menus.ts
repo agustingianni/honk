@@ -13,7 +13,32 @@ import { isPinned } from "../irc/pins.ts";
 import { ranksOf } from "../irc/userList.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { bufferDisplayName } from "./display.ts";
-import type { OmniboxItem } from "./Omnibox.tsx";
+import type { BufferBadge } from "./display.ts";
+import { fuzzyMatch } from "./fuzzy.ts";
+
+/** A row of the omnibox. */
+export interface OmniboxItem {
+  id: string;
+  label: string;
+  labelColor?: string;
+  detail?: string;
+  badge?: BufferBadge;
+  hint?: string;
+  /** Runs before the omnibox closes. */
+  onSelect: () => void;
+  /** Keep the omnibox open after selecting (items that change the query, like "?" help). */
+  keepOpen?: boolean;
+  /** In the theme list: the theme this row previews when selected. */
+  themeId?: string;
+  /** Indexes of the label's characters that the query matched, shown highlighted. */
+  highlights?: readonly number[];
+  /**
+   * In the actions list: the key that remembers this action was used (see state.ts), so
+   * it ranks first among equal matches. Rows for each server share one key, such as
+   * "cmd-reconnect", so the active server's row still comes first.
+   */
+  historyKey?: string;
+}
 
 /** What a right-click opened the omnibox on. */
 export type ContextMenu =
@@ -33,14 +58,19 @@ interface NickContext {
   onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
   /** Searches the Log with this text typed, such as "from:alice on:lab". Undefined when the Log is off. */
   onSearch?: (text: string) => void;
-  /** Types this command in the omnibox, for the rest of it: "/dcc send alice ". */
-  onFill: (text: string) => void;
+  /**
+   * Types this command in the omnibox, for the rest of it: "/dcc send alice ". It runs
+   * on `on`, a server and buffer that may not be on screen.
+   */
+  onFill: (text: string, on: ActiveBuffer) => void;
   /** "dcc": { "enabled": true }: offer to send a file. */
   dcc: boolean;
 }
 
 /** What every menu's rows do. */
 export interface MenuContext extends NickContext {
+  /** The buffer on screen: its rows show the keys that act on it. */
+  active: ActiveBuffer | null;
   /** The Pinned buffers, to offer Pin or Unpin. */
   pins: readonly ActiveBuffer[];
   onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
@@ -65,20 +95,79 @@ export function menuActions(menu: ContextMenu, servers: readonly ServerState[], 
     return bufferActions(server, key, ctx);
   }
   if (menu.buffer !== STATUS_BUFFER) return bufferActions(server, menu.buffer, ctx);
-  const rows = serverActions(server, ctx);
-  // Join a Channel..., after List Channels: only the server's own menu has it.
-  const list = rows.findIndex((r) => r.id.startsWith("cmd-list-"));
-  if (list !== -1) {
-    rows.splice(list + 1, 0, {
-      id: `cmd-join-on-${server.id}`,
+  return [...serverActions(server, ctx, { join: true }), ...bufferActions(server, STATUS_BUFFER, ctx)];
+}
+
+/** The servers with the active one first, the rest in their usual order. */
+export function activeFirst(servers: readonly ServerState[], active: ServerState | undefined): readonly ServerState[] {
+  return active ? [active, ...servers.filter((s) => s !== active)] : servers;
+}
+
+/**
+ * The servers a "+ Join" or "Message" row can act on: connected ones, the active server
+ * first. `nameFilter` (the second word typed, as in "#rust beta") narrows them by name.
+ */
+export function connectedServers(
+  servers: readonly ServerState[],
+  active: ServerState | undefined,
+  nameFilter: string,
+): ServerState[] {
+  return activeFirst(servers, active).filter(
+    (s) => s.status === "connected" && fuzzyMatch(nameFilter, s.name) !== null,
+  );
+}
+
+/**
+ * "+ Join #go" on each connected server that is not in #go, `first` first, as the "#"
+ * list and a channel name in a message offer it. `serverWord` narrows the servers by
+ * name, as in "#go beta".
+ */
+export function joinRows(
+  channel: string,
+  servers: readonly ServerState[],
+  first: ServerState | undefined,
+  serverWord: string,
+  onRunCommandOn: MenuContext["onRunCommandOn"],
+): MenuRow[] {
+  return connectedServers(servers, first, serverWord)
+    .filter((s) => !isIn(s, channel))
+    .map((s) => ({
+      id: `join-${s.id}:${channel}`,
       group: "Channel",
-      label: "Join a Channel...",
-      detail: server.name,
-      keepOpen: true,
-      onSelect: () => ctx.onJoinOn(server.id),
-    });
-  }
-  return [...rows, ...bufferActions(server, STATUS_BUFFER, ctx)];
+      label: `+ Join ${channel}`,
+      labelColor: theme.green,
+      detail: s.name,
+      onSelect: () => onRunCommandOn(s.id, `/join ${channel}`),
+    }));
+}
+
+/** True when you are in `channel` on `server`: its buffer is there, and not kicked or only from a link. */
+function isIn(server: ServerState, channel: string): boolean {
+  const buf = server.buffers[bufferKey(server, channel)];
+  return buf !== undefined && !buf.kicked && !buf.joinOnEnter;
+}
+
+/** Pin or Unpin `name` of `server` in the sidebar. */
+export function pinRow(server: ServerState, name: string, ctx: Pick<MenuContext, "pins" | "onSetPinned">): MenuRow | undefined {
+  const buf = server.buffers[name];
+  if (!buf || !canPin(buf)) return undefined;
+  const pinned = isPinned(ctx.pins, server.id, name);
+  const verb = pinned ? "Unpin" : "Pin";
+  return {
+    id: `cmd-${verb.toLowerCase()}-${server.id}:${name}`,
+    group: "Sidebar",
+    label: `${verb} ${bufferDisplayName(buf)}`,
+    detail: server.name,
+    // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
+    historyKey: undefined,
+    onSelect: () => ctx.onSetPinned(server.id, name, !pinned),
+  };
+}
+
+/** Search the log for `channel`: "in:#go", with "on:lab" when it is one server's. */
+function searchChannelRow(channel: string, onSearch: (text: string) => void, server?: ServerState): MenuRow {
+  const query = server ? `in:${channel} on:${server.id}` : `in:${channel}`;
+  return { id: "cmd-search-here", group: "Chat", label: `Search ${channel}`, detail: "the log", keepOpen: true, onSelect: () => onSearch(query) };
 }
 
 /** What the menu is for, as its placeholder names it: "alice", "#go", "@alice", or a server's name for its row. */
@@ -97,22 +186,8 @@ export function menuTitle(menu: ContextMenu, servers: readonly ServerState[]): s
  * Search the log for it, which finds it if you were ever there.
  */
 function joinActions(channel: string, clicked: ServerState, servers: readonly ServerState[], ctx: MenuContext): MenuRow[] {
-  const rows: MenuRow[] = [];
-  for (const s of [clicked, ...servers.filter((x) => x !== clicked)]) {
-    if (s.status !== "connected" || s.buffers[bufferKey(s, channel)]) continue;
-    rows.push({
-      id: `join-${s.id}:${channel}`,
-      group: "Channel",
-      label: `Join ${channel}`,
-      labelColor: theme.green,
-      detail: s.name,
-      onSelect: () => ctx.onRunCommandOn(s.id, `/join ${channel}`),
-    });
-  }
-  const { onSearch } = ctx;
-  if (onSearch) {
-    rows.push({ id: "cmd-search-here", group: "Chat", label: `Search ${channel}`, detail: "the log", keepOpen: true, onSelect: () => onSearch(`in:${channel}`) });
-  }
+  const rows = joinRows(channel, servers, clicked, "", ctx.onRunCommandOn);
+  if (ctx.onSearch) rows.push(searchChannelRow(channel, ctx.onSearch));
   return rows;
 }
 
@@ -123,15 +198,14 @@ function joinActions(channel: string, clicked: ServerState, servers: readonly Se
  *                Load Older Messages, Search #go, Clear Buffer
  *   alice     -> the nick rows but Message, Close DM with alice, Pin alice, ...
  *   *status   -> Clear Buffer
- *
- * `here`: it is the buffer on screen, so the rows show the keys that act on it.
  */
-export function bufferActions(server: ServerState, name: string, ctx: MenuContext, { here = false } = {}): MenuRow[] {
+export function bufferActions(server: ServerState, name: string, ctx: MenuContext): MenuRow[] {
   const buf = server.buffers[name];
   if (!buf) return [];
   const rows: MenuRow[] = [];
   /** A row that runs `command` in this buffer. */
   const run = (command: string) => () => ctx.onRunCommandOn(server.id, command, name);
+  const here = ctx.active?.serverId === server.id && ctx.active.buffer === name;
   const close = here ? keyName("closeBuffer", "short") : undefined;
   if (buf.kind === "channel") {
     // A channel you were kicked from, or one from a link, can only be joined.
@@ -145,8 +219,15 @@ export function bufferActions(server: ServerState, name: string, ctx: MenuContex
       });
     } else {
       rows.push(
-        // The line runs in the buffer on screen, which may be another one: name the channel.
-        { id: "cmd-topic", group: "Channel", label: "Set Topic...", detail: name, keepOpen: true, onSelect: () => ctx.onFill(`/topic ${name} `) },
+        // The line names the channel: the > list runs it as typed.
+        {
+          id: "cmd-topic",
+          group: "Channel",
+          label: "Set Topic...",
+          detail: name,
+          keepOpen: true,
+          onSelect: () => ctx.onFill(`/topic ${name} `, { serverId: server.id, buffer: name }),
+        },
         { id: "cmd-banlist", group: "Channel", label: "Ban List", detail: name, onSelect: run("/banlist") },
       );
     }
@@ -158,74 +239,63 @@ export function bufferActions(server: ServerState, name: string, ctx: MenuContex
     for (const row of nickRows) if (row.id !== "nick-message") rows.push({ ...row, group: "User" });
     rows.push({ id: "cmd-close", group: "User", label: `Close DM with ${name}`, hint: close, onSelect: run(`/close ${name}`) });
   }
-  if (canPin(buf)) {
-    const pinned = isPinned(ctx.pins, server.id, name);
-    const verb = pinned ? "Unpin" : "Pin";
-    rows.push({
-      id: `cmd-${verb.toLowerCase()}-${server.id}:${name}`,
-      group: "Sidebar",
-      label: `${verb} ${bufferDisplayName(buf)}`,
-      detail: server.name,
-      // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
-      historyKey: undefined,
-      onSelect: () => ctx.onSetPinned(server.id, name, !pinned),
-    });
-  }
+  const pin = pinRow(server, name, ctx);
+  if (pin) rows.push(pin);
   if (viaServer(buf.kind)) {
     rows.push({ id: "cmd-history", group: "Chat", label: "Load Older Messages", detail: "/history", onSelect: run("/history") });
   }
-  const { onSearch } = ctx;
-  if (buf.kind === "channel" && onSearch) {
-    rows.push({
-      id: "cmd-search-here",
-      group: "Chat",
-      label: `Search ${name}`,
-      detail: "the log",
-      keepOpen: true,
-      onSelect: () => onSearch(`in:${name} on:${server.id}`),
-    });
-  }
+  if (buf.kind === "channel" && ctx.onSearch) rows.push(searchChannelRow(name, ctx.onSearch, server));
   rows.push({ id: "cmd-clear", group: "Chat", label: "Clear Buffer", detail: name, onSelect: run("/clear") });
   return rows;
 }
 
 /**
- * A server's rows: Connect, or Reconnect, List Channels and Disconnect when it is up;
+ * A server's rows: List Channels, Reconnect and Disconnect when it is up, else Connect;
  * then Close. None for the demo, which has no host. Rows for each server share one
  * history key ("cmd-reconnect"), so the active server's row still comes first.
- * `here`: it is the active server, so List Channels shows its key.
+ * `join`: Join a Channel... after List Channels, in the server's own menu.
  */
-export function serverActions(server: ServerState, ctx: MenuContext, { here = false } = {}): MenuRow[] {
+export function serverActions(server: ServerState, ctx: MenuContext, { join = false } = {}): MenuRow[] {
   if (!server.config.host) return [];
   const up = isOnline(server);
-  const rows: MenuRow[] = [
-    {
-      id: `cmd-reconnect-${server.id}`,
-      group: "Server",
-      label: `${up ? "Reconnect" : "Connect"} ${server.name}`,
-      historyKey: "cmd-reconnect",
-      onSelect: () => ctx.onRunCommandOn(server.id, "/connect"),
-    },
-  ];
+  const rows: MenuRow[] = [];
   if (up) {
-    rows.push(
-      {
-        id: `cmd-list-${server.id}`,
-        group: "Server",
-        label: `List Channels on ${server.name}`,
-        hint: here ? keyName("listChannels", "short") : undefined,
-        historyKey: "cmd-list",
+    // First when it is up, so an Enter right after the menu opens does not reconnect.
+    rows.push({
+      id: `cmd-list-${server.id}`,
+      group: "Server",
+      label: `List Channels on ${server.name}`,
+      hint: ctx.active?.serverId === server.id ? keyName("listChannels", "short") : undefined,
+      historyKey: "cmd-list",
+      keepOpen: true,
+      onSelect: () => ctx.onListChannels(server.id),
+    });
+    if (join) {
+      rows.push({
+        id: `cmd-join-on-${server.id}`,
+        group: "Channel",
+        label: "Join a Channel...",
+        detail: server.name,
         keepOpen: true,
-        onSelect: () => ctx.onListChannels(server.id),
-      },
-      {
-        id: `cmd-disconnect-${server.id}`,
-        group: "Server",
-        label: `Disconnect ${server.name}`,
-        historyKey: "cmd-disconnect",
-        onSelect: () => ctx.onRunCommandOn(server.id, "/disconnect"),
-      },
-    );
+        onSelect: () => ctx.onJoinOn(server.id),
+      });
+    }
+  }
+  rows.push({
+    id: `cmd-reconnect-${server.id}`,
+    group: "Server",
+    label: `${up ? "Reconnect" : "Connect"} ${server.name}`,
+    historyKey: "cmd-reconnect",
+    onSelect: () => ctx.onRunCommandOn(server.id, "/connect"),
+  });
+  if (up) {
+    rows.push({
+      id: `cmd-disconnect-${server.id}`,
+      group: "Server",
+      label: `Disconnect ${server.name}`,
+      historyKey: "cmd-disconnect",
+      onSelect: () => ctx.onRunCommandOn(server.id, "/disconnect"),
+    });
   }
   rows.push({
     id: `cmd-close-server-${server.id}`,
@@ -290,9 +360,7 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickContex
       label: `Send a File to ${nick}...`,
       detail: "DCC",
       keepOpen: true,
-      // The filled line runs in the buffer on screen, which is the clicked one: the
-      // menu opens only on a nick in the active buffer.
-      onSelect: () => ctx.onFill(`/dcc send ${nick} `),
+      onSelect: () => ctx.onFill(`/dcc send ${nick} `, { serverId: server.id, buffer }),
     });
   }
   // The ignore list is kept in the config of a real server; the demo has none.

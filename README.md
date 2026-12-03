@@ -1544,8 +1544,9 @@ each one works on that row, without switching to it:
   (`in:#go on:libera`), and Clear Buffer.
 - A DM: the nick's actions above, without Message, plus Close, Pin or Unpin,
   Load Older Messages and Clear Buffer.
-- A server's name: Connect, or Reconnect and Disconnect; List Channels; Join a
-  Channel (the `#` list, with that server's "+ Join" row first); and Close.
+- A server's name: List Channels, Join a Channel (the `#` list, with that
+  server's "+ Join" row first), Reconnect and Disconnect, and Close. When the
+  server is down: Connect and Close.
 
 A right-click on a channel name inside a message (`try #go`) opens the same
 actions when you are in that channel on that server. When you are not, it

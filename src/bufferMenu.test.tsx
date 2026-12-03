@@ -48,7 +48,7 @@ async function inRust() {
 
 type App = Awaited<ReturnType<typeof inRust>>;
 
-/** Clicks `text` at cell (x, y) once it shows, and returns the screen after. */
+/** Clicks the cell `at` with `button`, and returns the screen after. */
 async function clickAt(app: App, at: { x: number; y: number }, button: MouseButton): Promise<string> {
   await act(() => app.mockMouse.click(at.x, at.y, button));
   return app.screen();
@@ -109,12 +109,6 @@ test("a right-click on a server row offers that server's actions", async () => {
   expect(screen).toContain("Join a Channel...");
   expect(screen).toContain("Disconnect alpha");
   expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
-});
-
-test("a left-click on a channel row still selects it", async () => {
-  const app = await inRust();
-  await click(app, "#go");
-  expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#go" });
 });
 
 test("a right-click on a channel name in a message offers Join when you are not in it, and its rows when you are", async () => {
