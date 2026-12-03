@@ -514,7 +514,8 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
       case "password-refused":
         return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then ${RESTART}.`;
       case "password-command":
-        return `Login failed: ${reasonOf(f.text)}. ${STOPPED} Fix the command in your config, then ${RESTART}.`;
+        // It may only have waited too long for a touch or a passphrase: /connect runs it again.
+        return `Login failed: ${reasonOf(f.text)}. ${STOPPED} Check the command in your config, or type /connect to run it again.`;
       case "plaintext-password":
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
         return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then ${RESTART}.`;

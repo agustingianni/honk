@@ -293,17 +293,23 @@ test("loginKeys takes only the login and the pin a command changed, and leaves o
   expect(loginKeys({ host: otw.host, password: "mine" }, savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [] }), both)).toEqual({});
 });
 
-test("/save never writes a login next to a passwordCommand in the file, even one added after honk started (#429)", () => {
+test("/save never writes a password next to a passwordCommand in the file, even one added after honk started (#429)", () => {
   const path = join(tempDir("update-config"), "config.json");
   const text = `{ "servers": [ { "id": "otw", "host": "ircs.overthewire.org", "nick": "goose", "passwordCommand": ["pass", "show", "otw"] } ] }\n`;
   writeFileSync(path, text);
   chmodSync(path, 0o644);
-  const entry = savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [], username: "goose", password: "new", authMethod: "sasl", tlsFingerprint: PIN });
+  // /register made the account goose2: its name is saved, its password is not.
+  const entry = savedServer({ ...otw, name: otw.host, port: 6697, tls: true, channels: [], username: "goose2", password: "new", authMethod: "sasl", tlsFingerprint: PIN });
+  expect(saveServerToConfig(path, entry, { login: true })).toEqual({ result: "updated", passwordLeftOut: true });
+  const withName = text.replace('"otw"] }', '"otw"], "username": "goose2" }');
+  expect(readFileSync(path, "utf-8")).toBe(withName);
+  // No secret in the file: it keeps its mode.
+  expect(modeOf(path)).toBe("644");
   expect(saveServerToConfig(path, entry, { login: true })).toEqual({ result: "up-to-date", passwordLeftOut: true });
-  expect(readFileSync(path, "utf-8")).toBe(text);
   // The pin is no secret: it is still written.
   expect(saveServerToConfig(path, entry, { login: true, pin: true })).toEqual({ result: "updated", passwordLeftOut: true });
-  expect(readFileSync(path, "utf-8")).toBe(text.replace('"otw"] }', `"otw"], "tlsFingerprint": "${PIN}" }`));
+  expect(readFileSync(path, "utf-8")).toBe(withName.replace('"goose2" }', `"goose2", "tlsFingerprint": "${PIN}" }`));
+  expect(modeOf(path)).toBe("644");
   // Without a /register in this run there is nothing to leave out.
   expect(saveServerToConfig(path, entry, {})).toEqual({ result: "up-to-date" });
 });

@@ -169,10 +169,10 @@ export function loginKeys(file: Record<string, unknown>, entry: SavedServer, cha
   const sameMethod = file.authMethod === undefined && authMethodOf({ password }) === entry.authMethod;
   const samePin = parseFingerprint(file.tlsFingerprint) === entry.tlsFingerprint;
   const values: Record<string, unknown> = {};
-  // An entry that reads its password with a command gets no password next to it (#429).
-  if (changed.login && file.passwordCommand === undefined) {
+  if (changed.login) {
     values.username = entry.username;
-    values.password = entry.password;
+    // An entry that reads its password with a command gets no password next to it (#429).
+    if (file.passwordCommand === undefined) values.password = entry.password;
     if (!sameMethod) values.authMethod = entry.authMethod;
   }
   if (changed.pin && !samePin) values.tlsFingerprint = entry.tlsFingerprint;
@@ -291,7 +291,6 @@ function serversArray(text: string): { open: number; close: number } {
 export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveOutcome {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
-  const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
     const existing = existingServer(parseConfigText(before).servers ?? [], entry);
     if (existing?.found === "same-id" || existing?.found === "several") return { result: existing.found };
@@ -300,13 +299,14 @@ export function saveServerToConfig(configPath: string, entry: SavedServer, chang
       const id = configEntryId(existing.file);
       const sameHost = isSameHost(entry);
       const leftOut = changed.login && existing.file.passwordCommand !== undefined ? { passwordLeftOut: true as const } : {};
-      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry, changed));
+      const keys = loginKeys(existing.file, entry, changed);
+      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, keys);
       if (after === before) return { result: "up-to-date", ...leftOut };
-      writeFileAtomic(path, after!, secret);
+      writeFileAtomic(path, after!, { secret: keys.password !== undefined });
       return { result: "updated", ...leftOut };
     }
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry), secret);
+  writeFileAtomic(path, addServerToConfigText(before, entry), { secret: entry.password !== undefined });
   return { result: "saved" };
 }
 
