@@ -1819,6 +1819,10 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       await pane.screen();
       expect(drawn(pane, "m349")).toBe(false);
       expect(drawn(pane, "m350")).toBe(true);
+      // At the end again, the view follows new Lines.
+      await pane.update({ buffer: { messages: lines(0, 460) } });
+      await pane.settle();
+      expect((await pane.screen()).join("\n")).toContain("line 459");
     } finally {
       await pane.destroy();
     }

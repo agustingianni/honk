@@ -159,7 +159,8 @@ function isAtBottom(sb: ScrollBoxRenderable): boolean {
 
 /**
  * True when the view is all the way down, where the scrollbox follows new rows. Unlike
- * isAtBottom, one row above the end is not: there the scrollbox doesn't follow.
+ * isAtBottom, one row above the end is not: there the scrollbox doesn't follow, so the
+ * drawn rows must stay (see the anchor in ChatPane).
  */
 function isAtEnd(sb: ScrollBoxRenderable): boolean {
   return sb.scrollTop + sb.viewport.height >= sb.scrollHeight;
@@ -836,6 +837,9 @@ export function ChatPane({
   useEffect(() => {
     setLastSeenId(null);
     setTopDay(null);
+    // The old scrollbox is gone, and with it the layout that would clear this.
+    drawingAboveRef.current = false;
+    drawnRef.current.anchored = false;
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
@@ -862,9 +866,11 @@ export function ChatPane({
       atTop = top;
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
-      // Leaving the bottom keeps the rows drawn now, so new Lines don't move the view.
+      // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
+      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
+      const atEnd = isAtEnd(sb);
       setAnchor((prev) => {
-        if (atBottom) return null;
+        if (atEnd) return null;
         const { feed, start } = windowRef.current;
         const id = feed[start]?.line.id;
         return prev?.key === bufferKey || id === undefined ? prev : { key: bufferKey, id };
@@ -910,17 +916,26 @@ export function ChatPane({
   // a new one has none yet. After a load of older Lines, keepAtTopRef does this, and a
   // search hit opened here scrolls to itself (see the effect on `jump`). At the end, the
   // scrollbox follows new rows by itself.
-  const drawnRef = useRef<{ first?: string; last?: string; jump?: string }>({});
+  // Two commits can come before one layout: the anchor of the first one holds through
+  // both, since only rows above it change, and a second one would hold a row with no place.
+  const drawnRef = useRef<{ first?: string; last?: string; jump?: string; anchored?: boolean }>({});
   useLayoutEffect(() => {
     const before = drawnRef.current;
     const first = feedRef.current[0]?.line.id;
-    drawnRef.current = { first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
+    const opened = jump !== undefined && jump.lineId !== before.jump;
+    drawnRef.current = { ...before, first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
     const sb = scrollRef.current;
-    if (!sb || first === before.first || jump?.lineId !== before.jump || keepAtTopRef.current !== null) return;
+    if (!sb || first === before.first || opened || before.anchored || keepAtTopRef.current !== null) return;
     if (isAtEnd(sb)) return;
     // The rows are children of rowsRef: no need to look through the whole tree.
     const box = before.last && rowsRef.current?.getRenderable(rowId(before.last));
-    if (box) sb.afterLayout(sb.anchor(box));
+    if (!box) return;
+    const release = sb.anchor(box);
+    drawnRef.current.anchored = true;
+    sb.afterLayout(() => {
+      release();
+      drawnRef.current.anchored = false;
+    });
   });
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
