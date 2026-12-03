@@ -579,7 +579,8 @@ export function ChatPane({
   // the input held before it, which Esc gives back.
   const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
-  const mouse = useRenderer().useMouse;
+  const renderer = useRenderer();
+  const mouse = renderer.useMouse;
   const casemapping = casemappingOf(server);
 
   // Tab completion: the open list of matches. The ref is for the key handler, the state
@@ -881,10 +882,13 @@ export function ChatPane({
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
       // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
-      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
+      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too,
+      // and not while text is selected: its first rows may be far up (as opencode does).
       const atEnd = isAtEnd(sb);
+      const selecting = renderer.getSelection() !== null;
       setAnchor((prev) => {
-        if (atEnd) return null;
+        if (atEnd && !selecting) return null;
+        if (atEnd) return prev;
         const { feed, start } = windowRef.current;
         const id = feed[start]?.line.id;
         return prev?.key === bufferKey || id === undefined ? prev : { key: bufferKey, id };

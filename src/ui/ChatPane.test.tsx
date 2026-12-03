@@ -1798,7 +1798,7 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       // Each PageUp moves the view up by the same rows, also where more rows are drawn
       // above; only the last one stops at the top.
       const steps = tops.slice(1).map((top, i) => tops[i]! - top);
-      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]]));
+      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
       expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
       expect(drawn(pane, "m0")).toBe(true);
       expect(loads).toBeGreaterThan(0);
@@ -1859,6 +1859,31 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
         await pane.settle();
         expect(await pane.top()).toBe(top);
       }
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a selection that starts far up keeps its text when it reaches the end", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      const screen = await pane.screen();
+      const top = await pane.top();
+      const y = screen.findIndex((row) => row.includes(`line ${top}`));
+      const x = screen[y]!.indexOf(`line ${top}`);
+      await act(() => pane.mockMouse.pressDown(x, y));
+      await act(() => pane.mockMouse.moveTo(x + 6, y + 2));
+      // As the scrollbox scrolls while a drag holds the bottom edge: a key would end the selection.
+      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollHeight?: number; scrollTo?: (n: number) => void };
+      while (!sb.scrollTo) sb = sb.parent as typeof sb;
+      await act(async () => sb.scrollTo!(sb.scrollHeight!));
+      await pane.settle();
+      await act(() => pane.mockMouse.moveTo(x + 6, y + 3));
+      await act(() => pane.mockMouse.release(x + 6, y + 3));
+      await pane.settle();
+      const text = pane.renderer.getSelection()?.getSelectedText() ?? "";
+      expect(text.startsWith(`line ${top}`)).toBe(true);
     } finally {
       await pane.destroy();
     }
