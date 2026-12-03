@@ -24,6 +24,7 @@ import {
   type Theme,
 } from "./scheme.ts";
 import { tempDir } from "../testTempDir.ts";
+import { rowLabelColor } from "../ui/matchList.tsx";
 
 // A valid Base16 palette (Catppuccin Mocha).
 const PALETTE16 = {
@@ -66,7 +67,22 @@ describe("bundled themes", () => {
   for (const entry of themes) {
     test(`${entry.id} has readable text, visible panels and only hex colors`, () => {
       const t = entry.theme;
-      expect(contrast(t.fgPrimary, t.bgBase)).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      // The main text of each kind of row, on the background it is drawn on.
+      // bgActiveRowHover is left out: it shows only accents and muted text.
+      for (const [label, fg, bg] of [
+        ["chat", t.fgPrimary, t.bgBase],
+        ["mention", t.fgBright, t.bgMention],
+        ["sidebar", t.fgPrimary, t.bgSidebar],
+        ["active channel", t.fgBright, t.bgActiveRow],
+        ["nicklist", t.fgPrimary, t.bgNicklist],
+        ["topic bar", t.fgPrimary, t.bgHeader],
+        ["status bar", t.fgPrimary, t.bgFooter],
+        ["input bar", t.fgBright, t.bgInput],
+        ["omnibox row", rowLabelColor(t, false), t.bgOverlay],
+        ["selected omnibox row", rowLabelColor(t, true), t.bgOverlaySel],
+      ] as const) {
+        expect(contrast(fg, bg), label).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      }
       // Accents, nicks and muted text are drawn on every background, selected rows included.
       // This also keeps a mention's filled badge readable: the panel's color on red.
       for (const [label, color, min] of [

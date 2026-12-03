@@ -1131,7 +1131,7 @@ export function Omnibox({
                     label={label}
                     full={item.label}
                     highlights={item.highlights}
-                    color={item.labelColor ?? theme.fgPrimary}
+                    color={item.labelColor}
                     selected={isSel}
                   />
                 </text>
