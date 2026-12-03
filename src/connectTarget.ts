@@ -125,7 +125,9 @@ function readUrl(word: string): ConnectTarget | string {
   // RFC 6874 writes a zone's "%" as "%25": "[fe80::1%25en0]".
   const split = splitHostPort(m[3]!.replaceAll("%25", "%"));
   if (typeof split === "string") return split;
-  const { host, portText } = split;
+  const { portText } = split;
+  // Decoded, but not an IPv6 host: its zone is "%" and a name, such as "fe80::1%11".
+  const host = isIPv6(split.host) ? split.host : decodeUrlPart(split.host);
   if (!host) return `No host in ${word}.`;
   const scheme = m[1]!.toLowerCase() === "ircs" ? { tls: true } : { plainIfNew: true as const };
   let port: number | undefined;
@@ -133,7 +135,7 @@ function readUrl(word: string): ConnectTarget | string {
     port = readPort(portText)?.port;
     if (port === undefined) return `Invalid port: ${portText}`;
   }
-  const nick = m[2]?.split(":")[0] || undefined;
+  const nick = decodeUrlPart(m[2]?.split(":")[0] ?? "") || undefined;
   const channels: string[] = [];
   const parts = (m[4] ?? "").split(",");
   if (parts.some((p) => NOT_CHANNELS.has(p.toLowerCase()))) parts.length = 0;
@@ -147,6 +149,12 @@ function readUrl(word: string): ConnectTarget | string {
   const checked = { channel: channels.join(""), key, nick: nick ?? "", host };
   for (const [part, text] of Object.entries(checked)) {
     if (NOT_IN_A_LINK.test(text)) return `The link's ${part} has a control or invisible character.`;
+    // No IRC name has a space (RFC 2812): "#x%20y" would open a buffer that can never be
+    // joined (#471).
+    if (/\s/u.test(text)) return `The link's ${part} has a space.`;
+    // Only a "%2C" is left, as "," splits the channels: JOIN would read two, and "#x,0"
+    // parts every channel.
+    if ((part === "channel" || part === "key") && text.includes(",")) return `The link's ${part} has a comma.`;
   }
   const keys = key && channels[0] ? { keys: { [channels[0]]: key } } : {};
   return { host, ...(port ? { port } : {}), ...scheme, ...(nick ? { nick } : {}), channels, ...keys };

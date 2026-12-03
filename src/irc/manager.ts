@@ -78,7 +78,7 @@ import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
 import type { ChatKind } from "./echo.ts";
-import { Outbox, splitForSend } from "./outbox.ts";
+import { Outbox, splitForMultiline, splitForSend } from "./outbox.ts";
 import {
   dmTargets,
   targetsOf,
@@ -163,6 +163,7 @@ import { answerOffline, endOffline, type LatestReply, startOffline } from "./off
 import { SCROLLBACK_LINES, storedMessages } from "../log/scrollback.ts";
 import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts";
 import { LogRecorder } from "./logRecorder.ts";
+import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
 import {
   DEFAULT_STATUSMSG,
@@ -170,6 +171,9 @@ import {
   clampLimit,
   DEFAULT_CAPS,
   formatMessage,
+  multilineBatches,
+  type MultilineLimits,
+  type MultilinePart,
   historyOf,
   linesOf,
   multilineMessage,
@@ -192,8 +196,30 @@ import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
 
-/** A paste with more lines than this is refused, so a wrong paste can't flood a channel. */
+/**
+ * The parts `raw` goes out as without draft/multiline, as splitForSend cuts it, and
+ * the text they come from. Spaces at the start and the end are kept, as in ASCII art
+ * (#183). But spaces at the end that would go out as a message of their own are dropped.
+ */
+function messageParts(session: Session, buffer: string, raw: string): { text: string; parts: string[] | string } {
+  const parts = splitForSend(session, buffer, "message", raw);
+  if (typeof parts === "string" || parts.length < 2 || parts.at(-1)!.trim()) return { text: raw, parts };
+  const text = raw.trimEnd();
+  return { text, parts: splitForSend(session, buffer, "message", text) };
+}
+
+/** Why a paste of `lines` lines is refused, when it has more than `max`. */
+function pasteTooLong(lines: number, max: number): string {
+  return `The paste has ${lines} lines; at most ${max} are sent at once. Nothing was sent.`;
+}
+
+/**
+ * A paste with more lines than this is refused, so a wrong paste can't flood a channel:
+ * MAX_PASTE_LINES as plain lines, MAX_MULTILINE_PASTE_LINES in draft/multiline batches
+ * (WeeChat asks before a paste of more than 100 lines).
+ */
 const MAX_PASTE_LINES = 10;
+const MAX_MULTILINE_PASTE_LINES = 100;
 /** The most Lines kept in the notices while there is no server. See IrcManager.addAppNotice. */
 const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
@@ -212,6 +238,11 @@ const WAKE_JUMP_THRESHOLD_MS = 15_000;
 const REQUESTED_JOIN_TTL_MS = 30_000;
 /** A line older than this, by its server time, is playback: its host may be old. See UserLists.seen. */
 const FRESH_HOST_MS = 60_000;
+
+/** False for a line older than FRESH_HOST_MS by its server time: playback, whose nick may be someone else now. */
+function isRecent(t: { time: number; timeFromServer: boolean }, now: number): boolean {
+  return !(t.timeFromServer && now - t.time > FRESH_HOST_MS);
+}
 /**
  * Numerics that the protocol layer answers during login: a nick it retries or gives up
  * on, a wrong server password, a ban. The nick-retry event, or the end of the attempt,
@@ -269,6 +300,8 @@ interface ServerControl {
   /** Missed mentions found in history, waiting to be reported as one batch. */
   missedMentions: MentionEvent[];
   missedTimer: ReturnType<typeof setTimeout> | null;
+  /** The /delay of the onConnect list (#363), until the lines after it run. */
+  onConnectTimer?: ReturnType<typeof setTimeout>;
   /** Lowercase nicks whose WHOIS reply is arriving (311 to 318): their "is away" goes in the WHOIS lines. */
   pendingWhois: Set<string>;
   /** The replies you asked for (/topic, /who, /raw MODE #honk...), by channel or nick (nameKey). */
@@ -490,6 +523,12 @@ function setConfig(server: ServerState, config: ServerConfig): void {
   server.tls = resolvePort(config).tls;
 }
 
+/** Stops what is left of a server's onConnect list, waiting for a /delay (#363). */
+function stopOnConnect(ctrl: { onConnectTimer?: ReturnType<typeof setTimeout> }): void {
+  clearTimeout(ctrl.onConnectTimer);
+  ctrl.onConnectTimer = undefined;
+}
+
 /**
  * What a Session takes from a server's config, but the port and TLS, which may come from
  * an STS policy (see endpoint). A change in it needs a new connection; the rest of the
@@ -582,6 +621,7 @@ export class IrcManager {
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
     statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
+    isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
 
@@ -599,6 +639,16 @@ export class IrcManager {
 
   /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
   private readonly highlights: readonly string[];
+  /** The "countBotUnread" of the config. See countsInUnread. */
+  private readonly countBotUnread: boolean;
+
+  /**
+   * False for a bot's line with countBotUnread false: it adds nothing to the unread
+   * count, though a Mention in it still marks the row (#378).
+   */
+  private countsInUnread(message: ChatMessage): boolean {
+    return this.countBotUnread || !message.bot;
+  }
 
   /** Answers CTCP VERSION, CLIENTINFO, PING and TIME; none with "ctcpReplies": false. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies | undefined;
@@ -703,6 +753,8 @@ export class IrcManager {
       ctcpTime?: CtcpTime;
       /** The top-level "highlights" of the config. */
       highlights?: readonly string[];
+      /** The "countBotUnread" of the config; true when unset. */
+      countBotUnread?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
@@ -722,6 +774,7 @@ export class IrcManager {
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
+    this.countBotUnread = options.countBotUnread ?? true;
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -1288,6 +1341,7 @@ export class IrcManager {
     ctrl.stayOff = false;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
 
@@ -1370,6 +1424,7 @@ export class IrcManager {
     ctrl.manualDisconnect = true;
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
@@ -1421,6 +1476,8 @@ export class IrcManager {
           return this.onState(serverId, conn, ev.state);
         case "registered":
           return this.onRegistered(serverId, ev.nick);
+        case "motd-end":
+          return this.onMotdEnd(serverId, conn.session);
         case "ready":
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
@@ -1549,6 +1606,7 @@ export class IrcManager {
 
     this.noteConnectionLost(serverId, ctrl);
     ctrl.registered = false;
+    stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
     conn.users.clear();
@@ -1629,6 +1687,51 @@ export class IrcManager {
       ctrl.added = "remembered";
       this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", rememberText(at.host)));
     }
+  }
+
+  /**
+   * The MOTD has ended: the casemapping is final, and the Session's rejoin has not gone
+   * out yet. The server's "onConnect" lines (#363) run now, in order, as if typed in its
+   * *status, so they go before every JOIN: the Session's rejoin after a reconnect, and
+   * autojoin at "ready". Not at 001: the 005 lines that come after it could change the
+   * casemapping, and settleCasemapping would forget what these lines wait for, such as
+   * the Echo of a /msg. A line that fails says so in *status, and the next one still runs.
+   */
+  private onMotdEnd(serverId: string, session: Session): void {
+    this.settleCasemapping(serverId);
+    // A second 001 on the same link starts the list over.
+    stopOnConnect(this.getControl(serverId));
+    this.runOnConnect(serverId, session, this.servers.get(serverId)?.config.onConnect ?? []);
+  }
+
+  /**
+   * Runs onConnect `lines` up to a "/delay", then the rest after it (#363). While a delay
+   * waits, the Session holds its rejoin and "ready", so the channels join after the last
+   * line; `release` ends that hold. A connection that ends stops the list (stopOnConnect).
+   * `$nick` in a line is your nick when that line runs, so after a /delay too (withNick).
+   *
+   *   ["/msg BotServ LOGIN goose pw", "/delay 3", "/msg bot !op"]
+   *   -> PRIVMSG BotServ, 3 s, PRIVMSG bot, then the JOINs
+   */
+  private runOnConnect(serverId: string, session: Session, lines: readonly string[], release?: () => void): void {
+    const ctrl = this.getControl(serverId);
+    for (const [i, line] of lines.entries()) {
+      const ms = onConnectDelay(line);
+      if (ms === undefined) {
+        const nick = this.servers.get(serverId)?.nick ?? "";
+        this.commands.run(withNick(line, nick).slice(1), { serverId, buffer: STATUS_BUFFER }, true);
+        continue;
+      }
+      // The config refuses a /delay honk can't use, so this does not happen.
+      if (ms === null) continue;
+      const held = release ?? session.holdRejoin();
+      ctrl.onConnectTimer = setTimeout(() => {
+        ctrl.onConnectTimer = undefined;
+        this.runOnConnect(serverId, session, lines.slice(i + 1), held);
+      }, ms);
+      return;
+    }
+    release?.();
   }
 
   /**
@@ -1823,8 +1926,12 @@ export class IrcManager {
     if (!this.servers.has(serverId)) return;
     // The host of the nick that sent it, for /ban. A JOIN's comes after the join, below.
     // An old line, such as ZNC's playback, may carry a host the nick no longer has.
-    const fresh = !ev.replayed && !(line.timeFromServer && now - line.time > FRESH_HOST_MS);
+    const fresh = !ev.replayed && isRecent(line, now);
     if (fresh && msg.command !== "JOIN") conn.users.seen(msg.source);
+    // A PRIVMSG or NOTICE with the bot tag: its nick is a bot (#378). Not from an old
+    // line, whose nick may belong to someone else now.
+    const bot = msg.tags.has("bot");
+    if (fresh && bot && v && (v.type === "privmsg" || v.type === "notice") && v.from) conn.users.markBot(v.from);
     switch (msg.command) {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
@@ -1837,7 +1944,7 @@ export class IrcManager {
         return this.onSetname(serverId, msg, ev.replayed);
     }
     if (!v) return;
-    const tags = lineTags(line, msg.tags.get("msgid"));
+    const tags = lineTags(line, msg.tags.get("msgid"), bot);
     // A line of someone you ignore goes to the Log, not to the screen (#361).
     const ctcp = v.type === "privmsg" || v.type === "notice" ? v.ctcp : undefined;
     const hidden = this.ignores(serverId, msg.source, ignoreTypeOf(v.type, ctcp));
@@ -2076,6 +2183,8 @@ export class IrcManager {
     const command = v.command;
     const description = params.length > 2 ? v.text : "";
     if (command.toUpperCase() === "REGISTER") this.accountRegistrations.failed(serverId);
+    // A draft/multiline batch of yours was refused: that Line is "not sent".
+    if (command.toUpperCase() === "BATCH") this.outbox.batchRefused(serverId);
     const ctrl = this.getControl(serverId);
     let where = this.replyTarget(serverId);
     if (command.toUpperCase() === "MARKREAD") {
@@ -2330,6 +2439,8 @@ export class IrcManager {
     // is one more WHOIS line.
     const whoisKey = this.key(serverId, args[0] ?? "");
     if (ctrl.pendingWhois.has(whoisKey)) {
+      // "335 ci :is a Bot": ci is a bot (#378).
+      if (code === "335" && args[0]) this.conns.get(serverId)?.users.markBot(args[0]);
       const details = ctrl.whois.get(whoisKey)?.details ?? [];
       const line = whoisDetail(code, args);
       if (!details.includes(line)) this.addWhois(serverId, args[0], { details: [...details, line] });
@@ -2524,9 +2635,12 @@ export class IrcManager {
     if (historyOf({ kind: "batch", batch }) || !this.servers.has(serverId)) return;
     const message = multilineMessage(batch);
     if (!message) return;
-    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid);
+    // The bot tag, on the BATCH line or on its lines (#378).
+    const bot = batch.tags.has("bot") || message.lines[0]?.msg.tags.has("bot") === true;
+    const tags = lineTags(message, batch.incomplete ? undefined : message.msgid, bot);
     const v = message.view;
     if (v?.type !== "privmsg" && v?.type !== "notice") return;
+    if (bot && v.from && isRecent(tags, Date.now())) this.conns.get(serverId)?.users.markBot(v.from);
     this.hiding(this.ignores(serverId, message.lines[0]?.msg.source, ignoreTypeOf(v.type, v.ctcp)), () => {
       if (v.type === "privmsg") this.chat.privmsg(serverId, v, tags);
       else this.chat.notice(serverId, v, tags);
@@ -3305,8 +3419,10 @@ export class IrcManager {
     const afterMarker = isAfterMarker(marker, message);
     const seen = isActive && this.readMarkerTracker.isReading();
     const readAtOnce = seen && !hasBadge(buf);
-    const countsAsUnread =
+    const unreadLine =
       !readAtOnce && isReadableLine(message) && (!message.isHistory || afterMarker || missed);
+    // With countBotUnread: false, a bot's line is no unread line, but a Mention in it still marks the row.
+    const countsAsUnread = unreadLine && this.countsInUnread(message);
     // History you have not read gets the divider even when you see it come in.
     // History can arrive out of order, so the divider goes on the oldest unread line.
     // The first unread line in a buffer with no badge starts the divider over: the
@@ -3323,7 +3439,7 @@ export class IrcManager {
     const hasMention =
       buf.hasMention ||
       mentionEvent ||
-      (countsAsUnread &&
+      (unreadLine &&
         (Boolean(message.isMention) ||
           (afterMarker && this.isForYou(serverId, buf.kind, message))));
 
@@ -3370,8 +3486,11 @@ export class IrcManager {
     if (!server || !buf) return;
     const isActive = this.active?.serverId === serverId && this.active.buffer === bufferName;
     if (isActive && !hasBadge(buf)) return;
-    const state = unreadAfter(buf.messages, time, (m) =>
-      this.isForYou(serverId, buf.kind, m),
+    const state = unreadAfter(
+      buf.messages,
+      time,
+      (m) => this.isForYou(serverId, buf.kind, m),
+      (m) => this.countsInUnread(m),
     );
     if (
       state.unread === buf.unread &&
@@ -4159,6 +4278,7 @@ export class IrcManager {
     if (this.reopen?.serverId === serverId) this.reopen = null;
     const ctrl = this.controls.get(serverId);
     if (ctrl?.missedTimer) clearTimeout(ctrl.missedTimer);
+    if (ctrl) stopOnConnect(ctrl);
     this.servers.delete(serverId);
     this.controls.delete(serverId);
     this.readMarkerTracker.forget(serverId);
@@ -4209,19 +4329,25 @@ export class IrcManager {
   }
 
   /**
-   * Sends pasted lines to the active buffer, one message each. A line that starts with
-   * "/" is sent as text, not run as a command.
+   * Sends pasted lines to the active buffer. With draft/multiline they go out in as few
+   * batches as the server's max-lines and max-bytes allow, at most
+   * MAX_MULTILINE_PASTE_LINES lines (#178). Without it, one message each, at most
+   * MAX_PASTE_LINES. A line that starts with "/" is sent as
+   * text, not run as a command.
    */
   sendLines(lines: string[]): void {
     if (!this.active) return;
+    const { serverId, buffer } = this.active;
+    // With draft/multiline, batches; sendText cuts them and checks the line count.
+    if (lines.length > 1 && this.multilineTo(serverId, buffer)) {
+      this.sendText(lines.join("\n"));
+      return;
+    }
     if (lines.length > MAX_PASTE_LINES) {
       this.pushMessage(
-        this.active.serverId,
-        this.active.buffer,
-        makeMessage(
-          "error",
-          `The paste has ${lines.length} lines; at most ${MAX_PASTE_LINES} are sent at once. Nothing was sent.`,
-        ),
+        serverId,
+        buffer,
+        makeMessage("error", pasteTooLong(lines.length, MAX_PASTE_LINES)),
       );
       return;
     }
@@ -4230,7 +4356,54 @@ export class IrcManager {
     }
   }
 
-  /** Sends one message to the active buffer. False (with an error shown) if it can't. */
+  /**
+   * How many messages sendLines(lines) sends to the active buffer: batches with
+   * draft/multiline, one or more per line without it. Undefined when sendLines would
+   * send nothing and say why (too many lines, not connected). Sends nothing itself.
+   */
+  pasteMessages(lines: string[]): number | undefined {
+    if (!this.active) return undefined;
+    const { serverId, buffer } = this.active;
+    const plain = lines.length > MAX_PASTE_LINES ? undefined : lines.length;
+    // A DCC chat and the demo take one message per line, with no server.
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return plain;
+    }
+    const session = this.liveSession(serverId);
+    if (!session || this.whyNotSend(serverId, buffer) || this.whyNotTalk(serverId, buffer)) return undefined;
+    const limits = session.multiline;
+    if (limits && lines.length > 1) {
+      // Cutting only adds lines: a paste over the limit is refused before it is cut.
+      if (lines.length > MAX_MULTILINE_PASTE_LINES) return undefined;
+      const batches = this.batchesFor(session, buffer, lines.join("\n"), limits);
+      return typeof batches === "string" ? undefined : batches.length;
+    }
+    if (plain === undefined) return undefined;
+    let n = 0;
+    for (const line of lines) {
+      const { parts } = messageParts(session, buffer, line);
+      if (typeof parts === "string") return undefined;
+      n += parts.length;
+    }
+    return n;
+  }
+
+  /**
+   * The draft/multiline limits for a message to `buffer`, or undefined when it can't
+   * go as a batch: no cap or no connection, a DCC chat, or the demo.
+   */
+  private multilineTo(serverId: string, buffer: string): MultilineLimits | undefined {
+    if (this.demo.has(serverId) || this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind === "dcc") {
+      return undefined;
+    }
+    return this.liveSession(serverId)?.multiline;
+  }
+
+  /**
+   * Sends a message to the active buffer. False (with an error shown) if it can't.
+   * Text with "\n" (a paste, see sendLines) goes as draft/multiline batches; so does a
+   * long line, as parts joined with draft/multiline-concat, when the server allows it.
+   */
   private sendText(raw: string): boolean {
     if (!raw.trim() || !this.active) return false;
     this.commands.textSent();
@@ -4244,44 +4417,49 @@ export class IrcManager {
       return true;
     }
     const session = this.liveSession(serverId);
-    if (!server || !session || server.status !== "connected") {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "error",
-          notConnectedText(server),
-        ),
-      );
-      return false;
-    }
-
-    if (buffer === STATUS_BUFFER) {
-      this.pushMessage(
-        serverId,
-        buffer,
-        makeMessage(
-          "system",
-          "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
-        ),
-      );
+    const why = this.whyNotSend(serverId, buffer);
+    if (why || !session) {
+      if (why) this.pushMessage(serverId, buffer, makeMessage(why.kind, why.text));
       return false;
     }
 
     this.clearReadDivider(serverId, buffer);
-    // Spaces at the start and the end are kept, as in ASCII art (#183). But spaces at the
-    // end that would go out as a message of their own are dropped.
-    let text = raw;
-    let parts = splitForSend(session, buffer, "message", text);
-    if (typeof parts !== "string" && parts.length > 1 && !parts.at(-1)!.trim()) {
-      text = raw.trimEnd();
-      parts = splitForSend(session, buffer, "message", text);
-    }
+    // A DCC chat and the demo returned above. Without the cap, splitForSend refuses a "\n".
+    const limits = session.multiline;
+    if (raw.includes("\n") && limits) return this.sendBatches(serverId, session, buffer, raw, limits);
+    const { text, parts } = messageParts(session, buffer, raw);
     if (typeof parts === "string") {
       this.pushMessage(serverId, buffer, makeMessage("error", parts));
       return false;
     }
+    // A long line goes as parts joined with draft/multiline-concat.
+    if (limits && parts.length > 1) return this.sendBatches(serverId, session, buffer, text, limits);
     return this.send(serverId, session, buffer, "message", text, parts);
+  }
+
+  /**
+   * Sends a paste (lines joined with "\n") or a long line as draft/multiline batches,
+   * each shown as its own Line (see multilineBatches). Each batch waits for the server
+   * to confirm the batch before it (SendQueue.pushGroup). Refuses a paste of
+   * more than MAX_MULTILINE_PASTE_LINES lines.
+   */
+  private sendBatches(serverId: string, session: Session, buffer: string, text: string, limits: MultilineLimits): boolean {
+    const batches = this.batchesFor(session, buffer, text, limits);
+    if (typeof batches === "string") {
+      this.pushMessage(serverId, buffer, makeMessage("error", batches));
+      return false;
+    }
+    if (!this.mayTalkIn(serverId, buffer)) return false;
+    for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    return true;
+  }
+
+  /** The batches `text` goes out as (see multilineBatches), or why it can't go. */
+  private batchesFor(session: Session, buffer: string, text: string, limits: MultilineLimits): MultilinePart[][] | string {
+    const lines = splitForMultiline(session, buffer, text, limits.maxBytes);
+    if (typeof lines === "string") return lines;
+    if (lines.length > MAX_MULTILINE_PASTE_LINES) return pasteTooLong(lines.length, MAX_MULTILINE_PASTE_LINES);
+    return multilineBatches(lines, limits);
   }
 
   /**
@@ -4296,15 +4474,44 @@ export class IrcManager {
     text: string,
     parts: readonly string[],
   ): boolean {
-    const server = this.servers.get(serverId);
-    const buf = server?.buffers[this.bufferKey(serverId, target)];
-    if (server && (buf?.kicked || buf?.joinOnEnter)) {
-      const why = buf.kicked ? kickedText(buf.name) : joinOnEnterText(buf.name, server.name);
-      this.pushMessage(serverId, target, makeMessage("error", why));
-      return false;
-    }
+    if (!this.mayTalkIn(serverId, target)) return false;
     this.outbox.send(serverId, session, target, kind, text, parts);
     return true;
+  }
+
+  /** False, with the reason shown, for a channel you were kicked from or must join first. */
+  private mayTalkIn(serverId: string, target: string): boolean {
+    const why = this.whyNotTalk(serverId, target);
+    if (why) this.pushMessage(serverId, target, makeMessage("error", why));
+    return !why;
+  }
+
+  /**
+   * Why no message can go from `buffer` (not connected, or *status), as the line to
+   * show, or undefined. A DCC chat and the demo don't ask: they need no server.
+   */
+  private whyNotSend(serverId: string, buffer: string): { kind: "error" | "system"; text: string } | undefined {
+    const server = this.servers.get(serverId);
+    if (!server || !this.liveSession(serverId) || server.status !== "connected") {
+      return { kind: "error", text: notConnectedText(server) };
+    }
+    if (buffer === STATUS_BUFFER) {
+      return {
+        kind: "system",
+        text: "Messages can't be sent from *status. Join a channel with /join #channel, or open a DM with /msg <nick>.",
+      };
+    }
+    return undefined;
+  }
+
+  /** Why you can't talk in `target` (kicked, or you must join it first), or undefined. */
+  private whyNotTalk(serverId: string, target: string): string | undefined {
+    const server = this.servers.get(serverId);
+    const buf = server?.buffers[this.bufferKey(serverId, target)];
+    if (!server || !buf) return undefined;
+    if (buf.kicked) return kickedText(buf.name);
+    if (buf.joinOnEnter) return joinOnEnterText(buf.name, server.name);
+    return undefined;
   }
 
   /**

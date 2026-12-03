@@ -31,6 +31,8 @@ import {
   type Message,
   type Tags,
 } from "./message.ts";
+import { MULTILINE_BATCH } from "./history.ts";
+import { multilineLimits, type MultilineLimits } from "./multiline.ts";
 import { redact } from "./redact.ts";
 import { ACCOUNT_REGISTRATION_CAP, PRE_AWAY_CAP, pong, Registration, stsOut, type Fatal, type RegOut } from "./registration.ts";
 import { DisconnectedError, Requests, type Reply, type RequestOptions } from "./requests.ts";
@@ -169,8 +171,8 @@ export const DEFAULT_TIMEOUTS: Timeouts = {
  * The caps honk asks for when offered. Never "all": ergo drops a client that asks for
  * ergo.chat/nope. The layer can take one more that honk does not handle yet; add it
  * when it does: "soju.im/bouncer-networks" (one Server per network). A Bouncer is
- * still detected without it, from the offered caps. "draft/multiline" is only for
- * receiving: honk does not send a multiline batch yet (#178).
+ * still detected without it, from the offered caps. With "draft/multiline" and
+ * "batch", a paste goes out in draft/multiline batches (#178; see multiline).
  */
 export const DEFAULT_CAPS: readonly string[] = [
   "account-notify",
@@ -245,6 +247,8 @@ export interface SessionOptions {
   readonly rate?: Rate | false;
   /** The most bytes and lines the server has not confirmed yet. `false` turns it off. SAFERATE does not. */
   readonly window?: Window | false;
+  /** How long the next batch of a paste waits after the PONG (BATCH_PAUSE_MS). Tests pass a shorter one. */
+  readonly batchPauseMs?: number;
   /** Rejoin our channels after a reconnect (default true). Never through a Bouncer: it replays them. */
   readonly autoRejoin?: boolean;
   readonly sts?: StsStore;
@@ -312,6 +316,8 @@ interface Attempt {
   fenced: boolean;
   restored: string[];
   readySent: boolean;
+  /** Set by holdRejoin, to its token: the rejoin and `ready` wait for its release. */
+  rejoinHold: number | undefined;
 }
 
 /**
@@ -324,6 +330,8 @@ export class Session implements Disposable {
   private st: SessionState = { kind: "idle" };
   private readonly subscribers = new Set<(ev: ProtocolEvent) => void>();
   private seq = 0;
+  /** The last token of holdRejoin. */
+  private holds = 0;
   private readonly stream: Stream;
   private readonly requests: Requests;
   private readonly channelState: Channels;
@@ -494,6 +502,15 @@ export class Session implements Disposable {
   }
 
   /**
+   * What one draft/multiline message may hold, from the cap value. Undefined when the
+   * cap or batch is off, or the value has no max-bytes: send plain lines then.
+   */
+  get multiline(): MultilineLimits | undefined {
+    if (!this.caps.has(MULTILINE_BATCH) || !this.caps.has("batch")) return undefined;
+    return multilineLimits(this.caps.offered.get(MULTILINE_BATCH));
+  }
+
+  /**
    * The boundary with the manager: every line, closed batch and state change as a typed
    * event, called synchronously, in order, once per event. Returns "unsubscribe".
    */
@@ -556,14 +573,25 @@ export class Session implements Disposable {
    */
   sendRaw(line: string): boolean {
     if (/[\r\n\0]/.test(line)) throw new InvalidLineError("a raw line has CR, LF or NUL");
-    const body = line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
-    return this.sendLine(line, body, "raw line", "user");
+    return this.sendLine(line, bodyOf(line), "raw line", "user");
+  }
+
+  /**
+   * Lines that go out together, with nothing between them, such as a draft/multiline
+   * batch (see multilineLines and SendQueue.pushGroup). Throws InvalidLineError as
+   * sendRaw does, before anything goes out; false when not registered. After another
+   * batch, it waits for the server (see SendQueue.pushGroup).
+   */
+  sendGroup(lines: readonly string[]): boolean {
+    for (const line of lines) checkLength(bodyOf(line), "line");
+    if (this.st.kind !== "registered") return false;
+    this.attempt?.queue.pushGroup(lines, "user");
+    return true;
   }
 
   /** Throws when `body` (the line without tags) is too long; false when not registered. */
   private sendLine(line: string, body: string, what: string, lane: Lane): boolean {
-    const bytes = byteLength(body);
-    if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`${what} of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
+    checkLength(body, what);
     if (this.st.kind !== "registered") return false;
     this.write(line, lane);
     return true;
@@ -921,6 +949,7 @@ export class Session implements Disposable {
       signal,
       rate,
       window,
+      this.o.batchPauseMs,
     );
     const a: Attempt = {
       ac,
@@ -943,6 +972,7 @@ export class Session implements Disposable {
       fenced: false,
       restored: [],
       readySent: false,
+      rejoinHold: undefined,
     };
     this.attempt = a;
     this.caps.reset();
@@ -1147,7 +1177,7 @@ export class Session implements Disposable {
 
   /** Emits `ready` once all of it is over: the MOTD, the NickServ wait, a Bouncer's replay. */
   private checkReady(a: Attempt): void {
-    if (a.ac.signal.aborted || a.readySent || !a.reg.done || !a.motdDone) return;
+    if (a.ac.signal.aborted || a.readySent || !a.reg.done || !a.motdDone || a.rejoinHold !== undefined) return;
     if (a.identifying || a.fence !== undefined) return;
     a.readySent = true;
     this.emit({ kind: "ready", isupport: new Map(this.isupport.entries()), account: a.account, restored: [...a.restored] });
@@ -1181,6 +1211,7 @@ export class Session implements Disposable {
         this.trace({ kind: "note", text: "second 001 on this link: the network behind the Bouncer reconnected" });
         this.isupport.clear();
         a.motdDone = false;
+        a.rejoinHold = undefined;
         a.readySent = false;
         a.fenced = false;
         this.me.nick = m.params[0] ?? this.me.nick;
@@ -1242,6 +1273,34 @@ export class Session implements Disposable {
   }
 
   private afterMotd(a: Attempt): void {
+    this.emit({ kind: "motd-end" });
+    if (a.rejoinHold === undefined) this.rejoin(a);
+  }
+
+  /**
+   * Holds the rejoin after the MOTD, and `ready`, until the returned function is called.
+   * Called in a "motd-end" handler, while the app still has lines to send first: a
+   * server's onConnect list with a /delay in it. The release does nothing once this
+   * connection has ended, or a second 001 started over: then nothing is held.
+   *
+   *   session.on("motd-end") -> const release = session.holdRejoin()
+   *   ... 3 s later, the last onConnect line sent -> release(): JOINs, then "ready"
+   */
+  holdRejoin(): () => void {
+    const a = this.attempt;
+    if (!a) return () => {};
+    const token = ++this.holds;
+    a.rejoinHold = token;
+    return () => {
+      if (a.rejoinHold !== token || a !== this.attempt || a.ac.signal.aborted) return;
+      a.rejoinHold = undefined;
+      this.rejoin(a);
+      this.checkReady(a);
+    };
+  }
+
+  /** After the MOTD: our channels again, or through a Bouncer, the fence for its replay. */
+  private rejoin(a: Attempt): void {
     if (this.isBouncer) {
       // BOUNCER_NETID came only in 005, after 001.
       this.startFence(a);
@@ -1324,6 +1383,17 @@ export class Session implements Disposable {
     if (this.o.onBug) this.o.onBug(err, where);
     else sayError(`honk protocol bug in ${where}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
   }
+}
+
+/** A line without its tags: "@batch=x PRIVMSG #c hi" -> "PRIVMSG #c hi". */
+function bodyOf(line: string): string {
+  return line.startsWith("@") ? line.slice(line.indexOf(" ") + 1) : line;
+}
+
+/** Throws InvalidLineError when `body` (a line without tags) is over 510 bytes. */
+function checkLength(body: string, what: string): void {
+  const bytes = byteLength(body);
+  if (bytes > MAX_SEND_BYTES) throw new InvalidLineError(`${what} of ${bytes} bytes; the most is ${MAX_SEND_BYTES}`);
 }
 
 export function describeState(s: SessionState): string {

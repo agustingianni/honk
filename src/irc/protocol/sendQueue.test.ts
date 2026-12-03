@@ -57,6 +57,23 @@ describe("SendQueue bucket", () => {
     expect(out).toEqual(["a", "b"]);
   });
 
+  test("a group needs one token to start and spends one per line, but leaves no debt", () => {
+    const clock = fakeClock();
+    const out: [number, string][] = [];
+    const q = new SendQueue((l) => out.push([clock.now(), l]), clock, new AbortController().signal, { burst: 2, perSecond: 1 });
+    q.push("a", "user");
+    q.pushGroup(["B1", "B2", "B3"], "user");
+    q.push("c", "user");
+    advance(clock, 10_000);
+    expect(out).toEqual([
+      [0, "a"],
+      [0, "B1"],
+      [0, "B2"],
+      [0, "B3"],
+      [1000, "c"],
+    ]);
+  });
+
   test("abort cancels the timer; clear drops what is queued", () => {
     const clock = fakeClock();
     const ac = new AbortController();
@@ -109,6 +126,46 @@ describe("SendQueue window", () => {
     q.push("b", "user");
     await tick();
     expect(out).toEqual(["a", "b", "PING :honk-w1"]);
+  });
+
+  test("a group (a draft/multiline batch) goes out whole: no marker inside, even past the window", async () => {
+    const { out, q } = setup({ bytes: 100, lines: 3 });
+    q.push("a", "user");
+    q.pushGroup(["B1", "B2", "B3", "B4", "B5"], "user");
+    expect(out).toEqual(["a", "PING :honk-w1"]);
+    q.pong("honk-w1");
+    await tick();
+    expect(out.slice(2)).toEqual(["B1", "B2", "B3", "B4", "B5", "PING :honk-w2"]);
+    expect(q.inFlight).toEqual({ bytes: 20, lines: 5 });
+  });
+
+  test("a batch waits for the PONG of the batch before, then 5 s more; a typed line waits behind it", async () => {
+    // UnrealIRCd charges a batch up to 15 s of fake lag and lets a client run 10 s ahead.
+    // Sent right after the PONG, the next batch's PONG came 15 s later: honk's delivery
+    // check took the link for dead.
+    const { clock, out, q } = setup({ bytes: 1000, lines: 20 });
+    q.pushGroup(["A1", "A2"], "user");
+    // Another batch, of the same paste or not.
+    q.pushGroup(["B1", "B2"], "user");
+    q.push("typed", "user");
+    await tick();
+    expect(out).toEqual(["A1", "A2", "PING :honk-w1"]);
+    advance(clock, 7_000);
+    expect(out).toHaveLength(3);
+    q.pong("honk-w1");
+    advance(clock, 4_900);
+    expect(out).toHaveLength(3);
+    advance(clock, 200);
+    await tick();
+    expect(out.slice(3)).toEqual(["B1", "B2", "typed", "PING :honk-w2"]);
+  });
+
+  test("a batch after plain lines does not wait", async () => {
+    const { out, q } = setup({ bytes: 1000, lines: 20 });
+    q.push("a", "user");
+    q.pong("honk-w1");
+    q.pushGroup(["B1", "B2"], "user");
+    expect(out).toEqual(["a", "B1", "B2"]);
   });
 
   test("immediate lines skip the window", () => {

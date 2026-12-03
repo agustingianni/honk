@@ -9,7 +9,7 @@
  *   /connect irc.libera.chat   -> "/connect does not work in the offline demo..."
  */
 
-import { channelOnly, insideOnly, topicToDelete, usage } from "./commands.ts";
+import { channelOnly, insideOnly, parseTopic, usage } from "./commands.ts";
 import { addBuffer, bufferKey, createBuffer, hasBuffer, makeMessage, putBuffer } from "./buffers.ts";
 import {
   DEMO_AMBIENT,
@@ -279,11 +279,10 @@ export class Demo {
       }
 
       case "topic": {
-        // "/topic -delete [#channel]" clears the topic of that channel, or of this one.
-        const toDelete = topicToDelete(args, server.chantypes);
-        const channel = toDelete || activeBuffer;
+        const parsed = parseTopic(args, rest, server.chantypes);
+        const channel = parsed.channel || activeBuffer;
         const buf = server.buffers[bufferKey(server, channel)];
-        if (toDelete && buf?.kind !== "channel") {
+        if (parsed.channel && buf?.kind !== "channel") {
           // What a real server answers: 442 ERR_NOTONCHANNEL.
           reply(describeErrorReply("err_notonchannel", [channel], "")!, "error");
           return true;
@@ -292,11 +291,11 @@ export class Demo {
           reply(channelOnly("topic"), "error");
           return true;
         }
-        if (!rest) {
+        if (parsed.kind === "show") {
           reply(buf.topic ? `Topic: ${buf.topic}` : "No topic is set.");
           return true;
         }
-        const topic = toDelete === undefined ? rest : "";
+        const topic = parsed.kind === "set" ? parsed.text : "";
         putBuffer(server, channel, { ...buf, topic });
         reply(topicText(server.nick, topic));
         return true;

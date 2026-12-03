@@ -25,11 +25,12 @@ import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
 import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
-import { borderProps, cellWidth, HEADER_HEIGHT, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
+import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
+import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
@@ -47,6 +48,11 @@ interface ChatPaneProps {
   onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
+  /**
+   * For a paste that asks first: the number of messages it goes out as. Undefined
+   * sends it at once. App asks above the "pasteConfirmLines" config key.
+   */
+  confirmPaste?: (lines: string[]) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
@@ -94,8 +100,6 @@ const rowId = (messageId: string) => `row-${messageId}`;
 const GROUP_WINDOW_MS = 5 * 60_000;
 /** Lines per Shift+Up / Shift+Down. */
 const SHIFT_SCROLL_LINES = 3;
-/** The rows of the input bar at the bottom of the pane. */
-const INPUT_BAR_HEIGHT = 3;
 /** The columns left of the prompt in the input bar. */
 const INPUT_BAR_PADDING = 2;
 /** Between the prompt label ("libera/#honk") and the text you type. */
@@ -292,6 +296,9 @@ export const MessageRow = memo(function MessageRow({
   const senderColor = msg.isSelf ? theme.accent : nickColor(sender);
   // A line you sent that the server hasn't confirmed yet (or never will) is dimmed.
   const unconfirmed = msg.delivery !== undefined;
+  // A bot's message or notice: its mark takes cells of the nick column.
+  const mark = msg.kind === "message" || msg.kind === "notice" ? botMark(msg) : "";
+  const nickRoom = nickRoomAfter(mark, nickWidth);
   let label: ReactNode;
   let labelFg: string;
   // What people write (messages, actions, notices) is parsed into segments, so
@@ -313,7 +320,7 @@ export const MessageRow = memo(function MessageRow({
 
   switch (msg.kind) {
     case "message":
-      label = <strong>{truncate(sender, nickWidth)}</strong>;
+      label = <strong>{truncate(sender, nickRoom)}</strong>;
       labelFg = senderColor;
       if (!msg.isSelf && isUserSender(sender)) clickableNick = sender;
       bg = mention ? theme.bgMention : theme.bgBase;
@@ -326,7 +333,7 @@ export const MessageRow = memo(function MessageRow({
       textFg = unconfirmed ? theme.fgMuted : theme.accentAlt;
       break;
     case "notice":
-      label = truncate(noticeLabel(msg.from), nickWidth);
+      label = truncate(noticeLabel(msg.from), nickRoom);
       labelFg = theme.yellow;
       textFg = theme.yellow;
       break;
@@ -381,9 +388,10 @@ export const MessageRow = memo(function MessageRow({
             {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
             <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
               {clickableNick && names ? (
-                <NickLabel nick={clickableNick} width={nickWidth} color={labelFg} onSelect={names.openNick} />
+                <NickLabel nick={clickableNick} width={nickRoom} mark={mark} color={labelFg} onSelect={names.openNick} />
               ) : (
                 <text fg={labelFg}>
+                  {mark && <span fg={theme.fgDim}>{mark}</span>}
                   {label}{" "}
                 </text>
               )}
@@ -435,12 +443,15 @@ export const MessageRow = memo(function MessageRow({
 function NickLabel({
   nick,
   width,
+  mark,
   color,
   onSelect,
 }: {
   nick: string;
-  /** The cells of the nick column: a longer nick is cut. */
+  /** The cells the nick gets: a longer nick is cut. */
   width: number;
+  /** The bot mark before the nick, or "". See botMark. */
+  mark: string;
   color: string;
   onSelect: (nick: string) => void;
 }) {
@@ -454,6 +465,7 @@ function NickLabel({
     >
       {(hovered) => (
         <text>
+          {mark && <span fg={theme.fgDim}>{mark}</span>}
           <span fg={color}>
             <strong>{hovered ? <u>{shown}</u> : shown}</strong>
           </span>{" "}
@@ -470,6 +482,7 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
+  confirmPaste,
   onSelectUser,
   onJoinChannel,
   onCompleteChannel,
@@ -482,9 +495,13 @@ export function ChatPane({
   jump,
   scrollFrames,
 }: ChatPaneProps) {
+  const bar = useBarRows();
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
+  // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
+  // the input held before it, which Esc gives back.
+  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
@@ -549,6 +566,17 @@ export function ChatPane({
 
   useKeys((key) => {
     if (!inputFocused) return false;
+    // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
+    if (pendingPaste) {
+      if (key.name === "return" || key.name === "enter") {
+        onPasteLines(pendingPaste.lines);
+        setPendingPaste(null);
+      } else if (key.name === "escape") {
+        setInputText(pendingPaste.typed);
+        setPendingPaste(null);
+      }
+      return true;
+    }
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
@@ -653,19 +681,32 @@ export function ChatPane({
   // so each line is sent as its own message. Text already typed starts the first line.
   usePaste((event) => {
     if (!inputFocused) return;
+    // While honk asks about a paste, another one is ignored.
+    if (pendingPaste) {
+      event.preventDefault();
+      return;
+    }
     const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
     if (!text.includes("\n")) return;
     event.preventDefault();
     const typed = inputRef.current?.value ?? inputValue;
     const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
     setInputText("");
-    if (lines.length > 0) onPasteLines(lines);
+    // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
+    // paste honk would refuse goes on, so its error shows.
+    const messages = confirmPaste?.(lines);
+    // With no buffer there is nowhere to show the question: the paste goes on.
+    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed });
+    else if (lines.length > 0) onPasteLines(lines);
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   });
 
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
+  // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
+  // another buffer must not send it there.
+  useEffect(() => setPendingPaste(null), [bufferKey]);
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {
@@ -897,9 +938,7 @@ export function ChatPane({
     >
       {/* Top topic header */}
       <box
-        height={HEADER_HEIGHT}
-        paddingTop={1}
-        paddingBottom={1}
+        {...bar}
         paddingLeft={2}
         paddingRight={2}
         backgroundColor={theme.bgBase}
@@ -943,7 +982,8 @@ export function ChatPane({
         }}
         style={scrollboxStyle(theme.bgBase)}
       >
-        {/* No top padding: the header's own bottom padding is the gap. */}
+        {/* No top padding: the header's own bottom padding is the gap. A compact header has
+            none, and its background sets it apart from the first Line. */}
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
           {buffer?.scrollbackFull && (
             <text fg={theme.fgMuted} paddingLeft={2}>
@@ -1014,20 +1054,19 @@ export function ChatPane({
             cellWidth(PROMPT_ARROW) +
             cellWidth(splitLastWord(inputValue).before)
           }
-          // Over the input bar's empty top row, right above the input line.
-          bottom={INPUT_BAR_HEIGHT - 1}
+          // Right above the input line: over the input bar's empty top row, if it has one.
+          bottom={bar.paddingBottom + 1}
           maxWidth={paneWidth}
           // The feed's rows and that empty row. Before the first layout, room for all.
-          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + 1}
+          maxHeight={(scrollRef.current?.height ?? COMPLETION_ROWS + 2) + bar.paddingTop}
         />
       ) : null}
 
-      {/* Shaded prompt input bar */}
+      {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
       <box
-        height={INPUT_BAR_HEIGHT}
+        {...bar}
         paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
-        paddingTop={1}
         backgroundColor={theme.bgInput}
         flexDirection="row"
         alignItems="flex-start"
@@ -1042,15 +1081,16 @@ export function ChatPane({
           <InputHint
             input={inputRef.current}
             line={inputValue}
-            // The input row is under the bar's empty top row, after the prompt.
-            top={1}
+            // The input row is under the bar's top padding, after the prompt.
+            top={bar.paddingTop}
             left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
           />
         ) : null}
         <input
           ref={inputRef}
           flexGrow={1}
-          focused={inputFocused}
+          // While the paste dialog asks, keys go to it.
+          focused={inputFocused && !pendingPaste}
           value={inputValue}
           placeholder={
             buffer?.kicked
@@ -1064,6 +1104,16 @@ export function ChatPane({
           onSubmit={handleSubmit}
         />
       </box>
+      {/* Hidden while another window (the omnibox) has the keys. */}
+      {pendingPaste && buffer && inputFocused ? (
+        <PasteDialog
+          lines={pendingPaste.lines}
+          messages={pendingPaste.messages}
+          target={buffer.name}
+          kind={buffer.kind}
+          width={paneWidth}
+        />
+      ) : null}
     </LinkArea>
   );
 }

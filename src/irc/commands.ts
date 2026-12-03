@@ -1,6 +1,6 @@
 import { type Action, keyName } from "../keys.ts";
 import { isConnectChannel, isPortWord } from "../connectTarget.ts";
-import { ANY_CHANTYPES, isChannelName } from "./names.ts";
+import { ANY_CHANTYPES, isChannelName, isOneChannel } from "./names.ts";
 import { hidePasswords, redact } from "./protocol/redact.ts";
 import { byteLength } from "./protocol/splitter.ts";
 
@@ -71,16 +71,18 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "unpin", summary: "Put this pinned channel or DM back in its server's group" },
   { name: "msg", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Open a DM", more: "With text, send it too", example: "/msg alice hi" },
   { name: "query", args: [arg("<nick|#channel>"), rest("[text]")], summary: "Same as /msg", example: "/query alice" },
+  { name: "ns", args: [rest("<command>")], summary: "Message NickServ", more: "Same as /msg NickServ", example: "/ns info goose" },
+  { name: "cs", args: [rest("<command>")], summary: "Message ChanServ", more: "Same as /msg ChanServ", example: "/cs op #honk" },
   { name: "me", args: [rest("<action>")], summary: "Send an action", example: "/me waves" },
   { name: "notice", args: [arg("<nick|#channel>"), rest("<text>")], summary: "Send a notice", example: "/notice alice hi" },
   { name: "nick", args: [arg("<newnick>")], summary: "Change your nick", example: "/nick goose_" },
   { name: "away", args: [rest("[text]")], summary: "Set yourself away", more: "With no text, come back", example: "/away lunch" },
   {
     name: "topic",
-    args: [rest("[text | -delete [#channel]]")],
-    summary: "Show or set this channel's topic",
-    more: "-delete clears it",
-    example: "/topic Release on Friday",
+    args: [optional("[#channel]", (w) => isChannelName(w, ANY_CHANTYPES)) /* the hint knows no server */, rest("[text]")],
+    summary: "Show or set a channel's topic",
+    more: "This channel's, or the one you name. /topic -delete [#channel] clears it",
+    example: "/topic #rust Release on Friday",
   },
   {
     name: "mode",
@@ -212,8 +214,9 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     more: "honk keeps this line out of the Log and the input history",
     example: "/oper goose hunter2",
   },
-  { name: "raw", args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
+  { name: "raw", aliases: ["quote"], args: [rest("<COMMAND ...>")], summary: "Send a raw IRC line", example: "/raw WHO #rust" },
   { name: "clear", summary: "Clear this buffer" },
+  { name: "echo", args: [rest("<text>")], summary: "Show text in this buffer", more: "Nothing is sent", example: "/echo deploy at 5" },
   {
     name: "search",
     args: [rest("[words]")],
@@ -378,10 +381,13 @@ function commandWords(name: string, line: string): string | undefined {
   return m ? (m[1] ?? "") : undefined;
 }
 
+/** The services nick that /ns and /cs message, by command name. */
+export const SERVICE_COMMANDS: Readonly<Record<string, string>> = { ns: "NickServ", cs: "ChanServ" };
+
 /**
  * True for a typed line that holds a password, which the input history must not keep:
  * /oper, /register and /verify (its code), a line that /raw sends and the trace would
- * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg that the Log would hide (see hidePasswords).
+ * hide (OPER, PASS, NickServ IDENTIFY, REGISTER, VERIFY: see redact), and a /msg, /ns or /cs that the Log would hide (see hidePasswords).
  *
  *   holdsPassword("/oper goose hunter2")                -> true
  *   holdsPassword("/msg NickServ IDENTIFY goose pw")    -> true
@@ -391,7 +397,8 @@ export function holdsPassword(line: string): boolean {
   const m = /^\/(\S+)\s+(\S.*)$/.exec(line.trim());
   if (!m) return false;
   const rest = m[2]!;
-  switch (findSlashCommand(m[1]!)?.name) {
+  const name = findSlashCommand(m[1]!)?.name;
+  switch (name) {
     case "oper":
     case "register":
     case "verify":
@@ -403,6 +410,10 @@ export function holdsPassword(line: string): boolean {
       const [, target = "", text = ""] = /^(\S+)\s*(.*)$/.exec(rest) ?? [];
       return text !== "" && hidePasswords(target, text) !== text;
     }
+    case "ns":
+    case "cs":
+      // As the /msg it runs, so the rule for a password stays in one place.
+      return holdsPassword(`/msg ${SERVICE_COMMANDS[name]} ${rest}`);
     default:
       return false;
   }
@@ -515,13 +526,32 @@ export function modeLines(change: string, args: readonly string[], limit: number
   return lines;
 }
 
+/** What /topic asks for. `channel` is "" for the channel you are in. */
+export type TopicCommand =
+  | { kind: "show"; channel: string }
+  | { kind: "set"; channel: string; text: string }
+  | { kind: "delete"; channel: string };
+
 /**
- * The channel that "/topic -delete [#channel]" clears: "" for the one you are in, or
- * undefined when `args` is a topic to set. topicToDelete(["-delete", "#go"]) -> "#go",
- * and topicToDelete(["-delete", "me"]) -> undefined, so "-delete me" is the new topic.
+ * Reads /topic from its words and the text after it (trimmed). A first word that is
+ * one channel on this server names the channel, as in irssi. With chantypes "#&":
+ *
+ *   /topic #go Go 1.24   -> { kind: "set", channel: "#go", text: "Go 1.24" }
+ *   /topic Go 1.24       -> { kind: "set", channel: "", text: "Go 1.24" }
+ *   /topic #go           -> { kind: "show", channel: "#go" }
+ *   /topic -delete #go   -> { kind: "delete", channel: "#go" }
+ *   /topic -delete me    -> { kind: "set", channel: "", text: "-delete me" }
+ *
+ * A topic that starts with a channel name names the channel twice: "#go #go rocks".
  */
-export function topicToDelete(args: readonly string[], chantypes: string): string | undefined {
-  if (args[0]?.toLowerCase() !== "-delete" || args.length > 2) return undefined;
-  const channel = args[1] ?? "";
-  return channel === "" || isChannelName(channel, chantypes) ? channel : undefined;
+export function parseTopic(args: readonly string[], rest: string, chantypes: string): TopicCommand {
+  const [first = "", second] = args;
+  if (first.toLowerCase() === "-delete" && args.length <= 2 && (second === undefined || isOneChannel(second, chantypes))) {
+    return { kind: "delete", channel: second ?? "" };
+  }
+  // "#a,#b" is a list, and TOPIC takes one channel: it stays in the text.
+  const channel = isOneChannel(first, chantypes) ? first : "";
+  // The text as typed, with its inner spaces.
+  const text = rest.slice(channel.length).trimStart();
+  return text ? { kind: "set", channel, text } : { kind: "show", channel };
 }

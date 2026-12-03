@@ -9,7 +9,7 @@
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
-import { DEFAULT_LAG_THRESHOLD } from "./config.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
 import { glyphs } from "./ui/glyphs.ts";
@@ -42,7 +42,7 @@ export async function renderApp(
   props: Partial<ComponentProps<typeof App>> = {},
   size = { width: 100, height: 30 },
 ) {
-  const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer } = await testRender(
+  const { renderOnce, captureCharFrame, mockInput, mockMouse, renderer, resize } = await testRender(
     <App
       manager={manager}
       themes={themes}
@@ -52,9 +52,7 @@ export async function renderApp(
       onRecentActionsChanged={() => {}}
       logSearch={logSearch}
       copyText={async () => "copied"}
-      nickColumnMax={16}
-      joinPart="all"
-      lagThreshold={DEFAULT_LAG_THRESHOLD}
+      display={DEFAULT_APP_DISPLAY}
       {...props}
     />,
     size,
@@ -84,5 +82,15 @@ export async function renderApp(
     }
     throw new Error(`screen never matched; last:\n${last}`);
   };
-  return { screen, screenUntil, mockInput, mockMouse, escape, destroy, manager };
+  return {
+    screen,
+    screenUntil,
+    mockInput,
+    mockMouse,
+    escape,
+    destroy,
+    manager,
+    /** Resizes the screen, as a terminal window does. */
+    resize: (width: number, height: number) => act(() => resize(width, height)),
+  };
 }

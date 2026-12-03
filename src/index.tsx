@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, appDisplay, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -36,7 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { ImageProtocol, JoinPartMode } from "./types.ts";
+import type { AppDisplay, ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -53,9 +53,14 @@ switch (action.kind) {
     // A typo such as "honk upgarde" would otherwise start the client.
     sayError(unknownCommandText(action.word));
     process.exit(2);
+  case "badOpenLink":
+    sayError(action.text);
+    process.exit(2);
   case "run":
     break;
 }
+/** What the client reads: for "honk open-link <url>", the link alone. */
+const { args } = action;
 
 interface HotState {
   renderer: CliRenderer;
@@ -77,12 +82,8 @@ interface HotState {
   saveRecentActions: (recent: Record<string, number>) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The most cells the nick column takes, from the config. */
-  nickColumnMax: number;
-  /** The "joinPart" config key. */
-  joinPart: JoinPartMode;
-  /** The "lagThreshold" config key. */
-  lagThreshold: number | false;
+  /** The display keys of the config, such as "density". */
+  display: AppDisplay;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
@@ -98,7 +99,7 @@ const g = globalThis as unknown as { __ircHot?: HotState };
  */
 function loadConfigOrExit(): ReturnType<typeof loadConfig> {
   try {
-    return loadConfig();
+    return loadConfig(args);
   } catch (err) {
     const text = err instanceof ConfigError ? err.message : err instanceof Error ? (err.stack ?? err.message) : String(err);
     sayError(`honk: ${text}`);
@@ -108,7 +109,7 @@ function loadConfigOrExit(): ReturnType<typeof loadConfig> {
 
 if (!g.__ircHot) {
   const config = loadConfigOrExit();
-  const demo = process.argv.includes("--demo");
+  const demo = args.includes("--demo");
   // The Log of your chats on disk. Not for the demo. See src/log/log.ts.
   const opened: ReturnType<typeof openLog> = demo
     ? { notices: [], off: "the demo keeps no log" }
@@ -145,9 +146,10 @@ if (!g.__ircHot) {
     ctcpReplies: config.ctcpReplies,
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
+    countBotUnread: config.countBotUnread,
     dcc: config.dcc,
     configPath,
-    startArgs: process.argv.slice(2),
+    startArgs: args,
     onReload: (reloaded) => {
       const hot = g.__ircHot!;
       const keys = reloaded.keys ?? {};
@@ -249,7 +251,7 @@ if (!g.__ircHot) {
   for (const warning of warnings) manager.addAppNotice(warning);
 
   // In the background, at most once a day. See src/updateCheck.ts.
-  startUpdateCheck((update, lines) => manager.showUpdate(update, lines));
+  startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines));
 
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,
@@ -320,9 +322,7 @@ if (!g.__ircHot) {
     recentActions: state.recentActions,
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
-    nickColumnMax: config.nickColumnMax,
-    joinPart: config.joinPart,
-    lagThreshold: config.lagThreshold,
+    display: config.display,
     keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
@@ -338,7 +338,8 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// "?? DEFAULT_LAG_THRESHOLD" below: a hot reload may keep a HotState from before "lagThreshold" was in it.
+// appDisplay below: a hot reload may keep a HotState from before "display", with its
+// keys at the top level, or from before one of its keys was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -349,9 +350,7 @@ hot.root.render(
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
-    nickColumnMax={hot.nickColumnMax}
-    joinPart={hot.joinPart}
-    lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}
+    display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,
