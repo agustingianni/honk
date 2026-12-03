@@ -64,10 +64,16 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
  * calls to onSetPinned and onMovePin (`calls`). `render` draws a frame and returns its
  * lines.
  */
-async function openOmnibox(servers: ServerState[], query: string, pins: ActiveBuffer[] = [], calls: string[] = []) {
+async function openOmnibox(
+  servers: ServerState[],
+  query: string,
+  pins: ActiveBuffer[] = [],
+  calls: string[] = [],
+  height = 30,
+) {
   const { renderOnce, captureCharFrame, captureSpans, mockInput, mockMouse, renderer } = await testRender(
-    <Omnibox {...omniboxProps(servers, pins, calls)} />,
-    { width: 80, height: 30 },
+    <Omnibox {...omniboxProps(servers, pins, calls)} height={height} />,
+    { width: 80, height },
   );
   destroy = () => act(() => renderer.destroy());
   await act(async () => mockInput.typeText(query));
@@ -259,4 +265,19 @@ test("the > list's Join a Channel... puts the server on screen first again, afte
     .split("\n")
     .filter((line) => line.includes("+ Join #elixir"));
   expect(joins.map((line) => line.match(/\b(beta|lab)\b/)?.[1])).toEqual(["lab", "beta"]);
+});
+
+test("on a short screen, the slash command list scrolls inside the box, and the box ends above the last row", async () => {
+  const { render, mockInput } = await openOmnibox([lab(false)], "/", [], [], 20);
+  let lines = await render();
+  const bottom = lines.findIndex((l) => l.includes("╰"));
+  expect(bottom).toBeGreaterThan(0);
+  expect(bottom).toBeLessThan(19);
+  expect(lines.join("\n")).toMatch(/1 of \d+/);
+
+  // Up from the first row goes to the last command, and the window follows it.
+  await act(async () => mockInput.pressArrow("up"));
+  lines = await render();
+  const counter = lines.join("\n").match(/(\d+) of (\d+)/);
+  expect(counter?.[1]).toBe(counter?.[2]);
 });

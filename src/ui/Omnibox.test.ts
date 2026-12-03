@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { applyGlyphs } from "./glyphs.ts";
 import { highlightRuns } from "./matchList.tsx";
-import { omniboxTop, rankActions, type RecentActions } from "./Omnibox.tsx";
+import { omniboxTop, rankActions, resultRowsThatFit, type RecentActions } from "./Omnibox.tsx";
 
 type Action = { id: string; label: string; detail?: string; historyKey?: string };
 
@@ -125,7 +125,14 @@ test("the box starts a fifth of the way down, and moves up on a short screen so 
   expect(omniboxTop(50)).toBe(10);
   expect(omniboxTop(30)).toBe(6);
   expect(omniboxTop(24)).toBe(4);
-  // 15 rows of box and one under it leave rows 1 and 2.
-  expect(omniboxTop(18)).toBe(2);
+  // 17 rows of box and one under it leave rows 1 and 2.
+  expect(omniboxTop(20)).toBe(2);
   expect(omniboxTop(12)).toBe(1);
+});
+
+test("the results get the rows between the box's top and the last row, after the frame and the header", () => {
+  // 30 rows, from row 6: 23 rows left, less 5 of frame.
+  expect(resultRowsThatFit(30, 6, 0)).toBe(18);
+  expect(resultRowsThatFit(30, 6, 2)).toBe(16);
+  expect(resultRowsThatFit(8, 1, 2)).toBe(1);
 });
