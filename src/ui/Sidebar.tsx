@@ -1,4 +1,4 @@
-import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
+import { canCloseSoftly, canConnect, canPin, shownWhenHidingRead } from "../irc/buffers.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
 import { serverColors, theme } from "../theme.ts";
 import { Clickable, type GuardedHandlers, isMenuPress, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
@@ -170,6 +170,8 @@ interface SidebarProps {
   active: ActiveBuffer | null;
   /** The Pinned buffers, shown in their order above the servers. See src/irc/pins.ts. */
   pins: readonly ActiveBuffer[];
+  /** "Show Only Pinned and Unread" is on (Alt+H): see shownWhenHidingRead. */
+  hideRead?: boolean;
   onSelect: (serverId: string, buffer: string) => void;
   onConnectServer: (serverId: string) => void;
   /** Closes a buffer, if one click may (see canCloseSoftly). */
@@ -178,6 +180,8 @@ interface SidebarProps {
   onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
   /** A right-click on a row: the omnibox with its actions. A server's row is its *status (#497). */
   onMenu?: (serverId: string, buffer: string) => void;
+  /** A click on the "12 hidden" footer: turns `hideRead` off. */
+  onShowAll?: () => void;
 }
 
 /** The first character of a buffer name that says its kind: a channel, a DM, *status. */
@@ -320,11 +324,13 @@ export function Sidebar({
   servers,
   active,
   pins,
+  hideRead = false,
   onSelect,
   onConnectServer,
   onClose,
   onSetPinned,
   onMenu,
+  onShowAll,
 }: SidebarProps) {
   const bar = useBarRows();
   // One for all rows: closing one moves the others. See useGuardedClick.
@@ -339,6 +345,15 @@ export function Sidebar({
   const withServer = servers.length > 1;
   const isActive = (serverId: string, bufName: string) =>
     active?.serverId === serverId && active.buffer === bufName;
+  /** The rows of a server's group: its Buffers but the pinned ones, and with hideRead only those it shows. */
+  const groupRows = (server: ServerState) =>
+    server.bufferOrder.flatMap((bufName) => {
+      const buf = server.buffers[bufName];
+      if (!buf || pinnedKeys.has(rowKey(server.id, bufName))) return [];
+      return [{ bufName, buf, shown: !hideRead || shownWhenHidingRead(server, buf, false, isActive(server.id, bufName)) }];
+    });
+  const groups = servers.map((server) => ({ server, rows: groupRows(server) }));
+  const hidden = groups.reduce((n, g) => n + g.rows.filter((r) => !r.shown).length, 0);
   return (
     <box
       flexDirection="column"
@@ -389,7 +404,7 @@ export function Sidebar({
             ))}
           </box>
         )}
-        {servers.map((server, i) => {
+        {groups.map(({ server, rows }, i) => {
           const st = statusIndicator(server.status);
           const reconnects = canConnect(server);
           return (
@@ -432,9 +447,8 @@ export function Sidebar({
               </Clickable>
 
               {/* Buffers under this server, but for the pinned ones */}
-              {server.bufferOrder.map((bufName) => {
-                const buf = server.buffers[bufName];
-                if (!buf || pinnedKeys.has(rowKey(server.id, bufName))) return null;
+              {rows.map(({ bufName, buf, shown }) => {
+                if (!shown) return null;
                 return (
                   <BufferRow
                     key={bufName}
@@ -455,6 +469,20 @@ export function Sidebar({
           );
         })}
       </scrollbox>
+      {hidden > 0 && (
+        <Clickable
+          height={1}
+          paddingLeft={ROW_PAD}
+          paddingRight={ROW_PAD}
+          backgroundColor={theme.bgSidebar}
+          hoverColor={theme.bgRowHover}
+          onMouseDown={(event) => {
+            if (event.button === LEFT_BUTTON) onShowAll?.();
+          }}
+        >
+          {() => <text fg={theme.fgMuted}>{truncate(`${hidden} hidden`, width - 2 * ROW_PAD)}</text>}
+        </Clickable>
+      )}
     </box>
   );
 }

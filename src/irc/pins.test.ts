@@ -294,3 +294,19 @@ describe("after a restart", () => {
     expect(m.getSnapshot().pins).toEqual([pin("alpha", "#rust")]);
   });
 });
+
+test("with the sidebar hiding read Buffers, Alt+Down skips them and walks to the next one it shows", async () => {
+  m.openDm("alpha", "erin");
+  m.setActive("alpha", "#honk");
+  await settle();
+  // Nothing unread yet: alpha's #honk is the only Buffer shown, so Alt+Down stays on it.
+  m.cycleBuffer(1, true);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
+  // A new line shows beta's #honk again, and Alt+Down goes there past erin and the *status rows.
+  beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
+  await until(() => (server("beta")?.buffers["#honk"]?.unread ?? 0) > 0);
+  m.cycleBuffer(1, true);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+});

@@ -24,7 +24,12 @@ afterEach(() => destroy?.());
  * The sidebar for `servers` (one, or several) with these `pins`, with the screen as
  * text, the mouse, and what was selected, closed or connected.
  */
-async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[] = [], width = 24) {
+async function render(
+  servers: ServerState | ServerState[],
+  pins: ActiveBuffer[] = [],
+  width = 24,
+  { hideRead = false, active = { serverId: "lab", buffer: STATUS_BUFFER } }: { hideRead?: boolean; active?: ActiveBuffer } = {},
+) {
   const selected: string[] = [];
   const closed: string[] = [];
   const connected: string[] = [];
@@ -32,17 +37,20 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const pinChanges: string[] = [];
   /** The rows right-clicked, as "lab #rust", to open their menu (#497). */
   const menus: string[] = [];
+  let showAll = 0;
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
       width={width}
       servers={Array.isArray(servers) ? servers : [servers]}
-      active={{ serverId: "lab", buffer: STATUS_BUFFER }}
+      active={active}
       pins={pins}
+      hideRead={hideRead}
       onSelect={(_id, buf) => void selected.push(buf)}
       onConnectServer={(id) => void connected.push(id)}
       onClose={(_id, buf) => void closed.push(buf)}
       onSetPinned={(_id, buf, pin) => void pinChanges.push(`${pin ? "+" : "-"}${buf}`)}
       onMenu={(id, buf) => void menus.push(`${id} ${buf}`)}
+      onShowAll={() => void showAll++}
     />,
     { width, height: 16 },
   );
@@ -74,7 +82,12 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
   const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
-  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges, menus };
+  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges, menus,
+    /** How many times the hidden-Buffers footer was clicked. */
+    get showAll() {
+      return showAll;
+    },
+  };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -432,4 +445,50 @@ test("each server's name has its own color, picked from its name as a nick's is"
   const [labColor, oftcColor] = serverColors(["lab", "oftc"]);
   expect((await s.colorOf("lab")).equals(parseColor(labColor!))).toBe(true);
   expect((await s.colorOf("oftc")).equals(parseColor(oftcColor!))).toBe(true);
+});
+
+test("with the filter on, the sidebar shows the Pinned, unread and active Buffers, and hides the read ones", async () => {
+  const s = lab("connected");
+  addBuffer(s, buffer("#bun"));
+  addBuffer(s, buffer("#zig"));
+  const sidebar = await render(s, [{ serverId: "lab", buffer: "#bun" }], 24, {
+    hideRead: true,
+    active: { serverId: "lab", buffer: "erin" },
+  });
+  const text = (await sidebar.screen()).join("\n");
+  expect(text).toContain("#bun");
+  expect(text).toContain("#rust");
+  expect(text).toContain("@erin");
+  expect(text).not.toContain("#zig");
+  expect(text).not.toContain("*status");
+});
+
+test("with the filter on, *status shows while its Server is not connected", async () => {
+  const off = lab("disconnected");
+  off.buffers["#rust"]!.unread = 0;
+  const sidebar = await render(off, [], 24, { hideRead: true, active: { serverId: "lab", buffer: "#rust" } });
+  expect((await sidebar.screen()).join("\n")).toContain("*status");
+});
+
+test("with the filter on, a Server with nothing to show keeps its header", async () => {
+  const quiet = oftc("connected");
+  const sidebar = await render([lab("connected"), quiet], [], 24, { hideRead: true });
+  const rows = (await sidebar.screen()).map((r) => r.trim());
+  expect(rows).toContainEqual(expect.stringMatching(/^oftc +●$/));
+  // Only lab's #rust, which has unread Lines.
+  expect(rows.filter((r) => r.includes("#rust"))).toHaveLength(1);
+});
+
+test("with the filter on, a footer says how many Buffers are hidden, and a click on it shows them all", async () => {
+  const sidebar = await render([lab("connected"), oftc("connected")], [], 24, { hideRead: true });
+  // Hidden: lab's erin, oftc's *status and #rust. lab's *status is active.
+  const y = await sidebar.rowOf("3 hidden");
+  expect(y).toBeGreaterThan(0);
+  await act(() => sidebar.mockMouse.click(3, y));
+  expect(sidebar.showAll).toBe(1);
+});
+
+test("with the filter off, there is no footer", async () => {
+  const sidebar = await render(lab("connected"));
+  expect((await sidebar.screen()).join("\n")).not.toContain("hidden");
 });

@@ -51,6 +51,10 @@ interface AppProps {
   initialRecentActions: Record<string, number>;
   /** Called after an action is used, to save the new order. */
   onRecentActionsChanged: (recent: Record<string, number>) => void;
+  /** Whether the sidebar shows only the Pinned and unread Buffers (Alt+H), from state.ts. */
+  initialHideRead?: boolean;
+  /** Called when Alt+H or the omnibox turns that on or off, to save it. */
+  onHideReadChanged?: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The display keys of the config. See AppDisplay. */
@@ -102,6 +106,8 @@ export function App({
   onThemeChosen,
   initialRecentActions,
   onRecentActionsChanged,
+  initialHideRead = false,
+  onHideReadChanged,
   logSearch,
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
@@ -363,6 +369,19 @@ export function App({
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
+  const [hideRead, setHideRead] = useState(initialHideRead);
+  // The latest value, so two presses before a re-render both count.
+  const hideReadRef = useRef(initialHideRead);
+  const changeHideRead = useCallback(
+    (on: boolean) => {
+      hideReadRef.current = on;
+      setHideRead(on);
+      onHideReadChanged?.(on);
+    },
+    [onHideReadChanged],
+  );
+  const toggleHideRead = useCallback(() => changeHideRead(!hideReadRef.current), [changeHideRead]);
+  const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
 
   // The leader key works in the chat view only. Leaving it stops a leader that waits,
   // so the omnibox, the welcome screen and the other views never get the key after it.
@@ -412,6 +431,10 @@ export function App({
       toggleNicklist();
       return true;
     }
+    if (is("toggleHideRead")) {
+      toggleHideRead();
+      return true;
+    }
     if (is("listChannels")) {
       const serverId = snapshot.active?.serverId;
       if (serverId) openChannels(serverId, "");
@@ -429,11 +452,11 @@ export function App({
       return true;
     }
     if (is("previousBuffer")) {
-      manager.cycleBuffer(-1);
+      manager.cycleBuffer(-1, hideRead);
       return true;
     }
     if (is("nextBuffer")) {
-      manager.cycleBuffer(1);
+      manager.cycleBuffer(1, hideRead);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
@@ -570,6 +593,8 @@ export function App({
                   servers={snapshot.servers}
                   active={snapshot.active}
                   pins={snapshot.pins}
+                  hideRead={hideRead}
+                  onShowAll={showAllBuffers}
                   onSelect={selectBuffer}
                   onConnectServer={(serverId) =>
                     void manager.connectServer(serverId)
@@ -665,6 +690,8 @@ export function App({
             onRunCommandOn={runCommandOn}
             onToggleSidebar={toggleSidebar}
             onToggleNicklist={toggleNicklist}
+            hideRead={hideRead}
+            onToggleHideRead={toggleHideRead}
             themes={themes}
             themeId={themeId}
             onPreviewTheme={previewTheme}

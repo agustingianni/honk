@@ -56,6 +56,7 @@ test("saved state loads back", () => {
     active: { serverId: "libera", buffer: "#rust" },
     channelRenames: { libera: { "#honk": "#goose" } },
     motds: { libera: "3f2a9c41d07be815" },
+    sidebarHideRead: true,
     servers: {
       "/home/goose/.config/honk/config.json": [
         { id: "ircs.overthewire.org", host: "ircs.overthewire.org", port: 6697, tls: true, nick: "goose", channels: ["#wargames"], name: "OverTheWire", connect: true },
@@ -339,4 +340,13 @@ describe("a remembered server's certificate pin (#180)", () => {
     const url = { id: "x.example", name: "x.example", host: "x.example", port: 6697, tls: true, nick: "goose", channels: [] };
     expect(startServers([url], { id: "x.example", nickGiven: false, link: false }, saved)[0]?.config.tlsFingerprint).toBe(PIN);
   });
+});
+
+test("the sidebar's Show Only Pinned and Unread is off unless the file says true", () => {
+  const path = join(dir, "state.json");
+  expect(emptyState().sidebarHideRead).toBe(false);
+  for (const value of ["yes", 1, null]) {
+    writeFileSync(path, JSON.stringify({ sidebarHideRead: value }));
+    expect(loadState(path).sidebarHideRead).toBe(false);
+  }
 });

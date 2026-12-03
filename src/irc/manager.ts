@@ -139,6 +139,7 @@ import {
   channelNames,
   dmNames,
   hasBadge,
+  shownWhenHidingRead,
   hasBuffer,
   makeMessage,
   MAX_MESSAGES,
@@ -3236,7 +3237,7 @@ export class IrcManager {
     if (buf.kind === "dcc") this.dcc.chatIn(serverId, key)?.close();
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
     if (this.active?.serverId === serverId && this.active.buffer === key) {
-      const order = this.screenOrder();
+      const order = this.screenOrder(false);
       const at = pinIndex(order, serverId, key);
       const next = order[at - 1] ?? order[at + 1] ?? { serverId, buffer: STATUS_BUFFER };
       this.setActive(next.serverId, next.buffer);
@@ -4321,15 +4322,19 @@ export class IrcManager {
 
   /**
    * Every Buffer in the order the sidebar shows them: the Pinned section, then each
-   * server's group without its pinned Buffers.
+   * server's group without its pinned Buffers. With `hideRead`, only those the sidebar
+   * shows then (see shownWhenHidingRead).
    */
-  private screenOrder(): ActiveBuffer[] {
+  private screenOrder(hideRead: boolean): ActiveBuffer[] {
     const flat = this.shownPins();
     for (const id of this.serverOrder) {
       const s = this.servers.get(id);
       if (!s) continue;
       for (const b of s.bufferOrder) {
-        if (!isPinned(this.pins, id, b)) flat.push({ serverId: id, buffer: b });
+        if (isPinned(this.pins, id, b)) continue;
+        const buf = s.buffers[b];
+        if (hideRead && buf && !shownWhenHidingRead(s, buf, false, this.active?.serverId === id && this.active.buffer === b)) continue;
+        flat.push({ serverId: id, buffer: b });
       }
     }
     return flat;
@@ -4341,9 +4346,12 @@ export class IrcManager {
     if (pin) this.setActive(pin.serverId, pin.buffer);
   }
 
-  /** Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. */
-  cycleBuffer(delta: 1 | -1): void {
-    const flat = this.screenOrder();
+  /**
+   * Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. With
+   * `hideRead`, the sidebar shows only some Buffers, and the walk skips the others.
+   */
+  cycleBuffer(delta: 1 | -1, hideRead = false): void {
+    const flat = this.screenOrder(hideRead);
     if (flat.length === 0) return;
     const idx = this.active
       ? flat.findIndex(
