@@ -54,7 +54,7 @@ import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.t
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
-import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
@@ -225,6 +225,8 @@ export interface SessionOptions {
   readonly ca?: string;
   /** The SHA-256 fingerprint of the server's certificate, "6C:BA:...": see Target. */
   readonly fingerprint?: string;
+  /** The name for SNI and the certificate check, when it is not `host`: see Target (#489). */
+  readonly servername?: string;
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
@@ -818,6 +820,7 @@ export class Session implements Disposable {
       host: this.o.host,
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
+      ...(this.o.servername ? { servername: this.o.servername } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
       ...(this.proxy ? { proxy: this.proxy } : {}),
     };
@@ -877,17 +880,11 @@ export class Session implements Disposable {
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
-        const altname = code === "ERR_TLS_CERT_ALTNAME_INVALID";
-        const names = altname ? certNames(e) : [];
+        const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
         // Not after STS made this TLS: the config said plain text, and a failed upgrade
         // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
         const pinnable = !sts && code !== undefined && isPinnable(code);
-        // A name mismatch carries its certificate: its fingerprint is for /trust behind an
-        // SSH tunnel (#474). Not after STS, as for pinnable above.
-        const fingerprint =
-          sentFingerprint(e) ??
-          (!sts && altname ? certFingerprint(e) : undefined) ??
-          (pinnable ? await this.readFingerprint(target, signal) : undefined);
+        const fingerprint = sentFingerprint(e) ?? (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
           text,

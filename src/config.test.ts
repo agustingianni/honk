@@ -655,6 +655,32 @@ describe("tlsFingerprint", () => {
   });
 });
 
+describe("tlsServerName (#489)", () => {
+  const server = (value: unknown, more = "") =>
+    `{ "servers": [ { "id": "tunnel", "host": "127.0.0.1"${more}, "tlsServerName": ${JSON.stringify(value)} } ] }`;
+
+  test("is kept, without a trailing dot", () => {
+    expect(load(server("irc.libera.chat")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
+    expect(load(server("irc.libera.chat.")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
+  });
+
+  test("a server without it has none", () => {
+    expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.tlsServerName).toBeUndefined();
+  });
+
+  test("an IP address, an empty name, a space or a control character is a ConfigError", () => {
+    for (const bad of ["192.0.2.5", "::1", "", ".", "irc libera.chat", "irc.libera.chat\n", "a\u0000b", 42]) {
+      expect(String(loadError(server(bad)))).toContain('"tlsServerName" must be a host name, such as "irc.libera.chat"');
+    }
+  });
+
+  test("a server without TLS can't have one: honk would never send it", () => {
+    for (const plain of [', "tls": false', ', "port": 6667']) {
+      expect(String(loadError(server("irc.libera.chat", plain)))).toContain('"tlsServerName" needs TLS');
+    }
+  });
+});
+
 describe("authMethod", () => {
   test("an unknown value is a ConfigError that names the allowed ones (#157)", () => {
     const err = String(loadError('{ "servers": [ { "host": "h", "password": "p", "authMethod": "external" } ] }'));

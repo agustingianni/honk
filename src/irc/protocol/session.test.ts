@@ -457,6 +457,19 @@ describe("Session", () => {
     expect(sts.get("irc.test", clock.now())?.port).toBe(6697);
   });
 
+  test("the servername goes into each target, the STS upgrade's too (#489)", async () => {
+    const { srv, clock, start } = setup({ sts: memoryStsStore(), servername: "irc.example.org" });
+    await start();
+    srv.send(":s CAP * LS :sts=port=6697,duration=300");
+    await flush();
+    clock.advance(0);
+    await flush();
+    expect(srv.targets.map((t) => [t.tls, t.servername])).toEqual([
+      [false, "irc.example.org"],
+      [true, "irc.example.org"],
+    ]);
+  });
+
   test("STS: a link that outlives the policy's duration moves its expiry to duration after the close", async () => {
     const sts = memoryStsStore();
     const { srv, clock, start, advance } = setup({ sts, tls: true, port: 6697, timeouts: { register: 400_000 } });
@@ -1437,18 +1450,6 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.pinnable).toBeFalsy();
   });
 
-  test("a certificate for another host name after an STS upgrade keeps no fingerprint: the upgrade must hold (#474)", async () => {
-    const { s, srv, start, clock } = setup();
-    await start();
-    srv.failNext(altnameError({ subjectaltname: "DNS:irc.libera.chat", fingerprint256: "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }));
-    srv.send(":s CAP * LS :sts=port=6697");
-    await flush();
-    clock.advance(0);
-    await flush();
-    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["irc.libera.chat"] } });
-    expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.fingerprint).toBeUndefined();
-  });
-
   test("a self-signed certificate from the config's own TLS port gets a pin offer (#180)", async () => {
     const { s, srv, start } = setup({ tls: true, port: 6697 });
     srv.failNext(Object.assign(new Error("self signed certificate"), { code: "DEPTH_ZERO_SELF_SIGNED_CERT" }));
@@ -1463,22 +1464,14 @@ describe("Session: what the switch-over needs", () => {
     expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["ircs.overthewire.org"] } });
   });
 
-  test("a certificate for another host name keeps its fingerprint, for /trust behind an SSH tunnel (#474)", async () => {
+  test("a certificate for another host name keeps no fingerprint: the error offers no pin (#489)", async () => {
     const { s, srv, start } = setup({ tls: true, port: 6697 });
-    const fp = "6c:ba:6d:cd:e5:ab:d0:54:7f:7a:a8:64:8d:84:76:76:ec:53:1f:4a:c7:0b:76:ce:34:03:05:b8:2d:e5:f2:a2";
+    const fp = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
     srv.failNext(altnameError({ subjectaltname: "DNS:irc.libera.chat", fingerprint256: fp }));
     await start();
-    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", fingerprint: fp.toUpperCase() } });
-  });
-
-  test("a certificate's fingerprint that is not one is left out: it goes into the text (#474)", async () => {
-    const { s, srv, start } = setup({ tls: true, port: 6697 });
-    srv.failNext(altnameError({ subjectaltname: "DNS:a.test", fingerprint256: "\x1b[2Jhi" }));
-    await start();
-    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["a.test"] } });
+    expect(s.state).toMatchObject({ kind: "stopped", fatal: { code: "tls-failed", names: ["irc.libera.chat"] } });
     expect(s.state.kind === "stopped" && s.state.fatal?.code === "tls-failed" && s.state.fatal.fingerprint).toBeUndefined();
   });
-
   test("a line over 64 KiB is an event, not a bug", async () => {
     const { srv, start, events, bugs } = setup();
     await start();

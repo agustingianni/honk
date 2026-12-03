@@ -338,13 +338,21 @@ export const CERT_REASONS: Readonly<Record<CertError, string>> = {
 
 type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 
+/** What describeEnd knows about a server beyond its endpoint, for a certificate error. */
+interface CertErrorOptions {
+  pinFromCommand?: boolean;
+  proxied?: boolean;
+  serverName?: string;
+}
+
 /**
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
  * `proxied`: the connection went through a SOCKS5 proxy (#377).
+ * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
-function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false } = {}): string {
+function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false, serverName }: CertErrorOptions = {}): string {
   const { stsUntil, names = [], fingerprint } = f;
   const where = `The TLS certificate of ${hostPort(at.host, at.port)} was rejected`;
   if (code === PIN_MISMATCH) {
@@ -357,6 +365,11 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
         command("/trust <fingerprint>")
       : `If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and ${RESTART}.`;
     return lines(`${where}: it does not match ${pin}${sent}.`, `${STOPPED} Someone may be between you and the server.`, fix);
+  }
+  if (serverName && code === "ERR_TLS_CERT_ALTNAME_INVALID") {
+    // The user named the server: a pin or a tunnel would only hide a wrong name.
+    const reason = names.length ? `it is for ${listNames(names)}, not ${serverName}` : `it is not for ${serverName}`;
+    return lines(`${where}: ${reason} (tlsServerName).`, STOPPED, `Check "tlsServerName" in your config, then ${RESTART}.`);
   }
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
   const reason = names.length
@@ -377,21 +390,18 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
     // The check comes first: a loopback host can also be a typo. Then, for "ssh -L
     // 6697:irc.libera.chat:6697" and host 127.0.0.1, the far server's certificate: only
     // the name failed, so its chain passed, and it is the real one for the names it lists.
-    // ssh -D first, as it keeps the full check (#377), then a pin, which skips the name
-    // check (transport.ts). Through a proxy, a loopback host is the proxy's machine, not a tunnel.
+    // ssh -D first, as it keeps the full check (#377), then tlsServerName, which keeps it
+    // too, with the tunnel (#489). Through a proxy, a loopback host is the proxy's machine, not a tunnel.
     const check = lines(rejected, "Check the host and port, then type:" + command("/connect"));
     if (code !== "ERR_TLS_CERT_ALTNAME_INVALID" || !isLoopbackHost(at.host) || proxied) return check;
     const to = names.length ? ` to ${listNames(names)}` : "";
     const name = names.find((n) => !n.includes("*")) ?? "<the server's name>";
-    const sshD = lines(
+    return lines(
+      check,
       `If this is an SSH tunnel${to}, use this instead, which keeps the full certificate check:` + command("ssh -D 1080 <your SSH host>"),
       "Then add this to the server in your config:" + command(`"host": "${name}", "proxy": "socks5h://127.0.0.1:1080"`),
+      `Or keep the tunnel, and add this to the server in your config, then ${RESTART}:` + command(`"tlsServerName": "${name}"`),
     );
-    const trust =
-      names.length && fingerprint
-        ? lines("Or type:" + command(`/trust ${fingerprint}`), trustAtStart(fingerprint))
-        : 'Or trust this certificate with /trust or "tlsFingerprint".';
-    return lines(check, sshD, trust);
   }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);
@@ -544,7 +554,7 @@ export function networkText(host: string, port: number, network: string): string
  *         To try again, type:
  *           /connect"
  */
-export function describeEnd(end: SessionEnd, at: Endpoint, o: { pinFromCommand?: boolean; proxied?: boolean } = {}): string | null {
+export function describeEnd(end: SessionEnd, at: Endpoint, o: CertErrorOptions = {}): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {

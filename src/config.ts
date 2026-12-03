@@ -403,6 +403,24 @@ function configRelativePath(configPath: string, file: string): string {
 }
 
 /**
+ * A server's "tlsServerName" (#489), without a trailing dot: "irc.libera.chat." ->
+ * "irc.libera.chat". Throws a ConfigError for a value that is no host name, such as an
+ * IP address (RFC 6066 has no SNI for one), and for a server without TLS.
+ */
+function readServerName(path: string, s: ServerConfig): string {
+  const value: unknown = s.tlsServerName;
+  const name = typeof value === "string" ? value.replace(/\.$/, "") : "";
+  if (name === "" || isIP(name) !== 0 || /[\s\x00-\x1f\x7f]/.test(name)) {
+    throw new ConfigError(`${path}: "tlsServerName" must be a host name, such as "irc.libera.chat", not ${JSON.stringify(value)}`);
+  }
+  // Without TLS there is no certificate, so the name would be ignored without a word.
+  if (!resolvePort({ port: s.port, tls: s.tls }).tls) {
+    throw new ConfigError(`${path}: "tlsServerName" needs TLS, but ${s.host ?? "this server"} is set to plain text ("tls": false or port 6667)`);
+  }
+  return name;
+}
+
+/**
  * The PEM text of a server's "tlsCert" and "tlsKey", for SASL EXTERNAL (#157), or
  * undefined when it has neither. Throws a ConfigError when only one is set, when one
  * can't be read, or when they are not a certificate and its key.
@@ -526,6 +544,7 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
+    if (s.tlsServerName !== undefined) s.tlsServerName = readServerName(path, s);
     s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
       const argv: unknown = s[command];
@@ -592,6 +611,7 @@ function readConfigFile(path: string): AppConfig | null {
       proxy: readProxy(path, s.proxy, s.host ?? "this server"),
       onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
+      ...(s.tlsServerName !== undefined ? { tlsServerName: s.tlsServerName } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),
     })),
   };
