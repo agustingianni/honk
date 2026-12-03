@@ -1889,6 +1889,39 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     }
   });
 
+  test("a click leaves no selection that keeps old rows drawn at the end", async () => {
+    const pane = await longPane(300);
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("line 290"));
+      await act(() => pane.mockMouse.click(screen[y]!.indexOf("line 290") + 2, y));
+      await pane.update({ buffer: { messages: lines(0, 350) } });
+      await pane.settle();
+      expect(drawn(pane, "m249")).toBe(false);
+      expect(drawn(pane, "m349")).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a selection made at the end keeps its text while new Lines come", async () => {
+    const pane = await longPane(300);
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("line 290"));
+      const x = screen[y]!.indexOf("line 290");
+      await act(() => pane.mockMouse.drag(x, y, x + 7, y));
+      expect(pane.renderer.getSelection()?.getSelectedText()).toBe("line 290");
+      for (let n = 310; n <= 450; n += 10) {
+        await pane.update({ buffer: { messages: lines(0, n) } });
+        await pane.settle();
+      }
+      expect(pane.renderer.getSelection()?.getSelectedText()).toBe("line 290");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
   test("a search hit far up is drawn and shown", async () => {
     const pane = await longPane(300, { jump: { lineId: "m20", onBack: () => {} } });
     try {

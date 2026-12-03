@@ -35,6 +35,7 @@ import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
 import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
+import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
@@ -882,13 +883,10 @@ export function ChatPane({
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
       // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
-      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too,
-      // and not while text is selected: its first rows may be far up (as opencode does).
+      // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
       const atEnd = isAtEnd(sb);
-      const selecting = renderer.getSelection() !== null;
       setAnchor((prev) => {
-        if (atEnd && !selecting) return null;
-        if (atEnd) return prev;
+        if (atEnd) return null;
         const { feed, start } = windowRef.current;
         const id = feed[start]?.line.id;
         return prev?.key === bufferKey || id === undefined ? prev : { key: bufferKey, id };
@@ -1083,7 +1081,12 @@ export function ChatPane({
     (i) => quiet.has(messages[i]!.id),
   );
   const rows = windowRows(useTerminalDimensions().height);
-  const start = windowStart(feed, messages, rows, anchorId, [jump?.lineId, keepAtTopRef.current]);
+  // While text is selected, the drawn rows keep their first one, also at the end: the
+  // selection may start far up (as opencode does). The scrollbox fires no scroll for new
+  // rows at the end, so this is decided here.
+  const selection = renderer.getSelection();
+  const heldTop = anchorId === null && selection !== null && hasText(selection) ? (drawnRef.current.first ?? null) : null;
+  const start = windowStart(feed, messages, rows, anchorId ?? heldTop, [jump?.lineId, keepAtTopRef.current]);
   const shown = start === 0 ? feed : feed.slice(start);
   feedRef.current = shown;
   windowRef.current = { feed, start, rows };
@@ -1155,8 +1158,9 @@ export function ChatPane({
         onMouseScroll={(event: { scroll?: { direction?: string } }) => {
           // Scrolling up at the top loads older Lines, also in a Buffer that fits on
           // the screen, whose scroll position never moves.
-          if (event.scroll?.direction === "up") loadOlderAtTop();
+          // The slide starts first, so more rows drawn above wait for its end.
           scrollboxProps.onMouseScroll(event);
+          if (event.scroll?.direction === "up") loadOlderAtTop();
         }}
         style={scrollboxStyle(theme.bgBase)}
       >

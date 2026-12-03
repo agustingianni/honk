@@ -24,7 +24,7 @@ const NO_WHEEL_STEP = { tick: () => 0, reset: () => {} };
  *   slidePage(-1);   // PageUp
  *
  * `frames` runs the steps: the renderer's frames by default, and a queue a test runs by
- * hand (manualFrames). `onEnd` runs when a slide comes to its end by itself.
+ * hand (manualFrames). `onEnd` runs when a slide ends (see SmoothScroll.onEnd).
  */
 export function useSmoothScroll(
   scrollRef: RefObject<ScrollBoxRenderable | null>,

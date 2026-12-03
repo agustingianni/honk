@@ -14,7 +14,7 @@ export interface Copied {
 }
 
 /** True if the selection holds text: it moved, and some piece of it is not empty. */
-function hasText(selection: Selection): boolean {
+export function hasText(selection: Selection): boolean {
   return !isUnmovedSelection(selection) && selection.selectedRenderables.some((r) => r.getSelectedText() !== "");
 }
 
