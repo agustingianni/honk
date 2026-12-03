@@ -194,7 +194,7 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { parseProxyUrl, socksProxy } from "./protocol/socks5.ts";
+import { socksProxy } from "./protocol/socks5.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -433,6 +433,8 @@ interface Connection {
   config: ServerConfig;
   /** The "proxy" URL the Session was made with: the server's own, else the top-level one (#377). */
   readonly proxy: string | undefined;
+  /** The host of that proxy, such as "127.0.0.1": the error texts name the ssh -D case by it (#475). */
+  readonly proxyHost: string | undefined;
   readonly users: UserLists;
   readonly unsubscribe: () => void;
   /** True once this Session joined the config's channels, on its first `ready`. */
@@ -1401,10 +1403,11 @@ export class IrcManager {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
     const proxy = cfg.proxy ?? this.proxy;
+    const socks = proxy !== undefined ? socksProxy(proxy, serverId) : undefined;
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
       ...login,
-      ...(proxy !== undefined ? { proxy: socksProxy(proxy, serverId) } : {}),
+      ...(socks ? { proxy: socks } : {}),
       ...(passwordCommand
         ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
         : {}),
@@ -1429,6 +1432,7 @@ export class IrcManager {
       session,
       config: cfg,
       proxy,
+      proxyHost: socks?.host,
       users,
       joined: false,
       reported: new Set(),
@@ -1651,11 +1655,9 @@ export class IrcManager {
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
-    const proxy = conn.proxy === undefined ? undefined : parseProxyUrl(conn.proxy);
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
-      proxied: conn.proxy !== undefined,
-      proxyHost: typeof proxy === "object" ? proxy.host : undefined,
+      proxyHost: conn.proxyHost,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));

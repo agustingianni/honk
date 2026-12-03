@@ -302,7 +302,7 @@ describe("describeEnd", () => {
     );
     // Through a proxy, a loopback host is the proxy's own machine, not a tunnel: today's message.
     const today = lines("The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.", ...check);
-    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback, { proxied: true })).toBe(today);
+    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback, { proxyHost: "127.0.0.1" })).toBe(today);
     // Other hosts, and other certificate errors, keep today's message.
     expect(describeEnd(altname(["irc.libera.chat"], fp), { host: "irc.example.org", port: 6697 })).toBe(
       lines("The TLS certificate of irc.example.org:6697 was rejected: it is for irc.libera.chat, not irc.example.org.", ...check),
@@ -355,7 +355,7 @@ describe("describeEnd", () => {
       ["10.0.0.1", "localhost", today],
       [undefined, "localhost", today],
     ])("proxy %p, server %p", (proxyHost, host, text) => {
-      expect(describeEnd(held, { host, port: 6667 }, { proxied: proxyHost !== undefined, proxyHost })).toBe(text(host));
+      expect(describeEnd(held, { host, port: 6667 }, { proxyHost })).toBe(text(host));
     });
   });
 

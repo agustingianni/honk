@@ -548,13 +548,13 @@ export function networkText(host: string, port: number, network: string): string
 export function describeEnd(
   end: SessionEnd,
   at: Endpoint,
-  o: { pinFromCommand?: boolean; proxied?: boolean; proxyHost?: string | undefined } = {},
+  o: { pinFromCommand?: boolean; proxyHost?: string | undefined } = {},
 ): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f, o);
+        return describeCertError(end.code ?? f.text, at, f, { pinFromCommand: o.pinFromCommand, proxied: o.proxyHost !== undefined });
       case "sasl-failed": {
         const failed = lines("Login failed: the server rejected the account name or password.", STOPPED);
         if (!f.plainMayWork) return lines(failed, `Check the account and password in your config, then ${RESTART}.`);
