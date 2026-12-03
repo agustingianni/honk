@@ -1125,6 +1125,69 @@ describe("the Tab completion list", () => {
     }
   });
 
+  test("Tab completes the word at the cursor, and typing goes on right after the match", async () => {
+    const pane = await typedPane("hey al how");
+    try {
+      for (let i = 0; i < 4; i++) await act(async () => pane.mockInput.pressArrow("left"));
+      await pane.press("TAB");
+      expect(pane.input()).toBe("hey alan how");
+      await act(async () => pane.mockInput.typeText("!"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("hey alan! how");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the cursor lands right after the match in a line with wide characters", async () => {
+    // 日本 take two cells each, and 🦆 two UTF-16 units: neither counts as one. The mock
+    // types an emoji as two broken halves, so it is pasted; and the screen can't show it,
+    // so this reads the line that Enter sends.
+    for (const start of ["日本", "🦆"]) {
+      const sent: string[] = [];
+      const pane = await typedPane("", undefined, { onSubmit: (text) => void sent.push(text) });
+      try {
+        await act(async () => pane.mockInput.pasteBracketedText(`${start} al how`));
+        for (let i = 0; i < 4; i++) await act(async () => pane.mockInput.pressArrow("left"));
+        await pane.press("TAB");
+        await act(async () => pane.mockInput.typeText("!"));
+        await pane.press("RETURN");
+        expect(sent).toEqual([`${start} alan! how`]);
+      } finally {
+        pane.destroy();
+      }
+    }
+  });
+
+  test("Tab right before a # word leaves it be and loads no channel list", async () => {
+    let loads = 0;
+    const pane = await typedPane("hey #rust", undefined, { onCompleteChannel: () => void loads++ });
+    try {
+      for (let i = 0; i < 5; i++) await act(async () => pane.mockInput.pressArrow("left"));
+      await pane.press("TAB");
+      expect(loads).toBe(0);
+      expect(pane.input()).toBe("hey #rust");
+      expect(pane.screen()).not.toContain("loading channels");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc puts back what you typed with the cursor where it was", async () => {
+    const pane = await typedPane("hey al how");
+    try {
+      for (let i = 0; i < 4; i++) await act(async () => pane.mockInput.pressArrow("left"));
+      await pane.press("TAB");
+      await pane.press("ESCAPE");
+      expect(pane.input()).toBe("hey al how");
+      await act(async () => pane.mockInput.typeText("i"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("hey ali how");
+    } finally {
+      pane.destroy();
+    }
+  });
+
   test("a word nothing matches opens no list", async () => {
     const pane = await typedPane("zz");
     try {

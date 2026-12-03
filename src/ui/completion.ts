@@ -18,12 +18,19 @@ interface CompletionContext {
   myNick: string;
   /** The server's casemapping. Nicks it sees as one are offered once. See nameKey. */
   casemapping: Casemapping;
+  /**
+   * The longest line the input holds. A match that makes the line longer is left out:
+   * the input would cut the line, and in its middle the cut takes your text.
+   */
+  maxLength?: number;
 }
 
-/** One match for the last word of the input, as it goes in the input and as the list shows it. */
+/** One match for the word at the cursor, as it goes in the input and as the list shows it. */
 export interface Completion {
   /** The whole input line with the match put in: "alice: ", "/join ". */
   line: string;
+  /** Where the cursor goes in `line`, as a UTF-16 index: right after the match. */
+  cursor: number;
   /** The match as the list shows it: "alice", "/join", "#rust". */
   label: string;
   /** The UTF-16 indexes in `label` of the characters the typed word matched. */
@@ -137,34 +144,50 @@ function searchKnown(index: KnownIndex, query: string): Tiers {
 }
 
 /**
- * Splits `input` before its last word, the one Tab completes:
+ * Splits `input` around the word the cursor is in or at the end of, the one Tab
+ * completes. `cursor` is a UTF-16 index. The word goes on to the next space, as in zsh.
+ * With nothing typed before the cursor, there is no word, so Tab leaves the next one be:
  *
- *   "hello al" -> { before: "hello ", word: "al" }
+ *   "hey al how", cursor 6 -> { before: "hey ", word: "al", after: " how" }
+ *   "hey al",     cursor 5 -> { before: "hey ", word: "al", after: "" }
+ *   "hey there",  cursor 4 -> { before: "hey ", word: "", after: "there" }
  */
-export function splitLastWord(input: string): { before: string; word: string } {
-  const lastSpace = input.lastIndexOf(" ");
-  return { before: input.slice(0, lastSpace + 1), word: input.slice(lastSpace + 1) };
+export function wordAt(input: string, cursor: number): { before: string; word: string; after: string } {
+  const start = input.lastIndexOf(" ", cursor - 1) + 1;
+  if (start >= cursor) return { before: input.slice(0, cursor), word: "", after: input.slice(cursor) };
+  const space = input.indexOf(" ", cursor);
+  const end = space < 0 ? input.length : space;
+  return { before: input.slice(0, start), word: input.slice(start, end), after: input.slice(end) };
 }
 
 /**
- * The matches for the last word of `input`, best first. Each one carries the whole new
- * input line, ready to go in the input.
+ * The matches for the word at `cursor` in `input` (see wordAt), best first. Each one
+ * carries the whole new input line, ready to go in the input, and where its cursor goes.
  */
 export function getCompletions(
   input: string,
   ctx: CompletionContext,
+  cursor = input.length,
 ): Completion[] {
-  // Don't complete if input ends with whitespace
-  if (!input || /\s$/.test(input)) return [];
+  const room = ctx.maxLength ?? Number.POSITIVE_INFINITY;
+  return allCompletions(input, ctx, cursor).filter((match) => match.line.length <= room);
+}
 
-  const { before, word: token } = splitLastWord(input);
+/** getCompletions, before the matches too long for the input are left out. */
+function allCompletions(input: string, ctx: CompletionContext, cursor: number): Completion[] {
+  const { before, word: token, after } = wordAt(input, cursor);
   if (!token) return [];
+  /** The line with `text` in place of the word, and a space after it unless one follows. */
+  const put = (text: string) => {
+    const head = `${before}${text}${after.startsWith(" ") ? "" : " "}`;
+    return { line: head + after, cursor: head.length };
+  };
 
   // 1. Slash command at start of line
   if (before === "" && token.startsWith("/")) {
     const matches = rankCandidates(token.slice(1), SLASH_COMMANDS.map((c) => c.name));
     return matches.map(({ name, positions }) => ({
-      line: `/${name} `,
+      ...put(`/${name}`),
       label: `/${name}`,
       // The label starts with "/", so the name's positions move by one.
       highlights: positions.map((p) => p + 1),
@@ -177,7 +200,7 @@ export function getCompletions(
     const index = knownIndexFor(ctx.knownChannels ?? NO_CHANNELS, ctx.casemapping);
     const joinedKeys = new Set(ctx.channels.map((name) => nameKey(name, ctx.casemapping)));
     const channel = ({ name, positions }: Ranked): Completion => ({
-      line: `${before}${name} `,
+      ...put(name),
       label: name,
       highlights: positions,
       kind: "channel",
@@ -230,9 +253,10 @@ export function getCompletions(
   // Recent speakers first, then by name.
   const byRecency: Tiebreak = (a, b) => recency(a) - recency(b) || byName(a, b);
   const matches = rankCandidates(token, nickMap.values(), byRecency).slice(0, MAX_NICKS);
-  const suffix = before === "" ? ": " : " ";
+  // A colon after a nick at the start of the line: "alice: hi".
+  const colon = before === "" ? ":" : "";
   return matches.map(({ name, positions }) => ({
-    line: `${before}${name}${suffix}`,
+    ...put(`${name}${colon}`),
     label: name,
     highlights: positions,
     kind: "nick",
