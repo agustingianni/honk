@@ -295,16 +295,6 @@ export function canPin(buf: BufferState): boolean {
   return viaServer(buf.kind);
 }
 
-/**
- * Whether the sidebar shows `buf` with "Show Only Pinned and Unread" on (Alt+H, #272):
- * a Pinned buffer, the active one, one with unread Lines or a Mention, and *status of
- * a Server that is not connected. The active one hides once you switch away from it.
- */
-export function shownWhenHidingRead(server: ServerState, buf: BufferState, pinned: boolean, active: boolean): boolean {
-  if (pinned || active || hasBadge(buf)) return true;
-  return buf.kind === "status" && server.status !== "connected";
-}
-
 /** Closes a Buffer. *status never closes. Returns the key if it closed one. */
 export function removeBuffer(server: ServerState, name: string): string | undefined {
   const key = bufferKey(server, name);

@@ -51,7 +51,7 @@ export interface HonkState {
   pins: Pin[];
   /** The buffer on screen when honk quit. The file keeps it as { server, buffer }. */
   active: ActiveBuffer | null;
-  /** The sidebar shows only the Pinned and unread Buffers (Alt+H). */
+  /** The sidebar shows only the Pinned and unread Buffers (Alt+H). A Client setting, as recentActions is (docs/adr/0008). */
   sidebarHideRead: boolean;
   /** Server id -> old channel name -> the name the server renamed it to. */
   channelRenames: Record<string, ChannelRenames>;

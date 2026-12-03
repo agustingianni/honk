@@ -70,9 +70,9 @@ interface OmniboxProps {
   onToggleSidebar: () => void;
   onToggleNicklist: () => void;
   /** Whether the sidebar shows only the Pinned and unread Buffers (Alt+H). */
-  hideRead?: boolean;
+  hideRead: boolean;
   /** Turns that on or off. */
-  onToggleHideRead?: () => void;
+  onToggleHideRead: () => void;
   themes: ThemeEntry[];
   /** The theme in use, which closing the theme list without a choice goes back to. */
   themeId: string;
@@ -362,7 +362,7 @@ export function Omnibox({
   onRunCommandOn,
   onToggleSidebar,
   onToggleNicklist,
-  hideRead = false,
+  hideRead,
   onToggleHideRead,
   themes,
   themeId,
@@ -769,14 +769,12 @@ export function Omnibox({
           onSelect: onToggleNicklist,
         },
       );
-      if (onToggleHideRead) {
-        add({
-          id: "cmd-hide-read",
-          label: hideRead ? "Sidebar: Show All" : "Sidebar: Show Only Pinned and Unread",
-          hint: keyName("toggleHideRead", "short"),
-          onSelect: onToggleHideRead,
-        });
-      }
+      add({
+        id: "cmd-hide-read",
+        label: hideRead ? "Sidebar: Show All" : "Sidebar: Show Only Pinned and Unread",
+        hint: keyName("toggleHideRead", "short"),
+        onSelect: onToggleHideRead,
+      });
       if (activeServer && online) {
         add({
           id: "cmd-nick",

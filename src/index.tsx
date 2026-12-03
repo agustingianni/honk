@@ -364,7 +364,7 @@ hot.root.render(
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
     initialHideRead={hot.sidebarHideRead ?? false}
-    onHideReadChanged={hot.saveSidebarHideRead}
+    onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
     logSearch={hot.logSearch}
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}

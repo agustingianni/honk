@@ -52,9 +52,9 @@ interface AppProps {
   /** Called after an action is used, to save the new order. */
   onRecentActionsChanged: (recent: Record<string, number>) => void;
   /** Whether the sidebar shows only the Pinned and unread Buffers (Alt+H), from state.ts. */
-  initialHideRead?: boolean;
+  initialHideRead: boolean;
   /** Called when Alt+H or the omnibox turns that on or off, to save it. */
-  onHideReadChanged?: (on: boolean) => void;
+  onHideReadChanged: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The display keys of the config. See AppDisplay. */
@@ -106,7 +106,7 @@ export function App({
   onThemeChosen,
   initialRecentActions,
   onRecentActionsChanged,
-  initialHideRead = false,
+  initialHideRead,
   onHideReadChanged,
   logSearch,
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
@@ -375,18 +375,16 @@ export function App({
     manager.setSidebarHideRead(initialHideRead);
     return initialHideRead;
   });
-  // The latest value, so two presses before a re-render both count.
-  const hideReadRef = useRef(initialHideRead);
   const changeHideRead = useCallback(
     (on: boolean) => {
-      hideReadRef.current = on;
       manager.setSidebarHideRead(on);
       setHideRead(on);
-      onHideReadChanged?.(on);
+      onHideReadChanged(on);
     },
     [manager, onHideReadChanged],
   );
-  const toggleHideRead = useCallback(() => changeHideRead(!hideReadRef.current), [changeHideRead]);
+  // The manager has the latest value, so two presses before a re-render both count.
+  const toggleHideRead = useCallback(() => changeHideRead(!manager.isHidingRead()), [manager, changeHideRead]);
   const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
 
   // The leader key works in the chat view only. Leaving it stops a leader that waits,
