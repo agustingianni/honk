@@ -102,6 +102,14 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
   { name: "kick", args: [arg("<nick>"), rest("[reason]")], summary: "Remove someone from this channel", example: "/kick troll spam" },
   { name: "op", args: [rest("<nick>...")], summary: "Make people operators of this channel", example: "/op alice bob" },
   { name: "deop", args: [rest("<nick>...")], summary: "Take operator status away", example: "/deop alice" },
+  {
+    name: "halfop",
+    args: [rest("<nick>...")],
+    summary: "Make people halfops of this channel",
+    more: "A halfop (%) can kick and voice others, but not operators. Only on servers with halfops",
+    example: "/halfop alice",
+  },
+  { name: "dehalfop", args: [rest("<nick>...")], summary: "Take halfop status away", example: "/dehalfop alice" },
   { name: "voice", args: [rest("<nick>...")], summary: "Let people talk in this moderated channel", example: "/voice alice" },
   { name: "devoice", args: [rest("<nick>...")], summary: "Take voice away", example: "/devoice alice" },
   {

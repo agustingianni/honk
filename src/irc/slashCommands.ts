@@ -92,10 +92,15 @@ function dccTargetText(target: string): string {
   return `${target} is a DCC chat: type in its buffer to talk there.`;
 }
 
-/** The mode each of /op, /deop, /voice, /devoice and /ban, /unban gives or takes. */
+/** The ranks that /op, /halfop and /voice give, by mode letter, as a refusal names them: "lab has no halfops." */
+const RANK_NAMES: Readonly<Record<string, string>> = { o: "operators", h: "halfops", v: "voice" };
+
+/** The mode each of /op, /deop, /halfop, /dehalfop, /voice, /devoice and /ban, /unban gives or takes. */
 const MODE_COMMANDS: Readonly<Record<string, string>> = {
   op: "+o",
   deop: "-o",
+  halfop: "+h",
+  dehalfop: "-h",
   voice: "+v",
   devoice: "-v",
   ban: "+b",
@@ -746,12 +751,19 @@ export class Commands {
 
       case "op":
       case "deop":
+      case "halfop":
+      case "dehalfop":
       case "voice":
       case "devoice":
       case "ban":
       case "unban": {
         if (!session || !server) return refuse(notConnectedText(server));
         if (!isChannel(activeBuffer)) return refuse(channelOnly(cmd));
+        // A rank the server does not have, such as halfops on many: PREFIX lists them.
+        // Before the usage, since adding a nick would not help.
+        const letter = MODE_COMMANDS[cmd]![1]!;
+        const rank = RANK_NAMES[letter];
+        if (rank && !session.isupport.prefixModes.includes(letter)) return refuse(`${server.name} has no ${rank}.`);
         if (args.length === 0) return refuse(usage(cmd));
         const host = (nick: string) => this.host.hostOf(server.id, nick);
         const targets =

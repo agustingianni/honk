@@ -99,11 +99,11 @@ test("Op and Voice turn into Deop and Devoice when she has them, from all her ra
   expect(both).not.toContain("Voice alice");
 });
 
-test("on a server with halfops, an operator also gets Halfop, run as /mode +h", () => {
-  expect(actionsFor(lab("~", {}, OWNERS))).toContainEqual({ label: "Halfop alice", runs: "lab #rust /mode +h alice" });
+test("on a server with halfops, an operator also gets Halfop, run as /halfop", () => {
+  expect(actionsFor(lab("~", {}, OWNERS))).toContainEqual({ label: "Halfop alice", runs: "lab #rust /halfop alice" });
   expect(actionsFor(lab("@", { prefix: "%" }, OWNERS))).toContainEqual({
     label: "Dehalfop alice",
-    runs: "lab #rust /mode -h alice",
+    runs: "lab #rust /dehalfop alice",
   });
   expect(labels(lab("@"))).not.toContain("Halfop alice");
 });

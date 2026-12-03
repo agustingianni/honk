@@ -145,11 +145,11 @@ interface NickActionContext extends Pick<OmniboxProps, "onOpenDm" | "onRunComman
 export function nickActions(menu: NickMenu, server: ServerState, ctx: NickActionContext): OmniboxItem[] {
   const { nick, buffer } = menu;
   /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
-  const row = (verb: string, detail = server.name, command = `/${verb.toLowerCase()} ${nick}`): OmniboxItem => ({
+  const row = (verb: string, detail = server.name): OmniboxItem => ({
     id: `nick-${verb.toLowerCase()}`,
     label: `${verb} ${nick}`,
     detail,
-    onSelect: () => ctx.onRunCommandOn(server.id, command, buffer),
+    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
   });
   const whois = row("Whois");
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
@@ -187,16 +187,11 @@ export function nickActions(menu: NickMenu, server: ServerState, ctx: NickAction
   if (!power) return rows;
   const member = channelMember(server, buffer, nick);
   const ranks = member ? ranksOf(member) : "";
-  /**
-   * One row that gives or takes the rank of `mode`, from whether she has it: "Op alice"
-   * runs /op, "Deop alice" /deop. Halfops have no command of their own: /mode +h.
-   */
+  /** One row that gives or takes the rank of `mode`, from whether she has it: "Op alice" runs /op, "Deop alice" /deop. */
   const toggle = (mode: string, give: string) => {
     const symbol = rankSymbol(server, mode);
     if (!symbol) return;
-    const has = ranks.includes(symbol);
-    const verb = has ? `De${give.toLowerCase()}` : give;
-    rows.push(row(verb, buffer, mode === "h" ? `/mode ${has ? "-" : "+"}h ${nick}` : undefined));
+    rows.push(row(ranks.includes(symbol) ? `De${give.toLowerCase()}` : give, buffer));
   };
   if (power === "op") {
     toggle("o", "Op");

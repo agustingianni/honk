@@ -424,6 +424,25 @@ describe("Commands", () => {
       expect(replies).toEqual([]);
     });
 
+    test("/halfop and /dehalfop send +h and -h on a server with halfops, in one line", () => {
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "PREFIX=(qaohv)~&@%+", "are supported"]);
+      commands.run("halfop alice bob");
+      commands.run("dehalfop alice");
+      expect(sent).toEqual(["MODE #rust +hh alice bob", "MODE #rust -h alice"]);
+      expect(replies).toEqual([]);
+    });
+
+    test("on a server without halfops, /halfop and /dehalfop say so, and send nothing", () => {
+      const { sent, replies, commands } = setup();
+      commands.run("halfop alice");
+      commands.run("dehalfop alice");
+      // Before the usage: adding a nick would not help.
+      commands.run("halfop");
+      expect(sent).toEqual([]);
+      expect(replies).toEqual(["error: lab has no halfops.", "error: lab has no halfops.", "error: lab has no halfops."]);
+    });
+
     test("more nicks than MODES allows go out in several lines; 3 without MODES, all with MODES alone", () => {
       const { isupport, sent, commands } = setup();
       commands.run("op a b c d e");
@@ -583,14 +602,17 @@ describe("Commands", () => {
     });
 
     test("each command with no nick shows its usage, and sends nothing", () => {
-      const { sent, replies, commands } = setup();
-      for (const cmd of ["kick", "kickban", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "PREFIX=(qaohv)~&@%+", "are supported"]);
+      for (const cmd of ["kick", "kickban", "op", "deop", "halfop", "dehalfop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
       expect(sent).toEqual([]);
       expect(replies).toEqual([
         "error: Usage: /kick <nick> [reason]",
         "error: Usage: /kickban <nick> [reason]",
         "error: Usage: /op <nick>...",
         "error: Usage: /deop <nick>...",
+        "error: Usage: /halfop <nick>...",
+        "error: Usage: /dehalfop <nick>...",
         "error: Usage: /voice <nick>...",
         "error: Usage: /devoice <nick>...",
         "error: Usage: /ban <nick|mask>...",
@@ -602,7 +624,7 @@ describe("Commands", () => {
     test("outside a channel, each says that it needs one", () => {
       for (const buffer of [STATUS_BUFFER, "alice"]) {
         const { sent, replies, commands } = setup(buffer);
-        for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "deop bob", "voice bob", "devoice bob", "ban bob", "unban bob", "mode +m", "mode"]) {
+        for (const cmd of ["kick bob", "kickban bob", "cycle", "op bob", "deop bob", "halfop bob", "dehalfop bob", "voice bob", "devoice bob", "ban bob", "unban bob", "mode +m", "mode"]) {
           commands.run(cmd);
         }
         commands.run("invite bob");
@@ -613,6 +635,8 @@ describe("Commands", () => {
           "error: Use /cycle inside a channel.",
           "error: Use /op inside a channel.",
           "error: Use /deop inside a channel.",
+          "error: Use /halfop inside a channel.",
+          "error: Use /dehalfop inside a channel.",
           "error: Use /voice inside a channel.",
           "error: Use /devoice inside a channel.",
           "error: Use /ban inside a channel.",
@@ -635,7 +659,7 @@ describe("Commands", () => {
     test("they are all in /help, which completion and the omnibox read too", () => {
       const { replies, commands } = setup();
       commands.run("help");
-      for (const name of ["kick", "kickban", "cycle", "mode", "op", "deop", "voice", "devoice", "ban", "unban", "invite"]) {
+      for (const name of ["kick", "kickban", "cycle", "mode", "op", "deop", "halfop", "dehalfop", "voice", "devoice", "ban", "unban", "invite"]) {
         expect(replies.some((r) => r.startsWith(`system: /${name} `))).toBe(true);
       }
     });
