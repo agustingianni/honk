@@ -603,7 +603,7 @@ export function describeEnd(
           return lines(
             held,
             `Through a proxy on this machine, such as ssh -D, ${at.host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
-            `If it does not, add this to the server in your config, then ${RESTART}:` + allow,
+            `Turn TLS on, or, if it does not, add this to the server in your config, then ${RESTART}:` + allow,
           );
         }
         return lines(held, `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + allow);

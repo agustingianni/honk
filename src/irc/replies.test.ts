@@ -338,7 +338,7 @@ describe("describeEnd", () => {
       lines(
         `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
         `Through a proxy on this machine, such as ssh -D, ${host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
-        "If it does not, add this to the server in your config, then start honk again:",
+        "Turn TLS on, or, if it does not, add this to the server in your config, then start honk again:",
         '  "allowPlaintextPassword": true',
       );
     const today = (host: string) =>

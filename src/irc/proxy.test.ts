@@ -141,7 +141,7 @@ test("through a proxy, honk can't tell where the server is: a password without T
   expect(status(m).find((t) => t.startsWith("Not logging in"))).toContain("such as ssh -D, 127.0.0.1 is the far machine's own loopback");
 });
 
-test("through a proxy on this machine, allowPlaintextPassword logs in to a loopback host (#475)", async () => {
+test("through a proxy on this machine, allowPlaintextPassword still logs in to a loopback host: only the message changed (#475)", async () => {
   const { irc, server, url } = await setup([{}]);
   const m = manager({ proxy: url(0) });
   m.addServer(server({ serverPassword: "hunter2", allowPlaintextPassword: true }));
