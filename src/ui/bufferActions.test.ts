@@ -1,0 +1,158 @@
+import { expect, test } from "bun:test";
+import { STATUS_BUFFER } from "../irc/names.ts";
+import { buffer, nicks, server as testServer } from "../testFixtures.ts";
+import type { ActiveBuffer, ServerState } from "../types.ts";
+import { type ContextMenu, menuActions } from "./menus.ts";
+
+/**
+ * The rows of the menu for `menu`, and what choosing each one does: a command run on a
+ * server in a buffer ("lab #go /banlist"), a line typed in the omnibox ("fill ..."), or
+ * another omnibox list. `log`: the Log is on, so the menu can search it.
+ */
+function actionsFor(
+  menu: ContextMenu,
+  servers: ServerState[],
+  { log = true, pins = [] as ActiveBuffer[] } = {},
+): { label: string; runs: string }[] {
+  let ran = "";
+  const ctx = {
+    onOpenDm: (serverId: string, nick: string) => void (ran = `dm ${serverId} ${nick}`),
+    onRunCommandOn: (serverId: string, command: string, buf?: string) =>
+      void (ran = `${serverId} ${buf ?? STATUS_BUFFER} ${command}`),
+    onSearch: log ? (text: string) => void (ran = `search ${text}`) : undefined,
+    onFill: (text: string) => void (ran = `fill ${text}`),
+    onSetPinned: (serverId: string, buf: string, pinned: boolean) =>
+      void (ran = `${pinned ? "pin" : "unpin"} ${serverId} ${buf}`),
+    onListChannels: (serverId: string) => void (ran = `list ${serverId}`),
+    onJoinOn: (serverId: string) => void (ran = `join on ${serverId}`),
+    pins,
+    dcc: false,
+  };
+  return menuActions(menu, servers, ctx).map((row) => {
+    row.onSelect();
+    return { label: row.label, runs: ran };
+  });
+}
+
+const labels = (menu: ContextMenu, servers: ServerState[]) => actionsFor(menu, servers).map((a) => a.label);
+
+/** "lab" with #rust (goose and alice in it), #go and a DM with alice. */
+function lab(extra: Partial<ServerState> = {}): ServerState {
+  return testServer(
+    "lab",
+    [buffer(STATUS_BUFFER), buffer("#rust", { users: nicks("goose", "alice") }), buffer("#go"), buffer("alice")],
+    extra,
+  );
+}
+
+const onLab = (name: string): ContextMenu => ({ kind: "buffer", serverId: "lab", buffer: name });
+
+test("a channel offers Set Topic, Ban List, Close, Pin, Load Older Messages, Search and Clear, each on that channel", () => {
+  expect(actionsFor(onLab("#go"), [lab()])).toEqual([
+    // The line runs in the buffer on screen, so it names the channel.
+    { label: "Set Topic...", runs: "fill /topic #go " },
+    { label: "Ban List", runs: "lab #go /banlist" },
+    { label: "Close #go", runs: "lab #go /close #go" },
+    { label: "Pin #go", runs: "pin lab #go" },
+    { label: "Load Older Messages", runs: "lab #go /history" },
+    { label: "Search #go", runs: "search in:#go on:lab" },
+    { label: "Clear Buffer", runs: "lab #go /clear" },
+  ]);
+});
+
+test("a kicked channel offers Rejoin in place of Set Topic and Ban List", () => {
+  const kicked = lab();
+  kicked.buffers["#go"] = buffer("#go", { kicked: true });
+  const rows = actionsFor(onLab("#go"), [kicked]);
+  expect(rows.slice(0, 2)).toEqual([
+    { label: "Rejoin #go", runs: "lab #go /join" },
+    { label: "Close #go", runs: "lab #go /close #go" },
+  ]);
+  expect(rows.map((r) => r.label)).not.toContain("Ban List");
+});
+
+test("a pinned channel offers Unpin", () => {
+  const rows = actionsFor(onLab("#go"), [lab()], { pins: [{ serverId: "lab", buffer: "#go" }] });
+  expect(rows).toContainEqual({ label: "Unpin #go", runs: "unpin lab #go" });
+});
+
+test("a DM offers the nick's actions but Message, then Close, Pin and the chat rows", () => {
+  expect(labels(onLab("alice"), [lab()])).toEqual([
+    "Whois alice",
+    "Search alice's messages",
+    "Ignore alice",
+    "Close DM with alice",
+    "Pin @alice",
+    "Load Older Messages",
+    "Clear Buffer",
+  ]);
+  expect(actionsFor(onLab("alice"), [lab()])[0]!.runs).toBe("lab alice /whois alice");
+});
+
+test("a connected server's row offers Reconnect, List Channels, Join a Channel, Disconnect and Close", () => {
+  expect(actionsFor(onLab(STATUS_BUFFER), [lab()])).toEqual([
+    { label: "Reconnect lab", runs: "lab *status /connect" },
+    { label: "List Channels on lab", runs: "list lab" },
+    { label: "Join a Channel...", runs: "join on lab" },
+    { label: "Disconnect lab", runs: "lab *status /disconnect" },
+    { label: "Close lab", runs: "lab *status /close" },
+    { label: "Clear Buffer", runs: "lab *status /clear" },
+  ]);
+});
+
+test("a server that is down offers Connect and Close", () => {
+  expect(labels(onLab(STATUS_BUFFER), [lab({ status: "disconnected" })])).toEqual([
+    "Connect lab",
+    "Close lab",
+    "Clear Buffer",
+  ]);
+});
+
+test("the demo server, with no host, offers no server actions", () => {
+  const demo = lab();
+  demo.config.host = "";
+  expect(labels(onLab(STATUS_BUFFER), [demo])).toEqual(["Clear Buffer"]);
+});
+
+test("with the Log off, there is no Search row", () => {
+  expect(actionsFor(onLab("#go"), [lab()], { log: false }).map((r) => r.label)).not.toContain("Search #go");
+});
+
+test("a channel name in a message that you are in, in any case, offers that channel's rows", () => {
+  const inText: ContextMenu = { kind: "channel", serverId: "lab", channel: "#GO" };
+  expect(labels(inText, [lab()])).toEqual(labels(onLab("#go"), [lab()]));
+});
+
+test("a channel name in a message that you are not in offers Join on each connected server, this one first, and Search", () => {
+  const beta = testServer("beta", [buffer(STATUS_BUFFER)]);
+  const down = testServer("down", [buffer(STATUS_BUFFER)], { status: "disconnected" });
+  const inGo = testServer("gamma", [buffer(STATUS_BUFFER), buffer("#elixir")]);
+  const inText: ContextMenu = { kind: "channel", serverId: "lab", channel: "#elixir" };
+  // gamma is in #elixir already, and "down" cannot join.
+  expect(actionsFor(inText, [beta, down, inGo, lab()])).toEqual([
+    { label: "Join #elixir", runs: "lab *status /join #elixir" },
+    { label: "Join #elixir", runs: "beta *status /join #elixir" },
+    { label: "Search #elixir", runs: "search in:#elixir" },
+  ]);
+});
+
+test("each row says which group it belongs to, for the > list's labels", () => {
+  const rows = menuActions(onLab("#go"), [lab()], {
+    onOpenDm: () => {},
+    onRunCommandOn: () => {},
+    onFill: () => {},
+    onSetPinned: () => {},
+    onListChannels: () => {},
+    onJoinOn: () => {},
+    pins: [],
+    dcc: false,
+  });
+  expect(rows.map((r) => `${r.group}: ${r.label}`)).toEqual([
+    "Channel: Set Topic...",
+    "Channel: Ban List",
+    "Channel: Close #go",
+    "Sidebar: Pin #go",
+    "Chat: Load Older Messages",
+    "Chat: Clear Buffer",
+  ]);
+});

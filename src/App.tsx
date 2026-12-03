@@ -16,7 +16,8 @@ import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { type ChannelsOpen, type NickMenu, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import type { ContextMenu } from "./ui/menus.ts";
 import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
@@ -81,7 +82,7 @@ interface OmniboxOpen {
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
   /** Open on the actions for a nick that was right-clicked (#27). */
-  nick?: NickMenu;
+  menu?: ContextMenu;
 }
 
 /**
@@ -478,7 +479,20 @@ export function App({
   const nickMenu = useCallback(
     (nick: string) => {
       const on = manager.getSnapshot().active;
-      if (on) openOmnibox({ nick: { ...on, nick } });
+      if (on) openOmnibox({ menu: { kind: "nick", ...on, nick } });
+    },
+    [manager, openOmnibox],
+  );
+  /** A right-click on a sidebar row, a server's row being its *status: its actions (#497). */
+  const bufferMenu = useCallback(
+    (serverId: string, buffer: string) => openOmnibox({ menu: { kind: "buffer", serverId, buffer } }),
+    [openOmnibox],
+  );
+  /** A right-click on a channel name in the chat on screen: its actions, or Join it (#497). */
+  const channelMenu = useCallback(
+    (channel: string) => {
+      const on = manager.getSnapshot().active;
+      if (on) openOmnibox({ menu: { kind: "channel", serverId: on.serverId, channel } });
     },
     [manager, openOmnibox],
   );
@@ -562,6 +576,7 @@ export function App({
                   }
                   onClose={(serverId, buf) => void manager.closeSoftly(serverId, buf)}
                   onSetPinned={setPinned}
+                  onMenu={bufferMenu}
                 />
               )}
 
@@ -585,6 +600,7 @@ export function App({
                 confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onNickMenu={nickMenu}
+                onChannelMenu={channelMenu}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}
                 onLoadOlder={loadOlder}
@@ -629,7 +645,7 @@ export function App({
             initialQuery={omnibox.query}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
-            initialNick={omnibox.nick}
+            initialMenu={omnibox.menu}
             dcc={dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}

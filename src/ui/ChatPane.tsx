@@ -57,6 +57,8 @@ interface ChatPaneProps {
   onSelectUser: (nick: string) => void;
   /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
   onNickMenu?: (nick: string) => void;
+  /** A right-click on a channel name in a message: its actions, or Join it (#497). */
+  onChannelMenu?: (channel: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
   onJoinChannel: (channel: string) => void;
   /**
@@ -505,6 +507,7 @@ export function ChatPane({
   confirmPaste,
   onSelectUser,
   onNickMenu,
+  onChannelMenu,
   onJoinChannel,
   onCompleteChannel,
   onOpenLink = openLink,
@@ -851,8 +854,14 @@ export function ChatPane({
     return nicks.byKey.get(key(word));
   }, []);
   const names = useMemo(
-    (): NameActions => ({ findNick, openNick: onSelectUser, nickMenu: onNickMenu, openChannel: onJoinChannel }),
-    [findNick, onSelectUser, onNickMenu, onJoinChannel],
+    (): NameActions => ({
+      findNick,
+      openNick: onSelectUser,
+      nickMenu: onNickMenu,
+      openChannel: onJoinChannel,
+      channelMenu: onChannelMenu,
+    }),
+    [findNick, onSelectUser, onNickMenu, onJoinChannel, onChannelMenu],
   );
 
   const jumpToBottom = () => scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);

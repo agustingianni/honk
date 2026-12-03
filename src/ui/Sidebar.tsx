@@ -1,7 +1,7 @@
 import { canCloseSoftly, canConnect, canPin } from "../irc/buffers.ts";
 import { isPersonal, STATUS_BUFFER } from "../irc/names.ts";
 import { serverColors, theme } from "../theme.ts";
-import { Clickable, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, type GuardedHandlers, isMenuPress, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
 import type { ActiveBuffer, BufferState, ServerState } from "../types.ts";
 import {
   bufferDisplayName,
@@ -176,6 +176,8 @@ interface SidebarProps {
   onClose: (serverId: string, buffer: string) => void;
   /** Pins a channel or DM (true), or unpins it. */
   onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
+  /** A right-click on a row: the omnibox with its actions. A server's row is its *status (#497). */
+  onMenu?: (serverId: string, buffer: string) => void;
 }
 
 /** The first character of a buffer name that says its kind: a channel, a DM, *status. */
@@ -225,6 +227,8 @@ interface BufferRowProps {
   onSelect: (serverId: string, buffer: string) => void;
   onClose: (serverId: string, buffer: string) => void;
   onSetPinned: (serverId: string, buffer: string, pinned: boolean) => void;
+  /** A right-click on a row: the omnibox with its actions. A server's row is its *status (#497). */
+  onMenu?: (serverId: string, buffer: string) => void;
 }
 
 /**
@@ -233,7 +237,7 @@ interface BufferRowProps {
  * over it shows the close mark there too, and a middle click closes it. A pinned one
  * never closes that way.
  */
-function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose, onSetPinned }: BufferRowProps) {
+function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onSelect, onClose, onSetPinned, onMenu }: BufferRowProps) {
   const isPinned = pinned !== undefined;
   const closable = canCloseSoftly(server, buf, isPinned);
   const key = rowKey(server.id, bufName);
@@ -248,7 +252,8 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
       backgroundColor={isActive ? theme.bgActiveRow : theme.bgSidebar}
       hoverColor={isActive ? undefined : theme.bgRowHover}
       onMouseDown={(event) => {
-        if (event.button !== MIDDLE_BUTTON) onSelect(server.id, bufName);
+        if (isMenuPress(event)) onMenu?.(server.id, bufName);
+        else if (event.button !== MIDDLE_BUTTON) onSelect(server.id, bufName);
         else if (closable) middle.onMouseDown(event);
       }}
       onMouseUp={(event) => {
@@ -319,6 +324,7 @@ export function Sidebar({
   onConnectServer,
   onClose,
   onSetPinned,
+  onMenu,
 }: SidebarProps) {
   const bar = useBarRows();
   // One for all rows: closing one moves the others. See useGuardedClick.
@@ -378,6 +384,7 @@ export function Sidebar({
                 onSelect={onSelect}
                 onClose={onClose}
                 onSetPinned={onSetPinned}
+                onMenu={onMenu}
               />
             ))}
           </box>
@@ -398,6 +405,7 @@ export function Sidebar({
                 backgroundColor={theme.bgSidebar}
                 hoverColor={theme.bgRowHover}
                 onMouseDown={(event) => {
+                  if (isMenuPress(event)) return onMenu?.(server.id, STATUS_BUFFER);
                   // A middle click closes rows, and a server header is not one.
                   if (event.button === MIDDLE_BUTTON) return;
                   onSelect(server.id, STATUS_BUFFER);
@@ -439,6 +447,7 @@ export function Sidebar({
                     onSelect={onSelect}
                     onClose={onClose}
                     onSetPinned={onSetPinned}
+                    onMenu={onMenu}
                   />
                 );
               })}
