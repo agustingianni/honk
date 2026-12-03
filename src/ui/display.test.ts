@@ -148,4 +148,21 @@ describe("wrappedRows", () => {
   test("counts wide characters by their cells", () => {
     expect(wrappedRows("日本語 日本語", 8)).toBe(2);
   });
+
+  test("a long word of wide characters: a 2-cell character never splits, so an odd row holds one cell less", () => {
+    // 3 cells hold one 2-cell character: 6 rows.
+    expect(wrappedRows("日本語日本語", 3)).toBe(6);
+    // 41 cells hold 20 of them: 61 take 4 rows.
+    expect(wrappedRows("日".repeat(61), 41)).toBe(4);
+  });
+
+  test("each line of the text wraps on its own", () => {
+    expect(wrappedRows("a\nb\nc", 40)).toBe(3);
+    expect(wrappedRows("one two three\nfour", 10)).toBe(3);
+  });
+
+  test("spaces count, also at the start and in a run", () => {
+    expect(wrappedRows("  abc", 3)).toBe(2);
+    expect(wrappedRows("ab    cd", 4)).toBe(2);
+  });
 });

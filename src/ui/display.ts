@@ -99,31 +99,49 @@ export function indexAtCell(str: string, col: number): number {
 }
 
 /**
- * The rows `text` takes in a word wrap `width` cells wide that breaks at spaces, and
- * cuts a word longer than a row. OpenTUI's word wrap also breaks after a hyphen, so it
- * never needs more rows than this: a layout that counts on this many always fits.
+ * The rows `text` takes in a word wrap `width` cells wide that breaks at spaces and
+ * line breaks, and cuts a word longer than a row between its characters. OpenTUI's word
+ * wrap also breaks after a hyphen, so it never needs more rows than this: a layout that
+ * counts on this many always fits.
  *
  *   wrappedRows("one two three", 10) -> 2   ("one two", "three")
+ *   wrappedRows("a\nb", 10)          -> 2
  */
 export function wrappedRows(text: string, width: number): number {
+  let rows = 0;
+  for (const line of text.split("\n")) rows += lineRows(line, width);
+  return rows;
+}
+
+/** wrappedRows for a line with no line break. Every space counts, at a row's start too. */
+function lineRows(line: string, width: number): number {
   let rows = 1;
   let used = 0;
-  for (const word of text.split(" ")) {
-    let w = cellWidth(word);
-    if (used > 0 && used + 1 + w > width) {
+  line.split(" ").forEach((word, i) => {
+    let space = i > 0 ? 1 : 0;
+    const w = cellWidth(word);
+    if (used > 0 && used + space + w > width) {
+      // The row ends at this space.
       rows++;
       used = 0;
-    } else if (used > 0) {
-      used++;
+      space = 0;
     }
-    // A word longer than what is left of the row goes on across rows.
-    while (used + w > width) {
-      w -= width - used;
-      rows++;
-      used = 0;
+    used += space;
+    if (used + w <= width) {
+      used += w;
+      return;
     }
-    used += w;
-  }
+    // Longer than the row: cut it between characters. A 2-cell character never splits,
+    // so a row can hold a cell less than its width.
+    for (const { segment } of graphemes.segment(word)) {
+      const g = cellWidth(segment);
+      if (used > 0 && used + g > width) {
+        rows++;
+        used = 0;
+      }
+      used += g;
+    }
+  });
   return rows;
 }
 
