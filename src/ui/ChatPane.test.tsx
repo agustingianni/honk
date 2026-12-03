@@ -1795,11 +1795,11 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
         if (tops.at(-1)! > 0) expect(loads).toBe(0);
       }
       expect(tops.at(-1)).toBe(0);
-      // Each PageUp moves the view up by half the feed or less, never down, and never far.
-      for (let i = 1; i < tops.length; i++) {
-        expect(tops[i]!).toBeLessThanOrEqual(tops[i - 1]!);
-        expect(tops[i - 1]! - tops[i]!).toBeLessThanOrEqual(10);
-      }
+      // Each PageUp moves the view up by the same rows, also where more rows are drawn
+      // above; only the last one stops at the top.
+      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
+      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]]));
+      expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
       expect(drawn(pane, "m0")).toBe(true);
       expect(loads).toBeGreaterThan(0);
     } finally {

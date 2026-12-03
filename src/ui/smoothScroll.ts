@@ -56,6 +56,14 @@ export class SmoothScroll {
     if (this.frame === null) this.step();
   }
 
+  /** Runs when a slide comes to its end by itself: it went its rows, or hit the top or the bottom. */
+  onEnd: (() => void) | null = null;
+
+  /** True while a slide runs, also inside its own step, where `frame` is already cleared. */
+  get sliding(): boolean {
+    return this.frame !== null || this.pending !== 0;
+  }
+
   /** Drops the rows still to go. */
   stop(): void {
     this.pending = 0;
@@ -73,6 +81,11 @@ export class SmoothScroll {
     return this.last?.target !== target || this.last.top !== target?.scrollTop;
   }
 
+  private end(): void {
+    this.stop();
+    this.onEnd?.();
+  }
+
   private step(): void {
     if (this.movedElsewhere()) return this.stop();
     this.frame = null;
@@ -84,12 +97,12 @@ export class SmoothScroll {
     // between would undo that: scrollBy is applied again after the layout, and setting
     // scrollTop replaces the jump that waits for it.
     if (rows < 0) rows = Math.max(rows, -target.scrollTop);
-    if (rows === 0) return this.stop();
+    if (rows === 0) return this.end();
     this.pending -= rows;
     const before = target.scrollTop;
     target.scrollBy(rows);
     this.last = { target, top: target.scrollTop };
-    if (target.scrollTop === before || this.pending === 0) return this.stop();
+    if (target.scrollTop === before || this.pending === 0) return this.end();
     this.frame = this.frames.request(() => this.step());
     // No frame will come, so the next scroll steps at once.
     if (this.frame === null) this.pending = 0;

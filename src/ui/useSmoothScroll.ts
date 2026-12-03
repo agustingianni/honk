@@ -24,9 +24,13 @@ const NO_WHEEL_STEP = { tick: () => 0, reset: () => {} };
  *   slidePage(-1);   // PageUp
  *
  * `frames` runs the steps: the renderer's frames by default, and a queue a test runs by
- * hand (manualFrames).
+ * hand (manualFrames). `onEnd` runs when a slide comes to its end by itself.
  */
-export function useSmoothScroll(scrollRef: RefObject<ScrollBoxRenderable | null>, frames?: Frames) {
+export function useSmoothScroll(
+  scrollRef: RefObject<ScrollBoxRenderable | null>,
+  frames?: Frames,
+  onEnd?: () => void,
+) {
   const renderer = useRenderer();
   const scrollerRef = useRef<SmoothScroll | null>(null);
   scrollerRef.current ??= new SmoothScroll(
@@ -41,6 +45,7 @@ export function useSmoothScroll(scrollRef: RefObject<ScrollBoxRenderable | null>
     },
   );
   const scroller = scrollerRef.current;
+  scroller.onEnd = onEnd ?? null;
   return useMemo(
     () => ({
       scrollboxProps: {
@@ -53,6 +58,8 @@ export function useSmoothScroll(scrollRef: RefObject<ScrollBoxRenderable | null>
         },
       },
       slide: (rows: number) => scroller.scroll(rows),
+      /** True while a slide runs. */
+      sliding: () => scroller.sliding,
       slidePage: (direction: -1 | 1) => {
         const half = Math.floor((scrollRef.current?.viewport.height ?? 0) / 2);
         scroller.scroll(direction * Math.max(1, half));

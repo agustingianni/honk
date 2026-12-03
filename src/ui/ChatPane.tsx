@@ -802,25 +802,38 @@ export function ChatPane({
   const loadOlderRef = useRef(onLoadOlder);
   loadOlderRef.current = onLoadOlder;
   /**
+   * Within a screen of the top of the drawn rows, draws more rows above, so a scroll up
+   * never stops at their top. True if it did. As opencode's revealOlderRows, but never
+   * during a slide: the anchor that keeps the view still would take that frame's step.
+   * The end of the slide calls this again (see useSmoothScroll).
+   */
+  const drawMoreAbove = (): boolean => {
+    const sb = scrollRef.current;
+    const { feed, start, rows } = windowRef.current;
+    if (!sb || start === 0 || sb.scrollTop > sb.viewport.height || sliding()) return false;
+    if (keepAtTopRef.current !== null || drawingAboveRef.current) return false;
+    // The rows go in above without moving the view: see drawnRef. Until the layout that
+    // places them, the view still looks like it is near the top.
+    drawingAboveRef.current = true;
+    sb.afterLayout(() => (drawingAboveRef.current = false));
+    setAnchor({ key: bufferKey, id: feed[Math.max(0, start - rows)]!.line.id });
+    return true;
+  };
+  /**
    * At the top of the view, when no load waits for its render: draws more of the rows
    * above it, or loads older Lines once every row is drawn.
    */
   const loadOlderAtTop = () => {
+    if (drawMoreAbove()) return;
     const sb = scrollRef.current;
     if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null || drawingAboveRef.current) return;
-    const { feed, start, rows } = windowRef.current;
-    // The rows go in above without moving the view: see drawnRef. Until the layout that
-    // moves the view down past them, the view still looks like it is at the top.
-    if (start > 0) {
-      drawingAboveRef.current = true;
-      sb.afterLayout(() => (drawingAboveRef.current = false));
-      return setAnchor({ key: bufferKey, id: feed[Math.max(0, start - rows)]!.line.id });
-    }
+    if (windowRef.current.start > 0) return;
     const first = messagesRef.current[0]?.id;
     if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
-  const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
+  // At the end of a slide near the top, more rows are drawn above: see drawMoreAbove.
+  const { scrollboxProps, slide, slidePage, sliding } = useSmoothScroll(scrollRef, scrollFrames, () => drawMoreAbove());
   // The day of the top visible Line while scrolled up (#250), for the header.
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
@@ -863,6 +876,7 @@ export function ChatPane({
     const onChange = () => {
       const top = sb.scrollTop <= 0;
       if (top && !atTop) loadOlderAtTop();
+      else drawMoreAbove();
       atTop = top;
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
