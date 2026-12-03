@@ -36,6 +36,7 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
     onMovePin: (id, buf, delta) => void calls.push(`move ${id} ${buf} ${delta}`),
     recentKeys: [],
     width: 80,
+    height: 30,
     onClose: noop,
     onSelectBuffer: noop,
     onOpenDm: noop,

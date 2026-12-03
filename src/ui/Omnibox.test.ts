@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { applyGlyphs } from "./glyphs.ts";
 import { highlightRuns } from "./matchList.tsx";
-import { rankActions, type RecentActions } from "./Omnibox.tsx";
+import { omniboxTop, rankActions, type RecentActions } from "./Omnibox.tsx";
 
 type Action = { id: string; label: string; detail?: string; historyKey?: string };
 
@@ -119,4 +119,13 @@ test("a match in the label ranks above one in the detail", () => {
   expect(labels("honk")[0]).toBe("Channel: Part #honk");
   // "alpha" is only ever in a label for the server rows.
   expect(labels("alpha").slice(0, 2)).toEqual(["Server: Reconnect alpha", "Server: Disconnect alpha"]);
+});
+
+test("the box starts a fifth of the way down, and moves up on a short screen so a full list fits", () => {
+  expect(omniboxTop(50)).toBe(10);
+  expect(omniboxTop(30)).toBe(6);
+  expect(omniboxTop(24)).toBe(4);
+  // 15 rows of box and one under it leave rows 1 and 2.
+  expect(omniboxTop(18)).toBe(2);
+  expect(omniboxTop(12)).toBe(1);
 });
