@@ -49,7 +49,8 @@ export class RenderGate {
     if (this.held !== undefined) this.clock.clearTimeout(this.held);
     this.held = undefined;
     this.queued = false;
-    this.last = this.clock.now();
     this.render();
+    // The gap counts from the end of the render, so slow renders still leave the burst its time.
+    this.last = this.clock.now();
   }
 }

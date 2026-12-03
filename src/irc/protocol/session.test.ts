@@ -7,7 +7,7 @@ import { fakeServer, flush, type FakeServer } from "./fakeServer.ts";
 import { InvalidLineError } from "./message.ts";
 import { DisconnectedError } from "./requests.ts";
 import { nameKey } from "../names.ts";
-import { DEFAULT_CAPS, Session, type SessionOptions, type Trace } from "./session.ts";
+import { DEFAULT_CAPS, ReadBurst, Session, type SessionOptions, type Trace } from "./session.ts";
 import { memoryStsStore } from "./sts.ts";
 
 function setup(o: Partial<SessionOptions> = {}) {
@@ -1804,6 +1804,44 @@ describe("a burst of lines (#198)", () => {
     await flush(20);
     expect(t.order.indexOf("other work")).toBe(50);
     expect(t.bursts).toEqual([]);
+  });
+
+  test("chunks that end with an error in a burst end the burst at once", async () => {
+    const bursts: boolean[] = [];
+    let now = 0;
+    const burst = new ReadBurst((reading) => bursts.push(reading), () => now);
+    async function* source() {
+      yield "a";
+      throw new Error("reset");
+    }
+    try {
+      for await (const _ of burst.chunks(source())) {
+        now += 20;
+        if (burst.due()) await burst.pause();
+      }
+    } catch {
+      expect(bursts).toEqual([true, false]);
+    }
+    expect(bursts).toEqual([true, false]);
+  });
+
+  test("a slow render between two waiting chunks does not start a new slice", async () => {
+    const bursts: boolean[] = [];
+    let now = 0;
+    const burst = new ReadBurst((reading) => bursts.push(reading), () => now);
+    async function* source() {
+      for (let i = 0; i < 3; i++) yield i;
+    }
+    let pauses = 0;
+    for await (const _ of burst.chunks(source())) {
+      now += 4; // the chunk's lines
+      if (burst.due()) {
+        pauses++;
+        await burst.pause();
+      }
+      queueMicrotask(() => (now += 10)); // a render, before the next chunk
+    }
+    expect(pauses).toBe(1);
   });
 
   test("a connection that ends in a burst ends the burst", async () => {
