@@ -17,13 +17,11 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, channelMember, isOnline, powerOver, rankSymbol } from "../irc/buffers.ts";
-import { ranksOf } from "../irc/userList.ts";
-import { hasMask } from "../irc/ignore.ts";
+import { canPin, isOnline } from "../irc/buffers.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
-import { type Casemapping, casemappingOf, nameKey, sameNick, viaServer } from "../irc/names.ts";
+import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { Clickable } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
@@ -31,29 +29,20 @@ import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, tr
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
 import { glyphs } from "./glyphs.ts";
 import { hitRow, type LogSearch } from "./logSearch.ts";
-
-interface OmniboxItem {
-  id: string;
-  label: string;
-  labelColor?: string;
-  detail?: string;
-  badge?: BufferBadge;
-  hint?: string;
-  /** Runs before the omnibox closes. */
-  onSelect: () => void;
-  /** Keep the omnibox open after selecting (items that change the query, like "?" help). */
-  keepOpen?: boolean;
-  /** In the theme list: the theme this row previews when selected. */
-  themeId?: string;
-  /** Indexes of the label's characters that the query matched, shown highlighted. */
-  highlights?: readonly number[];
-  /**
-   * In the actions list: the key that remembers this action was used (see state.ts), so
-   * it ranks first among equal matches. Rows for each server share one key, such as
-   * "cmd-reconnect", so the active server's row still comes first.
-   */
-  historyKey?: string;
-}
+import {
+  activeFirst,
+  bufferActions,
+  type OmniboxItem,
+  connectedServers,
+  type ContextMenu,
+  joinRows,
+  type MenuContext,
+  menuActions,
+  menuTitle,
+  type MenuRow,
+  pinRow,
+  serverActions,
+} from "./menus.ts";
 
 /** When each action was last used: a higher number is more recent. See state.ts. */
 export type RecentActions = Readonly<Record<string, number>>;
@@ -106,101 +95,10 @@ interface OmniboxProps {
   onJoinChannel: (serverId: string, channel: string) => void;
   /** Open on the Channel list of a Server, with words typed. */
   initialChannels?: ChannelsOpen;
-  /** Open on the actions for one nick: a right-click on it (#27). */
-  initialNick?: NickMenu;
+  /** Open on the actions for what was right-clicked: a nick (#27), a sidebar row or a channel name (#497). */
+  initialMenu?: ContextMenu;
   /** DCC is on: the nick actions offer to send a file. */
   dcc?: boolean;
-}
-
-/** A nick that was right-clicked, in the user list or the chat of `buffer` (#27). */
-export interface NickMenu {
-  serverId: string;
-  /** The Buffer the click was in: a channel's actions (Op, Kick...) run there. */
-  buffer: string;
-  nick: string;
-}
-
-/** What the actions of nickActions do, and whether DCC is on. */
-interface NickActionContext extends Pick<OmniboxProps, "onOpenDm" | "onRunCommandOn"> {
-  /** Searches the Log with this text typed, such as "from:alice on:lab". Undefined when the Log is off. */
-  onSearch?: (text: string) => void;
-  /** Types this command in the omnibox, for the rest of it: "/dcc send alice ". */
-  onFill: (text: string) => void;
-  /** "dcc": { "enabled": true }: offer to send a file. */
-  dcc: boolean;
-}
-
-/**
- * The actions for a right-clicked nick (#27), in this order: Message (open the DM),
- * Whois, Search their messages (when the Log is on), Send a File (when DCC is on),
- * Ignore or Unignore. In a channel where you are an operator, also Op or Deop, Halfop or
- * Dehalfop (when the server has halfops), Voice or Devoice, Kick, Ban and Kickban. A
- * halfop gets only Voice or Devoice and Kick. None of these on someone who outranks you
- * (see powerOver). On your own nick, only Whois.
- *
- *   alice (voiced) in #rust, where you have "@" -> Message alice, Whois alice,
- *     Search alice's messages, Ignore alice, Op alice, Devoice alice, Kick alice,
- *     Ban alice, Kickban alice
- */
-export function nickActions(menu: NickMenu, server: ServerState, ctx: NickActionContext): OmniboxItem[] {
-  const { nick, buffer } = menu;
-  /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
-  const row = (verb: string, detail = server.name): OmniboxItem => ({
-    id: `nick-${verb.toLowerCase()}`,
-    label: `${verb} ${nick}`,
-    detail,
-    onSelect: () => ctx.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
-  });
-  const whois = row("Whois");
-  if (sameNick(nick, server.nick, server.casemapping)) return [whois];
-  const rows: OmniboxItem[] = [
-    { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => ctx.onOpenDm(server.id, nick) },
-    whois,
-  ];
-  const { onSearch } = ctx;
-  if (onSearch) {
-    rows.push({
-      id: "nick-search",
-      label: `Search ${nick}'s messages`,
-      detail: "the log",
-      keepOpen: true,
-      onSelect: () => onSearch(`from:${nick} on:${server.id}`),
-    });
-  }
-  if (ctx.dcc) {
-    rows.push({
-      id: "nick-dcc-send",
-      label: `Send a File to ${nick}...`,
-      detail: "DCC",
-      keepOpen: true,
-      // The filled line runs in the buffer on screen, which is the clicked one: the
-      // menu opens only on a nick in the active buffer.
-      onSelect: () => ctx.onFill(`/dcc send ${nick} `),
-    });
-  }
-  // The ignore list is kept in the config of a real server; the demo has none.
-  if (server.config.host) {
-    const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
-    rows.push(row(ignored ? "Unignore" : "Ignore"));
-  }
-  const power = powerOver(server, buffer, nick);
-  if (!power) return rows;
-  const member = channelMember(server, buffer, nick);
-  const ranks = member ? ranksOf(member) : "";
-  /** One row that gives or takes the rank of `mode`, from whether she has it: "Op alice" runs /op, "Deop alice" /deop. */
-  const toggle = (mode: string, give: string) => {
-    const symbol = rankSymbol(server, mode);
-    if (!symbol) return;
-    rows.push(row(ranks.includes(symbol) ? `De${give.toLowerCase()}` : give, buffer));
-  };
-  if (power === "op") {
-    toggle("o", "Op");
-    toggle("h", "Halfop");
-  }
-  toggle("v", "Voice");
-  rows.push(row("Kick", buffer));
-  if (power === "op") rows.push(row("Ban", buffer), row("Kickban", buffer));
-  return rows;
 }
 
 /** Which Server's Channel list to show, with these words typed in the search field. */
@@ -225,9 +123,9 @@ interface ListView {
 /**
  * "main": buffers and the prefix modes. "theme": the color theme list. "search": search
  * the Log (Ctrl+F, /search). "channels": the Channel list of a Server (Alt+L, /list).
- * "nick": the actions for one nick (a right-click on it).
+ * "menu": the actions for what was right-clicked (see menus.ts).
  */
-type OmniboxMode = "main" | "theme" | "search" | "channels" | "nick";
+type OmniboxMode = "main" | "theme" | "search" | "channels" | "menu";
 
 const MAX_RESULTS = 10;
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
@@ -328,25 +226,6 @@ function collectUsers(servers: ServerState[]): KnownUser[] {
     }
   }
   return [...users.values()];
-}
-
-/** The servers with the active one first, the rest in their usual order. */
-function activeFirst(servers: ServerState[], active: ServerState | undefined): ServerState[] {
-  return active ? [active, ...servers.filter((s) => s !== active)] : servers;
-}
-
-/**
- * The servers a "+ Join" or "Message" row can act on: connected ones, the active server
- * first. `nameFilter` (the second word typed, as in "#rust beta") narrows them by name.
- */
-function connectedServers(
-  servers: ServerState[],
-  active: ServerState | undefined,
-  nameFilter: string,
-): ServerState[] {
-  return activeFirst(servers, active).filter(
-    (s) => s.status === "connected" && fuzzyMatch(nameFilter, s.name) !== null,
-  );
 }
 
 interface QuickOpenContext {
@@ -493,15 +372,22 @@ export function Omnibox({
   onRequestChannels,
   onJoinChannel,
   initialChannels,
-  initialNick,
+  initialMenu,
   dcc = false,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialNick ? "nick" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
+    initialMenu ? "menu" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
   const [channelServerId, setChannelServerId] = useState(initialChannels?.serverId);
+  /**
+   * Where a line a menu row typed runs, while the query still starts with it: Set Topic
+   * of a channel on another server. Otherwise a typed line runs on the buffer on screen.
+   */
+  const [fillTarget, setFillTarget] = useState<(ActiveBuffer & { text: string }) | undefined>(undefined);
+  /** The server whose "+ Join" rows come first in the "#" list: a server row's "Join a Channel...". */
+  const [joinServerId, setJoinServerId] = useState<string | undefined>(undefined);
   // The selected item's id, not its row: the list is rebuilt when buffers or unread
   // counts change, and a row number would then point at another item or past the end.
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -640,32 +526,44 @@ export function Omnibox({
     // minuteTick: the header's age is read again every 30 s.
   }, [channelServerId, channelServerName, channelServerDown, channelList, channelHits, onJoinChannel, minuteTick]);
 
-  /** In "nick" mode: the actions for the nick, filtered by what is typed. */
-  const nickServer = initialNick && servers.find((s) => s.id === initialNick.serverId);
   const searchOn = !("off" in logSearch);
-  // The rows are built when the menu opens or the server changes, not on each key typed.
-  const nickRows = useMemo(() => {
-    if (mode !== "nick" || !initialNick || !nickServer) return undefined;
-    return nickActions(initialNick, nickServer, {
-      onOpenDm,
-      onRunCommandOn,
-      onSearch: searchOn ? openSearch : undefined,
-      // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
-      onFill: (text) => {
-        setMode("main");
-        setQuery(text);
-      },
-      dcc,
-    });
-    // themeVersion: the rows carry theme colors. openSearch and setQuery only call state setters.
-  }, [mode, initialNick, nickServer, onOpenDm, onRunCommandOn, searchOn, dcc, themeVersion]);
-  const nickView = useMemo<ListView | undefined>(
-    () => nickRows && { items: rankActions(query.trim(), nickRows), more: 0, note: ["No matching actions"] },
-    [nickRows, query],
+  /** What the rows of a menu, and the > list's rows from menus.ts, do. */
+  const menuCtx = useMemo<MenuContext>(() => ({
+    onOpenDm,
+    onRunCommandOn,
+    onSearch: searchOn ? openSearch : undefined,
+    // The main mode, where "/dcc send alice " shows its usage and runs on Enter.
+    onFill: (text, on) => {
+      setMode("main");
+      setQuery(text);
+      setFillTarget({ ...on, text });
+    },
+    dcc,
+    pins,
+    onSetPinned,
+    onListChannels: (serverId) => openChannels(serverId, ""),
+    onJoinOn: (serverId) => {
+      setMode("main");
+      setQuery("#");
+      setJoinServerId(serverId);
+    },
+    active,
+    // openSearch and openChannels call only state setters and onRequestChannels.
+  }), [onOpenDm, onRunCommandOn, searchOn, dcc, pins, onSetPinned, active, onRequestChannels]);
+  /** In "menu" mode: the actions for what was right-clicked, filtered by what is typed. */
+  // The rows are built when the menu opens or a server changes, not on each key typed.
+  const menuRows = useMemo(
+    () => (mode === "menu" && initialMenu ? menuActions(initialMenu, servers, menuCtx) : undefined),
+    // themeVersion: the rows carry theme colors.
+    [mode, initialMenu, servers, menuCtx, themeVersion],
+  );
+  const menuView = useMemo<ListView | undefined>(
+    () => menuRows && { items: rankActions(query.trim(), menuRows), more: 0, note: ["No matching actions"] },
+    [menuRows, query],
   );
 
   const mainList = useMemo<ListView | undefined>(() => {
-    if (mode === "search" || mode === "channels" || mode === "nick") return undefined;
+    if (mode === "search" || mode === "channels" || mode === "menu") return undefined;
     const trimmed = query.trimStart();
     const top = (list: OmniboxItem[]) => ({
       items: list.slice(0, MAX_RESULTS),
@@ -763,15 +661,18 @@ export function Omnibox({
           },
         ]);
       }
-      // Arguments typed (or started): one item that runs the line as typed.
+      // Arguments typed (or started): one item that runs the line as typed, on the
+      // server a menu row typed it for.
       if (restWords.length > 0) {
+        const target = fillTarget && slash.startsWith(fillTarget.text) ? fillTarget : undefined;
+        const elsewhere = target && target.serverId !== active?.serverId ? servers.find((s) => s.id === target.serverId) : undefined;
         return top([
           {
             id: "slash-run",
-            label: `Run ${slash.trimEnd()}`,
+            label: `Run ${slash.trimEnd()}${elsewhere ? ` on ${elsewhere.name}` : ""}`,
             labelColor: theme.cyan,
             detail: known ? syntax(known) : "unknown command",
-            onSelect: () => onRunCommand(slash),
+            onSelect: () => (target ? onRunCommandOn(target.serverId, slash, target.buffer) : onRunCommand(slash)),
           },
         ]);
       }
@@ -806,8 +707,14 @@ export function Omnibox({
     // > -- command palette: actions that fit the current buffer and server
     if (trimmed.startsWith(">")) {
       const q = trimmed.slice(1).trim();
-      const buf = activeServer && active ? activeServer.buffers[active.buffer] : undefined;
-      const fill = (next: string) => ({ onSelect: () => setQuery(next), keepOpen: true });
+      const fill = (next: string) => ({
+        onSelect: () => {
+          // Its own "#": the server on screen's "+ Join" rows first again.
+          setJoinServerId(undefined);
+          setQuery(next);
+        },
+        keepOpen: true,
+      });
       const online = activeServer ? isOnline(activeServer) : false;
       const commands: OmniboxItem[] = [];
       // Every action is remembered when used (see historyKey), by its id unless it says otherwise.
@@ -818,63 +725,19 @@ export function Omnibox({
         { id: "cmd-join", label: "Channel: Join a Channel...", hint: "#", ...fill("#") },
         { id: "cmd-dm", label: "User: Open a DM...", hint: "@", ...fill("@") },
       );
-      if (buf?.kind === "channel" && active) {
-        add(
-          // A channel you were kicked from, or one from a link, can only be joined.
-          buf.kicked || buf.joinOnEnter
-            ? {
-                id: "cmd-rejoin",
-                label: `Channel: ${buf.kicked ? "Rejoin" : "Join"} ${active.buffer}`,
-                detail: activeServer?.name,
-                onSelect: () => onRunCommand("/join"),
-              }
-            : {
-                id: "cmd-topic",
-                label: "Channel: Set Topic...",
-                detail: active.buffer,
-                ...fill("/topic "),
-              },
-          {
-            id: "cmd-close",
-            label: `Channel: Close ${active.buffer}`,
-            detail: activeServer?.name,
-            hint: keyName("closeBuffer", "short"),
-            onSelect: () => onRunCommand(`/close ${active.buffer}`),
-          },
-        );
-      }
-      if (buf?.kind === "dm" && active) {
-        add(
-          {
-            id: "cmd-whois",
-            label: `User: Whois ${active.buffer}`,
-            onSelect: () => onRunCommand(`/whois ${active.buffer}`),
-          },
-          {
-            id: "cmd-close",
-            label: `User: Close DM with ${active.buffer}`,
-            hint: keyName("closeBuffer", "short"),
-            onSelect: () => onRunCommand(`/close ${active.buffer}`),
-          },
-        );
-      }
-      // Pin or unpin the buffer you are in, and, once you type, any channel or DM of any
-      // server ("pin rust"). Not all of them with nothing typed: that list could be long.
-      for (const s of activeFirst(servers, activeServer)) {
-        for (const name of s.bufferOrder) {
-          const b = s.buffers[name];
-          const here = s.id === active?.serverId && name === active.buffer;
-          if (!b || !canPin(b) || (!here && !q)) continue;
-          const pinned = isPinned(pins, s.id, name);
-          const verb = pinned ? "Unpin" : "Pin";
-          add({
-            id: `cmd-${verb.toLowerCase()}-${s.id}:${name}`,
-            label: `Sidebar: ${verb} ${bufferDisplayName(b)}`,
-            detail: s.name,
-            // Not remembered, as Server: Close: an Enter with no query must not pin or unpin.
-            historyKey: undefined,
-            onSelect: () => onSetPinned(s.id, name, !pinned),
-          });
+      const ctx = menuCtx;
+      /** A row from menus.ts, with its group before the label: "Chat: Clear Buffer". */
+      const grouped = (row: MenuRow): OmniboxItem => ({ ...row, label: `${row.group}: ${row.label}` });
+      if (activeServer && active) add(...bufferActions(activeServer, active.buffer, ctx).map(grouped));
+      // Once you type, Pin or Unpin any other channel or DM of any server ("pin rust").
+      // Not all of them with nothing typed: that list could be long.
+      if (q) {
+        for (const s of activeFirst(servers, activeServer)) {
+          for (const name of s.bufferOrder) {
+            if (s.id === active?.serverId && name === active.buffer) continue;
+            const pin = pinRow(s, name, ctx);
+            if (pin) add(grouped(pin));
+          }
         }
       }
       // Stays open, so Enter again moves the pin one more place.
@@ -889,21 +752,7 @@ export function Omnibox({
           });
         }
       }
-      if (buf && viaServer(buf.kind)) {
-        add({
-          id: "cmd-history",
-          label: "Chat: Load Older Messages",
-          detail: "/history",
-          onSelect: () => onRunCommand("/history"),
-        });
-      }
       add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
-      add({
-        id: "cmd-clear",
-        label: "Chat: Clear Buffer",
-        detail: active?.buffer,
-        onSelect: () => onRunCommand("/clear"),
-      });
       add(
         themeAction("cmd-theme"),
         { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: keyName("toggleSidebar", "short"), onSelect: onToggleSidebar },
@@ -922,40 +771,9 @@ export function Omnibox({
           ...fill("/nick "),
         });
       }
-      // Every server you can connect to, the active one first. Demo servers have no host.
+      // Every server you can connect to, the active one first.
       for (const s of activeFirst(servers, activeServer)) {
-        if (!s.config.host) continue;
-        const up = isOnline(s);
-        add({
-          id: `cmd-reconnect-${s.id}`,
-          label: `Server: ${up ? "Reconnect" : "Connect"} ${s.name}`,
-          historyKey: "cmd-reconnect",
-          onSelect: () => onRunCommandOn(s.id, "/connect"),
-        });
-        if (up) {
-          add({
-            id: `cmd-list-${s.id}`,
-            label: `Server: List Channels on ${s.name}`,
-            hint: s.id === activeServer?.id ? keyName("listChannels", "short") : undefined,
-            historyKey: "cmd-list",
-            onSelect: () => openChannels(s.id, ""),
-            keepOpen: true,
-          });
-          add({
-            id: `cmd-disconnect-${s.id}`,
-            label: `Server: Disconnect ${s.name}`,
-            historyKey: "cmd-disconnect",
-            onSelect: () => onRunCommandOn(s.id, "/disconnect"),
-          });
-        }
-        add({
-          id: `cmd-close-server-${s.id}`,
-          label: `Server: Close ${s.name}`,
-          // Not remembered: a close used once must not become the top action, where an
-          // Enter with no query would close a connected server.
-          historyKey: undefined,
-          onSelect: () => onRunCommandOn(s.id, "/close"),
-        });
+        add(...serverActions(s, ctx).map(grouped));
       }
       add(
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },
@@ -1070,16 +888,8 @@ export function Omnibox({
     // it, the active one first. "#rust beta" picks the server.
     const [chan = "", serverWord = ""] = q.split(/\s+/);
     if (channelOnly && chan.length > 1) {
-      for (const s of connectedServers(servers, activeServer, serverWord)) {
-        if (s.bufferOrder.some((b) => sameNick(b, chan, s.casemapping))) continue;
-        result.items.push({
-          id: `join-${s.id}:${chan}`,
-          label: `+ Join ${chan}`,
-          labelColor: theme.green,
-          detail: s.name,
-          onSelect: () => onRunCommandOn(s.id, `/join ${chan}`),
-        });
-      }
+      const first = servers.find((s) => s.id === joinServerId) ?? activeServer;
+      result.items.push(...joinRows(chan, servers, first, serverWord, onRunCommandOn));
     }
 
     return result;
@@ -1105,8 +915,11 @@ export function Omnibox({
     onRunCommandOn,
     onToggleSidebar,
     onToggleNicklist,
+    menuCtx,
+    joinServerId,
+    fillTarget,
   ]);
-  const { items, more, note, moreHits, header } = searchList ?? channelView ?? nickView ?? mainList ?? { items: [], more: 0 };
+  const { items, more, note, moreHits, header } = searchList ?? channelView ?? menuView ?? mainList ?? { items: [], more: 0 };
 
   const foundIndex = items.findIndex((item) => item.id === selectedId);
   // The theme list opens on the theme in use.
@@ -1217,8 +1030,8 @@ export function Omnibox({
                 ? `Search your chat logs${glyphs.ellipsis}`
                 : mode === "channels"
                   ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
-                : mode === "nick" && initialNick
-                  ? `Actions for ${initialNick.nick}${glyphs.ellipsis}`
+                : mode === "menu" && initialMenu
+                  ? `Actions for ${menuTitle(initialMenu, servers)}${glyphs.ellipsis}`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
           {...inputColors()}

@@ -1536,6 +1536,27 @@ are `@`, or another halfop when you are `%`.
 Type to narrow the list; Esc closes it. On your own row in the user list it
 offers only Whois. A left-click on a nick still opens the DM.
 
+A right-click on a sidebar row opens the omnibox with that row's actions, and
+each one works on that row, without switching to it:
+
+- A channel: Set Topic (you type the topic next), Ban List, Close (or Rejoin
+  after a kick), Pin or Unpin, Load Older Messages, Search it in the log
+  (`in:#go on:libera`), and Clear Buffer.
+- A DM: the nick's actions above, without Message, plus Close, Pin or Unpin,
+  Load Older Messages and Clear Buffer.
+- A server's name: List Channels, Join a Channel (the `#` list, with that
+  server's "+ Join" row first), Reconnect and Disconnect, and Close. When the
+  server is down: Connect and Close.
+
+A right-click on a channel name inside a message (`try #go`) opens the same
+actions when you are in that channel on that server. When you are not, it
+offers to join it, on each connected server that is not in it, and to search
+the log for it. A left-click on a row or a channel name still opens it, and a
+middle click on a row still closes it.
+
+The `>` list builds its rows for the buffer on screen the same way, with a
+group in front: "Channel: Ban List", "Chat: Clear Buffer".
+
 To copy text, select it with the mouse: a drag, a double-click for a word, or
 a triple-click for a whole message. honk copies it when you let go of the
 button, and the status line says how much, such as

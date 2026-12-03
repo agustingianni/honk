@@ -8,6 +8,7 @@ import { allThemes } from "../themes/index.ts";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { theme } from "../theme.ts";
+import type { ComponentProps } from "react";
 import { Omnibox } from "./Omnibox.tsx";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
@@ -23,6 +24,38 @@ function lab(kicked: boolean): ServerState {
   return server;
 }
 
+/** The omnibox's props, with #rust of "lab" on screen; onSetPinned and onMovePin add to `calls`. */
+function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: string[]): ComponentProps<typeof Omnibox> {
+  const themes = allThemes([]);
+  const noop = () => {};
+  return {
+    servers,
+    active: { serverId: "lab", buffer: "#rust" },
+    pins,
+    onSetPinned: (id, buf, pinned) => void calls.push(`${pinned ? "pin" : "unpin"} ${id} ${buf}`),
+    onMovePin: (id, buf, delta) => void calls.push(`move ${id} ${buf} ${delta}`),
+    recentKeys: [],
+    width: 80,
+    onClose: noop,
+    onSelectBuffer: noop,
+    onOpenDm: noop,
+    onRunCommand: noop,
+    onRunCommandOn: noop,
+    onToggleSidebar: noop,
+    onToggleNicklist: noop,
+    themes,
+    themeId: themes[0]!.id,
+    onPreviewTheme: noop,
+    onChooseTheme: noop,
+    recentActions: {},
+    onRequestChannels: noop,
+    onJoinChannel: noop,
+    onActionUsed: noop,
+    logSearch: { off: "not in this test" },
+    onOpenHit: noop,
+  };
+}
+
 /**
  * The screen after typing `query` in the omnibox, with #rust on screen, and these
  * servers, pins, and calls to onSetPinned and onMovePin (`calls`). Fills `lines` with the
@@ -35,35 +68,9 @@ async function actions(
   calls: string[] = [],
   lines: CapturedLine[] = [],
 ): Promise<string> {
-  const themes = allThemes([]);
-  const noop = () => {};
+  const servers = Array.isArray(server) ? server : [server];
   const { renderOnce, captureCharFrame, captureSpans, mockInput, renderer } = await testRender(
-    <Omnibox
-      servers={Array.isArray(server) ? server : [server]}
-      active={{ serverId: "lab", buffer: "#rust" }}
-      pins={pins}
-      onSetPinned={(id, buf, pinned) => void calls.push(`${pinned ? "pin" : "unpin"} ${id} ${buf}`)}
-      onMovePin={(id, buf, delta) => void calls.push(`move ${id} ${buf} ${delta}`)}
-      recentKeys={[]}
-      width={80}
-      onClose={noop}
-      onSelectBuffer={noop}
-      onOpenDm={noop}
-      onRunCommand={noop}
-      onRunCommandOn={noop}
-      onToggleSidebar={noop}
-      onToggleNicklist={noop}
-      themes={themes}
-      themeId={themes[0]!.id}
-      onPreviewTheme={noop}
-      onChooseTheme={noop}
-      recentActions={{}}
-      onRequestChannels={noop}
-      onJoinChannel={noop}
-      onActionUsed={noop}
-      logSearch={{ off: "not in this test" }}
-      onOpenHit={noop}
-    />,
+    <Omnibox {...omniboxProps(servers, pins, calls)} />,
     { width: 80, height: 30 },
   );
   destroy = () => act(() => renderer.destroy());
@@ -147,4 +154,76 @@ test("#73: the selected row draws its label bright, the others in the text color
   // "Channel" is a match, in orange: the rest of the label has the label's color.
   expect(fgOf("Join a").equals(parseColor(theme.fgBright))).toBe(true);
   expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
+});
+
+test("Join a Channel... on a server's row puts that server's + Join row first (#497)", async () => {
+  const beta = testServer("beta");
+  addBuffer(beta, buffer(STATUS_BUFFER));
+  const menu = { kind: "buffer", serverId: "beta", buffer: STATUS_BUFFER } as const;
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false), beta], [], [])} initialMenu={menu} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText("join"));
+  await act(async () => mockInput.pressEnter());
+  await act(async () => mockInput.typeText("elixir"));
+  await act(async () => {
+    await renderOnce();
+  });
+  const joins = captureCharFrame()
+    .split("\n")
+    .filter((line) => line.includes("+ Join #elixir"));
+  // beta first, though lab is the server on screen.
+  expect(joins.map((line) => line.match(/\b(beta|lab)\b/)?.[1])).toEqual(["beta", "lab"]);
+});
+
+test("Set Topic... on a channel of another server runs the typed line on that server (#497)", async () => {
+  const beta = testServer("beta");
+  for (const name of [STATUS_BUFFER, "#go"]) addBuffer(beta, buffer(name));
+  const ran: string[] = [];
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox
+      {...omniboxProps([lab(false), beta], [], [])}
+      initialMenu={{ kind: "buffer", serverId: "beta", buffer: "#go" }}
+      onRunCommand={(line) => void ran.push(`on screen: ${line}`)}
+      onRunCommandOn={(id, line, buf) => void ran.push(`${id} ${buf}: ${line}`)}
+    />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  // Set Topic... is the first row.
+  await act(async () => mockInput.pressEnter());
+  await act(async () => mockInput.typeText("gophers"));
+  await act(async () => {
+    await renderOnce();
+  });
+  expect(captureCharFrame()).toContain("Run /topic #go gophers on beta");
+  await act(async () => mockInput.pressEnter());
+  expect(ran).toEqual(["beta #go: /topic #go gophers"]);
+});
+
+test("the > list's Join a Channel... puts the server on screen first again, after a server row's (#497)", async () => {
+  const beta = testServer("beta");
+  addBuffer(beta, buffer(STATUS_BUFFER));
+  const menu = { kind: "buffer", serverId: "beta", buffer: STATUS_BUFFER } as const;
+  const { renderOnce, captureCharFrame, mockInput, renderer } = await testRender(
+    <Omnibox {...omniboxProps([lab(false), beta], [], [])} initialMenu={menu} />,
+    { width: 80, height: 30 },
+  );
+  destroy = () => act(() => renderer.destroy());
+  await act(async () => mockInput.typeText("join"));
+  await act(async () => mockInput.pressEnter());
+  // Back to the > list, and its own Join a Channel...
+  await act(async () => mockInput.pressBackspace());
+  await act(async () => mockInput.typeText(">join a channel"));
+  await act(async () => mockInput.pressEnter());
+  await act(async () => mockInput.typeText("elixir"));
+  await act(async () => {
+    await renderOnce();
+  });
+  const joins = captureCharFrame()
+    .split("\n")
+    .filter((line) => line.includes("+ Join #elixir"));
+  expect(joins.map((line) => line.match(/\b(beta|lab)\b/)?.[1])).toEqual(["lab", "beta"]);
 });

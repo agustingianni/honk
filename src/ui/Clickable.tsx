@@ -378,6 +378,8 @@ export interface NameActions {
   nickMenu?: (nick: string) => void;
   /** Joins `channel`, or switches to it when honk is in it already. */
   openChannel: (channel: string) => void;
+  /** A right-click on a channel name: the omnibox with its actions, or Join it (#497). */
+  channelMenu?: (channel: string) => void;
 }
 
 /**
@@ -465,6 +467,7 @@ export function NameText({
         const name = at(event);
         if (isMenuPress(event)) {
           if (name?.kind === "nick") names.nickMenu?.(name.name);
+          else if (name?.kind === "channel") names.channelMenu?.(name.name);
           return;
         }
         pressed.current = name;

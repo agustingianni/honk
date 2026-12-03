@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buffer, server as testServer } from "../testFixtures.ts";
 import type { NickEntry, ServerState } from "../types.ts";
-import { nickActions } from "./Omnibox.tsx";
+import { nickActions } from "./menus.ts";
 
 /** A PREFIX with owners, admins and halfops. */
 const OWNERS = "(qaohv)~&@%+";

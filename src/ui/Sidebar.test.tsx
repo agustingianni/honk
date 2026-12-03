@@ -30,6 +30,8 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const connected: string[] = [];
   /** "+#rust" for a pin, "-#rust" for an unpin. */
   const pinChanges: string[] = [];
+  /** The rows right-clicked, as "lab #rust", to open their menu (#497). */
+  const menus: string[] = [];
   const { renderOnce, captureCharFrame, captureSpans, mockMouse, renderer } = await testRender(
     <Sidebar
       width={width}
@@ -40,6 +42,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
       onConnectServer={(id) => void connected.push(id)}
       onClose={(_id, buf) => void closed.push(buf)}
       onSetPinned={(_id, buf, pin) => void pinChanges.push(`${pin ? "+" : "-"}${buf}`)}
+      onMenu={(id, buf) => void menus.push(`${id} ${buf}`)}
     />,
     { width, height: 16 },
   );
@@ -71,7 +74,7 @@ async function render(servers: ServerState | ServerState[], pins: ActiveBuffer[]
   const colorOf = async (name: string) => (await spanOf(name)).fg;
   /** The background of the text `text` in the row that shows `row`. */
   const bgOf = async (row: string, text: string) => (await spanOf(text, row)).bg;
-  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges };
+  return { screen, rowOf, markOf, colorOf, bgOf, mockMouse, renderer, selected, closed, connected, pinChanges, menus };
 }
 
 test("a row under the mouse shows its close mark in place of the unread count", async () => {
@@ -208,6 +211,27 @@ test("a click on a close mark with Shift held closes nothing", async () => {
   const { x, y } = await s.markOf("#rust");
   await act(() => s.mockMouse.click(x, y, 0, { modifiers: { shift: true } }));
   expect(s.closed).toEqual([]);
+});
+
+test("a right-click on a row opens its menu, and does not select it (#497)", async () => {
+  const s = await render(lab("connected"));
+  await act(async () => s.mockMouse.click(3, await s.rowOf("#rust"), 2));
+  expect(s.menus).toEqual(["lab #rust"]);
+  expect(s.selected).toEqual([]);
+});
+
+test("a right-click on a server header opens the server's menu, and does not connect it", async () => {
+  const s = await render(lab("error"));
+  await act(async () => s.mockMouse.click(3, await s.rowOf("lab"), 2));
+  expect(s.menus).toEqual(["lab *status"]);
+  expect(s.connected).toEqual([]);
+  expect(s.selected).toEqual([]);
+});
+
+test("a right-click on a pinned row opens its menu", async () => {
+  const s = await render(lab("connected"), [{ serverId: "lab", buffer: "erin" }]);
+  await act(async () => s.mockMouse.click(3, await s.rowOf("erin"), 2));
+  expect(s.menus).toEqual(["lab erin"]);
 });
 
 test("a right-click on a close mark closes nothing", async () => {
