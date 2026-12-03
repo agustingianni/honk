@@ -1327,10 +1327,10 @@ describe("the command hint", () => {
 });
 
 describe("asking before a big paste", () => {
-  /** A focused pane that records the pastes it sends. `messages`: how many messages a paste would make. */
-  async function pastePane(props: Partial<PaneProps> = {}) {
+  /** A focused pane in #honk that records the pastes it sends. */
+  async function pastePane(props: Partial<PaneProps> = {}, buffer: Partial<BufferState> = {}) {
     const sent: string[][] = [];
-    const pane = await renderPane({}, props.paneWidth ?? 100, {
+    const pane = await renderPane(buffer, props.paneWidth ?? 100, {
       inputFocused: true,
       // As App does with pasteConfirmLines 5, on a server that takes 15 lines in one message.
       confirmPaste: (lines) => (lines.length > 5 ? Math.ceil(lines.length / 15) : undefined),
@@ -1346,52 +1346,57 @@ describe("asking before a big paste", () => {
       if (key === "ESCAPE") await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       await pane.renderOnce();
     };
+    /** The rows of the screen, without the space at their ends. */
+    const rows = () => pane.captureCharFrame().split("\n").map((row) => row.trim());
     /** The input bar row: the prompt and what follows it. */
-    const bar = () => pane.captureCharFrame().split("\n").find((row) => row.includes("test/#honk"))!.trim();
-    return { ...pane, sent, paste, press, bar };
+    const bar = () => rows().find((row) => row.includes("test/#honk") || row.includes("test/alice"))!;
+    return { ...pane, sent, paste, press, rows, bar };
   }
   const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i + 1}`);
+  /** The text inside the dialog's border on each row that has some. */
+  const inDialog = (rows: string[]) =>
+    rows.filter((r) => r.startsWith("│") && r.endsWith("│")).map((r) => r.slice(1, -1).trim());
 
-  test("a paste of more than pasteConfirmLines lines asks first, with its first line and its messages; Enter sends it", async () => {
+  test("a big paste asks in a dialog: where it goes, who sees it, the first lines; Enter sends it", async () => {
     const pane = await pastePane();
     try {
       await pane.paste(lines(20).join("\n"));
       expect(pane.sent).toEqual([]);
-      expect(pane.bar()).toContain("Paste 20 lines as 2 messages? Enter: yes, Esc: no. First: line 1");
+      expect(inDialog(pane.rows())).toEqual([
+        "Paste 20 lines to #honk?",
+        "It goes out as 2 messages. Everyone in #honk will see it.",
+        "",
+        "line 1",
+        "line 2",
+        "line 3",
+        "line 4",
+        "line 5",
+        "line 6",
+        "... and 14 more lines",
+        "",
+        "Enter Send 20 lines   Esc Cancel",
+      ]);
       // Other keys do nothing while it asks.
       await pane.press("a");
       expect(pane.sent).toEqual([]);
+      expect(pane.bar()).toContain("Message or /help...");
       await pane.press("RETURN");
       expect(pane.sent).toEqual([lines(20)]);
-      expect(pane.bar()).not.toContain("Paste 20 lines");
+      expect(inDialog(pane.rows())).toEqual([]);
     } finally {
       pane.destroy();
     }
   });
 
-  test("Esc drops the paste, and the input comes back empty", async () => {
+  test("Esc drops the paste and closes the dialog", async () => {
     const pane = await pastePane();
     try {
       await pane.paste(lines(6).join("\n"));
-      expect(pane.bar()).toContain("Paste 6 lines");
+      expect(inDialog(pane.rows())[0]).toBe("Paste 6 lines to #honk?");
       await pane.press("ESCAPE");
       expect(pane.sent).toEqual([]);
+      expect(inDialog(pane.rows())).toEqual([]);
       expect(pane.bar()).toContain("Message or /help...");
-    } finally {
-      pane.destroy();
-    }
-  });
-
-  test("on a narrow screen the question wraps, so the keys still show; a long first line is cut", async () => {
-    const pane = await pastePane({ paneWidth: 60 });
-    try {
-      await pane.paste([`a first line that goes on ${"and on ".repeat(10)}to the end`, ...lines(9)].join("\n"));
-      const screen = pane.captureCharFrame();
-      expect(screen).toContain("Paste 10 lines as one message?");
-      expect(screen).toContain("Enter: yes,");
-      expect(screen).toContain("Esc: no.");
-      expect(screen).toContain("a first line that goes on");
-      expect(screen).not.toContain("to the end");
     } finally {
       pane.destroy();
     }
@@ -1402,10 +1407,54 @@ describe("asking before a big paste", () => {
     try {
       await act(async () => pane.mockInput.typeText("my reply"));
       await pane.paste(lines(8).join("\n"));
-      expect(pane.bar()).toContain("First: my replyline 1");
+      // The paste goes on from what you typed, as without the question.
+      expect(inDialog(pane.rows())).toContain("my replyline 1");
       await pane.press("ESCAPE");
       expect(pane.bar()).toContain("my reply");
       expect(pane.sent).toEqual([]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a DM the dialog names the nick that sees it", async () => {
+    const pane = await pastePane({}, { name: "alice", kind: "dm" });
+    try {
+      await pane.paste(lines(8).join("\n"));
+      expect(inDialog(pane.rows()).slice(0, 2)).toEqual(["Paste 8 lines to alice?", "It goes out as one message. alice will see it."]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a narrow pane cuts long lines, not the keys", async () => {
+    const pane = await pastePane({ paneWidth: 44 });
+    try {
+      await pane.paste([`a first line that goes on ${"and on ".repeat(10)}to the end`, ...lines(9)].join("\n"));
+      const dialog = inDialog(pane.rows());
+      expect(dialog[0]).toBe("Paste 10 lines to #honk?");
+      expect(dialog.join("\n")).not.toContain("to the end");
+      expect(dialog.at(-1)).toContain("Enter Send");
+      expect(dialog.at(-1)).toContain("Esc Cancel");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a short pane shows fewer lines of the paste, and still the question and the keys", async () => {
+    const sent: string[][] = [];
+    const pane = await statefulPane(
+      {},
+      { inputFocused: true, paneWidth: 100, confirmPaste: (l) => l.length, onPasteLines: (l) => sent.push(l) },
+      14,
+    );
+    try {
+      await act(async () => pane.mockInput.pasteBracketedText(lines(20).join("\n")));
+      const dialog = inDialog((await pane.screen()).map((r) => r.trim()));
+      expect(dialog[0]).toBe("Paste 20 lines to #honk?");
+      expect(dialog.at(-1)).toBe("Enter Send 20 lines   Esc Cancel");
+      expect(dialog).toContain("line 1");
+      expect(dialog).not.toContain("line 6");
     } finally {
       pane.destroy();
     }
@@ -1417,7 +1466,7 @@ describe("asking before a big paste", () => {
       await pane.paste(lines(8).join("\n"));
       await pane.paste("x\ny");
       expect(pane.sent).toEqual([]);
-      expect(pane.bar()).toContain("Paste 8 lines");
+      expect(inDialog(pane.rows())[0]).toBe("Paste 8 lines to #honk?");
       await pane.press("RETURN");
       expect(pane.sent).toEqual([lines(8)]);
     } finally {
@@ -1438,16 +1487,6 @@ describe("asking before a big paste", () => {
       expect((await pane.screen()).join("\n")).not.toContain("Paste 8 lines");
       await act(async () => pane.mockInput.pressEnter());
       expect(sent).toEqual([]);
-    } finally {
-      pane.destroy();
-    }
-  });
-
-  test("one message is said as such", async () => {
-    const pane = await pastePane();
-    try {
-      await pane.paste(lines(6).join("\n"));
-      expect(pane.bar()).toContain("Paste 6 lines as one message?");
     } finally {
       pane.destroy();
     }

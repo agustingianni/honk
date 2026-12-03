@@ -7,7 +7,7 @@ import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
-import { inputLine, renderApp } from "./testApp.tsx";
+import { renderApp } from "./testApp.tsx";
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -41,7 +41,7 @@ test("pasteConfirmLines 0 never asks", async () => {
   const { app, mine } = await connected({ pasteConfirmLines: 0 });
   const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
   await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
-  expect(inputLine(await app.screen())).not.toContain("Paste 20 lines");
+  expect(await app.screen()).not.toContain("Paste 20 lines");
   await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
 });
 
@@ -49,7 +49,9 @@ test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; E
   const { app, mine } = await connected();
   const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
   await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
-  expect(inputLine(await app.screen())).toContain("Paste 20 lines as 2 messages? Enter: yes, Esc: no. First: line 1");
+  const screen = await app.screen();
+  expect(screen).toContain("Paste 20 lines to #honk?");
+  expect(screen).toContain("It goes out as 2 messages. Everyone in #honk will see it.");
   expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
 
   await act(async () => app.mockInput.pressEnter());

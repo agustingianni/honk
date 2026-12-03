@@ -473,16 +473,82 @@ function NickLabel({
   );
 }
 
+/** The most lines of a paste its dialog shows. */
+const PASTE_PREVIEW_LINES = 6;
+/** The dialog's rows other than the preview: its border, 2 rows of text, 2 blank rows, and the keys. */
+const PASTE_DIALOG_ROWS = 7;
+
 /**
- * The question for a big paste, with its first line at the end, so a wrong clipboard
- * shows. The first line is cut to 40 cells; the question wraps on a narrow pane.
+ * The question before a big paste goes out (see usePaste in ChatPane), over the chat.
+ * It says where the paste goes, who sees it, and shows its first lines, as many as fit
+ * `rows` (the height of the chat) up to PASTE_PREVIEW_LINES:
  *
- *   pasteQuestion(["fn main() {", ...39 more], 3)
- *   -> 'Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {'
+ *   Paste 20 lines to #honk?
+ *   It goes out as 2 messages. Everyone in #honk will see it.
+ *
+ *   fn main() {
+ *   ... and 19 more lines
+ *
+ *                                     Enter Send 20 lines   Esc Cancel
  */
-function pasteQuestion(lines: readonly string[], messages: number): string {
+function PasteDialog({ lines, messages, target, channel, width, rows }: {
+  lines: readonly string[];
+  messages: number;
+  target: string;
+  channel: boolean;
+  width: number;
+  rows: number;
+}) {
+  const boxWidth = Math.max(24, Math.min(72, width - 4));
+  // Inside the border and the padding.
+  const inner = boxWidth - 4;
+  // A short pane shows fewer lines; "... and N more" takes a row too.
+  const room = Math.max(1, rows - PASTE_DIALOG_ROWS - 1);
+  const shown = lines.slice(0, Math.min(PASTE_PREVIEW_LINES, room));
+  const more = lines.length - shown.length;
   const as = messages === 1 ? "one message" : `${messages} messages`;
-  return `Paste ${lines.length} lines as ${as}? Enter: yes, Esc: no. First: ${truncate(lines[0]!.trim(), 40)}`;
+  const who = channel ? `Everyone in ${target} will see it.` : `${target} will see it.`;
+  const send = cellWidth(`Enter Send ${lines.length} lines   Esc Cancel`) <= inner ? `Send ${lines.length} lines` : "Send";
+  return (
+    <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={150} alignItems="center" justifyContent="center">
+      <box
+        width={boxWidth}
+        flexDirection="column"
+        backgroundColor={theme.bgOverlay}
+        {...borderProps("rounded")}
+        borderColor={theme.borderOverlay}
+        paddingLeft={1}
+        paddingRight={1}
+      >
+        <text fg={theme.fgPrimary} wrapMode="none">
+          <strong>{truncate(`Paste ${lines.length} lines to ${target}?`, inner)}</strong>
+        </text>
+        <text fg={theme.fgMuted} wrapMode="none">
+          {truncate(`It goes out as ${as}. ${who}`, inner)}
+        </text>
+        <box flexDirection="column" marginTop={1} backgroundColor={theme.bgInput}>
+          {shown.map((line, i) => (
+            <text key={i} fg={theme.fgSecondary} wrapMode="none">
+              {truncate(line.replace(/\t/g, "  "), inner) || " "}
+            </text>
+          ))}
+          {more > 0 ? <text fg={theme.fgMuted}>{`... and ${more} more ${more === 1 ? "line" : "lines"}`}</text> : null}
+        </box>
+        <box flexDirection="row" marginTop={1} justifyContent="flex-end">
+          <text wrapMode="none">
+            <span fg={theme.accent}>
+              <strong>Enter</strong>
+            </span>
+            <span fg={theme.fgPrimary}>{` ${send}   `}</span>
+            <span fg={theme.accent}>
+              <strong>Esc</strong>
+            </span>
+            <span fg={theme.fgPrimary}> Cancel</span>
+          </text>
+        </box>
+      </box>
+    </box>
+  );
 }
 
 export function ChatPane({
@@ -1074,8 +1140,6 @@ export function ChatPane({
       {/* Shaded prompt input bar: the input line with a row of padding above and below, like the header */}
       <box
         {...bar}
-        // The question about a big paste may wrap onto more rows on a narrow pane.
-        height={pendingPaste ? undefined : bar.height}
         paddingLeft={INPUT_BAR_PADDING}
         paddingRight={2}
         backgroundColor={theme.bgInput}
@@ -1097,15 +1161,11 @@ export function ChatPane({
             left={INPUT_BAR_PADDING + cellWidth(promptLabel) + cellWidth(PROMPT_ARROW)}
           />
         ) : null}
-        {pendingPaste ? (
-          <text flexGrow={1} flexShrink={1} flexBasis={0} minWidth={1} wrapMode="word" fg={theme.yellow}>
-            {pasteQuestion(pendingPaste.lines, pendingPaste.messages)}
-          </text>
-        ) : (
         <input
           ref={inputRef}
           flexGrow={1}
-          focused={inputFocused}
+          // While the paste dialog asks, keys go to it.
+          focused={inputFocused && !pendingPaste}
           value={inputValue}
           placeholder={
             buffer?.kicked
@@ -1118,8 +1178,17 @@ export function ChatPane({
           onInput={handleInput}
           onSubmit={handleSubmit}
         />
-        )}
       </box>
+      {pendingPaste && buffer ? (
+        <PasteDialog
+          lines={pendingPaste.lines}
+          messages={pendingPaste.messages}
+          target={buffer.name}
+          channel={buffer.kind === "channel"}
+          width={paneWidth}
+          rows={scrollRef.current?.height ?? 12}
+        />
+      ) : null}
     </LinkArea>
   );
 }

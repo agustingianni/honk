@@ -1210,14 +1210,22 @@ change the setting and restart honk to see them again.
 ### Pasting
 
 A paste with line breaks goes out at once if it has 5 lines or fewer. A bigger
-paste asks first, in the input line, because everyone in the channel sees it and
-it can't be taken back:
+paste asks first, in a dialog over the chat, because everyone in the channel
+sees it and it can't be taken back:
 
 ```text
-Paste 40 lines as 3 messages? Enter: yes, Esc: no. First: fn main() {
+Paste 40 lines to #honk?
+It goes out as 3 messages. Everyone in #honk will see it.
+
+fn main() {
+    let names = ["goose", "duck", "swan"];
+    ...
+... and 34 more lines
+
+                                   Enter Send 40 lines   Esc Cancel
 ```
 
-The first line is there so you notice a wrong clipboard. Esc gives back what
+The first lines are there so you notice a wrong clipboard. Esc gives back what
 you had typed before the paste. On a server with draft/multiline, a paste goes
 out as one message, or as several when it is bigger than the server allows in
 one, up to 100 lines. Without it, each line is its own message, up to 10 lines.
