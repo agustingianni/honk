@@ -60,8 +60,8 @@ test("/list with words opens the picker with them typed", async () => {
   const p = await picker();
   await act(async () => p.mockInput.typeText("/list python"));
   await act(async () => p.mockInput.pressEnter());
-  const s = await p.screenUntil((x) => x.includes("Channels on alpha"));
-  expect(s).toContain("#python");
+  // The header shows while the list still loads, so wait for the channel too.
+  const s = await p.screenUntil((x) => x.includes("Channels on alpha") && x.includes("#python"));
   expect(s).not.toContain("#debian-rust");
 });
 
