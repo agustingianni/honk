@@ -24,6 +24,7 @@ function line(overrides: Partial<ChatMessage> = {}): ChatMessage {
     from: "alice",
     text: "goose: you there?",
     timestamp: SINCE + 60_000,
+    timeFromServer: false,
     isHistory: true,
     ...overrides,
   };

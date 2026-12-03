@@ -13,12 +13,12 @@ import { useSelectionCopy, type Copied } from "./useSelectionCopy.ts";
 const at = (min: number) => new Date(2026, 10, 27, 14, min).getTime();
 
 const MESSAGES: ChatMessage[] = [
-  { id: "a", timestamp: at(2), kind: "message", from: "kai", text: "0.9.8 adds renderer-wide selection colors" },
+  { id: "a", timestamp: at(2), timeFromServer: false, kind: "message", from: "kai", text: "0.9.8 adds renderer-wide selection colors" },
   // Grouped under kai's first line: drawn with no time and no nick.
-  { id: "b", timestamp: at(3), kind: "message", from: "kai", text: "café Привет 🎉 done" },
-  { id: "c", timestamp: at(4), kind: "action", from: "fern", text: "waves" },
+  { id: "b", timestamp: at(3), timeFromServer: false, kind: "message", from: "kai", text: "café Привет 🎉 done" },
+  { id: "c", timestamp: at(4), timeFromServer: false, kind: "action", from: "fern", text: "waves" },
   // U+202E would make "gpj.exe" show as "exe.jpg" where the text is pasted.
-  { id: "d", timestamp: at(5), kind: "message", from: "eve", text: "photo\u202Egpj.exe" },
+  { id: "d", timestamp: at(5), timeFromServer: false, kind: "message", from: "eve", text: "photo\u202Egpj.exe" },
 ];
 
 let destroy: (() => void) | undefined;
@@ -122,7 +122,7 @@ describe("copy on release", () => {
   test("a drag over a draft/multiline message with wide text and a blank line copies its lines", async () => {
     // Halloy crashed here: it cut UTF-8 inside a character (squidowl/halloy#2391).
     const h = await setup({
-      messages: [{ id: "m", timestamp: at(2), kind: "message", from: "kai", text: "日本語です\n\n二行目 🎉\nend" }],
+      messages: [{ id: "m", timestamp: at(2), timeFromServer: false, kind: "message", from: "kai", text: "日本語です\n\n二行目 🎉\nend" }],
     });
     await h.drag(h.cell("日本語"), h.cell("end", 2));
     expect(h.copies).toEqual(["日本語です\n\n二行目 🎉\nend"]);
@@ -131,7 +131,7 @@ describe("copy on release", () => {
   describe("honk's own message with a command on a line of its own", () => {
     const fp = "81:A8:20:EC:29:FD:79:2E:C5:98:64:0B:E1:9E:CF:B8:40:89:29:8B:7E:FD:2E:33:F6:01:C8:81:89:34:DC:76";
     const text = `The certificate was rejected.\nhonk stopped reconnecting.\nIf this is your own server, type:\n  /trust ${fp}\nThen it connects.`;
-    const messages: ChatMessage[] = [{ id: "e", timestamp: at(2), kind: "error", text }];
+    const messages: ChatMessage[] = [{ id: "e", timestamp: at(2), timeFromServer: false, kind: "error", text }];
 
     test("a drag over the command copies only the command, though it wraps over rows", async () => {
       const h = await setup({ messages });
@@ -155,7 +155,7 @@ describe("copy on release", () => {
   test("control characters hidden in a line are not copied", async () => {
     // An ESC in a quit reason could end a shell's bracketed paste. The color code is not drawn.
     const text = quitText("mal", "bye \x1b[201~echo hi \x03" + "4red");
-    const quit: ChatMessage = { id: "q", timestamp: at(6), kind: "part", event: { nick: "mal", move: "quit" }, text };
+    const quit: ChatMessage = { id: "q", timestamp: at(6), timeFromServer: false, kind: "part", event: { nick: "mal", move: "quit" }, text };
     const h = await setup({ messages: [quit] });
     await h.drag(h.cell("bye"), h.cell("red)", 3));
     expect(h.copies).toEqual(["bye [201~echo hi red)"]);

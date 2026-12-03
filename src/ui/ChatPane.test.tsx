@@ -30,6 +30,7 @@ function message(i: number): ChatMessage {
   return {
     id: `m${i}`,
     timestamp: noonToday().getTime(),
+    timeFromServer: false,
     kind: "message",
     from: "fern",
     text: `line ${i}`,
@@ -524,8 +525,8 @@ test("the formatting codes of a part, quit or kick reason never show as digits, 
   const reason = "\x0304bye\x03 \x02bold\x02 \x1funder\x0f \x0303,01green\x03";
   // The kick between the quit and the part keeps the two from folding into one run.
   const messages: ChatMessage[] = [
-    { id: "q", timestamp: noonToday().getTime(), kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
-    { id: "k", timestamp: noonToday().getTime(), kind: "error", text: kickText("eve", "op", reason) },
+    { id: "q", timestamp: noonToday().getTime(), timeFromServer: false, kind: "part", text: quitText("mal", reason), event: { nick: "mal", move: "quit" } },
+    { id: "k", timestamp: noonToday().getTime(), timeFromServer: false, kind: "error", text: kickText("eve", "op", reason) },
     ...storedMessages("#honk", [storedLine({ id: 1, time: noonToday().getTime(), kind: "part", nick: "ann", text: reason })]),
   ];
   const screen = (await renderLines({ messages }, 80)).join("\n");
@@ -540,9 +541,9 @@ test("server text in an error, join or part line shows no formatting codes, and 
   const { screen, mockMouse, destroy } = await renderPane(
     {
       messages: [
-        { id: "e", timestamp: noonToday().getTime(), kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
+        { id: "e", timestamp: noonToday().getTime(), timeFromServer: false, kind: "error", text: "Can't join #x: \x0304you are \x02banned\x02" },
         // A code right after the URL ends the link: it must not open .../faqnow.
-        { id: "p", timestamp: noonToday().getTime(), kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
+        { id: "p", timestamp: noonToday().getTime(), timeFromServer: false, kind: "part", text: partText("mal", "#x", "\x0303see https://honk.example/faq\x0304now") },
       ],
     },
     80,
@@ -783,6 +784,7 @@ describe("the header while scrolled up", () => {
     const joins = Array.from({ length: 30 }, (_, i) => ({
       id: `j${i}`,
       timestamp: noonDaysAgo(2).getTime(),
+      timeFromServer: false,
       kind: "join" as const,
       text: joinText(`n${i}`, "#honk"),
       event: { nick: `n${i}`, move: "join" as const },
@@ -840,6 +842,7 @@ describe("a run of joins, parts and quits", () => {
   const event = (i: number, nick: string, move: Move): ChatMessage => ({
     id: `e${i}`,
     timestamp: at(i),
+    timeFromServer: false,
     kind: move === "join" ? "join" : "part",
     text: move === "join" ? joinText(nick, "#honk") : move === "part" ? partText(nick, "#honk") : quitText(nick, "Ping timeout"),
     event: { nick, move },

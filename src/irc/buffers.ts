@@ -11,6 +11,7 @@ import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
 import { parsePrefix } from "./protocol/channels.ts";
 import { DEFAULT_PREFIX } from "./protocol/isupport.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, NickEntry, ServerState } from "../types.ts";
+import { messageTime } from "../clock.ts";
 import type { LineTags } from "./ircLine.ts";
 
 /** Messages kept per buffer from live traffic. */
@@ -83,9 +84,7 @@ function same(server: ServerState, a: string, b: string): boolean {
  */
 function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime" | "msgid"> {
   return {
-    timestamp: t.time,
-    timeFromServer: t.timeFromServer,
-    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
+    ...messageTime(t),
     ...(t.msgid && { msgid: t.msgid }),
   };
 }

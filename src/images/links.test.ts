@@ -31,7 +31,7 @@ test("the name of an image link is decoded, and control characters never come th
 });
 
 test("the newest image link is the last one of the newest chat line that has one", () => {
-  const line = (kind: MessageKind, text: string): ChatMessage => ({ id: text, timestamp: 0, kind, text });
+  const line = (kind: MessageKind, text: string): ChatMessage => ({ id: text, timestamp: 0, timeFromServer: false, kind, text });
   const messages = [
     line("message", "https://a.example/old.png"),
     line("message", "https://a.example/1.png https://a.example/2.png"),

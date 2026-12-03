@@ -20,6 +20,7 @@ function line(id: string, minutes: number, overrides: Partial<ChatMessage> = {})
     from: "alice",
     text: "hi",
     timestamp: T + minutes * 60_000,
+    timeFromServer: false,
     isHistory: true,
     ...overrides,
   };

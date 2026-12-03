@@ -40,8 +40,8 @@ export interface ReplayLine {
   subject?: string;
   text: string;
   timestamp: number;
-  /** True if `timestamp` came from the server, false or unset if from honk's clock. */
-  timeFromServer?: boolean;
+  /** True if `timestamp` came from the server, false if from honk's clock. */
+  timeFromServer: boolean;
   /** The server's time, when `timestamp` holds honk's because that one was far ahead. */
   serverTime?: number;
   msgid?: string;
@@ -71,7 +71,7 @@ function wholeSecond(time: number): number {
 function matchTime(line: ReplayLine): { time: number; fromServer: boolean } {
   return line.serverTime !== undefined
     ? { time: line.serverTime, fromServer: true }
-    : { time: line.timestamp, fromServer: line.timeFromServer === true };
+    : { time: line.timestamp, fromServer: line.timeFromServer };
 }
 
 /** What rule 2 compares: kind, nick, text without formatting, and the whole second. */

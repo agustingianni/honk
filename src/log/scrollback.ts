@@ -9,6 +9,7 @@
  */
 
 import { joinText, kickText, modeText, nickText, partText, quitText, redactedMessage, renameText, selfJoinText, selfKickText, topicText } from "../irc/eventText.ts";
+import { messageTime } from "../clock.ts";
 import type { ChatMessage, MessageKind } from "../types.ts";
 import type { StoredLine } from "./storedLine.ts";
 
@@ -25,9 +26,7 @@ export function storedMessages(buffer: string, lines: readonly StoredLine[]): Ch
       id: `log-${row.id}`,
       logId: row.id,
       msgid: row.msgid,
-      timestamp: row.time,
-      timeFromServer: row.timeFromServer,
-      ...(row.serverTime !== undefined && { serverTime: row.serverTime }),
+      ...messageTime(row),
       kind,
       from,
       text,

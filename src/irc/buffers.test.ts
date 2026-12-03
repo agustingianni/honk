@@ -25,7 +25,7 @@ function server(...names: string[]): ServerState {
 }
 
 function line(id: string, t: number, extra: Partial<ChatMessage> = {}): ChatMessage {
-  return { id, kind: "message", text: id, timestamp: t, ...extra };
+  return { id, kind: "message", text: id, timestamp: t, timeFromServer: false, ...extra };
 }
 
 describe("the Buffer list", () => {
@@ -120,7 +120,7 @@ describe("placeOwnLine", () => {
 });
 
 describe("makeMessage", () => {
-  test("gives a Line from the server the time and msgid of its tags, as Dates", () => {
+  test("gives a Line from the server the time and msgid of its tags", () => {
     const time = Date.parse("2026-11-26T22:00:00Z");
     const m = makeMessage("message", "hi", { from: "alice", tags: { time, timeFromServer: true, msgid: "m1" } });
     expect(m).toMatchObject({ from: "alice", timestamp: time, timeFromServer: true, msgid: "m1" });

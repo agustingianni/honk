@@ -32,7 +32,7 @@ function toLogTime(
 ): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
   return {
     time: t.timestamp,
-    timeFromServer: t.timeFromServer === true,
+    timeFromServer: t.timeFromServer,
     ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
   };
 }

@@ -29,7 +29,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { systemClock, tooFarAhead, type Clock } from "../clock.ts";
+import { messageTime, systemClock, tooFarAhead, type Clock } from "../clock.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import { type Casemapping, DEFAULT_CASEMAPPING, nameKey } from "../irc/names.ts";
 import { hideYourPasswords } from "../irc/protocol/redact.ts";
@@ -958,9 +958,7 @@ export class Log {
           from: line.nick,
           subject: line.subject,
           text: line.text,
-          timestamp: line.time,
-          timeFromServer: line.timeFromServer,
-          ...(line.serverTime !== undefined && { serverTime: line.serverTime }),
+          ...messageTime(line),
           msgid: line.msgid,
           isHistory: true,
         },

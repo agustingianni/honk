@@ -104,7 +104,7 @@ export function isAfterMarker(marker: number | undefined, message: ChatMessage):
 export function newestServerTime(messages: readonly ChatMessage[]): number | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]!;
-    if (m.isSelf || m.serverTime) continue;
+    if (m.isSelf || m.serverTime !== undefined) continue;
     if (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice") continue;
     return m.timestamp;
   }
