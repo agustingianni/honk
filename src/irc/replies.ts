@@ -342,7 +342,7 @@ type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 interface CertErrorOptions {
   pinFromCommand?: boolean;
   proxied?: boolean;
-  serverName?: string;
+  serverName?: string | undefined;
 }
 
 /**
@@ -545,6 +545,8 @@ export function networkText(host: string, port: number, network: string): string
  * The message for an attempt that ended, or null when there is nothing to say (the server
  * closed the link with no reason: "Connection lost." says it). A fatal end says why
  * honk stopped reconnecting, and what to do, on lines of their own (messageLines.ts).
+ * `proxyHost`: the host of the SOCKS5 proxy the connection went through, if any.
+ * `serverName`: the server's "tlsServerName", if it has one (#489).
  *
  *   { why: "connect ECONNREFUSED", code: "ECONNREFUSED" }
  *     -> "irc.example.org:6697 refused the connection. Check the host and port."
@@ -554,12 +556,20 @@ export function networkText(host: string, port: number, network: string): string
  *         To try again, type:
  *           /connect"
  */
-export function describeEnd(end: SessionEnd, at: Endpoint, o: CertErrorOptions = {}): string | null {
+export function describeEnd(
+  end: SessionEnd,
+  at: Endpoint,
+  o: { pinFromCommand?: boolean; proxyHost?: string | undefined; serverName?: string | undefined } = {},
+): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f, o);
+        return describeCertError(end.code ?? f.text, at, f, {
+          pinFromCommand: o.pinFromCommand,
+          proxied: o.proxyHost !== undefined,
+          serverName: o.serverName,
+        });
       case "sasl-failed": {
         const failed = lines("Login failed: the server rejected the account name or password.", STOPPED);
         if (!f.plainMayWork) return lines(failed, `Check the account and password in your config, then ${RESTART}.`);
@@ -600,10 +610,18 @@ export function describeEnd(end: SessionEnd, at: Endpoint, o: CertErrorOptions =
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
         const address = f.address && f.address !== at.host ? ` (${f.address})` : "";
         const why = f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,";
-        return lines(
-          `Not logging in to ${hostPort(at.host, at.port)}${address}: ${why} your password would go out in plain text.`,
-          `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + command('"allowPlaintextPassword": true'),
-        );
+        const held = `Not logging in to ${hostPort(at.host, at.port)}${address}: ${why} your password would go out in plain text.`;
+        const allow = command('"allowPlaintextPassword": true');
+        // ssh -D to a bouncer: through a proxy on this machine, the server's loopback is
+        // the far machine's. Words only: the password still waits for the key (#475).
+        if (o.proxyHost !== undefined && isLoopbackHost(o.proxyHost) && isLoopbackHost(at.host)) {
+          return lines(
+            held,
+            `Through a proxy on this machine, such as ssh -D, ${at.host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
+            `Turn TLS on, or, if it does not, add this to the server in your config, then ${RESTART}:` + allow,
+          );
+        }
+        return lines(held, `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + allow);
       }
       case "no-tls":
         return lines(

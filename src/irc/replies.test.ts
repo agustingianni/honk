@@ -301,7 +301,7 @@ describe("describeEnd", () => {
     expect(withFingerprint).not.toContain(fp);
     // Through a proxy, a loopback host is the proxy's own machine, not a tunnel: today's message.
     const today = lines("The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.", ...check);
-    expect(describeEnd(altname(["irc.libera.chat"]), loopback, { proxied: true })).toBe(today);
+    expect(describeEnd(altname(["irc.libera.chat"]), loopback, { proxyHost: "127.0.0.1" })).toBe(today);
     // Other hosts, and other certificate errors, keep today's message.
     expect(describeEnd(altname(["irc.libera.chat"]), { host: "irc.example.org", port: 6697 })).toBe(
       lines("The TLS certificate of irc.example.org:6697 was rejected: it is for irc.libera.chat, not irc.example.org.", ...check),
@@ -345,6 +345,33 @@ describe("describeEnd", () => {
         '  "allowPlaintextPassword": true',
       ),
     );
+  });
+
+  describe("a password held behind a proxy on this machine, to a loopback host (#475)", () => {
+    const held = { why: "x", fatal: { code: "plaintext-password", address: "" } } as const;
+    const sshD = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        `Through a proxy on this machine, such as ssh -D, ${host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
+        "Turn TLS on, or, if it does not, add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+    const today = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        "Turn TLS on, or add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+
+    test.each([
+      ["127.0.0.1", "localhost", sshD],
+      ["::1", "127.0.0.1", sshD],
+      ["127.0.0.1", "irc.example.org", today],
+      ["10.0.0.1", "localhost", today],
+      [undefined, "localhost", today],
+    ])("proxy %p, server %p", (proxyHost, host, text) => {
+      expect(describeEnd(held, { host, port: 6667 }, { proxyHost })).toBe(text(host));
+    });
   });
 
   test("the STS advice names the host as the file keeps it", () => {

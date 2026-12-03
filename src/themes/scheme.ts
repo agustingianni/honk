@@ -18,6 +18,8 @@
 //   reaches 3:1 on all of them. Muted text is moved the same way to 2:1.
 //   When even the bright text cannot reach that, the color stops there, and
 //   a user theme gets a warning (see readabilityProblem).
+// - The text itself is not moved. A user theme whose text is below 4.5:1 on
+//   a row it is drawn on (see TEXT_ROWS) also gets that warning.
 // There is no hue check: Gruvbox's yellow-green "green" or Rose Pine's teal
 // cannot be told apart from a mistake.
 
@@ -287,12 +289,36 @@ const SURFACES: Record<Background, [name: string, slot?: string]> = {
   bgOverlayHover: ["an omnibox row under the mouse", "base02"],
 };
 
-// The kinds of text schemeToTheme moves toward the text color: their minimum,
-// and the slots they move toward (accents toward the brightest gray of
-// base05..base07, muted text toward base05).
+/**
+ * The main text of each kind of row, and the background it is drawn on. Plain
+ * text must reach MIN_TEXT_CONTRAST on each: the per-theme test checks this for
+ * the bundled themes, and readabilityProblem warns about a user theme.
+ * bgActiveRowHover is left out: it shows only accents and muted text.
+ */
+export const TEXT_ROWS: readonly (readonly [fg: "fgPrimary" | "fgBright", bg: Background])[] = [
+  ["fgPrimary", "bgBase"], // the chat
+  ["fgBright", "bgMention"],
+  ["fgPrimary", "bgSidebar"],
+  ["fgBright", "bgActiveRow"], // the active channel
+  ["fgPrimary", "bgNicklist"],
+  ["fgPrimary", "bgHeader"],
+  ["fgPrimary", "bgFooter"],
+  ["fgBright", "bgInput"],
+  ["fgPrimary", "bgOverlay"], // an omnibox row: see rowLabelColor
+  ["fgBright", "bgOverlaySel"], // the selected omnibox row, and a search hit
+];
+
+// The kinds of text that readabilityProblem checks: their minimum, and the
+// slots to change. schemeToTheme moves accents toward the brightest gray of
+// base05..base07, and muted text toward base05. Plain text is base05 to base07.
+// `moved` is true for the kinds schemeToTheme already moved as far as it
+// could: then only the background is left to change. Plain text is not moved,
+// so it can be too dim on any background, and its warning names both.
+const TEXT_SLOTS = "text colors (base05 to base07)";
 const TEXTS = {
-  accent: { what: "accents are", min: MIN_ACCENT_CONTRAST, text: "text colors (base05 to base07)" },
-  muted: { what: "muted text is", min: MIN_MUTED_CONTRAST, text: "a base05" },
+  text: { what: "text is", min: MIN_TEXT_CONTRAST, text: TEXT_SLOTS, moved: false },
+  accent: { what: "accents are", min: MIN_ACCENT_CONTRAST, text: TEXT_SLOTS, moved: true },
+  muted: { what: "muted text is", min: MIN_MUTED_CONTRAST, text: "a base05", moved: true },
 };
 
 // The kind of each other Theme color, or null when it is not checked here.
@@ -300,8 +326,8 @@ const TEXTS = {
 const TEXT_KINDS: Record<Exclude<keyof Theme, Background>, keyof typeof TEXTS | null> = {
   borderOverlay: null,
   gutter: null,
-  fgPrimary: null, // checked by checkScheme
-  fgBright: null,
+  fgPrimary: null, // checked on its own rows: see TEXT_ROWS
+  fgBright: null, // the same
   fgSecondary: null,
   fgMuted: "muted",
   fgDim: null,
@@ -318,33 +344,38 @@ const TEXT_KINDS: Record<Exclude<keyof Theme, Background>, keyof typeof TEXTS | 
 /**
  * Why `t` is hard to read, or undefined when it is not: the accents, nick
  * colors or muted text that stayed below their minimum contrast because no
- * step reached it. Names the one background where the contrast is furthest
+ * step reached it, or the plain text of a row in TEXT_ROWS below
+ * MIN_TEXT_CONTRAST. Names the one background where the contrast is furthest
  * below its minimum, such as
  * "accents are hard to read on the selected row (2.4:1); try a softer base02".
  */
 export function readabilityProblem(t: Theme): string | undefined {
   let worst: { kind: keyof typeof TEXTS; bg: Background; ratio: number; score: number } | undefined;
+  const check = (kind: keyof typeof TEXTS, color: string, bg: Background) => {
+    const ratio = contrast(color, t[bg]);
+    // Below 1 means below the minimum; the lowest is the furthest below.
+    const score = ratio / TEXTS[kind].min;
+    if (score < 1 && (worst === undefined || score < worst.score)) {
+      worst = { kind, bg, ratio, score };
+    }
+  };
   for (const key of Object.keys(TEXT_KINDS) as (keyof typeof TEXT_KINDS)[]) {
     const kind = TEXT_KINDS[key];
     if (kind === null) continue;
     for (const color of [t[key]].flat()) {
-      for (const bg of Object.keys(SURFACES) as Background[]) {
-        const ratio = contrast(color, t[bg]);
-        // Below 1 means below the minimum; the lowest is the furthest below.
-        const score = ratio / TEXTS[kind].min;
-        if (score < 1 && (worst === undefined || score < worst.score)) {
-          worst = { kind, bg, ratio, score };
-        }
-      }
+      for (const bg of Object.keys(SURFACES) as Background[]) check(kind, color, bg);
     }
   }
+  for (const [fg, bg] of TEXT_ROWS) check("text", t[fg], bg);
   if (worst === undefined) return undefined;
-  const { what, text } = TEXTS[worst.kind];
+  const { what, text, moved } = TEXTS[worst.kind];
   const [name, slot] = SURFACES[worst.bg];
   // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
   const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
-  const advice = slot ? `try a softer ${slot}` : `try ${text} with more contrast`;
-  return `${what} hard to read on ${name} (${ratio}:1); ${advice}`;
+  const softer = slot && `a softer ${slot}`;
+  const brighter = `${text} with more contrast`;
+  const advice = !softer ? brighter : moved ? softer : `${softer}, or ${brighter}`;
+  return `${what} hard to read on ${name} (${ratio}:1); try ${advice}`;
 }
 
 // --- color math -------------------------------------------------------------
