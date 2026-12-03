@@ -1,4 +1,4 @@
-import { type BoxRenderable, MouseButton, type MouseEvent } from "@opentui/core";
+import { type BoxRenderable, MouseButton } from "@opentui/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keyName, keyOr, matches } from "../keys.ts";
 import { useKeys } from "./useKeys.ts";
@@ -23,7 +23,7 @@ import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
 import { type Casemapping, casemappingOf, nameKey, sameNick } from "../irc/names.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
-import { ANY_BUTTON, Clickable, DOUBLE_CLICK_MS, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, useBackdropClose } from "./Clickable.tsx";
 import { BadgeText } from "./Badge.tsx";
 import { borderProps, bufferBadge, bufferDisplayName, cellWidth, inputColors, truncate, type BufferBadge } from "./display.ts";
 import { type FuzzyMatch, fuzzyMatch, matchLabel, rankMatches, shorterFirst } from "./fuzzy.ts";
@@ -979,26 +979,16 @@ export function Omnibox({
     });
   };
 
-  // A click outside the box, with any button, closes it, as a dialog on a web page. The
-  // backdrop keeps that click, and the wheel, from the sidebar or the chat under it.
-  const guarded = useGuardedClick();
+  // A click outside the box, with any button, closes it and does nothing else, as a
+  // dialog on a web page. The backdrop also keeps the wheel from the chat under it.
   const boxRef = useRef<BoxRenderable>(null);
-  // A click right after the box opens is not meant for it: the second half of a
-  // double-click, should any path open the box on the first click.
-  const openedAt = useRef(performance.now());
-  const clickClose = (release: MouseEvent) => {
-    if (performance.now() - openedAt.current < DOUBLE_CLICK_MS) return;
-    // A press outside that is dragged into the box and let go there is not a click outside.
-    const box = boxRef.current;
-    const inBox =
-      box !== null &&
-      release.x >= box.x &&
-      release.x < box.x + box.width &&
-      release.y >= box.y &&
-      release.y < box.y + box.height;
-    if (!inBox) onClose();
-  };
-  const stop = (event: MouseEvent) => event.stopPropagation();
+  const backdrop = useBackdropClose(onClose, {
+    button: "any",
+    inside: ({ x, y }) => {
+      const box = boxRef.current;
+      return box !== null && x >= box.x && x < box.x + box.width && y >= box.y && y < box.y + box.height;
+    },
+  });
 
   useKeys((key) => {
     if (key.name === "escape") {
@@ -1038,28 +1028,19 @@ export function Omnibox({
   const visible = scrolls ? items.slice(firstRow, firstRow + MAX_RESULTS) : items;
 
   return (
-    <box
-      position="absolute"
-      top={0}
-      left={0}
-      width="100%"
-      height="100%"
-      zIndex={100}
-      {...guarded(ANY_BUTTON, "omnibox backdrop", clickClose)}
-    >
+    <>
+      <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={100} {...backdrop} />
       <box
         ref={boxRef}
         position="absolute"
         top={1}
         left={leftOffset}
         width={modalWidth}
+        zIndex={101}
         flexDirection="column"
         backgroundColor={theme.bgOverlay}
         {...borderProps("rounded")}
         borderColor={theme.borderOverlay}
-        // A click in the box, but not on a row, is not a click outside.
-        onMouseDown={stop}
-        onMouseUp={stop}
       >
         {/* Input row */}
         <box
@@ -1164,6 +1145,6 @@ export function Omnibox({
           ) : null}
         </box>
       </box>
-    </box>
+    </>
   );
 }

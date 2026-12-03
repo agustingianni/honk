@@ -6,6 +6,7 @@ import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
+import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 
 /** A right-click on a sidebar row, or on a channel name in a message, opens its actions (#497). */
 
@@ -141,4 +142,65 @@ test("the > list takes the channel's rows from the same place: it offers Channel
   await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
   await act(async () => app.mockInput.typeText(">ban"));
   expect(await app.screenUntil((s) => s.includes("Channel: Ban List"))).toContain("Channel: Ban List");
+});
+
+// A click outside the omnibox, with any button, closes it and does nothing else.
+
+const OPEN = "Jump to buffer";
+
+/** Where the sidebar shows `text`. Look before the omnibox opens: it lists the buffers too. */
+async function sidebarCell(app: App, text: string): Promise<{ x: number; y: number }> {
+  return cellOf((await app.screenUntil((s) => s.includes(text))).split("\n"), text);
+}
+
+/** Opens the omnibox with Ctrl+K, and waits `wait` ms: until then a click on the backdrop does nothing. */
+async function openOmnibox(app: App, wait = DOUBLE_CLICK_MS + 50): Promise<string[]> {
+  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => {
+    await Bun.sleep(wait);
+  });
+  return (await app.screenUntil((s) => s.includes(OPEN))).split("\n");
+}
+
+test("a click on the sidebar closes the omnibox, and does not switch to the row under it", async () => {
+  const app = await inRust();
+  const go = await sidebarCell(app, "#go");
+  await openOmnibox(app);
+
+  expect(await clickAt(app, go, MouseButtons.LEFT)).not.toContain(OPEN);
+  expect(snapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+});
+
+test("a right-click on the sidebar closes the omnibox, and opens no menu for the row under it", async () => {
+  const app = await inRust();
+  const go = await sidebarCell(app, "#go");
+  await openOmnibox(app);
+
+  const screen = await clickAt(app, go, MouseButtons.RIGHT);
+  expect(screen).not.toContain(OPEN);
+  expect(screen).not.toContain("Actions for #go");
+});
+
+test("a press outside the omnibox, dragged into it and let go there, leaves it open", async () => {
+  const app = await inRust();
+  const go = await sidebarCell(app, "#go");
+  const inside = cellOf(await openOmnibox(app), OPEN);
+
+  await act(() => app.mockMouse.drag(go.x, go.y, inside.x, inside.y));
+  expect(await app.screen()).toContain(OPEN);
+});
+
+test("a click in the omnibox, but not on a row, leaves it open", async () => {
+  const app = await inRust();
+  const inside = cellOf(await openOmnibox(app), OPEN);
+
+  expect(await clickAt(app, inside, MouseButtons.LEFT)).toContain(OPEN);
+});
+
+test("a click right after the omnibox opens leaves it open: the second half of a double-click", async () => {
+  const app = await inRust();
+  const go = await sidebarCell(app, "#go");
+  await openOmnibox(app, 0);
+
+  expect(await clickAt(app, go, MouseButtons.LEFT)).toContain(OPEN);
 });
