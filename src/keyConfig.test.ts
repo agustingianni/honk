@@ -75,7 +75,7 @@ test("the leader key can change, and keys after it may be plain keys", () => {
   expect(refusal({ leader: "<leader>x" })).toBe('"keys.leader" has "<leader>x": the leader key is one key, such as "ctrl+x", with no <leader> before it');
   expect(refusal({ pin1: "<leader>q", closeBuffer: "<leader>q" })).toBe('"keys.closeBuffer" has "<leader>q", which "keys.pin1" has too');
   // Keys honk or the terminal acts on first, or that arrive as another key.
-  expect(refusal({ closeBuffer: "<leader>ctrl+c" })).toBe('"keys.closeBuffer" has "<leader>ctrl+c", which quits, or copies the selection');
+  expect(refusal({ closeBuffer: "<leader>ctrl+c" })).toBe('"keys.closeBuffer" has "<leader>ctrl+c", which quits, closes the omnibox or image preview, or copies the selection');
   expect(refusal({ closeBuffer: "<leader>ctrl+i" })).toBe('"keys.closeBuffer" has "<leader>ctrl+i", which is Tab in most terminals');
   expect(refusal({ reloadChannels: "<leader>r" })).toBe(
     '"keys.reloadChannels" has "<leader>r", which can\'t work: the leader key works only in the chat view, not in the channel list',
