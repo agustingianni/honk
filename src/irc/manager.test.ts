@@ -43,6 +43,62 @@ test("an invite for you says you were invited", async () => {
   expect(texts("#honk")).toContain("alice invited you to #secret. Type /join #secret to accept.");
 });
 
+test("an invite for you offers to join, and honk does not join on its own", async () => {
+  irc.sendRaw(":alice!a@h INVITE $NICK #secret");
+  await until(invited);
+  expect(server().invites).toEqual([{ channel: "#secret", by: "alice" }]);
+  // The invite line's names are clickable: a click on #secret joins it.
+  expect(server().buffers["#honk"]!.messages.at(-1)!.clickableNames).toBe(true);
+  expect(irc.received.filter((l) => l.command === "JOIN").map((l) => l.params[0])).toEqual(["#honk"]);
+});
+
+test("a second invite to the same channel replaces the first, and the newest comes first", async () => {
+  irc.sendRaw(":alice!a@h INVITE $NICK #secret");
+  irc.sendRaw(":bob!b@h INVITE $NICK #other");
+  irc.sendRaw(":carol!c@h INVITE $NICK #SECRET");
+  await until(() => server().invites?.length === 2 && server().invites?.[0]?.by === "carol");
+  expect(server().invites).toEqual([
+    { channel: "#SECRET", by: "carol" },
+    { channel: "#other", by: "bob" },
+  ]);
+});
+
+test("joining the channel you were invited to ends the invite", async () => {
+  irc.sendRaw(":alice!a@h INVITE $NICK #secret");
+  await until(() => server().invites?.length === 1);
+  m.handleInput("/join #secret");
+  await until(() => Boolean(server().buffers["#secret"]));
+  expect(server().invites ?? []).toEqual([]);
+});
+
+test("an invite to a channel you are in offers no join, so a later /part does not bring it back", async () => {
+  irc.sendRaw(":alice!a@h INVITE $NICK #honk");
+  await until(invited);
+  expect(server().invites ?? []).toEqual([]);
+});
+
+test("a click on a channel you were kicked from joins it, as after a new invite", async () => {
+  irc.sendRaw(":alice!a@h KICK #honk $NICK :out");
+  await until(() => server().buffers["#honk"]?.kicked === true);
+  const join = irc.waitFor((l) => l.command === "JOIN" && l.params[0] === "#honk");
+  m.openChannel("alpha", "#honk");
+  await join;
+});
+
+test("an old invite, such as one a bouncer plays back, shows but offers no join", async () => {
+  irc.sendRaw("@time=2020-01-01T00:00:00.000Z :alice!a@h INVITE $NICK #secret");
+  await until(invited);
+  expect(server().invites ?? []).toEqual([]);
+});
+
+test("an invite ends with the connection", async () => {
+  irc.sendRaw(":alice!a@h INVITE $NICK #secret");
+  await until(() => server().invites?.length === 1);
+  m.disconnectServer("alpha");
+  await until(() => server().status === "disconnected");
+  expect(server().invites ?? []).toEqual([]);
+});
+
 test("an invite for you matches your nick in any case", async () => {
   irc.sendRaw(":alice!a@h INVITE GOOSE #secret");
   await until(invited);

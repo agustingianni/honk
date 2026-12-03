@@ -27,7 +27,7 @@ import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
-import { colorRanges, FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
+import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
 import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
 import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
@@ -318,14 +318,17 @@ export const MessageRow = memo(function MessageRow({
   let label: ReactNode;
   let labelFg: string;
   // What people write (messages, actions, notices) is parsed into segments, so
-  // the names in it can be found and underlined. Other lines are a plain body.
-  const parsed = useMemo(
+  // the names in it can be found and underlined. So is a system line with clickable
+  // names, such as an invite. Other lines are a plain body.
+  const parsed = useMemo<FormattedSegment[] | undefined>(
     () =>
       msg.kind === "message" || msg.kind === "action" || msg.kind === "notice"
         ? // A draft/multiline message keeps its line breaks: a pasted code block keeps its shape.
           parseIrcText(msg.text, { lineBreaks: true })
-        : undefined,
-    [msg.kind, msg.text, themeVersion],
+        : msg.kind === "system" && msg.clickableNames
+          ? plainSegments(msg.text)
+          : undefined,
+    [msg.kind, msg.text, msg.clickableNames, themeVersion],
   );
   const segments = useMemo(() => {
     if (!parsed) return undefined;
@@ -334,7 +337,10 @@ export const MessageRow = memo(function MessageRow({
     // has not confirmed: all of it stays dimmed. A nick is found when the row is drawn,
     // so one who joins later does not color older lines. Until the user list holds
     // someone, only channels are colored (see nicksKnown).
-    if (colorNames && names && !unconfirmed) {
+    // A system line with clickable names, such as an invite, always colors them: the
+    // color is how you see that "#secret" in it is a link.
+    const color = colorNames || msg.clickableNames;
+    if (color && names && !unconfirmed) {
       const findNick = nicksKnown ? names.findNick : () => undefined;
       const ranges = namesIn(parsed.map((seg) => seg.text).join(""), findNick).map(({ kind, name, start, end }) => ({
         start,
@@ -345,7 +351,7 @@ export const MessageRow = memo(function MessageRow({
     }
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...shown] : shown;
-  }, [parsed, msg.kind, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
+  }, [parsed, msg.kind, msg.clickableNames, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
   // The image links get a placeholder line each, from the segments parsed above.
   const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
@@ -382,6 +388,8 @@ export const MessageRow = memo(function MessageRow({
       // join, part, system
       label = eventGlyph ?? (msg.kind === "join" ? glyphs.join : msg.kind === "part" ? glyphs.part : glyphs.system);
       labelFg = theme.fgDim;
+      // For a system line with clickable names, drawn from its segments.
+      textFg = msg.kind === "system" ? theme.fgSecondary : theme.fgMuted;
       body = msg.modeChange ? (
         <Segments
           segments={modeSegments(msg.modeChange.by, msg.modeChange.args, modeSyntax, (n) =>
@@ -392,7 +400,7 @@ export const MessageRow = memo(function MessageRow({
         />
       ) : (
         // Server text (the MOTD, a quit reason) can hold formatting codes and links.
-        <LinkedText text={msg.text} fg={msg.kind === "system" ? theme.fgSecondary : theme.fgMuted} />
+        <LinkedText text={msg.text} fg={textFg} />
       );
     }
   }
