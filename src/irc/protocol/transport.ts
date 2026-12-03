@@ -134,6 +134,15 @@ export function sentFingerprint(e: unknown): string | undefined {
   return typeof fp === "string" ? fp : undefined;
 }
 
+/**
+ * The SHA-256 fingerprint of the certificate in a rejected connection's error, or
+ * undefined. node:tls puts the certificate on an ERR_TLS_CERT_ALTNAME_INVALID: it is
+ * the one the name check refused, after its chain passed.
+ */
+export function certFingerprint(e: unknown): string | undefined {
+  return parseFingerprint(field(field(e, "cert"), "fingerprint256"));
+}
+
 /** A certificate problem, which a retry won't fix. See certErrors.ts. */
 export function isCertError(e: unknown): boolean {
   const code = errorCode(e);

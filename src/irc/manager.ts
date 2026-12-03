@@ -1650,7 +1650,10 @@ export class IrcManager {
     ctrl.linkUp = false;
     // The delivery check already said why (deliveryTimedOut).
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
-    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, { pinFromCommand: this.pinnedByCommand.has(serverId) });
+    const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
+      pinFromCommand: this.pinnedByCommand.has(serverId),
+      proxied: conn.proxy !== undefined,
+    });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
 

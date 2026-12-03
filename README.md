@@ -679,8 +679,6 @@ also searches channels: `/msg alis LIST *rust*`.
 - Ignore a user.
 - Moderation commands such as `/kick`, `/ban` and `/mode`. Send them with
   `/raw` for now, such as `/raw KICK #channel nick`.
-- Connect to IRC through a proxy. Only `honk upgrade` and the update check use
-  `HTTPS_PROXY`.
 - Send files over DCC (honk can receive them: see [DCC](#dcc)), scripts and plugins.
 
 Of the CTCP requests, honk answers only VERSION, CLIENTINFO, PING and TIME (see
@@ -1053,7 +1051,7 @@ client certificate, which you add to your account first, without Tor
 
 An onion with a self-signed certificate works with `tlsFingerprint`.
 
-#### Over SSH
+#### Through ssh -D
 
 `ssh -D` turns an SSH host into a SOCKS5 proxy:
 
@@ -1069,6 +1067,74 @@ Use `socks5h://`, so the SSH host looks up the server's name. TLS still goes
 end to end to the IRC server, and the certificate check sees its real name,
 unlike with an `ssh -L` tunnel to `127.0.0.1`. With `socks5://`, honk looks
 the name up itself, outside the tunnel.
+
+### Over SSH
+
+There are three ways to use IRC from a machine you reach over SSH.
+
+The simplest is to run honk on that machine, inside tmux or screen, so it stays
+connected when you log out:
+
+```sh
+ssh -t myhost tmux new -A -s irc honk
+```
+
+honk copies to your own computer's clipboard through the terminal (see
+[Mouse](#mouse)), and sends notifications through it too (see
+[Notifications](#notifications)).
+
+To run honk on your own computer, use the SSH host as a SOCKS5 proxy with
+`ssh -D 1080 myhost` (see [Through ssh -D](#through-ssh--d)). Keep the server's
+real name in `host`: honk asks the proxy for it, so all of the certificate
+checks still work.
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080",
+  "servers": [{ "id": "libera", "host": "irc.libera.chat", "port": 6697, "nick": "goose" }] }
+```
+
+If you can't use `ssh -D`, forward one port with `ssh -L`. This needs a pin:
+
+```sh
+ssh -N -L 6697:irc.libera.chat:6697 myhost
+```
+
+honk then connects to `127.0.0.1`, but the server's certificate is for
+`irc.libera.chat`, so honk rejects it. On a host such as `127.0.0.1`, `::1` or
+`localhost`, without a proxy, the error suggests `ssh -D`, and then how to
+trust that one certificate:
+
+```text
+The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
+... Or type /trust 6C:BA:6D:...:F2:A2. To trust it at every start, add
+"tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
+```
+
+Only the name failed: an authority your computer trusts signed this certificate
+for the names in the error. If those names are the server at the other end of
+the tunnel, it is that server's certificate. Type the `/trust` line, or put the
+fingerprint in the config:
+
+```json
+{ "id": "libera", "host": "127.0.0.1", "port": 6697, "tls": true, "nick": "goose",
+  "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
+```
+
+Use `127.0.0.1` in the config, not `localhost`: honk sends the name
+`localhost` to the server, which may then answer with another certificate.
+
+A pin trusts one certificate only. When the server gets a new one, which
+public servers do every few months, honk stops: the certificate does not match
+`tlsFingerprint`. Don't copy the fingerprint from that error, as nothing has
+checked it. Remove `tlsFingerprint` from the config and start honk again. The
+error is then the one above, with the new fingerprint, checked the same way.
+If the name points to several servers, each one may have its own certificate:
+forward to the name of one server instead.
+
+Pinning a public server's certificate is a fallback, not the best way. It
+breaks at every renewal, and each time, only you reading the name in the error
+keeps honk from trusting the wrong server. `ssh -D` and running honk on the
+SSH host, as above, keep all of the certificate checks.
 
 ### Log
 

@@ -8,6 +8,7 @@
  */
 
 import { hostPort } from "../connectTarget.ts";
+import { isLoopbackHost } from "../net/addressScope.ts";
 import { serverTime } from "./eventText.ts";
 import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
@@ -335,8 +336,9 @@ type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 /**
  * One line for a rejected TLS certificate. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
+ * `proxied`: the connection went through a SOCKS5 proxy (#377).
  */
-function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromCommand: boolean): string {
+function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false } = {}): string {
   const { stsUntil, names = [], fingerprint } = f;
   const where = `The TLS certificate of ${hostPort(at.host, at.port)} was rejected`;
   if (code === PIN_MISMATCH) {
@@ -360,19 +362,41 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
   if (f.pinnable && fingerprint) {
     return (
       `${rejected} Its SHA-256 fingerprint is ${fingerprint}. If this is your own server and that matches the fingerprint on the server, ` +
-      `type /trust ${fingerprint}. To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
+      `type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`
     );
   }
   if (f.pinnable) {
     return `${rejected} If this is your own server, type /trust with the SHA-256 fingerprint of its certificate. To trust it at every start, set "tlsFingerprint" for it in your config.`;
   }
-  if (stsUntil === undefined) return `${rejected} Check the host and port, then type /connect.`;
+  if (stsUntil === undefined) {
+    // The check comes first: a loopback host can also be a typo. Then, for "ssh -L
+    // 6697:irc.libera.chat:6697" and host 127.0.0.1, the far server's certificate: only
+    // the name failed, so its chain passed, and it is the real one for the names it lists.
+    // ssh -D first, as it keeps the full check (#377), then a pin, which skips the name
+    // check (transport.ts). Through a proxy, a loopback host is the proxy's machine, not a tunnel.
+    const check = `${rejected} Check the host and port, then type /connect.`;
+    if (code !== "ERR_TLS_CERT_ALTNAME_INVALID" || !isLoopbackHost(at.host) || proxied) return check;
+    const to = names.length ? ` to ${listNames(names)}` : "";
+    const name = names.find((n) => !n.includes("*"));
+    const host = name ? `"host": "${name}"` : `"host" set to the server's name`;
+    const sshD = `use ssh -D 1080 instead, with ${host} and "proxy": "socks5h://127.0.0.1:1080", which keeps the full certificate check.`;
+    const trust =
+      names.length && fingerprint
+        ? `Or type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`
+        : 'Or trust this certificate with /trust or "tlsFingerprint".';
+    return `${check} If this is an SSH tunnel${to}, ${sshD} ${trust}`;
+  }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);
   return (
     `${rejected} honk uses TLS for ${at.host} because the server asked for it (STS) until ${until}, and won't fall back to plain text. ` +
     `To stop that, remove "${stsHost(at.host) ?? at.host}" from ${defaultStsPath()}, then type /connect.`
   );
+}
+
+/** The config line that keeps a pin after honk quits. */
+function trustAtStart(fingerprint: string): string {
+  return `To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`;
 }
 
 /** "a", "a or b", "a, b or c", "a, b, c or 2 more": a certificate can hold hundreds. */
@@ -488,12 +512,12 @@ export function networkText(host: string, port: number, network: string): string
  *   { why: "banned", fatal: { code: "banned", text: "K-lined" } }
  *     -> "You are banned from this server: K-lined. honk stopped reconnecting. Type /connect to try again."
  */
-export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = false } = {}): string | null {
+export function describeEnd(end: SessionEnd, at: Endpoint, o: { pinFromCommand?: boolean; proxied?: boolean } = {}): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f, pinFromCommand);
+        return describeCertError(end.code ?? f.text, at, f, o);
       case "sasl-failed": {
         const scram = f.plainMayWork
           ? `. If they are right, the server may have no SCRAM key for the account: with "authMethod": "sasl", honk tries PLAIN after SCRAM. Then`

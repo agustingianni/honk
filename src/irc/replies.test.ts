@@ -114,6 +114,10 @@ describe("describeErrorReply", () => {
 });
 
 describe("describeEnd", () => {
+  /** A rejected certificate: its code, the names it is for, and its fingerprint. */
+  const certEnd = (code: string, names?: string[], fingerprint?: string) =>
+    ({ why: "x", code, fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}), ...(fingerprint ? { fingerprint } : {}) } }) as const;
+
   test.each([
     [
       { why: "connect ECONNREFUSED", code: "ECONNREFUSED" },
@@ -199,8 +203,7 @@ describe("describeEnd", () => {
   });
 
   test("a certificate for another host name says which names it is for", () => {
-    const end = (names?: string[]) =>
-      ({ why: "x", code: "ERR_TLS_CERT_ALTNAME_INVALID", fatal: { code: "tls-failed", text: "x", ...(names ? { names } : {}) } }) as const;
+    const end = (names?: string[]) => certEnd("ERR_TLS_CERT_ALTNAME_INVALID", names);
     const where = { host: "irc.overthewire.org", port: 6697 };
     expect(describeEnd(end(["ircs.overthewire.org"]), where)).toBe(
       "The TLS certificate of irc.overthewire.org:6697 was rejected: it is for ircs.overthewire.org, not irc.overthewire.org. honk stopped reconnecting. Check the host and port, then type /connect.",
@@ -211,6 +214,44 @@ describe("describeEnd", () => {
     );
     expect(describeEnd(end(["x".repeat(5000)]), where)).toContain(`it is for ${"x".repeat(100)}..., not`);
     expect(describeEnd(end(), where)).toContain("it is for a different host name. honk stopped");
+  });
+
+  test("a certificate for another host name on a loopback host says how to trust it through an SSH tunnel (#474)", () => {
+    const fp = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
+    const altname = (names?: string[], fingerprint?: string) => certEnd("ERR_TLS_CERT_ALTNAME_INVALID", names, fingerprint);
+    /** The ssh -D advice: through the proxy, "host" is the server's real name again. */
+    const sshD = (host: string) =>
+      `use ssh -D 1080 instead, with ${host} and "proxy": "socks5h://127.0.0.1:1080", which keeps the full certificate check.`;
+    const loopback = { host: "127.0.0.1", port: 6697 };
+    // The chain passed, so the certificate is the real one for the names it lists.
+    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback)).toBe(
+      "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1. honk stopped reconnecting. " +
+        `Check the host and port, then type /connect. If this is an SSH tunnel to irc.libera.chat, ${sshD('"host": "irc.libera.chat"')} ` +
+        `Or type /trust ${fp}. To trust it at every start, add "tlsFingerprint": "${fp}" to this server in your config.`,
+    );
+    // The host is a name it lists, not a wildcard: "*.libera.chat" can't be a host.
+    expect(describeEnd(altname(["*.libera.chat", "libera.chat"], fp), { host: "::1", port: 6697 })).toContain(
+      `If this is an SSH tunnel to *.libera.chat or libera.chat, ${sshD('"host": "libera.chat"')}`,
+    );
+    expect(describeEnd(altname(["*.libera.chat"], fp), loopback)).toContain(sshD('"host" set to the server\'s name'));
+    // Without the names, the reason is the code's: there is nothing to check the fingerprint against.
+    expect(describeEnd(altname(undefined, fp), loopback)).toBe(
+      "The TLS certificate of 127.0.0.1:6697 was rejected: it is for a different host name. honk stopped reconnecting. " +
+        `Check the host and port, then type /connect. If this is an SSH tunnel, ${sshD('"host" set to the server\'s name')} ` +
+        'Or trust this certificate with /trust or "tlsFingerprint".',
+    );
+    // Without a fingerprint, the hint says where to put one.
+    expect(describeEnd(altname(["irc.libera.chat"]), { host: "localhost", port: 6697 })).toEndWith(
+      `If this is an SSH tunnel to irc.libera.chat, ${sshD('"host": "irc.libera.chat"')} Or trust this certificate with /trust or "tlsFingerprint".`,
+    );
+    // Through a proxy, a loopback host is the proxy's own machine, not a tunnel: today's message.
+    const today = "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1. honk stopped reconnecting. Check the host and port, then type /connect.";
+    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback, { proxied: true })).toBe(today);
+    // Other hosts, and other certificate errors, keep today's message.
+    expect(describeEnd(altname(["irc.libera.chat"], fp), { host: "irc.example.org", port: 6697 })).toBe(
+      "The TLS certificate of irc.example.org:6697 was rejected: it is for irc.libera.chat, not irc.example.org. honk stopped reconnecting. Check the host and port, then type /connect.",
+    );
+    expect(describeEnd(certEnd("CERT_HAS_EXPIRED", undefined, fp), loopback)).not.toContain("SSH");
   });
 
   test("a password without TLS says what to set (#153)", () => {
