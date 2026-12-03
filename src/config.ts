@@ -403,14 +403,16 @@ function configRelativePath(configPath: string, file: string): string {
 }
 
 /**
- * A server's "tlsServerName" (#489), without a trailing dot: "irc.libera.chat." ->
- * "irc.libera.chat". Throws a ConfigError for a value that is no host name, such as an
+ * A server's "tlsServerName" (#489), in lower case and without a trailing dot:
+ * "IRC.Libera.Chat." -> "irc.libera.chat". Throws a ConfigError for a value that is no host name, such as an
  * IP address (RFC 6066 has no SNI for one), and for a server without TLS.
  */
 function readServerName(path: string, s: ServerConfig): string {
   const value: unknown = s.tlsServerName;
-  const name = typeof value === "string" ? value.replace(/\.$/, "") : "";
-  if (name === "" || isIP(name) !== 0 || /[\s\x00-\x1f\x7f]/.test(name)) {
+  // Labels of letters, digits, "-" and "_", as the certificate check compares them: no
+  // port, scheme, wildcard or brackets. Lower case, as the check ignores case.
+  const name = typeof value === "string" ? value.replace(/\.$/, "").toLowerCase() : "";
+  if (!/^[a-z0-9_][a-z0-9_-]*(\.[a-z0-9_][a-z0-9_-]*)*$/.test(name) || isIP(name) !== 0) {
     throw new ConfigError(`${path}: "tlsServerName" must be a host name, such as "irc.libera.chat", not ${JSON.stringify(value)}`);
   }
   // Without TLS there is no certificate, so the name would be ignored without a word.

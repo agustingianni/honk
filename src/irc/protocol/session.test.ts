@@ -470,6 +470,16 @@ describe("Session", () => {
     ]);
   });
 
+  test("with a servername, the far server's STS policy is not kept for the local host (#489)", async () => {
+    // As behind "ssh -L" to localhost: the policy is Libera's, and would move every server on localhost to TLS.
+    const sts = memoryStsStore();
+    const { srv, clock, start } = setup({ sts, tls: true, port: 6697, host: "localhost", servername: "irc.libera.chat" });
+    await start();
+    srv.send(":s CAP * LS :sts=duration=300");
+    await flush();
+    expect(sts.get("localhost", clock.now())).toBeUndefined();
+  });
+
   test("STS: a link that outlives the policy's duration moves its expiry to duration after the close", async () => {
     const sts = memoryStsStore();
     const { srv, clock, start, advance } = setup({ sts, tls: true, port: 6697, timeouts: { register: 400_000 } });

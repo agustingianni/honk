@@ -662,6 +662,8 @@ describe("tlsServerName (#489)", () => {
   test("is kept, without a trailing dot", () => {
     expect(load(server("irc.libera.chat")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
     expect(load(server("irc.libera.chat.")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
+    expect(load(server("IRC.Libera.Chat")).servers[0]?.tlsServerName).toBe("irc.libera.chat");
+    expect(load(server("bnc_1.home")).servers[0]?.tlsServerName).toBe("bnc_1.home");
   });
 
   test("a server without it has none", () => {
@@ -669,7 +671,8 @@ describe("tlsServerName (#489)", () => {
   });
 
   test("an IP address, an empty name, a space or a control character is a ConfigError", () => {
-    for (const bad of ["192.0.2.5", "::1", "", ".", "irc libera.chat", "irc.libera.chat\n", "a\u0000b", 42]) {
+    const notNames = ["irc.libera.chat:6697", "ircs://irc.libera.chat", "*.libera.chat", "[::1]", "a..b", "-a.test"];
+    for (const bad of ["192.0.2.5", "::1", "", ".", "irc libera.chat", "irc.libera.chat\n", "a\u0000b", 42, ...notNames]) {
       expect(String(loadError(server(bad)))).toContain('"tlsServerName" must be a host name, such as "irc.libera.chat"');
     }
   });

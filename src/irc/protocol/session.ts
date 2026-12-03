@@ -1437,8 +1437,13 @@ export class Session implements Disposable {
     after(this.clock, ms, () => this.startAttempt(), wait.signal);
   }
 
-  /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
+  /**
+   * Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes
+   * it. Not with a servername: the policy is that name's, such as at the far end of an
+   * "ssh -L" to localhost, and kept for the host it would move other servers there to TLS (#489).
+   */
   private storeSts(a: Attempt, duration: number): void {
+    if (this.o.servername) return;
     a.stsDuration = duration;
     a.stsSavedAt = this.clock.now();
     this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
