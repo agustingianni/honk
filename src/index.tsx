@@ -36,6 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
+import { linkOpener } from "./openUrl.ts";
 import type { AppDisplay, ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
@@ -93,6 +94,8 @@ interface HotState {
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
   dcc?: boolean;
+  /** Opens a clicked link, from "linkCommand". Undefined where a click opens nothing. See linkOpener. */
+  openLink?: (href: string) => void;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -340,6 +343,7 @@ if (!g.__ircHot) {
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
+    openLink: linkOpener(config.linkCommand),
   };
   g.__ircHot = hot;
 }
@@ -369,6 +373,7 @@ hot.root.render(
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     dcc={hot.dcc}
+    openLink={hot.openLink}
     copyText={hot.copyText}
   />,
 );

@@ -1060,6 +1060,9 @@ also to a `.onion` host. A `/reload` with a new `proxy` connects again through
 it. Only the IRC connections go through the proxy. An image preview and a DCC
 connection still go straight from your machine, and show your IP address. honk
 makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+A clicked link opens in your normal browser, outside the proxy, unless you set
+`linkCommand` (see [Clicked links](#clicked-links)), such as
+`["open", "-a", "Tor Browser"]`.
 A DCC offer through a proxy is passive and names no address, but the peer
 still sees your address when honk connects to it. With a proxy set, at the top
 level or on any server, honk does not ask GitHub for a new version, so it
@@ -1668,6 +1671,35 @@ copy mode works on honk's pane. These stop working:
   full-screen programs, so the wheel walks through the lines you sent instead.
   Scroll back down to get your unsent text back.
 
+### Clicked links
+
+A click on a link in the chat or the topic opens it in your browser, with
+`open` on macOS and `xdg-open` on Linux. Over SSH, and on Linux without a
+display, honk opens nothing, and leaves the link to your terminal's own
+Cmd+click or Ctrl+click.
+
+To open links with another program, set `linkCommand` at the top level of the
+config file. honk adds the URL as one more word and runs the command without a
+shell, so the URL can't add options or commands of its own:
+
+```json
+{ "linkCommand": ["open", "-a", "Tor Browser"], "servers": [] }
+```
+
+A click on `https://example.com/a b` then runs:
+
+```
+open -a "Tor Browser" https://example.com/a%20b
+```
+
+honk runs `linkCommand` everywhere, also over SSH, where it runs on the remote
+machine. Only http and https links open, never one with a user name, such as
+`https://github.com@evil.example/`.
+
+`"linkCommand": false` makes a click open nothing. honk still marks links for
+the terminal, so its own Cmd+click or Ctrl+click can still open them in your
+normal browser. Restart honk after you change `linkCommand`.
+
 ### CTCP replies
 
 When someone sends you a CTCP VERSION, honk answers with its version and its
@@ -1848,6 +1880,7 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
 | Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
+| Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `"linkCommand"`, such as `["open", "-a", "Tor Browser"]`, or `false` |
 
 ### Image previews
 

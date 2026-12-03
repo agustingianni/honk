@@ -144,6 +144,12 @@ export interface AppConfig {
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
+   * The command a clicked link opens with, such as ["open", "-a", "Tor Browser"]: honk
+   * adds the URL as one more word and runs it with no shell. false: a click opens
+   * nothing. Unset: open or xdg-open (#515). See src/openUrl.ts.
+   */
+  linkCommand?: string[] | false;
+  /**
    * The status bar shows the lag to the active server when it is above this many
    * seconds: 1 when unset. 0 shows it always, false never. honk measures it either way.
    */

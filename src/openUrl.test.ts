@@ -4,9 +4,13 @@ import { linkOpener, safeLinkUrl } from "./openUrl.ts";
 const DESKTOP = { DISPLAY: ":0" };
 
 /** The opener for `platform` and `env`, and the commands it ran. */
-function opener(platform: NodeJS.Platform, env: Record<string, string> = DESKTOP) {
+function opener(
+  platform: NodeJS.Platform,
+  env: Record<string, string> = DESKTOP,
+  command?: string[] | false,
+) {
   const calls: string[][] = [];
-  const open = linkOpener(platform, env, (cmd) => void calls.push(cmd));
+  const open = linkOpener(command, platform, env, (cmd) => void calls.push(cmd));
   return { calls, open };
 }
 
@@ -36,8 +40,32 @@ test("there is no opener over SSH, without a display, or on an unknown platform"
   expect(opener("win32").open).toBeUndefined();
 });
 
+test("a linkCommand runs with the safe URL as one more word, on any platform and over SSH", () => {
+  const tor = ["open", "-a", "Tor Browser"];
+  const mac = opener("darwin", {}, tor);
+  mac.open!("https://example.com/a b");
+  expect(mac.calls).toEqual([["open", "-a", "Tor Browser", "https://example.com/a%20b"]]);
+
+  // You chose the command, so honk does not second-guess where it runs.
+  for (const [platform, env] of [
+    ["linux", { SSH_TTY: "/dev/pts/1" }],
+    ["linux", {}],
+    ["win32", {}],
+  ] as const) {
+    const { calls, open } = opener(platform, env, ["torsocks", "lynx"]);
+    open!("http://example.com");
+    open!("file:///etc/passwd");
+    expect(calls).toEqual([["torsocks", "lynx", "http://example.com/"]]);
+  }
+});
+
+test("linkCommand false opens nothing, like a platform without a browser", () => {
+  expect(opener("darwin", {}, false).open).toBeUndefined();
+  expect(opener("linux", DESKTOP, false).open).toBeUndefined();
+});
+
 test("a missing command is not an error", () => {
-  const open = linkOpener("linux", DESKTOP, () => {
+  const open = linkOpener(undefined, "linux", DESKTOP, () => {
     throw new Error("ENOENT: xdg-open");
   });
   expect(() => open!("https://example.com")).not.toThrow();

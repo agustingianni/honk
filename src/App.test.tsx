@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { IrcManager } from "./irc/manager.ts";
 import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
-import { renderApp } from "./testApp.tsx";
+import { oneServer, renderApp } from "./testApp.tsx";
+import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { tempDir } from "./testTempDir.ts";
 
@@ -293,5 +294,23 @@ test("the nick column keeps its width after a Context view opens and closes", as
   } finally {
     await app.destroy();
     manager.disconnectAll();
+  }
+});
+
+test("a click on a link opens it with the openLink of App (the linkCommand of the config)", async () => {
+  const manager = oneServer();
+  manager.addAppNotice("docs at https://honk.example/docs today");
+  const opened: string[] = [];
+  const app = await renderApp(log, manager, { openLink: (href) => opened.push(href) });
+  try {
+    const screen = (await app.screen()).split("\n");
+    const y = screen.findIndex((line) => line.includes("https://honk.example/docs"));
+    expect(y).toBeGreaterThanOrEqual(0);
+    await act(() => app.mockMouse.click(screen[y]!.indexOf("https://") + 2, y));
+    // A click waits for a possible second click before it opens the link.
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
+    expect(opened).toEqual(["https://honk.example/docs"]);
+  } finally {
+    app.destroy();
   }
 });

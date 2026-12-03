@@ -18,7 +18,6 @@ import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
-import { linkOpener } from "../openUrl.ts";
 import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, wordAt } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
@@ -70,7 +69,7 @@ interface ChatPaneProps {
    * channels, or a LIST that loads them, then come as `server.channelList`.
    */
   onCompleteChannel?: () => ChannelList | undefined;
-  /** A plain click on a link in a message or the topic. Opens it in the browser by default. */
+  /** A plain click on a link in a message or the topic. Left out, a click opens nothing. */
   onOpenLink?: (href: string) => void;
   /**
    * The view reached the top of the Buffer: load older Lines from the Log. Returns how
@@ -98,9 +97,6 @@ interface ChatPaneProps {
   /** For a test: see useSmoothScroll. */
   scrollFrames?: Frames;
 }
-
-/** Undefined over SSH and on platforms honk cannot open a browser on. */
-const openLink = linkOpener();
 
 const NO_USERS: NickEntry[] = [];
 const NO_MESSAGES: ChatMessage[] = [];
@@ -577,7 +573,7 @@ export function ChatPane({
   onChannelMenu,
   onJoinChannel,
   onCompleteChannel,
-  onOpenLink = openLink,
+  onOpenLink,
   onLoadOlder,
   onOptionHint,
   nickColumnMax = NICK_COL_MAX_DEFAULT,

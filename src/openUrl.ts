@@ -17,7 +17,7 @@ const NOT_URL_CHAR = /[^A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]/g;
  *   whitespace and no backslash.
  *
  * The result always starts with "http", so it never looks like an option.
- * Callers pass it as the only argument, without "--": xdg-open 1.3 passes
+ * Callers pass it as the last argument, without "--": xdg-open 1.3 passes
  * anything after "--" on to gio or kde-open, even "--help-all".
  */
 export function safeLinkUrl(text: string): string | undefined {
@@ -36,8 +36,13 @@ export function safeLinkUrl(text: string): string | undefined {
 }
 
 /**
- * A function that opens a link in the browser, or undefined where honk should
- * not open one. Then links are left to the terminal's own Cmd+click. That is:
+ * A function that opens a link, or undefined where honk should not open one. Then
+ * links are left to the terminal's own Cmd+click.
+ *
+ * `command` is the "linkCommand" config key (#515). A list of words, such as
+ * ["open", "-a", "Tor Browser"], runs with the URL as one more word, wherever honk
+ * runs: you chose it. false opens nothing. Unset, honk uses the system's browser,
+ * except:
  *
  * - over SSH, where the browser would start on the remote machine;
  * - on Linux and the BSDs without a display, where xdg-open falls back to a
@@ -45,34 +50,36 @@ export function safeLinkUrl(text: string): string | undefined {
  * - on a platform without a known command.
  *
  * The URL passes through safeLinkUrl again, and goes to the command as one
- * argument, so no shell reads it. A missing xdg-open is ignored.
+ * argument, so no shell reads it. A missing command is ignored.
  */
 export function linkOpener(
+  command: string[] | false | undefined,
   platform: NodeJS.Platform = process.platform,
   env: Record<string, string | undefined> = process.env,
   spawn: (cmd: string[]) => void = (cmd) => {
     Bun.spawn(cmd, { stdin: "ignore", stdout: "ignore", stderr: "ignore" });
   },
 ): ((url: string) => void) | undefined {
-  if (env.SSH_CONNECTION || env.SSH_TTY) return undefined;
-  let command: string;
-  if (platform === "darwin") {
-    // The full path: `bun run` puts node_modules/.bin first on PATH.
-    command = "/usr/bin/open";
-  } else if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
-    if (!env.DISPLAY && !env.WAYLAND_DISPLAY) return undefined;
-    command = "xdg-open";
-  } else {
-    return undefined;
-  }
-
+  const argv = command ?? systemOpener(platform, env);
+  if (!argv) return undefined;
   return (url) => {
     const safe = safeLinkUrl(url);
     if (!safe) return;
     try {
-      spawn([command, safe]);
+      spawn([...argv, safe]);
     } catch {
-      // No xdg-open, or a URL too long for the command line: nothing opens.
+      // No such command, or a URL too long for the command line: nothing opens.
     }
   };
+}
+
+/** The command that opens a link in the system's browser, or undefined where there is none to use. */
+function systemOpener(platform: NodeJS.Platform, env: Record<string, string | undefined>): string[] | undefined {
+  if (env.SSH_CONNECTION || env.SSH_TTY) return undefined;
+  // The full path: `bun run` puts node_modules/.bin first on PATH.
+  if (platform === "darwin") return ["/usr/bin/open"];
+  if (platform === "linux" || platform === "freebsd" || platform === "openbsd") {
+    return env.DISPLAY || env.WAYLAND_DISPLAY ? ["xdg-open"] : undefined;
+  }
+  return undefined;
 }

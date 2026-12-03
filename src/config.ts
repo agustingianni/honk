@@ -498,6 +498,12 @@ function readConfigFile(path: string): AppConfig | null {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
+  const linkCommand = parsed.linkCommand ?? undefined;
+  if (linkCommand !== undefined && linkCommand !== false && !(isNameList(linkCommand) && linkCommand.length > 0 && linkCommand[0] !== "")) {
+    throw new ConfigError(
+      `${path}: "linkCommand" must be a command as a list of words, such as ["open", "-a", "Tor Browser"], or false, not ${JSON.stringify(linkCommand)}`,
+    );
+  }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -589,6 +595,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpReplies,
     countBotUnread,
     ctcpTime,
+    linkCommand,
     timestamps,
     nickColumnMax,
     pasteConfirmLines,
