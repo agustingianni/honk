@@ -191,8 +191,8 @@ const MIDDLE_BUTTON = 1;
 /**
  * The color of a buffer's name: the one on screen, then a pinned one of a server that
  * is not connected (muted), a mention in a DM, a channel you were kicked from or one from
- * a link that waits for Enter (muted, as *status), unread lines, *status. A mention elsewhere (the kick of you is one)
- * shows in its filled badge, not in the name.
+ * a link that waits for Enter (muted, as *status), unread lines (bright under the mouse), *status.
+ * A mention elsewhere (the kick of you is one) shows in its filled badge, not in the name.
  */
 export function bufferNameColor(t: Theme, buf: BufferState, row: RowLook, pinnedOffline = false): string {
   if (row === "selected") return t.fgBright;

@@ -175,6 +175,7 @@ test("#493: the row under the mouse draws its label bright", async () => {
     return span.fg;
   };
   const y = (await render()).findIndex((l) => l.includes("Set Topic"));
+  expect(y).toBeGreaterThanOrEqual(0);
   expect(fgOf("Set Topic").equals(parseColor(theme.fgPrimary))).toBe(true);
   await act(() => mockMouse.moveTo(10, y));
   await render();
