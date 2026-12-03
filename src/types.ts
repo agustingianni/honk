@@ -62,6 +62,8 @@ export interface ServerConfig {
   tlsKey?: string;
   /** The PEM text of `tlsCert` and `tlsKey`, read when the config loads. Never saved. */
   clientCert?: { cert: string; key: string };
+  /** A SOCKS5 proxy URL for this server, over the top-level `proxy` (#377). See src/irc/protocol/socks5.ts. */
+  proxy?: string;
 }
 
 export interface AppConfig {
@@ -142,6 +144,11 @@ export interface AppConfig {
    * address (docs/adr/0007). See src/irc/dcc/dcc.ts.
    */
   dcc?: DccSettings;
+  /**
+   * A SOCKS5 proxy URL, such as "socks5h://127.0.0.1:9050" for Tor, that every server
+   * without its own `proxy` connects through (#377). See src/irc/protocol/socks5.ts.
+   */
+  proxy?: string;
   /**
    * Previews of image links in messages. See src/images/ and ImageSettings. Left out,
    * honk shows a placeholder line under an image link and loads nothing until you

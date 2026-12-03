@@ -524,6 +524,36 @@ describe("the altNicks setting (#364)", () => {
   });
 });
 
+describe("the proxy setting (#377)", () => {
+  test("the top level and each server keep their proxy URL", () => {
+    const config = load(
+      '{ "proxy": "socks5h://127.0.0.1:9050", "servers": [ { "host": "h", "proxy": "socks5://10.0.0.2:1080" }, { "host": "g" } ] }',
+    );
+    expect(config.proxy).toBe("socks5h://127.0.0.1:9050");
+    expect(config.servers.map((s) => s.proxy)).toEqual(["socks5://10.0.0.2:1080", undefined]);
+  });
+
+  test("a URL honk can't use is an error that says why", () => {
+    expect(String(loadError('{ "proxy": "http://127.0.0.1:8080", "servers": [] }'))).toContain(
+      '"proxy" must start with "socks5://" or "socks5h://", such as "socks5h://127.0.0.1:9050", not "http://127.0.0.1:8080"',
+    );
+    expect(String(loadError('{ "servers": [ { "host": "h", "proxy": 9050 } ] }'))).toContain(
+      '"proxy" of h must be a URL, such as "socks5h://127.0.0.1:9050", not 9050',
+    );
+  });
+
+  test("an onion through a socks5:// proxy is an error, from the top level or its own proxy", () => {
+    expect(String(loadError('{ "proxy": "socks5://127.0.0.1:9050", "servers": [ { "host": "abc.onion" } ] }'))).toContain(
+      'only the proxy can look up the onion abc.onion, so "proxy" must start with "socks5h://", not "socks5://", such as "socks5h://127.0.0.1:9050"',
+    );
+    expect(String(loadError('{ "proxy": "socks5h://127.0.0.1:9050", "servers": [ { "host": "abc.onion", "proxy": "socks5://127.0.0.1:9150" } ] }'))).toContain(
+      'such as "socks5h://127.0.0.1:9150"',
+    );
+    // socks5h, or a server's own socks5h over a top-level socks5, is fine.
+    expect(load('{ "proxy": "socks5://127.0.0.1:1080", "servers": [ { "host": "abc.onion", "proxy": "socks5h://127.0.0.1:9050" }, { "host": "h" } ] }').servers).toHaveLength(2);
+  });
+});
+
 describe("the regainNick setting (#469)", () => {
   test("is on unless false", () => {
     const config = load('{ "servers": [ { "host": "h" }, { "host": "g", "regainNick": false }, { "host": "f", "regainNick": true } ] }');

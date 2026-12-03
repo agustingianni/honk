@@ -30,6 +30,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import http from "node:http";
 import https from "node:https";
 import { isIP } from "node:net";
+import { bareHost } from "../net/ip.ts";
 import { withoutControls } from "../safeText.ts";
 import { isPublicAddress } from "./address.ts";
 import { FORMAT_NAMES, type ImageFormat, type ImageHeader, sizeProblem, sniffImage } from "./sniff.ts";
@@ -94,7 +95,6 @@ function shown(text: string, max = 80): string {
 }
 
 /** "img.example.com", or "::1" for an IPv6 address: the host without the brackets of a URL. */
-const bareHost = (url: URL) => url.hostname.replace(/^\[(.*)\]$/, "$1");
 const hostOf = (url: URL) => shown(bareHost(url));
 
 /**

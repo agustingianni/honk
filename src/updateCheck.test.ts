@@ -189,6 +189,9 @@ describe("updateCheckDisabled", () => {
   ] as const)("skips %s", (_, env, version, args) => {
     expect(updateCheckDisabled(env, version, [...args])).toBeString();
   });
+  test("skips it when a proxy is set: a request straight to GitHub would show your address (#377)", () => {
+    expect(updateCheckDisabled({}, "v0.2.0", [], true)).toBe("a proxy is set, and the check would not go through it");
+  });
 });
 
 describe("paths and text", () => {
