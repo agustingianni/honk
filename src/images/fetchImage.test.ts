@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import net from "node:net";
 import tls from "node:tls";
 import { gzipSync } from "node:zlib";
+import { fakeSocks5 } from "../irc/protocol/fakeSocks5.ts";
+import { socksProxy } from "../irc/protocol/socks5.ts";
 import { isPublicAddress } from "./address.ts";
 import { fetchImage, type FetchImageOptions, PreviewError } from "./fetchImage.ts";
 import { TEST_CERT, TEST_KEY } from "./testCert.ts";
@@ -57,6 +59,27 @@ const routes: Record<string, Route> = {
     for (let i = 0; i < 8; i++) s.write(`${chunk.length.toString(16)}\r\n`), s.write(chunk), s.write("\r\n");
     s.end("0\r\n\r\n");
   },
+  // A good image in chunks, written a few bytes at a time, so every boundary splits somewhere.
+  "/chunked-ok.png": (s) => {
+    const half = PNG.length >> 1;
+    const wire = Buffer.concat([
+      Buffer.from("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n"),
+      Buffer.from(`${half.toString(16)};ext=1\r\n`), PNG.subarray(0, half), Buffer.from("\r\n"),
+      Buffer.from(`${(PNG.length - half).toString(16)}\r\n`), PNG.subarray(half), Buffer.from("\r\n0\r\n\r\n"),
+    ]);
+    let at = 0;
+    const timer = setInterval(() => {
+      if (s.destroyed || at >= wire.length) return clearInterval(timer);
+      s.write(wire.subarray(at, at + 7));
+      at += 7;
+    }, 1);
+  },
+  // Content-Length promises more than comes.
+  "/short.png": (s) => {
+    s.end(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: ${PNG.length + 10}\r\n\r\n`), PNG]));
+  },
+  "/bad-chunk.png": (s) => s.end("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nhello\r\n"),
+  "/not-http.png": (s) => s.end("SSH-2.0-OpenSSH_9.6\r\n\r\n"),
   // Headers, then nothing.
   "/stalls.png": (s) => s.write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n\r\n"),
   // Nothing at all.
@@ -302,5 +325,100 @@ describe("fetchImage", () => {
     expect(await failure(fetchImage(`http://user:pw@img.test:${port}/cat.png`, opts()))).toContain("user name or password");
     expect(await failure(fetchImage("not a link"))).toContain("is not a link");
     expect(requests).toHaveLength(0);
+  });
+
+  describe("HTTP", () => {
+    test("a chunked image that arrives a few bytes at a time loads whole", async () => {
+      const image = await fetchImage(url("/chunked-ok.png"), opts());
+      expect(Buffer.from(image.bytes).equals(PNG)).toBe(true);
+    });
+
+    test("an answer shorter than its Content-Length, broken chunks, or no HTTP at all are refused", async () => {
+      expect(await failure(fetchImage(url("/short.png"), opts()))).toBe("img.test stopped sending the image before its end.");
+      expect(await failure(fetchImage(url("/bad-chunk.png"), opts()))).toBe("img.test sent the image in broken chunks.");
+      expect(await failure(fetchImage(url("/not-http.png"), opts()))).toBe("img.test did not answer with HTTP.");
+    });
+  });
+
+  describe("through a proxy", () => {
+    /** A fake proxy whose own DNS knows img.test, and the server's proxy URL for it. */
+    async function withProxy(scheme: "socks5" | "socks5h", run: (proxy: Awaited<ReturnType<typeof fakeSocks5>>, more: FetchImageOptions) => Promise<void>) {
+      const proxy = await fakeSocks5({ hosts: { "img.test": "127.0.0.1" } });
+      try {
+        await run(proxy, { proxy: socksProxy(`${scheme}://127.0.0.1:${proxy.port}`, "tor") });
+      } finally {
+        proxy.stop();
+      }
+    }
+    /** A resolver that fails the test: through socks5h, honk must never look a name up itself. */
+    const noDns = async (host: string): Promise<string[]> => {
+      throw new Error(`honk looked up ${host} itself`);
+    };
+
+    test("with socks5h, the proxy gets the host name, and honk looks nothing up", async () => {
+      await withProxy("socks5h", async (proxy, more) => {
+        const image = await fetchImage(url("/cat.png"), opts({ ...more, resolve: noDns }));
+        expect(image.header.format).toBe("png");
+        expect(proxy.requests.map((r) => [r.kind, r.host, r.port])).toEqual([["name", "img.test", port]]);
+        expect(requests[0]).toContain("Host: img.test:");
+      });
+    });
+
+    test("with socks5, honk resolves and checks the name, and the proxy gets only the checked address", async () => {
+      await withProxy("socks5", async (proxy, more) => {
+        expect((await fetchImage(url("/cat.png"), opts(more))).header.format).toBe("png");
+        expect(proxy.requests.map((r) => [r.kind, r.host])).toEqual([["ip", "127.0.0.1"]]);
+        expect(await failure(fetchImage(url("/cat.png", "private.test"), opts(more)))).toContain("private.test: it is at 10.0.0.1");
+        expect(proxy.requests).toHaveLength(1);
+      });
+    });
+
+    test("with socks5h, an internal address in the URL and a local name are refused before the proxy hears of them", async () => {
+      await withProxy("socks5h", async (proxy, more) => {
+        for (const host of ["10.0.0.1", "[::1]", "169.254.169.254"]) {
+          expect(await failure(fetchImage(`http://${host}/cat.png`, { ...more, resolve: noDns })), host).toContain("private, local or reserved");
+        }
+        for (const host of ["localhost", "a.localhost", "router", "printer.local", "nas.home.arpa", "db.internal", "box.lan", "LOCALHOST."]) {
+          expect(await failure(fetchImage(`http://${host}/cat.png`, { ...more, resolve: noDns })), host).toEndWith(", a local name.");
+        }
+        expect(proxy.requests).toHaveLength(0);
+        expect(proxy.greetings).toHaveLength(0);
+      });
+    });
+
+    test("https goes through the proxy too, and the certificate is still checked against the host name", async () => {
+      const proxy = await fakeSocks5({ hosts: { "img.test": "127.0.0.1", "other.test": "127.0.0.1" } });
+      try {
+        const more = { proxy: socksProxy(`socks5h://127.0.0.1:${proxy.port}`, "tor"), resolve: noDns };
+        expect((await fetchImage(`https://img.test:${tlsPort}/cat.png`, opts(more))).header.format).toBe("png");
+        expect(await failure(fetchImage(`https://other.test:${tlsPort}/cat.png`, opts(more)))).toContain("could not load the image from other.test");
+        expect(proxy.requests.map((r) => r.host)).toEqual(["img.test", "other.test"]);
+      } finally {
+        proxy.stop();
+      }
+    });
+
+    test("a proxy that is not running says so, and honk does not go around it", async () => {
+      const closed = net.createServer();
+      await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
+      const deadPort = (closed.address() as net.AddressInfo).port;
+      await new Promise<void>((done) => closed.close(() => done()));
+      const more = { proxy: socksProxy(`socks5h://127.0.0.1:${deadPort}`, "tor"), resolve: noDns };
+      expect(await failure(fetchImage(url("/cat.png"), opts(more)))).toBe(
+        `honk could not load the image from img.test through the proxy: nothing listens on the proxy 127.0.0.1:${deadPort}. Check that Tor, ssh -D or your other proxy is running`,
+      );
+      expect(requests).toHaveLength(0);
+    });
+
+    test("a proxy that refuses honk's made-up user name is asked again with no login, as the IRC link does", async () => {
+      const proxy = await fakeSocks5({ hosts: { "img.test": "127.0.0.1" }, auth: { user: "alice", password: "pw", orNone: true } });
+      try {
+        const more = { proxy: socksProxy(`socks5h://127.0.0.1:${proxy.port}`, "tor"), resolve: noDns };
+        expect((await fetchImage(url("/cat.png"), opts(more))).header.format).toBe("png");
+        expect(proxy.greetings).toEqual([[0, 2], [0]]);
+      } finally {
+        proxy.stop();
+      }
+    });
   });
 });

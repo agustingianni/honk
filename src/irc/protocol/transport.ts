@@ -203,28 +203,17 @@ function handshake(sock: net.Socket, secure: boolean, signal: AbortSignal, tcpUp
  * A socket to the server of `t`, connected, and with `secure` past the TLS handshake.
  * With `t.proxy`, the socket goes to the proxy, which connects on to the server
  * (socks5.ts), and TLS starts after that, so its checks are with the server. A proxy
- * error never falls back to a direct connection.
+ * error never falls back to a direct connection. The IRC link and image previews
+ * (fetchImage.ts) both connect here, so a proxy works the same for both.
  */
-async function connectSocket(t: Target, signal: AbortSignal, secure: tls.ConnectionOptions | undefined): Promise<net.Socket> {
+export async function connectSocket(t: Target, signal: AbortSignal, secure: tls.ConnectionOptions | undefined): Promise<net.Socket> {
   const proxy = t.proxy;
   const tlsOptions = secure && { ...tlsAddress(t), ...secure };
   if (!proxy) {
     const sock = tlsOptions ? tls.connect(tlsOptions) : net.connect({ host: t.host, port: t.port });
     return handshake(sock, tlsOptions !== undefined, signal);
   }
-  const target = await unlessAborted(proxyTarget(proxy, t.host), signal);
-  const raw = await handshake(net.connect({ host: proxy.host, port: proxy.port }), false, signal).catch((e: unknown) => {
-    throw signal.aborted ? e : proxyFailed(proxy, e, "reach");
-  });
-  const unhook = destroyOnAbort(raw, signal);
-  try {
-    await socks5Connect(raw, proxy, target, t.port);
-  } catch (e) {
-    raw.destroy();
-    throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(proxy, e, "talk");
-  } finally {
-    unhook();
-  }
+  const raw = await openProxySocket(proxy, t.host, t.port, signal);
   // handshake() checks for an abort; without TLS, open() does.
   if (!tlsOptions) return raw;
   // See PROXY_CLOSED_SILENTLY; Session's silentProxy does the same for plain text. Not
@@ -236,8 +225,33 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   });
 }
 
+/**
+ * A plain socket to `host` port `port` through `proxy`, past the proxy's handshake: from
+ * then on it carries the bytes of `host`. A proxy error is a PROXY_ERROR, and an
+ * abort rejects with the signal's reason. TLS, if any, is the caller's to start.
+ *
+ *   await openProxySocket(socksProxy("socks5h://127.0.0.1:9050", "libera"), "irc.libera.chat", 6697, signal)
+ *     -> a socket to Tor, which connected on to irc.libera.chat:6697
+ */
+async function openProxySocket(proxy: SocksProxy, host: string, port: number, signal: AbortSignal): Promise<net.Socket> {
+  const target = await unlessAborted(proxyTarget(proxy, host), signal);
+  const raw = await handshake(net.connect({ host: proxy.host, port: proxy.port }), false, signal).catch((e: unknown) => {
+    throw signal.aborted ? e : proxyFailed(proxy, e, "reach");
+  });
+  const unhook = destroyOnAbort(raw, signal);
+  try {
+    await socks5Connect(raw, proxy, target, port);
+  } catch (e) {
+    raw.destroy();
+    throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(proxy, e, "talk");
+  } finally {
+    unhook();
+  }
+  return raw;
+}
+
 /** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */
-async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   let off = () => {};
   const stop = new Promise<never>((_, reject) => {
     const onAbort = () => reject(signal.reason);

@@ -5,10 +5,17 @@
  *
  * - Only http and https, without a user name or password in the URL.
  * - Only public addresses (see address.ts). The check runs on the address the socket
- *   connects to: honk resolves the name once, checks every address it got, and hands
- *   only those to the connection through node:http's `lookup`. So a DNS answer that
- *   changes between a check and the connection (DNS rebinding) changes nothing. The
- *   address of the connected socket is checked once more.
+ *   connects to: honk resolves the name once, checks every address it got, and connects
+ *   to a checked address itself. So a DNS answer that changes between a check and the
+ *   connection (DNS rebinding) changes nothing.
+ * - With the server's `proxy` (#512), every connection goes through it, as the IRC link
+ *   does (transport.ts connectSocket). With socks5://, honk still resolves and checks
+ *   the name, and gives the proxy the address. With socks5h://, the proxy looks the name
+ *   up, so honk never sees the address: it checks an address in the URL, refuses local
+ *   names such as "localhost" or "router.lan" (see localName), and leaves the rest to
+ *   the proxy. Tor refuses private addresses itself; an ssh -D proxy does not.
+ * - honk speaks HTTP/1.1 itself on that socket: Bun's fetch() takes no SOCKS proxy, and
+ *   its node:http ignores a socket made elsewhere.
  * - At most MAX_REDIRECTS redirects, each one checked as a new URL. A redirect from
  *   https to http is refused, since it would send the request in plain text.
  * - One time limit for the whole download, redirects included.
@@ -21,15 +28,15 @@
  * - The pixel size from the header must be within MAX_IMAGE_SIDE and MAX_IMAGE_PIXELS,
  *   checked before any decoder sees the bytes.
  * - No cookies, no Referer, and a generic User-Agent, so the image host learns as little
- *   as it can: it still learns your IP address and when you looked.
+ *   as it can: it still learns your IP address (or the proxy's) and when you looked.
  *
  * Every failure is a PreviewError with a plain sentence to show.
  */
 
 import { lookup as dnsLookup } from "node:dns/promises";
-import http from "node:http";
-import https from "node:https";
-import { isIP } from "node:net";
+import { isIP, type Socket } from "node:net";
+import { MadeUpUserRefused, PROXY_ERROR, type SocksProxy } from "../irc/protocol/socks5.ts";
+import { connectSocket, unlessAborted } from "../irc/protocol/transport.ts";
 import { bareHost } from "../net/ip.ts";
 import { withoutControls } from "../safeText.ts";
 import { isPublicAddress } from "./address.ts";
@@ -59,6 +66,8 @@ export interface FetchImageOptions {
   isAllowed?: (address: string) => boolean;
   /** Extra certificate authorities for https. For tests. */
   ca?: string;
+  /** The proxy of the server the link came from (see previewProxy). Every connection goes through it. */
+  proxy?: SocksProxy;
 }
 
 export interface FetchedImage {
@@ -128,109 +137,279 @@ async function systemResolve(host: string): Promise<string[]> {
   return found.map((a) => a.address);
 }
 
-type Answer = { kind: "redirect"; location: string } | { kind: "image"; bytes: Uint8Array; format: ImageFormat };
-
-interface Exchange {
-  url: URL;
-  maxBytes: number;
-  resolve: (host: string) => Promise<string[]>;
-  isAllowed: (address: string) => boolean;
-  ca?: string;
-  /** Set to the request in flight, so a timeout or an abort can stop it. */
-  onRequest: (req: http.ClientRequest) => void;
+/**
+ * Whether a host name only means something inside a network, so a socks5h proxy would
+ * look it up in its own: one label ("router"), or a special-use name of RFC 6761 and
+ * later ("localhost", "printer.local", "nas.home.arpa", "db.internal", "box.lan").
+ *
+ *   localName("localhost") -> true
+ *   localName("i.imgur.com") -> false
+ */
+export function localName(host: string): boolean {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  return !name.includes(".") || /(^|\.)(localhost|local|internal|lan|home\.arpa)$/.test(name);
 }
 
-/** One request and its answer: a redirect to follow, or the checked bytes of an image. */
-function exchange({ url, maxBytes, resolve, isAllowed, ca, onRequest }: Exchange): Promise<Answer> {
+/** The largest header block honk reads. */
+const MAX_HEAD_BYTES = 64 * 1024;
+/** The longest line of chunk size honk reads: hex digits and extensions. */
+const MAX_CHUNK_LINE = 1024;
+
+/** The port of a URL, with the scheme's default when it names none. */
+const portOf = (url: URL) => Number(url.port) || (url.protocol === "https:" ? 443 : 80);
+
+/**
+ * A socket to the host of `url`, past TLS for https: straight, or through `proxy`. A name
+ * is resolved and every address checked first, except through socks5h (see the top).
+ */
+async function open(
+  url: URL,
+  { resolve, isAllowed, ca, proxy }: { resolve: (host: string) => Promise<string[]>; isAllowed: (address: string) => boolean; ca?: string; proxy?: SocksProxy },
+  signal: AbortSignal,
+): Promise<Socket> {
+  const host = bareHost(url);
+  let address = host;
+  if (isIP(host)) {
+    if (!isAllowed(host)) throw refused(url, host);
+  } else if (proxy?.resolve === "proxy") {
+    if (localName(host)) throw new PreviewError(`honk does not load images from ${hostOf(url)}, a local name.`);
+  } else {
+    const addresses = await unlessAborted(resolve(host), signal).catch((err: unknown) => {
+      throw signal.aborted || err instanceof PreviewError ? err : new PreviewError(`honk could not find ${hostOf(url)}.`);
+    });
+    if (addresses.length === 0) throw new PreviewError(`${hostOf(url)} has no address.`);
+    const bad = addresses.find((a) => !isAllowed(a));
+    if (bad !== undefined) throw refused(url, bad);
+    address = addresses[0]!;
+  }
+  const https = url.protocol === "https:";
+  return connectSocket(
+    { host: address, port: portOf(url), tls: https, ...(address !== host ? { servername: host } : {}), ...(proxy ? { proxy } : {}) },
+    signal,
+    https ? (ca ? { ca } : {}) : undefined,
+  );
+}
+
+/** The request honk sends: a GET with REQUEST_HEADERS, and nothing about you. */
+function request(url: URL): string {
+  const head = Object.entries(REQUEST_HEADERS).map(([k, v]) => `${k}: ${v}\r\n`).join("");
+  return `GET ${url.pathname}${url.search} HTTP/1.1\r\nHost: ${url.host}\r\n${head}\r\n`;
+}
+
+type Answer = { kind: "redirect"; location: string } | { kind: "image"; bytes: Uint8Array; format: ImageFormat };
+
+/** The status and the headers of an answer, names in lowercase. A header sent twice keeps both values, joined by ", ". */
+interface Head {
+  status: number;
+  headers: Map<string, string>;
+}
+
+function parseHead(text: string, url: URL): Head {
+  const [statusLine = "", ...lines] = text.split("\r\n");
+  const match = /^HTTP\/1\.[01] (\d{3})(?: |$)/.exec(statusLine);
+  if (!match) throw new PreviewError(`${hostOf(url)} did not answer with HTTP.`);
+  const headers = new Map<string, string>();
+  for (const line of lines) {
+    const colon = line.indexOf(":");
+    if (colon <= 0) continue;
+    const name = line.slice(0, colon).trim().toLowerCase();
+    const value = line.slice(colon + 1).trim();
+    const before = headers.get(name);
+    headers.set(name, before === undefined ? value : `${before}, ${value}`);
+  }
+  return { status: Number(match[1]), headers };
+}
+
+/**
+ * The body of an answer as it arrives: `length` bytes, chunks (Transfer-Encoding:
+ * chunked), or everything until the server closes. The cap counts the body's own bytes.
+ */
+class Body {
+  private readonly parts: Buffer[] = [];
+  private total = 0;
+  /** Bytes of a chunk size line not yet complete. */
+  private pending = Buffer.alloc(0);
+  /** Chunked: bytes left in this chunk, or "size" for a size line next, or "crlf" for the CRLF after a chunk. */
+  private chunk: number | "size" | "crlf" = "size";
+  complete = false;
+
+  constructor(
+    private readonly mode: { kind: "length"; length: number } | { kind: "chunked" } | { kind: "close" },
+    private readonly maxBytes: number,
+    private readonly url: URL,
+  ) {
+    if (mode.kind === "length" && mode.length === 0) this.complete = true;
+  }
+
+  get bytes(): Uint8Array {
+    // A Buffer is a Uint8Array already: no second copy.
+    return Buffer.concat(this.parts, this.total);
+  }
+
+  private keep(data: Buffer): void {
+    this.total += data.length;
+    if (this.total > this.maxBytes) throw tooLarge(this.maxBytes);
+    this.parts.push(data);
+  }
+
+  push(data: Buffer): void {
+    if (this.complete) return;
+    if (this.mode.kind === "close") return this.keep(data);
+    if (this.mode.kind === "length") {
+      const wanted = this.mode.length - this.total;
+      this.keep(data.subarray(0, wanted));
+      this.complete = this.total === this.mode.length;
+      return;
+    }
+    let rest = data;
+    while (rest.length > 0 && !this.complete) {
+      if (typeof this.chunk === "number") {
+        const take = rest.subarray(0, this.chunk);
+        this.keep(take);
+        this.chunk -= take.length;
+        rest = rest.subarray(take.length);
+        if (this.chunk === 0) this.chunk = "crlf";
+        continue;
+      }
+      this.pending = Buffer.concat([this.pending, rest]);
+      rest = Buffer.alloc(0);
+      if (this.chunk === "crlf") {
+        if (this.pending.length < 2) return;
+        if (this.pending[0] !== 13 || this.pending[1] !== 10) throw this.broken();
+        rest = this.pending.subarray(2);
+        this.pending = Buffer.alloc(0);
+        this.chunk = "size";
+        continue;
+      }
+      const end = this.pending.indexOf("\r\n");
+      if (end < 0) {
+        if (this.pending.length > MAX_CHUNK_LINE) throw this.broken();
+        return;
+      }
+      const size = /^([0-9a-f]+)[ \t]*(;.*)?$/i.exec(this.pending.subarray(0, end).toString("latin1"));
+      if (!size || size[1]!.length > 8) throw this.broken();
+      rest = this.pending.subarray(end + 2);
+      this.pending = Buffer.alloc(0);
+      const length = parseInt(size[1]!, 16);
+      // Trailers after the last chunk are never read: the connection closes.
+      if (length === 0) this.complete = true;
+      else this.chunk = length;
+    }
+  }
+
+  /** The server closed the connection: fine for "close", early for the others. */
+  end(): void {
+    if (this.mode.kind === "close") this.complete = true;
+    if (!this.complete) throw new PreviewError(`${hostOf(this.url)} stopped sending the image before its end.`);
+  }
+
+  private broken(): PreviewError {
+    return new PreviewError(`${hostOf(this.url)} sent the image in broken chunks.`);
+  }
+}
+
+/**
+ * The checks on the head of an answer, which can stop it before the body: a redirect,
+ * an error status, compression, a type that is no image, a size over the cap.
+ */
+function checkHead({ status, headers }: Head, url: URL, maxBytes: number): Answer | { kind: "body"; format: ImageFormat; body: Body } {
+  if ([301, 302, 303, 307, 308].includes(status)) {
+    const location = headers.get("location");
+    if (!location) throw new PreviewError(`${hostOf(url)} sent a redirect without a target.`);
+    return { kind: "redirect", location };
+  }
+  if (status !== 200) throw new PreviewError(`${hostOf(url)} answered with HTTP status ${status}.`);
+  const encoding = (headers.get("content-encoding") ?? "identity").trim().toLowerCase();
+  const transfer = (headers.get("transfer-encoding") ?? "").trim().toLowerCase();
+  // "gzip, chunked" is compressed too.
+  if (encoding !== "identity" || (transfer !== "" && transfer !== "chunked")) {
+    const what = encoding !== "identity" ? encoding : transfer;
+    throw new PreviewError(`${hostOf(url)} sent the image compressed (${shown(what, 20)}), which honk does not accept.`);
+  }
+  const type = (headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  const format = DECLARED_TYPES.get(type);
+  if (!format) {
+    const what = type ? `a file of type ${shown(type, 40)}` : "a file without a type";
+    throw new PreviewError(`The link is ${what}, not a PNG, JPEG, GIF or WebP image.`);
+  }
+  if (transfer === "chunked") return { kind: "body", format, body: new Body({ kind: "chunked" }, maxBytes, url) };
+  const declared = headers.get("content-length");
+  if (declared !== undefined && /^\d+$/.test(declared)) {
+    const length = Number(declared);
+    if (length > maxBytes) throw tooLarge(maxBytes);
+    return { kind: "body", format, body: new Body({ kind: "length", length }, maxBytes, url) };
+  }
+  return { kind: "body", format, body: new Body({ kind: "close" }, maxBytes, url) };
+}
+
+/**
+ * One request on `sock` and its answer: a redirect to follow, or the checked bytes of an
+ * image. The socket is closed when it settles, so a redirect's body, which could be
+ * endless, is never read. Aborting `signal` rejects with its reason.
+ */
+function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal): Promise<Answer> {
   return new Promise<Answer>((done, fail) => {
-    // The reason a request stopped, kept here: node:http may wrap an error from `lookup`.
-    let reason: Error | undefined;
-    const stop = (req: http.ClientRequest, error: Error) => {
-      reason ??= error;
-      req.destroy(error);
+    let head: Buffer | undefined = Buffer.alloc(0);
+    let reading: { format: ImageFormat; body: Body } | undefined;
+
+    const settle = (result: Answer | Error) => {
+      sock.off("data", onData);
+      sock.off("end", onEnd);
+      sock.off("close", onEnd);
+      sock.off("error", onError);
+      signal.removeEventListener("abort", onAbort);
+      sock.destroy();
+      if (result instanceof Error) fail(result);
+      else done(result);
+    };
+    const finishIfComplete = () => {
+      if (reading?.body.complete) settle({ kind: "image", bytes: reading.body.bytes, format: reading.format });
     };
 
-    // node:http calls this instead of the system resolver, and connects only to the
-    // addresses it gives back. A host name is resolved once, here, and checked here.
-    const lookup = (hostname: string, options: { all?: boolean }, callback: (...args: unknown[]) => void) => {
-      resolve(hostname).then(
-        (addresses) => {
-          if (addresses.length === 0) throw new PreviewError(`${hostOf(url)} has no address.`);
-          const bad = addresses.find((a) => !isAllowed(a));
-          if (bad !== undefined) throw refused(url, bad);
-          const all = addresses.map((address) => ({ address, family: isIP(address) === 6 ? 6 : 4 }));
-          if (options?.all) callback(null, all);
-          else callback(null, all[0]!.address, all[0]!.family);
-        },
-        (err: unknown) => {
-          throw err instanceof PreviewError ? err : new PreviewError(`honk could not find ${hostOf(url)}.`);
-        },
-      ).catch((err: Error) => {
-        reason ??= err;
-        callback(err);
-      });
-    };
-
-    const client = url.protocol === "https:" ? https : http;
-    const req = client.request(
-      url,
-      { method: "GET", headers: REQUEST_HEADERS, agent: false, lookup: lookup as never, ...(ca && { ca }) },
-      (res) => {
-        // The address the socket really reached, checked once more.
-        const remote = res.socket?.remoteAddress;
-        if (remote && !isAllowed(remote)) return stop(req, refused(url, remote));
-
-        const status = res.statusCode ?? 0;
-        if ([301, 302, 303, 307, 308].includes(status)) {
-          const location = res.headers.location;
-          if (!location) return stop(req, new PreviewError(`${hostOf(url)} sent a redirect without a target.`));
-          done({ kind: "redirect", location });
-          // Hang up: the body of a redirect is never read, and it could be endless.
-          req.destroy();
+    const onData = (data: Buffer) => {
+      try {
+        if (reading) {
+          reading.body.push(data);
+          return finishIfComplete();
+        }
+        head = Buffer.concat([head!, data]);
+        const end = head.indexOf("\r\n\r\n");
+        if (end < 0) {
+          if (head.length > MAX_HEAD_BYTES) throw new PreviewError(`${hostOf(url)} sent headers longer than ${MAX_HEAD_BYTES / 1024} KB.`);
           return;
         }
-        if (status !== 200) {
-          return stop(req, new PreviewError(`${hostOf(url)} answered with HTTP status ${status}.`));
-        }
+        const next = checkHead(parseHead(head.subarray(0, end).toString("latin1"), url), url, maxBytes);
+        const rest = head.subarray(end + 4);
+        head = undefined;
+        if (next.kind !== "body") return settle(next);
+        reading = next;
+        reading.body.push(rest);
+        finishIfComplete();
+      } catch (err) {
+        settle(err as Error);
+      }
+    };
+    const onEnd = () => {
+      try {
+        if (!reading) throw new PreviewError(`${hostOf(url)} closed the connection without an answer.`);
+        reading.body.end();
+        finishIfComplete();
+      } catch (err) {
+        settle(err as Error);
+      }
+    };
+    const onError = (err: Error) => settle(err);
+    const onAbort = () => settle(signal.reason as Error);
 
-        const encoding = (res.headers["content-encoding"] ?? "identity").trim().toLowerCase();
-        if (encoding !== "identity") {
-          return stop(req, new PreviewError(`${hostOf(url)} sent the image compressed (${shown(encoding, 20)}), which honk does not accept.`));
-        }
-        const type = (res.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
-        const format = DECLARED_TYPES.get(type);
-        if (!format) {
-          const what = type ? `a file of type ${shown(type, 40)}` : "a file without a type";
-          return stop(req, new PreviewError(`The link is ${what}, not a PNG, JPEG, GIF or WebP image.`));
-        }
-        const declared = Number(res.headers["content-length"]);
-        if (Number.isFinite(declared) && declared > maxBytes) {
-          return stop(req, tooLarge(maxBytes));
-        }
-
-        // The cap counts what arrives, whatever Content-Length said.
-        const chunks: Buffer[] = [];
-        let total = 0;
-        res.on("data", (chunk: Buffer) => {
-          total += chunk.length;
-          if (total > maxBytes) return stop(req, tooLarge(maxBytes));
-          chunks.push(chunk);
-        });
-        res.on("end", () => {
-          if (reason) return;
-          // Content-Length promised more than came: the server hung up early.
-          if (Number.isFinite(declared) && total < declared) {
-            return fail(new PreviewError(`${hostOf(url)} stopped sending the image before its end.`));
-          }
-          // A Buffer is a Uint8Array already: no second copy.
-          done({ kind: "image", bytes: Buffer.concat(chunks, total), format });
-        });
-        res.on("error", (err) => fail(reason ?? err));
-      },
-    );
-    onRequest(req);
-    req.on("error", (err) => fail(reason ?? err));
-    req.end();
+    if (signal.aborted) return onAbort();
+    signal.addEventListener("abort", onAbort, { once: true });
+    sock.on("data", onData);
+    sock.once("end", onEnd);
+    sock.once("close", onEnd);
+    sock.once("error", onError);
+    // Paused by socks5Connect, so no byte is lost before "data" is listened to.
+    sock.resume();
+    sock.write(request(url));
   });
 }
 
@@ -244,6 +423,8 @@ function tooLarge(maxBytes: number): PreviewError {
  *
  *   await fetchImage("https://i.example.com/cat.png")
  *     -> { bytes, header: { format: "png", width: 640, height: 480 }, url: "https://i.example.com/cat.png" }
+ *   await fetchImage("https://i.example.com/cat.png", { proxy: socksProxy("socks5h://127.0.0.1:9050", "libera-images") })
+ *     -> the same, through Tor, which looks up i.example.com itself
  */
 export async function fetchImage(text: string, options: FetchImageOptions = {}): Promise<FetchedImage> {
   const {
@@ -255,40 +436,38 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
     isAllowed = isPublicAddress,
     ca,
   } = options;
+  let proxy = options.proxy;
 
-  let current: http.ClientRequest | undefined;
-  let stopped: PreviewError | undefined;
-  const stopAll = (error: PreviewError) => {
-    stopped ??= error;
-    current?.destroy(error);
-  };
-  const timer = setTimeout(() => stopAll(new PreviewError(`The image did not load within ${timeoutMs / 1000} seconds.`)), timeoutMs);
-  const onAbort = () => stopAll(new PreviewError("Loading the image was cancelled."));
-  signal?.addEventListener("abort", onAbort);
+  // One signal for the whole download: a timeout, or a cancel from the caller.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new PreviewError(`The image did not load within ${timeoutMs / 1000} seconds.`)), timeoutMs);
+  const onAbort = () => stop.abort(new PreviewError("Loading the image was cancelled."));
+  if (signal?.aborted) onAbort();
+  else signal?.addEventListener("abort", onAbort);
 
   try {
     let url = checkImageUrl(text);
     for (let redirects = 0; ; redirects++) {
-      if (stopped) throw stopped;
-      if (signal?.aborted) throw new PreviewError("Loading the image was cancelled.");
-      // An address in the URL skips `lookup`, so it is checked here.
-      const literal = bareHost(url);
-      if (isIP(literal) && !isAllowed(literal)) throw refused(url, literal);
-
-      const answer = await exchange({
-        url,
-        maxBytes,
-        resolve,
-        isAllowed,
-        ca,
-        onRequest: (req) => {
-          current = req;
-          if (stopped) req.destroy(stopped);
-        },
-      }).catch((err: unknown) => {
-        if (stopped) throw stopped;
+      const answer = await (async () => {
+        let sock: Socket;
+        try {
+          sock = await open(url, { resolve, isAllowed, ca, proxy }, stop.signal);
+        } catch (err) {
+          // The proxy refused the user name honk made up: ask again with no login, as Session does.
+          if (!(err instanceof MadeUpUserRefused) || !proxy) throw err;
+          proxy = { ...proxy, madeUpUser: undefined };
+          sock = await open(url, { resolve, isAllowed, ca, proxy }, stop.signal);
+        }
+        return exchange(sock, url, maxBytes, stop.signal);
+      })().catch((err: unknown) => {
+        if (stop.signal.aborted) throw stop.signal.reason;
         if (err instanceof PreviewError) throw err;
-        throw new PreviewError(`honk could not load the image from ${hostOf(url)}: ${shown(String((err as Error)?.message ?? err))}`);
+        const message = String((err as Error)?.message ?? err);
+        // honk's own sentence about the proxy, such as "nothing listens on the proxy 127.0.0.1:9050".
+        if ((err as { code?: unknown })?.code === PROXY_ERROR) {
+          throw new PreviewError(`honk could not load the image from ${hostOf(url)} through the proxy: ${shown(message, 200)}`);
+        }
+        throw new PreviewError(`honk could not load the image from ${hostOf(url)}: ${shown(message)}`);
       });
 
       if (answer.kind === "redirect") {

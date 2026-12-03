@@ -1,0 +1,28 @@
+/**
+ * How an image preview may load for the Server a link came from (#512): through that
+ * Server's proxy, as its IRC link goes, or not at all for an onion service. A Tor user
+ * on an onion did not choose to load anything from the open web, as Halloy decides too.
+ *
+ * Through a proxy, previews log in with a user name of their own, "honk-<id>-images",
+ * so Tor (IsolateSOCKSAuth) gives them a circuit apart from the IRC link's "honk-<id>":
+ * the image host sees another exit, and can't match the click to your IRC connection.
+ * A user name written in the proxy URL is used as it is.
+ *
+ *   previewRoute("irc.libera.chat", "socks5h://127.0.0.1:9050", "libera")
+ *     -> { kind: "on", proxy: { host: "127.0.0.1", port: 9050, resolve: "proxy", madeUpUser: "honk-libera-images" } }
+ *   previewRoute("abc.onion", "socks5h://127.0.0.1:9050", "tor") -> { kind: "off", why: "Image previews are off for abc.onion: ..." }
+ *   previewRoute("irc.libera.chat", undefined, "libera")       -> { kind: "on" }
+ */
+
+import { isOnion, type SocksProxy, socksProxy } from "../irc/protocol/socks5.ts";
+
+export type PreviewRoute = { kind: "off"; why: string } | { kind: "on"; proxy?: SocksProxy };
+
+/** `host` and `serverId` are undefined when no Server is active, such as on the welcome screen. */
+export function previewRoute(host: string | undefined, proxyUrl: string | undefined, serverId: string | undefined): PreviewRoute {
+  if (host !== undefined && isOnion(host)) {
+    return { kind: "off", why: `Image previews are off for ${host}: it is an onion service, and a preview would load the image from the open web.` };
+  }
+  if (proxyUrl === undefined) return { kind: "on" };
+  return { kind: "on", proxy: socksProxy(proxyUrl, serverId === undefined ? "images" : `${serverId}-images`) };
+}

@@ -1057,9 +1057,10 @@ SocksPort 9050 ExtendedErrors
 Through a proxy, honk can't see the server's address, so it counts as public:
 honk sends a password without TLS only with `"allowPlaintextPassword": true`,
 also to a `.onion` host. A `/reload` with a new `proxy` connects again through
-it. Only the IRC connections go through the proxy. An image preview and a DCC
-connection still go straight from your machine, and show your IP address. honk
-makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+it. An image preview goes through the proxy of the server whose buffer is on
+screen, see [Image previews](#image-previews). A DCC connection still goes
+straight from your machine, and shows your IP address. honk makes none until
+you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
 A DCC offer through a proxy is passive and names no address, but the peer
 still sees your address when honk connects to it. With a proxy set, at the top
 level or on any server, honk does not ask GitHub for a new version, so it
@@ -1877,6 +1878,18 @@ no request at all, add this to the top level of the config file:
 ```json
 { "images": { "preview": "off" }, "servers": [] }
 ```
+
+With a `proxy` set (see [Proxy and Tor](#proxy-and-tor)), a preview loads
+through the proxy of the server whose buffer is on screen, so the image host
+sees the proxy's address, not yours. Through Tor, previews use a circuit of
+their own, apart from the IRC connection's, so the image host can't match your
+click to it. With `socks5h://`, the proxy looks up the image host's name, and
+honk can't check where that name points: it still refuses an address in the
+link and local names such as `localhost` or `router.lan`, but the rest is up to
+the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
+the network of the machine it runs on. For a `.onion` server, previews are
+always off, and the placeholder line says so: you did not choose to load
+anything from the open web.
 
 `"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
 graphics or Sixel when the terminal has them, and Unicode half blocks
