@@ -317,6 +317,11 @@ export interface ChatMessage {
   dcc?: boolean;
   /** A Chat line of a bot: its nick was a bot when it came (#378). It shows a mark. */
   bot?: boolean;
+  /**
+   * A system line whose nicks and channel names work as in a message: a click on
+   * "#secret" in "alice invited you to #secret" joins it. Not kept in the Log.
+   */
+  clickableNames?: boolean;
 }
 
 export interface NickEntry {
@@ -445,6 +450,19 @@ export interface ServerState {
   lagMs?: number;
   /** When the lag probe that has no PONG yet went (Date.now() ms). The status bar shows the wait growing. */
   lagWaitingSince?: number;
+  /**
+   * The channels someone invited you to on this connection, newest first, one per
+   * channel. The omnibox offers to join each one. Joining the channel ends its invite,
+   * and so does the end of the connection.
+   */
+  invites?: readonly Invite[];
+}
+
+/** An INVITE to you: "alice invited you to #secret". */
+export interface Invite {
+  channel: string;
+  /** The nick that sent it. */
+  by: string;
 }
 
 /** A server's ISUPPORT PREFIX, such as "(ov)@+", and CHANMODES, such as "beI,k,l,imnpst". */

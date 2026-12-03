@@ -35,6 +35,7 @@ import {
   type OmniboxItem,
   connectedServers,
   type ContextMenu,
+  inviteRows,
   joinRows,
   type MenuContext,
   menuActions,
@@ -793,7 +794,12 @@ export function Omnibox({
         { id: "cmd-quit", label: "App: Quit", hint: "^C", onSelect: () => onRunCommand("/quit") },
       );
 
-      return all(rankActions(q, commands, recentActions));
+      // A channel someone just invited you to comes before every other action, so
+      // Ctrl+K, ">" and Enter joins it.
+      const invites = activeFirst(servers, activeServer).flatMap((s) =>
+        inviteRows(s, onRunCommandOn).map(grouped),
+      );
+      return all([...rankActions(q, invites), ...rankActions(q, commands, recentActions)]);
     }
 
     // @ -- find a user and open a DM

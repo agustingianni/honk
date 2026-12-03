@@ -229,6 +229,8 @@ const MAX_MULTILINE_PASTE_LINES = 100;
 const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
+/** The invites the omnibox offers to join, per server. More would crowd its list. */
+const MAX_INVITES = 5;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
 const LOOKS_DEAD = "the connection looks dead";
@@ -1590,6 +1592,8 @@ export class IrcManager {
     if (st.kind !== "registered") {
       server.lagMs = undefined;
       server.lagWaitingSince = undefined;
+      // An invite is for this connection: the next one may come with a new nick.
+      server.invites = undefined;
     }
     switch (st.kind) {
       case "connecting":
@@ -2048,7 +2052,7 @@ export class IrcManager {
       case "PONG":
         return this.outbox.pong(serverId, msg.params.at(-1) ?? "");
       case "INVITE":
-        return this.onInvite(serverId, msg);
+        return this.onInvite(serverId, msg, fresh);
       case "REGISTER":
       case "VERIFY":
         return this.accountRegistrations.reply(serverId, msg.command, msg.params);
@@ -2190,6 +2194,7 @@ export class IrcManager {
     }
     // Back in a channel you were kicked from, or in one from a link, however you got there.
     const server = this.servers.get(serverId);
+    if (server) this.endInvite(server, channel);
     if (server && (buf?.kicked || buf?.joinOnEnter)) {
       putBuffer(server, this.bufferKey(serverId, channel), { ...buf, kicked: false, joinOnEnter: false });
     }
@@ -2239,8 +2244,12 @@ export class IrcManager {
    * INVITE <target> <channel>. With invite-notify, channel members also see invites for
    * other people. Those go to the channel's buffer when honk has one, since they are
    * about that channel, or else to *status. They never open a new buffer.
+   *
+   * An invite to you is kept in the server's invites, for the omnibox's "Join #secret"
+   * row, when it is `fresh`: not an old line such as a Bouncer's playback. honk never
+   * joins on its own.
    */
-  private onInvite(serverId: string, msg: Message): void {
+  private onInvite(serverId: string, msg: Message, fresh: boolean): void {
     if (this.ignores(serverId, msg.source, "invites")) return;
     const by = nickOf(msg) || "Someone";
     const [target, channel = ""] = msg.params;
@@ -2249,15 +2258,26 @@ export class IrcManager {
       this.pushMessage(
         serverId,
         inChannel ? channel : STATUS_BUFFER,
-        makeMessage("system", `${by} invited ${target} to ${channel}`),
+        makeMessage("system", `${by} invited ${target} to ${channel}`, { clickableNames: true }),
       );
       return;
+    }
+    const server = this.servers.get(serverId);
+    if (fresh && server && channel) {
+      const others = (server.invites ?? []).filter((i) => !this.same(serverId, i.channel, channel));
+      server.invites = [{ channel, by }, ...others].slice(0, MAX_INVITES);
     }
     this.pushMessage(
       serverId,
       this.replyTarget(serverId),
-      makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`),
+      makeMessage("system", `${by} invited you to ${channel}. Click ${channel} to join it.`, { clickableNames: true }),
     );
+  }
+
+  /** You are in `channel` now: an invite to it is used up. */
+  private endInvite(server: ServerState, channel: string): void {
+    if (!server.invites?.some((i) => this.same(server.id, i.channel, channel))) return;
+    server.invites = server.invites.filter((i) => !this.same(server.id, i.channel, channel));
   }
 
   /**

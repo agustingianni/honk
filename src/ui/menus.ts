@@ -141,6 +141,27 @@ export function joinRows(
     }));
 }
 
+/**
+ * "Join #secret" for each channel someone invited you to on `server` (#373), newest
+ * first, while it is connected and you are not in the channel. honk never joins on
+ * its own: the row is how you accept.
+ */
+export function inviteRows(server: ServerState, onRunCommandOn: MenuContext["onRunCommandOn"]): MenuRow[] {
+  if (server.status !== "connected") return [];
+  return (server.invites ?? [])
+    .filter((invite) => !isIn(server, invite.channel))
+    .map(({ channel, by }) => ({
+      id: `invite-${server.id}:${channel}`,
+      group: "Channel",
+      label: `Join ${channel}`,
+      labelColor: theme.green,
+      detail: `invited by ${by} on ${server.name}`,
+      // Not remembered: each invite is new, and it ranks first on its own.
+      historyKey: undefined,
+      onSelect: () => onRunCommandOn(server.id, `/join ${channel}`),
+    }));
+}
+
 /** True when you are in `channel` on `server`: its buffer is there, and not kicked or only from a link. */
 function isIn(server: ServerState, channel: string): boolean {
   const buf = server.buffers[bufferKey(server, channel)];
