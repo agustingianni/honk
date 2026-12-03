@@ -142,7 +142,7 @@ describe("DCC between two clients through fakeircd", () => {
     await until(() => texts(bob, "*status").some((t) => t.includes("DCC is off")));
     expect(texts(bob, "*status").find((t) => t.includes("DCC is off"))).toStartWith("goose offered the file notes.txt (1 byte) over DCC.");
     bob.handleInput("/dcc accept 1");
-    await until(() => texts(bob, "*status").at(-1)?.startsWith("DCC is off. To allow it") === true);
+    await until(() => texts(bob, "*status").at(-1)?.startsWith("DCC is off.\nTo allow it") === true);
     await Bun.sleep(50);
     expect(sender.connections).toBe(0);
     sender.stop();

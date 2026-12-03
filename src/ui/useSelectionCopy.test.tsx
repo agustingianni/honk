@@ -128,6 +128,24 @@ describe("copy on release", () => {
     expect(h.copies).toEqual(["日本語です\n\n二行目 🎉\nend"]);
   });
 
+  describe("honk's own message with a command on a line of its own", () => {
+    const fp = "81:A8:20:EC:29:FD:79:2E:C5:98:64:0B:E1:9E:CF:B8:40:89:29:8B:7E:FD:2E:33:F6:01:C8:81:89:34:DC:76";
+    const text = `The certificate was rejected.\nhonk stopped reconnecting.\nIf this is your own server, type:\n  /trust ${fp}\nThen it connects.`;
+    const messages: ChatMessage[] = [{ id: "e", timestamp: at(2), kind: "error", text }];
+
+    test("a drag over the command copies only the command, though it wraps over rows", async () => {
+      const h = await setup({ messages });
+      await h.drag(h.cell("/trust"), h.cell("DC:76", 4));
+      expect(h.copies).toEqual([`/trust ${fp}`]);
+    });
+
+    test("a drag over the whole message copies it with its line breaks and indent", async () => {
+      const h = await setup({ messages });
+      await h.drag(h.cell("The certificate"), h.cell("connects.", 8));
+      expect(h.copies).toEqual([text]);
+    });
+  });
+
   test("hidden bidi characters from the server are not copied", async () => {
     const h = await setup();
     await h.drag(h.cell("photo"), h.cell("exe", 2));

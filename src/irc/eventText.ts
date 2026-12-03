@@ -1,4 +1,5 @@
 import { stripIrcFormatting } from "../notify.ts";
+import { oneLine } from "../safeText.ts";
 import type { ChatMessage } from "../types.ts";
 
 /**
@@ -6,14 +7,15 @@ import type { ChatMessage } from "../types.ts";
  * Context view of a search both use these, so the two read the same.
  */
 
+/** False for no reason, or one made only of formatting codes. */
+const hasReason = (text: string | undefined): text is string => Boolean(text && stripIrcFormatting(text).trim());
 /**
  * " (reason)", or nothing for no reason. The reason keeps its formatting codes: the pane
  * draws these Lines with LinkedText, which removes them and ends a link where a code was.
- * A reason of only codes reads as no reason.
+ * A reason of only codes reads as no reason. It stays on one row: LinkedText shows a
+ * "\n" as a new row, and that is for honk's own messages.
  */
-/** False for no reason, or one made only of formatting codes. */
-const hasReason = (text: string | undefined): text is string => Boolean(text && stripIrcFormatting(text).trim());
-const reason = (text: string | undefined) => (hasReason(text) ? ` (${text})` : "");
+const reason = (text: string | undefined) => (hasReason(text) ? ` (${oneLine(text)})` : "");
 
 export const joinText = (who: string, channel: string) => `${who} joined ${channel}`;
 /** Your own join. A Line from the Log reads the same, so the two match as Replays. */
@@ -29,7 +31,7 @@ export const renameText = (by: string, oldName: string, newName: string, why?: s
   `${by} renamed ${oldName} to ${newName}${reason(why)}`;
 /** In *status, when a channel your config names was renamed. honk never edits the config. */
 export const configRenameHint = (configName: string, newName: string) =>
-  `${configName} in your config is now ${newName}. honk joins ${newName} from now on; you can change "${configName}" to "${newName}" in your config.`;
+  `${configName} in your config is now ${newName}. honk joins ${newName} from now on.\nYou can change "${configName}" to "${newName}" in your config.`;
 export const kickText = (nick: string, by: string, why?: string) =>
   `${nick} was kicked by ${by}${reason(why)}`;
 /** The kick of you, in the channel you were kicked from. */
@@ -55,12 +57,12 @@ export const userModesReplyText = (letters: string) => (letters ? `Your modes ar
 /** 396: "Your host is now user/goose". */
 export const hiddenHostText = (host: string) => `Your host is now ${host}`;
 /** A WALLOPS: "Wallops from oper: maintenance at 10:00". */
-export const wallopsText = (from: string, text: string) => `Wallops from ${from || "the server"}: ${text}`;
+export const wallopsText = (from: string, text: string) => `Wallops from ${from || "the server"}: ${oneLine(text)}`;
 /** A KILL of you: "You were killed by oper: Killed (spam)". */
 export const killText = (by: string, why: string) =>
-  `You were killed by ${by || "the server"}${hasReason(why) ? `: ${why}` : ""}`;
+  `You were killed by ${by || "the server"}${hasReason(why) ? `: ${oneLine(why)}` : ""}`;
 export const topicText = (who: string, topic: string) =>
-  topic ? `${who} changed the topic to: ${topic}` : `${who} cleared the topic`;
+  topic ? `${who} changed the topic to: ${oneLine(topic)}` : `${who} cleared the topic`;
 
 /** A time in Unix seconds from a reply, as "2026-11-28 14:03". Undefined for none, 0, or one out of range. */
 export function unixDate(seconds: string): string | undefined {

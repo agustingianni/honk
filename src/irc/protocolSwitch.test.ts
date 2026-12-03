@@ -110,9 +110,9 @@ test("#180: a certificate that does not match tlsFingerprint stops honk before i
   await start({ tls: true, tlsFingerprint: wrong }, { tls: true });
   await until(() => rejected() !== "");
   expect(rejected()).toBe(
-    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match "tlsFingerprint" in your config (the server sent ${irc.certFingerprint}). ` +
-      "honk stopped reconnecting. Someone may be between you and the server. If the server got a new certificate, " +
-      "check its fingerprint on the server itself, put that in your config, and start honk again.",
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match "tlsFingerprint" in your config (the server sent ${irc.certFingerprint}).\n` +
+      "honk stopped reconnecting. Someone may be between you and the server.\n" +
+      "If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and start honk again.",
   );
   expect(irc.received).toEqual([]);
 });
@@ -122,9 +122,12 @@ test("#180: a self-signed certificate is rejected, with the tlsFingerprint line 
   await until(() => rejected() !== "");
   const pin = irc.certFingerprint;
   expect(rejected()).toBe(
-    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed. honk stopped reconnecting. ` +
-      `Its SHA-256 fingerprint is ${pin}. If this is your own server and that matches the fingerprint on the server, ` +
-      `type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is self-signed.\n` +
+      "honk stopped reconnecting.\n" +
+      "If this is your own server, check that this SHA-256 fingerprint matches the one on the server, then type:\n" +
+      `  /trust ${pin}\n` +
+      "To trust it at every start, add this to the server in your config:\n" +
+      `  "tlsFingerprint": "${pin}"`,
   );
   expect(irc.received).toEqual([]);
 });
@@ -140,8 +143,8 @@ test("#474: a trusted certificate for another name on 127.0.0.1 shows its finger
   const pin = irc.certFingerprint;
   // The wording is replies.test.ts's: here, that the real certificate's fingerprint reaches it.
   expect(rejected()).toStartWith(`The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1.`);
-  expect(rejected()).toContain(`If this is an SSH tunnel to irc.fake.test, use ssh -D`);
-  expect(rejected()).toContain(`Or type /trust ${pin}.`);
+  expect(rejected()).toContain(`If this is an SSH tunnel to irc.fake.test, use this instead`);
+  expect(rejected()).toContain(`Or type:\n  /trust ${pin}\n`);
   m.handleInput(`/trust ${pin}`);
   await until(() => server().status === "connected");
 });
@@ -168,7 +171,7 @@ test("#474: through a proxy, a certificate for another name on 127.0.0.1 gets no
     await m.connectServer("alpha");
     await until(() => rejected() !== "");
     expect(proxy.requests.length).toBe(1);
-    expect(rejected()).toEndWith("it is for irc.fake.test, not 127.0.0.1. honk stopped reconnecting. Check the host and port, then type /connect.");
+    expect(rejected()).toEndWith("it is for irc.fake.test, not 127.0.0.1.\nhonk stopped reconnecting.\nCheck the host and port, then type:\n  /connect");
   } finally {
     await proxy.stop();
   }
@@ -180,7 +183,7 @@ test("#180: /trust with the fingerprint from the error connects", async () => {
   m.handleInput(`/trust ${irc.certFingerprint}`);
   await until(() => server().status === "connected");
   expect(texts(STATUS_BUFFER)).toContain(
-    `Trusting the certificate ${irc.certFingerprint} for 127.0.0.1 until honk quits. To keep it, add "tlsFingerprint": "${irc.certFingerprint}" to this server in your config.`,
+    `Trusting the certificate ${irc.certFingerprint} for 127.0.0.1 until honk quits.\nTo keep it, add this to the server in your config:\n  "tlsFingerprint": "${irc.certFingerprint}"`,
   );
 });
 
@@ -195,9 +198,10 @@ test("#180: a pin given with -fingerprint that does not match says to fix it wit
     `Trusting the certificate ${wrong} for 127.0.0.1. honk remembers it with this server once it logs in.`,
   );
   expect(status().find((t) => t.includes("was rejected"))).toBe(
-    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match the fingerprint you gave honk (the server sent ${irc.certFingerprint}). ` +
-      "honk stopped reconnecting. Someone may be between you and the server. If you typed it wrong, or the server got a new certificate, " +
-      "check its fingerprint on the server itself, then type /trust with it.",
+    `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it does not match the fingerprint you gave honk (the server sent ${irc.certFingerprint}).\n` +
+      "honk stopped reconnecting. Someone may be between you and the server.\n" +
+      "If you typed it wrong, or the server got a new certificate, check its fingerprint on the server itself, then type:\n" +
+      "  /trust <fingerprint>",
   );
 });
 
@@ -296,7 +300,7 @@ test("#179: when the server refuses one cap, honk still gets the others", async 
 test("#151: with a password and no SASL on the server, honk stops and says why", async () => {
   await start({ password: "secret" }, { irc: (i) => i.withheldCaps.add("sasl") });
   await until(() => server().status === "error");
-  expect(texts(STATUS_BUFFER).at(-1)).toStartWith("Login failed: this server does not offer SASL login. honk stopped reconnecting.");
+  expect(texts(STATUS_BUFFER).at(-1)).toStartWith("Login failed: this server does not offer SASL login.\nhonk stopped reconnecting.\n");
   await Bun.sleep(300);
   expect(irc.received.filter((l) => l.command === "USER")).toHaveLength(1);
 });
@@ -313,7 +317,7 @@ test("#166: a nick the server calls erroneous stops honk, with the server's reas
   await start({}, { irc: (i) => i.refusedNicks.set("goose", "432") });
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).at(-1)).toBe(
-    "The server refused the nick goose: Erroneous nickname. honk stopped reconnecting. To try another nick, type /connect 127.0.0.1 <nick>.",
+    "The server refused the nick goose: Erroneous nickname.\nhonk stopped reconnecting.\nTo try another nick, type:\n  /connect 127.0.0.1 <nick>",
   );
 });
 
@@ -330,7 +334,7 @@ test("a nick in use: the login says which nick honk took, and how to change it",
   await start({}, { irc: (i) => i.refusedNicks.set("goose", "433") });
   await until(() => lineStarting("Connected to ").length > 0);
   expect(lineStarting("Connected to ")[0]).toMatch(
-    /^Connected to 127\.0\.0\.1:\d+ \(no TLS\) as goose_, because goose was not available\. Type \/nick <nick> to choose another\.$/,
+    /^Connected to 127\.0\.0\.1:\d+ \(no TLS\) as goose_, because goose was not available\.\nTo choose another nick, type:\n {2}\/nick <nick>$/,
   );
 });
 
@@ -358,7 +362,7 @@ test("#181: a 465 ban stops reconnecting, and /connect still works by hand", asy
   irc.sendRaw(":fake.irc 465 $NICK :You are banned from this server (K-lined)");
   await until(() => server().status === "error");
   expect(texts(STATUS_BUFFER).at(-1)).toBe(
-    "You are banned from this server: You are banned from this server (K-lined). honk stopped reconnecting. Type /connect to try again.",
+    "You are banned from this server: You are banned from this server (K-lined).\nhonk stopped reconnecting.\nTo try again, type:\n  /connect",
   );
   m.handleInput("/connect");
   await until(() => server().status === "connected");

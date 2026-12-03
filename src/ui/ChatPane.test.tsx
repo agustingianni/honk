@@ -11,6 +11,7 @@ import { ChatPane } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
+import { describeEnd } from "../irc/replies.ts";
 import { storedMessages } from "../log/scrollback.ts";
 import { dayLabel } from "./dayDivider.ts";
 import { glyphs } from "./glyphs.ts";
@@ -1335,6 +1336,53 @@ test("a draft/multiline message shows each of its lines on a row of its own, und
   expect(rows.map(text)).toEqual(["line 0", "fn main() {", '    println!("hello");', "}", "line 2"]);
   // The rows after the first hang under the text, with no time and no nick.
   expect(rows[2]!.slice(0, rows[2]!.indexOf("│")).trim()).toBe("");
+});
+
+test.each(["system", "error"] as const)(
+  "a %s Line shows each of its lines on a row of its own, under the text, with its indent",
+  async (kind) => {
+    const own = { ...message(1), kind, from: undefined, text: "Something went wrong.\nTo fix it, type:\n  /fix it now" };
+    const screen = await renderLines({ messages: [message(0), own, { ...message(2), from: "duck" }] });
+    const rows = screen.filter((l) => l.includes("│")).map((l) => l.trimEnd());
+    const text = (row: string) => row.slice(row.indexOf("│") + 2);
+    expect(rows.map(text)).toEqual(["line 0", "Something went wrong.", "To fix it, type:", "  /fix it now", "line 2"]);
+    // The rows after the first hang under the text, with no time and no marker.
+    for (const row of rows.slice(2, 4)) expect(row.slice(0, row.indexOf("│")).trim()).toBe("");
+  },
+);
+
+test("a split message of honk's at a narrow width: each line wraps under the text column, with no time or marker", async () => {
+  const fp = "81:A8:20:EC:29:FD:79:2E:C5:98:64:0B:E1:9E:CF:B8:40:89:29:8B:7E:FD:2E:33:F6:01:C8:81:89:34:DC:76";
+  const end = { why: "tls", code: "DEPTH_ZERO_SELF_SIGNED_CERT", fatal: { code: "tls-failed", text: "x", pinnable: true, fingerprint: fp } } as const;
+  const text = describeEnd(end, { host: "127.0.0.1", port: 17430 })!;
+  const pane = await statefulPane({ messages: [{ ...message(1), kind: "error", from: undefined, text }] }, { paneWidth: 50 }, 30);
+  const rows = (await pane.screen()).filter((l) => l.includes("│")).map((l) => l.trimEnd());
+  await pane.destroy();
+  const shown = (row: string) => row.slice(row.indexOf("│") + 2);
+  expect(rows.map(shown)).toEqual([
+    "The TLS certificate of 127.0.0.",
+    "1:17430 was rejected: it is",
+    "self-signed.",
+    "honk stopped reconnecting.",
+    "If this is your own server,",
+    "check that this SHA-256",
+    "fingerprint matches the one on",
+    "the server, then type:",
+    "  /trust 81:A8:20:EC:29:FD:79:",
+    "2E:C5:98:64:0B:E1:9E:CF:B8:40:",
+    "89:29:8B:7E:FD:2E:33:F6:01:C8:",
+    "81:89:34:DC:76",
+    "To trust it at every start, add",
+    "this to the server in your",
+    "config:",
+    '  "tlsFingerprint": "81:A8:20:',
+    "EC:29:FD:79:2E:C5:98:64:0B:E1:",
+    "9E:CF:B8:40:89:29:8B:7E:FD:2E:",
+    '33:F6:01:C8:81:89:34:DC:76"',
+  ]);
+  // Only the first row has the time and the "!": the others hang under the text.
+  expect(rows[0]).toStartWith(" 12:00        ! │");
+  for (const row of rows.slice(1)) expect(row.slice(0, row.indexOf("│")).trim()).toBe("");
 });
 
 describe("asking before a big paste", () => {

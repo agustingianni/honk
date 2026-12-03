@@ -194,7 +194,7 @@ test("a server not in the config keeps its list until honk quits, and /save take
   m.setActive("alpha", "#honk");
   m.handleInput("/ignore spambot");
   await settle();
-  expect(texts("#honk").at(-1)).toBe(`Until honk quits: alpha is not in ${configPath}. Type /save to add it there, with this list.`);
+  expect(texts("#honk").at(-1)).toBe(`Until honk quits: alpha is not in ${configPath}.\nTo add it there, with this list, type:\n  /save`);
   m.handleInput("/save");
   await settle();
   expect(config().servers[0]!.ignore).toEqual(["spambot"]);

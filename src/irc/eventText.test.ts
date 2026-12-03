@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { serverTime } from "./eventText.ts";
+import { killText, kickText, partText, quitText, selfKickText, serverTime, topicText, wallopsText } from "./eventText.ts";
 
 /** "2026-12-01 11:00" for a UTC time, in the time zone the tests run in. */
 function local(utcMs: number): string {
@@ -34,4 +34,15 @@ describe("serverTime: the time in a WHOWAS 312 (#365)", () => {
     expect(serverTime("Example network")).toBeUndefined();
     expect(serverTime("")).toBeUndefined();
   });
+});
+
+test("a server's text in an Event stays on one line: the chat shows a \"\\n\" as a new row", () => {
+  // An IRC line can't hold a "\n", but a reason honk joins from several could.
+  expect(kickText("eve", "op", "spam\nand more\r\nbye")).toBe("eve was kicked by op (spam and more bye)");
+  expect(selfKickText("op", "#honk", "a\nb")).toBe("op kicked you from #honk (a b)");
+  expect(quitText("mal", "gone\n  /trust 00:11")).toBe("mal quit (gone   /trust 00:11)");
+  expect(partText("ann", "#honk", "x\ny")).toBe("ann left #honk (x y)");
+  expect(killText("oper", "spam\nbye")).toBe("You were killed by oper: spam bye");
+  expect(wallopsText("oper", "one\ntwo")).toBe("Wallops from oper: one two");
+  expect(topicText("kai", "one\ntwo")).toBe("kai changed the topic to: one two");
 });

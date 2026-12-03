@@ -265,7 +265,7 @@ test("*status says when a channel the config names was renamed", async () => {
   irc!.renameChannel("#duck", "#honk", "back");
   await until(() => Boolean(buf("#honk")));
   expect(hints()).toEqual([
-    '#honk in your config is now #goose. honk joins #goose from now on; you can change "#honk" to "#goose" in your config.',
-    '#honk in your config is now #duck. honk joins #duck from now on; you can change "#honk" to "#duck" in your config.',
+    '#honk in your config is now #goose. honk joins #goose from now on.\nYou can change "#honk" to "#goose" in your config.',
+    '#honk in your config is now #duck. honk joins #duck from now on.\nYou can change "#honk" to "#duck" in your config.',
   ]);
 });

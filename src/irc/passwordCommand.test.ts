@@ -54,7 +54,7 @@ test("a command that fails stops honk before it connects, and *status says why w
   await connect({ passwordCommand: ["sh", "-c", "echo 'correct horse'; echo 'pass: correct horse is locked' >&2; exit 1"] });
   await until(() => status().some((t) => t.startsWith("Login failed")));
   expect(status().at(-1)).toBe(
-    "Login failed: passwordCommand sh exited with code 1: pass: (hidden) is locked. honk stopped reconnecting. Check the command in your config, or type /connect to run it again.",
+    "Login failed: passwordCommand sh exited with code 1: pass: (hidden) is locked.\nhonk stopped reconnecting.\nCheck the command in your config. To run it again, type:\n  /connect",
   );
   expect(status().join("\n")).not.toContain("correct horse");
   expect(written()).not.toContain("correct horse");
@@ -72,7 +72,7 @@ test("serverPasswordCommand sends its output with PASS, and its error names it",
 
   await connect({ authMethod: undefined, serverPasswordCommand: ["sh", "-c", "exit 3"] });
   await until(() => status().some((t) => t.startsWith("Login failed")));
-  expect(status().at(-1)).toStartWith("Login failed: serverPasswordCommand sh exited with code 3. ");
+  expect(status().at(-1)).toStartWith("Login failed: serverPasswordCommand sh exited with code 3.\n");
 });
 
 /**
