@@ -62,6 +62,7 @@ import { formatSize, offerText, parseDccOffer, rejectText, type DccOffer } from 
 import { FileSend, listenOnPort, openToSend, sendRoute, type LocalFile } from "./send.ts";
 import { DEFAULT_DCC } from "./settings.ts";
 import { DEFAULT_TIMEOUTS, FileReceive, type DccTimeouts, type TransferEnd, waitText } from "./transfer.ts";
+import { command, sentence } from "../messageLines.ts";
 
 /** How many offers show per server in OFFER_WINDOW_MS. More are dropped without a line. */
 export const OFFER_BURST = 3;
@@ -78,9 +79,9 @@ const MAX_SENDING = 3;
 const SHOWN_NAME = 80;
 
 /** Which key turns DCC on. */
-const ENABLE_HINT = 'To allow it, set "dcc": { "enabled": true } in your config.';
+const ENABLE_HINT = "To allow it, add this to your config:" + command('"dcc": { "enabled": true }');
 /** Says that DCC is off, and which key turns it on. */
-const DCC_OFF = `DCC is off. ${ENABLE_HINT}`;
+const DCC_OFF = `DCC is off.\n${ENABLE_HINT}`;
 
 /** A line that /dcc shows. */
 export interface Reply {
@@ -219,7 +220,7 @@ export class Dcc {
       const what = parsed.ok && type === "SEND" ? `${describe(parsed.offer)} over DCC` : type === "CHAT" ? "a DCC chat" : "a file over DCC";
       return this.host.show(
         serverId,
-        `${nick} offered ${what}. DCC is off: accepting would show ${nick} your IP address. ${ENABLE_HINT}`,
+        `${nick} offered ${what}. DCC is off: accepting would show ${nick} your IP address.\n${ENABLE_HINT}`,
         "system",
       );
     }
@@ -228,7 +229,7 @@ export class Dcc {
     }
     const offer = parsed.offer;
     const why = this.refusal(offer);
-    if (why) return this.host.show(serverId, `honk refused ${describe(offer, false)} from ${nick}: ${why}.`, "system");
+    if (why) return this.host.show(serverId, `honk refused ${describe(offer, false)} from ${nick}: ${sentence(why)}`, "system");
     this.prune();
     if (this.waiting.length >= MAX_PENDING) this.waiting.shift();
     const id = this.nextId++;
@@ -456,7 +457,7 @@ export class Dcc {
     const route = sendRoute(this.settings, this.host.localAddress(serverId));
     // The path you typed, whole: shown() would cut a long one.
     const typed = withoutControls(path);
-    if ("error" in route) return say(`Can't send ${typed}: ${route.error}.`, "error");
+    if ("error" in route) return say(`Can't send ${typed}: ${sentence(route.error)}`, "error");
     let file: LocalFile;
     try {
       file = openToSend(path);
@@ -527,7 +528,7 @@ export class Dcc {
         this.running.delete(id);
         if (end.ok) return show(`Sent ${name} to ${to} (${sizeAndSpeed(size, send.rate)}).`);
         // Not shown(), which would cut it: the reason is honk's own text, with names cleaned.
-        show(`${name} was not sent to ${to}: ${withoutControls(end.reason)}.`, "error");
+        show(`${name} was not sent to ${to}: ${sentence(withoutControls(end.reason))}`, "error");
       },
     });
     return send;

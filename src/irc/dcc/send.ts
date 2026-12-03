@@ -30,6 +30,7 @@ import type { DccSettings } from "../../types.ts";
 import { addressScope, unmapped } from "../../net/addressScope.ts";
 import { closeQuietly, safeFileName } from "./fileName.ts";
 import { dccConnect, DEFAULT_TIMEOUTS, type DccTimeouts, type TransferEnd, waitText, watchIdle } from "./transfer.ts";
+import { command } from "../messageLines.ts";
 
 /** A file open for sending. */
 export interface LocalFile {
@@ -132,7 +133,7 @@ export function sendRoute(settings: Pick<DccSettings, "publicAddress" | "passive
   }
   if (!own) {
     return passive === "never"
-      ? { error: 'honk does not know your IP address. Set "publicAddress" in "dcc" in your config' }
+      ? { error: 'honk does not know your IP address.\nAdd your public IP address to "dcc" in your config:' + command('"publicAddress": "<your IP address>"') }
       : { passive: true, address: NO_ADDRESS, why: "honk does not know your IP address" };
   }
   // The range alone: own is an address of this computer, which addressScope calls loopback.

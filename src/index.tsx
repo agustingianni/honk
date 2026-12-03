@@ -88,6 +88,8 @@ interface HotState {
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
+  /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
+  dcc?: boolean;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -328,6 +330,7 @@ if (!g.__ircHot) {
     keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
+    dcc: config.dcc?.enabled ?? false,
   };
   g.__ircHot = hot;
 }
@@ -354,6 +357,7 @@ hot.root.render(
     logSearch={hot.logSearch}
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
+    dcc={hot.dcc}
     copyText={hot.copyText}
   />,
 );

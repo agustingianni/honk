@@ -8,7 +8,7 @@ import net from "node:net";
 import tls from "node:tls";
 import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { hostPort } from "../../connectTarget.ts";
-import { PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
+import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
 
 export interface Target {
   readonly host: string;
@@ -70,6 +70,12 @@ const CLOSE_GRACE_MS = 1_000;
 export function errorCode(e: unknown): string | undefined {
   if (!e || typeof e !== "object" || !("code" in e)) return undefined;
   return typeof e.code === "string" ? e.code : undefined;
+}
+
+/** The peer, or a proxy on the way, closed the socket hard: ECONNRESET or EPIPE. */
+export function isReset(e: unknown): boolean {
+  const code = errorCode(e);
+  return code === "ECONNRESET" || code === "EPIPE";
 }
 
 /**
@@ -230,7 +236,13 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   }
   // handshake() checks for an abort; without TLS, open() does.
   if (!tlsOptions) return raw;
-  return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true);
+  // See PROXY_CLOSED_SILENTLY; Session's silentProxy does the same for plain text. Not
+  // mayBePlainText, so no probe through the same proxy. A byte from the server means the
+  // proxy did reach it.
+  const replied = raw.bytesRead;
+  return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true).catch((e: unknown) => {
+    throw !signal.aborted && raw.bytesRead === replied && isReset(e) ? proxyError(PROXY_CLOSED_SILENTLY) : e;
+  });
 }
 
 /** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */

@@ -1,4 +1,11 @@
-import type { CliRenderer, MouseEvent, MousePointerStyle, Selection, TextRenderable } from "@opentui/core";
+import {
+  type CliRenderer,
+  MouseButton,
+  type MouseEvent,
+  type MousePointerStyle,
+  type Selection,
+  type TextRenderable,
+} from "@opentui/core";
 import { useRenderer, type BoxProps } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { indexAtCell } from "./display.ts";
@@ -102,6 +109,14 @@ export function isPlainClick(renderer: CliRenderer, event: MouseEvent): boolean 
 }
 
 /**
+ * True for a press that opens a menu of actions (#27): the right button, with any
+ * modifier. It acts on mouse down, since the right button starts no text selection.
+ */
+export function isMenuPress(event: MouseEvent): boolean {
+  return event.button === MouseButton.RIGHT;
+}
+
+/**
  * Shows the hand pointer while `hovered` is true. `clear` sets it back to
  * false on the renderer's "blur".
  */
@@ -132,7 +147,7 @@ type ClickableProps = Omit<BoxProps, "onMouseOver" | "onMouseOut" | "onMouseMove
  * A box that shows it can be clicked: under the mouse, it gets `hoverColor`
  * and the terminal shows the hand pointer. Terminals without the pointer
  * escape (OSC 22) ignore it. A box without `onMouseDown` or `onMouseUp` does
- * nothing on a click (your own nick), so it gets no hover look.
+ * nothing on a click, so it gets no hover look.
  */
 export function Clickable({ hoverColor, children, ...props }: ClickableProps) {
   const [mouseOver, setMouseOver] = useState(false);
@@ -359,6 +374,8 @@ export interface NameActions {
   findNick: (word: string) => string | undefined;
   /** Opens a DM with `nick`. */
   openNick: (nick: string) => void;
+  /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
+  nickMenu?: (nick: string) => void;
   /** Joins `channel`, or switches to it when honk is in it already. */
   openChannel: (channel: string) => void;
 }
@@ -401,7 +418,10 @@ type NameTextProps = {
  * A line of chat whose nicks and channel names work like links: under the
  * mouse a name is underlined and the pointer is a hand, and a plain click
  * opens a DM with the nick or joins the channel. The text is drawn as usual,
- * not as terminal links, so the terminal's own Cmd+click never sees them.
+ * not as terminal links, so the terminal's own Cmd+click never sees them. A
+ * right-click on a nick opens its actions (`names.nickMenu`, #27) at once: the
+ * right button selects no text, and the menu only lists actions, so it needs
+ * none of the guards below.
  *
  * Names come from other people's messages, so a click guards like LinkArea:
  * the same name must be under the mouse at press and at release, a click that
@@ -442,7 +462,12 @@ export function NameText({
       onMouseOut={clear}
       onMouseDown={(event) => {
         open.cancel();
-        pressed.current = at(event);
+        const name = at(event);
+        if (isMenuPress(event)) {
+          if (name?.kind === "nick") names.nickMenu?.(name.name);
+          return;
+        }
+        pressed.current = name;
       }}
       onMouseUp={(event) => {
         const before = pressed.current;

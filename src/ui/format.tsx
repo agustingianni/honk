@@ -399,9 +399,13 @@ export function FormattedText({
   return <Segments segments={segments} defaultFg={defaultFg} forceItalic={forceItalic} />;
 }
 
-/** `text` without mIRC formatting codes, split into plain runs and URLs. For LinkedText. */
+/**
+ * `text` without mIRC formatting codes, split into plain runs and URLs. For LinkedText.
+ * A "\n" stays a line break, as in a chat line (see parseLines): honk's own long
+ * messages put the fix, such as a command, on a line of its own.
+ */
 export function plainSegments(text: string): { text: string; href?: string }[] {
-  return parseIrcText(text).map(({ text, href }) => (href ? { text, href } : { text }));
+  return parseIrcText(text, { lineBreaks: true }).map(({ text, href }) => (href ? { text, href } : { text }));
 }
 
 /**

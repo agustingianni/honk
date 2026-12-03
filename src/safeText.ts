@@ -23,6 +23,17 @@ export function withoutControls(text: string): string {
 }
 
 /**
+ * `text` on one row: each line break becomes a space. For a server's text inside one of
+ * honk's own messages, where a "\n" starts a new line: a reason with a "\n" in it could
+ * show a line that looks like honk's own advice, such as a /trust command.
+ *
+ *   oneLine("K-lined\r\nfor spam") -> "K-lined for spam"
+ */
+export function oneLine(text: string): string {
+  return text.replace(/\r\n|[\r\n]/g, " ");
+}
+
+/**
  * Prints a line to stdout before or after the TUI. honk prints only through say and
  * sayError: a line may hold a link a web page wrote, or a name from the network.
  */

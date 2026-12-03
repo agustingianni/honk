@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { compileIgnoreList, type IgnoreType, ignoreTypeOf, isIgnored, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
+import { compileIgnoreList, hasMask, type IgnoreType, ignoreTypeOf, isIgnored, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import type { Casemapping } from "./names.ts";
 
 const ignored = (list: string[], source: string, type: IgnoreType, mapping: Casemapping = "rfc1459") =>
@@ -88,4 +88,11 @@ describe("the list", () => {
     expect(silenceMask("bob!~b")).toBe("bob!~b@*");
     expect(silenceMask("*!*@h")).toBe("*!*@h");
   });
+});
+
+test("hasMask finds an entry by its mask, in the server's case, with or without types", () => {
+  expect(hasMask(["Bob[ ctcp", "eve"], "bob{", "rfc1459")).toBe(true);
+  expect(hasMask(["eve"], "eve", "rfc1459")).toBe(true);
+  // A host mask that matches bob is not an entry for "bob": /unignore bob would refuse.
+  expect(hasMask(["*!*@1.2.3.4"], "bob", "rfc1459")).toBe(false);
 });

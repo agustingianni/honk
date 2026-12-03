@@ -19,7 +19,7 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
-import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
+import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, splitLastWord } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
@@ -55,6 +55,8 @@ interface ChatPaneProps {
   confirmPaste?: (lines: string[]) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
+  /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
+  onNickMenu?: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
   onJoinChannel: (channel: string) => void;
   /**
@@ -361,7 +363,11 @@ export const MessageRow = memo(function MessageRow({
     }
   }
 
-  if (highlighted) bg = theme.bgOverlaySel;
+  if (highlighted) {
+    bg = theme.bgOverlaySel;
+    // Plain text is too faint on the selection in some themes: bright, as in the omnibox (#73).
+    if (textFg === theme.fgPrimary) textFg = theme.fgBright;
+  }
 
   // After the message, so its words are not names.
   const notSent = msg.delivery === "failed" && <span fg={theme.red}> (not sent)</span>;
@@ -388,7 +394,14 @@ export const MessageRow = memo(function MessageRow({
             {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
             <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
               {clickableNick && names ? (
-                <NickLabel nick={clickableNick} width={nickRoom} mark={mark} color={labelFg} onSelect={names.openNick} />
+                <NickLabel
+                  nick={clickableNick}
+                  width={nickRoom}
+                  mark={mark}
+                  color={labelFg}
+                  onSelect={names.openNick}
+                  onMenu={names.nickMenu}
+                />
               ) : (
                 <text fg={labelFg}>
                   {mark && <span fg={theme.fgDim}>{mark}</span>}
@@ -438,7 +451,9 @@ export const MessageRow = memo(function MessageRow({
 /**
  * A sender's nick in the chat log. It is underlined under the mouse, and a
  * click opens a DM with them. It opens on mouse up, and only for a plain
- * click, so a drag that starts on the nick still selects text to copy.
+ * click, so a drag that starts on the nick still selects text to copy. A
+ * right-click opens their actions (`onMenu`) on mouse down: the right button
+ * starts no selection.
  */
 function NickLabel({
   nick,
@@ -446,6 +461,7 @@ function NickLabel({
   mark,
   color,
   onSelect,
+  onMenu,
 }: {
   nick: string;
   /** The cells the nick gets: a longer nick is cut. */
@@ -454,11 +470,15 @@ function NickLabel({
   mark: string;
   color: string;
   onSelect: (nick: string) => void;
+  onMenu?: (nick: string) => void;
 }) {
   const renderer = useRenderer();
   const shown = truncate(nick, width);
   return (
     <Clickable
+      onMouseDown={(event) => {
+        if (isMenuPress(event)) onMenu?.(nick);
+      }}
       onMouseUp={(event) => {
         if (isPlainClick(renderer, event)) onSelect(nick);
       }}
@@ -484,6 +504,7 @@ export function ChatPane({
   onPasteLines,
   confirmPaste,
   onSelectUser,
+  onNickMenu,
   onJoinChannel,
   onCompleteChannel,
   onOpenLink = openLink,
@@ -830,8 +851,8 @@ export function ChatPane({
     return nicks.byKey.get(key(word));
   }, []);
   const names = useMemo(
-    (): NameActions => ({ findNick, openNick: onSelectUser, openChannel: onJoinChannel }),
-    [findNick, onSelectUser, onJoinChannel],
+    (): NameActions => ({ findNick, openNick: onSelectUser, nickMenu: onNickMenu, openChannel: onJoinChannel }),
+    [findNick, onSelectUser, onNickMenu, onJoinChannel],
   );
 
   const jumpToBottom = () => scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);

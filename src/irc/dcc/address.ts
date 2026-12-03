@@ -15,6 +15,7 @@
 
 import type { Interfaces } from "../../net/ip.ts";
 import { addressScope } from "../../net/addressScope.ts";
+import { command } from "../messageLines.ts";
 
 /**
  * Why honk does not connect to `address`:`port` for an offer, or undefined when it may.
@@ -23,16 +24,16 @@ import { addressScope } from "../../net/addressScope.ts";
  * receive that way. The answer to a passive offer of yours passes the same check (dcc.ts).
  *
  *   refusal("8.8.8.8", 5000, false)     -> undefined
- *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network. To allow ..."
+ *   refusal("192.168.1.1", 5000, false) -> "192.168.1.1 is an address on a private network.\nTo allow ..."
  *   refusal("8.8.8.8", 22, false)       -> "port 22 is below 1024"
  */
 export function refusal(address: string, port: number, allowLan: boolean, interfaces?: Interfaces): string | undefined {
   const scope = addressScope(address, interfaces);
   if (scope === "blocked") return `${address} is a reserved, multicast or tunnel address`;
   if (scope === "linklocal") return `${address} is a link-local address, which no DCC sender uses`;
-  const lanHint = 'To allow those, set "allowLan": true in "dcc" in your config';
-  if (scope === "lan" && !allowLan) return `${address} is an address on a private network. ${lanHint}`;
-  if (scope === "loopback" && !allowLan) return `${address} is this computer. ${lanHint}`;
+  const lanHint = 'To allow those, add this to "dcc" in your config:' + command('"allowLan": true');
+  if (scope === "lan" && !allowLan) return `${address} is an address on a private network.\n${lanHint}`;
+  if (scope === "loopback" && !allowLan) return `${address} is this computer.\n${lanHint}`;
   if (port === 0) return "it asks for passive DCC, which honk does not support yet";
   if (port < 1024) return `port ${port} is below 1024`;
   return undefined;

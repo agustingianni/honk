@@ -374,14 +374,14 @@ test("/history says so when the server has only the Lines on screen", async () =
   expect(texts("#honk").filter((t) => t === "only line")).toHaveLength(1);
 });
 
-test("a rejected SASL login is one line that says what to do", async () => {
+test("a rejected SASL login is one message that says what to do", async () => {
   irc.rejectSasl = true;
   await connect({ password: "wrong" });
   await until(() => server().status === "error");
   await Bun.sleep(100);
   const errors = server().buffers["*status"]!.messages.filter((x) => x.kind === "error");
   expect(errors.map((x) => x.text)).toEqual([
-    "Login failed: the server rejected the account name or password. honk stopped reconnecting. Check the account and password in your config, then start honk again.",
+    "Login failed: the server rejected the account name or password.\nhonk stopped reconnecting.\nCheck the account and password in your config, then start honk again.",
   ]);
 });
 
