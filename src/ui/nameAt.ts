@@ -36,43 +36,40 @@ export function nameAt(
   index: number,
   findNick: (word: string) => string | undefined,
 ): NameInText | undefined {
-  if (index < 0 || index >= text.length) return undefined;
+  if (index < 0 || index >= text.length || CHANNEL_END.test(text[index]!)) return undefined;
   let start = index;
   let end = index;
   while (start > 0 && !CHANNEL_END.test(text[start - 1]!)) start--;
   while (end < text.length && !CHANNEL_END.test(text[end]!)) end++;
-  let name: NameInText | undefined;
-  if (isChannelWord(text, start, end)) {
-    name = channelIn(text, start, end);
-  } else {
-    if (!NICK_CHAR.test(text[index]!)) return undefined;
-    start = index;
-    end = index;
-    while (start > 0 && NICK_CHAR.test(text[start - 1]!)) start--;
-    while (end < text.length && NICK_CHAR.test(text[end]!)) end++;
-    name = nickIn(text, start, end, findNick);
-  }
-  return name && index >= name.start && index < name.end ? name : undefined;
+  return namesIn(text, findNick, start, end).find((name) => index >= name.start && index < name.end);
 }
 
 /**
- * Every nick and channel name in `text`, in order, as `nameAt` finds them. It looks
- * at each word and each run of nick characters once, so a long word costs little.
+ * Every nick and channel name in `text`, in order, as `nameAt` finds them, from
+ * `from` up to `to` (the whole text by default). It looks at each word and each
+ * run of nick characters once, so a long word costs little.
  *
  *   namesIn("alice: join #rust", findNick)  -> alice (nick), #rust (channel)
  */
-export function namesIn(text: string, findNick: (word: string) => string | undefined): NameInText[] {
+export function namesIn(
+  text: string,
+  findNick: (word: string) => string | undefined,
+  from = 0,
+  to = text.length,
+): NameInText[] {
   const out: NameInText[] = [];
-  let start = 0;
-  while (start < text.length) {
+  let start = from;
+  while (start < to) {
     if (CHANNEL_END.test(text[start]!)) {
       start++;
       continue;
     }
     let end = start;
-    while (end < text.length && !CHANNEL_END.test(text[end]!)) end++;
-    if (isChannelWord(text, start, end)) {
-      const channel = channelIn(text, start, end);
+    while (end < to && !CHANNEL_END.test(text[end]!)) end++;
+    let hash = start;
+    while (hash < end && OPENERS.includes(text[hash]!)) hash++;
+    if (text[hash] === "#") {
+      const channel = channelIn(text, hash, end);
       if (channel) out.push(channel);
     } else {
       // A nick character is never a space or a comma, so each run stays inside the word.
@@ -93,22 +90,14 @@ export function namesIn(text: string, findNick: (word: string) => string | undef
   return out;
 }
 
-/** Whether the word from `start` to `end` is a channel name, after its OPENERS: "(#rust)" is. */
-function isChannelWord(text: string, start: number, end: number): boolean {
-  while (start < end && OPENERS.includes(text[start]!)) start++;
-  return text[start] === "#";
-}
-
-/** The channel name in a word that isChannelWord, without the punctuation around it. */
+/** The channel name from the "#" at `start` to the end of its word, without the punctuation after it. */
 function channelIn(text: string, start: number, end: number): NameInText | undefined {
-  while (OPENERS.includes(text[start]!)) start++;
   while (end > start && CLOSERS.includes(text[end - 1]!)) end--;
   if (text.slice(end - 2, end) === "'s" && end - 2 > start) end -= 2;
   const name = text.slice(start, end);
   if (/^#+\d*$/.test(name)) return undefined;
   return { kind: "channel", name, start, end };
 }
-
 /** The nick that the run of nick characters from `start` to `end` is, if `findNick` knows it. */
 function nickIn(
   text: string,

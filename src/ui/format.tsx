@@ -359,49 +359,60 @@ export interface TextRange {
  * ends inside. A range outside the text changes nothing.
  */
 export function underlineRange(segments: FormattedSegment[], range: TextRange): FormattedSegment[] {
-  const out: FormattedSegment[] = [];
-  let at = 0;
-  for (const seg of segments) {
-    const from = Math.max(range.start - at, 0);
-    const to = Math.min(range.end - at, seg.text.length);
-    at += seg.text.length;
-    if (from >= to) {
-      out.push(seg);
-      continue;
-    }
-    if (from > 0) out.push({ ...seg, text: seg.text.slice(0, from) });
-    out.push({ ...seg, text: seg.text.slice(from, to), underline: true });
-    if (to < seg.text.length) out.push({ ...seg, text: seg.text.slice(to) });
-  }
-  return out;
+  return patchRanges(segments, [{ ...range, patch: { underline: true } }]);
 }
 
 /**
- * Gives each range its color, counted in the shown text as in underlineRange. Text
- * the sender colored (its text or its background), links, and monospace text keep
- * their own color.
+ * Gives each range its color, counted in the shown text as in underlineRange. The
+ * ranges are in order and do not overlap, as namesIn returns them. Text the sender
+ * colored (its text or its background), links, and monospace text keep their own color.
  */
 export function colorRanges(
   segments: FormattedSegment[],
   ranges: readonly (TextRange & { fg: string })[],
 ): FormattedSegment[] {
-  let out = segments;
-  for (const range of ranges) {
-    const next: FormattedSegment[] = [];
-    let at = 0;
-    for (const seg of out) {
-      const from = Math.max(range.start - at, 0);
-      const to = Math.min(range.end - at, seg.text.length);
-      at += seg.text.length;
-      if (from >= to || seg.fg !== undefined || seg.bg !== undefined || seg.href || seg.monospace) {
-        next.push(seg);
-        continue;
-      }
-      if (from > 0) next.push({ ...seg, text: seg.text.slice(0, from) });
-      next.push({ ...seg, text: seg.text.slice(from, to), fg: range.fg });
-      if (to < seg.text.length) next.push({ ...seg, text: seg.text.slice(to) });
+  return patchRanges(
+    segments,
+    ranges.map(({ start, end, fg }) => ({ start, end, patch: { fg } })),
+    (seg) => seg.fg !== undefined || seg.bg !== undefined || seg.href !== undefined || seg.monospace === true,
+  );
+}
+
+/**
+ * Sets the fields of each range's `patch` on its characters, splitting the segments a
+ * range starts or ends inside, in one pass. The ranges are in order and do not overlap.
+ * A segment that `keep` returns true for, or that no range touches, stays as it is.
+ */
+function patchRanges(
+  segments: FormattedSegment[],
+  ranges: readonly (TextRange & { patch: Partial<FormattedSegment> })[],
+  keep: (seg: FormattedSegment) => boolean = () => false,
+): FormattedSegment[] {
+  if (ranges.length === 0) return segments;
+  const out: FormattedSegment[] = [];
+  let at = 0;
+  let r = 0;
+  for (const seg of segments) {
+    const segStart = at;
+    const segEnd = at + seg.text.length;
+    at = segEnd;
+    while (r < ranges.length && ranges[r]!.end <= segStart) r++;
+    if (keep(seg) || r === ranges.length || ranges[r]!.start >= segEnd) {
+      out.push(seg);
+      continue;
     }
-    out = next;
+    let pos = segStart;
+    for (; r < ranges.length && ranges[r]!.start < segEnd; r++) {
+      const range = ranges[r]!;
+      const from = Math.max(range.start, segStart);
+      const to = Math.min(range.end, segEnd);
+      if (from > pos) out.push({ ...seg, text: seg.text.slice(pos - segStart, from - segStart) });
+      out.push({ ...seg, text: seg.text.slice(from - segStart, to - segStart), ...range.patch });
+      pos = to;
+      // A range that goes on into the next segment is not done.
+      if (range.end > segEnd) break;
+    }
+    if (pos < segEnd) out.push({ ...seg, text: seg.text.slice(pos - segStart) });
   }
   return out;
 }
