@@ -24,7 +24,7 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
 import type { ChatMessage, ImageProtocol } from "../types.ts";
-import { Clickable, DOUBLE_CLICK_MS, type GuardedHandlers, LEFT_BUTTON, useGuardedClick } from "./Clickable.tsx";
+import { Clickable, type GuardedHandlers, LEFT_BUTTON, useBackdropClose, useGuardedClick } from "./Clickable.tsx";
 import { borderProps, cellWidth, truncate } from "./display.ts";
 import { plainSegments } from "./format.tsx";
 
@@ -309,13 +309,7 @@ export function ImageOverlay({
     if (asking && (key.name === "return" || key.name === "enter")) setAsking(false);
     else onClose();
   });
-  const guarded = useGuardedClick();
-  // A click right after the box opens is not meant for it: the second half of a
-  // double-click, should any path open the box on the first click.
-  const openedAt = useRef(performance.now());
-  const clickClose = () => {
-    if (performance.now() - openedAt.current >= DOUBLE_CLICK_MS) onClose();
-  };
+  const backdrop = useBackdropClose(onClose, { button: LEFT_BUTTON });
   const renderer = useRenderer();
   // The terminal reports its pixel size after a start or a resize, without a React
   // render. Look again a few times while it has not answered.
@@ -377,7 +371,7 @@ export function ImageOverlay({
       zIndex={200}
       alignItems="center"
       justifyContent="center"
-      {...guarded(LEFT_BUTTON, "image overlay", clickClose)}
+      {...backdrop}
     >
       <box
         width={width}

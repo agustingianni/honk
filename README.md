@@ -487,7 +487,7 @@ and paste it into honk with `/connect`, which takes the same links:
 | Ctrl+C | Quit. With text selected, copy it and clear the selection instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
-runs it, and Esc closes the omnibox.
+runs it, and Esc closes the omnibox. A click outside the omnibox closes it too, and does nothing else.
 
 Ctrl+X is the leader key: press it, let go, then press the second key. Ctrl+X W
 closes the buffer, and Ctrl+X 1 goes to pin 1. While honk waits for the second
