@@ -226,8 +226,10 @@ const STS_REFRESH_MS = 3_600_000;
 const STS_MIN_WRITE_MS = 60_000;
 
 /**
- * How long a held link must stay open, with lines but no CAP reply, to count as a
- * server that ignores CAP. ircd 2.11 keeps it 90 s; a quick drop is something else.
+ * How long a link must stay open, with lines but no CAP reply, to count as a server
+ * that ignores CAP. ircd 2.11 keeps it 90 s; a quick drop is something else. On a held
+ * link, the second such attempt in a row stops honk. On a link with a server password
+ * that may go out, the next attempt sends PASS without waiting for CAP LS (#514).
  */
 const IGNORED_CAP_MS = 30_000;
 
@@ -451,8 +453,8 @@ export class Session implements Disposable {
   private current: AbortController | undefined;
   private attempt: Attempt | undefined;
   private failures = 0;
-  /** The last attempt's held link ignored CAP (Registration.ignoredCap). */
-  private lastIgnoredCap = false;
+  /** The last attempt's link ignored CAP (Registration.capUnanswered), and if it was held. */
+  private lastIgnoredCap: "held" | "plain" | undefined;
   private attempts = 0;
   private fences = 0;
   private lives = 0;
@@ -639,7 +641,7 @@ export class Session implements Disposable {
   /** Starts connecting. A manual connect also starts the backoff over. */
   connect(): void {
     this.failures = 0;
-    this.lastIgnoredCap = false;
+    this.lastIgnoredCap = undefined;
     // A person asked: an sts port from a CAP LS in this Session (never stored, as it
     // came on a plain link) can't keep honk on a dead port. A stored policy still holds.
     this.upgrade = undefined;
@@ -1097,6 +1099,7 @@ export class Session implements Disposable {
       ...(sasl ? { sasl } : {}),
       ...(away ? { away } : {}),
       ...(password.hold ? { plaintextHold: password.hold } : {}),
+      ...(this.lastIgnoredCap ? { capIgnored: true } : {}),
     });
     const rate = this.o.rate === false ? undefined : (this.o.rate ?? DEFAULT_RATE);
     const window = this.o.window === false ? undefined : (this.o.window ?? DEFAULT_WINDOW);
@@ -1501,10 +1504,11 @@ export class Session implements Disposable {
   private end(ac: AbortController, { why, fatal, code, delay }: Ending): void {
     if (ac.signal.aborted || ac !== this.current) return;
     const a = this.attempt;
-    const ignored = a && this.clock.now() - a.openedAt >= IGNORED_CAP_MS ? a.reg.ignoredCap : undefined;
-    // The second attempt in a row that ignored CAP stops honk.
-    if (ignored && this.lastIgnoredCap) fatal ??= ignored;
-    this.lastIgnoredCap = ignored !== undefined;
+    const long = a !== undefined && this.clock.now() - a.openedAt >= IGNORED_CAP_MS;
+    const ignored = long ? a.reg.ignoredCap : undefined;
+    // The second held attempt in a row that ignored CAP stops honk.
+    if (ignored && this.lastIgnoredCap === "held") fatal ??= ignored;
+    this.lastIgnoredCap = long && a.reg.capUnanswered ? (ignored ? "held" : "plain") : undefined;
     // A kept password that the server refuses may have changed since: read it again and
     // retry at once. A password just read that fails stops honk, as any wrong password.
     if ((fatal?.code === "sasl-failed" || fatal?.code === "password-refused") && this.passwordsRead === "kept" && this.readsPasswords) {
