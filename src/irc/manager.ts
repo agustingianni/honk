@@ -2109,7 +2109,8 @@ export class IrcManager {
     // tags keep it up to date after that. Not shown: see onWhoRow. Without away-notify
     // and BOT=, the reply would change nothing.
     if (session.caps.has("away-notify") || session.isupport.has("BOT")) {
-      session.send("WHO", whoQuery(channel, session.isupport.has("WHOX")));
+      // On the background lane, as History: it waits behind the lines you type.
+      session.send("WHO", whoQuery(channel, session.isupport.has("WHOX")), { lane: "background" });
     }
     if (session.caps.has("draft/chathistory")) {
       const held = buf?.messages.some((m) => m.logId !== undefined) === true;

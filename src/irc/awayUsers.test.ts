@@ -130,3 +130,20 @@ test("without away-notify and BOT=, honk sends no WHO after the join: the reply 
   await until(() => honk().messages.some((x) => x.text === "done"));
   expect(irc.received.filter((l) => l.command === "WHO")).toEqual([]);
 });
+
+test("the WHO after a join waits behind the lines you type, as History does", async () => {
+  irc = await FakeIrcd.start();
+  // No SAFERATE: honk paces its lines with a token bucket.
+  irc.safeRate = false;
+  await start(irc);
+  // Use up the token bucket (5 at once, then 1 a second), so the next lines wait.
+  for (let i = 1; i <= 5; i++) m.handleInput(`/msg alice early ${i}`);
+  m.handleInput("/join #rust");
+  await until(() => Boolean(server().buffers["#rust"]), 5000);
+  m.handleInput("/msg alice typed after the join");
+  await until(() => irc.received.some((l) => l.command === "WHO" && l.params[0] === "#rust"), 8000);
+  await until(() => irc.received.some((l) => l.raw === "PRIVMSG alice :typed after the join"), 8000);
+  const order = irc.received.map((l) => l.raw);
+  expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeGreaterThan(-1);
+  expect(order.indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order.indexOf("WHO #rust"));
+}, 15000);
