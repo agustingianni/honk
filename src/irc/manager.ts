@@ -4699,12 +4699,13 @@ export class IrcManager {
 
   /**
    * Runs a slash command ("/join #x", "/connect") on a server that may not be the active
-   * one, as if typed in its *status. The omnibox uses it for rows such as "Join #x on beta".
+   * one, as if typed in its `buffer` (its *status when left out). The omnibox uses it for
+   * rows such as "Join #x on beta", and "Kick alice" in the channel she was clicked in.
    * Replies go to the buffer you are in, named after the server, so you see them.
    */
-  runCommandOn(serverId: string, line: string): "quit" | "refused" | void {
+  runCommandOn(serverId: string, line: string, buffer = STATUS_BUFFER): "quit" | "refused" | void {
     if (!this.servers.has(serverId) || !line.startsWith("/")) return;
-    return this.commands.run(line.slice(1), { serverId, buffer: STATUS_BUFFER });
+    return this.commands.run(line.slice(1), { serverId, buffer });
   }
 
 }

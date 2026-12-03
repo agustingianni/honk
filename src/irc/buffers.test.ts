@@ -4,6 +4,7 @@ import {
   addBuffer,
   bufferKey,
   createBuffer,
+  isChannelOperator,
   makeMessage,
   MAX_MESSAGES,
   mergeBuffers,
@@ -126,5 +127,24 @@ describe("makeMessage", () => {
     const far = Date.parse("2099-01-01T00:00:00Z");
     const ahead = makeMessage("message", "hi", { tags: { time, timeFromServer: false, serverTime: far } });
     expect([ahead.timestamp, ahead.timeFromServer, ahead.serverTime]).toEqual([new Date(time), undefined, new Date(far)]);
+  });
+});
+
+describe("isChannelOperator", () => {
+  const inRust = (prefix: string, extra: Partial<ServerState> = {}) =>
+    testServer("lab", [testBuffer("#rust", { users: [{ prefix, nick: "Goose" }, { prefix: "@", nick: "alice" }] })], extra);
+
+  test("is true for @ and the ranks above it, false for + and %", () => {
+    const owners = { modeSyntax: { prefix: "(qaohv)~&@%+", chanmodes: "" } };
+    expect(isChannelOperator(inRust("@"), "#rust")).toBe(true);
+    expect(isChannelOperator(inRust("~", owners), "#rust")).toBe(true);
+    expect(isChannelOperator(inRust("%", owners), "#rust")).toBe(false);
+    expect(isChannelOperator(inRust("+"), "#rust")).toBe(false);
+    expect(isChannelOperator(inRust(""), "#rust")).toBe(false);
+  });
+
+  test("finds your nick in any case, and is false outside a channel", () => {
+    expect(isChannelOperator(inRust("@"), "#RUST")).toBe(true);
+    expect(isChannelOperator(inRust("@"), "#go")).toBe(false);
   });
 });

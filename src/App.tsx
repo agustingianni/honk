@@ -16,7 +16,7 @@ import { useGrowingWidth, type WidthSeen } from "./ui/useGrowingWidth.ts";
 import { ContextView } from "./ui/ContextView.tsx";
 import { Compact, isCompact, setWidthMethod } from "./ui/display.ts";
 import { Nicklist, nicklistWidth } from "./ui/Nicklist.tsx";
-import { type ChannelsOpen, Omnibox, recentKey } from "./ui/Omnibox.tsx";
+import { type ChannelsOpen, type NickMenu, Omnibox, recentKey } from "./ui/Omnibox.tsx";
 import { canListChannels } from "./ui/channelSearch.ts";
 import { NICKLIST_MIN, panelLayout, panelsFit, SIDEBAR_MIN } from "./ui/panelWidths.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
@@ -78,6 +78,8 @@ interface OmniboxOpen {
   hitId?: number;
   /** Open on a Server's Channel list (Alt+L, /list). */
   channels?: ChannelsOpen;
+  /** Open on the actions for a nick that was right-clicked (#27). */
+  nick?: NickMenu;
 }
 
 /**
@@ -281,8 +283,8 @@ export function App({
     [manager, openChannels],
   );
   const runCommandOn = useCallback(
-    (serverId: string, command: string) => {
-      if (manager.runCommandOn(serverId, command) === "quit") quit();
+    (serverId: string, command: string, buffer?: string) => {
+      if (manager.runCommandOn(serverId, command, buffer) === "quit") quit();
     },
     [manager, quit],
   );
@@ -465,6 +467,14 @@ export function App({
     },
     [manager, activeServerId],
   );
+  const activeBufferName = activeBuffer?.name;
+  /** A right-click on a nick in the Buffer on screen: the omnibox with its actions (#27). */
+  const nickMenu = useCallback(
+    (nick: string) => {
+      if (activeServerId && activeBufferName) openOmnibox({ nick: { serverId: activeServerId, buffer: activeBufferName, nick } });
+    },
+    [openOmnibox, activeServerId, activeBufferName],
+  );
   const joinChannel = useCallback(
     (channel: string) => {
       if (activeServerId) manager.openChannel(activeServerId, channel);
@@ -567,6 +577,7 @@ export function App({
                 onPasteLines={pasteLines}
                 confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
+                onNickMenu={nickMenu}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}
                 onLoadOlder={loadOlder}
@@ -586,6 +597,7 @@ export function App({
                   myAway={activeServer?.away !== undefined}
                   casemapping={casemappingOf(activeServer)}
                   onSelectUser={selectUser}
+                  onNickMenu={nickMenu}
                 />
               )}
             </box>
@@ -610,6 +622,7 @@ export function App({
             initialQuery={omnibox.query}
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
+            initialNick={omnibox.nick}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}
             logSearch={logSearch}

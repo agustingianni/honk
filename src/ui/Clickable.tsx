@@ -132,7 +132,7 @@ type ClickableProps = Omit<BoxProps, "onMouseOver" | "onMouseOut" | "onMouseMove
  * A box that shows it can be clicked: under the mouse, it gets `hoverColor`
  * and the terminal shows the hand pointer. Terminals without the pointer
  * escape (OSC 22) ignore it. A box without `onMouseDown` or `onMouseUp` does
- * nothing on a click (your own nick), so it gets no hover look.
+ * nothing on a click, so it gets no hover look.
  */
 export function Clickable({ hoverColor, children, ...props }: ClickableProps) {
   const [mouseOver, setMouseOver] = useState(false);
@@ -359,6 +359,8 @@ export interface NameActions {
   findNick: (word: string) => string | undefined;
   /** Opens a DM with `nick`. */
   openNick: (nick: string) => void;
+  /** A right-click on a sender's nick: the omnibox with the nick's actions (#27). */
+  nickMenu?: (nick: string) => void;
   /** Joins `channel`, or switches to it when honk is in it already. */
   openChannel: (channel: string) => void;
 }

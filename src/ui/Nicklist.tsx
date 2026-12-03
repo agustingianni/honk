@@ -1,3 +1,4 @@
+import { MouseButton } from "@opentui/core";
 import { memo } from "react";
 import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
@@ -50,7 +51,10 @@ interface NicklistProps {
   myAway: boolean;
   /** The server's casemapping, to find your own nick in the list. */
   casemapping: Casemapping;
+  /** A left-click on someone else's row: opens a DM. */
   onSelectUser: (nick: string) => void;
+  /** A right-click on any row, your own too: the omnibox with the nick's actions (#27). */
+  onNickMenu?: (nick: string) => void;
 }
 
 /** Memoized: only re-renders when this buffer's user list, the nick, the handler or the theme changes. */
@@ -61,6 +65,7 @@ export const Nicklist = memo(function Nicklist({
   myAway,
   casemapping,
   onSelectUser,
+  onNickMenu,
 }: NicklistProps) {
   const bar = useBarRows();
   const themeVersion = useThemeVersion();
@@ -108,6 +113,7 @@ export const Nicklist = memo(function Nicklist({
                   isSelf={isSelf}
                   away={u.away === true || (isSelf && myAway)}
                   onSelectUser={onSelectUser}
+                  onNickMenu={onNickMenu}
                   themeVersion={themeVersion}
                 />
               );
@@ -130,6 +136,7 @@ interface NickRowProps {
   /** Away: the nick shows in the dim color. */
   away: boolean;
   onSelectUser: (nick: string) => void;
+  onNickMenu?: (nick: string) => void;
   /** Only here so that a new theme renders the row again. */
   themeVersion: number;
 }
@@ -138,7 +145,7 @@ interface NickRowProps {
  * Memoized: a join or quit in a channel with thousands of users renders only
  * the rows that changed, not every row.
  */
-const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, onSelectUser }: NickRowProps) {
+const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, onSelectUser, onNickMenu }: NickRowProps) {
   const nickRoom = nickRoomAfter(mark, room);
   return (
     <Clickable
@@ -147,8 +154,11 @@ const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, 
       paddingRight={ROW_PAD}
       backgroundColor={theme.bgNicklist}
       hoverColor={theme.bgRowHover}
-      // Your own nick does nothing on a click, so it gets no hover look.
-      onMouseDown={isSelf ? undefined : () => onSelectUser(nick)}
+      onMouseDown={(event) => {
+        if (event.button === MouseButton.RIGHT) onNickMenu?.(nick);
+        // A left-click on your own nick does nothing.
+        else if (event.button === MouseButton.LEFT && !isSelf) onSelectUser(nick);
+      }}
     >
       <text>
         <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>

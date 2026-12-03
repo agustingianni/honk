@@ -16,7 +16,8 @@ import {
 } from "../irc/commands.ts";
 import { isLoading } from "../irc/channelList.ts";
 import { canListChannels, channelListHeader, searchChannels } from "./channelSearch.ts";
-import { canPin, isOnline } from "../irc/buffers.ts";
+import { canPin, isChannelOperator, isOnline } from "../irc/buffers.ts";
+import { hasMask } from "../irc/ignore.ts";
 import { isPinned } from "../irc/pins.ts";
 import { notConnectedText } from "../irc/slashCommands.ts";
 import { parseSearch } from "../log/search.ts";
@@ -70,8 +71,11 @@ interface OmniboxProps {
   onSelectBuffer: (serverId: string, buffer: string) => void;
   onOpenDm: (serverId: string, nick: string) => void;
   onRunCommand: (command: string) => void;
-  /** Runs a slash command on a given server, which may not be the active one. */
-  onRunCommandOn: (serverId: string, command: string) => void;
+  /**
+   * Runs a slash command on a given server, which may not be the active one, as if typed
+   * in its `buffer` (its *status when left out).
+   */
+  onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
   onToggleSidebar: () => void;
   onToggleNicklist: () => void;
   themes: ThemeEntry[];
@@ -100,6 +104,64 @@ interface OmniboxProps {
   onJoinChannel: (serverId: string, channel: string) => void;
   /** Open on the Channel list of a Server, with words typed. */
   initialChannels?: ChannelsOpen;
+  /** Open on the actions for one nick: a right-click on it (#27). */
+  initialNick?: NickMenu;
+}
+
+/** A nick that was right-clicked, in the user list or the chat of `buffer` (#27). */
+export interface NickMenu {
+  serverId: string;
+  /** The Buffer the click was in: a channel's actions (Op, Kick...) run there. */
+  buffer: string;
+  nick: string;
+}
+
+/** What the actions of nickActions do. */
+interface NickActionHandlers {
+  onOpenDm: (serverId: string, nick: string) => void;
+  onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
+}
+
+/**
+ * The actions for a right-clicked nick, in this order: Message (open the DM), Whois,
+ * Ignore or Unignore. In a channel where you are an operator, also Op, Deop, Voice,
+ * Devoice, Kick and Ban. On your own nick, only Whois.
+ *
+ *   alice in #rust, where you have "@" -> Message alice, Whois alice, Ignore alice,
+ *     Op alice, Deop alice, Voice alice, Devoice alice, Kick alice, Ban alice
+ */
+export function nickActions(menu: NickMenu, server: ServerState, handlers: NickActionHandlers): OmniboxItem[] {
+  const { nick, buffer } = menu;
+  const run = (command: string) => () => handlers.onRunCommandOn(server.id, command, buffer);
+  const row = (verb: string, command: string, detail = server.name): OmniboxItem => ({
+    id: `nick-${verb.toLowerCase()}`,
+    label: `${verb} ${nick}`,
+    detail,
+    onSelect: run(`/${command} ${nick}`),
+  });
+  const whois = row("Whois", "whois");
+  if (sameNick(nick, server.nick, server.casemapping)) return [whois];
+  const rows: OmniboxItem[] = [
+    {
+      id: "nick-message",
+      label: `Message ${nick}`,
+      labelColor: theme.accentAlt,
+      detail: server.name,
+      onSelect: () => handlers.onOpenDm(server.id, nick),
+    },
+    whois,
+  ];
+  // The ignore list is kept in the config of a real server; the demo has none.
+  if (server.config.host) {
+    const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
+    rows.push(ignored ? row("Unignore", "unignore") : row("Ignore", "ignore"));
+  }
+  if (isChannelOperator(server, buffer)) {
+    for (const verb of ["Op", "Deop", "Voice", "Devoice", "Kick", "Ban"]) {
+      rows.push(row(verb, verb.toLowerCase(), buffer));
+    }
+  }
+  return rows;
 }
 
 /** Which Server's Channel list to show, with these words typed in the search field. */
@@ -124,8 +186,9 @@ interface ListView {
 /**
  * "main": buffers and the prefix modes. "theme": the color theme list. "search": search
  * the Log (Ctrl+F, /search). "channels": the Channel list of a Server (Alt+L, /list).
+ * "nick": the actions for one nick (a right-click on it).
  */
-type OmniboxMode = "main" | "theme" | "search" | "channels";
+type OmniboxMode = "main" | "theme" | "search" | "channels" | "nick";
 
 const MAX_RESULTS = 10;
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
@@ -391,9 +454,10 @@ export function Omnibox({
   onRequestChannels,
   onJoinChannel,
   initialChannels,
+  initialNick,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
+    initialNick ? "nick" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
@@ -536,8 +600,17 @@ export function Omnibox({
     // minuteTick: the header's age is read again every 30 s.
   }, [channelServerId, channelServerName, channelServerDown, channelList, channelHits, onJoinChannel, minuteTick]);
 
+  /** In "nick" mode: the actions for the nick, filtered by what is typed. */
+  const nickServer = initialNick && servers.find((s) => s.id === initialNick.serverId);
+  const nickView = useMemo<ListView | undefined>(() => {
+    if (mode !== "nick" || !initialNick || !nickServer) return undefined;
+    const rows = nickActions(initialNick, nickServer, { onOpenDm, onRunCommandOn });
+    return { items: rankActions(query.trim(), rows), more: 0, note: ["No matching actions"] };
+    // themeVersion: the rows carry theme colors.
+  }, [mode, initialNick, nickServer, query, onOpenDm, onRunCommandOn, themeVersion]);
+
   const mainList = useMemo<ListView | undefined>(() => {
-    if (mode === "search" || mode === "channels") return undefined;
+    if (mode === "search" || mode === "channels" || mode === "nick") return undefined;
     const trimmed = query.trimStart();
     const top = (list: OmniboxItem[]) => ({
       items: list.slice(0, MAX_RESULTS),
@@ -978,7 +1051,7 @@ export function Omnibox({
     onToggleSidebar,
     onToggleNicklist,
   ]);
-  const { items, more, note, moreHits, header } = searchList ?? channelView ?? mainList ?? { items: [], more: 0 };
+  const { items, more, note, moreHits, header } = searchList ?? channelView ?? nickView ?? mainList ?? { items: [], more: 0 };
 
   const foundIndex = items.findIndex((item) => item.id === selectedId);
   // The theme list opens on the theme in use.
@@ -1089,6 +1162,8 @@ export function Omnibox({
                 ? `Search your chat logs${glyphs.ellipsis}`
                 : mode === "channels"
                   ? `Search channels${glyphs.ellipsis} (${channelListKeys(channelServer?.canListSmall ?? false)})`
+                : mode === "nick" && initialNick
+                  ? `Actions for ${initialNick.nick}${glyphs.ellipsis}`
                 : `Jump to buffer${glyphs.ellipsis} (> actions, / commands, @ users, ? help)`
           }
           {...inputColors()}

@@ -8,6 +8,8 @@
  */
 
 import { casemappingOf, sameNick, STATUS_BUFFER, viaServer } from "./names.ts";
+import { parsePrefix } from "./protocol/channels.ts";
+import { DEFAULT_PREFIX } from "./protocol/isupport.ts";
 import type { BufferKind, BufferState, ChatMessage, MessageKind, ServerState } from "../types.ts";
 import type { LineTags } from "./ircLine.ts";
 
@@ -229,6 +231,19 @@ export function isKicked(server: ServerState, name: string): boolean {
 export function canCloseSoftly(server: ServerState, buf: BufferState, pinned: boolean): boolean {
   if (buf.kind !== "status") return !pinned;
   return !isOnline(server);
+}
+
+/**
+ * True if you are an operator of channel `name`: your rank in its user list is "@" (+o)
+ * or one above it, such as "~" or "&". A halfop ("%") or voice ("+") is not.
+ */
+export function isChannelOperator(server: ServerState, name: string): boolean {
+  const buf = server.buffers[bufferKey(server, name)];
+  if (buf?.kind !== "channel") return false;
+  const me = buf.users.find((u) => sameNick(u.nick, server.nick, casemappingOf(server)));
+  const { modes, symbols } = parsePrefix(server.modeSyntax?.prefix ?? DEFAULT_PREFIX);
+  const rank = me?.prefix ? symbols.indexOf(me.prefix) : -1;
+  return rank !== -1 && rank <= modes.indexOf("o");
 }
 
 /** Whether `buf` can be pinned: a channel or DM, never *status or a DCC chat. See src/irc/pins.ts. */
