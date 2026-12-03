@@ -80,14 +80,14 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
   a pin, and an STS upgrade;
 - a closed port, in plain text and with TLS, and an unknown host behind the proxy.
 
-For gost as an HTTP proxy (`bun check.ts "gost http"`): plain text, an IPv4
-and an IPv6 address, TLS checked, untrusted, pinned and from STS, a closed
-port with and without TLS, an unknown host, the right, wrong and missing
-password, and soju with TLS and SASL.
+gost as an HTTP proxy (`bun check.ts "gost http"`) gets the same cases with
+`http://`, but the `socks5://` ones, since an HTTP proxy always gets the host
+name. Its "address" cases send the address in the CONNECT. It also gets the
+password cases, and soju with TLS and SASL.
 
 And once each:
 
-- right, wrong and missing proxy passwords (Dante and microsocks);
+- right, wrong and missing proxy passwords (Dante, microsocks and gost http);
 - a proxy on `[::1]`, a proxy that is down, and one that never answers;
 - a server's own `proxy` over the top-level one;
 - soju with TLS and SASL, with a wrong password, and with a password over plain

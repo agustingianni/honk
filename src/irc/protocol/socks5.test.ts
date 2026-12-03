@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
 import { ipv6Bytes, isOnion, parseProxyUrl, PROXY_ERROR, socksProxy } from "./socks5.ts";
+import { readUntil } from "./testing.ts";
 import { errorCode, isCertError, tcpTransport, type Link } from "./transport.ts";
 
 let cleanup: (() => unknown)[] = [];
@@ -10,19 +11,6 @@ afterEach(async () => {
   for (const c of cleanup.reverse()) await c();
   cleanup = [];
 });
-
-/** Reads from `link` until the text has `want`, or 3 s pass. */
-async function readUntil(link: Link, want: string): Promise<string> {
-  let got = "";
-  const deadline = Bun.sleep(3000).then(() => "timeout" as const);
-  const it = link.chunks()[Symbol.asyncIterator]();
-  while (!got.includes(want)) {
-    const r = await Promise.race([it.next(), deadline]);
-    if (r === "timeout" || r.done) break;
-    got += Buffer.from(r.value).toString();
-  }
-  return got;
-}
 
 async function startIrcd(tls = false): Promise<FakeIrcd> {
   const irc = await FakeIrcd.start({ tls });

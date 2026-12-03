@@ -12,20 +12,22 @@
 
 import type { Socket } from "node:net";
 import { hostPort } from "../../connectTarget.ts";
-import { LOGIN_REFUSED, LOGIN_WANTED, proxyError, Reader, REPLIES, type ProxyServer } from "./socks5.ts";
+import { LOGIN_REFUSED, LOGIN_WANTED, NO_CONNECT, NOT_ALLOWED, proxyError, Reader, TIMED_OUT, type ProxyServer } from "./socks5.ts";
 
 /** The most bytes of a proxy's answer honk reads before it gives up on finding its end. */
 const MAX_HEAD_BYTES = 16 * 1024;
 
-/** The text of the refusals that say more than "refused", with the SOCKS5 words where they mean the same. */
+const UNREACHED = "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host";
+
+/** The refusals that say more than "refused", in the SOCKS5 words where they mean the same. */
 const REFUSALS: Record<number, string> = {
-  403: `${REPLIES[2]} (HTTP 403)`,
-  405: `${REPLIES[7]} (HTTP 405)`,
-  501: `${REPLIES[7]} (HTTP 501)`,
+  403: NOT_ALLOWED,
+  405: NO_CONNECT,
+  501: NO_CONNECT,
   // gost answers 503 for a closed port and for a host it can't find (the proxy lab, #516).
-  502: "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 502)",
-  503: "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 503)",
-  504: `${REPLIES[6]} (HTTP 504)`,
+  502: UNREACHED,
+  503: UNREACHED,
+  504: TIMED_OUT,
 };
 
 /**
@@ -47,9 +49,10 @@ export async function httpConnect(sock: Socket, proxy: ProxyServer, host: string
     if (!status) throw proxyError("the proxy does not speak HTTP");
     const code = Number(status[1]);
     if (code === 407) throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
+    if (code >= 200 && code <= 299) return;
+    const text = `${REFUSALS[code] ?? "the proxy refused the connection"} (HTTP ${code})`;
     // Squid's default config: "http_access deny CONNECT !SSL_ports", and SSL_ports is 443.
-    if (code === 403 && port !== 443) throw proxyError(`${REFUSALS[403]}. Many HTTP proxies, such as Squid, allow CONNECT only to port 443`);
-    if (code < 200 || code > 299) throw proxyError(REFUSALS[code] ?? `the proxy refused the connection (HTTP ${code})`);
+    throw proxyError(code === 403 && port !== 443 ? `${text}. Many HTTP proxies, such as Squid, allow CONNECT only to port 443` : text);
   } finally {
     reader.done();
   }

@@ -82,12 +82,24 @@ test("an http:// proxy carries the connection; one that refuses shows why in *st
 });
 
 /**
- * A proxy that answers the greeting, says "connected" to any CONNECT, and closes before a
- * byte from the server, as shadowsocks, xray and 3proxy do for a closed port. It goes by
- * the bytes so far, as a chunk may hold part of a request: the greeting (version 5, the
- * number of methods, the methods), then the CONNECT.
+ * A proxy that says "connected" to any CONNECT, and closes before a byte from the server,
+ * as shadowsocks, xray and 3proxy do for a closed port. The HTTP one answers the first
+ * bytes with a 200 (#516). The SOCKS5 one goes by the bytes so far, as a chunk may hold
+ * part of a request: the greeting (version 5, the number of methods, the methods), then
+ * the CONNECT.
  */
-function optimisticProxy() {
+function optimisticProxy(kind: "socks5h" | "http") {
+  if (kind === "http") {
+    const proxy = { url: "", connects: 0 };
+    const listener = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: { data: (s) => void (proxy.connects++, s.end("HTTP/1.1 200 Connection established\r\n\r\n")) },
+    });
+    cleanup.push(() => listener.stop(true));
+    proxy.url = `http://127.0.0.1:${listener.port}`;
+    return proxy;
+  }
   const proxy = { url: "", connects: 0 };
   const listener = Bun.listen<{ got: Buffer }>({
     hostname: "127.0.0.1",
@@ -114,34 +126,18 @@ function optimisticProxy() {
 }
 
 test.each([
-  { tls: false, port: 6668 },
-  { tls: true, port: 6698 },
-])("a proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port }) => {
-  const proxy = optimisticProxy();
+  { tls: false, port: 6668, kind: "socks5h" },
+  { tls: true, port: 6698, kind: "socks5h" },
+  { tls: false, port: 6668, kind: "http" },
+  { tls: true, port: 6698, kind: "http" },
+] as const)("a $kind proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port, kind }) => {
+  const proxy = optimisticProxy(kind);
   const m = manager({ proxy: proxy.url });
   m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
   await until(() => status(m).some((t) => t.startsWith("Connection problem") || t.includes("closed the connection")));
   expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
   // One attempt, one CONNECT: no probe in plain text through the same proxy.
   expect(proxy.connects).toBe(1);
-});
-
-test.each([
-  { tls: false, port: 6668 },
-  { tls: true, port: 6698 },
-])("an http proxy that answers 200 and then closes is named in the error too (tls: $tls, #490, #516)", async ({ tls, port }) => {
-  let connects = 0;
-  const listener = Bun.listen({
-    hostname: "127.0.0.1",
-    port: 0,
-    socket: { data: (s) => void (connects++, s.end("HTTP/1.1 200 Connection established\r\n\r\n")) },
-  });
-  cleanup.push(() => listener.stop(true));
-  const m = manager({ proxy: `http://127.0.0.1:${listener.port}` });
-  m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
-  await until(() => status(m).some((t) => t.startsWith("Connection problem")));
-  expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
-  expect(connects).toBe(1);
 });
 
 test("a TLS server behind a working proxy connects", async () => {

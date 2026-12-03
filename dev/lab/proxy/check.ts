@@ -197,65 +197,55 @@ async function dccOffer({ m }: Ctx): Promise<string> {
 
 function cases(): Case[] {
   const list: Case[] = [];
+  // The scheme that sends the proxy the host name. An HTTP proxy always gets the name, so
+  // it has no "socks5://" cases: its "address" cases send an address in the CONNECT (#516).
   const proxies = [
-    ["dante", DANTE],
-    ["microsocks", MICRO],
-    ["ssh -D", SSH],
-    ["shadowsocks", SHADOWSOCKS],
-    ["xray", XRAY],
-    ["gost", GOST],
-    ["3proxy", THREEPROXY],
+    ["dante", DANTE, "socks5h"],
+    ["microsocks", MICRO, "socks5h"],
+    ["ssh -D", SSH, "socks5h"],
+    ["shadowsocks", SHADOWSOCKS, "socks5h"],
+    ["xray", XRAY, "socks5h"],
+    ["gost", GOST, "socks5h"],
+    ["3proxy", THREEPROXY, "socks5h"],
+    ["gost http", GOST_HTTP, "http"],
   ] as const;
-  for (const [label, proxy] of proxies) {
+  for (const [label, proxy, scheme] of proxies) {
     const hostOnly = proxy === SSH;
+    const named = `${scheme}://${proxy}`;
+    const local = scheme === "http" ? "http" : "socks5";
     list.push(
-      { name: `${label}: socks5h, plain`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
-      { name: `${label}: socks5h, TLS checked with the lab CA`, hostOnly, ca: true, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
-      { name: `${label}: socks5h, TLS with an untrusted certificate`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
-      { name: `${label}: socks5h, TLS with a pin`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
-      { name: `${label}: socks5h, STS moves plain text to TLS`, hostOnly, ca: true, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
-      { name: `${label}: socks5 with a name only the proxy knows`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
-      { name: `${label}: socks5 with an address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
-      { name: `${label}: socks5 with an IPv6 address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
-      { name: `${label}: a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy|closed the connection/ },
+      { name: `${label}: ${scheme}, plain`, hostOnly, config: { proxy: named, servers: [plainErgo()] }, want: { tls: false } },
+      { name: `${label}: ${scheme}, TLS checked with the lab CA`, hostOnly, ca: true, config: { proxy: named, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
+      { name: `${label}: ${scheme}, TLS with an untrusted certificate`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
+      { name: `${label}: ${scheme}, TLS with a pin`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
+      { name: `${label}: ${scheme}, STS moves plain text to TLS`, hostOnly, ca: true, config: { proxy: named, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
+      ...(scheme === "http"
+        ? []
+        : [{ name: `${label}: socks5 with a name only the proxy knows`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ }]),
+      { name: `${label}: ${local} with an address`, hostOnly, config: { proxy: `${local}://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
+      { name: `${label}: ${local} with an IPv6 address`, hostOnly, config: { proxy: `${local}://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
+      { name: `${label}: a closed port behind the proxy`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy|closed the connection/ },
       // shadowsocks, xray and 3proxy say "connected", then close: the TLS handshake fails,
       // and the line must name the proxy, not ergo (#490).
-      { name: `${label}: TLS to a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
-      { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
+      { name: `${label}: TLS to a closed port behind the proxy`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
+      { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: named, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
     );
   }
-  // An HTTP proxy always gets the host name, as socks5h (#516).
-  const http = `http://${GOST_HTTP}`;
-  list.push(
-    { name: "gost http: plain", config: { proxy: http, servers: [plainErgo()] }, want: { tls: false } },
-    { name: "gost http: an address", config: { proxy: http, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
-    { name: "gost http: an IPv6 address", config: { proxy: http, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
-    { name: "gost http: TLS checked with the lab CA", ca: true, config: { proxy: http, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
-    { name: "gost http: TLS with an untrusted certificate", config: { proxy: http, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
-    { name: "gost http: TLS with a pin", config: { proxy: http, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
-    { name: "gost http: STS moves plain text to TLS", ca: true, config: { proxy: http, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
-    { name: "gost http: a closed port behind the proxy", config: { proxy: http, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy/ },
-    { name: "gost http: TLS to a closed port behind the proxy", config: { proxy: http, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
-    { name: "gost http: a host the proxy can't find", config: { proxy: http, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy/ },
-    { name: "gost http: the right password", config: { proxy: `http://alice:s3cret@${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: { tls: false } },
-    { name: "gost http: a wrong password", config: { proxy: `http://alice:nope@${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
-    { name: "gost http: no password", config: { proxy: `http://${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: /wants a user name and password/ },
-    { name: "gost http: soju with TLS and SASL", ca: true, config: { proxy: http, servers: [server({ host: "soju", username: "goose/ergo", password: "labpass", authMethod: "sasl", port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
-  );
-  for (const [label, proxy] of [["dante-auth", DANTE_AUTH], ["microsocks-auth", MICRO_AUTH]] as const) {
+  for (const [label, proxy, scheme] of [["dante-auth", DANTE_AUTH, "socks5h"], ["microsocks-auth", MICRO_AUTH, "socks5h"], ["gost http-auth", GOST_HTTP_AUTH, "http"]] as const) {
     list.push(
-      { name: `${label}: the right password`, config: { proxy: `socks5h://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
-      { name: `${label}: a wrong password`, config: { proxy: `socks5h://alice:nope@${proxy}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
-      { name: `${label}: no password`, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: /wants a user name and password|refused every login method/ },
-      // Without a user name in the URL, honk offers "honk-lab" (#485): this proxy refuses it,
-      // and the next attempt offers no login, which it refuses too.
-      {
-        name: `${label}: the made-up user name is refused, then no login`,
-        config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] },
-        want: /refused honk's own user name honk-lab/,
-        then: [{ run: () => {}, want: /wants a user name and password/ }],
-      },
+      { name: `${label}: the right password`, config: { proxy: `${scheme}://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
+      { name: `${label}: a wrong password`, config: { proxy: `${scheme}://alice:nope@${proxy}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
+      { name: `${label}: no password`, config: { proxy: `${scheme}://${proxy}`, servers: [plainErgo()] }, want: /wants a user name and password|refused every login method/ },
     );
+    // Without a user name in the URL, honk offers "honk-lab" (#485): this proxy refuses it,
+    // and the next attempt offers no login, which it refuses too. Not for HTTP.
+    if (scheme === "http") continue;
+    list.push({
+      name: `${label}: the made-up user name is refused, then no login`,
+      config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] },
+      want: /refused honk's own user name honk-lab/,
+      then: [{ run: () => {}, want: /wants a user name and password/ }],
+    });
   }
   // soju sends no 900 after SASL: "Connected ... as goose" means the login worked, since a
   // failed SASL stops honk.
@@ -267,6 +257,7 @@ function cases(): Case[] {
     { name: "a server's own proxy wins over the top-level one", config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo({ proxy: `socks5h://${MICRO}` })] }, want: { tls: false } },
     { name: "no proxy: ergo is not reachable straight", hostOnly: true, config: { servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
     { name: "soju: TLS and SASL through the proxy", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
+    { name: "soju: TLS and SASL through gost http", ca: true, config: { proxy: `http://${GOST_HTTP}`, servers: [server({ ...soju, port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
     { name: "soju: a wrong password stops honk", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, password: "wrong", port: 6697 })] }, want: /Login failed/ },
     { name: "soju: a password without TLS waits, also for a private address", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false })] }, want: /Not logging in to soju:6667/ },
     { name: "soju: a password without TLS goes with allowPlaintextPassword", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false, allowPlaintextPassword: true })] }, want: /Connected to soju:\d+ .*as goose\./ },

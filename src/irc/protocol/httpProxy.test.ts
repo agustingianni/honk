@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
 import { fakeHttpProxy } from "./fakeHttpProxy.ts";
 import { parseProxyUrl, PROXY_ERROR, socksProxy } from "./socks5.ts";
+import { readUntil } from "./testing.ts";
 import { errorCode, isCertError, tcpTransport, type Link, type Target } from "./transport.ts";
 
 /** An "http://" "proxy" (#516): honk sends CONNECT, reads the 200, then talks to the IRC server. */
@@ -38,19 +39,6 @@ test("an HTTP proxy has none of SOCKS5's login rules: no made-up user name (#485
   const long = "p".repeat(300);
   expect(parseProxyUrl(`http://alice:${long}@127.0.0.1:3128`)).toMatchObject({ username: "alice", password: long });
 });
-
-/** Reads from `link` until the text has `want`, or 3 s pass. */
-async function readUntil(link: Link, want: string): Promise<string> {
-  let got = "";
-  const deadline = Bun.sleep(3000).then(() => "timeout" as const);
-  const it = link.chunks()[Symbol.asyncIterator]();
-  while (!got.includes(want)) {
-    const r = await Promise.race([it.next(), deadline]);
-    if (r === "timeout" || r.done) break;
-    got += Buffer.from(r.value).toString();
-  }
-  return got;
-}
 
 async function startIrcd(tls = false): Promise<FakeIrcd> {
   const irc = await FakeIrcd.start({ tls });

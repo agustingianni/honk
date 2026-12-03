@@ -86,10 +86,14 @@ export function parseProxyUrl(text: string): ProxyServer | string {
   if (socks && (Buffer.byteLength(username) > MAX_LOGIN_BYTES || Buffer.byteLength(password) > MAX_LOGIN_BYTES)) {
     return "has a user name or password longer than 255 bytes";
   }
-  const login = username ? { username, password } : {};
   // An HTTP proxy always gets the host name: CONNECT names it, as socks5h does.
-  if (!socks) return { protocol: "http", host, port, resolve: "proxy", ...login };
-  return { host, port, resolve: scheme === "socks5h:" ? "proxy" : "local", ...login };
+  return {
+    ...(socks ? {} : { protocol: "http" as const }),
+    host,
+    port,
+    resolve: scheme === "socks5:" ? "local" : "proxy",
+    ...(username ? { username, password } : {}),
+  };
 }
 
 /**
@@ -138,15 +142,20 @@ export const LOGIN_REFUSED = "the proxy refused the user name and password";
 /** A proxy wants a login, and the URL has none: SOCKS5 and HTTP. */
 export const LOGIN_WANTED = "the proxy wants a user name and password: put them in the proxy URL";
 
-/** The text of each reply code of RFC 1928, section 6. httpProxy.ts uses some of them too. */
-export const REPLIES: Record<number, string> = {
+/** Refusals that SOCKS5 and HTTP proxies both give. */
+export const NOT_ALLOWED = "the proxy's rules do not allow this connection";
+export const NO_CONNECT = "the proxy does not support CONNECT";
+export const TIMED_OUT = "the proxy's connection timed out";
+
+/** The text of each reply code of RFC 1928, section 6. */
+const REPLIES: Record<number, string> = {
   1: "the proxy could not connect to the server, and gave no reason (SOCKS error 1)",
-  2: "the proxy's rules do not allow this connection",
+  2: NOT_ALLOWED,
   3: "the proxy can't reach the network",
   4: "the proxy can't reach the host",
   5: "the proxy refused the connection: nothing listens on that port, or the server refused it",
-  6: "the proxy's connection timed out",
-  7: "the proxy does not support CONNECT",
+  6: TIMED_OUT,
+  7: NO_CONNECT,
   8: "the proxy does not support this kind of address",
   // Tor's own codes for an onion, sent with "ExtendedErrors" on its SocksPort (Tor
   // Browser's has it): tor's doc/socks-extensions.txt.

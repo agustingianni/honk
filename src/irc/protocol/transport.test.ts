@@ -107,8 +107,7 @@ async function tlsError(answer: Answer, via: "straight" | "proxy" | "http proxy"
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const proxy = via === "proxy" ? await fakeSocks5() : via === "http proxy" ? await fakeHttpProxy() : undefined;
-  const scheme = via === "http proxy" ? "http" : "socks5";
+  const [scheme, proxy] = via === "proxy" ? ["socks5", await fakeSocks5()] : via === "http proxy" ? ["http", await fakeHttpProxy()] : [];
   try {
     const port = (server.address() as AddressInfo).port;
     const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`${scheme}://127.0.0.1:${proxy.port}`, "fake") } : {}) };
