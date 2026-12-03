@@ -65,6 +65,9 @@ export interface LogSettings {
   exclude: string[];
 }
 
+/** How many Buffer row ids the Log keeps in memory. See Log.bufferIds. */
+const BUFFER_ID_CACHE = 1000;
+
 export const DEFAULT_LOG_SETTINGS: LogSettings = {
   enabled: true,
   retentionDays: 0,
@@ -365,7 +368,11 @@ export class Log {
   private networks = new Map<string, NetworkSnapshot>();
   /** Row ids, cached. A snapshot is replaced whenever its Network changes. */
   private networkIds = new WeakMap<NetworkSnapshot, number>();
-  /** By network id and Buffer key: the row id and the display name it was written with. */
+  /**
+   * By network id and Buffer key: the row id and the display name it was written with.
+   * The BUFFER_ID_CACHE used last: a Core that runs for months sees DMs from more nicks
+   * than it should keep, and a miss costs one upsert.
+   */
   private bufferIds = new Map<string, { id: number; display: string }>();
   /** Redactions whose Line is not in the Log yet, by network id and msgid. */
   private earlyRedactions = new Map<string, { by: string; time: number }>();
@@ -911,7 +918,12 @@ export class Log {
   private bufferId(networkId: number, buffer: LogBuffer & { key: string }): number {
     const cacheKey = `${networkId}\0${buffer.key}`;
     const cached = this.bufferIds.get(cacheKey);
-    if (cached?.display === buffer.name) return cached.id;
+    if (cached?.display === buffer.name) {
+      // Last in the Map's order, which is the order of use.
+      this.bufferIds.delete(cacheKey);
+      this.bufferIds.set(cacheKey, cached);
+      return cached.id;
+    }
     const { id } = this.db
       .query(
         `INSERT INTO buffer (network_id, name, display, kind) VALUES (?, ?, ?, ?)
@@ -919,7 +931,9 @@ export class Log {
          RETURNING id`,
       )
       .get(networkId, buffer.key, buffer.name, buffer.kind) as { id: number };
+    this.bufferIds.delete(cacheKey);
     this.bufferIds.set(cacheKey, { id, display: buffer.name });
+    if (this.bufferIds.size > BUFFER_ID_CACHE) this.bufferIds.delete(this.bufferIds.keys().next().value!);
     return id;
   }
 

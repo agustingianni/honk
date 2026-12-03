@@ -135,6 +135,21 @@ test("lines wait about a second, or until 100 lines, then go to the file in one 
   expect(texts()).toHaveLength(101);
 });
 
+test("the cache of Buffer ids stays small when thousands of people send DMs", () => {
+  const { log } = open();
+  // A long-running Core sees DMs from more nicks than it can keep ids for.
+  for (let i = 0; i < 3000; i++) log.add("libera", { name: `nick${i}`, kind: "dm" }, line(`hi ${i}`, { nick: `nick${i}` }));
+  log.flush();
+  expect((log as unknown as { bufferIds: Map<string, unknown> }).bufferIds.size).toBeLessThanOrEqual(1000);
+  // A Buffer whose id left the cache still writes to its own row.
+  log.add("libera", { name: "nick0", kind: "dm" }, line("again", { nick: "nick0" }));
+  log.flush();
+  expect(rows("SELECT b.name, m.text FROM message m JOIN buffer b ON b.id = m.buffer_id WHERE b.name = 'nick0' ORDER BY m.id")).toEqual([
+    { name: "nick0", text: "hi 0" },
+    { name: "nick0", text: "again" },
+  ]);
+});
+
 test("close writes the lines still waiting", () => {
   const { log } = open();
   log.add("libera", honk, line("bye"));
