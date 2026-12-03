@@ -30,7 +30,7 @@ const MAX_OFFLINE_TIMES = 50;
  * within LOCAL_CLOCK_WINDOW_MS of it count as the same time, as in replay.ts rule 2.
  */
 export function offlineFill(last: Pick<ChatMessage, "timestamp" | "timeFromServer">, reply: LatestReply | "failed"): OfflineFill {
-  const lastTime = last.timestamp.getTime();
+  const lastTime = last.timestamp;
   const window = last.timeFromServer ? 0 : LOCAL_CLOCK_WINDOW_MS;
   // Lines after the cut may be lost.
   if (reply === "failed" || reply.incomplete) return MISSING;

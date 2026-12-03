@@ -183,7 +183,8 @@ function dayOfTopLine(
   const line = feed[lo]?.line;
   if (!line) return null;
   const now = new Date();
-  return sameDay(line.timestamp, now) ? null : dayLabel(line.timestamp, now);
+  const time = new Date(line.timestamp);
+  return sameDay(time, now) ? null : dayLabel(time, now);
 }
 
 /** Lines that the "new messages below" bar counts. */
@@ -432,7 +433,7 @@ export const MessageRow = memo(function MessageRow({
       <box width={chatTimeWidth() + nickWidth + 1} flexShrink={0} flexDirection="row">
         {grouped ? null : (
           <>
-            <text fg={theme.fgMuted}>{chatTime(msg.timestamp)}</text>
+            <text fg={theme.fgMuted}>{chatTime(new Date(msg.timestamp))}</text>
             {/* Yoga right-aligns the nick, measuring cells as the terminal does. */}
             <box width={nickWidth + 1} flexDirection="row" justifyContent="flex-end">
               {clickableNick && names ? (
@@ -1078,7 +1079,7 @@ export function ChatPane({
               msg.kind === "message" &&
               prev?.kind === "message" &&
               sameNick(prev.from, msg.from, casemapping) &&
-              msg.timestamp.getTime() - prev.timestamp.getTime() < GROUP_WINDOW_MS;
+              msg.timestamp - prev.timestamp < GROUP_WINDOW_MS;
 
             return (
               <box key={msg.id} id={rowId(msg.id)} flexDirection="column" width="100%">

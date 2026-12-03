@@ -71,7 +71,7 @@ export function isReadableLine(message: ChatMessage): boolean {
 
 /** True if the marker is at or past `message`: you read it, maybe on another client. */
 export function isMarkedRead(marker: number | undefined, message: ChatMessage): boolean {
-  return marker !== undefined && message.timestamp.getTime() <= marker;
+  return marker !== undefined && message.timestamp <= marker;
 }
 
 /**
@@ -106,7 +106,7 @@ export function newestServerTime(messages: readonly ChatMessage[]): number | und
     const m = messages[i]!;
     if (m.isSelf || m.serverTime) continue;
     if (m.kind !== "message" && m.kind !== "action" && m.kind !== "notice") continue;
-    return m.timestamp.getTime();
+    return m.timestamp;
   }
   return undefined;
 }

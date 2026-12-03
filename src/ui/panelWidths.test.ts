@@ -9,7 +9,7 @@ import { bufferNameRoom, serverNameRoom, sidebarWidth } from "./Sidebar.tsx";
 
 let nextId = 1;
 function said(from: string, kind: ChatMessage["kind"] = "message"): ChatMessage {
-  return { id: String(nextId++), timestamp: new Date(0), kind, from, text: "hi" };
+  return { id: String(nextId++), timestamp: 0, kind, from, text: "hi" };
 }
 
 test("short nicks give the nick column its minimum of 8", () => {

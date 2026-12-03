@@ -10,7 +10,7 @@ import { ChatPane } from "./ChatPane.tsx";
 import { applyTimeFormat, DEFAULT_TIME_FORMAT } from "./timeFormat.ts";
 import { useSelectionCopy, type Copied } from "./useSelectionCopy.ts";
 
-const at = (min: number) => new Date(2026, 10, 27, 14, min);
+const at = (min: number) => new Date(2026, 10, 27, 14, min).getTime();
 
 const MESSAGES: ChatMessage[] = [
   { id: "a", timestamp: at(2), kind: "message", from: "kai", text: "0.9.8 adds renderer-wide selection colors" },

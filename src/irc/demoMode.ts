@@ -89,7 +89,7 @@ export function demoServers(now: number): ServerState[] {
       for (const line of def.lines) {
         const msg = makeMessage(line.kind, line.text, {
           from: line.from,
-          timestamp: new Date(now - line.mins * 60_000),
+          timestamp: now - line.mins * 60_000,
           modeChange: line.modeChange,
           event: line.event,
           isMention:
@@ -322,7 +322,7 @@ export class Demo {
           reply(insideOnly("history"), "error");
           return true;
         }
-        const oldest = buf.messages[0]?.timestamp.getTime() ?? Date.now();
+        const oldest = buf.messages[0]?.timestamp ?? Date.now();
         DEMO_HISTORY.forEach((line, i) => {
           const minsBefore = DEMO_HISTORY.length - i;
           this.host.show(
@@ -330,7 +330,7 @@ export class Demo {
             activeBuffer,
             makeMessage("message", line.text, {
               from: line.from,
-              timestamp: new Date(oldest - minsBefore * 60_000),
+              timestamp: oldest - minsBefore * 60_000,
               isHistory: true,
             }),
           );

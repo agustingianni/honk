@@ -35,7 +35,8 @@ export function dividers(messages: readonly ChatMessage[], input: DividerInput):
   };
   const marks: DividerMark[][] = messages.map((msg, idx) => {
     const above: DividerMark[] = [];
-    const day = dayLabelBefore(messages[idx - 1]?.timestamp, msg.timestamp, input.now);
+    const prev = messages[idx - 1];
+    const day = dayLabelBefore(prev && new Date(prev.timestamp), new Date(msg.timestamp), input.now);
     if (day !== null) above.push({ kind: "day", label: day });
     above.push(...offlineMark(idx));
     if (msg.id === input.firstUnreadId) above.push({ kind: "new", label: "new" });

@@ -25,7 +25,7 @@ function server(...names: string[]): ServerState {
 }
 
 function line(id: string, t: number, extra: Partial<ChatMessage> = {}): ChatMessage {
-  return { id, kind: "message", text: id, timestamp: new Date(t), ...extra };
+  return { id, kind: "message", text: id, timestamp: t, ...extra };
 }
 
 describe("the Buffer list", () => {
@@ -123,12 +123,12 @@ describe("makeMessage", () => {
   test("gives a Line from the server the time and msgid of its tags, as Dates", () => {
     const time = Date.parse("2026-11-26T22:00:00Z");
     const m = makeMessage("message", "hi", { from: "alice", tags: { time, timeFromServer: true, msgid: "m1" } });
-    expect(m).toMatchObject({ from: "alice", timestamp: new Date(time), timeFromServer: true, msgid: "m1" });
+    expect(m).toMatchObject({ from: "alice", timestamp: time, timeFromServer: true, msgid: "m1" });
     expect(m).not.toHaveProperty("tags");
     // A broken server clock: the time it came, and the server's aside (#230).
     const far = Date.parse("2099-01-01T00:00:00Z");
     const ahead = makeMessage("message", "hi", { tags: { time, timeFromServer: false, serverTime: far } });
-    expect([ahead.timestamp, ahead.timeFromServer, ahead.serverTime]).toEqual([new Date(time), undefined, new Date(far)]);
+    expect([ahead.timestamp, ahead.timeFromServer, ahead.serverTime]).toEqual([time, false, far]);
   });
 });
 

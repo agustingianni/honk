@@ -512,7 +512,7 @@ function askDmHistory(session: Session, nicks: readonly string[], anchor: string
  */
 function oldestCursor(messages: readonly ChatMessage[]): LineCursor | undefined {
   const oldest = messages[0];
-  return oldest && { time: oldest.timestamp.getTime(), id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
+  return oldest && { time: oldest.timestamp, id: oldest.logId ?? Number.MAX_SAFE_INTEGER };
 }
 
 /**
@@ -3051,7 +3051,7 @@ export class IrcManager {
     const older = storedMessages(name, this.shownScrollback(this.log!, serverId, name, before, limit));
     if (messages[0]!.logId !== undefined) return older;
     // Only Lines near that time can match.
-    const kept = messages.filter((m) => m.timestamp.getTime() <= before.time + LOCAL_CLOCK_WINDOW_MS);
+    const kept = messages.filter((m) => m.timestamp <= before.time + LOCAL_CLOCK_WINDOW_MS);
     const batch = new HistoryBatch();
     return older.filter(
       (m) => checkReplay(kept, { ...m, isHistory: true }, batch).type === "new",

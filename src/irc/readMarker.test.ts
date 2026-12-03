@@ -19,7 +19,7 @@ function line(id: string, minutes: number, overrides: Partial<ChatMessage> = {})
     kind: "message",
     from: "alice",
     text: "hi",
-    timestamp: new Date(T + minutes * 60_000),
+    timestamp: T + minutes * 60_000,
     isHistory: true,
     ...overrides,
   };
@@ -70,7 +70,7 @@ describe("unreadAfter", () => {
 
   test("a line from a server clock far ahead is not unread, as no marker can pass it", () => {
     // Stream gave it honk's time (2 minutes) and kept the 2099 time aside.
-    const lines = [line("read", 1), line("2099", 2, { serverTime: new Date("2099-01-01T00:00:00.000Z") })];
+    const lines = [line("read", 1), line("2099", 2, { serverTime: Date.parse("2099-01-01T00:00:00.000Z") })];
     // The marker honk sent for these lines (newestServerTime), as the server echoes it.
     expect(unreadAfter(lines, T + 60_000, forYou)).toEqual({
       unread: 0,
@@ -108,7 +108,7 @@ describe("newestServerTime", () => {
   test("skips a line from a server clock far ahead, which would mark later lines read", () => {
     const lines = [
       line("before", 1),
-      line("2099", 2, { serverTime: new Date("2099-01-01T00:00:00.000Z") }),
+      line("2099", 2, { serverTime: Date.parse("2099-01-01T00:00:00.000Z") }),
     ];
     expect(newestServerTime(lines)).toBe(T + 60_000);
   });
@@ -193,8 +193,8 @@ test("the channel on screen gets the divider and moves the marker", async () => 
   const sent = await irc.waitFor(isMarkRead("#honk"), 3000);
   expect(buffer("#honk")!.unread).toBe(0);
   const newest = buffer("#honk")!.messages.findLast((x) => x.text === "not read either")!;
-  expect(sent.params[1]).toBe(timestampParam(newest.timestamp.getTime()));
-  expect(irc.readMarker("#honk")).toBe(newest.timestamp.getTime());
+  expect(sent.params[1]).toBe(timestampParam(newest.timestamp));
+  expect(irc.readMarker("#honk")).toBe(newest.timestamp);
 });
 
 test("reading a channel on another client clears its badge here", async () => {
@@ -296,7 +296,7 @@ test("leaving a channel you stayed on marks its newest line at once", async () =
   await until(() => buffer("#honk")!.messages.some((x) => x.text === "just before you leave"));
   m.setActive("alpha", "#bun");
   const last = buffer("#honk")!.messages.findLast((x) => x.text === "just before you leave")!;
-  await until(() => irc.readMarker("#honk") === last.timestamp.getTime(), 300);
+  await until(() => irc.readMarker("#honk") === last.timestamp, 300);
 });
 
 test("a DM you read on another client while honk was offline is not missed", async () => {
@@ -379,7 +379,7 @@ describe("a badge clears only when the buffer counts as read", () => {
     await until(() => buffer("#bun")!.unread === 5);
   }
   const timeOf = (text: string) =>
-    buffer("#bun")!.messages.find((x) => x.text === text)!.timestamp.getTime();
+    buffer("#bun")!.messages.find((x) => x.text === text)!.timestamp;
 
   test("flipping past a channel keeps its badge, mention and divider", async () => {
     await fiveUnreadInBun();

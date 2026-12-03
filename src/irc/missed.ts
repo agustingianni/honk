@@ -45,7 +45,7 @@ export function isMissedLine(
     Boolean(message.isHistory) &&
     isReadableLine(message) &&
     window.buffers.has(bufferName) &&
-    message.timestamp.getTime() >= window.since - MISSED_MARGIN_MS
+    message.timestamp >= window.since - MISSED_MARGIN_MS
   );
 }
 

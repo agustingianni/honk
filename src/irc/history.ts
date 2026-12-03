@@ -190,9 +190,9 @@ export function askOlder(
   // It asks just after the oldest Line, as a fill's page does (see PAGE_OVERLAP_MS).
   // The Lines on screen with its time come back as Replays, so they are asked for
   // on top. The buffer is in time order, so they follow it.
-  let time = oldest?.timestamp.getTime();
+  let time = oldest?.timestamp;
   let replays = 0;
-  while (oldest && messages[first + replays]?.timestamp.getTime() === time) replays++;
+  while (oldest && messages[first + replays]?.timestamp === time) replays++;
   if (edge && (time === undefined || edge.time <= time)) {
     // The Lines at that time on screen are mostly the edge's own, so the larger count.
     replays = edge.time === time ? Math.max(replays, edge.count) : edge.count;
@@ -460,7 +460,7 @@ export class History {
       const isNew = !logOnly && !hidden && this.host.show(serverId, target, shown, replays, request?.history?.beforeLineId);
       anyNew ||= isNew;
       if (!request) {
-        const time = shown.timestamp.getTime();
+        const time = shown.timestamp;
         oldest = Math.min(oldest, time);
         if (isNew && !event) newTimes.push(time);
       }

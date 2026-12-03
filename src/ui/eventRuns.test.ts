@@ -8,7 +8,7 @@ import { glyphs } from "./glyphs.ts";
 let n = 0;
 const event = (kind: "join" | "part" | "system" | "error", text: string, moved?: ChatMessage["event"]): ChatMessage => ({
   id: `e${n++}`,
-  timestamp: new Date(2026, 10, 29, 14, n),
+  timestamp: new Date(2026, 10, 29, 14, n).getTime(),
   kind,
   text,
   ...(moved && { event: moved }),
@@ -151,7 +151,7 @@ describe("feedRows with hidden Lines", () => {
 });
 
 describe("quietEvents", () => {
-  const at = (minute: number) => new Date(2026, 10, 29, 14, minute);
+  const at = (minute: number) => new Date(2026, 10, 29, 14, minute).getTime();
   const said = (from: string, minute: number, kind: ChatMessage["kind"] = "message"): ChatMessage => ({
     id: `s${n++}`,
     timestamp: at(minute),

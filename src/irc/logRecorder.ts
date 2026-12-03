@@ -31,9 +31,9 @@ function toLogTime(
   t: Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime">,
 ): Pick<LogLine, "time" | "timeFromServer" | "serverTime"> {
   return {
-    time: t.timestamp.getTime(),
+    time: t.timestamp,
     timeFromServer: t.timeFromServer === true,
-    ...(t.serverTime && { serverTime: t.serverTime.getTime() }),
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
   };
 }
 

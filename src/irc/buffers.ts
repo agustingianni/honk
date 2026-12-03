@@ -76,17 +76,16 @@ function same(server: ServerState, a: string, b: string): boolean {
 }
 
 /**
- * A line's time and msgid as a ChatMessage holds them: the one place where the time of
- * a line from the server becomes a Date. makeMessage calls it for its `tags`.
+ * A line's time and msgid as a ChatMessage holds them. makeMessage calls it for its `tags`.
  *
  *   lineFields({ time: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" })
- *   -> { timestamp: 10:00, serverTime: 2099-01-01, msgid: "m1" }
+ *   -> { timestamp: 10:00, timeFromServer: false, serverTime: 2099-01-01, msgid: "m1" }
  */
 function lineFields(t: LineTags): Pick<ChatMessage, "timestamp" | "timeFromServer" | "serverTime" | "msgid"> {
   return {
-    timestamp: new Date(t.time),
-    ...(t.timeFromServer && { timeFromServer: true }),
-    ...(t.serverTime !== undefined && { serverTime: new Date(t.serverTime) }),
+    timestamp: t.time,
+    timeFromServer: t.timeFromServer,
+    ...(t.serverTime !== undefined && { serverTime: t.serverTime }),
     ...(t.msgid && { msgid: t.msgid }),
   };
 }
@@ -102,17 +101,18 @@ export function makeMessage(
   kind: MessageKind,
   text: string,
   extra?: Partial<Omit<ChatMessage, "id" | "timestamp" | "kind" | "text">> & {
-    timestamp?: Date;
+    timestamp?: number;
     tags?: LineTags;
   },
 ): ChatMessage {
   const { tags, ...rest } = extra ?? {};
   const fromLine = tags && lineFields(tags);
   return {
+    timeFromServer: false,
     ...rest,
     ...fromLine,
     id: String(nextMsgId++),
-    timestamp: fromLine?.timestamp ?? rest.timestamp ?? new Date(),
+    timestamp: fromLine?.timestamp ?? rest.timestamp ?? Date.now(),
     kind,
     text,
   };
@@ -181,7 +181,7 @@ export function mergeBuffers(
   );
   // Array.prototype.sort is stable, so lines with the same time keep their order.
   const messages = [...src.messages, ...dst.messages].sort(
-    (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+    (a, b) => a.timestamp - b.timestamp,
   );
   if (messages.length > limit) messages.splice(0, messages.length - limit);
   const unreadIds = new Set([src.firstUnreadId, dst.firstUnreadId]);
@@ -320,7 +320,7 @@ export function placeLine(
   const messages = [...buf.messages];
   let at = messages.length;
   if (message.isHistory) {
-    at = timeOrderIndex(messages, message.timestamp.getTime());
+    at = timeOrderIndex(messages, message.timestamp);
     const askedBefore =
       beforeLineId === undefined ? -1 : messages.findIndex((m) => m.id === beforeLineId);
     if (askedBefore >= 0) at = Math.min(at, askedBefore);
@@ -342,7 +342,7 @@ export function placeLine(
  */
 function timeOrderIndex(messages: readonly ChatMessage[], t: number): number {
   let at = messages.length;
-  while (at > 0 && messages[at - 1]!.timestamp.getTime() > t) at--;
+  while (at > 0 && messages[at - 1]!.timestamp > t) at--;
   return at;
 }
 
@@ -361,7 +361,7 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
   const from = messages.findLastIndex((m) => m.id === id);
   if (from < 0) return false;
   const line = messages[from]!;
-  const t = line.timestamp.getTime();
+  const t = line.timestamp;
   // How far it may go: up to, not past, your next line on either side.
   let first = from;
   while (first > 0 && !messages[first - 1]!.isSelf) first--;
@@ -369,8 +369,8 @@ export function placeOwnLine(messages: ChatMessage[], id: string): boolean {
   while (last < messages.length - 1 && !messages[last + 1]!.isSelf) last++;
 
   let at = from;
-  while (at < last && messages[at + 1]!.timestamp.getTime() <= t) at++;
-  if (at === from) while (at > first && messages[at - 1]!.timestamp.getTime() > t) at--;
+  while (at < last && messages[at + 1]!.timestamp <= t) at++;
+  if (at === from) while (at > first && messages[at - 1]!.timestamp > t) at--;
   if (at === from) return false;
   messages.splice(from, 1);
   messages.splice(at, 0, line);
