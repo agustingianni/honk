@@ -1019,6 +1019,11 @@ error is then the one above, with the new fingerprint, checked the same way.
 If the name points to several servers, each one may have its own certificate:
 forward to the name of one server instead.
 
+Pinning a public server's certificate is a fallback, not the best way. It
+breaks at every renewal, and each time, only you reading the name in the error
+keeps honk from trusting the wrong server. Running honk on the SSH host, as
+above, keeps all of the certificate checks.
+
 ### Log
 
 honk keeps a log of your chats on disk, in one SQLite file:
