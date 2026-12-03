@@ -59,6 +59,8 @@ interface OmniboxProps {
   onMovePin: (serverId: string, buffer: string, delta: 1 | -1) => void;
   recentKeys: string[];
   width: number;
+  /** The screen's height, for where the box starts. */
+  height: number;
   onClose: () => void;
   onSelectBuffer: (serverId: string, buffer: string) => void;
   onOpenDm: (serverId: string, nick: string) => void;
@@ -133,6 +135,29 @@ interface ListView {
 type OmniboxMode = "main" | "theme" | "search" | "channels" | "menu";
 
 const MAX_RESULTS = 10;
+
+/** The rows of the box around its results: the border, the input, a blank, and one line under them. */
+const FRAME_ROWS = 2 + 1 + 1 + 1;
+/** The rows of the box with a full list of MAX_RESULTS, and the channel list's two header lines. */
+const FULL_HEIGHT = FRAME_ROWS + 2 + MAX_RESULTS;
+
+/**
+ * The row the box starts on: a fifth of the way down, as Spotlight sits, so it covers
+ * less of the chat's title. The top stays put while you type, and only the bottom edge
+ * moves. On a short screen it moves up, so a full list still fits, down to row 1.
+ */
+export function omniboxTop(screenHeight: number): number {
+  return Math.max(1, Math.min(Math.floor(screenHeight / 5), screenHeight - FULL_HEIGHT - 1));
+}
+
+/**
+ * How many result rows fit in a box that starts on `top`, with `headerLines` above them,
+ * leaving the last row of the screen free. At least one.
+ */
+export function resultRowsThatFit(screenHeight: number, top: number, headerLines: number): number {
+  return Math.max(1, screenHeight - top - 1 - FRAME_ROWS - headerLines);
+}
+
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
 /** How far back the active buffer is read to rank recent speakers first in "@" mode. */
 const RECENT_SPEAKER_SCAN = 300;
@@ -356,6 +381,7 @@ export function Omnibox({
   onMovePin,
   recentKeys,
   width,
+  height,
   onClose,
   onSelectBuffer,
   onOpenDm,
@@ -1021,11 +1047,14 @@ export function Omnibox({
   };
   const executeSelected = () => select(items[selectedIndex]);
 
-  // The theme list and the search hits can be long: show a window of rows that keeps
-  // the selection in view.
-  const scrolls = mode !== "main";
-  const firstRow = scrolls ? windowStart(selectedIndex, items.length, MAX_RESULTS) : 0;
-  const visible = scrolls ? items.slice(firstRow, firstRow + MAX_RESULTS) : items;
+  // A list longer than the room shows a window of rows that keeps the selection in view.
+  // The "/" and ">" lists show every row that fits; the others at most MAX_RESULTS.
+  const top = omniboxTop(height);
+  const room = resultRowsThatFit(height, top, header?.length ?? 0);
+  const rows = mode === "main" ? room : Math.min(MAX_RESULTS, room);
+  const scrolls = items.length > rows;
+  const firstRow = scrolls ? windowStart(selectedIndex, items.length, rows) : 0;
+  const visible = scrolls ? items.slice(firstRow, firstRow + rows) : items;
 
   return (
     <>
@@ -1033,7 +1062,7 @@ export function Omnibox({
       <box
         ref={boxRef}
         position="absolute"
-        top={1}
+        top={top}
         left={leftOffset}
         width={modalWidth}
         zIndex={101}
@@ -1138,7 +1167,7 @@ export function Omnibox({
               <text fg={theme.fgMuted}>{`${more} more, type to narrow the list`}</text>
             </box>
           ) : null}
-          {scrolls && items.length > MAX_RESULTS ? (
+          {scrolls && more === 0 ? (
             <box height={1} paddingLeft={2}>
               <text fg={theme.fgMuted}>{`${selectedIndex + 1} of ${items.length}${moreHits ? "+" : ""}`}</text>
             </box>

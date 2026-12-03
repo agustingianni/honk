@@ -692,6 +692,7 @@ export function App({
             onMovePin={movePin}
             recentKeys={recentKeys}
             width={width}
+            height={height}
             onClose={closeOmnibox}
             onSelectBuffer={selectBuffer}
             onOpenDm={openDm}
