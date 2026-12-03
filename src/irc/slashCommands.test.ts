@@ -437,9 +437,10 @@ describe("Commands", () => {
       const { sent, replies, commands } = setup();
       commands.run("halfop alice");
       commands.run("dehalfop alice");
+      // Before the usage: adding a nick would not help.
+      commands.run("halfop");
       expect(sent).toEqual([]);
-      expect(replies).toHaveLength(2);
-      expect(replies.every((r) => r.startsWith("error: ") && r.endsWith("has no halfops.") )).toBe(true);
+      expect(replies).toEqual(["error: lab has no halfops.", "error: lab has no halfops.", "error: lab has no halfops."]);
     });
 
     test("more nicks than MODES allows go out in several lines; 3 without MODES, all with MODES alone", () => {
@@ -601,7 +602,8 @@ describe("Commands", () => {
     });
 
     test("each command with no nick shows its usage, and sends nothing", () => {
-      const { sent, replies, commands } = setup();
+      const { isupport, sent, replies, commands } = setup();
+      isupport.apply(["goose", "PREFIX=(qaohv)~&@%+", "are supported"]);
       for (const cmd of ["kick", "kickban", "op", "deop", "halfop", "dehalfop", "voice", "devoice", "ban", "unban", "invite"]) commands.run(cmd);
       expect(sent).toEqual([]);
       expect(replies).toEqual([
