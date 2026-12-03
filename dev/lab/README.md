@@ -4,7 +4,9 @@ Real IRC servers on localhost, to test honk's protocol layer against
 something other than `dev/fakeircd`. Everything runs in Docker and listens
 only on 127.0.0.1. Nothing here connects to a public network, except
 `libera/probe-libera.ts` (see the last section) and
-`channel-list/probe.ts` (see `channel-list/README.md`).
+`channel-list/probe.ts` (see `channel-list/README.md`). SOCKS5 proxies and a
+Tor onion service, for the `proxy` key, are in their own lab: see
+`proxy/README.md`.
 
 The lab is for manual runs on a developer's machine. CI does not start it,
 and `bun test` does not run its tests: they are plain scripts (`*.ts`, not

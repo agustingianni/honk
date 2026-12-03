@@ -222,20 +222,20 @@ describe("describeEnd", () => {
     // The chain passed, so the certificate is the real one for the names it lists.
     expect(describeEnd(libera, { host: "127.0.0.1", port: 6697 })).toBe(
       "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1. honk stopped reconnecting. " +
-        `Check the host and port, then type /connect. If this is an SSH tunnel to irc.libera.chat, type /trust ${fp}. To trust it at every start, add "tlsFingerprint": "${fp}" to this server in your config.`,
+        `Check the host and port, then type /connect. If this is an SSH tunnel to irc.libera.chat, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080" instead: honk then checks the certificate in full. Or type /trust ${fp}. To trust it at every start, add "tlsFingerprint": "${fp}" to this server in your config.`,
     );
     expect(describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID", ["a.test", "b.test"], fp), { host: "::1", port: 6697 })).toContain(
-      `If this is an SSH tunnel to a.test or b.test, type /trust ${fp}.`,
+      `If this is an SSH tunnel to a.test or b.test, use ssh -D`,
     );
     // Without the names, the reason is the code's: there is nothing to check the fingerprint against.
     expect(describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID", undefined, fp), { host: "127.0.0.1", port: 6697 })).toBe(
       "The TLS certificate of 127.0.0.1:6697 was rejected: it is for a different host name. honk stopped reconnecting. " +
-        'Check the host and port, then type /connect. If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".',
+        'Check the host and port, then type /connect. If this is an SSH tunnel, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080" instead: honk then checks the certificate in full. Or trust this certificate with /trust or "tlsFingerprint".',
     );
     // Without a fingerprint, the hint says where to put one.
     expect(describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID", ["irc.libera.chat"]), { host: "localhost", port: 6697 })).toBe(
       "The TLS certificate of localhost:6697 was rejected: it is for irc.libera.chat, not localhost. honk stopped reconnecting. " +
-        'Check the host and port, then type /connect. If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".',
+        'Check the host and port, then type /connect. If this is an SSH tunnel, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080" instead: honk then checks the certificate in full. Or trust this certificate with /trust or "tlsFingerprint".',
     );
     // Other hosts, and other certificate errors, keep today's message.
     expect(describeEnd(libera, { host: "irc.example.org", port: 6697 })).toBe(

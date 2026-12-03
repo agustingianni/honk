@@ -1,0 +1,2 @@
+{ "server": "ss-server", "server_port": 8388, "password": "labpass", "method": "chacha20-ietf-poly1305",
+  "local_address": "0.0.0.0", "local_port": 1080, "mode": "tcp_only" }

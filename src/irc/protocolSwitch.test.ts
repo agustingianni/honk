@@ -139,7 +139,7 @@ test("#474: a trusted certificate for another name on 127.0.0.1 shows its finger
   const pin = irc.certFingerprint;
   expect(rejected()).toBe(
     `The TLS certificate of 127.0.0.1:${irc.port} was rejected: it is for irc.fake.test, not 127.0.0.1. honk stopped reconnecting. ` +
-      `Check the host and port, then type /connect. If this is an SSH tunnel to irc.fake.test, type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
+      `Check the host and port, then type /connect. If this is an SSH tunnel to irc.fake.test, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080" instead: honk then checks the certificate in full. Or type /trust ${pin}. To trust it at every start, add "tlsFingerprint": "${pin}" to this server in your config.`,
   );
   m.handleInput(`/trust ${pin}`);
   await until(() => server().status === "connected");

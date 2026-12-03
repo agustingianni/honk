@@ -46,6 +46,11 @@ export function interfaceAddresses(interfaces: Interfaces): { address: string; b
  *   ipv4FromNumber(3232235777) -> "192.168.1.1"
  *   ipv4FromNumber(0x7f000001) -> "127.0.0.1"
  */
+/** The host of a URL without the brackets of an IPv6 literal: "[::1]" -> "::1". */
+export function bareHost(url: URL): string {
+  return url.hostname.replace(/^\[(.*)\]$/, "$1");
+}
+
 export function ipv4FromNumber(n: number): string {
   return [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join(".");
 }

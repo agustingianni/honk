@@ -1732,3 +1732,37 @@ describe("Session: review fixes", () => {
     expect(srv.written.some((l) => l.startsWith("PRIVMSG") || l.startsWith("JOIN"))).toBe(false);
   });
 });
+
+describe("the connect timeout with a proxy (#377)", () => {
+  /** A transport whose open() waits until it is aborted, as a proxy that says nothing. */
+  const hanging = {
+    open: (_t: unknown, signal: AbortSignal) =>
+      new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })),
+  };
+  const proxy = { host: "127.0.0.1", port: 9050, resolve: "proxy" } as const;
+  const why = (events: ProtocolEvent[]) =>
+    events.flatMap((e) => (e.kind === "state" && e.state.kind === "waiting" ? [e.state.why] : []));
+
+  test("through a proxy, honk waits 60 s, since Tor may take that long to reach an onion", async () => {
+    const { s, events, advance } = setup({ transport: hanging, proxy });
+    s.connect();
+    await advance(59_000);
+    expect(why(events)).toEqual([]);
+    await advance(2_000);
+    expect(why(events)).toEqual(["connect timed out after 60 s"]);
+    s.stop();
+  });
+
+  test("without a proxy it stays 15 s, and a timeout a caller sets wins", async () => {
+    const plain = setup({ transport: hanging });
+    plain.s.connect();
+    await plain.advance(16_000);
+    expect(why(plain.events)).toEqual(["connect timed out after 15 s"]);
+    plain.s.stop();
+    const set = setup({ transport: hanging, proxy, timeouts: { connect: 5_000 } });
+    set.s.connect();
+    await set.advance(6_000);
+    expect(why(set.events)).toEqual(["connect timed out after 5 s"]);
+    set.s.stop();
+  });
+});

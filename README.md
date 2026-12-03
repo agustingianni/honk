@@ -149,8 +149,8 @@ Once a day at most, honk asks GitHub in the background for the latest release
 tag. When there is a newer one, the status bar at the bottom shows it, such as
 `v0.3.0 available: honk upgrade`, and the status buffer explains it. It only
 reads the tag: nothing is downloaded until you run `honk upgrade`. To turn the
-check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set and in
-`--demo`.
+check off, set `HONK_NO_UPDATE_CHECK=1`. It is also off when `CI` is set, in
+`--demo`, and when the config sets a [proxy](#proxy-and-tor).
 
 `HONK_UPGRADE_HINT` names the command that upgrades a copy that `honk upgrade`
 must not replace. Then `honk upgrade` refuses and names that command, and so
@@ -717,7 +717,8 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert`,
+`tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -966,9 +967,112 @@ Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
 renaming the server would start a new log for it.
 
+### Proxy and Tor
+
+honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
+`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+Set `proxy` at the top level for every server, or on one server; a server's own
+`proxy` wins:
+
+```json
+{
+  "proxy": "socks5h://127.0.0.1:9050",
+  "servers": [
+    { "id": "hidden", "host": "your-server-address.onion", "port": 6697, "nick": "goose" },
+    { "id": "lab", "host": "10.0.0.5", "nick": "goose", "proxy": "socks5://10.0.0.1:1080" }
+  ]
+}
+```
+
+- `socks5h://` sends the server's host name to the proxy, which looks it up.
+  Use it for Tor: a `.onion` host works only this way, and your own DNS server
+  never sees the name.
+- `socks5://` makes honk look up the host itself and send the proxy the
+  address. With a `.onion` host, it is a config error, since only Tor can look
+  up an onion.
+- `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
+  user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
+  Without a port, honk uses 1080. Tor listens on 9050.
+
+TLS goes through the proxy to the IRC server, so the certificate checks,
+`tlsFingerprint` and `tlsCert` work as without a proxy. With a proxy set, honk
+never connects straight to the server, also when the proxy fails. It says what
+went wrong and tries again later:
+
+```
+Connection problem with irc.example.org:6697: the proxy refused the connection: nothing listens on that port, or the server refused it.
+```
+
+For an onion, Tor can say why it failed, such as an onion that is offline or an
+address with a typo, when its `SocksPort` has `ExtendedErrors` (Tor Browser's
+has it). Without it, Tor gives no reason. In your `torrc`:
+
+```
+SocksPort 9050 ExtendedErrors
+```
+
+Through a proxy, honk can't see the server's address, so it counts as public:
+honk sends a password without TLS only with `"allowPlaintextPassword": true`,
+also to a `.onion` host. A `/reload` with a new `proxy` connects again through
+it. Only the IRC connections go through the proxy. An image preview and a DCC
+connection still go straight from your machine, and show your IP address. honk
+makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+A DCC offer through a proxy is passive and names no address, but the peer
+still sees your address when honk connects to it. With a proxy set, at the top
+level or on any server, honk does not ask GitHub for a new version, so it
+can't tell you about one: run `honk upgrade` yourself. Through a proxy, honk
+waits 60 seconds for a connection instead of 15, since Tor can take that long
+to reach an onion.
+
+#### A network's onion, such as Libera.Chat's
+
+Many networks serve the certificate of their normal name on their onion, so
+honk refuses the onion name with `ERR_TLS_CERT_ALTNAME_INVALID`. Don't turn
+the check off: let Tor map the normal name to the onion, as the network's own
+guide says. For Libera.Chat ([guide](https://libera.chat/guides/connect)), add
+this line to your `torrc` and restart Tor:
+
+```
+MapAddress palladium.libera.chat libera75jm6of4wxpxt4aynol3xjmbtxgfyjpu34ss4d7r7q2v5zrpyd.onion
+```
+
+Then connect to that name. With `socks5h://`, Tor sees the name and goes to the
+onion, and the certificate matches it. Libera's onion takes only a login with a
+client certificate, which you add to your account first, without Tor
+([CertFP](https://libera.chat/guides/certfp)):
+
+```json
+{
+  "proxy": "socks5h://127.0.0.1:9050",
+  "servers": [
+    { "id": "libera", "host": "palladium.libera.chat", "port": 6697, "nick": "goose",
+      "authMethod": "saslExternal", "tlsCert": "~/.config/honk/libera.pem", "tlsKey": "~/.config/honk/libera.key" }
+  ]
+}
+```
+
+An onion with a self-signed certificate works with `tlsFingerprint`.
+
+#### Through ssh -D
+
+`ssh -D` turns an SSH host into a SOCKS5 proxy:
+
+```sh
+ssh -N -D 1080 myhost
+```
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080" }
+```
+
+Use `socks5h://`, so the SSH host looks up the server's name. TLS still goes
+end to end to the IRC server, and the certificate check sees its real name,
+unlike with an `ssh -L` tunnel to `127.0.0.1`. With `socks5://`, honk looks
+the name up itself, outside the tunnel.
+
 ### Over SSH
 
-There are two ways to use IRC from a machine you reach over SSH.
+There are three ways to use IRC from a machine you reach over SSH.
 
 The simplest is to run honk on that machine, inside tmux or screen, so it stays
 connected when you log out:
@@ -981,7 +1085,20 @@ honk copies to your own computer's clipboard through the terminal (see
 [Mouse](#mouse)), and sends notifications through it too (see
 [Notifications](#notifications)).
 
-The other way runs honk on your own computer and forwards a port over SSH:
+To run honk on your own computer, use the SSH host as a SOCKS5 proxy with
+`ssh -D` (see [Through ssh -D](#through-ssh--d)). honk asks the proxy for the
+server's real name, so all of the certificate checks still work:
+
+```sh
+ssh -N -D 1080 myhost
+```
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080" }
+```
+
+The last way forwards one port with `ssh -L`. Use it only when you can't use
+`ssh -D`, as it needs a pin:
 
 ```sh
 ssh -N -L 6697:irc.libera.chat:6697 myhost
@@ -994,8 +1111,9 @@ honk then connects to `127.0.0.1`, but the server's certificate is for
 ```text
 The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
 honk stopped reconnecting. Check the host and port, then type /connect. If this is an
-SSH tunnel to irc.libera.chat, type /trust 6C:BA:6D:...:F2:A2. To trust it at every start,
-add "tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
+SSH tunnel to irc.libera.chat, use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080"
+instead: honk then checks the certificate in full. Or type /trust 6C:BA:6D:...:F2:A2. To
+trust it at every start, add "tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
 ```
 
 Only the name failed: an authority your computer trusts signed this certificate
@@ -1021,8 +1139,8 @@ forward to the name of one server instead.
 
 Pinning a public server's certificate is a fallback, not the best way. It
 breaks at every renewal, and each time, only you reading the name in the error
-keeps honk from trusting the wrong server. Running honk on the SSH host, as
-above, keeps all of the certificate checks.
+keeps honk from trusting the wrong server. `ssh -D` and running honk on the
+SSH host, as above, keep all of the certificate checks.
 
 ### Log
 

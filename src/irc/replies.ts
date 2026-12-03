@@ -375,10 +375,12 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
     if (code !== "ERR_TLS_CERT_ALTNAME_INVALID" || !isLoopbackHost(at.host)) return check;
     // Only the name failed: the chain passed, so this is the certificate of the names it
     // lists, and the user checks just that these are the server at the far end.
+    // ssh -D first: through a proxy, the name check sees the real name (#377).
+    const proxy = 'use ssh -D 1080 and "proxy": "socks5h://127.0.0.1:1080" instead: honk then checks the certificate in full.';
     if (names.length && fingerprint) {
-      return `${check} If this is an SSH tunnel to ${listNames(names)}, type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`;
+      return `${check} If this is an SSH tunnel to ${listNames(names)}, ${proxy} Or type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`;
     }
-    return `${check} If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".`;
+    return `${check} If this is an SSH tunnel, ${proxy} Or trust this certificate with /trust or "tlsFingerprint".`;
   }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);

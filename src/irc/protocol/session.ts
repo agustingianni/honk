@@ -53,6 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
+import type { SocksProxy } from "./socks5.ts";
 import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
@@ -154,6 +155,13 @@ const IGNORED_CAP_MS = 30_000;
 /** Half the duration, between STS_MIN_WRITE_MS and an hour. */
 const stsRefreshMs = (duration: number): number => Math.max(STS_MIN_WRITE_MS, Math.min(STS_REFRESH_MS, duration * 500));
 
+/**
+ * The connect timeout through a proxy (#377): the SOCKS handshake, the proxy's own
+ * connection, and TLS. Tor can take 10 to 60 s to reach an onion it has no descriptor
+ * for, and an attempt cut off at 15 s starts over the next time.
+ */
+export const PROXY_CONNECT_MS = 60_000;
+
 export const DEFAULT_TIMEOUTS: Timeouts = {
   connect: 15_000,
   register: 60_000,
@@ -220,6 +228,8 @@ export interface SessionOptions {
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
+  /** The SOCKS5 proxy every connection goes through, probes too (#377). See socks5.ts. */
+  readonly proxy?: SocksProxy;
   readonly nick: string;
   /** Nicks to try at login, in order, when `nick` is refused, before honk makes one up (#364). Read at each connect. */
   readonly altNicks?: () => readonly string[] | undefined;
@@ -380,7 +390,7 @@ export class Session implements Disposable {
   // Not readonly: useLogin adds a login made on this connection.
   constructor(private o: SessionOptions) {
     this.clock = o.clock ?? systemClock;
-    this.t = { ...DEFAULT_TIMEOUTS, ...o.timeouts };
+    this.t = { ...DEFAULT_TIMEOUTS, ...(o.proxy ? { connect: PROXY_CONNECT_MS } : {}), ...o.timeouts };
     this.wanted = o.caps ?? DEFAULT_CAPS;
     this.me = { nick: o.nick, user: undefined, host: undefined };
     this.nickBefore = o.nick;
@@ -806,6 +816,7 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
+      ...(this.o.proxy ? { proxy: this.o.proxy } : {}),
     };
     const sts = up !== undefined;
     if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt, sts };
@@ -1050,9 +1061,17 @@ export class Session implements Disposable {
     for (const out of reg.start()) this.onReg(a, out);
 
     const framer = new LineFramer();
+    let heard = false;
+    // shadowsocks, xray and 3proxy say "connected" before they try the server, then close
+    // when they can't reach it. The server never said a word, so the end names the proxy.
+    const silentProxy = () =>
+      !heard && a.target.proxy
+        ? { why: "the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port" }
+        : undefined;
     try {
       for await (const chunk of link.chunks()) {
         if (signal.aborted) break;
+        heard = true;
         a.lastHeard = this.clock.now();
         a.pingSentAt = undefined;
         for (const ev of framer.push(chunk)) {
@@ -1069,9 +1088,11 @@ export class Session implements Disposable {
           if (signal.aborted) break;
         }
       }
-      this.end(ac, { why: "connection closed by the server" });
+      this.end(ac, silentProxy() ?? { why: "connection closed by the server" });
     } catch (e) {
-      this.end(ac, { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
+      const code = errorCode(e);
+      const reset = code === "ECONNRESET" || code === "EPIPE";
+      this.end(ac, (reset && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code });
     }
   }
 

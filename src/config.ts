@@ -24,6 +24,7 @@ import {
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
 import { onConnectDelay } from "./irc/onConnectLine.ts";
+import { onionProblem, parseProxyUrl } from "./irc/protocol/socks5.ts";
 import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
@@ -193,6 +194,20 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
     throw new ConfigError(`${path}: "altNicks" must be a list of nicks, such as ["goose_", "gooseirc"], with no space in a nick`);
   }
   return value.length > 0 ? value : undefined;
+}
+
+/**
+ * A "proxy" URL, at the top level or in a server (#377), checked: "socks5h://127.0.0.1:9050".
+ * Kept as written; the manager reads it with parseProxyUrl.
+ */
+function readProxy(path: string, value: unknown, host?: string): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const key = host === undefined ? '"proxy"' : `"proxy" of ${host}`;
+  const example = 'such as "socks5h://127.0.0.1:9050"';
+  if (typeof value !== "string") throw new ConfigError(`${path}: ${key} must be a URL, ${example}, not ${JSON.stringify(value)}`);
+  const proxy = parseProxyUrl(value);
+  if (typeof proxy === "string") throw new ConfigError(`${path}: ${key} ${proxy}, ${example}, not ${JSON.stringify(value)}`);
+  return value;
 }
 
 /**
@@ -492,6 +507,7 @@ function readConfigFile(path: string): AppConfig | null {
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
   const keys = readKeys(path, parsed.keys);
+  const proxy = readProxy(path, parsed.proxy);
   for (const s of servers) {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
@@ -520,6 +536,10 @@ function readConfigFile(path: string): AppConfig | null {
         throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
       }
     }
+    const via = s.proxy ?? proxy;
+    const parsedVia = typeof via === "string" ? parseProxyUrl(via) : undefined;
+    const onion = typeof parsedVia === "object" && typeof s.host === "string" ? onionProblem(parsedVia, s.host) : undefined;
+    if (onion) throw new ConfigError(`${path}: ${onion}, such as ${JSON.stringify(String(via).replace(/^socks5:/i, "socks5h:"))}`);
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
@@ -544,6 +564,7 @@ function readConfigFile(path: string): AppConfig | null {
     logs,
     highlights,
     ...(dcc ? { dcc } : {}),
+    ...(proxy ? { proxy } : {}),
     images,
     keys,
     servers: servers.map((s, idx) => ({
@@ -568,6 +589,7 @@ function readConfigFile(path: string): AppConfig | null {
       logExclude: s.logExclude,
       highlights: readHighlights(path, s.highlights),
       ignore: readIgnore(path, s.ignore),
+      proxy: readProxy(path, s.proxy, s.host ?? "this server"),
       onConnect: readOnConnect(path, s.onConnect),
       ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
       ...(s.clientCert ? { clientCert: s.clientCert } : {}),

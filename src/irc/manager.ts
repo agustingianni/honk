@@ -194,6 +194,7 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
+import { socksProxy } from "./protocol/socks5.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -429,6 +430,8 @@ interface Connection {
   readonly session: Session;
   /** The config the Session was made with, and the login useLogin gave it. */
   config: ServerConfig;
+  /** The "proxy" URL the Session was made with: the server's own, else the top-level one (#377). */
+  readonly proxy: string | undefined;
   readonly users: UserLists;
   readonly unsubscribe: () => void;
   /** True once this Session joined the config's channels, on its first `ready`. */
@@ -569,7 +572,10 @@ function sessionLogin(cfg: ServerConfig) {
   };
 }
 
-/** Whether a server with config `b` needs a new Session, after `a`. Hosts in any case, ports by their defaults. */
+/**
+ * Whether a server with config `b` needs a new Session, after `a`. Hosts in any case,
+ * ports by their defaults. The proxy is not here: see IrcManager.proxyMoved.
+ */
 export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
   const view = (c: ServerConfig) => ({ ...sessionLogin(c), host: c.host.toLowerCase(), ...resolvePort(c) });
   return !Bun.deepEquals(view(a), view(b));
@@ -743,6 +749,9 @@ export class IrcManager {
   /** The Log that Buffers load their scrollback from. See src/log/scrollback.ts. */
   private readonly log: Log | undefined;
 
+  /** The top-level "proxy" URL of the config, for each server without its own (#377). /reload changes it. */
+  private proxy: string | undefined;
+
   /** Session options that tests set, such as an extra CA, or `rate: false`. */
   private readonly protocol: Partial<SessionOptions>;
 
@@ -779,6 +788,8 @@ export class IrcManager {
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
       dccTimeouts?: DccTimeouts;
+      /** The top-level "proxy" of the config. */
+      proxy?: string;
       /** The config file /save writes: the one honk read, or the default path. */
       configPath?: string;
       /** honk's command line, which /reload applies to the file again, as the start did. */
@@ -791,6 +802,7 @@ export class IrcManager {
     } = {},
   ) {
     this.configPath = options.configPath;
+    this.proxy = options.proxy;
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
@@ -1371,7 +1383,7 @@ export class IrcManager {
     let conn = this.conns.get(serverId);
     // A Session keeps its login. A /connect with another nick needs a new one. Else the
     // Session stays, with the channels to rejoin and their keys.
-    if (conn && needsReconnect(conn.config, server.config)) {
+    if (conn && (needsReconnect(conn.config, server.config) || this.proxyMoved(serverId, server.config))) {
       this.closeConnection(serverId, "Reconnecting");
       conn = undefined;
     }
@@ -1387,9 +1399,11 @@ export class IrcManager {
   private openConnection(serverId: string, server: ServerState): Connection {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
+    const proxy = cfg.proxy ?? this.proxy;
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
       ...login,
+      ...(proxy !== undefined ? { proxy: socksProxy(proxy) } : {}),
       ...(passwordCommand
         ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
         : {}),
@@ -1413,6 +1427,7 @@ export class IrcManager {
     const conn: Connection = {
       session,
       config: cfg,
+      proxy,
       users,
       joined: false,
       reported: new Set(),
@@ -4086,6 +4101,7 @@ export class IrcManager {
     }
     const entries = reloaded.servers;
     const wanted = new Set(entries.map((e) => e.id));
+    this.proxy = reloaded.proxy;
     // The names of the servers, by what /reload did to them, in the order it says them.
     const done: Record<"opened" | "closed" | "reconnected" | "updated", string[]> = { opened: [], closed: [], reconnected: [], updated: [] };
 
@@ -4114,7 +4130,7 @@ export class IrcManager {
       if (!adopted && Bun.deepEquals(config, server.config)) continue;
       this.ownedByFile(entry.id);
       const trying = this.isTrying(entry.id);
-      const reconnect = trying && needsReconnect(server.config, config);
+      const reconnect = trying && (needsReconnect(server.config, config) || this.proxyMoved(entry.id, config));
       setConfig(server, config);
       const conn = this.conns.get(entry.id);
       if (conn && config.regainNick === false) this.stopRegain(entry.id, conn);
@@ -4130,6 +4146,14 @@ export class IrcManager {
       // A channel new in the file is joined now, not at the next login.
       if (conn?.joined && this.liveSession(entry.id)) this.autojoin(entry.id, conn, []);
     }
+    // A new top-level proxy, for a server the file did not change or does not have
+    // (one added with /connect). connectServer above already gave the others a new Session.
+    for (const id of this.serverOrder) {
+      const server = this.servers.get(id);
+      if (!server || !this.isTrying(id) || !this.proxyMoved(id, server.config)) continue;
+      void this.connectServer(id);
+      done.reconnected.push(server.name);
+    }
     // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
     const changed = this.onReload?.(reloaded) ?? [];
     this.emit();
@@ -4140,6 +4164,12 @@ export class IrcManager {
     parts.push(...changed);
     if (parts.length === 0) return [{ text: `The servers in ${path} are the same as before.`, kind: "system" }];
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
+  }
+
+  /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
+  private proxyMoved(serverId: string, config: ServerConfig): boolean {
+    const conn = this.conns.get(serverId);
+    return conn !== undefined && conn.proxy !== (config.proxy ?? this.proxy);
   }
 
   /** The config file owns this server now, after /save or /reload: honk no longer remembers it in state.json. */

@@ -7,6 +7,8 @@
 import net from "node:net";
 import tls from "node:tls";
 import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
+import { hostPort } from "../../connectTarget.ts";
+import { PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
 
 export interface Target {
   readonly host: string;
@@ -25,6 +27,8 @@ export interface Target {
   /** A client certificate (PEM), for SASL EXTERNAL (#157). */
   readonly cert?: string;
   readonly key?: string;
+  /** A SOCKS5 proxy that every connection to this server goes through (#377). */
+  readonly proxy?: SocksProxy;
 }
 
 export interface Link {
@@ -36,12 +40,13 @@ export interface Link {
   close(): void;
   /**
    * The server's address, such as "192.168.86.253": the one the socket reached, never a
-   * proxy's. "" if the socket could not tell, which counts as a public address.
+   * proxy's. "" if the socket could not tell, or through a proxy, which counts as a
+   * public address.
    */
   readonly peer: string;
   /**
    * honk's own address on this link, such as "192.168.1.5": where the server sees it
-   * come from, before any NAT. "" when the socket could not tell. DCC
+   * come from, before any NAT. "" when the socket could not tell, or through a proxy. DCC
    * offers it when "dcc" has no "publicAddress" (src/irc/dcc/send.ts).
    */
   readonly local: string;
@@ -168,88 +173,175 @@ function destroyOnAbort(sock: net.Socket, signal: AbortSignal): () => void {
   return () => signal.removeEventListener("abort", onAbort);
 }
 
+/**
+ * Waits for `sock` to connect, and with `secure` for the TLS handshake too. Aborting
+ * `signal` destroys it. `tcpUp` says the TCP part is already up (TLS over a proxy).
+ */
+function handshake(sock: net.Socket, secure: boolean, signal: AbortSignal, tcpUp = false): Promise<net.Socket> {
+  return new Promise<net.Socket>((resolve, reject) => {
+    // An abort that came before, such as during the host lookup of socks5, fires no more.
+    if (signal.aborted) {
+      sock.destroy();
+      return reject(signal.reason);
+    }
+    sock.setNoDelay(true);
+    const unhook = destroyOnAbort(sock, signal);
+    // For a TLS socket, "connect" ends the TCP part and "secureConnect" the handshake.
+    // A timeout between the two gets TLS_HANDSHAKE_TIMEOUT, so Session can probe (#321).
+    sock.once("connect", () => (tcpUp = true));
+    const fail = (e: Error) => {
+      unhook();
+      reject(tcpUp && e instanceof ConnectTimeoutError ? Object.assign(e, { code: TLS_HANDSHAKE_TIMEOUT }) : e);
+    };
+    sock.once("error", fail);
+    sock.once(secure ? "secureConnect" : "connect", () => {
+      sock.off("error", fail);
+      unhook();
+      resolve(sock);
+    });
+  });
+}
+
+/**
+ * A socket to the server of `t`, connected, and with `secure` past the TLS handshake.
+ * With `t.proxy`, the socket goes to the proxy, which connects on to the server
+ * (socks5.ts), and TLS starts after that, so its checks are with the server. A proxy
+ * error never falls back to a direct connection.
+ */
+async function connectSocket(t: Target, signal: AbortSignal, secure: tls.ConnectionOptions | undefined): Promise<net.Socket> {
+  const proxy = t.proxy;
+  const tlsOptions = secure && { ...tlsAddress(t), ...secure };
+  if (!proxy) {
+    const sock = tlsOptions ? tls.connect(tlsOptions) : net.connect({ host: t.host, port: t.port });
+    return handshake(sock, tlsOptions !== undefined, signal);
+  }
+  const target = await unlessAborted(proxyTarget(proxy, t.host), signal);
+  const raw = await handshake(net.connect({ host: proxy.host, port: proxy.port }), false, signal).catch((e: unknown) => {
+    throw signal.aborted ? e : proxyFailed(proxy, e, "reach");
+  });
+  const unhook = destroyOnAbort(raw, signal);
+  try {
+    await socks5Connect(raw, proxy, target, t.port);
+  } catch (e) {
+    raw.destroy();
+    throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(proxy, e, "talk");
+  } finally {
+    unhook();
+  }
+  // handshake() checks for an abort; without TLS, open() does.
+  if (!tlsOptions) return raw;
+  return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true);
+}
+
+/** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */
+async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let off = () => {};
+  const stop = new Promise<never>((_, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    off = () => signal.removeEventListener("abort", onAbort);
+  });
+  try {
+    return await Promise.race([work, stop]);
+  } finally {
+    off();
+  }
+}
+
+/**
+ * A socket error on the way to the proxy, as a PROXY_ERROR: its own code, such as
+ * ECONNREFUSED, would make the text name the IRC server. `stage` says whether honk
+ * was still connecting to the proxy, or already talking SOCKS5 with it.
+ *
+ *   ECONNREFUSED -> "nothing listens on the proxy 127.0.0.1:9050. Check that Tor, ssh -D or your other proxy is running"
+ *   EODD         -> "can't reach the proxy 127.0.0.1:9050: EODD"
+ */
+function proxyFailed(proxy: SocksProxy, e: unknown, stage: "reach" | "talk"): Error {
+  const where = `the proxy ${hostPort(proxy.host, proxy.port)}`;
+  const code = errorCode(e);
+  switch (code) {
+    case "ECONNREFUSED":
+      return proxyError(`nothing listens on ${where}. Check that Tor, ssh -D or your other proxy is running`);
+    case "ENOTFOUND":
+    case "EAI_AGAIN":
+    case "EAI_NONAME":
+      return proxyError(`could not find the host of the proxy, ${proxy.host}. Check the name in "proxy" and your network`);
+    case "ETIMEDOUT":
+      return proxyError(`${where} did not answer`);
+    case "EHOSTUNREACH":
+    case "ENETUNREACH":
+    case "ENETDOWN":
+      return proxyError(`can't reach ${where}. Check your network`);
+    case "ECONNRESET":
+    case "EPIPE":
+      return proxyError(`${where} closed the connection`);
+  }
+  const why = code ?? (e instanceof Error ? e.message : String(e));
+  return proxyError(stage === "reach" ? `can't reach ${where}: ${why}` : `the connection to ${where} failed: ${why}`);
+}
+
 export const tcpTransport: Transport = {
-  open(t, signal) {
-    return new Promise<Link>((resolve, reject) => {
-      if (signal.aborted) return reject(signal.reason);
-      const sock: net.Socket = t.tls
-        ? tls.connect({
-            ...tlsAddress(t),
+  async open(t, signal) {
+    const sock = await connectSocket(
+      t,
+      signal,
+      t.tls
+        ? {
             // A pin replaces the checks, so they must not stop the handshake. The pin is
-            // compared in secureConnect, before anything is written. Bun never calls
+            // compared below, before anything is written. Bun never calls
             // checkServerIdentity for a self-signed certificate, so it can't go there.
             ...(t.fingerprint ? { rejectUnauthorized: false } : t.ca ? { ca: t.ca } : {}),
             ...(t.cert ? { cert: t.cert, key: t.key } : {}),
-          })
-        : net.connect({ host: t.host, port: t.port });
-      sock.setNoDelay(true);
-      const unhook = destroyOnAbort(sock, signal);
-      // For a TLS socket, "connect" ends the TCP part and "secureConnect" the handshake.
-      // A timeout between the two gets TLS_HANDSHAKE_TIMEOUT, so Session can probe (#321).
-      let tcpUp = false;
-      sock.once("connect", () => (tcpUp = true));
-      const fail = (e: Error) => {
-        unhook();
-        reject(tcpUp && e instanceof ConnectTimeoutError ? Object.assign(e, { code: TLS_HANDSHAKE_TIMEOUT }) : e);
-      };
-      sock.once("error", fail);
-      sock.once(t.tls ? "secureConnect" : "connect", () => {
-        sock.off("error", fail);
-        if (t.tls && t.fingerprint) {
-          // Only the server's own certificate: the handshake proves it holds that key. A
-          // match on any other certificate in the chain would prove nothing.
-          const got = (sock as tls.TLSSocket).getPeerCertificate().fingerprint256;
-          // Not only config.ts makes a Target: compare the normal forms. A pin that is
-          // no fingerprint matches nothing, so two bad values can't pass as equal.
-          const pin = parseFingerprint(t.fingerprint);
-          if (!got || pin === undefined || parseFingerprint(got) !== pin) {
-            sock.destroy();
-            return fail(
-              Object.assign(new Error(`the certificate does not match the pinned fingerprint: got ${got ?? "none"}`), {
-                code: PIN_MISMATCH,
-                ...(got ? { fingerprint: got } : {}),
-              }),
-            );
           }
-        }
-        sock.on("error", () => {}); // the read loop reports it instead
-        // destroy() would drop what is still buffered, such as the QUIT that stop()
-        // just wrote. end() sends it first; a server that doesn't close is cut off later.
-        const close = () => {
-          if (sock.destroyed || sock.writableEnded) return;
-          sock.end();
-          setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
-        };
-        unhook();
-        signal.addEventListener("abort", close, { once: true });
-        resolve({
-          write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
-          chunks: () => sock,
-          close,
-          peer: sock.remoteAddress ?? "",
-          local: sock.localAddress ?? "",
+        : undefined,
+    );
+    if (signal.aborted) {
+      sock.destroy();
+      throw signal.reason;
+    }
+    if (t.tls && t.fingerprint) {
+      // Only the server's own certificate: the handshake proves it holds that key. A
+      // match on any other certificate in the chain would prove nothing.
+      const got = (sock as tls.TLSSocket).getPeerCertificate().fingerprint256;
+      // Not only config.ts makes a Target: compare the normal forms. A pin that is
+      // no fingerprint matches nothing, so two bad values can't pass as equal.
+      const pin = parseFingerprint(t.fingerprint);
+      if (!got || pin === undefined || parseFingerprint(got) !== pin) {
+        sock.destroy();
+        throw Object.assign(new Error(`the certificate does not match the pinned fingerprint: got ${got ?? "none"}`), {
+          code: PIN_MISMATCH,
+          ...(got ? { fingerprint: got } : {}),
         });
-      });
-    });
+      }
+    }
+    sock.on("error", () => {}); // the read loop reports it instead
+    // destroy() would drop what is still buffered, such as the QUIT that stop()
+    // just wrote. end() sends it first; a server that doesn't close is cut off later.
+    const close = () => {
+      if (sock.destroyed || sock.writableEnded) return;
+      sock.end();
+      setTimeout(() => sock.destroy(), CLOSE_GRACE_MS).unref();
+    };
+    signal.addEventListener("abort", close, { once: true });
+    return {
+      write: (line) => void (sock.destroyed || sock.writableEnded || sock.write(line + "\r\n")),
+      chunks: () => sock,
+      close,
+      // Through a proxy, the socket's own addresses are the proxy's and the way to it:
+      // neither says where the server is, or where it sees honk come from.
+      peer: t.proxy ? "" : (sock.remoteAddress ?? ""),
+      local: t.proxy ? "" : (sock.localAddress ?? ""),
+    };
   },
 
-  fingerprint(t, signal) {
-    return new Promise<string>((resolve, reject) => {
-      if (signal.aborted) return reject(signal.reason);
-      // No client certificate: it would name the user to a server nobody checked.
-      const sock = tls.connect({ ...tlsAddress(t), rejectUnauthorized: false });
-      const unhook = destroyOnAbort(sock, signal);
-      sock.once("error", (e) => {
-        unhook();
-        reject(e);
-      });
-      sock.once("secureConnect", () => {
-        unhook();
-        const fp = sock.getPeerCertificate().fingerprint256;
-        sock.destroy();
-        if (fp) resolve(fp);
-        else reject(new Error("the server sent no certificate"));
-      });
-    });
+  async fingerprint(t, signal) {
+    // Validation is off on purpose: this only reads the certificate's fingerprint, so
+    // the user can pin it, and closes the socket before anything is written.
+    // No client certificate: it would name the user to a server nobody checked.
+    const sock = (await connectSocket(t, signal, { rejectUnauthorized: false })) as tls.TLSSocket;
+    const fp = sock.getPeerCertificate().fingerprint256;
+    sock.destroy();
+    if (!fp) throw new Error("the server sent no certificate");
+    return fp;
   },
 };
