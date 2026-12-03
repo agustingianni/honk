@@ -25,8 +25,8 @@
     "record-demo": "vhs scripts/demo.tape"
   },
   "dependencies": {
-    "@opentui/core": "0.9.8",
-    "@opentui/react": "0.9.8",
+    "@opentui/core": "0.9.9",
+    "@opentui/react": "0.9.9",
     "react": "19.3.1"
   },
   "devDependencies": {
