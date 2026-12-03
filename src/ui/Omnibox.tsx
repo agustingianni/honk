@@ -1,3 +1,4 @@
+import { MouseButton } from "@opentui/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keyName, keyOr, matches } from "../keys.ts";
 import { useKeys } from "./useKeys.ts";
@@ -1199,7 +1200,11 @@ export function Omnibox({
                 justifyContent="space-between"
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgOverlay}
                 hoverColor={isSel ? undefined : theme.bgOverlayHover}
-                onMouseDown={() => select(item)}
+                // Only the left button: a right-click opens this menu on a nick (#27), and a
+                // second one over "Ban alice" must not ban her.
+                onMouseDown={(event) => {
+                  if (event.button === MouseButton.LEFT) select(item);
+                }}
               >
                 <text>
                   <MatchLabel

@@ -129,3 +129,17 @@ test("a right-click on a sender in the chat opens their actions; a left-click st
   await act(() => app.mockMouse.click(x, y));
   await app.screenUntil(() => manager.getSnapshot().active?.buffer === "alice");
 });
+
+test("a right-click on a row of the menu runs nothing: only a left-click picks a row", async () => {
+  const app = await inRust();
+  const screen = await rightClickAlice(app);
+  const rows = screen.split("\n");
+  const y = rows.findIndex((row) => row.includes("Message alice"));
+  const x = rows[y]!.indexOf("Message alice");
+  await act(() => app.mockMouse.click(x, y, MouseButtons.RIGHT));
+  expect(await app.screen()).toContain("Message alice");
+  expect(manager.getSnapshot().servers[0]?.buffers["alice"]).toBeUndefined();
+
+  await act(() => app.mockMouse.click(x, y));
+  await app.screenUntil(() => manager.getSnapshot().active?.buffer === "alice");
+});

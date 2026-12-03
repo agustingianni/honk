@@ -1508,11 +1508,12 @@ click never drops all of its channels. A channel or DM also shows a pin mark
 retrying it (`⊘`, or `!` with `--ascii`). Such a server shows `↻` (`r` with
 `--ascii`) in place of its status under the mouse.
 
-A right-click on a nick, in the user list or as the sender of a message, opens
-the omnibox with that nick's actions: Message (open the DM), Whois, and Ignore
-or Unignore. In a channel where you are an operator, it also offers Op, Deop,
-Voice, Devoice, Kick and Ban. Type to narrow the list; Esc closes it. On your
-own nick it offers only Whois. A left-click on a nick still opens the DM.
+A right-click on a nick, in the user list or as the sender of someone else's
+message, opens the omnibox with that nick's actions: Message (open the DM),
+Whois, and Ignore or Unignore. In a channel where you are an operator (`@` or
+above), it also offers Op, Deop, Voice, Devoice, Kick and Ban. Type to narrow
+the list; Esc closes it. On your own row in the user list it offers only Whois.
+A left-click on a nick still opens the DM.
 
 To copy text, select it with the mouse: a drag, a double-click for a word, or
 a triple-click for a whole message. honk copies it when you let go of the
