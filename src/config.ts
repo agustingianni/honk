@@ -13,7 +13,6 @@ import {
   type AuthMethod,
   CTCP_TIMES,
   DCC_PASSIVE,
-  type DccPassive,
   DENSITIES,
   type Density,
   type DccSettings,
@@ -304,13 +303,34 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
     }
     settings.ports = [p[0], p[1]];
   }
-  if (dcc.passive !== undefined) {
-    if (!DCC_PASSIVE.includes(dcc.passive as DccPassive)) {
-      throw new ConfigError(`${path}: "dcc.passive" must be one of ${DCC_PASSIVE.map((v) => `"${v}"`).join(", ")}`);
-    }
-    settings.passive = dcc.passive as DccPassive;
-  }
+  // Like the other "dcc" keys, null is an error, not "left out".
+  const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive, false);
+  if (passive !== undefined) settings.passive = passive;
   return settings;
+}
+
+/**
+ * `value` when it is one of `values`, or undefined when the file leaves it out or writes
+ * null. Any other value is a ConfigError that names `key` and the value. With
+ * `nullIsLeftOut` false, null is an error too:
+ *
+ *   oneOf("honk.json", "joinPart", JOIN_PART_MODES, "some")
+ *   // honk.json: "joinPart" must be one of "all", "smart", "none", not "some"
+ */
+function oneOf<T extends string>(
+  path: string,
+  key: string,
+  values: readonly T[],
+  value: unknown,
+  nullIsLeftOut = true,
+): T | undefined {
+  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
+  if (!values.includes(value as T)) {
+    throw new ConfigError(
+      `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
+    );
+  }
+  return value as T;
 }
 
 /** The "images" settings when the config leaves them out. */
@@ -323,18 +343,8 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
     throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
   }
   const images = value as Record<string, unknown>;
-  const pick = <T extends string>(key: "preview" | "protocol", values: readonly T[]): T | undefined => {
-    const v = images[key];
-    if (v === undefined || v === null) return undefined;
-    if (!values.includes(v as T)) {
-      throw new ConfigError(
-        `${path}: "images.${key}" must be one of ${values.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(v)}`,
-      );
-    }
-    return v as T;
-  };
-  const preview = pick("preview", IMAGE_PREVIEW_MODES);
-  const protocol = pick("protocol", IMAGE_PROTOCOLS);
+  const preview = oneOf(path, "images.preview", IMAGE_PREVIEW_MODES, images.preview);
+  const protocol = oneOf(path, "images.protocol", IMAGE_PROTOCOLS, images.protocol);
   return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
@@ -406,12 +416,7 @@ function readConfigFile(path: string): AppConfig | null {
   if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
-  const ctcpTime = parsed.ctcpTime ?? undefined;
-  if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
-    throw new ConfigError(
-      `${path}: "ctcpTime" must be one of ${CTCP_TIMES.map((t) => `"${t}"`).join(", ")}, not ${JSON.stringify(ctcpTime)}`,
-    );
-  }
+  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -430,18 +435,8 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
-  const joinPart = parsed.joinPart ?? undefined;
-  if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
-    throw new ConfigError(
-      `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
-    );
-  }
-  const density = parsed.density ?? undefined;
-  if (density !== undefined && !DENSITIES.includes(density)) {
-    throw new ConfigError(
-      `${path}: "density" must be one of ${DENSITIES.map((d) => `"${d}"`).join(", ")}, not ${JSON.stringify(density)}`,
-    );
-  }
+  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
+  const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
   if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
     throw new ConfigError(
@@ -472,11 +467,7 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
-    if (s.authMethod != null && !AUTH_METHODS.includes(s.authMethod)) {
-      throw new ConfigError(
-        `${path}: "authMethod" must be one of ${AUTH_METHODS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(s.authMethod)}`,
-      );
-    }
+    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.

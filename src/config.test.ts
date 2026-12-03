@@ -277,7 +277,8 @@ describe("the dcc setting", () => {
       ['{ "ports": [80, 90] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": [5010, 5000] }', '"dcc.ports" must be the first and last port'],
       ['{ "ports": 5000 }', '"dcc.ports" must be the first and last port'],
-      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never"'],
+      ['{ "passive": "yes" }', '"dcc.passive" must be one of "auto", "always", "never", not "yes"'],
+      ['{ "passive": null }', '"dcc.passive" must be one of "auto", "always", "never", not null'],
     ]) {
       const err = loadError(`{ "dcc": ${text} }`);
       expect(err).toBeInstanceOf(ConfigError);
@@ -371,6 +372,14 @@ describe("the joinPart setting", () => {
       );
     }
   });
+});
+
+test("null is the same as leaving out joinPart, density, images.preview and a server's authMethod", () => {
+  const config = load(
+    '{ "joinPart": null, "density": null, "images": { "preview": null }, "servers": [{ "host": "irc.example", "authMethod": null }] }',
+  );
+  expect([config.joinPart, config.density, config.images.preview]).toEqual(["all", "auto", "click"]);
+  expect(config.servers[0]!.authMethod).toBeUndefined();
 });
 
 describe("the density setting", () => {
