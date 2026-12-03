@@ -238,3 +238,23 @@ test("a long notice wraps under the frame and is not cut", async () => {
   expect(s).toContain(`honkkeepsalogofyourchatsin${path}.`);
   expect(s).toContain("[honkdev]");
 });
+
+test("notices whose long words wrap onto extra rows leave no room for the logo, so the frame is not cut", async () => {
+  const app = await start({ width: 80, height: 32 });
+  // 4 words of 31 letters: one word per row of 60 cells, so 4 rows, not the 3 their
+  // length suggests.
+  const notice = (c: string) => ["a", "b", "c", "d"].map((x) => c.repeat(30) + x).join(" ");
+  await act(async () => {
+    for (const c of "xyz") manager!.addAppNotice(notice(c));
+  });
+  const s = await app.screen();
+  expect(s).toContain("[ honk dev ]");
+  expect(s).toContain(notice("z").slice(-31));
+  expect(s).not.toContain("▓▓");
+  // One row more is enough for both.
+  await app.resize(80, 33);
+  const taller = await app.screen();
+  expect(taller).toContain("▓▓");
+  expect(taller).toContain("[ honk dev ]");
+  expect(taller).toContain(notice("z").slice(-31));
+});

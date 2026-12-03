@@ -46,6 +46,8 @@ interface NicklistProps {
   width: number;
   users: BufferState["users"];
   myNick: string;
+  /** You are away (/away): your own row is dimmed, as an away user's is. */
+  myAway: boolean;
   /** The server's casemapping, to find your own nick in the list. */
   casemapping: Casemapping;
   onSelectUser: (nick: string) => void;
@@ -56,6 +58,7 @@ export const Nicklist = memo(function Nicklist({
   width,
   users,
   myNick,
+  myAway,
   casemapping,
   onSelectUser,
 }: NicklistProps) {
@@ -93,18 +96,22 @@ export const Nicklist = memo(function Nicklist({
               <text fg={theme.fgDim}>No users</text>
             </box>
           ) : (
-            users.map((u) => (
-              <NickRow
-                key={u.nick}
-                nick={u.nick}
-                room={nickRoom}
-                mark={botMark(u)}
-                prefix={u.prefix}
-                isSelf={nameKey(u.nick, casemapping) === myKey}
-                onSelectUser={onSelectUser}
-                themeVersion={themeVersion}
-              />
-            ))
+            users.map((u) => {
+              const isSelf = nameKey(u.nick, casemapping) === myKey;
+              return (
+                <NickRow
+                  key={u.nick}
+                  nick={u.nick}
+                  room={nickRoom}
+                  mark={botMark(u)}
+                  prefix={u.prefix}
+                  isSelf={isSelf}
+                  away={u.away === true || (isSelf && myAway)}
+                  onSelectUser={onSelectUser}
+                  themeVersion={themeVersion}
+                />
+              );
+            })
           )}
         </box>
       </scrollbox>
@@ -120,6 +127,8 @@ interface NickRowProps {
   mark: string;
   prefix: string;
   isSelf: boolean;
+  /** Away: the nick shows in the dim color. */
+  away: boolean;
   onSelectUser: (nick: string) => void;
   /** Only here so that a new theme renders the row again. */
   themeVersion: number;
@@ -129,7 +138,7 @@ interface NickRowProps {
  * Memoized: a join or quit in a channel with thousands of users renders only
  * the rows that changed, not every row.
  */
-const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, onSelectUser }: NickRowProps) {
+const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, onSelectUser }: NickRowProps) {
   const nickRoom = nickRoomAfter(mark, room);
   return (
     <Clickable
@@ -144,7 +153,7 @@ const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, onSele
       <text>
         <span fg={prefixColor(prefix)}>{prefix || NO_PREFIX}</span>
         {mark && <span fg={theme.fgDim}>{mark}</span>}
-        <span fg={isSelf ? theme.accent : nickColor(nick)}>
+        <span fg={away ? theme.fgDim : isSelf ? theme.accent : nickColor(nick)}>
           {isSelf ? <strong>{truncate(nick, nickRoom)}</strong> : truncate(nick, nickRoom)}
         </span>
       </text>

@@ -42,6 +42,8 @@ export type Known =
   /** `nick` set `modes` on `target`, a channel or a nick. A server sets modes too. */
   | { readonly type: "mode"; readonly nick: string; readonly target: string; readonly modes: readonly string[] }
   | { readonly type: "chghost"; readonly nick: string; readonly user: string; readonly host: string }
+  /** away-notify: `nick` is away with `text`, or back when there is no text. */
+  | { readonly type: "away"; readonly nick: string; readonly text: string }
   /**
    * draft/read-marker: how far you have read `target`, in ms. Undefined for "*", which
    * means never read.
@@ -108,6 +110,8 @@ export function view(m: Message): Known | undefined {
       return { type: "mode", nick, target: param(m, 0), modes: m.params.slice(1) };
     case "CHGHOST":
       return { type: "chghost", nick, user: param(m, 0), host: param(m, 1) };
+    case "AWAY":
+      return { type: "away", nick, text: param(m, 0) };
     case "MARKREAD":
       // "MARKREAD #honk timestamp=2026-11-26T22:14:03.120Z", or "*" for never read.
       return { type: "markread", target: param(m, 0), time: parseTimestampParam(m.params[1]) };

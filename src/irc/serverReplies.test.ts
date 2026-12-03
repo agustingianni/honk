@@ -3,6 +3,7 @@ import { FakeIrcd } from "../../dev/fakeircd/server.ts";
 import { until } from "../../dev/fakeircd/testing.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { isMarker } from "./protocol/sendQueue.ts";
 
 let irc: FakeIrcd;
 let m: IrcManager;
@@ -420,10 +421,17 @@ test("a line to a DM is delivered when the other person changes nick before the 
   irc.holdEchoes = true;
   irc.ignorePings = true;
   m.handleInput("/msg bob hi");
-  const marker = await irc.waitFor((l) => l.command === "PING" && l.params[0]!.startsWith("honk-w"));
+  // The marker after "hi". An earlier one, such as the marker after the WHO that
+  // follows the join, would confirm only the lines before it.
+  const isHi = (l: { command: string; params: string[] }) => l.command === "PRIVMSG" && l.params[1] === "hi";
+  const markerAfterHi = () => {
+    const sent = irc.received.findIndex(isHi);
+    return sent === -1 ? undefined : irc.received.slice(sent + 1).find((l) => isMarker(l.raw));
+  };
+  await until(() => Boolean(markerAfterHi()));
   irc.sendRaw(":bob!b@fake.host NICK bobby");
   await until(() => Boolean(server().buffers["bobby"]));
-  irc.sendRaw(`:fake.irc PONG fake.irc :${marker.params[0]}`);
+  irc.sendRaw(`:fake.irc PONG fake.irc :${markerAfterHi()!.params[0]}`);
   const hi = () => server().buffers["bobby"]!.messages.find((x) => x.text === "hi");
   await until(() => hi()?.delivery !== "pending");
   expect(hi()?.delivery).toBeUndefined();

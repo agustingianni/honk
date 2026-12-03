@@ -23,6 +23,11 @@
  * next. Each connection starts with an empty list on the server, so `start` sends the
  * whole list again. A Bouncer such as ZNC may keep the list of an earlier connection, so
  * there `start` clears it first.
+ *
+ * The same list also holds your own nick while honk waits to take it back (#469, see
+ * regainNick in manager.ts). It goes first, before the DMs, so a low MONITOR=N never
+ * leaves it out. Each 731 for it is a change with `self`, also its first answer. Its
+ * 730 shows nothing, unless a DM with that nick is open too.
  */
 
 import { parseSource } from "./protocol/message.ts";
@@ -33,6 +38,8 @@ export type Presence = "online" | "offline";
 export interface PresenceChange {
   readonly nick: string;
   readonly presence: Presence;
+  /** Your own nick went offline: honk may take it back (#469). No DM shows it. */
+  readonly self?: true;
 }
 
 /** The most bytes of nicks in one MONITOR line, well under the 512 of a whole line. */
@@ -70,6 +77,10 @@ export class DmMonitor {
   private readonly opened = new Set<string>();
   /** Nicks whose 731 waits for their QUIT in a channel you share. */
   private readonly quitting = new Set<string>();
+  /** Your own nick, which honk waits to take back: first in the list. */
+  private selfNick: string | undefined;
+  /** The open DMs at the last start or sync, in sidebar order. */
+  private dms: readonly string[] = [];
 
   /**
    * `send` sends one MONITOR line with these params. `shared` is true when a channel you
@@ -81,6 +92,11 @@ export class DmMonitor {
     private readonly shared: (nick: string) => boolean,
   ) {}
 
+  /** Your own nick, which honk waits to take back. Only while `active`. */
+  get self(): string | undefined {
+    return this.selfNick;
+  }
+
   /** True between `start` on a server with MONITOR and the next `stop`. */
   get active(): boolean {
     return this.limit !== undefined;
@@ -89,20 +105,31 @@ export class DmMonitor {
   /**
    * Registration is over. `limit` is the server's (Isupport.monitorLimit): undefined
    * without MONITOR. `nicks` are the open DMs, in sidebar order. `clear`: the server may
-   * still hold an earlier list (a Bouncer).
+   * still hold an earlier list (a Bouncer). `self`: your own nick, to take back.
    */
-  start(limit: number | undefined, nicks: readonly string[], clear = false): void {
+  start(limit: number | undefined, nicks: readonly string[], clear = false, self?: string): void {
     this.stop();
     if (limit === undefined || !(limit > 0)) return;
     this.limit = limit;
     if (clear) this.send(["C"]);
+    this.selfNick = self;
     this.open = new Set(nicks.map(this.fold));
-    this.update(nicks, limit);
+    this.dms = nicks;
+    this.update(limit);
+  }
+
+  /** honk no longer waits to take your nick back: it leaves the list, unless a DM needs it. */
+  stopSelf(): void {
+    if (this.selfNick === undefined) return;
+    this.selfNick = undefined;
+    if (this.limit !== undefined) this.update(this.limit);
   }
 
   /** The connection ended or starts over: the server forgets the list. */
   stop(): void {
     this.limit = undefined;
+    this.selfNick = undefined;
+    this.dms = [];
     this.sent.clear();
     this.open.clear();
     this.opened.clear();
@@ -115,7 +142,8 @@ export class DmMonitor {
     const open = new Set(nicks.map(this.fold));
     for (const key of open) if (!this.open.has(key)) this.opened.add(key);
     this.open = open;
-    this.update(nicks, this.limit);
+    this.dms = nicks;
+    this.update(this.limit);
   }
 
   /**
@@ -129,12 +157,16 @@ export class DmMonitor {
       const key = this.fold(nick);
       const sent = this.sent.get(key);
       if (!nick || !sent) continue;
+      if (presence === "offline" && this.selfNick !== undefined && key === this.fold(this.selfNick)) {
+        changes.push({ nick, presence, self: true });
+      }
       const before = sent.presence;
       sent.presence = presence;
       const show = before === undefined ? presence === "offline" && this.opened.has(key) : before !== presence;
       this.opened.delete(key);
       this.quitting.delete(key);
-      if (!show) continue;
+      // Your own nick, with no DM open for it.
+      if (!show || !this.open.has(key)) continue;
       if (presence === "offline" && this.shared(nick)) this.quitting.add(key);
       else changes.push({ nick, presence });
     }
@@ -158,8 +190,9 @@ export class DmMonitor {
   }
 
   /** Sends MONITOR - for the nicks no longer wanted, and MONITOR + for the new ones. */
-  private update(nicks: readonly string[], limit: number): void {
+  private update(limit: number): void {
     const want = new Map<string, string>();
+    const nicks = this.selfNick === undefined ? this.dms : [this.selfNick, ...this.dms];
     for (const nick of nicks) {
       if (want.size >= limit) break;
       want.set(this.fold(nick), nick);

@@ -583,6 +583,7 @@ export function App({
                   width={layout.nicklist}
                   users={activeBuffer!.users}
                   myNick={activeServer?.nick ?? ""}
+                  myAway={activeServer?.away !== undefined}
                   casemapping={casemappingOf(activeServer)}
                   onSelectUser={selectUser}
                 />

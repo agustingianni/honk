@@ -99,6 +99,50 @@ export function indexAtCell(str: string, col: number): number {
 }
 
 /**
+ * The rows `text` takes in a word wrap `width` cells wide that breaks at spaces and
+ * line breaks, and cuts a word longer than a row between its characters. OpenTUI's word
+ * wrap also breaks after a hyphen, so it never needs more rows than this: a layout that
+ * counts on this many always fits.
+ *
+ *   wrappedRows("one two three", 10) -> 2   ("one two", "three")
+ *   wrappedRows("a\nb", 10)          -> 2
+ */
+export function wrappedRows(text: string, width: number): number {
+  return text.split("\n").reduce((n, line) => n + lineRows(line, width), 0);
+}
+
+/** wrappedRows for a line with no line break. Every space counts, at a row's start too. */
+function lineRows(line: string, width: number): number {
+  let rows = 1;
+  let used = 0;
+  for (const [i, word] of line.split(" ").entries()) {
+    const w = cellWidth(word);
+    if (used > 0 && used + 1 + w > width) {
+      // The row ends at this space.
+      rows++;
+      used = 0;
+    } else if (i > 0) {
+      used++;
+    }
+    if (used + w <= width) {
+      used += w;
+      continue;
+    }
+    // Longer than the row: cut it between characters. A 2-cell character never splits,
+    // so a row can hold a cell less than its width.
+    for (const { segment } of graphemes.segment(word)) {
+      const g = cellWidth(segment);
+      if (used > 0 && used + g > width) {
+        rows++;
+        used = 0;
+      }
+      used += g;
+    }
+  }
+  return rows;
+}
+
+/**
  * Cuts `str` to at most `max` terminal cells, with `glyphs.ellipsis` at the end
  * when it cuts: "abcde…", or "abc..." with --ascii for `max` 6.
  * It measures cells, not UTF-16 code units: "田中さん" is 4 code units and 8 cells.

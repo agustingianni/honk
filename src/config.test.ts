@@ -554,6 +554,21 @@ describe("the proxy setting (#377)", () => {
   });
 });
 
+describe("the regainNick setting (#469)", () => {
+  test("is on unless false", () => {
+    const config = load('{ "servers": [ { "host": "h" }, { "host": "g", "regainNick": false }, { "host": "f", "regainNick": true } ] }');
+    expect(config.servers.map((s) => s.regainNick)).toEqual([undefined, false, undefined]);
+  });
+
+  test("a value that is not true or false is an error", () => {
+    for (const value of ['"no"', "0", "null", "[]"]) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "regainNick": ${value} } ] }`))).toContain(
+        '"regainNick" must be true or false',
+      );
+    }
+  });
+});
+
 describe("the onConnect setting (#363)", () => {
   test("a server keeps its commands in order", () => {
     const config = load('{ "servers": [ { "host": "h", "onConnect": ["/mode goose +x", "/msg bot hi"] }, { "host": "g" } ] }');
@@ -662,7 +677,7 @@ describe("a server set to log in without a password", () => {
       const err = loadError(`{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "authMethod": "${method}" } ] }`);
       expect(err).toBeInstanceOf(ConfigError);
       expect(String(err)).toContain(
-        `server "libera" uses authMethod "${method}" but has no password. Add "password" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
+        `server "libera" uses authMethod "${method}" but has no password. Add "password" or "passwordCommand" (or start honk with --server irc.libera.chat --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   });
@@ -676,6 +691,36 @@ describe("a server set to log in without a password", () => {
 
   test("a server with no authMethod and no password connects without logging in, as before", () => {
     expect(load('{ "servers": [ { "host": "h" } ] }').servers[0]?.authMethod).toBeUndefined();
+  });
+});
+
+describe("passwordCommand (#429)", () => {
+  test("a server with passwordCommand logs in with SASL, as with a password", () => {
+    const text = '{ "servers": [ { "host": "h", "passwordCommand": ["pass", "show", "libera"] } ] }';
+    expect(load(text).servers[0]).toMatchObject({ passwordCommand: ["pass", "show", "libera"], authMethod: "sasl" });
+  });
+
+  test("password and passwordCommand on the same server is a ConfigError", () => {
+    const err = loadError('{ "servers": [ { "host": "h", "password": "p", "passwordCommand": ["pass", "show", "h"] } ] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect(String(err)).toContain('h has both "password" and "passwordCommand": keep one');
+  });
+
+  test("--password comes next to passwordCommand, which stays so /save knows the file has it, and --sasl takes passwordCommand as the password", () => {
+    const text = '{ "servers": [ { "id": "libera", "host": "irc.libera.chat", "passwordCommand": ["pass", "show", "libera"] } ] }';
+    const typed = load(text, "--server", "irc.libera.chat", "--password", "hunter2").servers[0]!;
+    expect(typed).toMatchObject({ password: "hunter2", passwordCommand: ["pass", "show", "libera"] });
+    expect(load(text, "--server", "irc.libera.chat", "--sasl").servers[0]).toMatchObject({ passwordCommand: ["pass", "show", "libera"], authMethod: "sasl" });
+  });
+
+  test("a command that is not a list of words is a ConfigError, also for serverPasswordCommand", () => {
+    for (const bad of ['"pass show h"', "[]", '[""]', '["pass", 3]']) {
+      for (const key of ["passwordCommand", "serverPasswordCommand"]) {
+        const err = loadError(`{ "servers": [ { "host": "h", "${key}": ${bad} } ] }`);
+        expect(err).toBeInstanceOf(ConfigError);
+        expect(String(err)).toContain(`"${key}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(JSON.parse(bad))}`);
+      }
+    }
   });
 });
 
@@ -766,7 +811,7 @@ describe("a server on the command line", () => {
   });
 
   test("--sasl without a password is an error: honk would connect without logging in (#157)", () => {
-    expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal"));
+    expect(() => load(["--server", "irc.example.org", "--sasl"])).toThrow(new ConfigError("--sasl needs --password, unless the server in your config has a password, a passwordCommand, or uses saslExternal"));
     expect(load(["--server", "irc.example.org", "--sasl", "--password", "p"]).servers[0]).toMatchObject({ password: "p", authMethod: "sasl" });
     // A configured server's own password counts.
     const file = JSON.stringify({ servers: [{ id: "ex", host: "irc.example.org", password: "p" }] });

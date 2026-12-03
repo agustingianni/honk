@@ -238,8 +238,16 @@ export interface SessionOptions {
   readonly realname?: string;
   /** The account password, used as `authMethod` says. Same names as honk's config. */
   readonly password?: string;
+  /**
+   * Reads `password` at the start of each attempt, such as from a password manager
+   * (#429). A throw stops the Session with the fatal "password-command": its message is
+   * what the user sees, so it must never hold the password.
+   */
+  readonly readPassword?: (signal: AbortSignal) => Promise<string>;
   /** PASS, sent before NICK. */
   readonly serverPassword?: string;
+  /** The same as readPassword, for `serverPassword`. */
+  readonly readServerPassword?: (signal: AbortSignal) => Promise<string>;
   /** Default: "sasl" when there is a password. */
   readonly authMethod?: AuthMethod;
   /**
@@ -280,6 +288,9 @@ export interface JoinResult {
   /** Channels not sent, because the server would refuse them with 405. */
   readonly refused: readonly RefusedJoin[];
 }
+
+/** Why an attempt ended when the server refused a password honk kept from passwordCommand (#429). */
+export const PASSWORD_READ_AGAIN = "the server refused the password, so honk runs the password command again";
 
 /** ERROR texts that a retry won't fix (#181). Servers word them freely, so this is a guess. */
 const BAN_TEXT = /\b[kgzd]-?lined\b|\bbanned\b|account is disabled/i;
@@ -366,6 +377,13 @@ export class Session implements Disposable {
   private upgrade: { port: number } | undefined;
   /** The plain-text probe ran since connect(): a port that keeps failing TLS costs one. */
   private probed = false;
+  /**
+   * How the passwords of readPassword and readServerPassword stand: "none" until a read
+   * works, "fresh" on the attempt that read them, "kept" on the attempts after it. A
+   * reconnect uses the kept ones, so a password manager behind a YubiKey asks for no
+   * touch while you are away (#429).
+   */
+  private passwordsRead: "none" | "fresh" | "kept" = "none";
   private me: { nick: string; user: string | undefined; host: string | undefined };
   private snap: { key: string; value: Snapshot } | undefined;
 
@@ -749,7 +767,13 @@ export class Session implements Disposable {
    * account made on this connection with REGISTER, which logged us in already.
    */
   useLogin(account: string, password: string): void {
-    this.o = { ...this.o, username: account, password, authMethod: "sasl" };
+    // The new account's password, not the one the command reads.
+    this.o = { ...this.o, username: account, password, authMethod: "sasl", readPassword: undefined };
+  }
+
+  /** True if a reader gives a password: a new read may change it. */
+  private get readsPasswords(): boolean {
+    return this.o.readPassword !== undefined || this.o.readServerPassword !== undefined;
   }
 
   /** The account for SASL PLAIN, SCRAM and NickServ: the username, as honk uses it today. */
@@ -810,6 +834,19 @@ export class Session implements Disposable {
     const { target, stsUntil, sts } = this.target();
     const tlsFromSts = stsUntil !== undefined;
     this.set({ kind: "connecting", attempt: n, host: target.host, port: target.port, tls: target.tls, tlsFromSts });
+    if (this.passwordsRead === "none") {
+      try {
+        await this.readPasswords(signal);
+      } catch (e) {
+        if (signal.aborted) return;
+        const text = e instanceof Error ? e.message : String(e);
+        return this.end(ac, { why: text, fatal: { code: "password-command", text } });
+      }
+      if (signal.aborted) return;
+      this.passwordsRead = "fresh";
+    } else {
+      this.passwordsRead = "kept";
+    }
     let link: Link;
     try {
       // The signal given to open() owns the socket for its whole life. So the connect
@@ -870,6 +907,25 @@ export class Session implements Disposable {
     } finally {
       link.close();
     }
+  }
+
+  /**
+   * The next attempt runs readPassword and readServerPassword again, as for a typed
+   * /connect. Without this, the Session keeps the passwords they gave.
+   */
+  readPasswordsAgain(): void {
+    this.passwordsRead = "none";
+  }
+
+  /** Runs readPassword and readServerPassword, for this attempt and the next ones until a new read. */
+  private async readPasswords(signal: AbortSignal): Promise<void> {
+    const { readPassword, readServerPassword } = this.o;
+    const [password, serverPassword] = await Promise.all([readPassword?.(signal), readServerPassword?.(signal)]);
+    this.o = {
+      ...this.o,
+      ...(password !== undefined ? { password } : {}),
+      ...(serverPassword !== undefined ? { serverPassword } : {}),
+    };
   }
 
   /**
@@ -1351,6 +1407,14 @@ export class Session implements Disposable {
     // The second attempt in a row that ignored CAP stops honk.
     if (ignored && this.lastIgnoredCap) fatal ??= ignored;
     this.lastIgnoredCap = ignored !== undefined;
+    // A kept password that the server refuses may have changed since: read it again and
+    // retry at once. A password just read that fails stops honk, as any wrong password.
+    if ((fatal?.code === "sasl-failed" || fatal?.code === "password-refused") && this.passwordsRead === "kept" && this.readsPasswords) {
+      this.passwordsRead = "none";
+      fatal = undefined;
+      delay = 0;
+      why = PASSWORD_READ_AGAIN;
+    }
     ac.abort(new DisconnectedError(why));
     this.cleanup(new DisconnectedError(why));
     if (fatal) return this.set({ kind: "stopped", why, fatal, ...(code ? { code } : {}) });

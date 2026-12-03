@@ -17,7 +17,7 @@ const ids = () => m.getSnapshot().servers.map((s) => s.id);
 /** Waits for the snapshot, which the manager rebuilds in a microtask. */
 const settle = () => Bun.sleep(0);
 const server = (id: string) => m.getSnapshot().servers.find((s) => s.id === id);
-const inChannel = (irc: FakeIrcd, channel: string) => irc.channelList()[channel]?.includes("goose") ?? false;
+const inChannel = (irc: FakeIrcd, channel: string, nick = "goose") => irc.channelList()[channel]?.includes(nick) ?? false;
 
 /** A config entry on fakeircd: plain text, so "tls": false. */
 const entry = (id: string, irc: FakeIrcd, channels = ["#honk"]): ServerConfig => ({
@@ -41,15 +41,16 @@ function reload(): string | undefined {
 }
 
 /** honk as it starts with one server, "otw" on alpha, in #honk. beta waits. */
-async function startOnAlpha(): Promise<void> {
+async function startOnAlpha(before?: () => void): Promise<void> {
   alpha = await FakeIrcd.start({ network: "alpha" });
   beta = await FakeIrcd.start({ network: "beta" });
+  before?.();
   configPath = join(tempDir("reload"), "config.json");
   m = new IrcManager({ configPath });
   writeConfig([entry("otw", alpha)]);
   // As honk starts: the servers as the config file reader gives them.
   for (const s of readConfigServers(configPath)) m.addServer(s);
-  await until(() => inChannel(alpha, "#honk"));
+  await until(() => inChannel(alpha, "#honk") || inChannel(alpha, "#honk", "goose_"));
 }
 
 afterEach(async () => {
@@ -98,6 +99,22 @@ test("#445: new altNicks need no new connection, and the next login uses them", 
   alpha.refusedNicks.set("goose", "433");
   await m.connectServer("otw");
   await until(() => alpha.channelList()["#honk"]?.includes("gooseirc") ?? false);
+});
+
+test('#469: "regainNick": false stops the wait for your nick at once', async () => {
+  // A ghost holds goose: honk logs in as goose_ and watches goose.
+  await startOnAlpha(() => {
+    alpha.monitorLimit = 100;
+    alpha.join("goose", "#elsewhere");
+  });
+  await until(() => alpha.received.some((l) => l.raw === "MONITOR + goose"));
+  writeConfig([{ ...entry("otw", alpha), regainNick: false }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  await until(() => alpha.received.some((l) => l.raw === "MONITOR - goose"));
+  alpha.quit("goose", "Ping timeout");
+  alpha.say("alice", "#honk", "after");
+  await until(() => server("otw")?.buffers["#honk"]?.messages.some((x) => x.text === "after") ?? false);
+  expect(alpha.received.filter((l) => l.raw === "NICK goose")).toHaveLength(1);
 });
 
 test("#363: new onConnect lines need no new connection, and the next login runs them", async () => {

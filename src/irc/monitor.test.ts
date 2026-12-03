@@ -115,6 +115,26 @@ describe("DmMonitor", () => {
     expect(sent).toEqual(["+ dave", "+ dave,erin"]);
   });
 
+  test("your own nick goes first, and each 731 for it is a change for honk, not a DM (#469)", () => {
+    const { mon, sent } = make();
+    mon.start(2, ["dave", "erin"], false, "goose");
+    expect(sent).toEqual(["+ goose,dave"]);
+    expect(mon.status("offline", "goose")).toEqual([{ nick: "goose", presence: "offline", self: true }]);
+    expect(mon.status("online", "goose!g@host")).toEqual([]);
+    expect(mon.status("offline", "goose")).toEqual([{ nick: "goose", presence: "offline", self: true }]);
+    // Done: goose leaves the list, and erin takes its room.
+    mon.stopSelf();
+    expect(sent).toEqual(["+ goose,dave", "- goose", "+ erin"]);
+  });
+
+  test("an open DM with your own nick keeps it in the list after stopSelf", () => {
+    const { mon, sent } = make();
+    mon.start(10, ["goose"], false, "goose");
+    mon.stopSelf();
+    mon.sync(["goose", "dave"]);
+    expect(sent).toEqual(["+ goose", "+ dave"]);
+  });
+
   test("a long list is split into lines of at most 400 bytes", () => {
     const nicks = Array.from({ length: 100 }, (_, i) => `nick${String(i).padStart(4, "0")}`);
     const lists = monitorLists(nicks);
