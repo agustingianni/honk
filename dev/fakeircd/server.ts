@@ -1776,18 +1776,22 @@ export class FakeIrcd {
     this.reply(c, "333", `${ch.name} ${ch.topicBy} ${Math.floor(this.now() / 1000)}`);
   }
 
-  /** As real servers do, in as many 353 lines as it takes to keep each under 512 bytes. */
+  /**
+   * As real servers do, in as many 353 lines as it takes: about 400 bytes of names each,
+   * so a line with its prefix stays under 512 bytes.
+   */
   private sendNames(c: Client, ch: Channel): void {
     let line: string[] = [];
     let bytes = 0;
     for (const name of this.names(ch)) {
-      if (line.length > 0 && bytes + name.length + 1 > 400) {
+      const size = Buffer.byteLength(name) + 1;
+      if (line.length > 0 && bytes + size > 400) {
         this.reply(c, "353", `= ${ch.name} :${line.join(" ")}`);
         line = [];
         bytes = 0;
       }
       line.push(name);
-      bytes += name.length + 1;
+      bytes += size;
     }
     this.reply(c, "353", `= ${ch.name} :${line.join(" ")}`);
     this.reply(c, "366", `${ch.name} :End of /NAMES list.`);

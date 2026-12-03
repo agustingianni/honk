@@ -152,7 +152,7 @@ async function setup(spec: SetupSpec) {
   return counts();
 }
 
-/** Waits until each server of each tenant shows `text` as the last line of `buffer`. */
+/** Waits until each server of each tenant shows `text` in `buffer`. */
 async function waitText(buffer: string, text: string, timeoutMs: number) {
   await until(
     () =>
@@ -209,6 +209,13 @@ async function handle(req: Request): Promise<unknown> {
       }
       return { closed, ...counts() };
     }
+    case "waitDisconnected":
+      await until(
+        () => tenants.some((t) => t.manager.getSnapshot().servers.some((s) => s.status !== "connected")),
+        (req.timeoutMs as number) ?? 10_000,
+        "a dropped link",
+      );
+      return counts();
     case "waitConnected":
       await until(
         () => tenants.every((t) => t.manager.getSnapshot().servers.every((s) => s.status === "connected")),
@@ -251,6 +258,8 @@ process.on("message", (req: Request) => {
     (err: Error) => process.send!({ id: req.id, error: err.stack ?? String(err) }),
   );
 });
+// The driver is gone (it exited or crashed): so is this Core.
+process.on("disconnect", () => process.exit(0));
 process.send!({ ready: true });
 // Keep the process alive while it waits for commands.
 setInterval(() => {}, 1 << 30);

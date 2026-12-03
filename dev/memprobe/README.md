@@ -39,7 +39,10 @@ docker run --rm -v $PWD:/src:ro -v /tmp/mp:/out -w /src oven/bun:1.4.5 \
 | `tenants` | N tenants in one process (`--tenants 1,10`) against N processes (`--procs 1,10`) |
 | `soak` | steady traffic for `--soak-seconds` at `--soak-rate` lines per second, heap sampled every 10 s |
 
-Other flags: `--no-log` runs without a Log. `--smol` starts the Cores with
+Other flags: `--no-log` runs without a Log. `--lines N` sets the lines per channel
+of the typical user in `tenants` (default 500). `--close-dms` makes `soak` close the
+DMs at each sample; without it, each new nick that sends a DM opens a buffer that stays,
+and the heap grows with them, which is not a leak. `--smol` starts the Cores with
 `bun --smol`. `--core-bin PATH` starts a compiled Core instead, as a release runs:
 
 ```sh

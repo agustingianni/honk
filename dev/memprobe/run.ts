@@ -54,6 +54,12 @@ type Stats = {
 };
 type Counts = { tenants: number; servers: number; connected: number; buffers: number; messages: number; users: number };
 
+/** Every Core started, so a failed run kills them instead of leaving them behind. */
+const started = new Set<Core>();
+process.on("exit", () => {
+  for (const core of started) core.kill();
+});
+
 class Core {
   private next = 1;
   private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
@@ -63,7 +69,8 @@ class Core {
   static async start(smol = SMOL): Promise<Core> {
     const core = new Core();
     let ready!: () => void;
-    core.ready = new Promise((r) => (ready = r));
+    let failed!: (e: Error) => void;
+    core.ready = new Promise((r, f) => ((ready = r), (failed = f)));
     const cmd = CORE_BIN
       ? [CORE_BIN]
       : [process.execPath, ...(smol ? ["--smol"] : []), join(import.meta.dir, "core.ts")];
@@ -79,6 +86,15 @@ class Core {
         if (msg.error) p.reject(new Error(msg.error));
         else p.resolve(msg.result);
       },
+    });
+    started.add(core);
+    // A Core that dies (out of memory, an error at load) fails what waits on it.
+    void core.proc.exited.then((code) => {
+      started.delete(core);
+      const err = new Error(`the Core exited with code ${code}`);
+      failed(err);
+      for (const p of core.pending.values()) p.reject(err);
+      core.pending.clear();
     });
     await core.ready;
     return core;
@@ -96,8 +112,8 @@ class Core {
     return this.call<Stats>("stats");
   }
 
-  get pid(): number {
-    return this.proc.pid;
+  kill(): void {
+    this.proc.kill();
   }
 
   async exit(): Promise<void> {
@@ -221,10 +237,11 @@ async function floor() {
         const bare = await core.stats();
         await core.call("load");
         const loaded = await core.stats();
-        await core.call("setup", { tenants: 1, port: irc.port, channels: ["#c0"], log, dataDir: freshData(`floor-${smol}-${log}`) });
+        const dataDir = freshData(`floor-${smol}-${log}`);
+        await core.call("setup", { tenants: 1, port: irc.port, channels: ["#c0"], log, dataDir });
         await core.call("flushLogs");
         const one = await core.stats();
-        await core.call("setup", { tenants: 9, port: irc.port, channels: ["#c0"], log, dataDir: freshData(`floor-${smol}-${log}`), first: 1 });
+        await core.call("setup", { tenants: 9, port: irc.port, channels: ["#c0"], log, dataDir, first: 1 });
         await core.call("flushLogs");
         const ten = await core.stats();
         raw[label] = { bare, loaded, one, ten };
@@ -253,7 +270,7 @@ async function channels() {
       const base = await core.stats();
       const chans = channelNames(n);
       say(`channels ${n}: setup`);
-      await core.call("setup", { tenants: 1, port: irc.port, channels: chans, log: LOG, dataDir: freshData(`channels-${n}`) });
+      const before = await core.call<Counts>("setup", { tenants: 1, port: irc.port, channels: chans, log: LOG, dataDir: freshData(`channels-${n}`) });
       await core.call("flushLogs");
       const empty = await core.stats();
       say(`channels ${n}: fill`);
@@ -273,8 +290,8 @@ async function channels() {
         fullHeapMB: MB(full.jscHeapSize - base.jscHeapSize),
         heapCapMB: MB(full.jscHeapCapacity - base.jscHeapCapacity),
         "heap KB/empty channel": KB((empty.jscHeapSize - base.jscHeapSize) / n),
-        "heap bytes/line": Math.round((full.jscHeapSize - empty.jscHeapSize) / (c.messages - n)),
-        "rss bytes/line": Math.round((full.rss - empty.rss) / (c.messages - n)),
+        "heap bytes/line": Math.round((full.jscHeapSize - empty.jscHeapSize) / (c.messages - before.messages)),
+        "rss bytes/line": Math.round((full.rss - empty.rss) / (c.messages - before.messages)),
         "heap MB/full channel": MB((full.jscHeapSize - base.jscHeapSize) / n),
       });
       await core.exit();
@@ -415,9 +432,10 @@ async function churn() {
     await step("30 dropped links", async () => {
       for (let i = 0; i < 30; i++) {
         irc.drop();
-        await Bun.sleep(50);
+        // Until honk has seen the drop, its status still says connected.
+        await core.call("waitDisconnected", { timeoutMs: 10_000 });
         await core.call("waitConnected", { timeoutMs: 30_000 });
-        await core.call("waitUsers", { buffer: "#c0", count: 201 }).catch(() => {});
+        await core.call("waitUsers", { buffer: "#c0", count: 201, timeoutMs: 30_000 });
         // Stay up past `stable`, so the next drop starts the backoff over.
         await Bun.sleep(150);
       }
@@ -519,7 +537,6 @@ async function soak() {
     await core.call("load");
     await core.call("setup", { tenants: 1, port: irc.port, channels: chans, log: true, dataDir: freshData("soak") });
     const start = Date.now();
-    const t0cpu = process.hrtime.bigint();
     let sent = 0;
     let people = 0;
     let nextSample = start;
@@ -559,7 +576,6 @@ async function soak() {
       }
       await Bun.sleep(Math.max(0, 100 - (Date.now() - tick)));
     }
-    void t0cpu;
     await core.exit();
   });
   // Slope of the heap over the second half, in MB per hour.
