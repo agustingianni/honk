@@ -60,9 +60,9 @@ describe("DCC off (the default)", () => {
     const { dcc, shown, run } = setup();
     dcc.offer("lab", "bob", NOTES);
     expect(shown).toEqual([
-      'bob offered the file notes.txt (1.2 KB) over DCC. DCC is off: accepting would show bob your IP address. To allow it, set "dcc": { "enabled": true } in your config.',
+      "bob offered the file notes.txt (1.2 KB) over DCC. DCC is off: accepting would show bob your IP address.\nTo allow it, add this to your config:\n  \"dcc\": { \"enabled\": true }",
     ]);
-    expect(run("accept", "1")).toEqual(['DCC is off. To allow it, set "dcc": { "enabled": true } in your config.']);
+    expect(run("accept", "1")).toEqual(["DCC is off.\nTo allow it, add this to your config:\n  \"dcc\": { \"enabled\": true }"]);
   });
 
   test("RESUME and ACCEPT, which answer an offer of yours, show nothing", () => {
@@ -104,7 +104,7 @@ describe("DCC on: the offer", () => {
     const off = setup(ON);
     off.dcc.offer("lab", "bob", "SEND notes.txt 3232235777 5000 1200");
     expect(off.shown).toEqual([
-      'honk refused the file notes.txt from bob: 192.168.1.1 is an address on a private network. To allow those, set "allowLan": true in "dcc" in your config.',
+      "honk refused the file notes.txt from bob: 192.168.1.1 is an address on a private network.\nTo allow those, add this to \"dcc\" in your config:\n  \"allowLan\": true",
     ]);
     expect(off.run()).toEqual(["No DCC offers or transfers on this server."]);
     const lan = setup(LAN);
@@ -284,7 +284,7 @@ const ACTIVE = { enabled: true, passive: "never", ports: [0, 0] } as const;
 describe("/dcc send", () => {
   test("with DCC off, says so and names the key", () => {
     const { run, sent } = setup();
-    expect(run("send", "bob", "/etc/hosts")).toEqual(['DCC is off. To allow it, set "dcc": { "enabled": true } in your config.']);
+    expect(run("send", "bob", "/etc/hosts")).toEqual(["DCC is off.\nTo allow it, add this to your config:\n  \"dcc\": { \"enabled\": true }"]);
     expect(sent).toEqual([]);
   });
 
@@ -460,7 +460,7 @@ describe("/dcc send", () => {
     // bob's answer to an address on the LAN, without allowLan: refused, and the offer ends.
     dcc.offer("lab", "bob!b@h", bob.answer("notes.txt", 1200, token).slice(4));
     expect(shown.at(-1)).toBe(
-      'notes.txt was not sent to bob: honk refused bob\'s answer: 127.0.0.1 is this computer. To allow those, set "allowLan": true in "dcc" in your config.',
+      "notes.txt was not sent to bob: honk refused bob's answer: 127.0.0.1 is this computer.\nTo allow those, add this to \"dcc\" in your config:\n  \"allowLan\": true",
     );
     expect(bob.connections).toBe(0);
     bob.stop();

@@ -76,7 +76,9 @@ describe("sendRoute", () => {
 
   test('"never" and "always" decide alone', () => {
     expect(sendRoute({ passive: "never" }, "192.168.1.5")).toMatchObject({ passive: false, address: "192.168.1.5" });
-    expect(sendRoute({ passive: "never" }, undefined)).toMatchObject({ error: expect.stringContaining('"publicAddress"') });
+    expect(sendRoute({ passive: "never" }, undefined)).toEqual({
+      error: 'honk does not know your IP address.\nAdd your public IP address to "dcc" in your config:\n  "publicAddress": "<your IP address>"',
+    });
     expect(sendRoute({ publicAddress: "203.0.113.5", passive: "always" }, "8.8.4.4")).toMatchObject({
       passive: true,
       address: "203.0.113.5",

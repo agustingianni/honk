@@ -10,6 +10,7 @@
 
 import { resolvePort } from "../connectTarget.ts";
 import type { ServerConfig } from "../types.ts";
+import { command } from "./messageLines.ts";
 
 export type Pinning =
   /** The server already has this pin. */
@@ -52,7 +53,8 @@ export function pinByCommand(config: ServerConfig, fingerprint: string, { fromCo
       kind: "refused",
       text:
         `Your config trusts the certificate ${old} for ${host}, and honk won't change that from a command: ` +
-        'a new certificate can mean someone is between you and the server. Check the fingerprint on the server itself, then change "tlsFingerprint" in your config and start honk again.',
+        "a new certificate can mean someone is between you and the server.\n" +
+        'Check the fingerprint on the server itself, then change "tlsFingerprint" in your config and start honk again.',
     };
   }
   return {
@@ -66,6 +68,6 @@ export function pinByCommand(config: ServerConfig, fingerprint: string, { fromCo
 const KEPT: Record<PinKeep, (fingerprint: string) => string> = {
   remembered: () => ". honk remembers it with this server.",
   "at-login": () => ". honk remembers it with this server once it logs in.",
-  save: () => " until honk quits. To keep it, type /save.",
-  config: (fp) => ` until honk quits. To keep it, add "tlsFingerprint": "${fp}" to this server in your config.`,
+  save: () => " until honk quits.\nTo keep it, type:" + command("/save"),
+  config: (fp) => " until honk quits.\nTo keep it, add this to the server in your config:" + command(`"tlsFingerprint": "${fp}"`),
 };

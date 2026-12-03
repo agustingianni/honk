@@ -4,9 +4,9 @@ import { refusal } from "./address.ts";
 
 describe("refusal", () => {
   test("a private, loopback or link-local address is refused unless the LAN is allowed", () => {
-    const hint = 'To allow those, set "allowLan": true in "dcc" in your config';
-    expect(refusal("192.168.1.1", 5000, false)).toBe(`192.168.1.1 is an address on a private network. ${hint}`);
-    expect(refusal("127.0.0.1", 5000, false)).toBe(`127.0.0.1 is this computer. ${hint}`);
+    const hint = 'To allow those, add this to "dcc" in your config:\n  "allowLan": true';
+    expect(refusal("192.168.1.1", 5000, false)).toBe(`192.168.1.1 is an address on a private network.\n${hint}`);
+    expect(refusal("127.0.0.1", 5000, false)).toBe(`127.0.0.1 is this computer.\n${hint}`);
     expect(refusal("192.168.1.1", 5000, true)).toBeUndefined();
     expect(refusal("127.0.0.1", 5000, true)).toBeUndefined();
   });

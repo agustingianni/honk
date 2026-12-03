@@ -41,6 +41,7 @@ import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts"
 import { parseMessage } from "./protocol/message.ts";
 import { keyName, keyOr } from "../keys.ts";
 import type { ActiveBuffer, ChatMessage, MessageKind, ServerConfig, ServerState } from "../types.ts";
+import { command } from "./messageLines.ts";
 
 /** Says that a topic or reason was cut to fit one line (see Session.fit). */
 export function cutNote(what: string, sent: string): string {
@@ -869,7 +870,7 @@ export class Commands {
         const channel = args[0];
         if (!channel || !isChannel(channel)) return refuse(usage("knock"));
         if (!session.isupport.has("KNOCK")) {
-          return refuse(`${server.name} does not offer KNOCK. To send it anyway, type /raw KNOCK ${channel}.`);
+          return refuse(`${server.name} does not offer KNOCK.\nTo send it anyway, type:` + command(`/raw KNOCK ${channel}`));
         }
         // The message as typed, with its inner spaces.
         const message = rest.slice(channel.length).trim();

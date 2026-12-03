@@ -62,14 +62,14 @@ test("/knock: the knocker sees it was delivered, and an op of the channel sees w
   other.setActive("alpha", STATUS_BUFFER);
   other.handleInput("/knock #rust please let me in");
   await until(() => texts(STATUS_BUFFER, other).includes("Your knock on #rust was delivered to its operators."));
-  await until(() => texts("#rust").includes("gander asks to join #rust. Type /invite gander #rust to let them in."));
+  await until(() => texts("#rust").includes("gander asks to join #rust.\nTo let them in, type:\n  /invite gander #rust"));
   expect(sentLines("KNOCK")).toEqual(["KNOCK #rust :please let me in"]);
 
   await runUntil("/knock #rust", "#rust", "You are already in #rust.");
 
   // InspIRCd puts the message of the knock in the text of 710.
   irc.sendRaw(":fake.irc 710 goose #rust swan!s@fake.host :is KNOCKing: hello there");
-  await until(() => texts("#rust").includes("swan asks to join #rust (is KNOCKing: hello there). Type /invite swan #rust to let them in."));
+  await until(() => texts("#rust").includes("swan asks to join #rust (is KNOCKing: hello there).\nTo let them in, type:\n  /invite swan #rust"));
 });
 
 test("/knock on a server without KNOCK says so and sends nothing", async () => {
@@ -78,7 +78,7 @@ test("/knock on a server without KNOCK says so and sends nothing", async () => {
   m = await connect("goose", ["#rust"], log);
   await until(() => users("#rust").includes("goose"));
   m.setActive("alpha", "#rust");
-  await runUntil("/knock #secret", "#rust", "alpha does not offer KNOCK. To send it anyway, type /raw KNOCK #secret.");
+  await runUntil("/knock #secret", "#rust", "alpha does not offer KNOCK.\nTo send it anyway, type:\n  /raw KNOCK #secret");
   expect(sentLines("KNOCK")).toEqual([]);
 });
 

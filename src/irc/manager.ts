@@ -198,6 +198,7 @@ import { socksProxy } from "./protocol/socks5.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
+import { command } from "./messageLines.ts";
 
 /**
  * The parts `raw` goes out as without draft/multiline, as splitForSend cuts it, and
@@ -4202,7 +4203,7 @@ export class IrcManager {
    * honk quits, and /save takes it to the config. Returns the lines to show:
    *
    *   lab in the config     -> "Saved in /home/goose/.config/honk/config.json."
-   *   lab added by /connect -> "Until honk quits: lab is not in ... Type /save to add it there, with this list."
+   *   lab added by /connect -> "Until honk quits: lab is not in ....\nTo add it there, with this list, type:\n  /save"
    */
   setIgnoreList(serverId: string, list: string[]): { text: string; kind: MessageKind }[] {
     const server = this.servers.get(serverId);
@@ -4218,7 +4219,8 @@ export class IrcManager {
     } catch (err) {
       return [{ text: `Could not save it in ${path}: ${(err as Error).message}. It holds until honk quits.`, kind: "error" }];
     }
-    return [{ text: `Until honk quits: ${server.name} is not in ${path}. Type /save to add it there, with this list.`, kind: "system" }];
+    const text = `Until honk quits: ${server.name} is not in ${path}.\nTo add it there, with this list, type:` + command("/save");
+    return [{ text, kind: "system" }];
   }
 
   /**

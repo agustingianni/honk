@@ -41,7 +41,7 @@ test("a server added with /connect is remembered after its first login, without 
     { id: ID, host: ID, port: irc.port, tls: false, nick: server(ID)!.nick, channels: ["#honk"], name: "Wargames", connect: true },
   ]);
   expect(texts(ID)).toContain(
-    "honk will remember 127.0.0.1 and connect to it at the next start. To keep it in your config file, type /save. To forget it, type /close here.",
+    "honk will remember 127.0.0.1 and connect to it at the next start.\nTo keep it in your config file, type:\n  /save\nTo forget it, type this here:\n  /close",
   );
 });
 
@@ -82,7 +82,7 @@ test("/close forgets it and says how to add it again; /connect brings it back, r
   await until(() => server(ID) === undefined);
   expect(remembered()).toEqual([]);
   await Bun.sleep(0); // the snapshot comes in a microtask
-  expect(notices()).toContain("honk forgot 127.0.0.1. To add it again, type /connect 127.0.0.1.");
+  expect(notices()).toContain("honk forgot 127.0.0.1.\nTo add it again, type:\n  /connect 127.0.0.1");
   m.handleInput(`/connect -notls 127.0.0.1 ${irc.port}`);
   await until(() => remembered().length === 1);
   expect(remembered()[0]?.channels).toEqual(["#honk"]);
@@ -259,7 +259,7 @@ describe("the certificate pin of a server you added (#180)", () => {
     const pin = secure.certFingerprint!;
     m.runCommandOn("pw", `/trust ${pin}`);
     await until(() => texts("pw").some((t) => t.startsWith("Trusting")));
-    expect(texts("pw")).toContain(`Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, type /save.`);
+    expect(texts("pw")).toContain(`Trusting the certificate ${pin} for 127.0.0.1 until honk quits.\nTo keep it, type:\n  /save`);
   });
 
   test("on a config server, /trust lasts until honk quits", async () => {
@@ -268,7 +268,7 @@ describe("the certificate pin of a server you added (#180)", () => {
     m.runCommandOn("cfg", `/trust ${pin}`);
     await until(() => connected("cfg"));
     expect(texts("cfg")).toContain(
-      `Trusting the certificate ${pin} for 127.0.0.1 until honk quits. To keep it, add "tlsFingerprint": "${pin}" to this server in your config.`,
+      `Trusting the certificate ${pin} for 127.0.0.1 until honk quits.\nTo keep it, add this to the server in your config:\n  "tlsFingerprint": "${pin}"`,
     );
     expect(remembered()).toEqual([]);
   });
