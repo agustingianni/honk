@@ -361,26 +361,24 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
   if (f.pinnable && fingerprint) {
     return (
       `${rejected} Its SHA-256 fingerprint is ${fingerprint}. If this is your own server and that matches the fingerprint on the server, ` +
-      `type /trust ${fingerprint}. To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
+      `type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`
     );
   }
   if (f.pinnable) {
     return `${rejected} If this is your own server, type /trust with the SHA-256 fingerprint of its certificate. To trust it at every start, set "tlsFingerprint" for it in your config.`;
   }
   if (stsUntil === undefined) {
+    // A loopback host can also be a typo, so the check comes first.
+    const check = `${rejected} Check the host and port, then type /connect.`;
     // "ssh -L 6697:irc.libera.chat:6697" and host 127.0.0.1: the certificate is the real
     // server's, so its name can't match. A pin skips the name check (transport.ts).
-    const tunnel = code === "ERR_TLS_CERT_ALTNAME_INVALID" && isLoopbackHost(at.host);
+    if (code !== "ERR_TLS_CERT_ALTNAME_INVALID" || !isLoopbackHost(at.host)) return check;
     // Only the name failed: the chain passed, so this is the certificate of the names it
     // lists, and the user checks just that these are the server at the far end.
-    const hint = !tunnel
-      ? ""
-      : names.length && fingerprint
-        ? ` If this is an SSH tunnel to ${listNames(names)}, type /trust ${fingerprint}. ` +
-          `To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`
-        : ' If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".';
-    // A loopback host can also be a typo, so the check comes first.
-    return `${rejected} Check the host and port, then type /connect.${hint}`;
+    if (names.length && fingerprint) {
+      return `${check} If this is an SSH tunnel to ${listNames(names)}, type /trust ${fingerprint}. ${trustAtStart(fingerprint)}`;
+    }
+    return `${check} If this is an SSH tunnel, trust this certificate with /trust or "tlsFingerprint".`;
   }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);
@@ -388,6 +386,11 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, pinFromComm
     `${rejected} honk uses TLS for ${at.host} because the server asked for it (STS) until ${until}, and won't fall back to plain text. ` +
     `To stop that, remove "${stsHost(at.host) ?? at.host}" from ${defaultStsPath()}, then type /connect.`
   );
+}
+
+/** The config line that keeps a pin after honk quits. */
+function trustAtStart(fingerprint: string): string {
+  return `To trust it at every start, add "tlsFingerprint": "${fingerprint}" to this server in your config.`;
 }
 
 /** "a", "a or b", "a, b or c", "a, b, c or 2 more": a certificate can hold hundreds. */

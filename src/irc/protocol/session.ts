@@ -859,7 +859,8 @@ export class Session implements Disposable {
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
-        const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
+        const altname = code === "ERR_TLS_CERT_ALTNAME_INVALID";
+        const names = altname ? certNames(e) : [];
         // Not after STS made this TLS: the config said plain text, and a failed upgrade
         // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
         const pinnable = !sts && code !== undefined && isPinnable(code);
@@ -867,7 +868,7 @@ export class Session implements Disposable {
         // SSH tunnel (#474). Not after STS, as for pinnable above.
         const fingerprint =
           sentFingerprint(e) ??
-          (!sts && code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certFingerprint(e) : undefined) ??
+          (!sts && altname ? certFingerprint(e) : undefined) ??
           (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
