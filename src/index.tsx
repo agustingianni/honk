@@ -4,7 +4,7 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, DEFAULT_LAG_THRESHOLD, DEFAULT_PASTE_CONFIRM_LINES, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError, configNotice, defaultConfigPath, appDisplay, loadConfig, saveThemeSetting } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -36,7 +36,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
-import type { Density, ImageProtocol, JoinPartMode } from "./types.ts";
+import type { AppDisplay, ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -82,16 +82,8 @@ interface HotState {
   saveRecentActions: (recent: Record<string, number>) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The most cells the nick column takes, from the config. */
-  nickColumnMax: number;
-  /** The "pasteConfirmLines" config key. */
-  pasteConfirmLines: number;
-  /** The "joinPart" config key. */
-  joinPart: JoinPartMode;
-  /** The "density" config key. */
-  density: Density;
-  /** The "lagThreshold" config key. */
-  lagThreshold: number | false;
+  /** The display keys of the config, such as "density". */
+  display: AppDisplay;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
@@ -330,11 +322,7 @@ if (!g.__ircHot) {
     recentActions: state.recentActions,
     saveRecentActions,
     logSearch: opened.log ?? { off: opened.off },
-    nickColumnMax: config.nickColumnMax,
-    pasteConfirmLines: config.pasteConfirmLines,
-    joinPart: config.joinPart,
-    density: config.density,
-    lagThreshold: config.lagThreshold,
+    display: config.display,
     keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
@@ -350,7 +338,8 @@ applyPlatform(process.platform);
 // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
 applyBindings(resolveBindings(hot.keys ?? {}));
 applyTimeFormat(hot.timeFormat);
-// The "??" defaults below: a hot reload may keep a HotState from before "lagThreshold", "density" or "pasteConfirmLines" was in it.
+// appDisplay below: a hot reload may keep a HotState from before "display", with its
+// keys at the top level, or from before one of its keys was in it.
 hot.root.render(
   <App
     key={hot.version}
@@ -361,11 +350,7 @@ hot.root.render(
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
     logSearch={hot.logSearch}
-    nickColumnMax={hot.nickColumnMax}
-    pasteConfirmLines={hot.pasteConfirmLines ?? DEFAULT_PASTE_CONFIRM_LINES}
-    joinPart={hot.joinPart}
-    density={hot.density ?? "auto"}
-    lagThreshold={hot.lagThreshold ?? DEFAULT_LAG_THRESHOLD}
+    display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     copyText={hot.copyText}
   />,

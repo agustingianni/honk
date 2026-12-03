@@ -129,8 +129,8 @@ test("another server connects with the nick, and its channel list opens after th
   irc.setTopic("#honk", "talk about honk");
   const app = await start();
   await app.connectAs("alex", `-notls 127.0.0.1 ${irc.port}`);
-  const s = await app.screenUntil((x) => x.includes("Channels on Wargames"));
-  expect(s).toContain("#honk");
+  // The header shows while the list still loads, so wait for the channel too.
+  const s = await app.screenUntil((x) => x.includes("Channels on Wargames") && x.includes("#honk"));
   expect(s).not.toContain("[ honk dev ]");
   const server = manager!.getSnapshot().servers.find((x) => x.id === "127.0.0.1");
   expect(server?.nick).toBe("alex");

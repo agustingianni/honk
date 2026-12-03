@@ -28,7 +28,7 @@ import { useSelectionCopy } from "./ui/useSelectionCopy.ts";
 import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
-import type { ChatMessage, Density, ImageProtocol, JoinPartMode } from "./types.ts";
+import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
 import type { FetchedImage } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
@@ -52,16 +52,8 @@ interface AppProps {
   onRecentActionsChanged: (recent: Record<string, number>) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The most cells the nick column in the chat takes, from the config. */
-  nickColumnMax: number;
-  /** A paste of more lines than this asks first; 0 never. From the config. */
-  pasteConfirmLines: number;
-  /** Which join, part and quit lines a channel shows, from the config. */
-  joinPart: JoinPartMode;
-  /** The status bar shows the lag above this many seconds; false never. From the config. */
-  lagThreshold: number | false;
-  /** The "density" config key: whether the headers, the input bar and the status bar keep their padding. */
-  density: Density;
+  /** The display keys of the config. See AppDisplay. */
+  display: AppDisplay;
   /** Puts text on the clipboard. See src/clipboard.ts. */
   copyText: CopyText;
   /**
@@ -106,11 +98,7 @@ export function App({
   initialRecentActions,
   onRecentActionsChanged,
   logSearch,
-  nickColumnMax,
-  pasteConfirmLines,
-  joinPart,
-  lagThreshold,
-  density,
+  display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
   imageProtocol,
   loadImage,

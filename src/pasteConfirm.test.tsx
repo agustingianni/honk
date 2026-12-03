@@ -7,6 +7,7 @@ import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
 import { IrcManager } from "./irc/manager.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
 import { renderApp } from "./testApp.tsx";
 
 let irc: FakeIrcd;
@@ -21,7 +22,7 @@ afterEach(async () => {
 });
 
 /** fakeircd with max-lines=15, honk connected and in #honk, and the App on screen. */
-async function connected(props: { pasteConfirmLines?: number } = {}) {
+async function connected(pasteConfirmLines = DEFAULT_APP_DISPLAY.pasteConfirmLines) {
   irc = await FakeIrcd.start();
   irc.multiline = { maxBytes: 4096, maxLines: 15 };
   manager = new IrcManager({ protocol: { batchPauseMs: 50 } });
@@ -30,7 +31,7 @@ async function connected(props: { pasteConfirmLines?: number } = {}) {
   const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
   await until(() => Boolean(honk()));
   await act(async () => manager.setActive("fake", "#honk"));
-  const app = await renderApp({ off: "no log in this test" }, manager, props, { width: 120, height: 30 });
+  const app = await renderApp({ off: "no log in this test" }, manager, { display: { ...DEFAULT_APP_DISPLAY, pasteConfirmLines } }, { width: 120, height: 30 });
   destroy = app.destroy;
   await app.screen();
   const mine = () => honk()!.messages.filter((m) => m.from === "goose" && m.kind === "message");
@@ -38,7 +39,7 @@ async function connected(props: { pasteConfirmLines?: number } = {}) {
 }
 
 test("pasteConfirmLines 0 never asks", async () => {
-  const { app, mine } = await connected({ pasteConfirmLines: 0 });
+  const { app, mine } = await connected(0);
   const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
   await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
   expect(await app.screen()).not.toContain("Paste 20 lines");

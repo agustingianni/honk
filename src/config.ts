@@ -9,19 +9,17 @@ import { DEFAULT_LOG_SETTINGS, type LogSettings } from "./log/log.ts";
 import { readKeys } from "./keyConfig.ts";
 import {
   type AppConfig,
+  type AppDisplay,
   AUTH_METHODS,
   type AuthMethod,
   CTCP_TIMES,
   DCC_PASSIVE,
-  type DccPassive,
   DENSITIES,
-  type Density,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImageSettings,
   JOIN_PART_MODES,
-  type JoinPartMode,
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -41,6 +39,29 @@ export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
 const NICK_COL_MAX_LIMIT = 32;
+
+/** The AppDisplay of a config that sets none of its keys. */
+export const DEFAULT_APP_DISPLAY: AppDisplay = {
+  nickColumnMax: NICK_COL_MAX_DEFAULT,
+  joinPart: "all",
+  lagThreshold: DEFAULT_LAG_THRESHOLD,
+  density: "auto",
+  pasteConfirmLines: DEFAULT_PASTE_CONFIRM_LINES,
+};
+
+/**
+ * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
+ * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
+ */
+export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
+  return {
+    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
+    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
+    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
+    density: from.density ?? DEFAULT_APP_DISPLAY.density,
+    pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
+  };
+}
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -306,13 +327,34 @@ function readDccSettings(path: string, value: unknown): DccSettings | undefined 
     }
     settings.ports = [p[0], p[1]];
   }
-  if (dcc.passive !== undefined) {
-    if (!DCC_PASSIVE.includes(dcc.passive as DccPassive)) {
-      throw new ConfigError(`${path}: "dcc.passive" must be one of ${DCC_PASSIVE.map((v) => `"${v}"`).join(", ")}`);
-    }
-    settings.passive = dcc.passive as DccPassive;
-  }
+  // Like the other "dcc" keys, null is an error, not "left out".
+  const passive = oneOf(path, "dcc.passive", DCC_PASSIVE, dcc.passive, false);
+  if (passive !== undefined) settings.passive = passive;
   return settings;
+}
+
+/**
+ * `value` when it is one of `values`, or undefined when the file leaves it out or writes
+ * null. Any other value is a ConfigError that names `key` and the value. With
+ * `nullIsLeftOut` false, null is an error too:
+ *
+ *   oneOf("honk.json", "joinPart", JOIN_PART_MODES, "some")
+ *   // honk.json: "joinPart" must be one of "all", "smart", "none", not "some"
+ */
+function oneOf<T extends string>(
+  path: string,
+  key: string,
+  values: readonly T[],
+  value: unknown,
+  nullIsLeftOut = true,
+): T | undefined {
+  if (value === undefined || (value === null && nullIsLeftOut)) return undefined;
+  if (!values.includes(value as T)) {
+    throw new ConfigError(
+      `${path}: "${key}" must be one of ${values.map((v) => `"${v}"`).join(", ")}, not ${JSON.stringify(value)}`,
+    );
+  }
+  return value as T;
 }
 
 /** The "images" settings when the config leaves them out. */
@@ -325,18 +367,8 @@ function readImageSettings(path: string, value: unknown): Partial<ImageSettings>
     throw new ConfigError(`${path}: "images" must be an object, such as {"preview": "off"}`);
   }
   const images = value as Record<string, unknown>;
-  const pick = <T extends string>(key: "preview" | "protocol", values: readonly T[]): T | undefined => {
-    const v = images[key];
-    if (v === undefined || v === null) return undefined;
-    if (!values.includes(v as T)) {
-      throw new ConfigError(
-        `${path}: "images.${key}" must be one of ${values.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(v)}`,
-      );
-    }
-    return v as T;
-  };
-  const preview = pick("preview", IMAGE_PREVIEW_MODES);
-  const protocol = pick("protocol", IMAGE_PROTOCOLS);
+  const preview = oneOf(path, "images.preview", IMAGE_PREVIEW_MODES, images.preview);
+  const protocol = oneOf(path, "images.protocol", IMAGE_PROTOCOLS, images.protocol);
   return { ...(preview && { preview }), ...(protocol && { protocol }) };
 }
 
@@ -408,12 +440,7 @@ function readConfigFile(path: string): AppConfig | null {
   if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
     throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
   }
-  const ctcpTime = parsed.ctcpTime ?? undefined;
-  if (ctcpTime !== undefined && !CTCP_TIMES.includes(ctcpTime)) {
-    throw new ConfigError(
-      `${path}: "ctcpTime" must be one of ${CTCP_TIMES.map((t) => `"${t}"`).join(", ")}, not ${JSON.stringify(ctcpTime)}`,
-    );
-  }
+  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -441,18 +468,8 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
     );
   }
-  const joinPart = parsed.joinPart ?? undefined;
-  if (joinPart !== undefined && !JOIN_PART_MODES.includes(joinPart)) {
-    throw new ConfigError(
-      `${path}: "joinPart" must be one of ${JOIN_PART_MODES.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(joinPart)}`,
-    );
-  }
-  const density = parsed.density ?? undefined;
-  if (density !== undefined && !DENSITIES.includes(density)) {
-    throw new ConfigError(
-      `${path}: "density" must be one of ${DENSITIES.map((d) => `"${d}"`).join(", ")}, not ${JSON.stringify(density)}`,
-    );
-  }
+  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
+  const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
   if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
     throw new ConfigError(
@@ -483,11 +500,7 @@ function readConfigFile(path: string): AppConfig | null {
       // Kept in the form Bun prints, so a message can show it as it is.
       s.tlsFingerprint = fingerprint;
     }
-    if (s.authMethod != null && !AUTH_METHODS.includes(s.authMethod)) {
-      throw new ConfigError(
-        `${path}: "authMethod" must be one of ${AUTH_METHODS.map((m) => `"${m}"`).join(", ")}, not ${JSON.stringify(s.authMethod)}`,
-      );
-    }
+    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
@@ -553,12 +566,9 @@ export interface AddedServer {
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */
-export type LoadedConfig = AppConfig & {
-  nickColumnMax: number;
-  pasteConfirmLines: number;
-  joinPart: JoinPartMode;
-  density: Density;
-  lagThreshold: number | false;
+export type LoadedConfig = Omit<AppConfig, keyof AppDisplay> & {
+  /** The only way to read the display keys, so none is read without its default. */
+  display: AppDisplay;
   images: ImageSettings;
   /**
    * The server that --server or a URL added, when the config file does not have it, and
@@ -689,11 +699,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
 
   return {
     ...config,
-    nickColumnMax: config.nickColumnMax ?? NICK_COL_MAX_DEFAULT,
-    pasteConfirmLines: config.pasteConfirmLines ?? DEFAULT_PASTE_CONFIRM_LINES,
-    joinPart: config.joinPart ?? "all",
-    density: config.density ?? "auto",
-    lagThreshold: config.lagThreshold ?? DEFAULT_LAG_THRESHOLD,
+    display: appDisplay(config),
     images: { ...DEFAULT_IMAGE_SETTINGS, ...config.images },
   };
 }

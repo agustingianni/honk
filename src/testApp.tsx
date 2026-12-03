@@ -9,7 +9,7 @@
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
-import { DEFAULT_LAG_THRESHOLD, DEFAULT_PASTE_CONFIRM_LINES } from "./config.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
 import { glyphs } from "./ui/glyphs.ts";
@@ -52,11 +52,7 @@ export async function renderApp(
       onRecentActionsChanged={() => {}}
       logSearch={logSearch}
       copyText={async () => "copied"}
-      nickColumnMax={16}
-      pasteConfirmLines={DEFAULT_PASTE_CONFIRM_LINES}
-      joinPart="all"
-      density="auto"
-      lagThreshold={DEFAULT_LAG_THRESHOLD}
+      display={DEFAULT_APP_DISPLAY}
       {...props}
     />,
     size,
