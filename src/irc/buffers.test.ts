@@ -10,6 +10,7 @@ import {
   mergeBuffers,
   placeLine,
   placeOwnLine,
+  powerOver,
   rankSymbol,
   removeBuffer,
   renameBuffer,
@@ -147,6 +148,20 @@ describe("channelPower and rankSymbol", () => {
   test("finds your nick in any case, and is nothing outside a channel", () => {
     expect(channelPower(inRust("@"), "#RUST")).toBe("op");
     expect(channelPower(inRust("@"), "#go")).toBeUndefined();
+  });
+
+  test("powerOver: none over a higher rank, and a halfop none over another halfop", () => {
+    const over = (mine: string, hers: string) => {
+      const users = [{ prefix: mine, nick: "goose" }, { prefix: hers, nick: "alice" }];
+      return powerOver(testServer("lab", [testBuffer("#rust", { users })], owners), "#rust", "ALICE");
+    };
+    expect(over("@", "")).toBe("op");
+    expect(over("@", "@")).toBe("op");
+    expect(over("@", "~")).toBeUndefined();
+    expect(over("~", "@")).toBe("op");
+    expect(over("%", "+")).toBe("halfop");
+    expect(over("%", "%")).toBeUndefined();
+    expect(over("+", "")).toBeUndefined();
   });
 
   test("rankSymbol reads the server's PREFIX", () => {

@@ -36,6 +36,11 @@ export interface UserListServer {
   chanmodes(): string;
 }
 
+/** Every rank `entry` has, such as "@+": its `ranks`, or its one `prefix`. ranksOf({ prefix: "@", nick: "bob" }) -> "@". */
+export function ranksOf(entry: NickEntry): string {
+  return entry.ranks ?? entry.prefix;
+}
+
 export class UserLists {
   /** Channel key -> its members by nick key. */
   private readonly channels = new Map<string, Map<string, Member>>();

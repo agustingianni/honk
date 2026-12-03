@@ -189,11 +189,6 @@ export class Dcc {
   /** When each server last showed an offer (clock ms), newest last. */
   private readonly recentOffers = new Map<string, number[]>();
 
-  /** DCC is on: "dcc": { "enabled": true } in the config. */
-  get enabled(): boolean {
-    return this.settings.enabled;
-  }
-
   constructor(
     private readonly host: DccHost,
     private readonly settings: DccSettings = DEFAULT_DCC,

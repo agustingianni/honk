@@ -61,6 +61,8 @@ interface AppProps {
    * imageProtocolFor). Left out: previews are off ("images.preview": "off").
    */
   imageProtocol?: ImageProtocol;
+  /** DCC is on ("dcc": { "enabled": true }): the nick menu offers to send a file. */
+  dcc?: boolean;
   /** Downloads an image for the preview. For tests: the real download when left out. */
   loadImage?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
 }
@@ -103,6 +105,7 @@ export function App({
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
   imageProtocol,
+  dcc = false,
   loadImage,
 }: AppProps) {
   const renderer = useRenderer();
@@ -627,7 +630,7 @@ export function App({
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
             initialNick={omnibox.nick}
-            dcc={snapshot.dcc}
+            dcc={dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}
             logSearch={logSearch}

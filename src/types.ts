@@ -472,6 +472,4 @@ export interface StoreSnapshot {
    * server added. See IrcManager.addAppNotice.
    */
   notices: ChatMessage[];
-  /** DCC is on ("dcc": { "enabled": true }), so the nick menu offers to send a file. */
-  dcc: boolean;
 }

@@ -1,4 +1,4 @@
-import { type BoxRenderable, type InputRenderable, MouseButton, type ScrollBoxRenderable } from "@opentui/core";
+import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
 import { usePaste, useRenderer } from "@opentui/react";
@@ -19,7 +19,7 @@ import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
-import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
+import { Clickable, isMenuPress, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, splitLastWord } from "./completion.ts";
 import { COMPLETION_ROWS, CompletionList } from "./CompletionList.tsx";
 import { InputHint } from "./CommandHint.tsx";
@@ -473,7 +473,7 @@ function NickLabel({
   return (
     <Clickable
       onMouseDown={(event) => {
-        if (event.button === MouseButton.RIGHT) onMenu?.(nick);
+        if (isMenuPress(event)) onMenu?.(nick);
       }}
       onMouseUp={(event) => {
         if (isPlainClick(renderer, event)) onSelect(nick);

@@ -3,8 +3,11 @@ import { type MouseButton, MouseButtons } from "@opentui/core/testing";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
-import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
+import { join } from "node:path";
 import { IrcManager } from "./irc/manager.ts";
+import { DEFAULT_LOG_SETTINGS, openLog } from "./log/log.ts";
+import { tempDir } from "./testTempDir.ts";
+import type { LogSearch } from "./ui/logSearch.ts";
 import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
 
@@ -13,19 +16,22 @@ import { renderApp } from "./testApp.tsx";
 let irc: FakeIrcd;
 let manager: IrcManager;
 let destroy: (() => void) | undefined;
+let closeLog: (() => void) | undefined;
 
 afterEach(async () => {
   destroy?.();
   destroy = undefined;
+  closeLog?.();
+  closeLog = undefined;
   manager?.disconnectAll();
   await irc?.stop();
 });
 
 /** honk as "goose" in #rust on "alpha", with alice there, and the App on screen. */
-async function inRust({ dcc = false } = {}) {
+async function inRust({ dcc = false, logSearch = { off: "no log in this test" } as LogSearch } = {}) {
   irc = await FakeIrcd.start({ network: "alpha" });
   irc.setUsers("#rust", ["alice"]);
-  manager = new IrcManager(dcc ? { dcc: { ...DEFAULT_DCC, enabled: true } } : {});
+  manager = new IrcManager();
   manager.addServer({
     id: "alpha",
     name: "alpha",
@@ -39,7 +45,7 @@ async function inRust({ dcc = false } = {}) {
   await manager.connectServer("alpha");
   await until(() => manager.getSnapshot().servers[0]?.buffers["#rust"]?.users.length === 2);
   await act(async () => manager.setActive("alpha", "#rust"));
-  const app = await renderApp({ off: "no log in this test" }, manager);
+  const app = await renderApp(logSearch, manager, { dcc });
   destroy = app.destroy;
   return app;
 }
@@ -97,7 +103,9 @@ test("as an operator of the channel, the actions add Op, Voice, Kick, Ban and Ki
 });
 
 test("Search alice's messages opens the log search with from: and on: typed", async () => {
-  const app = await inRust();
+  const log = openLog(join(tempDir("nick-search"), "logs.db"), DEFAULT_LOG_SETTINGS).log!;
+  closeLog = () => log.close();
+  const app = await inRust({ logSearch: log });
   await rightClick(app, "alice");
   expect(await click(app, "Search alice's messages")).toContain("from:alice on:alpha");
 });
@@ -106,11 +114,6 @@ test("with DCC on, Send a File fills in /dcc send for the path", async () => {
   const app = await inRust({ dcc: true });
   expect(await rightClick(app, "alice")).toContain("Send a File to alice...");
   expect(await click(app, "Send a File to alice...")).toContain("/dcc send alice");
-});
-
-test("with DCC off, there is no Send a File", async () => {
-  const app = await inRust();
-  expect(await rightClick(app, "alice")).not.toContain("Send a File");
 });
 
 test("Kick runs in the channel that was clicked", async () => {

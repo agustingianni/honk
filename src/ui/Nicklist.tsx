@@ -3,7 +3,7 @@ import { memo } from "react";
 import { type Casemapping, nameKey } from "../irc/names.ts";
 import { nickColor, prefixColor, theme, useThemeVersion } from "../theme.ts";
 import type { BufferState, NickEntry } from "../types.ts";
-import { Clickable } from "./Clickable.tsx";
+import { Clickable, isMenuPress } from "./Clickable.tsx";
 import { botMark, cellWidth, useBarRows, nickRoomAfter, scrollboxStyle, truncate } from "./display.ts";
 import { clamp, NICKLIST_MIN, SCROLLBAR } from "./panelWidths.ts";
 
@@ -155,7 +155,7 @@ const NickRow = memo(function NickRow({ nick, room, mark, prefix, isSelf, away, 
       backgroundColor={theme.bgNicklist}
       hoverColor={theme.bgRowHover}
       onMouseDown={(event) => {
-        if (event.button === MouseButton.RIGHT) onNickMenu?.(nick);
+        if (isMenuPress(event)) onNickMenu?.(nick);
         // A left-click on your own nick does nothing.
         else if (event.button === MouseButton.LEFT && !isSelf) onSelectUser(nick);
       }}

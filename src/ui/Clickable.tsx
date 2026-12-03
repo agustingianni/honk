@@ -109,6 +109,14 @@ export function isPlainClick(renderer: CliRenderer, event: MouseEvent): boolean 
 }
 
 /**
+ * True for a press that opens a menu of actions (#27): the right button, with any
+ * modifier. It acts on mouse down, since the right button starts no text selection.
+ */
+export function isMenuPress(event: MouseEvent): boolean {
+  return event.button === MouseButton.RIGHT;
+}
+
+/**
  * Shows the hand pointer while `hovered` is true. `clear` sets it back to
  * false on the renderer's "blur".
  */
@@ -455,7 +463,7 @@ export function NameText({
       onMouseDown={(event) => {
         open.cancel();
         const name = at(event);
-        if (event.button === MouseButton.RIGHT) {
+        if (isMenuPress(event)) {
           if (name?.kind === "nick") names.nickMenu?.(name.name);
           return;
         }
