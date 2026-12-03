@@ -118,14 +118,25 @@ function isChannelWord(input: string): boolean {
 }
 
 /**
- * The open list of Tab completions. The input keeps what you typed: it is the search,
- * and the list filters again as you type. Enter puts the selected match in.
+ * The open list of Tab completions. The selected match is in the input, so Tab, Shift+Tab,
+ * Up and Down change the input as they move. Typing goes on from the match and closes
+ * the list, Enter closes it and keeps the match (as in zsh and fish: a second Enter
+ * sends), and Esc puts back what you typed.
+ *
+ *   al<Tab>    input "alan: "    list: > alan, alice, kalle
+ *   <Tab>      input "alice: "   list: alan, > alice, kalle
+ *   <Esc>      input "al"
  */
 interface TabCompletion {
-  /** The matches for the word you are typing, best first. */
+  /** The matches for `typed`, best first. */
   matches: Completion[];
-  /** The selected match, which Enter puts in. */
+  /**
+   * The selected match, which is in the input. With no matches yet (the channel list is
+   * loading), the input holds `typed`, and the best match goes in when it comes.
+   */
   index: number;
+  /** The input as you typed it, before a match went in. Esc puts it back. */
+  typed: string;
   /** The Buffer the matches came from. Another Buffer shown closes the list. */
   bufferKey: string;
 }
@@ -138,11 +149,10 @@ function listComing(input: string, list: ChannelList | undefined): boolean {
 /** True when the list shows: it has matches, or more are coming (see listComing). */
 function completionShown(
   c: TabCompletion | null,
-  input: string,
   bufferKey: string,
   list: ChannelList | undefined,
 ): c is TabCompletion {
-  return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(input, list));
+  return c !== null && c.bufferKey === bufferKey && (c.matches.length > 0 || listComing(c.typed, list));
 }
 
 /** The line under the matches while the channel list loads: "loading channels... 1,834". */
@@ -587,9 +597,8 @@ export function ChatPane({
   // Guard so programmatic inputRef.current.value updates don't reset completion/history
   const programmaticRef = useRef(false);
 
-  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
-  const setInputText = (next: string) => {
-    setCompletion(null);
+  /** Puts `next` in the input, as no typing does: handleInput does not see it. */
+  const putInInput = (next: string) => {
     programmaticRef.current = true;
     setInputValue(next);
     if (inputRef.current) {
@@ -597,27 +606,40 @@ export function ChatPane({
     }
     programmaticRef.current = false;
   };
+  /** Puts `next` in the input. The completion list closes: its matches were for the old text. */
+  const setInputText = (next: string) => {
+    setCompletion(null);
+    putInInput(next);
+  };
+  /** Selects match `index` of the open list and puts it in the input. */
+  const selectMatch = (active: TabCompletion, index: number) => {
+    setCompletion({ ...active, index });
+    putInInput(active.matches[index]!.line);
+  };
 
   // The server's Channel list, which "#" words complete from. Tab may start loading it.
   const channelList = server?.channelList;
   const channelListLoading = isLoading(channelList);
   /**
-   * Filters the open list again for `line`, and closes it when nothing matches and no
-   * channel list is on its way. `keepSelection`: the selected match stays selected if it
-   * is still there; otherwise the best match is.
+   * Finds the matches of the open list again for `typed`, and closes the list when
+   * nothing matches and no channel list is on its way. A selected match stays selected,
+   * or the best one takes its place in the input.
    */
-  const refreshCompletion = (line: string, keepSelection: boolean) => {
+  const refreshCompletion = (typed: string) => {
     const active = completionRef.current;
     if (!active) return;
     // Only a Tab press loads the channel list, so a failed LIST is not sent again here.
-    const matches = completionsOf(line, channelList);
-    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing(line, channelList))) {
+    const matches = completionsOf(typed, channelList);
+    if (active.bufferKey !== bufferKey || (matches.length === 0 && !listComing(typed, channelList))) {
       setCompletion(null);
       return;
     }
-    const selected = keepSelection ? active.matches[active.index]?.label : undefined;
-    const index = Math.max(0, matches.findIndex((m) => m.label === selected));
-    setCompletion({ ...active, matches, index });
+    const next = { ...active, matches, typed };
+    const selected = active.matches[active.index]?.label;
+    const index = matches.findIndex((m) => m.label === selected);
+    // The selected match is still there, and the input already holds it.
+    if (index >= 0 || matches.length === 0) setCompletion({ ...next, index: Math.max(0, index) });
+    else selectMatch(next, 0);
   };
   /** The Tab completions of `line` in this Buffer, with `list` for a "#" word. */
   const completionsOf = (line: string, list: ChannelList | undefined) =>
@@ -652,18 +674,17 @@ export function ChatPane({
     }
 
     // The open list takes Esc, Enter, Tab, Shift+Tab, Up and Down. Other keys edit the
-    // input as usual, and the list filters again (see handleInput).
-    if (completionShown(active, current, bufferKey, channelList)) {
+    // input as usual (see handleInput).
+    if (completionShown(active, bufferKey, channelList)) {
       if (key.name === "escape") {
+        // With no matches yet, the input still holds what you typed.
+        if (active.matches.length > 0) putInInput(active.typed);
         setCompletion(null);
         return true;
       }
       if (key.name === "return" || key.name === "enter") {
-        // Puts the match in instead of sending the line. With no match yet, Enter only
-        // closes the list.
-        const match = active.matches[active.index];
-        if (match) setInputText(match.line);
-        else setCompletion(null);
+        // Keeps the match and does not send: "/q" Tab Enter must not run /quit.
+        setCompletion(null);
         return true;
       }
       let step = 0;
@@ -672,7 +693,7 @@ export function ChatPane({
       else if (plain && key.name === "down") step = 1;
       if (step !== 0) {
         const count = active.matches.length;
-        if (count > 0) setCompletion({ ...active, index: (active.index + step + count) % count });
+        if (count > 0) selectMatch(active, (active.index + step + count) % count);
         return true;
       }
     }
@@ -692,8 +713,10 @@ export function ChatPane({
       if (matches.length === 1 && !coming) {
         // The only match: put it in at once, with no list.
         setInputText(matches[0]!.line);
-      } else if (matches.length > 0 || coming) {
-        setCompletion({ matches, index: 0, bufferKey });
+      } else if (matches.length > 0) {
+        selectMatch({ matches, index: 0, typed: current, bufferKey }, 0);
+      } else if (coming) {
+        setCompletion({ matches, index: 0, typed: current, bufferKey });
       }
       return true;
     }
@@ -776,7 +799,7 @@ export function ChatPane({
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {
-    refreshCompletion(inputRef.current?.value ?? "", true);
+    refreshCompletion(completionRef.current?.typed ?? "");
   }, [channelList?.channels, channelListLoading]);
   const [lastSeenId, setLastSeenId] = useState<string | null>(null);
   const messages = buffer?.messages ?? NO_MESSAGES;
@@ -933,7 +956,8 @@ export function ChatPane({
   const handleInput = (val: string) => {
     setInputValue(val);
     if (!programmaticRef.current) {
-      refreshCompletion(val, false);
+      // Typing goes on from the match in the input, and the list closes.
+      if (completionRef.current) setCompletion(null);
       historyIdxRef.current = -1;
     }
   };
@@ -1121,17 +1145,17 @@ export function ChatPane({
         </Clickable>
       )}
 
-      {inputFocused && completionShown(completion, inputValue, bufferKey, channelList) ? (
+      {inputFocused && completionShown(completion, bufferKey, channelList) ? (
         <CompletionList
           matches={completion.matches}
           selected={completion.index}
-          note={listComing(inputValue, channelList) ? loadingNote(channelList!) : undefined}
+          note={listComing(completion.typed, channelList) ? loadingNote(channelList!) : undefined}
           // Under the word being completed: after the prompt and the text before the word.
           left={
             INPUT_BAR_PADDING +
             cellWidth(promptLabel) +
             cellWidth(PROMPT_ARROW) +
-            cellWidth(splitLastWord(inputValue).before)
+            cellWidth(splitLastWord(completion.typed).before)
           }
           // Right above the input line: over the input bar's empty top row, if it has one.
           bottom={bar.paddingBottom + 1}
