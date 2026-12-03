@@ -20,6 +20,11 @@ export interface ServerConfig {
   nick: string;
   /** Nicks to try at login, in order, when `nick` is refused, before honk adds "_" to it (#364). */
   altNicks?: string[];
+  /**
+   * When the server refused `nick` at login, take it back once MONITOR says it is free,
+   * such as when your ghost times out. On unless false (#469).
+   */
+  regainNick?: boolean;
   username?: string;
   realname?: string;
   password?: string;

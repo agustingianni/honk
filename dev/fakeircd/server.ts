@@ -265,6 +265,8 @@ export class FakeIrcd {
   readonly refusedCaps = new Set<string>();
   /** Folded nicks NICK refuses, with the numeric: "432", "433", "436" or "437" (see NICK_REFUSALS). */
   readonly refusedNicks = new Map<string, string>();
+  /** Like refusedNicks, but only before registration: the nick is free right after the 001. */
+  readonly refusedAtLogin = new Map<string, string>();
   /**
    * Act as a bouncer such as soju: BOUNCER_NETID in 005, and after the MOTD a JOIN (with
    * NAMES) for each of `replayChannels`, as soju replays the channels it stayed in.
@@ -1503,7 +1505,7 @@ export class FakeIrcd {
   private onNick(c: Client, nick: string): void {
     if (!nick) return this.reply(c, "431", ":No nickname given");
     if (this.nickTaken(nick, c)) return this.reply(c, "433", `${nick} :Nickname is already in use`);
-    const refused = this.refusedNicks.get(this.lower(nick));
+    const refused = this.refusedNicks.get(this.lower(nick)) ?? (c.registered ? undefined : this.refusedAtLogin.get(this.lower(nick)));
     if (refused) return this.reply(c, refused, `${nick} :${NICK_REFUSALS[refused] ?? "Nickname is already in use"}`);
     if (this.held.has(this.lower(nick))) {
       return this.reply(c, "437", `${nick} :${NICK_REFUSALS["437"]}`);

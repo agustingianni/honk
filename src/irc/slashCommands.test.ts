@@ -116,6 +116,7 @@ function setup(buffer = "#rust", caps: string[] = []) {
     },
     askingMotd: () => void asked.push("motd"),
     askingAway: (_id, text) => void asked.push(text ? `away ${text}` : "away"),
+    typedNick: () => {},
     split: (_session, _target, _kind, text) => [text],
     send: (_id, _session, target, kind, text) => sent.push(`${kind} ${target} ${text}`) > 0,
     pending: () => [],

@@ -196,6 +196,16 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
 }
 
 /**
+ * A server's "regainNick" (#469): on unless false, so only false is kept. Anything but
+ * true or false is an error.
+ */
+function readRegainNick(path: string, value: unknown): false | undefined {
+  if (value === undefined || value === true) return undefined;
+  if (value === false) return false;
+  throw new ConfigError(`${path}: "regainNick" must be true or false, not ${JSON.stringify(value)}`);
+}
+
+/**
  * A server's "onConnect" list (#363): slash commands honk runs after each login, before
  * it joins the channels. A line without "/" would be chat text with no Buffer, so it is
  * an error.
@@ -535,6 +545,7 @@ function readConfigFile(path: string): AppConfig | null {
       ...resolvePort({ port: s.port, tls: s.tls }),
       nick: s.nick || defaultNick(),
       altNicks: readAltNicks(path, s.altNicks),
+      regainNick: readRegainNick(path, s.regainNick),
       username: s.username,
       realname: s.realname,
       password: s.password,

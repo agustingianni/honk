@@ -119,16 +119,17 @@ export class Membership {
 
   /**
    * A NICK. `nickBefore` is the Session's nick before this line: its nick after it is
-   * already the new one, so this is how a NICK of ours is told apart.
+   * already the new one, so this is how a NICK of ours is told apart. `ownText` replaces
+   * the line a NICK of ours shows, such as "You are goose again." (#469).
    */
-  nick(serverId: string, users: UserLists, v: ViewOf<"nick">, nickBefore: string, tags: LineTags): void {
+  nick(serverId: string, users: UserLists, v: ViewOf<"nick">, nickBefore: string, tags: LineTags, ownText?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
     const { from: oldNick, to: newNick } = v;
     const chans = users.rename(oldNick, newNick);
     if (same(server, oldNick, nickBefore)) {
       server.nick = newNick;
-      this.host.show(serverId, STATUS_BUFFER, makeMessage("system", `You are now known as ${newNick}`));
+      this.host.show(serverId, STATUS_BUFFER, makeMessage("system", ownText ?? `You are now known as ${newNick}`));
       return;
     }
     const line = nickText(oldNick, newNick);

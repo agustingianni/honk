@@ -524,6 +524,21 @@ describe("the altNicks setting (#364)", () => {
   });
 });
 
+describe("the regainNick setting (#469)", () => {
+  test("is on unless false", () => {
+    const config = load('{ "servers": [ { "host": "h" }, { "host": "g", "regainNick": false }, { "host": "f", "regainNick": true } ] }');
+    expect(config.servers.map((s) => s.regainNick)).toEqual([undefined, false, undefined]);
+  });
+
+  test("a value that is not true or false is an error", () => {
+    for (const value of ['"no"', "0", "null", "[]"]) {
+      expect(String(loadError(`{ "servers": [ { "host": "h", "regainNick": ${value} } ] }`))).toContain(
+        '"regainNick" must be true or false',
+      );
+    }
+  });
+});
+
 describe("the onConnect setting (#363)", () => {
   test("a server keeps its commands in order", () => {
     const config = load('{ "servers": [ { "host": "h", "onConnect": ["/mode goose +x", "/msg bot hi"] }, { "host": "g" } ] }');
