@@ -138,9 +138,9 @@ test("lines wait about a second, or until 100 lines, then go to the file in one 
 test("the cache of Buffer ids stays small when thousands of people send DMs", () => {
   const { log } = open();
   // A long-running Core sees DMs from more nicks than it can keep ids for.
-  for (let i = 0; i < 3000; i++) log.add("libera", { name: `nick${i}`, kind: "dm" }, line(`hi ${i}`, { nick: `nick${i}` }));
+  for (let i = 0; i < 5000; i++) log.add("libera", { name: `nick${i}`, kind: "dm" }, line(`hi ${i}`, { nick: `nick${i}` }));
   log.flush();
-  expect((log as unknown as { bufferIds: Map<string, unknown> }).bufferIds.size).toBeLessThanOrEqual(1000);
+  expect((log as unknown as { bufferIds: Map<string, unknown> }).bufferIds.size).toBeLessThanOrEqual(2000);
   // A Buffer whose id left the cache still writes to its own row.
   log.add("libera", { name: "nick0", kind: "dm" }, line("again", { nick: "nick0" }));
   log.flush();

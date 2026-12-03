@@ -66,7 +66,7 @@ export interface LogSettings {
 }
 
 /** How many Buffer row ids the Log keeps in memory. See Log.bufferIds. */
-const BUFFER_ID_CACHE = 1000;
+const BUFFER_ID_CACHE = 2000;
 
 export const DEFAULT_LOG_SETTINGS: LogSettings = {
   enabled: true,
