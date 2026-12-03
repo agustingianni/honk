@@ -1,7 +1,7 @@
 import type { BoxRenderable, InputRenderable, ScrollBoxRenderable } from "@opentui/core";
 import { optionKeyHint } from "../optionKeyHint.ts";
 import { keyOr } from "../keys.ts";
-import { usePaste, useRenderer } from "@opentui/react";
+import { usePaste, useRenderer, useTerminalDimensions } from "@opentui/react";
 import { useKeys } from "./useKeys.ts";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -27,6 +27,7 @@ import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
+import { FROM_FIRST, windowRows, windowStart } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
 import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
@@ -788,12 +789,25 @@ export function ChatPane({
   const keepAtTopRef = useRef<string | null>(null);
   const loadOlderRef = useRef(onLoadOlder);
   loadOlderRef.current = onLoadOlder;
-  /** Loads older Lines if the view is at the top and no load waits for its render. */
+  /**
+   * At the top of the view, when no load waits for its render: draws more of the rows
+   * above it, or loads older Lines once every row is drawn.
+   */
   const loadOlderAtTop = () => {
     const sb = scrollRef.current;
     if (!sb || sb.scrollTop > 0 || keepAtTopRef.current !== null) return;
+    const { feed, start, rows } = windowRef.current;
+    if (start > 0) {
+      keepAtTopRef.current = feed[start]!.line.id;
+      setAnchorId(feed[Math.max(0, start - rows)]!.line.id);
+      return;
+    }
     const first = messagesRef.current[0]?.id;
-    if (first && (loadOlderRef.current?.() ?? 0) > 0) keepAtTopRef.current = first;
+    if (first && (loadOlderRef.current?.() ?? 0) > 0) {
+      keepAtTopRef.current = first;
+      // The loaded Lines are drawn at once, so the next scroll up shows them.
+      setAnchorId(FROM_FIRST);
+    }
   };
   // The wheel and the scroll keys slide the view a few rows per frame.
   const { scrollboxProps, slide, slidePage } = useSmoothScroll(scrollRef, scrollFrames);
@@ -801,11 +815,17 @@ export function ChatPane({
   const [topDay, setTopDay] = useState<string | null>(null);
   const rowsRef = useRef<BoxRenderable>(null);
   const foldsRef = useRef(new Map<string, { line: ChatMessage; glyph: string }>());
-  /** The rows of the feed, one box each in rowsRef. */
+  /** The rows of the feed that are drawn, one box each in rowsRef. */
   const feedRef = useRef<readonly FeedRow[]>([]);
+  // Scrolled up, the Line whose row the drawn rows start at; null at the bottom, where
+  // only the last rows are drawn. See windowStart.
+  const [anchorId, setAnchorId] = useState<string | null>(null);
+  /** The whole feed, the index of its first drawn row, and the window size, for callbacks. */
+  const windowRef = useRef<{ feed: readonly FeedRow[]; start: number; rows: number }>({ feed: [], start: 0, rows: 0 });
   useEffect(() => {
     setLastSeenId(null);
     setTopDay(null);
+    setAnchorId(null);
     const sb = scrollRef.current;
     if (!sb) return;
     let atTop = false;
@@ -832,6 +852,12 @@ export function ChatPane({
       atTop = top;
       const atBottom = isAtBottom(sb);
       noteTopDay(atBottom);
+      // Leaving the bottom keeps the rows drawn now, so new Lines don't move the view.
+      setAnchorId((prev) => {
+        if (atBottom) return null;
+        const { feed, start } = windowRef.current;
+        return prev ?? feed[start]?.line.id ?? null;
+      });
       setLastSeenId((prev) => {
         if (atBottom) return null;
         if (prev !== null) return prev;
@@ -857,7 +883,7 @@ export function ChatPane({
     // Older Events can join the run it was in, which then starts earlier.
     const row = rowWith(feedRef.current, messagesRef.current, id);
     if (row) scrollRef.current?.scrollChildIntoView(rowId(row.line.id), { align: "start" });
-  }, [buffer?.messages]);
+  }, [buffer?.messages, anchorId]);
   // A search hit opened here starts a third of the way down, as in the Context view.
   useEffect(() => {
     const sb = scrollRef.current;
@@ -985,7 +1011,11 @@ export function ChatPane({
     (line) => line.id === jump?.lineId,
     (i) => quiet.has(messages[i]!.id),
   );
-  feedRef.current = feed;
+  const rows = windowRows(useTerminalDimensions().height);
+  const start = windowStart(feed, messages, rows, anchorId, jump?.lineId);
+  const shown = start === 0 ? feed : feed.slice(start);
+  feedRef.current = shown;
+  windowRef.current = { feed, start, rows };
   const bodyWidth = chatBodyRoom(paneWidth, nickWidth);
   // The folded Line of each run, kept from the last render while its run and width
   // stay the same, so its memoized row does not draw again for each new Line.
@@ -1062,15 +1092,15 @@ export function ChatPane({
         {/* No top padding: the header's own bottom padding is the gap. A compact header has
             none, and its background sets it apart from the first Line. */}
         <box ref={rowsRef} flexDirection="column" paddingBottom={1}>
-          {buffer?.scrollbackFull && (
+          {buffer?.scrollbackFull && start === 0 && (
             <text fg={theme.fgMuted} paddingLeft={2}>
               {`honk holds ${buffer.messages.length} lines of ${buffer.name}. Search the log (${keyOr("search")}) for older ones.`}
             </text>
           )}
-          {buffer && feed.map(({ line, index: idx, run, hidden }, row) => {
+          {buffer && shown.map(({ line, index: idx, run, hidden }, row) => {
             // The Line on the row above, so two Lines of one nick still group when a
-            // hidden quit sits between them.
-            const prev = feed[row - 1]?.line;
+            // hidden quit sits between them. It may be above the drawn rows.
+            const prev = feed[start + row - 1]?.line;
             const above = marks[idx] ?? [];
             const folded = run && foldedLine(line, run);
             const msg = folded?.line ?? line;

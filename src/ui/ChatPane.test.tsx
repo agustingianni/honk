@@ -1748,3 +1748,86 @@ describe("colors of names in messages", () => {
     }
   });
 });
+
+describe("a long Buffer draws only the rows near the screen (#510)", () => {
+  // At 24 rows the window is MIN_WINDOW_ROWS: 100 rows.
+  const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => message(from + i));
+  const drawn = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) =>
+    pane.renderer.root.findDescendantById(`row-${id}`) !== undefined;
+
+  /** A pane of `count` Lines with the keys, and a PageUp/PageDown that runs its slide to the end. */
+  async function longPane(count: number, props: Partial<PaneProps> = {}) {
+    const scrollFrames = manualFrames();
+    const pane = await statefulPane({ messages: lines(0, count) }, { inputFocused: true, scrollFrames, ...props }, 24);
+    const press = async (key: "pageup" | "pagedown") => {
+      await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
+      await scrollFrames.runAll((run) => act(async () => run()));
+      // The new rows render, then the scroll that keeps the top in place.
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+    };
+    const top = async () => firstLineNumber((await pane.screen()).join("\n"));
+    return { ...pane, press, top };
+  }
+
+  test("at the bottom, only the last 100 rows are drawn", async () => {
+    const pane = await longPane(300);
+    try {
+      await pane.screen();
+      expect(drawn(pane, "m199")).toBe(false);
+      expect(drawn(pane, "m200")).toBe(true);
+      expect(drawn(pane, "m299")).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("scrolling up draws more rows without a jump, and loads older Lines only at the real top", async () => {
+    let loads = 0;
+    const pane = await longPane(300, { onLoadOlder: () => (loads++, 0) });
+    try {
+      const tops = [await pane.top()];
+      for (let i = 0; i < 60 && tops.at(-1)! > 0; i++) {
+        await pane.press("pageup");
+        tops.push(await pane.top());
+        if (tops.at(-1)! > 0) expect(loads).toBe(0);
+      }
+      expect(tops.at(-1)).toBe(0);
+      // Each PageUp moves the view up by half the feed or less, never down, and never far.
+      for (let i = 1; i < tops.length; i++) {
+        expect(tops[i]!).toBeLessThanOrEqual(tops[i - 1]!);
+        expect(tops[i - 1]! - tops[i]!).toBeLessThanOrEqual(10);
+      }
+      expect(drawn(pane, "m0")).toBe(true);
+      expect(loads).toBeGreaterThan(0);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
+    const pane = await longPane(300);
+    try {
+      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      const top = await pane.top();
+      expect(drawn(pane, "m150")).toBe(true);
+      await pane.update({ buffer: { messages: lines(0, 450) } });
+      expect(await pane.top()).toBe(top);
+      for (let i = 0; i < 80; i++) await pane.press("pagedown");
+      await pane.screen();
+      expect(drawn(pane, "m349")).toBe(false);
+      expect(drawn(pane, "m350")).toBe(true);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a search hit far up is drawn and shown", async () => {
+    const pane = await longPane(300, { jump: { lineId: "m20", onBack: () => {} } });
+    try {
+      const screen = (await pane.screen()).join("\n");
+      expect(screen).toContain("line 20");
+    } finally {
+      await pane.destroy();
+    }
+  });
+});
