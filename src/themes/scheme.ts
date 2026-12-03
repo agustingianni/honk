@@ -311,10 +311,14 @@ export const TEXT_ROWS: readonly (readonly [fg: "fgPrimary" | "fgBright", bg: Ba
 // The kinds of text that readabilityProblem checks: their minimum, and the
 // slots to change. schemeToTheme moves accents toward the brightest gray of
 // base05..base07, and muted text toward base05. Plain text is base05 to base07.
+// `moved` is true for the kinds schemeToTheme already moved as far as it
+// could: then only the background is left to change. Plain text is not moved,
+// so it can be too dim on any background, and its warning names both.
+const TEXT_SLOTS = "text colors (base05 to base07)";
 const TEXTS = {
-  text: { what: "text is", min: MIN_TEXT_CONTRAST, text: "text colors (base05 to base07)" },
-  accent: { what: "accents are", min: MIN_ACCENT_CONTRAST, text: "text colors (base05 to base07)" },
-  muted: { what: "muted text is", min: MIN_MUTED_CONTRAST, text: "a base05" },
+  text: { what: "text is", min: MIN_TEXT_CONTRAST, text: TEXT_SLOTS, moved: false },
+  accent: { what: "accents are", min: MIN_ACCENT_CONTRAST, text: TEXT_SLOTS, moved: true },
+  muted: { what: "muted text is", min: MIN_MUTED_CONTRAST, text: "a base05", moved: true },
 };
 
 // The kind of each other Theme color, or null when it is not checked here.
@@ -364,18 +368,14 @@ export function readabilityProblem(t: Theme): string | undefined {
   }
   for (const [fg, bg] of TEXT_ROWS) check("text", t[fg], bg);
   if (worst === undefined) return undefined;
-  const { what, text } = TEXTS[worst.kind];
+  const { what, text, moved } = TEXTS[worst.kind];
   const [name, slot] = SURFACES[worst.bg];
   // Rounded down, so a miss never shows as the minimum itself (2.96 as 3.0).
   const ratio = (Math.floor(worst.ratio * 10) / 10).toFixed(1);
-  // Plain text can be too dim on any background, so its warning names the
-  // text colors too. Accents and muted text already moved as far as they can.
-  const advice = !slot
-    ? `try ${text} with more contrast`
-    : worst.kind === "text"
-      ? `try a softer ${slot}, or ${text} with more contrast`
-      : `try a softer ${slot}`;
-  return `${what} hard to read on ${name} (${ratio}:1); ${advice}`;
+  const softer = slot && `a softer ${slot}`;
+  const brighter = `${text} with more contrast`;
+  const advice = !softer ? brighter : moved ? softer : `${softer}, or ${brighter}`;
+  return `${what} hard to read on ${name} (${ratio}:1); try ${advice}`;
 }
 
 // --- color math -------------------------------------------------------------
