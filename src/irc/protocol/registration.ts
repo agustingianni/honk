@@ -81,6 +81,8 @@ export type Fatal =
   | { readonly code: "sasl-aborted"; readonly text: string }
   | { readonly code: "nick-refused"; readonly numeric: string; readonly nick: string; readonly text: string }
   | { readonly code: "password-refused"; readonly text: string }
+  /** passwordCommand or serverPasswordCommand gave no password (#429). `text` says why, never the password. */
+  | { readonly code: "password-command"; readonly text: string }
   | { readonly code: "banned"; readonly text: string }
   /** The port answered TLS with plain text: it has no TLS. A retry would get the same. */
   | { readonly code: "no-tls" }

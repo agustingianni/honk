@@ -169,6 +169,33 @@ test("/save after /register on a server from the config updates its entry in pla
   expect(texts("lab").at(-1)).toBe(`Wargames in ${path} is already up to date.`);
 });
 
+test("/save never writes a password to a server with passwordCommand, also after /register (#429)", async () => {
+  // NickServ: honk is not logged in yet, so the server takes REGISTER.
+  irc.accountRegistration = "";
+  const text = `{\n  "servers": [\n    { "id": "lab", "host": "127.0.0.1", "port": ${irc.port}, "tls": false, "nick": "goose", "authMethod": "NickServ", "passwordCommand": ["printf", "pw"] }\n  ]\n}\n`;
+  writeFileSync(path, text);
+  for (const s of loadConfig(["--config", path]).servers) m.addServer(s);
+  await until(() => server("lab")?.status === "connected");
+  m.setActive("lab", STATUS_BUFFER);
+  m.runCommandOn("lab", `/register * ${PASSWORD}`);
+  await until(() => texts("lab").includes("Type /save to log in at every start."));
+
+  m.runCommandOn("lab", "/save");
+  await settle();
+  // The new account's name and method, so the next start logs in to it with SASL. Not its password.
+  const saved = text.replace('"authMethod": "NickServ", "passwordCommand": ["printf", "pw"] }', '"authMethod": "sasl", "passwordCommand": ["printf", "pw"], "username": "goose" }');
+  expect(readFileSync(path, "utf-8")).toBe(saved);
+  const note = "honk did not save the password: Wargames reads it with passwordCommand. Store the new password where that command reads it.";
+  expect(texts("lab").slice(-2)).toEqual([`Updated Wargames in ${path}.`, note]);
+  expect(readFileSync(path, "utf-8")).not.toContain(PASSWORD);
+  expect(texts("lab").join("\n")).not.toContain(PASSWORD);
+  expect(modeOf(path).toString(8)).toBe("644");
+  // honk still logs in with the new password until it quits, so a second /save says the same.
+  m.runCommandOn("lab", "/save");
+  await settle();
+  expect(texts("lab").at(-1)).toBe(note);
+});
+
 test("/save does not write back the password honk loaded at start, which the file may have changed since (#413)", async () => {
   const text = (password: string) =>
     `{\n  "servers": [\n    { "id": "lab", "host": "127.0.0.1", "port": ${irc.port}, "tls": false, "nick": "goose", "password": "${password}" }\n  ]\n}\n`;

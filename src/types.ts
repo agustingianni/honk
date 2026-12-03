@@ -28,7 +28,11 @@ export interface ServerConfig {
   username?: string;
   realname?: string;
   password?: string;
+  /** A command, such as ["pass", "show", "libera"], whose first line of output is `password` (#429). */
+  passwordCommand?: string[];
   serverPassword?: string;
+  /** The same as passwordCommand, for `serverPassword`. */
+  serverPasswordCommand?: string[];
   authMethod?: AuthMethod;
   /** Send `password` or `serverPassword` without TLS, to a host that is not this machine (#153). */
   allowPlaintextPassword?: boolean;

@@ -158,7 +158,8 @@ import type { Log } from "../log/log.ts";
 import { defaultConfigPath } from "../config.ts";
 import { shownPath } from "../shownPath.ts";
 import type { LinkOnly, RememberedServer } from "../state.ts";
-import { saveIgnoreToConfig, type SaveResult, savedServer, saveServerToConfig } from "../configServers.ts";
+import { oneAtATime, runPasswordCommand } from "../passwordCommand.ts";
+import { saveIgnoreToConfig, type SaveOutcome, savedServer, saveServerToConfig } from "../configServers.ts";
 import { compileIgnoreList, type IgnoreMatcher, type IgnoreType, ignoreTypeOf, isIgnored } from "./ignore.ts";
 import { LATEST_LIMIT } from "../log/logSync.ts";
 import { answerOffline, endOffline, type LatestReply, startOffline } from "./offlineTimes.ts";
@@ -555,6 +556,12 @@ function sessionLogin(cfg: ServerConfig) {
     realname: cfg.realname || cfg.nick,
     ...(cfg.password !== undefined ? { password: cfg.password } : {}),
     ...(cfg.serverPassword !== undefined ? { serverPassword: cfg.serverPassword } : {}),
+    // A password next to the command came from --password or /register: it wins.
+    // saslExternal sends no password, so honk does not ask for one.
+    ...(cfg.passwordCommand && cfg.password === undefined && cfg.authMethod !== "saslExternal"
+      ? { passwordCommand: cfg.passwordCommand }
+      : {}),
+    ...(cfg.serverPasswordCommand ? { serverPasswordCommand: cfg.serverPasswordCommand } : {}),
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
@@ -569,6 +576,8 @@ export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
 }
 
 export class IrcManager {
+  /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
+  private passwordCommands = oneAtATime();
   /** The Session of each Server that has connected, with what honk keeps beside it. */
   private conns = new Map<string, Connection>();
   private servers = new Map<string, ServerState>();
@@ -876,7 +885,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The computer woke from sleep. Reconnecting..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       }
     }
   }
@@ -899,7 +908,7 @@ export class IrcManager {
           STATUS_BUFFER,
           makeMessage("system", "The network changed. Reconnecting now..."),
         );
-        void this.connectServer(id);
+        void this.connectServer(id, { readPasswords: false });
       } else if (server.status === "connected") {
         const session = this.liveSession(id);
         if (session) this.outbox.probe(id, session);
@@ -1340,9 +1349,12 @@ export class IrcManager {
 
   /**
    * Connects, or connects again now: the Session's backoff starts over. The Session
-   * reconnects by itself after a lost connection; see onEvent.
+   * reconnects by itself after a lost connection; see onEvent. `readPasswords`: run
+   * passwordCommand and serverPasswordCommand again, as for a connect you asked for. A
+   * reconnect that honk starts by itself (after sleep, a network change, /reload) keeps
+   * the passwords they gave, so a YubiKey needs no touch while you are away (#429).
    */
-  async connectServer(serverId: string): Promise<void> {
+  async connectServer(serverId: string, { readPasswords = true } = {}): Promise<void> {
     const server = this.servers.get(serverId);
     if (!server || !server.config.host) return;
 
@@ -1364,6 +1376,7 @@ export class IrcManager {
       conn = undefined;
     }
     if (conn) conn.config = server.config;
+    if (conn && readPasswords) conn.session.readPasswordsAgain();
     conn ??= this.openConnection(serverId, server);
     conn.users.clear();
     // "Connecting to ..." comes with the Session's "connecting" state.
@@ -1374,8 +1387,15 @@ export class IrcManager {
   private openConnection(serverId: string, server: ServerState): Connection {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
+    const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
-      ...sessionLogin(cfg),
+      ...login,
+      ...(passwordCommand
+        ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
+        : {}),
+      ...(serverPasswordCommand
+        ? { readServerPassword: (signal) => this.passwordCommands(() => runPasswordCommand(serverPasswordCommand, { key: "serverPasswordCommand", signal })) }
+        : {}),
       port,
       tls,
       ...(this.sts ? { sts: this.sts } : {}),
@@ -4002,28 +4022,34 @@ export class IrcManager {
       tlsFingerprint: config.tlsFingerprint,
       ignore: config.ignore,
     });
-    let result: SaveResult;
+    let outcome: SaveOutcome;
     try {
       const changed = { login: this.loginByCommand.has(serverId), pin: this.pinnedByCommand.has(serverId) };
-      result = saveServerToConfig(path, entry, changed);
+      outcome = saveServerToConfig(path, entry, changed);
     } catch (err) {
       return [{ text: `Could not save ${server.name} to ${path}: ${(err as Error).message}`, kind: "error" }];
     }
+    const { result, passwordLeftOut } = outcome;
     if (result === "same-id") {
       return [{ text: `A server with the id ${serverId} is already in ${path}. Edit that one there.`, kind: "error" }];
     }
     if (result === "several") {
       return [{ text: `Several servers in ${path} have the host ${config.host} and its port, and none has the id ${serverId}. Edit the right one there.`, kind: "error" }];
     }
-    // The file holds the login from the command now.
-    this.loginByCommand.delete(serverId);
-    if (result === "up-to-date") return [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
+    // A /register on a server whose entry has passwordCommand: honk keeps that login
+    // until it quits, also across a /reload (see keepFromCommands), but can't save it.
+    const note = passwordLeftOut
+      ? [{ text: `honk did not save the password: ${server.name} reads it with passwordCommand. Store the new password where that command reads it.`, kind: "system" as const }]
+      : [];
+    // Else the file holds the login from the command now.
+    if (!passwordLeftOut) this.loginByCommand.delete(serverId);
+    if (result === "up-to-date") return note.length ? note : [{ text: `${server.name} in ${path} is already up to date.`, kind: "system" }];
     // The config file owns the server now, and holds its pin: a command no longer
     // changes it. A remembered server it updated is no longer kept in state.json.
     this.ownedByFile(serverId);
     this.pinnedByCommand.delete(serverId);
     this.emit();
-    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }];
+    return [{ text: result === "updated" ? `Updated ${server.name} in ${path}.` : `Saved ${server.name} to ${path}.`, kind: "system" }, ...note];
   }
 
   /**

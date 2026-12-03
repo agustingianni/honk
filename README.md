@@ -366,7 +366,7 @@ honk --demo
 ```
 
 Flags: `--server host[:port]`, `--port`, `--nick`, `--channel` (can repeat),
-`--password` (uses SASL), `--sasl` (needs `--password`, or a `password` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
+`--password` (uses SASL), `--sasl` (needs `--password`, or a `password`, `passwordCommand` or `saslExternal` for that server in the config), `--no-tls`, `--config path`, `--theme`,
 `--ascii`, `--no-mouse`, `--demo`, `--version` (or `-v`), `--help` (or `-h`).
 TLS is on by default. Type `/help` inside the client for the commands, and
 `/help connect` for one of them.
@@ -714,7 +714,8 @@ curl -fL -o ~/.config/honk/config.json \
 ```
 
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
-`channels`, `username`, `realname`, `password`, `serverPassword`, `authMethod`
+`channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
+`serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
@@ -825,10 +826,52 @@ your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
 `scram` uses SCRAM only, and stops on a server without it. `authMethod`
-`sasl`, `scram` or `NickServ` without a `password` (in the config, or from
+`sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
 to `sasl`, unless it is `scram` or `saslExternal`.
+
+To keep a password in a password manager instead of the config file, give the
+command that prints it as `passwordCommand`. honk runs it when it connects
+and uses the first line it prints as the password. Without `authMethod`, honk
+logs in with SASL, as with `password`.
+
+```json
+{ "id": "libera", "host": "irc.libera.chat", "nick": "goose",
+  "passwordCommand": ["pass", "show", "libera.chat/goose"] }
+```
+
+```json
+"passwordCommand": ["security", "find-generic-password", "-s", "libera", "-w"]
+"passwordCommand": ["op", "read", "op://Private/Libera/password"]
+```
+
+The command is a list of words, and honk runs it without a shell, so no word
+needs quotes. For a pipe or a variable, write `["sh", "-c", "..."]`. The
+command gets no terminal: a password manager that asks for a passphrase must
+ask in a window, such as pinentry-mac for pass, or the fingerprint prompt of
+1Password. A prompt in the terminal can't work. When the command fails, prints
+nothing, or takes longer than 60 seconds, honk does not connect, says why in
+*status, and stops until you type `/connect`. The message has the command's
+last error line, never what it printed on its output. `serverPasswordCommand`
+does the same for `serverPassword`. A server can't have both `password` and
+`passwordCommand`, or both `serverPassword` and `serverPasswordCommand`.
+`--password` on the command line replaces `passwordCommand` for that run.
+`/save` never writes a password to a server with `passwordCommand`.
+
+honk keeps the password in memory until it quits, as it keeps one from the
+config. A reconnect that honk starts by itself, after a lost connection, a
+network change or sleep, uses the kept password and does not run the command.
+So a password manager behind a YubiKey does not ask for a touch while you are
+away. honk runs the command again when you type `/connect`, and once more when
+the server refuses the kept password, which may have changed. If the server
+refuses a password the command just gave, honk stops. When several servers
+have a command, honk runs them one after the other, never at the same time, so
+you touch the key once for each, and each command gets its own 60 seconds.
+
+Never write the password itself in the command, as in
+`["sh", "-c", "echo hunter2"]`: it is then in your config file again, and any
+user of the computer sees the command's words in `ps`.
 
 To log in with a client certificate (CertFP), set `authMethod` to
 `saslExternal`, and set `tlsCert` and `tlsKey` to the paths of the certificate

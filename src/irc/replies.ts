@@ -13,6 +13,7 @@ import { defaultStsPath } from "../state.ts";
 import { stsHost } from "./protocol/sts.ts";
 import { isCertErrorCode, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT, type CertError } from "./protocol/certErrors.ts";
 import type { Fatal } from "./protocol/registration.ts";
+import { PASSWORD_READ_AGAIN } from "./protocol/session.ts";
 
 /**
  * The error numerics honk has words for, by number, with the usual ircd source names that
@@ -512,6 +513,9 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
         return `The server refused the nick ${f.nick}${f.text ? `: ${reasonOf(f.text)}` : ""}. ${STOPPED} ${anotherNickHint(at.host)}`;
       case "password-refused":
         return `The server password is wrong. ${STOPPED} Check serverPassword in your config, then ${RESTART}.`;
+      case "password-command":
+        // It may only have waited too long for a touch or a passphrase: /connect runs it again.
+        return `Login failed: ${reasonOf(f.text)}. ${STOPPED} Check the command in your config, or type /connect to run it again.`;
       case "plaintext-password":
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
         return `Not logging in to ${hostPort(at.host, at.port)}${f.address && f.address !== at.host ? ` (${f.address})` : ""}: ${f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,"} your password would go out in plain text. Turn TLS on, or set "allowPlaintextPassword": true for this server in your config, then ${RESTART}.`;
@@ -522,6 +526,7 @@ export function describeEnd(end: SessionEnd, at: Endpoint, { pinFromCommand = fa
     }
   }
   const why = end.why;
+  if (why === PASSWORD_READ_AGAIN) return "The server refused the password. It may have changed since honk read it: honk runs the password command again.";
   const problem = `Connection problem with ${hostPort(at.host, at.port)}: ${reasonOf(why)}.`;
   if (end.code) return describeSocketError(end.code, at) ?? problem;
   if (why.startsWith("server said: ")) {

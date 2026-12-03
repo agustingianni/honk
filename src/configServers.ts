@@ -104,6 +104,15 @@ function valueText(value: unknown): string {
  */
 export type SaveResult = "saved" | "updated" | "up-to-date" | "same-id" | "several";
 
+/**
+ * What /save did, and `passwordLeftOut` when the entry reads its password with
+ * "passwordCommand", so the login from a command in this run was not written (#429).
+ */
+export interface SaveOutcome {
+  result: SaveResult;
+  passwordLeftOut?: true;
+}
+
 /** Whether a config entry is the server of `entry`: the same host and port. */
 function isSameHost(entry: SavedServer): (s: Record<string, unknown>) => boolean {
   const port = entry.port ?? resolvePort({ tls: entry.tls }).port;
@@ -162,7 +171,8 @@ export function loginKeys(file: Record<string, unknown>, entry: SavedServer, cha
   const values: Record<string, unknown> = {};
   if (changed.login) {
     values.username = entry.username;
-    values.password = entry.password;
+    // An entry that reads its password with a command gets no password next to it (#429).
+    if (file.passwordCommand === undefined) values.password = entry.password;
     if (!sameMethod) values.authMethod = entry.authMethod;
   }
   if (changed.pin && !samePin) values.tlsFingerprint = entry.tlsFingerprint;
@@ -278,25 +288,26 @@ function serversArray(text: string): { open: number; close: number } {
  * It follows a symlink and writes a temporary file first, as saveThemeSetting does.
  * When the entry holds a password, the file becomes 0600: only you can read it.
  */
-export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveResult {
+export function saveServerToConfig(configPath: string, entry: SavedServer, changed: ChangedThisRun): SaveOutcome {
   const path = configFileTarget(configPath);
   const before = existsSync(path) ? readFileSync(path, "utf-8") : "";
-  const secret = { secret: entry.password !== undefined };
   if (before.trim() !== "") {
     const existing = existingServer(parseConfigText(before).servers ?? [], entry);
-    if (existing?.found === "same-id" || existing?.found === "several") return existing.found;
+    if (existing?.found === "same-id" || existing?.found === "several") return { result: existing.found };
     if (existing?.found === "same-host") {
       // The entry existingServer found: the first with its host, port and id.
       const id = configEntryId(existing.file);
       const sameHost = isSameHost(entry);
-      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, loginKeys(existing.file, entry, changed));
-      if (after === before) return "up-to-date";
-      writeFileAtomic(path, after!, secret);
-      return "updated";
+      const leftOut = changed.login && existing.file.passwordCommand !== undefined ? { passwordLeftOut: true as const } : {};
+      const keys = loginKeys(existing.file, entry, changed);
+      const after = setKeysInConfigText(before, (s) => sameHost(s) && configEntryId(s) === id, keys);
+      if (after === before) return { result: "up-to-date", ...leftOut };
+      writeFileAtomic(path, after!, { secret: keys.password !== undefined });
+      return { result: "updated", ...leftOut };
     }
   }
-  writeFileAtomic(path, addServerToConfigText(before, entry), secret);
-  return "saved";
+  writeFileAtomic(path, addServerToConfigText(before, entry), { secret: entry.password !== undefined });
+  return { result: "saved" };
 }
 
 /** Where a JSON value is in the text: [start, end). An object's members, an array's items. */

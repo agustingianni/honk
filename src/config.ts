@@ -90,8 +90,8 @@ const isSasl = (m: AuthMethod | undefined): boolean => m === "sasl" || m === "sc
  * password, else not at all. /save uses it too, to leave out an "authMethod" the file
  * already means (see loginKeys).
  */
-export function authMethodOf(s: { authMethod?: AuthMethod; password?: string }): AuthMethod | undefined {
-  return s.authMethod ?? (s.password ? "sasl" : undefined);
+export function authMethodOf(s: { authMethod?: AuthMethod; password?: string; passwordCommand?: string[] }): AuthMethod | undefined {
+  return s.authMethod ?? (s.password || s.passwordCommand ? "sasl" : undefined);
 }
 
 /** True if `config` is the server at `host`, and at `port` when one is given. */
@@ -511,6 +511,15 @@ function readConfigFile(path: string): AppConfig | null {
       s.tlsFingerprint = fingerprint;
     }
     s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
+    for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
+      const argv: unknown = s[command];
+      if (argv !== undefined && !(isNameList(argv) && argv.length > 0 && argv[0] !== "")) {
+        throw new ConfigError(`${path}: "${command}" must be a command as a list of words, such as ["pass", "show", "libera"], not ${JSON.stringify(argv)}`);
+      }
+      if (s[key] !== undefined && s[command] !== undefined) {
+        throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
+      }
+    }
     // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
     s.clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
@@ -549,7 +558,9 @@ function readConfigFile(path: string): AppConfig | null {
       username: s.username,
       realname: s.realname,
       password: s.password,
+      ...(s.passwordCommand ? { passwordCommand: s.passwordCommand } : {}),
       serverPassword: s.serverPassword,
+      ...(s.serverPasswordCommand ? { serverPasswordCommand: s.serverPasswordCommand } : {}),
       authMethod: authMethodOf(s),
       allowPlaintextPassword: s.allowPlaintextPassword === true,
       channels: s.channels ?? [],
@@ -652,11 +663,13 @@ export function loadConfig(argv: string[]): LoadedConfig {
     // username...); the CLI flags only override what they set.
     const existing = serversFor(config.servers, wanted, (s) => s)[0];
     // Without a password, SASL PLAIN has nothing to send, and honk would connect without logging in.
-    if (flags.sasl === true && !password && !existing?.password && existing?.authMethod !== "saslExternal") {
-      throw new ConfigError("--sasl needs --password, unless the server in your config has a password or uses saslExternal");
+    if (flags.sasl === true && !password && !existing?.password && !existing?.passwordCommand && existing?.authMethod !== "saslExternal") {
+      throw new ConfigError("--sasl needs --password, unless the server in your config has a password, a passwordCommand, or uses saslExternal");
     }
     const merged: ServerConfig = existing
       ? {
+          // A typed --password wins over a passwordCommand, which stays so /save
+          // knows the file has one (see sessionLogin in manager.ts).
           ...existing,
           ...(wanted.port !== undefined ? { port } : {}),
           ...(wanted.tls !== undefined ? { tls } : {}),
@@ -701,9 +714,9 @@ export function loadConfig(argv: string[]): LoadedConfig {
     }
     // Without a password, honk would connect without logging in, and say nothing.
     // saslExternal is the one method without a password: it needs tlsCert, checked above.
-    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password) {
+    if (s.authMethod && s.authMethod !== "saslExternal" && !s.password && !s.passwordCommand) {
       throw new ConfigError(
-        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
+        `${where}server "${s.id}" uses authMethod "${s.authMethod}" but has no password. Add "password" or "passwordCommand" (or start honk with --server ${s.host} --password <password>), or remove "authMethod" to connect without logging in.`,
       );
     }
   }
