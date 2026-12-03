@@ -18,9 +18,9 @@ const users = () => honk().users ?? [];
 const away = () => users().filter((u) => u.away).map((u) => u.nick);
 
 /** Connects honk to `ircd` (a new fakeircd by default), in #honk with alice. */
-async function start(ircd?: FakeIrcd): Promise<void> {
+async function start(ircd?: FakeIrcd, options: ConstructorParameters<typeof IrcManager>[0] = {}): Promise<void> {
   irc = ircd ?? (await FakeIrcd.start());
-  m = new IrcManager();
+  m = new IrcManager(options);
   m.addServer({
     id: "fake",
     name: "fake",
@@ -129,4 +129,34 @@ test("without away-notify and BOT=, honk sends no WHO after the join: the reply 
   irc.sendRaw(":alice!a@h PRIVMSG #honk :done");
   await until(() => honk().messages.some((x) => x.text === "done"));
   expect(irc.received.filter((l) => l.command === "WHO")).toEqual([]);
+});
+
+test("the WHO after a join waits behind the lines you type, as History does", async () => {
+  irc = await FakeIrcd.start();
+  // No SAFERATE: honk paces its lines with a token bucket.
+  irc.safeRate = false;
+  // A token bucket of 1 line at once, then 10 a second: the JOIN goes first, and your
+  // lines after it still wait for about a second when the server's JOIN comes back.
+  await start(irc, { protocol: { rate: { burst: 1, perSecond: 10 } } });
+  m.handleInput("/join #rust");
+  for (let i = 1; i <= 10; i++) m.handleInput(`/msg alice early ${i}`);
+  await until(() => Boolean(server().buffers["#rust"]));
+  m.handleInput("/msg alice typed after the join");
+  const order = () => irc.received.map((l) => l.raw);
+  await until(() => order().includes("WHO #rust") && order().includes("PRIVMSG alice :typed after the join"));
+  expect(order().indexOf("PRIVMSG alice :typed after the join")).toBeLessThan(order().indexOf("WHO #rust"));
+});
+
+test("with WHOX, a /who you typed while honk's own WHO is answered shows the people, not 'No one matches'", async () => {
+  irc = await FakeIrcd.start();
+  irc.whox = true;
+  await start(irc);
+  // Honk's WHOX reply ends with a 315 for #honk, then the reply to your /who.
+  m.handleInput("/who #honk");
+  irc.sendRaw(`:fake.irc 354 goose ${WHOX_TOKEN} #honk ~a fake.host alice H@ 0 :alice`);
+  irc.sendRaw(":fake.irc 315 goose #honk :End of /WHO list.");
+  await until(() => irc.received.filter((l) => l.command === "WHO").length === 2);
+  const lines = () => Object.values(server().buffers).flatMap((b) => b.messages.map((x) => x.text));
+  await until(() => lines().some((t) => t.startsWith("#honk: ")));
+  expect(lines().filter((t) => t.includes("No one matches"))).toEqual([]);
 });
