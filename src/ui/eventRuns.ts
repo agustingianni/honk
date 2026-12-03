@@ -126,10 +126,16 @@ export function feedRows(
  * Line that has no row, because "joinPart" hides it, gets the next row shown.
  */
 export function rowWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): FeedRow | undefined {
-  const row = rows.find((row) => row.line.id === id || row.run?.some((line) => line.id === id));
-  if (row) return row;
-  const at = lines.findIndex((line) => line.id === id);
-  return at === -1 ? undefined : rows.find((row) => row.index > at);
+  const at = rowIndexWith(rows, lines, id);
+  return at === -1 ? undefined : rows[at];
+}
+
+/** The index in `rows` of rowWith's row, or -1. */
+export function rowIndexWith(rows: readonly FeedRow[], lines: readonly ChatMessage[], id: string): number {
+  const at = rows.findIndex((row) => row.line.id === id || row.run?.some((line) => line.id === id));
+  if (at !== -1) return at;
+  const line = lines.findIndex((line) => line.id === id);
+  return line === -1 ? -1 : rows.findIndex((row) => row.index > line);
 }
 
 /** What a nick did over a whole run. */

@@ -4,7 +4,7 @@
 // feed is at least one terminal row tall, so a count of rows is enough to fill the screen.
 
 import type { ChatMessage } from "../types.ts";
-import { type FeedRow, rowWith } from "./eventRuns.ts";
+import { type FeedRow, rowIndexWith } from "./eventRuns.ts";
 
 /** The fewest feed rows ChatPane draws at the bottom, on any terminal. */
 export const MIN_WINDOW_ROWS = 100;
@@ -43,6 +43,6 @@ export function windowStart(
 
 /** The index in `feed` of the row that holds Line `id`. See rowWith. */
 function rowIndex(feed: readonly FeedRow[], lines: readonly ChatMessage[], id: string): number | undefined {
-  const row = rowWith(feed, lines, id);
-  return row === undefined ? undefined : feed.indexOf(row);
+  const at = rowIndexWith(feed, lines, id);
+  return at === -1 ? undefined : at;
 }

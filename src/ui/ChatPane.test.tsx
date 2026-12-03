@@ -8,7 +8,7 @@ import type { BufferState, ChatMessage, Move, ServerState } from "../types.ts";
 import type { ChannelList } from "../irc/channelList.ts";
 import { buffer, cellOf, firstLineNumber, nicks, server as testServer, storedLine } from "../testFixtures.ts";
 import { nickColor, theme } from "../theme.ts";
-import { ChatPane } from "./ChatPane.tsx";
+import { ChatPane, rowId } from "./ChatPane.tsx";
 import { DOUBLE_CLICK_MS } from "./Clickable.tsx";
 import type { WidthMemory } from "./useGrowingWidth.ts";
 import { joinText, kickText, partText, quitText } from "../irc/eventText.ts";
@@ -1753,20 +1753,23 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
   // At 24 rows the window is MIN_WINDOW_ROWS: 100 rows.
   const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => message(from + i));
   const drawn = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) =>
-    pane.renderer.root.findDescendantById(`row-${id}`) !== undefined;
+    pane.renderer.root.findDescendantById(rowId(id)) !== undefined;
 
   /** A pane of `count` Lines with the keys, and a PageUp/PageDown that runs its slide to the end. */
   async function longPane(count: number, props: Partial<PaneProps> = {}) {
     const scrollFrames = manualFrames();
     const pane = await statefulPane({ messages: lines(0, count) }, { inputFocused: true, scrollFrames, ...props }, 24);
+    /** A few frames: the new rows render, then the scroll that keeps the view in place. */
+    const settle = async () => {
+      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+    };
     const press = async (key: "pageup" | "pagedown") => {
       await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
       await scrollFrames.runAll((run) => act(async () => run()));
-      // The new rows render, then the scroll that keeps the top in place.
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      await settle();
     };
     const top = async () => firstLineNumber((await pane.screen()).join("\n"));
-    return { ...pane, press, top };
+    return { ...pane, press, settle, top };
   }
 
   test("at the bottom, only the last 100 rows are drawn", async () => {
@@ -1826,11 +1829,11 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     try {
       for (let i = 0; i < 3; i++) await pane.press("pageup");
       await pane.update({ jump: { lineId: "m20", onBack: () => {} } });
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      await pane.settle();
       const top = await pane.top();
       expect(top).toBeLessThan(30);
       await pane.update({ jump: undefined });
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      await pane.settle();
       expect(await pane.top()).toBe(top);
     } finally {
       await pane.destroy();
@@ -1842,14 +1845,14 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     try {
       await pane.screen();
       // The scrollbox: the closest parent of a row that scrolls.
-      let sb = pane.renderer.root.findDescendantById("row-m299") as unknown as { parent: unknown; scrollBy?: (n: number) => void };
+      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollBy?: (n: number) => void };
       while (!sb.scrollBy) sb = sb.parent as typeof sb;
       await act(async () => sb.scrollBy!(-1));
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+      await pane.settle();
       const top = await pane.top();
       for (let n = 310; n <= 340; n += 10) {
         await pane.update({ buffer: { messages: lines(0, n) } });
-        for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
+        await pane.settle();
         expect(await pane.top()).toBe(top);
       }
     } finally {
