@@ -178,6 +178,16 @@ export class Isupport {
     return this.get("CHANTYPES") ?? DEFAULT_CHANTYPES;
   }
 
+  /** The symbols of PREFIX: "(ov)@+" -> "@+". */
+  get prefixSymbols(): string {
+    return parsePrefix(this.prefix).symbols;
+  }
+
+  /** The letter of BOT= that marks a bot in WHO flags (#378), such as "B". "" for none. */
+  get botFlag(): string {
+    return this.get("BOT") ?? "";
+  }
+
   /** The mode letters of PREFIX: "(ov)@+" -> "ov". */
   get prefixModes(): string {
     return parsePrefix(this.prefix).modes;

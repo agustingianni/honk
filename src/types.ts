@@ -298,6 +298,8 @@ export interface NickEntry {
   nick: string;
   /** A bot (#378): the user list marks it. See UserLists.markBot. */
   bot?: boolean;
+  /** Away (#189): the user list dims it. See UserLists.setAway. */
+  away?: boolean;
 }
 
 /** "dcc": a DCC chat, named "=bob", whose lines go straight to bob, not through the server. */

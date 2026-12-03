@@ -999,10 +999,19 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 
+### Away users
+
+The user list shows away users dimmed, and you too while you are `/away`.
+honk learns who is away from a WHO it sends after it joins a channel, and then
+from each AWAY the server sends when someone leaves or comes back. This needs
+a server with the IRCv3 `away-notify` capability. Without it, nothing tells
+honk when someone comes back, so it dims no one but you.
+
 ### Bots
 
-A nick is a bot when its message or notice carries the IRCv3 `bot` tag, or
-when `/whois` says it is one. honk then draws a gear before the nick, on its
+A nick is a bot when its message or notice carries the IRCv3 `bot` tag, when
+`/whois` says it is one, or when the WHO that honk sends after it joins a
+channel has the server's bot flag for it. honk then draws a gear before the nick, on its
 lines and in the user list (`[b]` in ASCII mode):
 
 ```text

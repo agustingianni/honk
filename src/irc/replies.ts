@@ -670,24 +670,67 @@ export interface WhoRow {
   prefix: string;
   away: boolean;
   operator: boolean;
+  /** The flags have the BOT= letter of ISUPPORT (#378). */
+  bot: boolean;
 }
 
 /**
- * A 352 as a WhoRow. `args` are its params after your nick, and `symbols` the PREFIX
- * symbols, such as "@+":
+ * A 352 as a WhoRow. `args` are its params after your nick, `symbols` the PREFIX
+ * symbols, such as "@+", and `botFlag` the BOT= letter of ISUPPORT, "" for none:
  *
  *   #honk ~a fake.host fake.irc alice H@ :0 Alice  -> alice, @, here
  *   * ~b b.host fake.irc bob G* :2 Bob             -> bob, away, an IRC operator
+ *   #honk ~ci ci.host fake.irc ci HB :0 CI bot     -> ci, here, a bot (with BOT=B)
  */
-export function whoRow(args: readonly string[], symbols: string): WhoRow {
+export function whoRow(args: readonly string[], symbols: string, botFlag = ""): WhoRow {
   const [channel = "", username = "", host = "", , nick = "", flags = "", last = ""] = args;
-  // The flags: H (here) or G (gone), then "*" for an IRC operator, then the channel
-  // modes, all of them with multi-prefix. The highest shows, as in the user list.
-  const prefix = [...symbols].find((c) => flags.includes(c)) ?? "";
   // The last param is "<hopcount> <realname>".
   const space = last.indexOf(" ");
   const realname = space === -1 ? "" : last.slice(space + 1);
-  return { channel, nick, username, host, realname, prefix, away: flags.startsWith("G"), operator: flags.includes("*") };
+  return { channel, nick, username, host, realname, ...whoFlags(flags, symbols, botFlag) };
+}
+
+/**
+ * The token honk puts in the WHO it sends after a join (see whoQuery). A 354 with
+ * another token answers someone else's WHO, such as one sent with /raw.
+ */
+export const WHOX_TOKEN = "189";
+
+/**
+ * The WHO honk sends after it joins `channel`, to learn who is away and who is a bot.
+ * With WHOX in ISUPPORT, it asks for the fields whoxRow reads, with WHOX_TOKEN:
+ *
+ *   whoQuery("#honk", true)  -> ["#honk", "%tcuhnfar,189"]
+ *   whoQuery("#honk", false) -> ["#honk"]
+ */
+export function whoQuery(channel: string, whox: boolean): string[] {
+  return whox ? [channel, `%tcuhnfar,${WHOX_TOKEN}`] : [channel];
+}
+
+/**
+ * A 354 that answers whoQuery as a WhoRow, or undefined for one with another token.
+ * `args` are its params after your nick: the fields of "%tcuhnfar" in that order.
+ *
+ *   189 #honk ~a fake.host alice G@ alice :Alice  -> alice, @, away
+ */
+export function whoxRow(args: readonly string[], symbols: string, botFlag = ""): WhoRow | undefined {
+  const [token, channel = "", username = "", host = "", nick = "", flags = "", , realname = ""] = args;
+  if (token !== WHOX_TOKEN) return undefined;
+  return { channel, nick, username, host, realname, ...whoFlags(flags, symbols, botFlag) };
+}
+
+/**
+ * The flags of a WHO row: H (here) or G (gone), then "*" for an IRC operator, then the
+ * channel modes, all of them with multi-prefix, and the BOT= letter. The highest mode
+ * shows, as in the user list.
+ */
+function whoFlags(flags: string, symbols: string, botFlag: string): Pick<WhoRow, "prefix" | "away" | "operator" | "bot"> {
+  return {
+    prefix: [...symbols].find((c) => flags.includes(c)) ?? "",
+    away: flags.startsWith("G"),
+    operator: flags.includes("*"),
+    bot: botFlag !== "" && flags.includes(botFlag),
+  };
 }
 
 /**

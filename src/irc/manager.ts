@@ -111,7 +111,9 @@ import {
   whoisDetail,
   whoisLines,
   whoLines,
+  whoQuery,
   whoRow,
+  whoxRow,
   whowasEntries,
   whowasLines,
   type Endpoint,
@@ -191,7 +193,6 @@ import {
 } from "./protocol/index.ts";
 import { parseSource } from "./protocol/message.ts";
 import { hideYourPasswords } from "./protocol/redact.ts";
-import { parsePrefix } from "./protocol/channels.ts";
 import { UserLists } from "./userList.ts";
 import { type ChannelRenames, renamedName, withoutRename, withRename } from "./channelRenames.ts";
 import { type MotdStore, motdHash, unchangedMotdText } from "./motd.ts";
@@ -2024,6 +2025,12 @@ export class IrcManager {
         return this.onNumericLine(serverId, conn, v.code, v.args);
       case "chghost":
         return conn.users.setHost(v.nick, v.host);
+      case "away":
+        // An old line, such as a Bouncer's playback, may be about someone who came back.
+        // Your own away state is server.away, from 305 and 306.
+        if (!fresh || this.same(serverId, v.nick, ev.ctx.nick)) return;
+        conn.users.setAway(v.nick, v.text !== "");
+        return this.emit();
       case "error":
         // An ERROR ends the attempt: onAttemptEnded says why.
         return;
@@ -2098,6 +2105,12 @@ export class IrcManager {
     // ask only for the newer ones. A channel the Log never held gets the latest 50.
     // (/join opens the Buffer before the server's JOIN, so being open says nothing.)
     const session = conn.session;
+    // Who is away, and who is a bot, of the users already in it (#189). AWAY and bot
+    // tags keep it up to date after that. Not shown: see onWhoRow. Without away-notify
+    // and BOT=, the reply would change nothing.
+    if (session.caps.has("away-notify") || session.isupport.has("BOT")) {
+      session.send("WHO", whoQuery(channel, session.isupport.has("WHOX")));
+    }
     if (session.caps.has("draft/chathistory")) {
       const held = buf?.messages.some((m) => m.logId !== undefined) === true;
       const since = held ? this.logRecorder?.historySince(serverId) : undefined;
@@ -2356,9 +2369,19 @@ export class IrcManager {
         return;
       }
       // A WHO reply: a 352 per person, then 315. Only one you asked for shows.
-      case "352":
-        ctrl.whoRows.push(whoRow(args, parsePrefix(session.isupport.prefix).symbols));
+      case "352": {
+        const row = whoRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
+        this.onWhoRow(serverId, conn, row);
+        ctrl.whoRows.push(row);
         return;
+      }
+      // A WHOX reply. Only the WHO honk sends after a join asks for one: see whoQuery.
+      case "354": {
+        const row = whoxRow(args, session.isupport.prefixSymbols, session.isupport.botFlag);
+        // Another token: someone's /raw WHO. It shows as any other reply.
+        if (!row) break;
+        return this.onWhoRow(serverId, conn, row);
+      }
       case "315": {
         const mask = args[0] ?? "";
         const rows = ctrl.whoRows;
@@ -2492,6 +2515,19 @@ export class IrcManager {
     if (!unchanged) this.motds?.set(serverId, hash);
     const where = asked ? this.replyTarget(serverId) : STATUS_BUFFER;
     for (const text of lines) this.pushMessage(serverId, where, makeMessage("system", text));
+  }
+
+  /**
+   * One row of a WHO reply, the one honk sends after a join or one you asked for: the
+   * user list learns who is away and who is a bot. The away flag counts only with
+   * away-notify, which keeps it up to date: without it, nothing would say when they
+   * come back. Your own away state is server.away, which 305 clears: your row is not kept.
+   */
+  private onWhoRow(serverId: string, conn: Connection, row: WhoRow): void {
+    const mine = this.same(serverId, row.nick, this.servers.get(serverId)?.nick);
+    if (conn.session.caps.has("away-notify") && !mine) conn.users.setAway(row.nick, row.away);
+    if (row.bot) conn.users.markBot(row.nick);
+    this.emit();
   }
 
   /**

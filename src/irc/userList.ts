@@ -53,6 +53,11 @@ export class UserLists {
    * they leave the last one. A NICK moves it.
    */
   private readonly bots = new Set<string>();
+  /**
+   * The nick keys of users who are away: an AWAY said so (away-notify), or a WHO reply.
+   * Kept as the bots are: only nicks in a channel with you, moved by a NICK.
+   */
+  private readonly away = new Set<string>();
 
   constructor(private readonly server: UserListServer) {}
 
@@ -105,7 +110,7 @@ export class UserLists {
     this.dropMembers(key);
     this.channels.set(key, list);
     for (const nickKey of list.keys()) this.index(nickKey, key);
-    this.dropGoneBots();
+    for (const marks of [this.bots, this.away]) for (const nickKey of marks) this.dropMarksIfGone(nickKey);
     this.dirty.add(key);
     return reply;
   }
@@ -145,6 +150,15 @@ export class UserLists {
     for (const key of this.nicks.get(nickKey) ?? []) this.dirty.add(key);
   }
 
+  /** `nick` went away, or came back. A nick in none of your channels is not kept. */
+  setAway(nick: string, away: boolean): void {
+    const nickKey = this.server.fold(nick);
+    if (away === this.away.has(nickKey) || (away && !this.nicks.has(nickKey))) return;
+    if (away) this.away.add(nickKey);
+    else this.away.delete(nickKey);
+    for (const key of this.nicks.get(nickKey) ?? []) this.dirty.add(key);
+  }
+
   /** True if markBot marked `nick`, and it has not quit or changed nick since. */
   isBot(nick: string): boolean {
     return this.bots.has(this.server.fold(nick));
@@ -171,7 +185,7 @@ export class UserLists {
     const nickKey = this.server.fold(nick);
     if (!this.channels.get(key)?.delete(nickKey)) return;
     this.unindex(nickKey, key);
-    this.dropGoneBots();
+    this.dropMarksIfGone(nickKey);
     this.dirty.add(key);
   }
 
@@ -181,8 +195,9 @@ export class UserLists {
    */
   forget(channel: string): void {
     const key = this.server.fold(channel);
+    const members = [...(this.channels.get(key)?.keys() ?? [])];
     this.dropMembers(key);
-    this.dropGoneBots();
+    for (const nickKey of members) this.dropMarksIfGone(nickKey);
     this.channels.delete(key);
     this.names.delete(key);
     this.sorted.delete(key);
@@ -198,7 +213,7 @@ export class UserLists {
       this.dirty.add(key);
     }
     this.nicks.delete(nickKey);
-    this.bots.delete(nickKey);
+    for (const marks of [this.bots, this.away]) marks.delete(nickKey);
     return chans;
   }
 
@@ -216,7 +231,7 @@ export class UserLists {
       this.dirty.add(key);
     }
     this.nicks.delete(fromKey);
-    if (this.bots.delete(fromKey)) this.bots.add(toKey);
+    for (const marks of [this.bots, this.away]) if (marks.delete(fromKey)) marks.add(toKey);
     if (chans.length > 0) this.nicks.set(toKey, new Set([...(this.nicks.get(toKey) ?? []), ...chans]));
     return chans;
   }
@@ -280,7 +295,7 @@ export class UserLists {
     this.names.clear();
     this.sorted.clear();
     this.dirty.clear();
-    this.bots.clear();
+    for (const marks of [this.bots, this.away]) marks.clear();
     for (const key of had) this.dirty.add(key);
   }
 
@@ -327,7 +342,10 @@ export class UserLists {
     rows.sort((a, b) => a.rank - b.rank || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.nick < b.nick ? -1 : 1));
     return rows.map((r): NickEntry => {
       const prefix = symbols[r.rank] ?? "";
-      return this.bots.has(r.key) ? { prefix, nick: r.nick, bot: true } : { prefix, nick: r.nick };
+      const entry: NickEntry = { prefix, nick: r.nick };
+      if (this.bots.has(r.key)) entry.bot = true;
+      if (this.away.has(r.key)) entry.away = true;
+      return entry;
     });
   }
 
@@ -345,9 +363,14 @@ export class UserLists {
     set.add(channelKey);
   }
 
-  /** Drops the mark of each bot that is in none of your channels now. There are few bots. */
-  private dropGoneBots(): void {
-    for (const nickKey of this.bots) if (!this.nicks.has(nickKey)) this.bots.delete(nickKey);
+  /**
+   * Drops the bot mark and away state of a nick that is in none of your channels now:
+   * honk would not hear it quit, and someone else could take the nick.
+   */
+  private dropMarksIfGone(nickKey: string): void {
+    if (this.nicks.has(nickKey)) return;
+    this.bots.delete(nickKey);
+    this.away.delete(nickKey);
   }
 
   private unindex(nickKey: string, channelKey: string): void {
