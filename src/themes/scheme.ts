@@ -306,6 +306,8 @@ export const TEXT_ROWS: readonly (readonly [fg: "fgPrimary" | "fgBright", bg: Ba
   ["fgBright", "bgInput"],
   ["fgPrimary", "bgOverlay"], // an omnibox row: see rowLabelColor
   ["fgBright", "bgOverlaySel"], // the selected omnibox row, and a search hit
+  ["fgBright", "bgOverlayHover"], // an omnibox row under the mouse
+  ["fgBright", "bgRowHover"], // a sidebar channel with unread lines under the mouse: see bufferNameColor
 ];
 
 // The kinds of text that readabilityProblem checks: their minimum, and the

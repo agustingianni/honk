@@ -26,6 +26,8 @@ import {
 } from "./scheme.ts";
 import { tempDir } from "../testTempDir.ts";
 import { rowLabelColor } from "../ui/matchList.tsx";
+import { bufferNameColor } from "../ui/Sidebar.tsx";
+import { buffer } from "../testFixtures.ts";
 
 // A valid Base16 palette (Catppuccin Mocha).
 const PALETTE16 = {
@@ -34,6 +36,9 @@ const PALETTE16 = {
   base08: "#f38ba8", base09: "#fab387", base0A: "#f9e2af", base0B: "#a6e3a1",
   base0C: "#94e2d5", base0D: "#89b4fa", base0E: "#cba6f7", base0F: "#f2cdcd",
 };
+
+/** A channel with unread lines: the sidebar draws its name in the text color. */
+const UNREAD_CHANNEL = buffer("#rust", { unread: 3 });
 
 const ACCENTS = ["accent", "accentAlt", "red", "green", "yellow", "cyan", "orange"] as const;
 
@@ -123,14 +128,20 @@ describe("bundled themes", () => {
   }
 });
 
-test("TEXT_ROWS checks the omnibox rows in the colors the omnibox draws them", () => {
+test("TEXT_ROWS checks the omnibox and hovered rows in the colors they are drawn in", () => {
   const t = builtinThemes()[0]!.theme;
   expect(t.fgBright).not.toBe(t.fgPrimary);
-  expect(TEXT_ROWS).toContainEqual(["fgPrimary", "bgOverlay"]);
-  expect(TEXT_ROWS).toContainEqual(["fgBright", "bgOverlaySel"]);
-  for (const [fg, bg] of TEXT_ROWS) {
-    if (bg === "bgOverlay") expect(t[fg], bg).toBe(rowLabelColor(t, false));
-    if (bg === "bgOverlaySel") expect(t[fg], bg).toBe(rowLabelColor(t, true));
+  // The color the code draws the main text in, on each of these backgrounds.
+  const drawn = {
+    bgOverlay: rowLabelColor(t, "plain"),
+    bgOverlaySel: rowLabelColor(t, "selected"),
+    bgOverlayHover: rowLabelColor(t, "hovered"),
+    bgRowHover: bufferNameColor(t, UNREAD_CHANNEL, "hovered"),
+  };
+  for (const [bg, color] of Object.entries(drawn)) {
+    const rows = TEXT_ROWS.filter((row) => row[1] === bg);
+    expect(rows.length, bg).toBe(1);
+    expect(t[rows[0]![0]], bg).toBe(color);
   }
 });
 
