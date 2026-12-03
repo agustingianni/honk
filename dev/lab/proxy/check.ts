@@ -188,6 +188,9 @@ function cases(): Case[] {
       { name: `${label}: socks5 with an address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
       { name: `${label}: socks5 with an IPv6 address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
       { name: `${label}: a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy|closed the connection/ },
+      // shadowsocks, xray and 3proxy say "connected", then close: the TLS handshake fails,
+      // and the line must name the proxy, not ergo (#490).
+      { name: `${label}: TLS to a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
       { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
     );
   }

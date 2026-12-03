@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
+import { createServer, type AddressInfo } from "node:net";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
+import { fakeSocks5 } from "./fakeSocks5.ts";
+import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, socksProxy } from "./socks5.ts";
 
 /**
  * Opens TLS to a port that takes the connection and never sends a byte, as a plain-text
@@ -84,4 +87,50 @@ test("certNames reads the names a rejected certificate is for", () => {
   // No subjectAltName: the subject CN, which node:tls checks then.
   expect(certNames({ cert: { subject: { CN: "only.cn.test" } } })).toEqual(["only.cn.test"]);
   expect(certNames(undefined)).toEqual([]);
+});
+
+/**
+ * What a server does with the TLS hello: hang up, answer in plain text as an ircd does,
+ * or send the start of a TLS record and then reset.
+ */
+type Answer = "hang up" | "plain text" | "tls bytes, then reset";
+
+/** The error of a TLS open() to a server that does `answer`, straight or through a proxy. */
+async function tlsError(answer: Answer, via: "straight" | "proxy"): Promise<unknown> {
+  const server = createServer((s) => {
+    s.on("error", () => {});
+    s.once("data", () => {
+      if (answer === "hang up") s.end();
+      else if (answer === "plain text") s.write(":irc.example.org NOTICE * :*** Looking up your hostname\r\n");
+      else s.write(Buffer.from([0x16, 3, 3, 0, 40]), () => setTimeout(() => s.resetAndDestroy(), 20));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const proxy = via === "proxy" ? await fakeSocks5() : undefined;
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`socks5://127.0.0.1:${proxy.port}`) } : {}) };
+    return await tcpTransport.open(t, new AbortController().signal).then(
+      (link) => (link.close(), new Error("connected")),
+      (e: unknown) => e,
+    );
+  } finally {
+    server.close();
+    await proxy?.stop();
+  }
+}
+
+test.each([
+  // Session probes the port in plain text, and may say "no TLS".
+  { answer: "hang up", via: "straight", code: "ECONNRESET", plain: true },
+  // The server's bytes came through, so the proxy did connect (#490).
+  { answer: "plain text", via: "proxy", code: "ERR_SSL_WRONG_VERSION_NUMBER", plain: true },
+  { answer: "tls bytes, then reset", via: "proxy", code: "ECONNRESET", plain: true },
+  // Nothing from the server: the proxy may not reach it, and a probe would go the same way (#490).
+  { answer: "hang up", via: "proxy", code: PROXY_ERROR, plain: false },
+] as const)("a TLS server that does '$answer', $via: $code", async ({ answer, via, code, plain }) => {
+  const e = await tlsError(answer, via);
+  expect(errorCode(e)).toBe(code);
+  expect(mayBePlainText(e)).toBe(plain);
+  if (code === PROXY_ERROR) expect((e as Error).message).toBe(PROXY_CLOSED_SILENTLY);
 });

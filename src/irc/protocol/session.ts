@@ -53,8 +53,8 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import type { SocksProxy } from "./socks5.ts";
-import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
+import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
@@ -1062,12 +1062,8 @@ export class Session implements Disposable {
 
     const framer = new LineFramer();
     let heard = false;
-    // shadowsocks, xray and 3proxy say "connected" before they try the server, then close
-    // when they can't reach it. The server never said a word, so the end names the proxy.
-    const silentProxy = () =>
-      !heard && a.target.proxy
-        ? { why: "the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port" }
-        : undefined;
+    // See PROXY_CLOSED_SILENTLY; connectSocket does the same for a TLS handshake.
+    const silentProxy = () => (!heard && a.target.proxy ? { why: PROXY_CLOSED_SILENTLY } : undefined);
     try {
       for await (const chunk of link.chunks()) {
         if (signal.aborted) break;
@@ -1090,9 +1086,7 @@ export class Session implements Disposable {
       }
       this.end(ac, silentProxy() ?? { why: "connection closed by the server" });
     } catch (e) {
-      const code = errorCode(e);
-      const reset = code === "ECONNRESET" || code === "EPIPE";
-      this.end(ac, (reset && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code });
+      this.end(ac, (isReset(e) && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
     }
   }
 

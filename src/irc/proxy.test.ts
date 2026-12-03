@@ -9,6 +9,7 @@ import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
+import { PROXY_CLOSED_SILENTLY } from "./protocol/socks5.ts";
 
 /** The "proxy" config key (#377): which proxy each server's connection goes through. */
 
@@ -18,8 +19,8 @@ afterEach(async () => {
   cleanup = [];
 });
 
-async function setup(proxies: Parameters<typeof fakeSocks5>[0][]) {
-  const irc = await FakeIrcd.start({});
+async function setup(proxies: Parameters<typeof fakeSocks5>[0][], ircd: Parameters<typeof FakeIrcd.start>[0] = {}) {
+  const irc = await FakeIrcd.start(ircd);
   cleanup.push(() => irc.stop());
   const started = await Promise.all(proxies.map((p) => fakeSocks5(p)));
   for (const p of started) cleanup.push(() => p.stop());
@@ -59,25 +60,54 @@ test("a proxy that refuses shows a clear error, and honk never connects straight
   expect(irc.clientList()).toEqual([]);
 });
 
-test("a proxy that says connected and then closes, as shadowsocks does for a closed port, is named in the error", async () => {
-  // Answers the greeting, says "connected" to any CONNECT, and closes before a byte from the server.
-  const optimistic = Bun.listen({
+/**
+ * A proxy that answers the greeting, says "connected" to any CONNECT, and closes before a
+ * byte from the server, as shadowsocks, xray and 3proxy do for a closed port. It goes by
+ * the byte count, as a chunk may hold part of a request: 3 bytes of greeting (version 5,
+ * one method, no login), then the CONNECT.
+ */
+function optimisticProxy() {
+  const proxy = { url: "", connects: 0 };
+  const listener = Bun.listen<{ got: number }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
+      open: (s) => void (s.data = { got: 0 }),
       data: (s, d) => {
-        if (d.length === 3) s.write(new Uint8Array([5, 0]));
-        else s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        const before = s.data.got;
+        s.data.got += d.length;
+        if (before < 3 && s.data.got >= 3) s.write(new Uint8Array([5, 0]));
+        if (before <= 3 && s.data.got > 3) {
+          proxy.connects++;
+          s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        }
       },
     },
   });
-  cleanup.push(() => optimistic.stop(true));
-  const m = manager({ proxy: `socks5h://127.0.0.1:${optimistic.port}` });
-  m.addServer({ id: "fake", host: "irc.example.org", port: 6668, tls: false, nick: "goose" });
-  await until(() => status(m).some((t) => t.includes("the proxy closed the connection before the server said anything")));
-  expect(status(m)).toContain(
-    "Connection problem with irc.example.org:6668: the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port.",
-  );
+  cleanup.push(() => listener.stop(true));
+  proxy.url = `socks5h://127.0.0.1:${listener.port}`;
+  return proxy;
+}
+
+test.each([
+  { tls: false, port: 6668 },
+  { tls: true, port: 6698 },
+])("a proxy that says connected and then closes is named in the error, with no plain-text probe (tls: $tls, #490)", async ({ tls, port }) => {
+  const proxy = optimisticProxy();
+  const m = manager({ proxy: proxy.url });
+  m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
+  await until(() => status(m).some((t) => t.startsWith("Connection problem") || t.includes("closed the connection")));
+  expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
+  // One attempt, one CONNECT: no probe in plain text through the same proxy.
+  expect(proxy.connects).toBe(1);
+});
+
+test("a TLS server behind a working proxy connects", async () => {
+  const { irc, proxies, server, url } = await setup([{}], { tls: true });
+  const m = manager({ proxy: url(0) });
+  m.addServer(server({ tls: true, tlsFingerprint: irc.certFingerprint! }));
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(proxies[0]!.requests).toHaveLength(1);
 });
 
 test("/reload with a new top-level proxy connects again through it, also a server added with /connect", async () => {
