@@ -349,7 +349,7 @@ interface CertErrorOptions {
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
- * `proxied`: the connection went through a SOCKS5 proxy (#377).
+ * `proxied`: the connection went through a proxy (#377).
  * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
 function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false, serverName }: CertErrorOptions = {}): string {
@@ -545,7 +545,7 @@ export function networkText(host: string, port: number, network: string): string
  * The message for an attempt that ended, or null when there is nothing to say (the server
  * closed the link with no reason: "Connection lost." says it). A fatal end says why
  * honk stopped reconnecting, and what to do, on lines of their own (messageLines.ts).
- * `proxyHost`: the host of the SOCKS5 proxy the connection went through, if any.
+ * `proxyHost`: the host of the proxy the connection went through, if any.
  * `serverName`: the server's "tlsServerName", if it has one (#489).
  *
  *   { why: "connect ECONNREFUSED", code: "ECONNREFUSED" }

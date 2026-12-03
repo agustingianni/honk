@@ -8,6 +8,7 @@ import { tempDir } from "../testTempDir.ts";
 import type { ServerConfig } from "../types.ts";
 import { IrcManager } from "./manager.ts";
 import { STATUS_BUFFER } from "./names.ts";
+import { fakeHttpProxy } from "./protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "./protocol/fakeSocks5.ts";
 import { PROXY_CLOSED_SILENTLY } from "./protocol/socks5.ts";
 
@@ -60,6 +61,26 @@ test("a proxy that refuses shows a clear error, and honk never connects straight
   expect(irc.clientList()).toEqual([]);
 });
 
+test("an http:// proxy carries the connection; one that refuses shows why in *status (#516)", async () => {
+  const irc = await FakeIrcd.start();
+  cleanup.push(() => irc.stop());
+  const open = await fakeHttpProxy();
+  const squid = await fakeHttpProxy({ reply: "HTTP/1.1 403 Forbidden" });
+  cleanup.push(() => open.stop(), () => squid.stop());
+  const m = manager({ proxy: `http://127.0.0.1:${open.port}` });
+  m.addServer({ id: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose" });
+  await until(() => irc.clientList().some((c) => c.registered));
+  expect(open.requests.map((r) => r.line)).toEqual([`CONNECT 127.0.0.1:${irc.port} HTTP/1.1`]);
+
+  const refused = manager({ proxy: `http://127.0.0.1:${squid.port}` });
+  refused.addServer({ id: "fake", host: "irc.example.org", port: 6697, tls: true, nick: "gander" });
+  await until(() => status(refused).some((t) => t.startsWith("Connection problem")));
+  expect(status(refused)).toContain(
+    "Connection problem with irc.example.org:6697: the proxy's rules do not allow this connection (HTTP 403). Many HTTP proxies, such as Squid, allow CONNECT only to port 443.",
+  );
+  expect(squid.requests.map((r) => r.line)).toEqual(["CONNECT irc.example.org:6697 HTTP/1.1"]);
+});
+
 /**
  * A proxy that answers the greeting, says "connected" to any CONNECT, and closes before a
  * byte from the server, as shadowsocks, xray and 3proxy do for a closed port. It goes by
@@ -103,6 +124,24 @@ test.each([
   expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
   // One attempt, one CONNECT: no probe in plain text through the same proxy.
   expect(proxy.connects).toBe(1);
+});
+
+test.each([
+  { tls: false, port: 6668 },
+  { tls: true, port: 6698 },
+])("an http proxy that answers 200 and then closes is named in the error too (tls: $tls, #490, #516)", async ({ tls, port }) => {
+  let connects = 0;
+  const listener = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: (s) => void (connects++, s.end("HTTP/1.1 200 Connection established\r\n\r\n")) },
+  });
+  cleanup.push(() => listener.stop(true));
+  const m = manager({ proxy: `http://127.0.0.1:${listener.port}` });
+  m.addServer({ id: "fake", host: "irc.example.org", port, tls, nick: "goose" });
+  await until(() => status(m).some((t) => t.startsWith("Connection problem")));
+  expect(status(m)).toContain(`Connection problem with irc.example.org:${port}: ${PROXY_CLOSED_SILENTLY}.`);
+  expect(connects).toBe(1);
 });
 
 test("a TLS server behind a working proxy connects", async () => {

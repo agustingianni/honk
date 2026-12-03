@@ -1,7 +1,7 @@
 # honk proxy lab
 
-SOCKS5 proxies and a Tor onion service in Docker, to test honk's `proxy` key
-(#377) with real proxies, not only the fake one in the unit tests. It is its own
+SOCKS5 proxies, an HTTP proxy and a Tor onion service in Docker, to test honk's
+`proxy` key (#377, #516) with real proxies, not only the fake one in the unit tests. It is its own
 Compose project (`honkproxy`), apart from the IRC lab in `dev/lab/`, so both can
 run at once.
 
@@ -23,6 +23,8 @@ run at once.
 | `ss-local`        | `127.0.0.1:17300`  | shadowsocks-rust's SOCKS5 side, through `ss-server` to the ergos |
 | `xray`            | `127.0.0.1:17301`  | Xray's SOCKS inbound, out with "freedom"        |
 | `gost`            | `127.0.0.1:17302`  | gost v3, `-L socks5://:1080`                    |
+|                   | `127.0.0.1:17304`  | the same gost as an HTTP proxy, `-L http://:8080` |
+|                   | `127.0.0.1:17305`  | and with a login, user `alice`, password `s3cret` |
 | `3proxy`          | `127.0.0.1:17303`  | 3proxy, emulated on arm64 (amd64 image only)    |
 
 The ergos and soju are on an internal Docker network with no published port.
@@ -77,6 +79,11 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
 - plain text, TLS checked with the lab's certificate, an untrusted certificate,
   a pin, and an STS upgrade;
 - a closed port, in plain text and with TLS, and an unknown host behind the proxy.
+
+For gost as an HTTP proxy (`bun check.ts "gost http"`): plain text, an IPv4
+and an IPv6 address, TLS checked, untrusted, pinned and from STS, a closed
+port with and without TLS, an unknown host, the right, wrong and missing
+password, and soju with TLS and SASL.
 
 And once each:
 

@@ -1000,8 +1000,9 @@ renaming the server would start a new log for it.
 
 ### Proxy and Tor
 
-honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
-`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+honk can connect through a SOCKS5 proxy, such as Tor, or an HTTP proxy. It is
+tested with Tor, `ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray,
+gost and 3proxy, and with gost as an HTTP proxy.
 Set `proxy` at the top level for every server, or on one server; a server's own
 `proxy` wins:
 
@@ -1024,9 +1025,15 @@ Set `proxy` at the top level for every server, or on one server; a server's own
 - `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.
+- `http://proxy.example:3128` asks an HTTP proxy to connect, with `CONNECT`.
+  The proxy gets the host name, as with `socks5h://`. A user name and password,
+  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as `Basic`
+  login. Squid allows `CONNECT` only to port 443 unless its config says more,
+  so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
+  port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
 
-Without a user name in the URL, honk sends one of its own for each server, such
-as `honk-libera` for the server with the `id` "libera". Tor puts connections
+Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
+own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
 with different user names on different circuits, so the Tor exit, or someone
 who watches it, can't link your nick on one network to your nick on another.
 It costs Tor about one second, once per server. Other proxies, such as Dante,

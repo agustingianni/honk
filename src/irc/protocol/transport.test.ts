@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createServer, type AddressInfo } from "node:net";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
+import { fakeHttpProxy } from "./fakeHttpProxy.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
 import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, socksProxy } from "./socks5.ts";
 
@@ -95,8 +96,8 @@ test("certNames reads the names a rejected certificate is for", () => {
  */
 type Answer = "hang up" | "plain text" | "tls bytes, then reset";
 
-/** The error of a TLS open() to a server that does `answer`, straight or through a proxy. */
-async function tlsError(answer: Answer, via: "straight" | "proxy"): Promise<unknown> {
+/** The error of a TLS open() to a server that does `answer`, straight or through a SOCKS5 or HTTP proxy (#516). */
+async function tlsError(answer: Answer, via: "straight" | "proxy" | "http proxy"): Promise<unknown> {
   const server = createServer((s) => {
     s.on("error", () => {});
     s.once("data", () => {
@@ -106,10 +107,11 @@ async function tlsError(answer: Answer, via: "straight" | "proxy"): Promise<unkn
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const proxy = via === "proxy" ? await fakeSocks5() : undefined;
+  const proxy = via === "proxy" ? await fakeSocks5() : via === "http proxy" ? await fakeHttpProxy() : undefined;
+  const scheme = via === "http proxy" ? "http" : "socks5";
   try {
     const port = (server.address() as AddressInfo).port;
-    const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`socks5://127.0.0.1:${proxy.port}`, "fake") } : {}) };
+    const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`${scheme}://127.0.0.1:${proxy.port}`, "fake") } : {}) };
     return await tcpTransport.open(t, new AbortController().signal).then(
       (link) => (link.close(), new Error("connected")),
       (e: unknown) => e,
@@ -128,6 +130,10 @@ test.each([
   { answer: "tls bytes, then reset", via: "proxy", code: "ECONNRESET", plain: true },
   // Nothing from the server: the proxy may not reach it, and a probe would go the same way (#490).
   { answer: "hang up", via: "proxy", code: PROXY_ERROR, plain: false },
+  // The same through an HTTP proxy (#516).
+  { answer: "plain text", via: "http proxy", code: "ERR_SSL_WRONG_VERSION_NUMBER", plain: true },
+  { answer: "tls bytes, then reset", via: "http proxy", code: "ECONNRESET", plain: true },
+  { answer: "hang up", via: "http proxy", code: PROXY_ERROR, plain: false },
 ] as const)("a TLS server that does '$answer', $via: $code", async ({ answer, via, code, plain }) => {
   const e = await tlsError(answer, via);
   expect(errorCode(e)).toBe(code);

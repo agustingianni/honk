@@ -88,11 +88,12 @@ services:
     volumes: ["./xray/config.json:/usr/local/etc/xray/config.json:ro"]
     networks: [irc, out]
     ports: ["127.0.0.1:17301:1080"]
+  # gost speaks SOCKS5 on 1080, and HTTP CONNECT on 8080 and with a login on 8081 (#516).
   gost:
     image: gogost/gost:3.0.0
-    command: ["-L", "socks5://:1080"]
+    command: ["-L", "socks5://:1080", "-L", "http://:8080", "-L", "http://alice:s3cret@:8081"]
     networks: [irc, out]
-    ports: ["127.0.0.1:17302:1080"]
+    ports: ["127.0.0.1:17302:1080", "127.0.0.1:17304:8080", "127.0.0.1:17305:8081"]
   # Only an amd64 image: it runs emulated on arm64.
   3proxy:
     image: 3proxy/3proxy:0.9.4

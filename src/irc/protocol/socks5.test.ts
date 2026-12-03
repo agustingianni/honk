@@ -166,7 +166,7 @@ test("parseProxyUrl reads socks5 and socks5h URLs, with a user and password", ()
 
 test("parseProxyUrl says what is wrong with a URL it can't use", () => {
   expect(parseProxyUrl("127.0.0.1:9050")).toBe("is not a URL");
-  expect(parseProxyUrl("http://127.0.0.1:8080")).toBe('must start with "socks5://" or "socks5h://"');
+  expect(parseProxyUrl("https://127.0.0.1:8080")).toBe('must start with "socks5://", "socks5h://" or "http://"');
   expect(parseProxyUrl("socks5://127.0.0.1:9050/tor")).toBe("must have no path, query or fragment");
   expect(parseProxyUrl("socks5://127.0.0.1:0")).toBe("must have a port from 1 to 65535");
   expect(parseProxyUrl(`socks5://${"a".repeat(256)}@h`)).toBe("has a user name or password longer than 255 bytes");

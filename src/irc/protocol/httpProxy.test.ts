@@ -1,0 +1,152 @@
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { FakeIrcd } from "../../../dev/fakeircd/server.ts";
+import { fakeHttpProxy } from "./fakeHttpProxy.ts";
+import { parseProxyUrl, PROXY_ERROR, socksProxy } from "./socks5.ts";
+import { errorCode, isCertError, tcpTransport, type Link, type Target } from "./transport.ts";
+
+/** An "http://" "proxy" (#516): honk sends CONNECT, reads the 200, then talks to the IRC server. */
+
+let cleanup: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const c of cleanup.reverse()) await c();
+  cleanup = [];
+});
+
+test("parseProxyUrl reads an http URL: the proxy always gets the host name", () => {
+  expect(parseProxyUrl("http://proxy.example:3128")).toEqual({ protocol: "http", host: "proxy.example", port: 3128, resolve: "proxy" });
+  expect(parseProxyUrl("HTTP://[::1]")).toEqual({ protocol: "http", host: "::1", port: 1080, resolve: "proxy" });
+  expect(parseProxyUrl("http://alice:s%40cret@proxy.example:3128")).toEqual({
+    protocol: "http",
+    host: "proxy.example",
+    port: 3128,
+    resolve: "proxy",
+    username: "alice",
+    password: "s@cret",
+  });
+});
+
+test("an HTTP proxy has none of SOCKS5's login rules: no made-up user name (#485), no 255-byte limit", () => {
+  expect(socksProxy("http://127.0.0.1:3128", "libera").madeUpUser).toBeUndefined();
+  const long = "p".repeat(300);
+  expect(parseProxyUrl(`http://alice:${long}@127.0.0.1:3128`)).toMatchObject({ username: "alice", password: long });
+});
+
+/** Reads from `link` until the text has `want`, or 3 s pass. */
+async function readUntil(link: Link, want: string): Promise<string> {
+  let got = "";
+  const deadline = Bun.sleep(3000).then(() => "timeout" as const);
+  const it = link.chunks()[Symbol.asyncIterator]();
+  while (!got.includes(want)) {
+    const r = await Promise.race([it.next(), deadline]);
+    if (r === "timeout" || r.done) break;
+    got += Buffer.from(r.value).toString();
+  }
+  return got;
+}
+
+async function startIrcd(tls = false): Promise<FakeIrcd> {
+  const irc = await FakeIrcd.start({ tls });
+  cleanup.push(() => irc.stop());
+  return irc;
+}
+
+async function startProxy(opts: Parameters<typeof fakeHttpProxy>[0] = {}) {
+  const proxy = await fakeHttpProxy(opts);
+  cleanup.push(() => proxy.stop());
+  return proxy;
+}
+
+/** open() through the proxy on `proxyPort`, with the URL's user and password if any. */
+function open(t: Omit<Target, "proxy">, proxyPort: number, login = ""): Promise<Link> {
+  const ac = new AbortController();
+  cleanup.push(() => ac.abort());
+  return tcpTransport.open({ ...t, proxy: socksProxy(`http://${login}127.0.0.1:${proxyPort}`, "fake") }, ac.signal);
+}
+
+/** NICK and USER, then the text up to the 001. */
+async function register(link: Link, nick = "goose"): Promise<string> {
+  link.write(`NICK ${nick}`);
+  link.write(`USER ${nick} 0 * :${nick}`);
+  return readUntil(link, " 001 ");
+}
+
+test("a plain connection goes through the HTTP proxy, which gets CONNECT with the host name", async () => {
+  const irc = await startIrcd();
+  const proxy = await startProxy();
+  const link = await open({ host: "127.0.0.1", port: irc.port, tls: false }, proxy.port);
+  expect(await register(link)).toContain(" 001 goose ");
+  expect(proxy.requests).toEqual([{ line: `CONNECT 127.0.0.1:${irc.port} HTTP/1.1`, headers: [`Host: 127.0.0.1:${irc.port}`] }]);
+});
+
+test("TLS goes through the HTTP proxy, and the certificate is checked with the IRC server; a pin works too", async () => {
+  const irc = await startIrcd(true);
+  const proxy = await startProxy();
+  const t = { host: "localhost", port: irc.port, tls: true } as const;
+  const ca = readFileSync(irc.certPath!, "utf-8");
+  expect(await register(await open({ ...t, ca }, proxy.port))).toContain(" 001 goose ");
+  expect(isCertError(await open(t, proxy.port).catch((x: unknown) => x))).toBe(true);
+  expect(await register(await open({ ...t, fingerprint: irc.certFingerprint! }, proxy.port), "gander")).toContain(" 001 gander ");
+  expect(proxy.requests.map((r) => r.line)).toEqual(Array(3).fill(`CONNECT localhost:${irc.port} HTTP/1.1`));
+});
+
+test("a user and password in the URL log in to the proxy (Basic); a wrong or missing one is a clear error", async () => {
+  const irc = await startIrcd();
+  const proxy = await startProxy({ auth: { user: "alice", password: "s@cret" } });
+  const t = { host: "127.0.0.1", port: irc.port, tls: false } as const;
+  expect(await register(await open(t, proxy.port, "alice:s%40cret@"))).toContain(" 001 goose ");
+  expect(proxy.requests[0]!.headers).toContain(`Proxy-Authorization: Basic ${Buffer.from("alice:s@cret").toString("base64")}`);
+  const wrong = await open(t, proxy.port, "alice:nope@").catch((x: unknown) => x);
+  expect((wrong as Error).message).toBe("the proxy refused the user name and password");
+  expect(errorCode(wrong)).toBe(PROXY_ERROR);
+  const none = await open(t, proxy.port).catch((x: unknown) => x);
+  expect((none as Error).message).toBe("the proxy wants a user name and password: put them in the proxy URL");
+  // No made-up user name (#485): that is for Tor's circuits.
+  expect(proxy.requests.at(-1)!.headers).toEqual([`Host: 127.0.0.1:${irc.port}`]);
+});
+
+test.each([
+  ["HTTP/1.1 403 Forbidden", "the proxy's rules do not allow this connection (HTTP 403). Many HTTP proxies, such as Squid, allow CONNECT only to port 443"],
+  ["HTTP/1.0 405 Method Not Allowed", "the proxy does not support CONNECT (HTTP 405)"],
+  ["HTTP/1.1 501 Not Implemented", "the proxy does not support CONNECT (HTTP 501)"],
+  ["HTTP/1.1 502 Bad Gateway", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 502)"],
+  ["HTTP/1.1 503 Service Unavailable", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 503)"],
+  ["HTTP/1.1 504 Gateway Timeout", "the proxy's connection timed out (HTTP 504)"],
+  ["HTTP/1.1 418 I'm a teapot", "the proxy refused the connection (HTTP 418)"],
+  ["SSH-2.0-OpenSSH_9.6", "the proxy does not speak HTTP"],
+])("a proxy that answers %p gives the error %p, and honk does not connect straight", async (reply, text) => {
+  const irc = await startIrcd();
+  const proxy = await startProxy({ reply });
+  const e = await open({ host: "127.0.0.1", port: irc.port, tls: false }, proxy.port).catch((x: unknown) => x);
+  expect((e as Error).message).toBe(text);
+  expect(errorCode(e)).toBe(PROXY_ERROR);
+  await Bun.sleep(50);
+  expect(irc.clientList()).toEqual([]);
+});
+
+test("an answer cut into small pieces still connects, and the server's bytes in the same packet reach the read loop", async () => {
+  const irc = await startIrcd();
+  const proxy = await startProxy({ split: 3, extra: ":early.example NOTICE * :sent with the 200\r\n" });
+  const link = await open({ host: "127.0.0.1", port: irc.port, tls: false }, proxy.port);
+  const got = await register(link);
+  expect(got).toStartWith(":early.example NOTICE * :sent with the 200\r\n");
+  expect(got).toContain(" 001 goose ");
+});
+
+test("an answer with no end is cut off, not read forever", async () => {
+  const proxy = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: (s) => void s.write("HTTP/1.1 200 OK\r\nX: " + "a".repeat(20_000)) } });
+  cleanup.push(() => proxy.stop(true));
+  const e = await open({ host: "127.0.0.1", port: 6667, tls: false }, proxy.port).catch((x: unknown) => x);
+  expect((e as Error).message).toBe("the proxy's answer is too long");
+  expect(errorCode(e)).toBe(PROXY_ERROR);
+});
+
+test("a host with a space or a line break never reaches the proxy: it would add lines to the request", async () => {
+  const proxy = await startProxy();
+  for (const host of ["irc.example.org\r\nX-Evil: 1", "irc example.org"]) {
+    const e = await open({ host, port: 6667, tls: false }, proxy.port).catch((x: unknown) => x);
+    expect((e as Error).message).toBe(`the host name can't go to an HTTP proxy: ${JSON.stringify(host)}`);
+    expect(errorCode(e)).toBe(PROXY_ERROR);
+  }
+  expect(proxy.requests).toEqual([]);
+});

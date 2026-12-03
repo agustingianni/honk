@@ -43,6 +43,9 @@ const SILENT = at("127.0.0.1:17286", "silent:1080");
 const SHADOWSOCKS = at("127.0.0.1:17300", "ss-local:1080");
 const XRAY = at("127.0.0.1:17301", "xray:1080");
 const GOST = at("127.0.0.1:17302", "gost:1080");
+/** gost's HTTP CONNECT listener (#516). */
+const GOST_HTTP = at("127.0.0.1:17304", "gost:8080");
+const GOST_HTTP_AUTH = at("127.0.0.1:17305", "gost:8081");
 const THREEPROXY = at("127.0.0.1:17303", "3proxy:1080");
 const TOR = at("127.0.0.1:17290", "tor:9050");
 /** ssh -D on the host, started by main(). */
@@ -221,6 +224,24 @@ function cases(): Case[] {
       { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
     );
   }
+  // An HTTP proxy always gets the host name, as socks5h (#516).
+  const http = `http://${GOST_HTTP}`;
+  list.push(
+    { name: "gost http: plain", config: { proxy: http, servers: [plainErgo()] }, want: { tls: false } },
+    { name: "gost http: an address", config: { proxy: http, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
+    { name: "gost http: an IPv6 address", config: { proxy: http, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
+    { name: "gost http: TLS checked with the lab CA", ca: true, config: { proxy: http, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
+    { name: "gost http: TLS with an untrusted certificate", config: { proxy: http, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
+    { name: "gost http: TLS with a pin", config: { proxy: http, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
+    { name: "gost http: STS moves plain text to TLS", ca: true, config: { proxy: http, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
+    { name: "gost http: a closed port behind the proxy", config: { proxy: http, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy/ },
+    { name: "gost http: TLS to a closed port behind the proxy", config: { proxy: http, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
+    { name: "gost http: a host the proxy can't find", config: { proxy: http, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy/ },
+    { name: "gost http: the right password", config: { proxy: `http://alice:s3cret@${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: { tls: false } },
+    { name: "gost http: a wrong password", config: { proxy: `http://alice:nope@${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
+    { name: "gost http: no password", config: { proxy: `http://${GOST_HTTP_AUTH}`, servers: [plainErgo()] }, want: /wants a user name and password/ },
+    { name: "gost http: soju with TLS and SASL", ca: true, config: { proxy: http, servers: [server({ host: "soju", username: "goose/ergo", password: "labpass", authMethod: "sasl", port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
+  );
   for (const [label, proxy] of [["dante-auth", DANTE_AUTH], ["microsocks-auth", MICRO_AUTH]] as const) {
     list.push(
       { name: `${label}: the right password`, config: { proxy: `socks5h://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
