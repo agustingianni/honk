@@ -1046,11 +1046,11 @@ describe("the Tab completion list", () => {
     return { ...pane, press, screen, input };
   }
 
-  test("Tab shows all the matches, the best one selected, and keeps what you typed", async () => {
+  test("Tab puts the best match in and shows all the matches, the best one selected", async () => {
     const pane = await typedPane("al");
     try {
       await pane.press("TAB");
-      expect(pane.input()).toBe("al");
+      expect(pane.input()).toBe("alan:");
       const screen = pane.screen();
       expect(screen).toContain(`${glyphs.selectedRow} alan`);
       expect(screen).toContain("  alice");
@@ -1060,71 +1060,66 @@ describe("the Tab completion list", () => {
     }
   });
 
-  test("Tab, Shift+Tab, Up and Down move the selection, and Enter puts it in without sending", async () => {
-    const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
-    try {
-      await pane.press("TAB");
-      await pane.press("TAB");
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
-      await pane.press("ARROW_DOWN");
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} kalle`);
-      await pane.press("ARROW_UP");
-      await pane.press("TAB", { shift: true });
-      expect(pane.screen()).toContain(`${glyphs.selectedRow} alan`);
-      await pane.press("ARROW_DOWN");
-      expect(pane.input()).toBe("al");
-      await pane.press("RETURN");
-      expect(pane.input()).toBe("alice:");
-      expect(pane.screen()).not.toContain("kalle");
-      expect(sent).toEqual([]);
-    } finally {
-      pane.destroy();
-    }
-  });
-
-  test("typing filters the list, and Backspace widens it again", async () => {
+  test("Tab, Shift+Tab, Up and Down put the next or previous match in", async () => {
     const pane = await typedPane("al");
     try {
       await pane.press("TAB");
-      await act(async () => pane.mockInput.typeText("i"));
-      await pane.renderOnce();
-      expect(pane.input()).toBe("ali");
-      // alice is the only match left: the list shows it, and Enter puts it in.
+      await pane.press("TAB");
       expect(pane.screen()).toContain(`${glyphs.selectedRow} alice`);
-      expect(pane.screen()).not.toContain("kalle");
-      await pane.press("BACKSPACE");
-      expect(pane.input()).toBe("al");
-      expect(pane.screen()).toContain("  kalle");
-      await pane.press("RETURN");
+      expect(pane.input()).toBe("alice:");
+      await pane.press("ARROW_DOWN");
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} kalle`);
+      expect(pane.input()).toBe("kalle:");
+      await pane.press("ARROW_UP");
+      await pane.press("TAB", { shift: true });
+      expect(pane.screen()).toContain(`${glyphs.selectedRow} alan`);
       expect(pane.input()).toBe("alan:");
     } finally {
       pane.destroy();
     }
   });
 
-  test("Esc closes the list and keeps what you typed", async () => {
-    const pane = await typedPane("al");
+  test("typing goes on from the match and closes the list, and Enter sends the line", async () => {
+    const sent: string[] = [];
+    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
-      await pane.press("ESCAPE");
-      expect(pane.input()).toBe("al");
+      await pane.press("TAB");
+      await act(async () => pane.mockInput.typeText("hi"));
+      await pane.renderOnce();
+      expect(pane.input()).toBe("alice: hi");
       expect(pane.screen()).not.toContain("kalle");
+      await pane.press("RETURN");
+      expect(sent).toEqual(["alice: hi"]);
     } finally {
       pane.destroy();
     }
   });
 
-  test("a space ends the word and closes the list, and Enter sends again", async () => {
+  test("Enter with the list open closes it and keeps the match, and the next Enter sends", async () => {
     const sent: string[] = [];
-    const pane = await typedPane("al", undefined, { onSubmit: (text) => void sent.push(text) });
+    const pane = await typedPane("hello al", undefined, { onSubmit: (text) => void sent.push(text) });
     try {
       await pane.press("TAB");
-      await act(async () => pane.mockInput.typeText(" hi"));
-      await pane.renderOnce();
+      await pane.press("RETURN");
+      expect(sent).toEqual([]);
+      expect(pane.input()).toBe("hello alan");
       expect(pane.screen()).not.toContain("kalle");
       await pane.press("RETURN");
-      expect(sent).toEqual(["al hi"]);
+      expect(sent).toEqual(["hello alan "]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Esc closes the list and puts back what you typed", async () => {
+    const pane = await typedPane("al");
+    try {
+      await pane.press("TAB");
+      await pane.press("TAB");
+      await pane.press("ESCAPE");
+      expect(pane.input()).toBe("al");
+      expect(pane.screen()).not.toContain("kalle");
     } finally {
       pane.destroy();
     }
@@ -1171,7 +1166,6 @@ describe("the Tab completion list", () => {
       const rows = pane.screen().split("\n");
       expect(rows.find((row) => row.includes(`${glyphs.selectedRow} #rust`))).toMatch(/#rust +1,051 /);
       expect(rows.find((row) => row.includes("#ruby"))).toMatch(/#ruby +412 /);
-      await pane.press("RETURN");
       // The command hint follows: the argument still to type, and what /join does.
       expect(pane.input()).toBe("/join #rust [key]  - Join channels");
     } finally {
@@ -1186,7 +1180,7 @@ describe("the Tab completion list", () => {
       await pane.press("TAB");
       await act(async () => pane.mockInput.pasteBracketedText("x\ny"));
       await pane.renderOnce();
-      expect(pasted).toEqual([["alx", "y"]]);
+      expect(pasted).toEqual([["alan: x", "y"]]);
       expect(pane.screen()).not.toContain("kalle");
     } finally {
       pane.destroy();
@@ -1229,7 +1223,7 @@ describe("the Tab completion list", () => {
   });
 });
 
-test("Tab on a # word waits for the channel list, then shows its matches", async () => {
+test("Tab on a # word waits for the channel list, then puts the best match in", async () => {
   const withList = (list: ChannelList) => testServer("test", [fullBuffer()], { nick: "me", channelList: list });
   const loading: ChannelList = { channels: [], state: "loading", received: 1834, includeSmall: false };
   const pane = await statefulPane(
@@ -1250,9 +1244,39 @@ test("Tab on a # word waits for the channel list, then shows its matches", async
     ];
     await pane.update({ server: withList({ channels, state: "idle", received: 2, includeSmall: false }) });
     rows = await pane.screen();
-    expect(inputRow(rows)).toContain("/join #ru");
+    // The Tab is still waiting, so the best match goes in when it comes.
+    expect(inputRow(rows)).toContain("/join #rust");
     expect(rows.join("\n")).not.toContain("loading channels");
     expect(rows.find((row) => row.includes(`${glyphs.selectedRow} #rust`))).toMatch(/#rust +1,051 /);
+  } finally {
+    await pane.destroy();
+  }
+});
+
+test("while the channel list loads, typing closes the list, and Enter sends nothing", async () => {
+  const withList = (list: ChannelList) => testServer("test", [fullBuffer()], { nick: "me", channelList: list });
+  const loading: ChannelList = { channels: [], state: "loading", received: 3, includeSmall: false };
+  const sent: string[] = [];
+  const pane = await statefulPane(
+    {},
+    {
+      inputFocused: true,
+      onCompleteChannel: () => loading,
+      onSubmit: (text) => void sent.push(text),
+      server: withList(loading),
+    },
+    16,
+  );
+  try {
+    await act(async () => pane.mockInput.typeText("/join #ru"));
+    await act(async () => pane.mockInput.pressKey("TAB"));
+    expect((await pane.screen()).join("\n")).toContain("loading channels");
+    await act(async () => pane.mockInput.pressEnter());
+    expect(sent).toEqual([]);
+    expect((await pane.screen()).join("\n")).not.toContain("loading channels");
+    await act(async () => pane.mockInput.pressKey("TAB"));
+    await act(async () => pane.mockInput.typeText("s"));
+    expect((await pane.screen()).join("\n")).not.toContain("loading channels");
   } finally {
     await pane.destroy();
   }
