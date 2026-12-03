@@ -231,6 +231,9 @@ function useOpenAfterClick(delayMs: number): { later: (open: () => void) => void
 /** The left mouse button, as OpenTUI numbers it. */
 export const LEFT_BUTTON = 0;
 
+/** For useGuardedClick: the left, middle or right button, as long as the press and the release match. */
+export const ANY_BUTTON = -1;
+
 /** The mouse handlers of a guarded click. See useGuardedClick. */
 export interface GuardedHandlers {
   onMouseDown: (event: MouseEvent) => void;
@@ -244,8 +247,8 @@ export interface GuardedHandlers {
  * returns `handlers(button, key, act)`, the mouse handlers of one target. They keep
  * the click from the boxes around it, and `act` runs only when:
  *
- * - The press and the release are `button`, with no Shift, Alt or Ctrl, and hit the
- *   same target (`key`). A row can move under a still mouse (a new DM above it), and
+ * - The press and the release are `button` (or both the same one, with ANY_BUTTON),
+ *   with no Shift, Alt or Ctrl, and hit the same target (`key`). A row can move under a still mouse (a new DM above it), and
  *   a press on one row released on another does nothing.
  * - The terminal window did not just get focus: that click may be the one that
  *   focused it.
@@ -257,34 +260,40 @@ export interface GuardedHandlers {
  *
  * With `waitForDoubleClick`, `act` runs DOUBLE_CLICK_MS after the click, and a second
  * press in that time cancels it, as for a link: a double-click selects text.
+ *
+ * `act` gets the release, for where it happened.
  */
 export function useGuardedClick(
   { waitForDoubleClick = false }: { waitForDoubleClick?: boolean } = {},
-): (button: number, key: string, act: () => void) => GuardedHandlers {
+): (button: number, key: string, act: (release: MouseEvent) => void) => GuardedHandlers {
   const renderer = useRenderer();
   trackFocus(renderer);
   const open = useOpenAfterClick(DOUBLE_CLICK_MS);
   const pressed = useRef<string | undefined>(undefined);
   const actedAt = useRef(Number.NEGATIVE_INFINITY);
   const plain = (event: MouseEvent, button: number) =>
-    event.button === button && !event.modifiers.ctrl && !event.modifiers.alt && !event.modifiers.shift;
+    (button === ANY_BUTTON ? event.button <= 2 : event.button === button) &&
+    !event.modifiers.ctrl &&
+    !event.modifiers.alt &&
+    !event.modifiers.shift;
   return (button, key, act) => {
-    const id = `${button} ${key}`;
+    // With ANY_BUTTON, the button pressed is part of the target: a release of another one does nothing.
+    const id = (event: MouseEvent) => `${event.button} ${key}`;
     return {
       onMouseDown: (event) => {
         event.stopPropagation();
         open.cancel();
         const afterAct = performance.now() - actedAt.current < DOUBLE_CLICK_MS;
-        pressed.current = plain(event, button) && !afterAct ? id : undefined;
+        pressed.current = plain(event, button) && !afterAct ? id(event) : undefined;
       },
       onMouseUp: (event) => {
         event.stopPropagation();
-        const same = pressed.current === id;
+        const same = pressed.current === id(event);
         pressed.current = undefined;
         if (!same || !plain(event, button) || justFocused(renderer)) return;
         actedAt.current = performance.now();
-        if (waitForDoubleClick) open.later(act);
-        else act();
+        if (waitForDoubleClick) open.later(() => act(event));
+        else act(event);
       },
     };
   };

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { type MouseButton, MouseButtons } from "@opentui/core/testing";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
@@ -7,7 +8,7 @@ import { cellOf } from "./testFixtures.ts";
 import { renderApp } from "./testApp.tsx";
 import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 
-/** A click outside the omnibox closes it, as on a web page. */
+/** A click outside the omnibox, with any button, closes it, as a dialog on a web page. */
 
 let irc: FakeIrcd;
 let manager: IrcManager;
@@ -55,8 +56,8 @@ async function openOmnibox(app: App, wait = DOUBLE_CLICK_MS + 50): Promise<strin
   return (await app.screenUntil((s) => s.includes(OPEN))).split("\n");
 }
 
-async function clickAt(app: App, at: { x: number; y: number }): Promise<string> {
-  await act(() => app.mockMouse.click(at.x, at.y));
+async function clickAt(app: App, at: { x: number; y: number }, button?: MouseButton): Promise<string> {
+  await act(() => app.mockMouse.click(at.x, at.y, button));
   return app.screen();
 }
 
@@ -68,6 +69,26 @@ test("a click on the sidebar closes the omnibox, and does not switch to the row 
 
   expect(await clickAt(app, go)).not.toContain(OPEN);
   expect(manager.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#rust" });
+});
+
+test("a right-click on the sidebar closes the omnibox, and opens no menu for the row under it", async () => {
+  const app = await inRust();
+  const go = cellOf((await app.screenUntil((s) => s.includes("#go"))).split("\n"), "#go");
+  await openOmnibox(app);
+
+  const screen = await clickAt(app, go, MouseButtons.RIGHT);
+  expect(screen).not.toContain(OPEN);
+  expect(screen).not.toContain("Actions for #go");
+});
+
+test("a press outside the omnibox, dragged into it and let go there, leaves it open", async () => {
+  const app = await inRust();
+  const go = cellOf((await app.screenUntil((s) => s.includes("#go"))).split("\n"), "#go");
+  const rows = await openOmnibox(app);
+  const inside = cellOf(rows, OPEN);
+
+  await act(() => app.mockMouse.drag(go.x, go.y, inside.x, inside.y));
+  expect(await app.screen()).toContain(OPEN);
 });
 
 test("a click in the omnibox, but not on a row, leaves it open", async () => {

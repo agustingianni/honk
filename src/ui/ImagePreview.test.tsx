@@ -408,7 +408,7 @@ test("Ctrl+O opens the newest of seven image links, each in its own message from
   }
 });
 
-test("a preview closes the omnibox, and while it is open a click elsewhere closes it and does nothing else", async () => {
+test("/preview from the omnibox closes it, and a click elsewhere closes the box and does nothing else", async () => {
   const irc = await FakeIrcd.start({ network: "alpha" });
   const manager = new IrcManager();
   const opened: string[] = [];
@@ -425,7 +425,6 @@ test("a preview closes the omnibox, and while it is open a click elsewhere close
     try {
       irc.say("alice", "#honk", "https://i.example.com/cat.png");
       await app.screenUntil((s) => s.includes("[image] cat.png"));
-      // A click on the chat would only close the omnibox: /preview opens the box from it.
       await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
       await app.screenUntil((s) => s.includes("Jump to buffer"));
       await act(async () => app.mockInput.typeText("/preview https://i.example.com/cat.png"));
