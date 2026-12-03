@@ -299,14 +299,27 @@ test("with the sidebar hiding read Buffers, Alt+Down skips them and walks to the
   m.openDm("alpha", "erin");
   m.setActive("alpha", "#honk");
   await settle();
+  m.setSidebarHideRead(true);
   // Nothing unread yet: alpha's #honk is the only Buffer shown, so Alt+Down stays on it.
-  m.cycleBuffer(1, true);
+  m.cycleBuffer(1);
   await settle();
   expect(m.getSnapshot().active).toEqual({ serverId: "alpha", buffer: "#honk" });
   // A new line shows beta's #honk again, and Alt+Down goes there past erin and the *status rows.
   beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
   await until(() => (server("beta")?.buffers["#honk"]?.unread ?? 0) > 0);
-  m.cycleBuffer(1, true);
+  m.cycleBuffer(1);
+  await settle();
+  expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
+});
+
+test("with the sidebar hiding read Buffers, closing the one on screen goes to a neighbor it shows", async () => {
+  m.setSidebarHideRead(true);
+  m.openDm("alpha", "erin");
+  beta.sendRaw(":bob!b@h PRIVMSG #honk :hello");
+  await until(() => (server("beta")?.buffers["#honk"]?.unread ?? 0) > 0);
+  m.setActive("alpha", "erin");
+  // alpha's #honk, above erin, is read and hidden: the next one shown is beta's #honk.
+  m.closeActive();
   await settle();
   expect(m.getSnapshot().active).toEqual({ serverId: "beta", buffer: "#honk" });
 });

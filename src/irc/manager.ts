@@ -3237,7 +3237,7 @@ export class IrcManager {
     if (buf.kind === "dcc") this.dcc.chatIn(serverId, key)?.close();
     // Switch first, as a click would: the buffer you land on is read, and loses its badge.
     if (this.active?.serverId === serverId && this.active.buffer === key) {
-      const order = this.screenOrder(false);
+      const order = this.screenOrder();
       const at = pinIndex(order, serverId, key);
       const next = order[at - 1] ?? order[at + 1] ?? { serverId, buffer: STATUS_BUFFER };
       this.setActive(next.serverId, next.buffer);
@@ -4320,12 +4320,24 @@ export class IrcManager {
     return this.pins.filter((p) => this.isShown(p));
   }
 
+  /** The sidebar shows only the Pinned and unread Buffers (Alt+H): see setSidebarHideRead. */
+  private sidebarHideRead = false;
+
   /**
-   * Every Buffer in the order the sidebar shows them: the Pinned section, then each
-   * server's group without its pinned Buffers. With `hideRead`, only those the sidebar
-   * shows then (see shownWhenHidingRead).
+   * Alt+H turned "Show Only Pinned and Unread" on or off. The manager walks (Alt+Up,
+   * Alt+Down) and closes Buffers in sidebar order, so it needs to know which ones the
+   * sidebar shows. The App owns and saves the choice.
    */
-  private screenOrder(hideRead: boolean): ActiveBuffer[] {
+  setSidebarHideRead(on: boolean): void {
+    this.sidebarHideRead = on;
+  }
+
+  /**
+   * Every Buffer the sidebar shows, in its order: the Pinned section, then each server's
+   * group without its pinned Buffers. With Alt+H on, only those shownWhenHidingRead keeps.
+   */
+  private screenOrder(): ActiveBuffer[] {
+    const hideRead = this.sidebarHideRead;
     const flat = this.shownPins();
     for (const id of this.serverOrder) {
       const s = this.servers.get(id);
@@ -4346,12 +4358,9 @@ export class IrcManager {
     if (pin) this.setActive(pin.serverId, pin.buffer);
   }
 
-  /**
-   * Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. With
-   * `hideRead`, the sidebar shows only some Buffers, and the walk skips the others.
-   */
-  cycleBuffer(delta: 1 | -1, hideRead = false): void {
-    const flat = this.screenOrder(hideRead);
+  /** Alt+Up and Alt+Down: the Buffer above or below in the sidebar, around the ends. */
+  cycleBuffer(delta: 1 | -1): void {
+    const flat = this.screenOrder();
     if (flat.length === 0) return;
     const idx = this.active
       ? flat.findIndex(

@@ -476,9 +476,7 @@ export function Sidebar({
           paddingRight={ROW_PAD}
           backgroundColor={theme.bgSidebar}
           hoverColor={theme.bgRowHover}
-          onMouseDown={(event) => {
-            if (event.button === LEFT_BUTTON) onShowAll?.();
-          }}
+          {...guarded(LEFT_BUTTON, "hidden footer", () => onShowAll?.())}
         >
           {() => <text fg={theme.fgMuted}>{truncate(`${hidden} hidden`, width - 2 * ROW_PAD)}</text>}
         </Clickable>

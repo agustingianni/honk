@@ -484,6 +484,9 @@ test("with the filter on, a footer says how many Buffers are hidden, and a click
   // Hidden: lab's erin, oftc's *status and #rust. lab's *status is active.
   const y = await sidebar.rowOf("3 hidden");
   expect(y).toBeGreaterThan(0);
+  // A Ctrl+click is not a plain click, as on the other rows: it does nothing.
+  await act(() => sidebar.mockMouse.click(3, y, 0, { modifiers: { ctrl: true } }));
+  expect(sidebar.showAll).toBe(0);
   await act(() => sidebar.mockMouse.click(3, y));
   expect(sidebar.showAll).toBe(1);
 });

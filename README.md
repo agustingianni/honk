@@ -672,8 +672,9 @@ you switch away from it.
 The last row says how many buffers are hidden, and a click on it shows them
 all again. Alt+H again does the same. In the omnibox, the actions are
 "Sidebar: Show Only Pinned and Unread" and "Sidebar: Show All". Alt+Up and
-Alt+Down walk only the buffers the sidebar shows. Ctrl+K still finds the
-hidden ones. honk saves the choice in its state file, so it stays on after a
+Alt+Down walk only the buffers that are not hidden, also with the sidebar
+closed (Ctrl+B), and closing the buffer on screen goes to one of them. Ctrl+K
+still finds the hidden ones. honk saves the choice in its state file, so it stays on after a
 restart.
 
 ### Channel list

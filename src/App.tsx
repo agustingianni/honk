@@ -369,16 +369,22 @@ export function App({
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
-  const [hideRead, setHideRead] = useState(initialHideRead);
+  const [hideRead, setHideRead] = useState(() => {
+    // The manager walks and closes Buffers in sidebar order. It gets each change at once,
+    // so a key right after Alt+H, before a re-render, already sees it.
+    manager.setSidebarHideRead(initialHideRead);
+    return initialHideRead;
+  });
   // The latest value, so two presses before a re-render both count.
   const hideReadRef = useRef(initialHideRead);
   const changeHideRead = useCallback(
     (on: boolean) => {
       hideReadRef.current = on;
+      manager.setSidebarHideRead(on);
       setHideRead(on);
       onHideReadChanged?.(on);
     },
-    [onHideReadChanged],
+    [manager, onHideReadChanged],
   );
   const toggleHideRead = useCallback(() => changeHideRead(!hideReadRef.current), [changeHideRead]);
   const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
@@ -452,11 +458,11 @@ export function App({
       return true;
     }
     if (is("previousBuffer")) {
-      manager.cycleBuffer(-1, hideRead);
+      manager.cycleBuffer(-1);
       return true;
     }
     if (is("nextBuffer")) {
-      manager.cycleBuffer(1, hideRead);
+      manager.cycleBuffer(1);
       return true;
     }
     // Ctrl+P / Ctrl+N belong to the input (sent-line history, as in readline).
