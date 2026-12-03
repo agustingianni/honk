@@ -260,54 +260,69 @@ describe("describeEnd", () => {
     expect(describeEnd(end(), where)).toContain("it is for a different host name.\nhonk stopped");
   });
 
-  test("a certificate for another host name on a loopback host says how to trust it through an SSH tunnel (#474)", () => {
+  test("a certificate for another host name on a loopback host says how to set up an SSH tunnel (#474, #489)", () => {
     const fp = "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2";
-    const altname = (names?: string[], fingerprint?: string) => certEnd("ERR_TLS_CERT_ALTNAME_INVALID", names, fingerprint);
-    /** The ssh -D advice: through the proxy, "host" is the server's real name again. */
-    const sshD = (to: string, host: string) => [
+    const altname = (names?: string[]) => certEnd("ERR_TLS_CERT_ALTNAME_INVALID", names);
+    /** ssh -D first, as it keeps the tunnel out of the config; then tlsServerName for ssh -L. */
+    const tunnel = (to: string, name: string) => [
       `If this is an SSH tunnel${to}, use this instead, which keeps the full certificate check:`,
       "  ssh -D 1080 <your SSH host>",
       "Then add this to the server in your config:",
-      `  "host": "${host}", "proxy": "socks5h://127.0.0.1:1080"`,
+      `  "host": "${name}", "proxy": "socks5h://127.0.0.1:1080"`,
+      "Or keep the tunnel, and add this to the server in your config, then start honk again:",
+      `  "tlsServerName": "${name}"`,
     ];
-    const trust = ["Or type:", `  /trust ${fp}`, "To trust it at every start, add this to the server in your config:", `  "tlsFingerprint": "${fp}"`];
     const check = ["honk stopped reconnecting.", "Check the host and port, then type:", "  /connect"];
     const loopback = { host: "127.0.0.1", port: 6697 };
     // The chain passed, so the certificate is the real one for the names it lists.
-    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback)).toBe(
+    expect(describeEnd(altname(["irc.libera.chat"]), loopback)).toBe(
       lines(
         "The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.",
         ...check,
-        ...sshD(" to irc.libera.chat", "irc.libera.chat"),
-        ...trust,
+        ...tunnel(" to irc.libera.chat", "irc.libera.chat"),
       ),
     );
-    // The host is a name it lists, not a wildcard: "*.libera.chat" can't be a host.
-    expect(describeEnd(altname(["*.libera.chat", "libera.chat"], fp), { host: "::1", port: 6697 })).toContain(
-      lines(...sshD(" to *.libera.chat or libera.chat", "libera.chat")),
+    // The name is one it lists, not a wildcard: "*.libera.chat" can't be a host.
+    expect(describeEnd(altname(["*.libera.chat", "libera.chat"]), { host: "::1", port: 6697 })).toEndWith(
+      lines(...tunnel(" to *.libera.chat or libera.chat", "libera.chat")),
     );
-    expect(describeEnd(altname(["*.libera.chat"], fp), loopback)).toContain(lines(...sshD(" to *.libera.chat", "<the server's name>")));
-    // Without the names, the reason is the code's: there is nothing to check the fingerprint against.
-    expect(describeEnd(altname(undefined, fp), loopback)).toBe(
+    expect(describeEnd(altname(["*.libera.chat"]), loopback)).toEndWith(lines(...tunnel(" to *.libera.chat", "<the server's name>")));
+    expect(describeEnd(altname(), { host: "localhost", port: 6697 })).toBe(
       lines(
-        "The TLS certificate of 127.0.0.1:6697 was rejected: it is for a different host name.",
+        "The TLS certificate of localhost:6697 was rejected: it is for a different host name.",
         ...check,
-        ...sshD("", "<the server's name>"),
-        'Or trust this certificate with /trust or "tlsFingerprint".',
+        ...tunnel("", "<the server's name>"),
       ),
     );
-    // Without a fingerprint, the hint says where to put one.
-    expect(describeEnd(altname(["irc.libera.chat"]), { host: "localhost", port: 6697 })).toEndWith(
-      lines(...sshD(" to irc.libera.chat", "irc.libera.chat"), 'Or trust this certificate with /trust or "tlsFingerprint".'),
-    );
+    // No pin: a tunnel needs none, and a pin would skip the name check.
+    const withFingerprint = describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID", ["irc.libera.chat"], fp), loopback);
+    expect(withFingerprint).not.toContain("/trust");
+    expect(withFingerprint).not.toContain("tlsFingerprint");
+    expect(withFingerprint).not.toContain(fp);
     // Through a proxy, a loopback host is the proxy's own machine, not a tunnel: today's message.
     const today = lines("The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.", ...check);
-    expect(describeEnd(altname(["irc.libera.chat"], fp), loopback, { proxied: true })).toBe(today);
+    expect(describeEnd(altname(["irc.libera.chat"]), loopback, { proxyHost: "127.0.0.1" })).toBe(today);
     // Other hosts, and other certificate errors, keep today's message.
-    expect(describeEnd(altname(["irc.libera.chat"], fp), { host: "irc.example.org", port: 6697 })).toBe(
+    expect(describeEnd(altname(["irc.libera.chat"]), { host: "irc.example.org", port: 6697 })).toBe(
       lines("The TLS certificate of irc.example.org:6697 was rejected: it is for irc.libera.chat, not irc.example.org.", ...check),
     );
-    expect(describeEnd(certEnd("CERT_HAS_EXPIRED", undefined, fp), loopback)).not.toContain("SSH");
+    expect(describeEnd(certEnd("CERT_HAS_EXPIRED"), loopback)).not.toContain("SSH");
+  });
+
+  test("a certificate for another name than tlsServerName names it, and offers no pin and no tunnel (#489)", () => {
+    const loopback = { host: "127.0.0.1", port: 6697 };
+    const o = { serverName: "irc.libera.chat" };
+    const fix = ["honk stopped reconnecting.", 'Check "tlsServerName" in your config, then start honk again.'];
+    expect(describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID", ["evil.example"]), loopback, o)).toBe(
+      lines("The TLS certificate of 127.0.0.1:6697 was rejected: it is for evil.example, not irc.libera.chat (tlsServerName).", ...fix),
+    );
+    expect(describeEnd(certEnd("ERR_TLS_CERT_ALTNAME_INVALID"), loopback, o)).toBe(
+      lines("The TLS certificate of 127.0.0.1:6697 was rejected: it is not for irc.libera.chat (tlsServerName).", ...fix),
+    );
+    // Other errors are not about the name: a self-signed certificate still gets its /trust offer (#180).
+    const selfSigned = { why: "x", code: "DEPTH_ZERO_SELF_SIGNED_CERT", fatal: { code: "tls-failed", text: "x", pinnable: true } } as const;
+    expect(describeEnd(selfSigned, loopback, o)).toBe(describeEnd(selfSigned, loopback));
+    expect(describeEnd(selfSigned, loopback, o)).toContain("/trust <fingerprint>");
   });
 
   test("a password without TLS says what to set (#153)", () => {
@@ -330,6 +345,33 @@ describe("describeEnd", () => {
         '  "allowPlaintextPassword": true',
       ),
     );
+  });
+
+  describe("a password held behind a proxy on this machine, to a loopback host (#475)", () => {
+    const held = { why: "x", fatal: { code: "plaintext-password", address: "" } } as const;
+    const sshD = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        `Through a proxy on this machine, such as ssh -D, ${host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
+        "Turn TLS on, or, if it does not, add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+    const today = (host: string) =>
+      lines(
+        `Not logging in to ${host}:6667: without TLS, your password would go out in plain text.`,
+        "Turn TLS on, or add this to the server in your config, then start honk again:",
+        '  "allowPlaintextPassword": true',
+      );
+
+    test.each([
+      ["127.0.0.1", "localhost", sshD],
+      ["::1", "127.0.0.1", sshD],
+      ["127.0.0.1", "irc.example.org", today],
+      ["10.0.0.1", "localhost", today],
+      [undefined, "localhost", today],
+    ])("proxy %p, server %p", (proxyHost, host, text) => {
+      expect(describeEnd(held, { host, port: 6667 }, { proxyHost })).toBe(text(host));
+    });
   });
 
   test("the STS advice names the host as the file keeps it", () => {

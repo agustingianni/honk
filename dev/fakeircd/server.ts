@@ -223,6 +223,8 @@ export class FakeIrcd {
   certPath: string | null = null;
   /** With `tls`: the SHA-256 fingerprint of the cert, for "tlsFingerprint" in honk's config. */
   certFingerprint: string | null = null;
+  /** With `tls`: the SNI of each TLS handshake, in order, false for one with none. */
+  readonly servernames: (string | false)[] = [];
   /** Every line clients sent, oldest first. */
   readonly received: ReceivedLine[] = [];
   /** Milliseconds to wait before answering a new connection. */
@@ -428,6 +430,7 @@ export class FakeIrcd {
         irc.attach(sock),
       );
       inner.on("tlsClientError", () => {});
+      inner.on("secureConnection", (sock) => irc.servernames.push(sock.servername ?? false));
       irc.tlsServer = inner;
       await new Promise<void>((resolve) => inner.listen(0, "127.0.0.1", () => resolve()));
       const innerAddr = inner.address();

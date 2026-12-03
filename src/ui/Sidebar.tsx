@@ -17,6 +17,8 @@ import {
 } from "./display.ts";
 import { BadgeText } from "./Badge.tsx";
 import { glyphs } from "./glyphs.ts";
+import { rowLabelColor, rowLook, type RowLook } from "./matchList.tsx";
+import type { Theme } from "../themes/scheme.ts";
 import { clamp, SCROLLBAR, SIDEBAR_MIN } from "./panelWidths.ts";
 
 const SIDEBAR_MAX = 32;
@@ -194,16 +196,16 @@ const MIDDLE_BUTTON = 1;
 /**
  * The color of a buffer's name: the one on screen, then a pinned one of a server that
  * is not connected (muted), a mention in a DM, a channel you were kicked from or one from
- * a link that waits for Enter (muted, as *status), unread lines, *status. A mention elsewhere (the kick of you is one)
- * shows in its filled badge, not in the name.
+ * a link that waits for Enter (muted, as *status), unread lines (bright under the mouse), *status.
+ * A mention elsewhere (the kick of you is one) shows in its filled badge, not in the name.
  */
-function nameColor(buf: BufferState, isActive: boolean, pinnedOffline: boolean): string {
-  if (isActive) return theme.fgBright;
-  if (pinnedOffline) return theme.fgMuted;
-  if (buf.hasMention && isPersonal(buf.kind)) return theme.red;
-  if (buf.kicked || buf.joinOnEnter) return theme.fgMuted;
-  if (buf.unread > 0) return theme.fgPrimary;
-  return buf.kind === "status" ? theme.fgMuted : theme.fgSecondary;
+export function bufferNameColor(t: Theme, buf: BufferState, row: RowLook, pinnedOffline = false): string {
+  if (row === "selected") return t.fgBright;
+  if (pinnedOffline) return t.fgMuted;
+  if (buf.hasMention && isPersonal(buf.kind)) return t.red;
+  if (buf.kicked || buf.joinOnEnter) return t.fgMuted;
+  if (buf.unread > 0) return rowLabelColor(t, row);
+  return buf.kind === "status" ? t.fgMuted : t.fgSecondary;
 }
 
 /**
@@ -289,7 +291,7 @@ function BufferRow({ server, buf, bufName, isActive, pinned, width, guarded, onS
               <span fg={isActive ? theme.accent : theme.bgSidebar}>{isActive ? glyphs.selectedRow : " ".repeat(cellWidth(glyphs.selectedRow))}</span>
               {GAP}
               {sigil && <span fg={theme.fgMuted}>{sigil}</span>}
-              <span fg={nameColor(buf, isActive, offline)}>{isActive ? <strong>{rest}</strong> : rest}</span>
+              <span fg={bufferNameColor(theme, buf, rowLook(isActive, hovered), offline)}>{isActive ? <strong>{rest}</strong> : rest}</span>
               {suffix && <span fg={theme.fgMuted}>{suffix}</span>}
             </text>
             {marks ? (

@@ -21,10 +21,13 @@ import {
   mix,
   readabilityProblem,
   schemeToTheme,
+  TEXT_ROWS,
   type Theme,
 } from "./scheme.ts";
 import { tempDir } from "../testTempDir.ts";
 import { rowLabelColor } from "../ui/matchList.tsx";
+import { bufferNameColor } from "../ui/Sidebar.tsx";
+import { buffer } from "../testFixtures.ts";
 
 // A valid Base16 palette (Catppuccin Mocha).
 const PALETTE16 = {
@@ -33,6 +36,9 @@ const PALETTE16 = {
   base08: "#f38ba8", base09: "#fab387", base0A: "#f9e2af", base0B: "#a6e3a1",
   base0C: "#94e2d5", base0D: "#89b4fa", base0E: "#cba6f7", base0F: "#f2cdcd",
 };
+
+/** A channel with unread lines: the sidebar draws its name in the text color. */
+const UNREAD_CHANNEL = buffer("#rust", { unread: 3 });
 
 const ACCENTS = ["accent", "accentAlt", "red", "green", "yellow", "cyan", "orange"] as const;
 
@@ -68,20 +74,8 @@ describe("bundled themes", () => {
     test(`${entry.id} has readable text, visible panels and only hex colors`, () => {
       const t = entry.theme;
       // The main text of each kind of row, on the background it is drawn on.
-      // bgActiveRowHover is left out: it shows only accents and muted text.
-      for (const [label, fg, bg] of [
-        ["chat", t.fgPrimary, t.bgBase],
-        ["mention", t.fgBright, t.bgMention],
-        ["sidebar", t.fgPrimary, t.bgSidebar],
-        ["active channel", t.fgBright, t.bgActiveRow],
-        ["nicklist", t.fgPrimary, t.bgNicklist],
-        ["topic bar", t.fgPrimary, t.bgHeader],
-        ["status bar", t.fgPrimary, t.bgFooter],
-        ["input bar", t.fgBright, t.bgInput],
-        ["omnibox row", rowLabelColor(t, false), t.bgOverlay],
-        ["selected omnibox row", rowLabelColor(t, true), t.bgOverlaySel],
-      ] as const) {
-        expect(contrast(fg, bg), label).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
+      for (const [fg, bg] of TEXT_ROWS) {
+        expect(contrast(t[fg], t[bg]), `${fg} on ${bg}`).toBeGreaterThanOrEqual(MIN_TEXT_CONTRAST);
       }
       // Accents, nicks and muted text are drawn on every background, selected rows included.
       // This also keeps a mention's filled badge readable: the panel's color on red.
@@ -131,6 +125,23 @@ describe("bundled themes", () => {
         for (const c of colors) expect(c, key).toMatch(/^#[0-9a-f]{6}$/);
       }
     });
+  }
+});
+
+test("TEXT_ROWS checks the omnibox and hovered rows in the colors they are drawn in", () => {
+  const t = builtinThemes()[0]!.theme;
+  expect(t.fgBright).not.toBe(t.fgPrimary);
+  // The color the code draws the main text in, on each of these backgrounds.
+  const drawn = {
+    bgOverlay: rowLabelColor(t, "plain"),
+    bgOverlaySel: rowLabelColor(t, "selected"),
+    bgOverlayHover: rowLabelColor(t, "hovered"),
+    bgRowHover: bufferNameColor(t, UNREAD_CHANNEL, "hovered"),
+  };
+  for (const [bg, color] of Object.entries(drawn)) {
+    const rows = TEXT_ROWS.filter((row) => row[1] === bg);
+    expect(rows.length, bg).toBe(1);
+    expect(t[rows[0]![0]], bg).toBe(color);
   }
 });
 
@@ -274,7 +285,8 @@ describe("user themes", () => {
   test("#75: warns once when no accent color is readable on the selected row", () => {
     // A light theme with a black selection: the selected row (also the new
     // messages bar) is a mid gray that even the gray text cannot reach 3:1
-    // on. It is worst under the mouse.
+    // on. Plain text is even further below its own minimum there (#494), so
+    // the one warning names that.
     const palette = {
       ...PALETTE16,
       base00: "#ffffff", base02: "#000000", base03: "#909090", base04: "#707070",
@@ -285,13 +297,44 @@ describe("user themes", () => {
 
     const { entries, warnings } = loadUserThemes(dir);
     expect(warnings).toEqual([
-      'theme "gray": accents are hard to read on the new messages bar under the mouse (2.3:1); try a softer base02',
+      'theme "gray": text is hard to read on the selected row (2.4:1); try a softer base02, or text colors (base05 to base07) with more contrast',
     ]);
     // The theme still loads, with the same colors as before the warning.
     const t = entries[0]!.theme;
     expect(t.accent).toBe("#595959");
     expect(t.red).toBe("#595959");
     expect(t.fgMuted).toBe("#636363");
+  });
+
+  test("#494: warns when text is hard to read on the selection", () => {
+    // A strong selection (base02) and bright text (base06, base07) close to it:
+    // the text is readable on the chat, but not on the selection. The selected
+    // channel and the selected omnibox row have the same color here (3.2:1);
+    // the warning names the first.
+    const palette = {
+      ...PALETTE16,
+      base02: "#7f849c", base05: "#959aa8", base06: "#959aa8", base07: "#959aa8",
+    };
+    const dir = tempDir("themes");
+    writeFileSync(join(dir, "dimsel.yaml"), yaml(palette));
+
+    const { entries, warnings } = loadUserThemes(dir);
+    expect(warnings).toEqual([
+      'theme "dimsel": text is hard to read on the selected row (3.2:1); try a softer base02, or text colors (base05 to base07) with more contrast',
+    ]);
+    // The theme still loads.
+    expect(entries.map((e) => e.id)).toEqual(["dimsel"]);
+  });
+
+  test("#494: a text warning also points at the text colors", () => {
+    // A normal selection, but dim text: a softer base02 alone cannot fix it.
+    const palette = { ...PALETTE16, base05: "#8a8a9a", base06: "#8a8a9a", base07: "#8a8a9a" };
+    const dir = tempDir("themes");
+    writeFileSync(join(dir, "dimtext.yaml"), yaml(palette));
+
+    expect(loadUserThemes(dir).warnings).toEqual([
+      'theme "dimtext": text is hard to read on the selected row (3.7:1); try a softer base02, or text colors (base05 to base07) with more contrast',
+    ]);
   });
 
   test("#75: the warning names the text slot that accents or muted text move toward", () => {

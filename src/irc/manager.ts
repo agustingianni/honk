@@ -434,6 +434,8 @@ interface Connection {
   config: ServerConfig;
   /** The "proxy" URL the Session was made with: the server's own, else the top-level one (#377). */
   readonly proxy: string | undefined;
+  /** The host of that proxy, such as "127.0.0.1": the error texts name the ssh -D case by it (#475). */
+  readonly proxyHost: string | undefined;
   readonly users: UserLists;
   readonly unsubscribe: () => void;
   /** True once this Session joined the config's channels, on its first `ready`. */
@@ -570,6 +572,7 @@ function sessionLogin(cfg: ServerConfig) {
     ...(cfg.authMethod !== undefined ? { authMethod: cfg.authMethod } : {}),
     ...(cfg.allowPlaintextPassword ? { allowPlaintextPassword: true } : {}),
     ...(cfg.tlsFingerprint ? { fingerprint: cfg.tlsFingerprint } : {}),
+    ...(cfg.tlsServerName ? { servername: cfg.tlsServerName } : {}),
     ...cfg.clientCert,
   };
 }
@@ -1402,10 +1405,11 @@ export class IrcManager {
     const cfg = server.config;
     const { port, tls } = this.endpoint(serverId);
     const proxy = cfg.proxy ?? this.proxy;
+    const socks = proxy !== undefined ? socksProxy(proxy, serverId) : undefined;
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
       ...login,
-      ...(proxy !== undefined ? { proxy: socksProxy(proxy, serverId) } : {}),
+      ...(socks ? { proxy: socks } : {}),
       ...(passwordCommand
         ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
         : {}),
@@ -1430,6 +1434,7 @@ export class IrcManager {
       session,
       config: cfg,
       proxy,
+      proxyHost: socks?.host,
       users,
       joined: false,
       reported: new Set(),
@@ -1654,7 +1659,8 @@ export class IrcManager {
     const at = { ...this.endpoint(serverId), ...(conn.port ? { port: conn.port } : {}) };
     const text = st.why === LOOKS_DEAD ? null : describeEnd(st, at, {
       pinFromCommand: this.pinnedByCommand.has(serverId),
-      proxied: conn.proxy !== undefined,
+      proxyHost: conn.proxyHost,
+      serverName: conn.config.tlsServerName,
     });
     const sts = st.why.startsWith("STS:");
     if (text) this.pushMessage(serverId, STATUS_BUFFER, makeMessage(sts ? "system" : "error", text));
@@ -4044,6 +4050,7 @@ export class IrcManager {
       authMethod: config.authMethod,
       channels,
       tlsFingerprint: config.tlsFingerprint,
+      tlsServerName: config.tlsServerName,
       ignore: config.ignore,
     });
     let outcome: SaveOutcome;

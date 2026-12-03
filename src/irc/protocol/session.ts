@@ -54,7 +54,7 @@ import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.t
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
 import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
-import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
+import { certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
 import { isPrivateAddress } from "../../net/localAddress.ts";
@@ -225,6 +225,8 @@ export interface SessionOptions {
   readonly ca?: string;
   /** The SHA-256 fingerprint of the server's certificate, "6C:BA:...": see Target. */
   readonly fingerprint?: string;
+  /** The name for SNI and the certificate check, when it is not `host`: see Target (#489). */
+  readonly servername?: string;
   /** A client certificate and key (PEM), for saslExternal. */
   readonly cert?: string;
   readonly key?: string;
@@ -812,12 +814,14 @@ export class Session implements Disposable {
    * the server asked for TLS with STS (a stored policy, or an upgrade in this run).
    */
   private target(): { target: Target; stsUntil: number | undefined; sts: boolean } {
-    const policy = this.o.sts?.get(this.o.host, this.clock.now());
+    const key = this.stsKey();
+    const policy = key === undefined ? undefined : this.o.sts?.get(key, this.clock.now());
     const up = policy ?? this.upgrade;
     const base = {
       host: this.o.host,
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
+      ...(this.o.servername ? { servername: this.o.servername } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
       ...(this.proxy ? { proxy: this.proxy } : {}),
     };
@@ -877,17 +881,11 @@ export class Session implements Disposable {
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {
-        const altname = code === "ERR_TLS_CERT_ALTNAME_INVALID";
-        const names = altname ? certNames(e) : [];
+        const names = code === "ERR_TLS_CERT_ALTNAME_INVALID" ? certNames(e) : [];
         // Not after STS made this TLS: the config said plain text, and a failed upgrade
         // must stay a failure (the sts spec). A stored policy also came from a trusted certificate.
         const pinnable = !sts && code !== undefined && isPinnable(code);
-        // A name mismatch carries its certificate: its fingerprint is for /trust behind an
-        // SSH tunnel (#474). Not after STS, as for pinnable above.
-        const fingerprint =
-          sentFingerprint(e) ??
-          (!sts && altname ? certFingerprint(e) : undefined) ??
-          (pinnable ? await this.readFingerprint(target, signal) : undefined);
+        const fingerprint = sentFingerprint(e) ?? (pinnable ? await this.readFingerprint(target, signal) : undefined);
         const fatal = {
           code: "tls-failed",
           text,
@@ -1440,11 +1438,22 @@ export class Session implements Disposable {
     after(this.clock, ms, () => this.startAttempt(), wait.signal);
   }
 
+  /**
+   * The host this Session's STS policy is kept for. None with a servername: the policy is
+   * that name's, such as at the far end of an "ssh -L" to localhost, and kept for the
+   * host it would move other servers there to TLS (#489).
+   */
+  private stsKey(): string | undefined {
+    return this.o.servername ? undefined : this.o.host;
+  }
+
   /** Keeps the STS policy of a TLS link: it expires `duration` seconds from now. 0 removes it. */
   private storeSts(a: Attempt, duration: number): void {
+    const key = this.stsKey();
+    if (key === undefined) return;
     a.stsDuration = duration;
     a.stsSavedAt = this.clock.now();
-    this.o.sts?.set(this.o.host, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
+    this.o.sts?.set(key, { port: a.target.port, duration, expiresAt: this.clock.now() + duration * 1000 });
   }
 
   private cleanup(err: Error): void {

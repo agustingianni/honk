@@ -35,6 +35,7 @@ export interface SavedServer {
   authMethod?: AuthMethod;
   channels?: string[];
   tlsFingerprint?: string;
+  tlsServerName?: string;
   /** The ignore list set with /ignore (#361). */
   ignore?: string[];
 }
@@ -63,6 +64,8 @@ export function savedServer(s: {
   channels: readonly string[];
   /** A pin set with /trust or /connect -fingerprint (#180). */
   tlsFingerprint?: string;
+  /** The name for SNI and the certificate check, from the config (#489). */
+  tlsServerName?: string;
   ignore?: readonly string[];
 }): SavedServer {
   const port = s.tls && s.port === resolvePort({}).port ? undefined : s.port;
@@ -78,6 +81,8 @@ export function savedServer(s: {
     ...(s.password && s.authMethod ? { authMethod: s.authMethod } : {}),
     ...(s.channels.length > 0 ? { channels: [...s.channels] } : {}),
     ...(s.tlsFingerprint ? { tlsFingerprint: s.tlsFingerprint } : {}),
+    // Without TLS the config refuses it (config.ts).
+    ...(s.tlsServerName && s.tls ? { tlsServerName: s.tlsServerName } : {}),
     ...(s.ignore?.length ? { ignore: [...s.ignore] } : {}),
   };
 }

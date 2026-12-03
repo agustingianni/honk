@@ -744,8 +744,8 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert`,
-`tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
+`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
+(see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -1106,7 +1106,7 @@ ssh -N -D 1080 myhost
 
 Use `socks5h://`, so the SSH host looks up the server's name. TLS still goes
 end to end to the IRC server, and the certificate check sees its real name,
-unlike with an `ssh -L` tunnel to `127.0.0.1`. With `socks5://`, honk looks
+as it does for an `ssh -L` tunnel only with `tlsServerName`. With `socks5://`, honk looks
 the name up itself, outside the tunnel.
 
 ### Over SSH
@@ -1134,48 +1134,71 @@ checks still work.
   "servers": [{ "id": "libera", "host": "irc.libera.chat", "port": 6697, "nick": "goose" }] }
 ```
 
-If you can't use `ssh -D`, forward one port with `ssh -L`. This needs a pin:
+A bouncer that listens without TLS on the SSH host's own loopback works the
+same way. Through the proxy, `localhost` is the SSH host, not your computer:
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080",
+  "servers": [{ "id": "soju", "host": "localhost", "port": 6667, "tls": false,
+                "nick": "goose", "password": "hunter2", "allowPlaintextPassword": true }] }
+```
+
+The password goes inside the SSH tunnel, and from there only to the bouncer on
+that machine, so it never crosses the network in plain text. honk can't see
+past the proxy, though: a proxy that forwards to another one in plain text
+would show the password. So honk still needs `allowPlaintextPassword`, and
+without it, the error says so:
+
+```text
+Not logging in to localhost:6667: without TLS, your password would go out in plain text.
+Through a proxy on this machine, such as ssh -D, localhost is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.
+Turn TLS on, or, if it does not, add this to the server in your config, then start honk again:
+  "allowPlaintextPassword": true
+```
+
+If you can't use `ssh -D`, forward one port with `ssh -L`:
 
 ```sh
 ssh -N -L 6697:irc.libera.chat:6697 myhost
 ```
 
 honk then connects to `127.0.0.1`, but the server's certificate is for
-`irc.libera.chat`, so honk rejects it. On a host such as `127.0.0.1`, `::1` or
-`localhost`, without a proxy, the error suggests `ssh -D`, and then how to
-trust that one certificate:
-
-```text
-The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
-... Or type /trust 6C:BA:6D:...:F2:A2. To trust it at every start, add
-"tlsFingerprint": "6C:BA:6D:...:F2:A2" to this server in your config.
-```
-
-Only the name failed: an authority your computer trusts signed this certificate
-for the names in the error. If those names are the server at the other end of
-the tunnel, it is that server's certificate. Type the `/trust` line, or put the
-fingerprint in the config:
+`irc.libera.chat`. Put that name in `tlsServerName`. honk sends it to the
+server (SNI) and checks the certificate against it, with all of the other
+checks too:
 
 ```json
 { "id": "libera", "host": "127.0.0.1", "port": 6697, "tls": true, "nick": "goose",
-  "tlsFingerprint": "6C:BA:6D:CD:E5:AB:D0:54:7F:7A:A8:64:8D:84:76:76:EC:53:1F:4A:C7:0B:76:CE:34:03:05:B8:2D:E5:F2:A2" }
+  "tlsServerName": "irc.libera.chat" }
 ```
 
-Use `127.0.0.1` in the config, not `localhost`: honk sends the name
-`localhost` to the server, which may then answer with another certificate.
+`tlsServerName` must be a host name, not an IP address, and needs TLS. Without
+it, on a host such as `127.0.0.1`, `::1` or `localhost`, and without a proxy,
+the certificate error suggests `ssh -D` first, and then this line, with the
+name from the certificate:
 
-A pin trusts one certificate only. When the server gets a new one, which
-public servers do every few months, honk stops: the certificate does not match
-`tlsFingerprint`. Don't copy the fingerprint from that error, as nothing has
-checked it. Remove `tlsFingerprint` from the config and start honk again. The
-error is then the one above, with the new fingerprint, checked the same way.
-If the name points to several servers, each one may have its own certificate:
-forward to the name of one server instead.
+```text
+The TLS certificate of 127.0.0.1:6697 was rejected: it is for irc.libera.chat, not 127.0.0.1.
+...
+Or keep the tunnel, and add this to the server in your config, then start honk again:
+  "tlsServerName": "irc.libera.chat"
+```
 
-Pinning a public server's certificate is a fallback, not the best way. It
-breaks at every renewal, and each time, only you reading the name in the error
-keeps honk from trusting the wrong server. `ssh -D` and running honk on the
-SSH host, as above, keep all of the certificate checks.
+Check that name first: it must be the server at the other end of the tunnel.
+When the certificate is not for `tlsServerName`, honk stops and names both:
+
+```text
+The TLS certificate of 127.0.0.1:6697 was rejected: it is for evil.example, not irc.libera.chat (tlsServerName).
+```
+
+Use `127.0.0.1` in the config, not `localhost`: without `tlsServerName`, honk
+sends the name `localhost` to the server, which may then answer with another
+certificate.
+
+When no authority your computer trusts signed the server's certificate, such
+as a bouncer's own one, `tlsServerName` is not enough: pin it with
+`tlsFingerprint` (see [Configuration](#configuration)). honk still sends `tlsServerName` to
+the server, but the pin alone decides which certificate it trusts.
 
 ### Log
 
@@ -1414,8 +1437,9 @@ To add a theme, put any Base16 or Base24 scheme file from that collection in
 `~/.config/honk/themes/kanagawa.yaml` is `"theme": "kanagawa"`. honk skips a
 file whose text would be hard to read on its background, and says why in
 `*status`. A theme whose accent colors or muted text stay hard to read on some
-background still loads, with one warning in `*status` that names that
-background and the slot to change.
+background, or whose text is hard to read on a row such as the selected one,
+still loads, with one warning in `*status` that names that background and the
+slot to change.
 
 ### Timestamps
 

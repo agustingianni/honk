@@ -338,13 +338,21 @@ export const CERT_REASONS: Readonly<Record<CertError, string>> = {
 
 type TlsFailed = Extract<Fatal, { code: "tls-failed" }>;
 
+/** What describeEnd knows about a server beyond its endpoint, for a certificate error. */
+interface CertErrorOptions {
+  pinFromCommand?: boolean;
+  proxied?: boolean;
+  serverName?: string | undefined;
+}
+
 /**
  * The message for a rejected TLS certificate: what happened, then what to do, with each
  * command and config line on a line of its own. honk stops reconnecting after it.
  * `pinFromCommand`: the server's pin came from /trust or -fingerprint, not the config.
  * `proxied`: the connection went through a SOCKS5 proxy (#377).
+ * `serverName`: the server's "tlsServerName", the name honk checked instead of the host (#489).
  */
-function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false } = {}): string {
+function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCommand = false, proxied = false, serverName }: CertErrorOptions = {}): string {
   const { stsUntil, names = [], fingerprint } = f;
   const where = `The TLS certificate of ${hostPort(at.host, at.port)} was rejected`;
   if (code === PIN_MISMATCH) {
@@ -357,6 +365,11 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
         command("/trust <fingerprint>")
       : `If the server got a new certificate, check its fingerprint on the server itself, put that in your config, and ${RESTART}.`;
     return lines(`${where}: it does not match ${pin}${sent}.`, `${STOPPED} Someone may be between you and the server.`, fix);
+  }
+  if (serverName && code === "ERR_TLS_CERT_ALTNAME_INVALID") {
+    // The user named the server: a pin or a tunnel would only hide a wrong name.
+    const reason = names.length ? `it is for ${listNames(names)}, not ${serverName}` : `it is not for ${serverName}`;
+    return lines(`${where}: ${reason} (tlsServerName).`, STOPPED, `Check "tlsServerName" in your config, then ${RESTART}.`);
   }
   // "it is for ircs.overthewire.org, not irc.overthewire.org": the name was close.
   const reason = names.length
@@ -377,21 +390,18 @@ function describeCertError(code: string, at: Endpoint, f: TlsFailed, { pinFromCo
     // The check comes first: a loopback host can also be a typo. Then, for "ssh -L
     // 6697:irc.libera.chat:6697" and host 127.0.0.1, the far server's certificate: only
     // the name failed, so its chain passed, and it is the real one for the names it lists.
-    // ssh -D first, as it keeps the full check (#377), then a pin, which skips the name
-    // check (transport.ts). Through a proxy, a loopback host is the proxy's machine, not a tunnel.
+    // ssh -D first, as it keeps the full check (#377), then tlsServerName, which keeps it
+    // too, with the tunnel (#489). Through a proxy, a loopback host is the proxy's machine, not a tunnel.
     const check = lines(rejected, "Check the host and port, then type:" + command("/connect"));
     if (code !== "ERR_TLS_CERT_ALTNAME_INVALID" || !isLoopbackHost(at.host) || proxied) return check;
     const to = names.length ? ` to ${listNames(names)}` : "";
     const name = names.find((n) => !n.includes("*")) ?? "<the server's name>";
-    const sshD = lines(
+    return lines(
+      check,
       `If this is an SSH tunnel${to}, use this instead, which keeps the full certificate check:` + command("ssh -D 1080 <your SSH host>"),
       "Then add this to the server in your config:" + command(`"host": "${name}", "proxy": "socks5h://127.0.0.1:1080"`),
+      `Or keep the tunnel, and add this to the server in your config, then ${RESTART}:` + command(`"tlsServerName": "${name}"`),
     );
-    const trust =
-      names.length && fingerprint
-        ? lines("Or type:" + command(`/trust ${fingerprint}`), trustAtStart(fingerprint))
-        : 'Or trust this certificate with /trust or "tlsFingerprint".';
-    return lines(check, sshD, trust);
   }
   // The config said no TLS: say where the TLS came from, but offer no plain-text retry (the sts spec).
   const until = new Date(stsUntil).toISOString().slice(0, 10);
@@ -535,6 +545,8 @@ export function networkText(host: string, port: number, network: string): string
  * The message for an attempt that ended, or null when there is nothing to say (the server
  * closed the link with no reason: "Connection lost." says it). A fatal end says why
  * honk stopped reconnecting, and what to do, on lines of their own (messageLines.ts).
+ * `proxyHost`: the host of the SOCKS5 proxy the connection went through, if any.
+ * `serverName`: the server's "tlsServerName", if it has one (#489).
  *
  *   { why: "connect ECONNREFUSED", code: "ECONNREFUSED" }
  *     -> "irc.example.org:6697 refused the connection. Check the host and port."
@@ -544,12 +556,20 @@ export function networkText(host: string, port: number, network: string): string
  *         To try again, type:
  *           /connect"
  */
-export function describeEnd(end: SessionEnd, at: Endpoint, o: { pinFromCommand?: boolean; proxied?: boolean } = {}): string | null {
+export function describeEnd(
+  end: SessionEnd,
+  at: Endpoint,
+  o: { pinFromCommand?: boolean; proxyHost?: string | undefined; serverName?: string | undefined } = {},
+): string | null {
   const f = end.fatal;
   if (f) {
     switch (f.code) {
       case "tls-failed":
-        return describeCertError(end.code ?? f.text, at, f, o);
+        return describeCertError(end.code ?? f.text, at, f, {
+          pinFromCommand: o.pinFromCommand,
+          proxied: o.proxyHost !== undefined,
+          serverName: o.serverName,
+        });
       case "sasl-failed": {
         const failed = lines("Login failed: the server rejected the account name or password.", STOPPED);
         if (!f.plainMayWork) return lines(failed, `Check the account and password in your config, then ${RESTART}.`);
@@ -590,10 +610,18 @@ export function describeEnd(end: SessionEnd, at: Endpoint, o: { pinFromCommand?:
         // Not STOPPED: honk never logged in, so there was nothing to reconnect.
         const address = f.address && f.address !== at.host ? ` (${f.address})` : "";
         const why = f.noCap ? "the server did not answer CAP, so honk can't tell if it offers TLS, and without TLS" : "without TLS,";
-        return lines(
-          `Not logging in to ${hostPort(at.host, at.port)}${address}: ${why} your password would go out in plain text.`,
-          `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + command('"allowPlaintextPassword": true'),
-        );
+        const held = `Not logging in to ${hostPort(at.host, at.port)}${address}: ${why} your password would go out in plain text.`;
+        const allow = command('"allowPlaintextPassword": true');
+        // ssh -D to a bouncer: through a proxy on this machine, the server's loopback is
+        // the far machine's. Words only: the password still waits for the key (#475).
+        if (o.proxyHost !== undefined && isLoopbackHost(o.proxyHost) && isLoopbackHost(at.host)) {
+          return lines(
+            held,
+            `Through a proxy on this machine, such as ssh -D, ${at.host} is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.`,
+            `Turn TLS on, or, if it does not, add this to the server in your config, then ${RESTART}:` + allow,
+          );
+        }
+        return lines(held, `Turn TLS on, or add this to the server in your config, then ${RESTART}:` + allow);
       }
       case "no-tls":
         return lines(
