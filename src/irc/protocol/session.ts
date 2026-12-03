@@ -18,7 +18,7 @@ import type { AuthMethod, Bouncer } from "../../types.ts";
 import { nameKey } from "../names.ts";
 import { READ_MARKER_CAP } from "../readMarker.ts";
 import { Channels, type RefusedJoin } from "./channels.ts";
-import type { ProtocolEvent, Snapshot } from "./events.ts";
+import type { IdentifySkipped, ProtocolEvent, Snapshot } from "./events.ts";
 import { decodeLine, LineFramer, type Encoding } from "./framer.ts";
 import { Caps, Isupport } from "./isupport.ts";
 import {
@@ -378,6 +378,14 @@ export interface JoinResult {
 /** Why an attempt ended when the server refused a password honk kept from passwordCommand (#429). */
 export const PASSWORD_READ_AGAIN = "the server refused the password, so honk runs the password command again";
 
+/**
+ * The numerics of a WHOIS reply: the ones RFC 2812 lists, plus 276, 307, 310, 320, 330,
+ * 335, 338, 378, 379 and 671 that servers add. 401 for no such nick, 318 at the end.
+ */
+const WHOIS_REPLIES = new Set([
+  "276", "301", "307", "310", "311", "312", "313", "317", "318", "319",
+  "320", "330", "335", "338", "378", "379", "401", "671",
+]);
 /** ERROR texts that a retry won't fix (#181). Servers word them freely, so this is a guess. */
 const BAN_TEXT = /\b[kgzd]-?lined\b|\bbanned\b|account is disabled/i;
 
@@ -418,6 +426,11 @@ interface Attempt {
   motdDone: boolean;
   /** Waiting for 900 after the NickServ IDENTIFY. */
   identifying: boolean;
+  /**
+   * While the WHOIS NickServ before the IDENTIFY waits for its 318 (#513): what the
+   * reply says so far. "service" after a 313; "no-reply" once honk gave up waiting.
+   */
+  nickservCheck: { why: IdentifySkipped | "service" } | undefined;
   /** The token of the replay fence PING, while a Bouncer replays our channels. */
   fence: string | undefined;
   fenced: boolean;
@@ -1130,6 +1143,7 @@ export class Session implements Disposable {
       account: undefined,
       motdDone: false,
       identifying: false,
+      nickservCheck: undefined,
       fence: undefined,
       fenced: false,
       restored: [],
@@ -1248,14 +1262,15 @@ export class Session implements Disposable {
     } else if (m.command === "PING") {
       a.queue.push(pong(m), "immediate");
     }
-    if (welcomed) end ??= this.afterWelcome(a, m);
+    const ours = this.nickservReply(a, m);
+    if (welcomed && !ours) end ??= this.afterWelcome(a, m);
     if (m.command === "ERROR") {
       const text = m.params[0] ?? "";
       end ??= BAN_TEXT.test(text)
         ? { why: `server said: ${text}`, fatal: { code: "banned", text } }
         : { why: `server said: ${text}` };
     }
-    this.stream.receive(m, encoding);
+    if (!ours) this.stream.receive(m, encoding);
     if (end) this.end(a.ac, end);
     else this.checkReady(a);
   }
@@ -1316,11 +1331,47 @@ export class Session implements Disposable {
 
   /**
    * The NickServ method: IDENTIFY after 001, never before (#152; four lab servers
-   * answer 451 before it). `ready` waits for 900, for at most `timeouts.identify`.
+   * answer 451 before it). First a WHOIS NickServ (#513): see nickservReply. Each
+   * wait, for the WHOIS reply and then for 900, lasts at most `timeouts.identify`,
+   * and `ready` waits for both.
    */
   private identify(a: Attempt): void {
     if (this.authMethod !== "NickServ" || this.o.password === undefined) return;
     a.identifying = true;
+    const check: NonNullable<Attempt["nickservCheck"]> = { why: "not-a-service" };
+    a.nickservCheck = check;
+    a.queue.push("WHOIS NickServ", "immediate");
+    after(this.clock, this.t.identify, () => {
+      if (a.nickservCheck !== check) return;
+      // Given up. A late reply is still hidden, and never sends the password: the user was told it stays.
+      check.why = "no-reply";
+      this.skipIdentify(a, "no-reply");
+      this.checkReady(a);
+    }, a.ac.signal);
+  }
+
+  /**
+   * The reply to the WHOIS NickServ that identify() sent. A 313 says NickServ is a
+   * network service (Atheme, ergo and InspIRCd all send one for it); only then does
+   * the password go, at the 318. Anyone can take the nick while services are down.
+   * True for a line of that reply: it is honk's own, so it is not passed on.
+   */
+  private nickservReply(a: Attempt, m: Message): boolean {
+    const check = a.nickservCheck;
+    if (!check || !WHOIS_REPLIES.has(m.command)) return false;
+    // "NickServ" has none of []\^, so it folds to "nickserv" under every CASEMAPPING.
+    if (this.isupport.fold(m.params[1] ?? "") !== "nickserv") return false;
+    if (m.command !== "318") {
+      if (m.command === "313" && check.why !== "no-reply") check.why = "service";
+      if (m.command === "401" && check.why === "not-a-service") check.why = "not-online";
+      return true;
+    }
+    a.nickservCheck = undefined;
+    if (check.why === "no-reply") return true;
+    if (check.why !== "service") {
+      this.skipIdentify(a, check.why);
+      return true;
+    }
     a.queue.push(formatMessage("PRIVMSG", ["NickServ", `IDENTIFY ${this.account} ${this.o.password}`]), "immediate");
     after(this.clock, this.t.identify, () => {
       if (!a.identifying) return;
@@ -1328,6 +1379,14 @@ export class Session implements Disposable {
       this.trace({ kind: "note", text: `NickServ: no 900 in ${this.t.identify / 1000} s` });
       this.checkReady(a);
     }, a.ac.signal);
+    return true;
+  }
+
+  /** The password stays: `ready` no longer waits for a 900, and the user is told why. */
+  private skipIdentify(a: Attempt, why: IdentifySkipped): void {
+    a.identifying = false;
+    this.trace({ kind: "note", text: `NickServ ${why}: IDENTIFY not sent` });
+    this.emit({ kind: "identify-skipped", why });
   }
 
   /**

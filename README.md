@@ -857,7 +857,17 @@ password itself never goes to the server, and the server proves that it knows
 your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
-`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`scram` uses SCRAM only, and stops on a server without it. `NickServ` sends
+`/msg NickServ IDENTIFY <account> <password>` after the server welcomes you,
+but first asks `WHOIS NickServ`. The password goes only when the reply says
+NickServ is a network service (313). While services are down, anyone can take
+the nick NickServ; then honk keeps the password and says why in *status:
+
+```
+NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.
+```
+
+`authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it

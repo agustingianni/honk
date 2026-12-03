@@ -21,6 +21,9 @@ export interface Snapshot {
   readonly fold: (name: string) => string;
 }
 
+/** Why the NickServ method did not send the password. See "identify-skipped". */
+export type IdentifySkipped = "not-a-service" | "not-online" | "no-reply";
+
 interface Base {
   /** 1, 2, 3, ... in the order the events were made. */
   readonly seq: number;
@@ -76,6 +79,13 @@ export type ProtocolEvent =
    * second 001 on the same link.
    */
   | (Base & { readonly kind: "motd-end" })
+  /**
+   * The NickServ method did not send the password: the WHOIS NickServ before it did
+   * not show a network service (#513). "not-a-service": a user holds the nick, as
+   * anyone can while services are down. "not-online": no one has the nick (401).
+   * "no-reply": no 318 within `timeouts.identify`.
+   */
+  | (Base & { readonly kind: "identify-skipped"; readonly why: IdentifySkipped })
   /**
    * Time for autojoin. The MOTD has ended, so ISUPPORT is complete. With the NickServ
    * method, the identify is over: 900 came, or 10 s passed. Through a Bouncer that

@@ -53,6 +53,18 @@ function setup(o: Partial<SessionOptions> = {}) {
   return { clock, srv, s, events, states, kinds, bugs, advance, welcome, start };
 }
 
+/** The server's WHOIS reply that shows NickServ as a network service (the NickServ method waits for it). */
+function nickservIsService(srv: FakeServer): void {
+  srv.send(":s 313 goose NickServ :is a Network Service");
+  srv.send(":s 318 goose NickServ :End of /WHOIS list.");
+}
+
+/** Why the NickServ method kept the password, if it did. */
+function skipReason(events: ProtocolEvent[]): string | undefined {
+  const e = events.find((x) => x.kind === "identify-skipped");
+  return e?.kind === "identify-skipped" ? e.why : undefined;
+}
+
 /** The "message" events for one command, as "COMMAND param0 replayed=..." */
 function messages(events: ProtocolEvent[], command: string): string[] {
   return events.flatMap((e) =>
@@ -1085,7 +1097,14 @@ describe("Session: SASL (the Atheme rules)", () => {
     srv.send(":s 001 goose :Welcome");
     srv.send(":s 376 goose :End of MOTD");
     await flush();
-    expect(srv.written).toContain("PRIVMSG NickServ :IDENTIFY gooseacct secret");
+    // First a WHOIS: the password goes only to the network's real NickServ (#513).
+    expect(srv.written).toContain("WHOIS NickServ");
+    expect(srv.written.some((l) => l.includes("IDENTIFY"))).toBe(false);
+    srv.send(":s 311 goose NickServ NickServ services.lab * :Nickname Services");
+    srv.send(":s 312 goose NickServ services.lab :Atheme");
+    nickservIsService(srv);
+    await flush();
+    expect(srv.written.at(-1)).toBe("PRIVMSG NickServ :IDENTIFY gooseacct secret");
     expect(events.some((e) => e.kind === "ready")).toBe(false);
     await advance(2_000);
     srv.send(":s 900 goose goose!g@h gooseacct :You are now logged in as gooseacct");
@@ -1098,13 +1117,83 @@ describe("Session: SASL (the Atheme rules)", () => {
     expect(atReady).toBeGreaterThan(at900);
   });
 
-  test("NickServ: a wrong password gets only a NOTICE, so ready comes after 10 s", async () => {
+  test("NickServ: a user who took the nick while services are down never gets the password", async () => {
+    const { srv, start, welcome, events } = setup({ authMethod: "NickServ", password: "secret" });
+    await start();
+    await welcome();
+    srv.send(":s 311 goose NickServ ~mallory 203.0.113.9 * :totally services");
+    srv.send(":s 312 goose NickServ irc.lab :Lab");
+    srv.send(":s 318 goose NickServ :End of /WHOIS list.");
+    await flush();
+    expect(srv.written.some((l) => l.includes("secret"))).toBe(false);
+    const kinds = events.map((e) => e.kind);
+    expect(kinds).toContain("identify-skipped");
+    expect(skipReason(events)).toBe("not-a-service");
+    // No 900 can come, so ready does not wait for one.
+    expect(kinds.indexOf("ready")).toBeGreaterThan(kinds.indexOf("identify-skipped"));
+  });
+
+  test("NickServ: no reply to the WHOIS in 10 s: honk says why, and a late reply sends nothing", async () => {
+    const { srv, start, welcome, events, advance } = setup({ authMethod: "NickServ", password: "secret" });
+    await start();
+    await welcome();
+    await advance(9_000);
+    expect(events.some((e) => e.kind === "ready")).toBe(false);
+    await advance(1_000);
+    expect(skipReason(events)).toBe("no-reply");
+    expect(events.some((e) => e.kind === "ready")).toBe(true);
+    nickservIsService(srv);
+    await flush();
+    expect(srv.written.some((l) => l.includes("secret"))).toBe(false);
+    // The late reply is still honk's own: it does not show.
+    expect(messages(events, "313")).toHaveLength(0);
+    expect(messages(events, "318")).toHaveLength(0);
+  });
+
+  test("NickServ: the reply to honk's own WHOIS NickServ is not passed on", async () => {
+    const { srv, start, welcome, events } = setup({ authMethod: "NickServ", password: "secret" });
+    await start();
+    await welcome();
+    srv.send(":s 311 goose NickServ NickServ services.lab * :Nickname Services");
+    srv.send(":s 313 goose NickServ :is a Network Service");
+    // A reply about NickServ that is not part of a WHOIS is passed on, even during the check.
+    srv.send(":s 716 goose NickServ :is in +g mode (server-side ignore.)");
+    srv.send(":s 318 goose NickServ :End of /WHOIS list.");
+    // A WHOIS the user types later shows as always.
+    srv.send(":s 311 goose NickServ NickServ services.lab * :Nickname Services");
+    srv.send(":s 318 goose NickServ :End of /WHOIS list.");
+    await flush();
+    expect(messages(events, "311")).toHaveLength(1);
+    expect(messages(events, "313")).toHaveLength(0);
+    expect(messages(events, "318")).toHaveLength(1);
+    expect(messages(events, "716")).toHaveLength(1);
+  });
+
+  test("NickServ: with no NickServ online, the password is not sent and honk says why", async () => {
+    const { srv, start, welcome, events } = setup({ authMethod: "NickServ", password: "secret" });
+    await start();
+    await welcome();
+    srv.send(":s 401 goose NickServ :No such nick/channel");
+    srv.send(":s 318 goose NickServ :End of /WHOIS list.");
+    await flush();
+    expect(srv.written.some((l) => l.includes("secret"))).toBe(false);
+    expect(skipReason(events)).toBe("not-online");
+    expect(events.some((e) => e.kind === "ready")).toBe(true);
+  });
+
+  test("NickServ: a wrong password gets only a NOTICE, so ready comes 10 s after the IDENTIFY", async () => {
     const { srv, start, events, advance } = setup({ authMethod: "NickServ", password: "wrong" });
     await start();
     srv.send(":s CAP * LS :batch");
     srv.send(":s CAP * ACK :batch");
     srv.send(":s 001 goose :Welcome");
     srv.send(":s 376 goose :End of MOTD");
+    await flush();
+    // A slow WHOIS reply: the IDENTIFY still gets the whole 10 s for its 900.
+    await advance(8_000);
+    nickservIsService(srv);
+    await flush();
+    expect(srv.written.at(-1)).toBe("PRIVMSG NickServ :IDENTIFY goose wrong");
     srv.send(":NickServ!s@services NOTICE goose :Invalid password for goose.");
     await flush();
     await advance(9_000);
@@ -1112,6 +1201,7 @@ describe("Session: SASL (the Atheme rules)", () => {
     await advance(1_000);
     const ready = events.find((e) => e.kind === "ready");
     expect(ready?.kind === "ready" && ready.account).toBeUndefined();
+    expect(events.some((e) => e.kind === "identify-skipped")).toBe(false);
   });
 
   test("saslExternal asks for EXTERNAL and sends the client certificate", async () => {
@@ -1700,6 +1790,7 @@ describe("Session: review fixes", () => {
     });
     await ns.start();
     await ns.welcome();
+    nickservIsService(ns.srv);
     ns.srv.send(":goose!g@h PRIVMSG NickServ :IDENTIFY gooseacct correct horse battery");
     await flush();
     ns.s.sendRaw("pass hunter2");
