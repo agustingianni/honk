@@ -1404,7 +1404,7 @@ export class IrcManager {
     const { passwordCommand, serverPasswordCommand, ...login } = sessionLogin(cfg);
     const session = new Session({
       ...login,
-      ...(proxy !== undefined ? { proxy: socksProxy(proxy) } : {}),
+      ...(proxy !== undefined ? { proxy: socksProxy(proxy, serverId) } : {}),
       ...(passwordCommand
         ? { readPassword: (signal) => this.passwordCommands(() => runPasswordCommand(passwordCommand, { signal })) }
         : {}),

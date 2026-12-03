@@ -53,7 +53,7 @@ import type { StsStore } from "./sts.ts";
 import { DEFAULT_LIMITS, historyOf, Stream, type StreamLimits } from "./stream.ts";
 import { after } from "./timer.ts";
 import { isPinnable, parseFingerprint } from "./certErrors.ts";
-import { PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
+import { MadeUpUserRefused, PROXY_CLOSED_SILENTLY, type SocksProxy } from "./socks5.ts";
 import { certFingerprint, certNames, ConnectTimeoutError, errorCode, isCertError, isReset, mayBePlainText, sentFingerprint, tcpTransport, type Link, type Target, type Transport } from "./transport.ts";
 import { view } from "./view.ts";
 import { sayError } from "../../safeText.ts";
@@ -377,6 +377,8 @@ export class Session implements Disposable {
   private upgrade: { port: number } | undefined;
   /** The plain-text probe ran since connect(): a port that keeps failing TLS costs one. */
   private probed = false;
+  /** o.proxy, without its made-up user name once the proxy refused it (socks5.ts). */
+  private proxy: SocksProxy | undefined;
   /**
    * How the passwords of readPassword and readServerPassword stand: "none" until a read
    * works, "fresh" on the attempt that read them, "kept" on the attempts after it. A
@@ -390,6 +392,7 @@ export class Session implements Disposable {
   // Not readonly: useLogin adds a login made on this connection.
   constructor(private o: SessionOptions) {
     this.clock = o.clock ?? systemClock;
+    this.proxy = o.proxy;
     this.t = { ...DEFAULT_TIMEOUTS, ...(o.proxy ? { connect: PROXY_CONNECT_MS } : {}), ...o.timeouts };
     this.wanted = o.caps ?? DEFAULT_CAPS;
     this.me = { nick: o.nick, user: undefined, host: undefined };
@@ -816,7 +819,7 @@ export class Session implements Disposable {
       ...(this.o.ca ? { ca: this.o.ca } : {}),
       ...(this.o.fingerprint ? { fingerprint: this.o.fingerprint } : {}),
       ...(this.o.cert ? { cert: this.o.cert, key: this.o.key } : {}),
-      ...(this.o.proxy ? { proxy: this.o.proxy } : {}),
+      ...(this.proxy ? { proxy: this.proxy } : {}),
     };
     const sts = up !== undefined;
     if (up && !this.o.tls) return { target: { ...base, tls: true, port: up.port }, stsUntil: policy?.expiresAt, sts };
@@ -848,10 +851,10 @@ export class Session implements Disposable {
       this.passwordsRead = "kept";
     }
     let link: Link;
+    // The signal given to open() owns the socket for its whole life. So the connect
+    // timeout gets its own controller, and `connected` cancels the timer.
+    const timeout = new AbortController();
     try {
-      // The signal given to open() owns the socket for its whole life. So the connect
-      // timeout gets its own controller, and `connected` cancels the timer.
-      const timeout = new AbortController();
       const connected = new AbortController();
       after(
         this.clock,
@@ -867,6 +870,10 @@ export class Session implements Disposable {
     } catch (e) {
       const text = e instanceof Error ? e.message : String(e);
       const code = errorCode(e);
+      // A stop or a timeout closes the socket, which is no refusal.
+      if (e instanceof MadeUpUserRefused && this.proxy && !signal.aborted && !timeout.signal.aborted) {
+        this.proxy = { ...this.proxy, madeUpUser: undefined };
+      }
       // Only a certificate error is fatal, with or without STS. ENOTFOUND, ECONNREFUSED
       // and timeouts back off; with an STS policy the next try is TLS again, never plain.
       if (target.tls && isCertError(e)) {

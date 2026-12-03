@@ -109,7 +109,7 @@ async function tlsError(answer: Answer, via: "straight" | "proxy"): Promise<unkn
   const proxy = via === "proxy" ? await fakeSocks5() : undefined;
   try {
     const port = (server.address() as AddressInfo).port;
-    const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`socks5://127.0.0.1:${proxy.port}`) } : {}) };
+    const t = { host: "127.0.0.1", port, tls: true, ...(proxy ? { proxy: socksProxy(`socks5://127.0.0.1:${proxy.port}`, "fake") } : {}) };
     return await tcpTransport.open(t, new AbortController().signal).then(
       (link) => (link.close(), new Error("connected")),
       (e: unknown) => e,

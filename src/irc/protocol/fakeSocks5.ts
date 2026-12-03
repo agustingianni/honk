@@ -15,10 +15,19 @@ export interface Request {
 /**
  * A small SOCKS5 server (RFC 1928, RFC 1929) for the tests. It answers a CONNECT with
  * `reply` (0 is success), and on success connects to the target and passes the bytes
- * both ways. With `auth`, it offers only user and password, and checks them.
+ * both ways. With `auth`, it offers only user and password, and checks them; with
+ * `orNone` too, it picks user and password when offered, but also takes "no login" when
+ * that is the only offer. With "any", it picks user and password when offered, and takes
+ * any, as Tor does. `loginReply` "close" ends a wrong login with no status; "none" never
+ * answers a login.
  */
-export async function fakeSocks5(opts: { reply?: number; auth?: { user: string; password: string } } = {}) {
+export async function fakeSocks5(
+  opts: { reply?: number; auth?: { user: string; password: string; orNone?: boolean } | "any"; loginReply?: "close" | "none" } = {},
+) {
   const requests: Request[] = [];
+  const a = opts.auth;
+  /** The methods each greeting offered, in order: [0] for "no login", [0, 2] with user and password. */
+  const greetings: number[][] = [];
   const sockets = new Set<Socket>();
   const clients = new Set<Socket>();
   const server: Server = createServer((client) => {
@@ -35,10 +44,11 @@ export async function fakeSocks5(opts: { reply?: number; auth?: { user: string; 
         if (buf.length < 2 || buf.length < 2 + buf[1]!) return;
         const methods = [...buf.subarray(2, 2 + buf[1]!)];
         buf = buf.subarray(2 + buf[1]!);
-        const want = opts.auth ? 2 : 0;
+        greetings.push(methods);
+        const want = a && (methods.includes(2) || (a !== "any" && !a.orNone)) ? 2 : 0;
         if (!methods.includes(want)) return void client.end(Buffer.from([5, 0xff]));
         client.write(Buffer.from([5, want]));
-        stage = opts.auth ? "auth" : "request";
+        stage = want === 2 ? "auth" : "request";
       }
       if (stage === "auth") {
         if (buf.length < 2) return;
@@ -46,10 +56,11 @@ export async function fakeSocks5(opts: { reply?: number; auth?: { user: string; 
         if (buf.length < 3 + ulen) return;
         const plen = buf[2 + ulen]!;
         if (buf.length < 3 + ulen + plen) return;
+        if (opts.loginReply === "none") return;
         auth = { user: buf.subarray(2, 2 + ulen).toString(), password: buf.subarray(3 + ulen, 3 + ulen + plen).toString() };
         buf = buf.subarray(3 + ulen + plen);
-        const ok = auth.user === opts.auth!.user && auth.password === opts.auth!.password;
-        if (!ok) return void client.end(Buffer.from([1, 1]));
+        const ok = a === "any" || (auth.user === a!.user && auth.password === a!.password);
+        if (!ok) return void (opts.loginReply === "close" ? client.end() : client.end(Buffer.from([1, 1])));
         client.write(Buffer.from([1, 0]));
         stage = "request";
       }
@@ -89,6 +100,7 @@ export async function fakeSocks5(opts: { reply?: number; auth?: { user: string; 
   return {
     port,
     requests,
+    greetings,
     /** Ends each connection from honk with a TCP reset, as a proxy that crashed. */
     reset: () => {
       for (const s of clients) s.resetAndDestroy();
