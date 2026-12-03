@@ -229,7 +229,7 @@ const MAX_MULTILINE_PASTE_LINES = 100;
 const MAX_NOTICES = 100;
 /** Reports of a bug in honk per connection, in its handling of the server's lines (see onEvent). */
 const MAX_BUG_REPORTS = 5;
-/** The invites the omnibox offers to join, per server. More would crowd its list. */
+/** The invites kept per server, newest first: a spammer's hundred invites must not fill the omnibox. */
 const MAX_INVITES = 5;
 
 /** Why honk ends an attempt whose lines got no PONG in time. See deliveryTimedOut. */
@@ -2263,9 +2263,10 @@ export class IrcManager {
       return;
     }
     const server = this.servers.get(serverId);
-    if (fresh && server && channel && !this.isJoined(serverId, channel)) {
-      const others = (server.invites ?? []).filter((i) => !this.same(serverId, i.channel, channel));
-      server.invites = [{ channel, by }, ...others].slice(0, MAX_INVITES);
+    // Not for a channel you are in: a later /part must not offer to join it again.
+    if (fresh && server && channel && !this.conns.get(serverId)?.session.isIn(channel)) {
+      this.endInvite(server, channel);
+      server.invites = [{ channel, by }, ...(server.invites ?? [])].slice(0, MAX_INVITES);
     }
     this.pushMessage(
       serverId,
@@ -2274,16 +2275,9 @@ export class IrcManager {
     );
   }
 
-  /** True when you are in `channel`: its buffer is open, not kicked, and not waiting for Enter. */
-  private isJoined(serverId: string, channel: string): boolean {
-    const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, channel)];
-    return buf?.kind === "channel" && !buf.kicked && !buf.joinOnEnter;
-  }
-
-  /** You are in `channel` now: an invite to it is used up. */
+  /** Drops the invite to `channel`: you joined it, or a new invite replaces it. */
   private endInvite(server: ServerState, channel: string): void {
-    if (!server.invites?.some((i) => this.same(server.id, i.channel, channel))) return;
-    server.invites = server.invites.filter((i) => !this.same(server.id, i.channel, channel));
+    server.invites = server.invites?.filter((i) => !this.same(server.id, i.channel, channel));
   }
 
   /**
@@ -4332,7 +4326,8 @@ export class IrcManager {
    * a buffer on this server, and joins it otherwise. A typed "/join" sends JOIN
    * even then, to get back into a channel whose rejoin failed; a click should
    * not send one JOIN per click. A buffer you were kicked from joins too: a click on
-   * "#secret" in an invite after a kick must get you back in.
+   * "#secret" in an invite after a kick must get you back in. A buffer that waits for
+   * Enter (from a link) only switches: Enter there joins with its key.
    */
   openChannel(serverId: string, channel: string): void {
     const key = this.bufferKey(serverId, channel);

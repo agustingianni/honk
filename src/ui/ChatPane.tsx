@@ -339,7 +339,7 @@ export const MessageRow = memo(function MessageRow({
     // someone, only channels are colored (see nicksKnown).
     // A system line with clickable names, such as an invite, always colors them: the
     // color is how you see that "#secret" in it is a link.
-    const color = colorNames || msg.clickableNames === true;
+    const color = colorNames || msg.clickableNames;
     if (color && names && !unconfirmed) {
       const findNick = nicksKnown ? names.findNick : () => undefined;
       const ranges = namesIn(parsed.map((seg) => seg.text).join(""), findNick).map(({ kind, name, start, end }) => ({
