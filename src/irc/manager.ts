@@ -2263,15 +2263,21 @@ export class IrcManager {
       return;
     }
     const server = this.servers.get(serverId);
-    if (fresh && server && channel) {
+    if (fresh && server && channel && !this.isJoined(serverId, channel)) {
       const others = (server.invites ?? []).filter((i) => !this.same(serverId, i.channel, channel));
       server.invites = [{ channel, by }, ...others].slice(0, MAX_INVITES);
     }
     this.pushMessage(
       serverId,
       this.replyTarget(serverId),
-      makeMessage("system", `${by} invited you to ${channel}. Click ${channel} to join it.`, { clickableNames: true }),
+      makeMessage("system", `${by} invited you to ${channel}. Type /join ${channel} to accept.`, { clickableNames: true }),
     );
+  }
+
+  /** True when you are in `channel`: its buffer is open, not kicked, and not waiting for Enter. */
+  private isJoined(serverId: string, channel: string): boolean {
+    const buf = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, channel)];
+    return buf?.kind === "channel" && !buf.kicked && !buf.joinOnEnter;
   }
 
   /** You are in `channel` now: an invite to it is used up. */
@@ -4325,11 +4331,13 @@ export class IrcManager {
    * A click on a channel name in the chat: switches to the channel when it has
    * a buffer on this server, and joins it otherwise. A typed "/join" sends JOIN
    * even then, to get back into a channel whose rejoin failed; a click should
-   * not send one JOIN per click.
+   * not send one JOIN per click. A buffer you were kicked from joins too: a click on
+   * "#secret" in an invite after a kick must get you back in.
    */
   openChannel(serverId: string, channel: string): void {
     const key = this.bufferKey(serverId, channel);
-    if (this.servers.get(serverId)?.buffers[key]?.kind === "channel") {
+    const buf = this.servers.get(serverId)?.buffers[key];
+    if (buf?.kind === "channel" && !buf.kicked) {
       this.setActive(serverId, key);
       return;
     }

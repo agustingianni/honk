@@ -337,7 +337,10 @@ export const MessageRow = memo(function MessageRow({
     // has not confirmed: all of it stays dimmed. A nick is found when the row is drawn,
     // so one who joins later does not color older lines. Until the user list holds
     // someone, only channels are colored (see nicksKnown).
-    if (colorNames && names && !unconfirmed) {
+    // A system line with clickable names, such as an invite, always colors them: the
+    // color is how you see that "#secret" in it is a link.
+    const color = colorNames || msg.clickableNames === true;
+    if (color && names && !unconfirmed) {
       const findNick = nicksKnown ? names.findNick : () => undefined;
       const ranges = namesIn(parsed.map((seg) => seg.text).join(""), findNick).map(({ kind, name, start, end }) => ({
         start,
@@ -348,7 +351,7 @@ export const MessageRow = memo(function MessageRow({
     }
     // The sender is a name in the text too: "* alice waves" opens a DM with alice.
     return msg.kind === "action" ? [{ text: `${sender} `, fg: senderColor }, ...shown] : shown;
-  }, [parsed, msg.kind, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
+  }, [parsed, msg.kind, msg.clickableNames, sender, senderColor, names, colorNames, nicksKnown, unconfirmed]);
   // The image links get a placeholder line each, from the segments parsed above.
   const imageHrefs = useImageLinks(msg.text, segments);
   let textFg = theme.fgPrimary;
