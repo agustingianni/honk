@@ -3,6 +3,7 @@
  * last, so they rank first among equal matches (see Omnibox.rankActions), the DMs that
  * were open, so they open again at the next start, the Pinned buffers in their order
  * (see src/irc/pins.ts), the buffer on screen at quit, so the next start opens on it,
+ * whether the sidebar shows only the Pinned and unread Buffers (Alt+H, #272),
  * the channels a server renamed, so the config's old name
  * joins the new one (see src/irc/channelRenames.ts), a hash of each server's last
  * message of the day, so an unchanged one shows as a single line (see src/irc/motd.ts),
@@ -17,6 +18,7 @@
  *     "openDms": { "libera": ["erin", "NickServ"] },
  *     "pins": [["libera", "#rust"], ["oftc", "#rust"], ["libera", "erin"]],
  *     "active": { "server": "libera", "buffer": "#rust" },
+ *     "sidebarHideRead": true,
  *     "channelRenames": { "libera": { "#honk": "#goose" } },
  *     "motds": { "libera": "3f2a9c41d07be815" },
  *     "servers": {
@@ -49,6 +51,8 @@ export interface HonkState {
   pins: Pin[];
   /** The buffer on screen when honk quit. The file keeps it as { server, buffer }. */
   active: ActiveBuffer | null;
+  /** The sidebar shows only the Pinned and unread Buffers (Alt+H). A Client setting, as recentActions is (docs/adr/0008). */
+  sidebarHideRead: boolean;
   /** Server id -> old channel name -> the name the server renamed it to. */
   channelRenames: Record<string, ChannelRenames>;
   /** Server id -> the hash of the last message of the day it sent (see src/irc/motd.ts). */
@@ -104,7 +108,7 @@ function stateDir(env: Record<string, string | undefined>): string {
 }
 
 export function emptyState(): HonkState {
-  return { recentActions: {}, openDms: {}, pins: [], active: null, channelRenames: {}, motds: {}, servers: {} };
+  return { recentActions: {}, openDms: {}, pins: [], active: null, sidebarHideRead: false, channelRenames: {}, motds: {}, servers: {} };
 }
 
 /** The state in `path`, or an empty one if the file is missing or not what honk wrote. */
@@ -121,6 +125,7 @@ export function loadState(path: string): HonkState {
     openDms: openDmsOf(parsed.openDms),
     pins: pinsOf(parsed.pins),
     active: activeOf(parsed.active),
+    sidebarHideRead: parsed.sidebarHideRead === true,
     channelRenames: channelRenamesOf(parsed.channelRenames),
     motds: motdsOf(parsed.motds),
     servers: serversOf(parsed.servers),

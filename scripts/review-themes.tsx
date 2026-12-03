@@ -131,6 +131,8 @@ function show(): void {
           onThemeChosen={() => {}}
           initialRecentActions={{}}
           onRecentActionsChanged={() => {}}
+          initialHideRead={false}
+          onHideReadChanged={() => {}}
           logSearch={{ off: "Search is off while you review themes." }}
           display={DEFAULT_APP_DISPLAY}
           copyText={async () => "copied"}

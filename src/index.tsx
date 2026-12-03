@@ -80,6 +80,9 @@ interface HotState {
   /** The omnibox actions used last (see state.ts), kept here across hot reloads too. */
   recentActions: Record<string, number>;
   saveRecentActions: (recent: Record<string, number>) => void;
+  /** The sidebar shows only the Pinned and unread Buffers (see state.ts), kept here across hot reloads too. */
+  sidebarHideRead?: boolean;
+  saveSidebarHideRead?: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The display keys of the config, such as "density". */
@@ -312,6 +315,10 @@ if (!g.__ircHot) {
     hot.recentActions = recent;
     saveChange({ recentActions: recent });
   };
+  const saveSidebarHideRead = (on: boolean) => {
+    hot.sidebarHideRead = on;
+    saveChange({ sidebarHideRead: on });
+  };
   const hot: HotState = {
     renderer,
     root,
@@ -325,6 +332,8 @@ if (!g.__ircHot) {
     copyText: createCopyText(renderer),
     recentActions: state.recentActions,
     saveRecentActions,
+    sidebarHideRead: state.sidebarHideRead,
+    saveSidebarHideRead,
     logSearch: opened.log ?? { off: opened.off },
     display: config.display,
     keys: config.keys ?? {},
@@ -354,6 +363,8 @@ hot.root.render(
     onThemeChosen={hot.saveTheme}
     initialRecentActions={hot.recentActions}
     onRecentActionsChanged={hot.saveRecentActions}
+    initialHideRead={hot.sidebarHideRead ?? false}
+    onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
     logSearch={hot.logSearch}
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}

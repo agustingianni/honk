@@ -50,6 +50,8 @@ export async function renderApp(
       onThemeChosen={() => {}}
       initialRecentActions={{}}
       onRecentActionsChanged={() => {}}
+      initialHideRead={false}
+      onHideReadChanged={() => {}}
       logSearch={logSearch}
       copyText={async () => "copied"}
       display={DEFAULT_APP_DISPLAY}

@@ -43,6 +43,8 @@ function omniboxProps(servers: ServerState[], pins: ActiveBuffer[], calls: strin
     onRunCommandOn: noop,
     onToggleSidebar: noop,
     onToggleNicklist: noop,
+    hideRead: false,
+    onToggleHideRead: noop,
     themes,
     themeId: themes[0]!.id,
     onPreviewTheme: noop,

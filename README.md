@@ -470,6 +470,7 @@ On macOS, a link handler must be an app, and honk has none yet. See
 | Ctrl+F | Search your chat logs (see [Search](#search)) |
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U, Ctrl+X U | Show or hide the user list |
+| Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them (see [Show only pinned and unread](#show-only-pinned-and-unread)) |
 | Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](#channel-list)) |
 | Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](#image-previews)) |
 | Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
@@ -547,6 +548,7 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `preview` | Ctrl+O | Offer the newest image link |
 | `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
 | `toggleUserList` | Alt+U, Ctrl+X U | Show or hide the user list |
+| `toggleHideRead` | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them |
 | `listChannels` | Alt+L, Ctrl+X L | List the channels on this server |
 | `closeBuffer` | Alt+W, Ctrl+X W | Close this channel or DM |
 | `previousBuffer` | Alt+Up, Ctrl+X Up | Go to the buffer above |
@@ -647,6 +649,33 @@ and a pinned DM opens again. A pin of a server that is not connected stays in
 its place, muted. A pin of a server you closed comes back when you reopen it.
 The pins of a server that is not in this run, such as one removed from the
 config, stay in the state file without showing, and come back with it.
+
+### Show only pinned and unread
+
+Alt+H, or Ctrl+X H, makes the sidebar show only the buffers you need to look
+at: the pinned ones, the ones with unread lines, and the one on screen. A
+server's `*status` also shows while the server is not connected. Every server
+keeps its header, so you still see its connection state. A hidden buffer shows
+again as soon as a new line arrives in it. The buffer on screen stays until
+you switch away from it.
+
+```
+ lab              ●
+  #rust          3
+▎ @erin
+
+ oftc             ●
+
+ 12 hidden
+```
+
+The last row says how many buffers are hidden, and a click on it shows them
+all again. Alt+H again does the same. In the omnibox, the actions are
+"Sidebar: Show Only Pinned and Unread" and "Sidebar: Show All". Alt+Up and
+Alt+Down walk only the buffers that are not hidden, also with the sidebar
+closed (Ctrl+B), and closing the buffer on screen goes to one of them. Ctrl+K
+still finds the hidden ones. honk saves the choice in its state file, so it stays on after a
+restart.
 
 ### Channel list
 

@@ -51,6 +51,10 @@ interface AppProps {
   initialRecentActions: Record<string, number>;
   /** Called after an action is used, to save the new order. */
   onRecentActionsChanged: (recent: Record<string, number>) => void;
+  /** Whether the sidebar shows only the Pinned and unread Buffers (Alt+H), from state.ts. */
+  initialHideRead: boolean;
+  /** Called when Alt+H or the omnibox turns that on or off, to save it. */
+  onHideReadChanged: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
   /** The display keys of the config. See AppDisplay. */
@@ -102,6 +106,8 @@ export function App({
   onThemeChosen,
   initialRecentActions,
   onRecentActionsChanged,
+  initialHideRead,
+  onHideReadChanged,
   logSearch,
   display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines, colorNamesInText },
   copyText,
@@ -363,6 +369,23 @@ export function App({
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
   const toggleSidebar = useCallback(() => setSidebarOpen((v) => !v), []);
   const toggleNicklist = useCallback(() => setNicklistOpen((v) => !v), []);
+  const [hideRead, setHideRead] = useState(() => {
+    // The manager walks and closes Buffers in sidebar order. It gets each change at once,
+    // so a key right after Alt+H, before a re-render, already sees it.
+    manager.setSidebarHideRead(initialHideRead);
+    return initialHideRead;
+  });
+  const changeHideRead = useCallback(
+    (on: boolean) => {
+      manager.setSidebarHideRead(on);
+      setHideRead(on);
+      onHideReadChanged(on);
+    },
+    [manager, onHideReadChanged],
+  );
+  // The manager has the latest value, so two presses before a re-render both count.
+  const toggleHideRead = useCallback(() => changeHideRead(!manager.isHidingRead()), [manager, changeHideRead]);
+  const showAllBuffers = useCallback(() => changeHideRead(false), [changeHideRead]);
 
   // The leader key works in the chat view only. Leaving it stops a leader that waits,
   // so the omnibox, the welcome screen and the other views never get the key after it.
@@ -410,6 +433,10 @@ export function App({
     // Alt+U, not Ctrl+U: Ctrl+U clears the input line, as in a shell.
     if (is("toggleUserList")) {
       toggleNicklist();
+      return true;
+    }
+    if (is("toggleHideRead")) {
+      toggleHideRead();
       return true;
     }
     if (is("listChannels")) {
@@ -570,6 +597,8 @@ export function App({
                   servers={snapshot.servers}
                   active={snapshot.active}
                   pins={snapshot.pins}
+                  hideRead={hideRead}
+                  onShowAll={showAllBuffers}
                   onSelect={selectBuffer}
                   onConnectServer={(serverId) =>
                     void manager.connectServer(serverId)
@@ -666,6 +695,8 @@ export function App({
             onRunCommandOn={runCommandOn}
             onToggleSidebar={toggleSidebar}
             onToggleNicklist={toggleNicklist}
+            hideRead={hideRead}
+            onToggleHideRead={toggleHideRead}
             themes={themes}
             themeId={themeId}
             onPreviewTheme={previewTheme}

@@ -168,6 +168,7 @@ import { isBefore, type LineCursor, type StoredLine } from "../log/storedLine.ts
 import { LogRecorder } from "./logRecorder.ts";
 import { onConnectDelay, withNick } from "./onConnectLine.ts";
 import { isPinned, movedPin, type Pin, pinIndex, renamedPin, restoredPins, withoutPin, withPin } from "./pins.ts";
+import { sidebarOrder, sidebarRows } from "./sidebarRows.ts";
 import {
   DEFAULT_STATUSMSG,
   batchOf,
@@ -4326,20 +4327,28 @@ export class IrcManager {
     return this.pins.filter((p) => this.isShown(p));
   }
 
+  /** The sidebar shows only the Pinned and unread Buffers (Alt+H): see setSidebarHideRead. */
+  private sidebarHideRead = false;
+
   /**
-   * Every Buffer in the order the sidebar shows them: the Pinned section, then each
-   * server's group without its pinned Buffers.
+   * Alt+H turned "Show Only Pinned and Unread" on or off. The manager walks (Alt+Up,
+   * Alt+Down) and closes Buffers in sidebar order, so it needs to know which ones the
+   * sidebar shows. The App owns and saves the choice: it is a Client's display setting
+   * (docs/adr/0008), as the active Buffer is, which the manager also holds for now.
    */
+  setSidebarHideRead(on: boolean): void {
+    this.sidebarHideRead = on;
+  }
+
+  /** Whether "Show Only Pinned and Unread" is on, as last set. */
+  isHidingRead(): boolean {
+    return this.sidebarHideRead;
+  }
+
+  /** Every Buffer the sidebar shows, in its order. See sidebarRows. */
   private screenOrder(): ActiveBuffer[] {
-    const flat = this.shownPins();
-    for (const id of this.serverOrder) {
-      const s = this.servers.get(id);
-      if (!s) continue;
-      for (const b of s.bufferOrder) {
-        if (!isPinned(this.pins, id, b)) flat.push({ serverId: id, buffer: b });
-      }
-    }
-    return flat;
+    const servers = this.serverOrder.flatMap((id) => this.servers.get(id) ?? []);
+    return sidebarOrder(sidebarRows(servers, this.pins, this.active, this.sidebarHideRead));
   }
 
   /** Alt+1 to Alt+9: the `n`th Buffer of the Pinned section, from 1. Nothing if there are fewer. */
