@@ -999,9 +999,17 @@ export class Session implements Disposable {
     for (const out of reg.start()) this.onReg(a, out);
 
     const framer = new LineFramer();
+    let heard = false;
+    // shadowsocks, xray and 3proxy say "connected" before they try the server, then close
+    // when they can't reach it. The server never said a word, so the end names the proxy.
+    const silentProxy = () =>
+      !heard && a.target.proxy
+        ? { why: "the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port" }
+        : undefined;
     try {
       for await (const chunk of link.chunks()) {
         if (signal.aborted) break;
+        heard = true;
         a.lastHeard = this.clock.now();
         a.pingSentAt = undefined;
         for (const ev of framer.push(chunk)) {
@@ -1018,9 +1026,11 @@ export class Session implements Disposable {
           if (signal.aborted) break;
         }
       }
-      this.end(ac, { why: "connection closed by the server" });
+      this.end(ac, silentProxy() ?? { why: "connection closed by the server" });
     } catch (e) {
-      this.end(ac, { why: e instanceof Error ? e.message : String(e), code: errorCode(e) });
+      const code = errorCode(e);
+      const reset = code === "ECONNRESET" || code === "EPIPE";
+      this.end(ac, (reset && silentProxy()) || { why: e instanceof Error ? e.message : String(e), code });
     }
   }
 

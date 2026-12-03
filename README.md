@@ -906,8 +906,10 @@ renaming the server would start a new log for it.
 
 ### Proxy and Tor
 
-honk can connect through a SOCKS5 proxy, such as Tor. Set `proxy` at the top
-level for every server, or on one server; a server's own `proxy` wins:
+honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
+`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+Set `proxy` at the top level for every server, or on one server; a server's own
+`proxy` wins:
 
 ```json
 {

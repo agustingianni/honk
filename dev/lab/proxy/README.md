@@ -20,6 +20,10 @@ run at once.
 | `silent`          | `127.0.0.1:17286`  | takes the connection and never answers          |
 | `sshd`            | `127.0.0.1:17222`  | for `ssh -D 127.0.0.1:17285`, which check.ts starts |
 | `tor`             | `127.0.0.1:17290`  | Tor's SocksPort, and both ergos as one onion    |
+| `ss-local`        | `127.0.0.1:17300`  | shadowsocks-rust's SOCKS5 side, through `ss-server` to the ergos |
+| `xray`            | `127.0.0.1:17301`  | Xray's SOCKS inbound, out with "freedom"        |
+| `gost`            | `127.0.0.1:17302`  | gost v3, `-L socks5://:1080`                    |
+| `3proxy`          | `127.0.0.1:17303`  | 3proxy, emulated on arm64 (amd64 image only)    |
 
 The ergos and soju are on an internal Docker network with no published port.
 honk can reach them only through a proxy: without one, `ergo` is a name your
@@ -67,7 +71,7 @@ PASS  tor: socks5h to the lab's onion, TLS with a pin
       cuhbd...ppyad.onion:6697 is the HonkLab network.
 ```
 
-The cases, for Dante, microsocks and `ssh -D`:
+The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
 
 - `socks5h` and `socks5`, with a host name, an IPv4 and an IPv6 address;
 - plain text, TLS checked with the lab's certificate, an untrusted certificate,
@@ -118,6 +122,9 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
 
 - microsocks gives each thread 8 KB of stack on musl and crashes (exit 139) on
   its first connection on arm64. The Dockerfile raises it to 64 KB.
+- shadowsocks, Xray and 3proxy answer "connected" before they try the server. For a
+  closed port or an unknown host they then close the connection, so honk can only say
+  that the proxy closed it before the server said anything.
 - Tor's HiddenServicePort takes an IP address, not a host name, so the ergos
   have fixed addresses.
 - Dante logs in with system accounts: its image has a user `alice`. Its rules

@@ -40,6 +40,10 @@ const DANTE_AUTH = at("127.0.0.1:17281", "dante-auth:1080");
 const MICRO = at("127.0.0.1:17282", "microsocks:1080");
 const MICRO_AUTH = at("127.0.0.1:17283", "microsocks-auth:1080");
 const SILENT = at("127.0.0.1:17286", "silent:1080");
+const SHADOWSOCKS = at("127.0.0.1:17300", "ss-local:1080");
+const XRAY = at("127.0.0.1:17301", "xray:1080");
+const GOST = at("127.0.0.1:17302", "gost:1080");
+const THREEPROXY = at("127.0.0.1:17303", "3proxy:1080");
 const TOR = at("127.0.0.1:17290", "tor:9050");
 /** ssh -D on the host, started by main(). */
 const SSH = "127.0.0.1:17285";
@@ -163,7 +167,16 @@ async function dccOffer({ m }: Ctx): Promise<string> {
 
 function cases(): Case[] {
   const list: Case[] = [];
-  for (const [label, proxy] of [["dante", DANTE], ["microsocks", MICRO], ["ssh -D", SSH]] as const) {
+  const proxies = [
+    ["dante", DANTE],
+    ["microsocks", MICRO],
+    ["ssh -D", SSH],
+    ["shadowsocks", SHADOWSOCKS],
+    ["xray", XRAY],
+    ["gost", GOST],
+    ["3proxy", THREEPROXY],
+  ] as const;
+  for (const [label, proxy] of proxies) {
     const hostOnly = proxy === SSH;
     list.push(
       { name: `${label}: socks5h, plain`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: { tls: false } },

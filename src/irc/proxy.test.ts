@@ -59,6 +59,27 @@ test("a proxy that refuses shows a clear error, and honk never connects straight
   expect(irc.clientList()).toEqual([]);
 });
 
+test("a proxy that says connected and then closes, as shadowsocks does for a closed port, is named in the error", async () => {
+  // Answers the greeting, says "connected" to any CONNECT, and closes before a byte from the server.
+  const optimistic = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: (s, d) => {
+        if (d.length === 3) s.write(new Uint8Array([5, 0]));
+        else s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+      },
+    },
+  });
+  cleanup.push(() => optimistic.stop(true));
+  const m = manager({ proxy: `socks5h://127.0.0.1:${optimistic.port}` });
+  m.addServer({ id: "fake", host: "irc.example.org", port: 6668, tls: false, nick: "goose" });
+  await until(() => status(m).some((t) => t.includes("the proxy closed the connection before the server said anything")));
+  expect(status(m)).toContain(
+    "Connection problem with irc.example.org:6668: the proxy closed the connection before the server said anything: it may not reach the server, so check the host and port.",
+  );
+});
+
 test("/reload with a new top-level proxy connects again through it, also a server added with /connect", async () => {
   const { irc, proxies, server, url } = await setup([{}, {}]);
   const configPath = join(tempDir("proxy-reload"), "config.json");

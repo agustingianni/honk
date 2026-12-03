@@ -70,6 +70,36 @@ services:
     build: ./silent
     networks: [out]
     ports: ["127.0.0.1:17286:1080"]
+  # Proxies that many people use where IRC is blocked, each with its own SOCKS5 server.
+  # shadowsocks is two parts: ss-local is the SOCKS5 proxy honk talks to, on the "out"
+  # network only, and it reaches ergo through ss-server, encrypted.
+  ss-local:
+    image: ghcr.io/shadowsocks/sslocal-rust:v1.21.2
+    volumes: ["./shadowsocks/local.json:/etc/shadowsocks-rust/config.json:ro"]
+    depends_on: [ss-server]
+    networks: [out]
+    ports: ["127.0.0.1:17300:1080"]
+  ss-server:
+    image: ghcr.io/shadowsocks/ssserver-rust:v1.21.2
+    volumes: ["./shadowsocks/server.json:/etc/shadowsocks-rust/config.json:ro"]
+    networks: [irc, out]
+  xray:
+    image: ghcr.io/xtls/xray-core:25.6.8
+    volumes: ["./xray/config.json:/usr/local/etc/xray/config.json:ro"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17301:1080"]
+  gost:
+    image: gogost/gost:3.0.0
+    command: ["-L", "socks5://:1080"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17302:1080"]
+  # Only an amd64 image: it runs emulated on arm64.
+  3proxy:
+    image: 3proxy/3proxy:0.9.4
+    platform: linux/amd64
+    volumes: ["./3proxy/3proxy.cfg:/usr/local/3proxy/conf/3proxy.cfg:ro"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17303:1080"]
   tor:
     build: ./tor
     networks: [irc, out]
