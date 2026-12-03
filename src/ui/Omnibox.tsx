@@ -791,7 +791,7 @@ export function Omnibox({
       add(
         { id: "cmd-connect", label: "Server: Connect to a New Server...", ...fill("/connect ") },
         { id: "cmd-slash", label: "IRC: Slash Commands...", hint: "/", ...fill("/") },
-        { id: "cmd-quit", label: "App: Quit", hint: "^C", onSelect: () => onRunCommand("/quit") },
+        { id: "cmd-quit", label: "App: Quit", onSelect: () => onRunCommand("/quit") },
       );
 
       // A channel someone just invited you to comes before every other action, so

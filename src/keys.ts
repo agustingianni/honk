@@ -87,7 +87,7 @@ export const PIN_ACTIONS = ["pin1", "pin2", "pin3", "pin4", "pin5", "pin6", "pin
 export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; alsoAfterLeader?: true }[] = [
   // These stay out also after the leader key: honk or the terminal acts on them first,
   // or they arrive as another key.
-  { key: "ctrl+c", scope: "app", why: "quits, closes the omnibox, or copies the selection", alsoAfterLeader: true },
+  { key: "ctrl+c", scope: "app", why: "quits, closes the omnibox or image preview, or copies the selection", alsoAfterLeader: true },
   { key: "ctrl+z", scope: "app", why: "suspends honk in most terminals", alsoAfterLeader: true },
   // The same bytes as other keys in a terminal without the kitty keyboard protocol.
   { key: "ctrl+h", scope: "app", why: "is Backspace in most terminals", alsoAfterLeader: true },
