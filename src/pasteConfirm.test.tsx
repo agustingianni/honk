@@ -1,0 +1,61 @@
+/**
+ * A paste of more than "pasteConfirmLines" lines (5 by default) asks first, with the
+ * number of messages it goes out as.
+ */
+import { afterEach, expect, test } from "bun:test";
+import { act } from "react";
+import { FakeIrcd } from "../dev/fakeircd/server.ts";
+import { until } from "../dev/fakeircd/testing.ts";
+import { IrcManager } from "./irc/manager.ts";
+import { DEFAULT_APP_DISPLAY } from "./config.ts";
+import { renderApp } from "./testApp.tsx";
+
+let irc: FakeIrcd;
+let manager: IrcManager;
+let destroy: (() => void) | undefined;
+
+afterEach(async () => {
+  destroy?.();
+  destroy = undefined;
+  manager?.disconnectAll();
+  await irc?.stop();
+});
+
+/** fakeircd with max-lines=15, honk connected and in #honk, and the App on screen. */
+async function connected(pasteConfirmLines = DEFAULT_APP_DISPLAY.pasteConfirmLines) {
+  irc = await FakeIrcd.start();
+  irc.multiline = { maxBytes: 4096, maxLines: 15 };
+  manager = new IrcManager({ protocol: { batchPauseMs: 50 } });
+  manager.addServer({ id: "fake", name: "fake", host: "127.0.0.1", port: irc.port, tls: false, nick: "goose", channels: ["#honk"], autoConnect: false });
+  await manager.connectServer("fake");
+  const honk = () => manager.getSnapshot().servers[0]?.buffers["#honk"];
+  await until(() => Boolean(honk()));
+  await act(async () => manager.setActive("fake", "#honk"));
+  const app = await renderApp({ off: "no log in this test" }, manager, { display: { ...DEFAULT_APP_DISPLAY, pasteConfirmLines } }, { width: 120, height: 30 });
+  destroy = app.destroy;
+  await app.screen();
+  const mine = () => honk()!.messages.filter((m) => m.from === "goose" && m.kind === "message");
+  return { app, mine };
+}
+
+test("pasteConfirmLines 0 never asks", async () => {
+  const { app, mine } = await connected(0);
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  expect(await app.screen()).not.toContain("Paste 20 lines");
+  await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
+});
+
+test("a 20-line paste asks first, as 2 messages on a server with max-lines=15; Enter sends it", async () => {
+  const { app, mine } = await connected();
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+  await act(async () => app.mockInput.pasteBracketedText(lines.join("\n")));
+  const screen = await app.screen();
+  expect(screen).toContain("Paste 20 lines to #honk?");
+  expect(screen).toContain("It goes out as 2 messages. Everyone in #honk will see it.");
+  expect(irc.received.some((l) => l.raw.includes("PRIVMSG"))).toBe(false);
+
+  await act(async () => app.mockInput.pressEnter());
+  await until(() => mine().length === 2 && mine().every((m) => m.msgid !== undefined));
+  expect(mine().map((m) => m.text.split("\n").length)).toEqual([15, 5]);
+});

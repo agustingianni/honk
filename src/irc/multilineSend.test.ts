@@ -192,3 +192,51 @@ test("text with a line break and no draft/multiline sends no batch", async () =>
   await until(() => errors().length > 0);
   expect(wire()).toEqual([]);
 });
+
+test("pasteMessages says how many messages a paste goes out as, or undefined when it would be refused", async () => {
+  await start((irc) => (irc.multiline = { maxBytes: 4096, maxLines: 15 }));
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`);
+  expect(m.pasteMessages(lines(15))).toBe(1);
+  expect(m.pasteMessages(lines(40))).toBe(3);
+  expect(m.pasteMessages(lines(100))).toBe(7);
+  expect(m.pasteMessages(lines(101))).toBeUndefined();
+  // It sends nothing.
+  expect(wire()).toEqual([]);
+});
+
+test("pasteMessages without draft/multiline: one message per line, a long line more; over 10 lines undefined", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  const long = Array.from({ length: 120 }, (_, i) => `word${i}`).join(" ");
+  expect(m.pasteMessages(["one", "two", "three"])).toBe(3);
+  expect(m.pasteMessages(["one", long])).toBe(3);
+  expect(m.pasteMessages(Array.from({ length: 11 }, (_, i) => `l${i}`))).toBeUndefined();
+});
+
+test("pasteMessages is undefined where sendLines sends nothing: in *status, or while not connected", async () => {
+  await start();
+  m.setActive("alpha", "*status");
+  expect(m.pasteMessages(["one", "two"])).toBeUndefined();
+  m.setActive("alpha", "#honk");
+  expect(m.pasteMessages(["one", "two"])).toBe(1);
+  m.disconnectAll();
+  await until(() => server().status !== "connected");
+  expect(m.pasteMessages(["one", "two"])).toBeUndefined();
+});
+
+test("pasteMessages counts a line that ends in spaces as sendText cuts it", async () => {
+  await start((irc) => irc.withheldCaps.add("draft/multiline"));
+  // The spaces past the room would be a message of their own; sendText drops them.
+  const spaced = "a".repeat(300) + " ".repeat(400);
+  expect(m.pasteMessages(["one", spaced])).toBe(2);
+});
+
+test("pasteMessages in the demo: one message per line, as it sends them, over 10 lines undefined", () => {
+  const demo = new IrcManager();
+  try {
+    demo.startDemo();
+    expect(demo.pasteMessages(["one", "two", "three"])).toBe(3);
+    expect(demo.pasteMessages(Array.from({ length: 11 }, (_, i) => `l${i}`))).toBeUndefined();
+  } finally {
+    demo.disconnectAll();
+  }
+});

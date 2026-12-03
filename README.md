@@ -717,7 +717,7 @@ Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
-`logExclude`, `highlights`, `ignore`, `onConnect`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
+`logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsCert` and `tlsKey`.
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -734,6 +734,26 @@ services, honk tries only `altNicks`, and adds no `_`. `/nick` and the saved con
 433 goose    -> NICK goose_
 433 goose_   -> NICK gooseirc
 001 gooseirc    (you are gooseirc)
+```
+
+Often the nick is taken by your own ghost: after a dropped connection, the old
+session stays online until the server's ping timeout, which can take a few
+minutes. So when the server refused `nick` as taken, honk watches it with
+IRCv3 MONITOR and takes it back when it goes offline. *status then says
+`You are goose again.` honk tries once each time the nick goes offline, so two
+clients that want the same nick never take it back and forth. After a `/nick`
+you type, honk stops until the next login. Behind a Bouncer, or on a server
+without MONITOR, honk does nothing. `"regainNick": false` turns it off.
+
+```
+433 * goose :Nickname is already in use
+NICK goose_
+001 goose_
+MONITOR + goose                  (honk watches the nick it wanted)
+731 goose_ :goose                (the ghost timed out)
+NICK goose
+:goose_!u@h NICK goose           (you are goose again)
+MONITOR - goose
 ```
 
 `onConnect` is a list of slash commands that honk runs, in order, each time it
@@ -1042,10 +1062,19 @@ whole word, in any case: `honk` matches `Honk!` and `[honk]`, but not
 hold spaces, and characters such as `+` and `.` match as they are. Your own
 lines are never mentions. An empty word is a config error.
 
+### Away users
+
+The user list shows away users dimmed, and you too while you are `/away`.
+honk learns who is away from a WHO it sends after it joins a channel, and then
+from each AWAY the server sends when someone leaves or comes back. This needs
+a server with the IRCv3 `away-notify` capability. Without it, nothing tells
+honk when someone comes back, so it dims no one but you.
+
 ### Bots
 
-A nick is a bot when its message or notice carries the IRCv3 `bot` tag, or
-when `/whois` says it is one. honk then draws a gear before the nick, on its
+A nick is a bot when its message or notice carries the IRCv3 `bot` tag, when
+`/whois` says it is one, or when the WHO that honk sends after it joins a
+channel has the server's bot flag for it. honk then draws a gear before the nick, on its
 lines and in the user list (`[b]` in ASCII mode):
 
 ```text
@@ -1249,6 +1278,35 @@ talking:
 So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
 change the setting and restart honk to see them again.
+
+### Pasting
+
+A paste with line breaks goes out at once if it has 5 lines or fewer. A bigger
+paste asks first, in a dialog over the chat, because everyone in the channel
+sees it and it can't be taken back:
+
+```text
+Paste 40 lines to #honk?
+It goes out as 3 messages. Everyone in #honk will see it.
+
+fn main() {
+    let names = ["goose", "duck", "swan"];
+    ...
+... and 34 more lines
+
+                                   Enter Send 40 lines   Esc Cancel
+```
+
+The first lines are there so you notice a wrong clipboard. Esc gives back what
+you had typed before the paste. On a server with draft/multiline, a paste goes
+out as one message, or as several when it is bigger than the server allows in
+one, up to 100 lines. Without it, each line is its own message, up to 10 lines.
+A bigger paste is refused, with no question.
+To ask from another number of lines, or never (`0`):
+
+```json
+{ "pasteConfirmLines": 20, "servers": [] }
+```
 
 ### Lag
 
