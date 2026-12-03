@@ -147,6 +147,7 @@ const FULL_HEIGHT = 2 + 1 + 1 + MAX_RESULTS + 1;
 export function omniboxTop(screenHeight: number): number {
   return Math.max(1, Math.min(Math.floor(screenHeight / 5), screenHeight - FULL_HEIGHT - 1));
 }
+
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
 /** How far back the active buffer is read to rank recent speakers first in "@" mode. */
 const RECENT_SPEAKER_SCAN = 300;
