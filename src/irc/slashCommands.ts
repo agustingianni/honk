@@ -34,7 +34,7 @@ import {
 } from "./commands.ts";
 import type { AskedKind } from "./askedReplies.ts";
 import { askOlder, type HistoryEdge, type HistoryRequest } from "./history.ts";
-import { parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
+import { hasMask, parseIgnoreEntry, silenceMask, withEntry, withoutMask } from "./ignore.ts";
 import { MODE_LISTS, modeListLetter, modeListsAsked, modeListOfWord } from "./modeLists.ts";
 import { ANY_CHANTYPES, bufferKindFor, casemappingOf, chantypesOf, isChannelName, isDccName, isOneChannel, nameKey, sameNick, STATUS_BUFFER, statusTarget, viaServer } from "./names.ts";
 import { byteLength, InvalidLineError, type Session } from "./protocol/index.ts";
@@ -817,12 +817,11 @@ export class Commands {
         if (cmd === "unignore") {
           const mask = args[0];
           if (!mask || args.length > 1) return refuse(usage("unignore"));
-          const next = withoutMask(list, mask, mapping);
-          if (next.length === list.length) {
+          if (!hasMask(list, mask, mapping)) {
             return refuse(`${mask} is not on your ignore list for ${server.name}. Type /ignore to see the list.`);
           }
           reply(`No longer ignoring ${mask} on ${server.name}.`);
-          save(next);
+          save(withoutMask(list, mask, mapping));
           this.unsilence(server, session, mask);
           return;
         }

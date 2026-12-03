@@ -467,13 +467,17 @@ export function App({
     },
     [manager, activeServerId],
   );
-  const activeBufferName = activeBuffer?.name;
-  /** A right-click on a nick in the Buffer on screen: the omnibox with its actions (#27). */
+  /**
+   * A right-click on a nick in the Buffer on screen: the omnibox with its actions (#27).
+   * It reads the Buffer at the click, so it stays the same function across a switch and
+   * the memoized user list rows do not render again.
+   */
   const nickMenu = useCallback(
     (nick: string) => {
-      if (activeServerId && activeBufferName) openOmnibox({ nick: { serverId: activeServerId, buffer: activeBufferName, nick } });
+      const on = manager.getSnapshot().active;
+      if (on) openOmnibox({ nick: { ...on, nick } });
     },
-    [openOmnibox, activeServerId, activeBufferName],
+    [manager, openOmnibox],
   );
   const joinChannel = useCallback(
     (channel: string) => {

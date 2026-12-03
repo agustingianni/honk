@@ -118,10 +118,7 @@ export interface NickMenu {
 }
 
 /** What the actions of nickActions do. */
-interface NickActionHandlers {
-  onOpenDm: (serverId: string, nick: string) => void;
-  onRunCommandOn: (serverId: string, command: string, buffer?: string) => void;
-}
+type NickActionHandlers = Pick<OmniboxProps, "onOpenDm" | "onRunCommandOn">;
 
 /**
  * The actions for a right-clicked nick, in this order: Message (open the DM), Whois,
@@ -133,33 +130,27 @@ interface NickActionHandlers {
  */
 export function nickActions(menu: NickMenu, server: ServerState, handlers: NickActionHandlers): OmniboxItem[] {
   const { nick, buffer } = menu;
-  const run = (command: string) => () => handlers.onRunCommandOn(server.id, command, buffer);
-  const row = (verb: string, command: string, detail = server.name): OmniboxItem => ({
+  /** "Kick" -> the row "Kick alice", which runs "/kick alice" in `buffer`. */
+  const row = (verb: string, detail = server.name): OmniboxItem => ({
     id: `nick-${verb.toLowerCase()}`,
     label: `${verb} ${nick}`,
     detail,
-    onSelect: run(`/${command} ${nick}`),
+    onSelect: () => handlers.onRunCommandOn(server.id, `/${verb.toLowerCase()} ${nick}`, buffer),
   });
-  const whois = row("Whois", "whois");
+  const whois = row("Whois");
   if (sameNick(nick, server.nick, server.casemapping)) return [whois];
   const rows: OmniboxItem[] = [
-    {
-      id: "nick-message",
-      label: `Message ${nick}`,
-      labelColor: theme.accentAlt,
-      detail: server.name,
-      onSelect: () => handlers.onOpenDm(server.id, nick),
-    },
+    { ...row("Message"), labelColor: theme.accentAlt, onSelect: () => handlers.onOpenDm(server.id, nick) },
     whois,
   ];
   // The ignore list is kept in the config of a real server; the demo has none.
   if (server.config.host) {
     const ignored = hasMask(server.config.ignore ?? [], nick, server.casemapping);
-    rows.push(ignored ? row("Unignore", "unignore") : row("Ignore", "ignore"));
+    rows.push(row(ignored ? "Unignore" : "Ignore"));
   }
   if (isChannelOperator(server, buffer)) {
     for (const verb of ["Op", "Deop", "Voice", "Devoice", "Kick", "Ban"]) {
-      rows.push(row(verb, verb.toLowerCase(), buffer));
+      rows.push(row(verb, buffer));
     }
   }
   return rows;
