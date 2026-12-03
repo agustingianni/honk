@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
-import { borderProps, cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge } from "./display.ts";
+import { afterEach, describe, expect, test } from "bun:test";
+import { borderProps, cellWidth, indexAtCell, marksMention, setWidthMethod, statusIndicator, truncate, unreadBadge, wrappedRows } from "./display.ts";
 import { applyGlyphs, ASCII_GLYPHS } from "./glyphs.ts";
 
 const FAMILY = "👨‍👩‍👧‍👦";
@@ -126,4 +126,43 @@ test("borderProps draws the style's lines, or ASCII ones in ASCII mode", () => {
   expect(borderProps("single", ["left"])).toEqual({ border: ["left"], borderStyle: "single", customBorderChars: undefined });
   applyGlyphs(true);
   expect(borderProps("rounded")).toEqual({ border: true, borderStyle: "rounded", customBorderChars: ASCII_GLYPHS.border });
+});
+
+describe("wrappedRows", () => {
+  test("counts the rows of a word wrap that breaks at spaces", () => {
+    expect(wrappedRows("", 10)).toBe(1);
+    expect(wrappedRows("one two", 10)).toBe(1);
+    // "three" doesn't fit after "one two": it starts a row.
+    expect(wrappedRows("one two three", 10)).toBe(2);
+    // A word moves whole, so 4 words of 31 cells take 4 rows of 60, not the 3 their
+    // length (127 cells) suggests.
+    const word = "x".repeat(31);
+    expect(wrappedRows([word, word, word, word].join(" "), 60)).toBe(4);
+  });
+
+  test("a word longer than a row is cut across rows", () => {
+    expect(wrappedRows("x".repeat(25), 10)).toBe(3);
+    expect(wrappedRows(`ab ${"x".repeat(25)}`, 10)).toBe(4);
+  });
+
+  test("counts wide characters by their cells", () => {
+    expect(wrappedRows("日本語 日本語", 8)).toBe(2);
+  });
+
+  test("a long word of wide characters: a 2-cell character never splits, so an odd row holds one cell less", () => {
+    // 3 cells hold one 2-cell character: 6 rows.
+    expect(wrappedRows("日本語日本語", 3)).toBe(6);
+    // 41 cells hold 20 of them: 61 take 4 rows.
+    expect(wrappedRows("日".repeat(61), 41)).toBe(4);
+  });
+
+  test("each line of the text wraps on its own", () => {
+    expect(wrappedRows("a\nb\nc", 40)).toBe(3);
+    expect(wrappedRows("one two three\nfour", 10)).toBe(3);
+  });
+
+  test("spaces count, also at the start and in a run", () => {
+    expect(wrappedRows("  abc", 3)).toBe(2);
+    expect(wrappedRows("ab    cd", 4)).toBe(2);
+  });
 });
