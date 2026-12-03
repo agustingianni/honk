@@ -98,7 +98,7 @@ export function App({
   initialRecentActions,
   onRecentActionsChanged,
   logSearch,
-  display: { nickColumnMax, joinPart, lagThreshold, density },
+  display: { nickColumnMax, joinPart, lagThreshold, density, pasteConfirmLines },
   copyText,
   imageProtocol,
   loadImage,
@@ -338,6 +338,12 @@ export function App({
     },
     [manager],
   );
+  // A paste of more than pasteConfirmLines lines asks first, with the messages it makes.
+  const confirmPaste = useCallback(
+    (lines: string[]) =>
+      pasteConfirmLines > 0 && lines.length > pasteConfirmLines ? manager.pasteMessages(lines) : undefined,
+    [manager, pasteConfirmLines],
+  );
   // A Mac terminal that types "\u00ac" for Option+L: say why once per run, not at each press.
   const optionHintShown = useRef(false);
   const optionHint = useCallback(
@@ -559,6 +565,7 @@ export function App({
                 paneWidth={chatWidth}
                 onSubmit={submit}
                 onPasteLines={pasteLines}
+                confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}

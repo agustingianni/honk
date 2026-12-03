@@ -354,6 +354,25 @@ describe("the nickColumnMax setting", () => {
   });
 });
 
+describe("the pasteConfirmLines setting", () => {
+  test("comes from the file, and is 5 when missing; 0 turns the question off", () => {
+    expect(load('{ "pasteConfirmLines": 20, "servers": [] }').display.pasteConfirmLines).toBe(20);
+    expect(load('{ "pasteConfirmLines": 0, "servers": [] }').display.pasteConfirmLines).toBe(0);
+    expect(load('{ "servers": [] }').display.pasteConfirmLines).toBe(5);
+    expect(load(null).display.pasteConfirmLines).toBe(5);
+  });
+
+  test("a value that is not a whole number from 0 up is a ConfigError", () => {
+    for (const value of ['"5"', "-1", "2.5", "true"]) {
+      const err = loadError(`{ "pasteConfirmLines": ${value}, "servers": [] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${value}`,
+      );
+    }
+  });
+});
+
 describe("the joinPart setting", () => {
   test("comes from the file, and is \"all\" when missing", () => {
     for (const mode of JOIN_PART_MODES) {

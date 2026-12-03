@@ -33,6 +33,8 @@ import { addressScope, unmapped } from "./net/addressScope.ts";
 export const NICK_COL_MIN = 8;
 /** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
 export const DEFAULT_LAG_THRESHOLD = 1;
+/** The default for the "pasteConfirmLines" config key: a paste of 6 lines or more asks first. */
+export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
@@ -44,6 +46,7 @@ export const DEFAULT_APP_DISPLAY: AppDisplay = {
   joinPart: "all",
   lagThreshold: DEFAULT_LAG_THRESHOLD,
   density: "auto",
+  pasteConfirmLines: DEFAULT_PASTE_CONFIRM_LINES,
 };
 
 /**
@@ -56,6 +59,7 @@ export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
     joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
     lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
     density: from.density ?? DEFAULT_APP_DISPLAY.density,
+    pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
   };
 }
 
@@ -455,6 +459,15 @@ function readConfigFile(path: string): AppConfig | null {
       `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
     );
   }
+  const pasteConfirmLines = parsed.pasteConfirmLines ?? undefined;
+  if (
+    pasteConfirmLines !== undefined &&
+    (typeof pasteConfirmLines !== "number" || !Number.isInteger(pasteConfirmLines) || pasteConfirmLines < 0)
+  ) {
+    throw new ConfigError(
+      `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
+    );
+  }
   const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
   const density = oneOf(path, "density", DENSITIES, parsed.density);
   const lagThreshold = parsed.lagThreshold ?? undefined;
@@ -505,6 +518,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpTime,
     timestamps,
     nickColumnMax,
+    pasteConfirmLines,
     joinPart,
     density,
     lagThreshold,

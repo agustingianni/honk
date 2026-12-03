@@ -30,6 +30,7 @@ import { type DividerMark, dividers } from "./dividers.ts";
 import { FormattedText, LinkedText, parseIrcText, Segments, underlineRange } from "./format.tsx";
 import { glyphs } from "./glyphs.ts";
 import { ImageLinkLines, useImageLinks } from "./ImagePreview.tsx";
+import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { modeSegments } from "./modeLine.ts";
@@ -47,6 +48,11 @@ interface ChatPaneProps {
   onSubmit: (value: string) => "refused" | void;
   /** A paste of several lines: each line is sent as its own message. */
   onPasteLines: (lines: string[]) => void;
+  /**
+   * For a paste that asks first: the number of messages it goes out as. Undefined
+   * sends it at once. App asks above the "pasteConfirmLines" config key.
+   */
+  confirmPaste?: (lines: string[]) => number | undefined;
   /** A click on a nick: open a DM with them, as in the nick list. */
   onSelectUser: (nick: string) => void;
   /** A click on a channel name in a message: join it, or switch to it. */
@@ -475,6 +481,7 @@ export function ChatPane({
   paneWidth,
   onSubmit,
   onPasteLines,
+  confirmPaste,
   onSelectUser,
   onJoinChannel,
   onCompleteChannel,
@@ -491,6 +498,9 @@ export function ChatPane({
   const inputRef = useRef<InputRenderable>(null);
   const scrollRef = useRef<ScrollBoxRenderable>(null);
   const [inputValue, setInputValue] = useState("");
+  // A big paste that waits for Enter (send) or Esc (drop); see usePaste. `typed`: what
+  // the input held before it, which Esc gives back.
+  const [pendingPaste, setPendingPaste] = useState<{ lines: string[]; messages: number; typed: string } | null>(null);
   // Off with "mouse": false or --no-mouse. Then a click never reaches honk.
   const mouse = useRenderer().useMouse;
   const casemapping = casemappingOf(server);
@@ -555,6 +565,17 @@ export function ChatPane({
 
   useKeys((key) => {
     if (!inputFocused) return false;
+    // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
+    if (pendingPaste) {
+      if (key.name === "return" || key.name === "enter") {
+        onPasteLines(pendingPaste.lines);
+        setPendingPaste(null);
+      } else if (key.name === "escape") {
+        setInputText(pendingPaste.typed);
+        setPendingPaste(null);
+      }
+      return true;
+    }
     const current = inputRef.current?.value ?? inputValue;
     const active = completionRef.current;
     const plain = !key.meta && !key.option && !key.ctrl && !key.shift;
@@ -659,19 +680,32 @@ export function ChatPane({
   // so each line is sent as its own message. Text already typed starts the first line.
   usePaste((event) => {
     if (!inputFocused) return;
+    // While honk asks about a paste, another one is ignored.
+    if (pendingPaste) {
+      event.preventDefault();
+      return;
+    }
     const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
     if (!text.includes("\n")) return;
     event.preventDefault();
     const typed = inputRef.current?.value ?? inputValue;
     const lines = (typed + text).split("\n").filter((l) => l.trim() !== "");
     setInputText("");
-    if (lines.length > 0) onPasteLines(lines);
+    // A paste of many lines asks first: everyone sees it, and it can't be taken back. A
+    // paste honk would refuse goes on, so its error shows.
+    const messages = confirmPaste?.(lines);
+    // With no buffer there is nowhere to show the question: the paste goes on.
+    if (messages !== undefined && buffer) setPendingPaste({ lines, messages, typed });
+    else if (lines.length > 0) onPasteLines(lines);
     scrollRef.current?.scrollTo(scrollRef.current.scrollHeight);
   });
 
   // "New messages below": the id of the last line on screen when the view left the
   // bottom, or null while the view is at the bottom.
   const bufferKey = `${server?.id ?? ""}:${buffer?.name ?? ""}`;
+  // A paste that waits for its answer belongs to the buffer it was pasted in: Enter in
+  // another buffer must not send it there.
+  useEffect(() => setPendingPaste(null), [bufferKey]);
   // The channel list came, or stopped loading, while the list is open: filter again with
   // it. The selected match stays selected.
   useEffect(() => {
@@ -1054,7 +1088,8 @@ export function ChatPane({
         <input
           ref={inputRef}
           flexGrow={1}
-          focused={inputFocused}
+          // While the paste dialog asks, keys go to it.
+          focused={inputFocused && !pendingPaste}
           value={inputValue}
           placeholder={
             buffer?.kicked
@@ -1068,6 +1103,16 @@ export function ChatPane({
           onSubmit={handleSubmit}
         />
       </box>
+      {/* Hidden while another window (the omnibox) has the keys. */}
+      {pendingPaste && buffer && inputFocused ? (
+        <PasteDialog
+          lines={pendingPaste.lines}
+          messages={pendingPaste.messages}
+          target={buffer.name}
+          kind={buffer.kind}
+          width={paneWidth}
+        />
+      ) : null}
     </LinkArea>
   );
 }
