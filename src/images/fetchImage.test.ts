@@ -74,6 +74,13 @@ const routes: Record<string, Route> = {
       at += 7;
     }, 1);
   },
+  // 400 KB in chunks of one byte each, in one write: each chunk boundary must cost little.
+  "/tiny-chunks.png": (s) => {
+    const body = Buffer.concat([PNG, Buffer.alloc(400 * 1024)]);
+    const parts = [Buffer.from("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nTransfer-Encoding: chunked\r\n\r\n")];
+    for (const byte of body) parts.push(Buffer.from(`1\r\n${String.fromCharCode(byte)}\r\n`, "latin1"));
+    s.end(Buffer.concat([...parts, Buffer.from("0\r\n\r\n")]));
+  },
   // Content-Length promises more than comes.
   "/short.png": (s) => {
     s.end(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: ${PNG.length + 10}\r\n\r\n`), PNG]));
@@ -348,6 +355,12 @@ describe("fetchImage", () => {
       expect(Buffer.from(image.bytes).equals(PNG)).toBe(true);
     });
 
+    test("a body in chunks of one byte loads in time, without copying the rest of each read at every chunk", async () => {
+      const started = performance.now();
+      expect((await fetchImage(url("/tiny-chunks.png"), opts())).bytes.length).toBe(PNG.length + 400 * 1024);
+      expect(performance.now() - started).toBeLessThan(1500);
+    });
+
     test("an interim 1xx answer, such as 103 Early Hints, is skipped", async () => {
       expect((await fetchImage(url("/early-hints.png"), opts())).header.format).toBe("png");
     });
@@ -437,10 +450,9 @@ describe("fetchImage", () => {
     });
 
     test("a proxy that is not running says so, and honk does not go around it", async () => {
-      const closed = net.createServer();
-      await new Promise<void>((done) => closed.listen(0, "127.0.0.1", done));
-      const deadPort = (closed.address() as net.AddressInfo).port;
-      await new Promise<void>((done) => closed.close(() => done()));
+      const gone = await fakeSocks5();
+      gone.stop();
+      const deadPort = gone.port;
       const more = { proxy: socksProxy(`socks5h://127.0.0.1:${deadPort}`, "tor"), resolve: noDns };
       expect(await failure(fetchImage(url("/cat.png"), opts(more)))).toBe(
         `honk could not load the image from img.test through the proxy: nothing listens on the proxy 127.0.0.1:${deadPort}. Check that Tor, ssh -D or your other proxy is running`,

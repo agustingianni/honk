@@ -35,8 +35,8 @@
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP, type Socket } from "node:net";
-import { isOnion, MadeUpUserRefused, PROXY_ERROR, type SocksProxy } from "../irc/protocol/socks5.ts";
-import { connectSocket, unlessAborted } from "../irc/protocol/transport.ts";
+import { isOnion, MadeUpUserRefused, PROXY_ERROR } from "../irc/protocol/socks5.ts";
+import { connectSocket, errorCode, isReset, type Target, unlessAborted } from "../irc/protocol/transport.ts";
 import { bareHost } from "../net/ip.ts";
 import { withoutControls } from "../safeText.ts";
 import { isPublicAddress } from "./address.ts";
@@ -67,8 +67,11 @@ export interface FetchImageOptions {
   /** Extra certificate authorities for https. For tests. */
   ca?: string;
   /** The proxy of the server the link came from (see previewRoute.ts). Every connection goes through it. */
-  proxy?: SocksProxy;
+  proxy?: PreviewProxy;
 }
+
+/** A proxy as the IRC link takes it (transport.ts Target), so previews take every kind it does. */
+export type PreviewProxy = NonNullable<Target["proxy"]>;
 
 export interface FetchedImage {
   bytes: Uint8Array;
@@ -164,7 +167,7 @@ const portOf = (url: URL) => Number(url.port) || (url.protocol === "https:" ? 44
  */
 async function open(
   url: URL,
-  { resolve, isAllowed, ca, proxy }: { resolve: (host: string) => Promise<string[]>; isAllowed: (address: string) => boolean; ca?: string; proxy?: SocksProxy },
+  { resolve, isAllowed, ca, proxy }: { resolve: (host: string) => Promise<string[]>; isAllowed: (address: string) => boolean; ca?: string; proxy?: PreviewProxy },
   signal: AbortSignal,
 ): Promise<Socket> {
   const host = bareHost(url);
@@ -187,7 +190,7 @@ async function open(
   const https = url.protocol === "https:";
   const connect = (address: string) =>
     connectSocket(
-      { host: address, port: portOf(url), tls: https, ...(address !== host ? { servername: host } : {}), ...(proxy ? { proxy } : {}) },
+      { host: address, port: portOf(url), tls: https, proxy, ...(address !== host ? { servername: host } : {}) },
       signal,
       https ? (ca ? { ca } : {}) : undefined,
     );
@@ -244,7 +247,7 @@ class Body {
   private readonly parts: Buffer[] = [];
   private total = 0;
   /** Bytes of a chunk size line not yet complete. */
-  private pending = Buffer.alloc(0);
+  private pending: Buffer = Buffer.alloc(0);
   /** Chunked: bytes left in this chunk, or "size" for a size line next, or "crlf" for the CRLF after a chunk. */
   private chunk: number | "size" | "crlf" = "size";
   complete = false;
@@ -292,7 +295,9 @@ class Body {
         if (this.chunk === 0) this.chunk = "crlf";
         continue;
       }
-      this.pending = Buffer.concat([this.pending, rest]);
+      // Copied only while a size line is split between reads: a copy of the whole rest at
+      // each chunk would make many tiny chunks quadratic.
+      this.pending = this.pending.length > 0 ? Buffer.concat([this.pending, rest]) : rest;
       rest = Buffer.alloc(0);
       if (this.chunk === "crlf") {
         if (this.pending.length < 2) return;
@@ -370,7 +375,7 @@ function checkHead({ status, headers }: Head, url: URL, maxBytes: number): Answe
  */
 function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal): Promise<Answer> {
   return new Promise<Answer>((done, fail) => {
-    let head: Buffer | undefined = Buffer.alloc(0);
+    let head = Buffer.alloc(0);
     let reading: { format: ImageFormat; body: Body } | undefined;
 
     const settle = (result: Answer | Error) => {
@@ -393,26 +398,23 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
           reading.body.push(data);
           return finishIfComplete();
         }
-        head = Buffer.concat([head!, data]);
-        let end: number;
-        let parsed: Head;
-        // An interim answer, such as "103 Early Hints", comes before the real one: skip it.
-        do {
-          end = head.indexOf("\r\n\r\n");
+        head = Buffer.concat([head, data]);
+        for (;;) {
+          const end = head.indexOf("\r\n\r\n");
           if (end < 0) {
             if (head.length > MAX_HEAD_BYTES) throw new PreviewError(`${hostOf(url)} sent headers longer than ${MAX_HEAD_BYTES / 1024} KB.`);
             return;
           }
-          parsed = parseHead(head.subarray(0, end).toString("latin1"), url);
-          if (isInterim(parsed.status)) head = head.subarray(end + 4);
-        } while (isInterim(parsed.status));
-        const next = checkHead(parsed, url, maxBytes);
-        const rest = head.subarray(end + 4);
-        head = undefined;
-        if (next.kind !== "body") return settle(next);
-        reading = next;
-        reading.body.push(rest);
-        finishIfComplete();
+          const parsed = parseHead(head.subarray(0, end).toString("latin1"), url);
+          head = head.subarray(end + 4);
+          // An interim answer, such as "103 Early Hints", comes before the real one: skip it.
+          if (isInterim(parsed.status)) continue;
+          const next = checkHead(parsed, url, maxBytes);
+          if (next.kind !== "body") return settle(next);
+          reading = next;
+          reading.body.push(head);
+          return finishIfComplete();
+        }
       } catch (err) {
         settle(err as Error);
       }
@@ -428,7 +430,7 @@ function exchange(sock: Socket, url: URL, maxBytes: number, signal: AbortSignal)
     };
     // A body that ends with the connection may end in a reset too: the bytes that came are the body.
     const onError = (err: Error) => {
-      if (reading?.body.endsWithClose && (err as { code?: unknown }).code === "ECONNRESET") onEnd();
+      if (reading?.body.endsWithClose && isReset(err)) onEnd();
       else settle(err);
     };
     const onAbort = () => settle(signal.reason as Error);
@@ -480,27 +482,24 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
   try {
     let url = checkImageUrl(text);
     for (let redirects = 0; ; redirects++) {
-      const answer = await (async () => {
-        let sock: Socket;
-        try {
-          sock = await open(url, { resolve, isAllowed, ca, proxy }, stop.signal);
-        } catch (err) {
+      const connect = () => open(url, { resolve, isAllowed, ca, proxy }, stop.signal);
+      let answer: Answer;
+      try {
+        const sock = await connect().catch((err: unknown) => {
           // The proxy refused the user name honk made up: ask again with no login, as Session does.
           if (!(err instanceof MadeUpUserRefused) || !proxy) throw err;
           proxy = { ...proxy, madeUpUser: undefined };
-          sock = await open(url, { resolve, isAllowed, ca, proxy }, stop.signal);
-        }
-        return exchange(sock, url, maxBytes, stop.signal);
-      })().catch((err: unknown) => {
+          return connect();
+        });
+        answer = await exchange(sock, url, maxBytes, stop.signal);
+      } catch (err) {
         if (stop.signal.aborted) throw stop.signal.reason;
         if (err instanceof PreviewError) throw err;
-        const message = String((err as Error)?.message ?? err);
-        // honk's own sentence about the proxy, such as "nothing listens on the proxy 127.0.0.1:9050".
-        if ((err as { code?: unknown })?.code === PROXY_ERROR) {
-          throw new PreviewError(`honk could not load the image from ${hostOf(url)} through the proxy: ${shown(message, 200)}`);
-        }
-        throw new PreviewError(`honk could not load the image from ${hostOf(url)}: ${shown(message)}`);
-      });
+        // A proxy error is honk's own sentence, such as "nothing listens on the proxy 127.0.0.1:9050": shown whole.
+        const viaProxy = errorCode(err) === PROXY_ERROR;
+        const message = shown(String((err as Error)?.message ?? err), viaProxy ? 200 : 80);
+        throw new PreviewError(`honk could not load the image from ${hostOf(url)}${viaProxy ? " through the proxy" : ""}: ${message}`);
+      }
 
       if (answer.kind === "redirect") {
         if (redirects >= maxRedirects) {

@@ -6,7 +6,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { listCommand, previewCommand, searchCommand } from "./irc/commands.ts";
 import type { IrcManager } from "./irc/manager.ts";
-import type { SocksProxy } from "./irc/protocol/socks5.ts";
 import { casemappingOf, STATUS_BUFFER } from "./irc/names.ts";
 import { withActionUsed } from "./state.ts";
 import { applyTheme, theme, ThemeVersion } from "./theme.ts";
@@ -31,7 +30,7 @@ import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
-import type { FetchedImage } from "./images/fetchImage.ts";
+import type { FetchedImage, PreviewProxy } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
   ImagePreviewProvider,
@@ -70,7 +69,7 @@ interface AppProps {
   /** DCC is on ("dcc": { "enabled": true }): the nick menu offers to send a file. */
   dcc?: boolean;
   /** Downloads an image for the preview, through `proxy` if set. For tests: the real download when left out. */
-  loadImage?: (href: string, signal: AbortSignal, proxy?: SocksProxy) => Promise<FetchedImage>;
+  loadImage?: (href: string, signal: AbortSignal, proxy?: PreviewProxy) => Promise<FetchedImage>;
 }
 
 /**
@@ -133,7 +132,7 @@ export function App({
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
   // `ask`: honk picked the link (Ctrl+O, /preview alone), so the box asks before it loads.
   // `proxy`: the proxy of the Server the link came from, so the image loads through it (#512).
-  const [preview, setPreview] = useState<{ href: string; ask: boolean; proxy?: SocksProxy } | null>(null);
+  const [preview, setPreview] = useState<{ href: string; ask: boolean; proxy?: PreviewProxy } | null>(null);
   const previewOpen = preview !== null;
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
@@ -162,7 +161,7 @@ export function App({
       }
       // The omnibox would still take keys under the box.
       setOmnibox(null);
-      setPreview({ href: shown, ask: href === undefined, ...(route.proxy ? { proxy: route.proxy } : {}) });
+      setPreview({ href: shown, ask: href === undefined, proxy: route.proxy });
     },
     [manager, previewsOn],
   );
@@ -731,7 +730,7 @@ export function App({
             screenWidth={width}
             screenHeight={height}
             onClose={closePreview}
-            {...(preview.proxy ? { proxy: preview.proxy } : {})}
+            proxy={preview.proxy}
           />
         )}
       </box>

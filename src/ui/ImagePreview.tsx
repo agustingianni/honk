@@ -17,10 +17,9 @@ import { useKeyboard, useRenderer } from "@opentui/react";
 import { keyOr } from "../keys.ts";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { decodeImage, type Rgb } from "../images/decodeImage.ts";
-import { type FetchedImage, fetchImage, PreviewError } from "../images/fetchImage.ts";
+import { type FetchedImage, fetchImage, type PreviewProxy, PreviewError } from "../images/fetchImage.ts";
 import { imageLinks, imageName, mayHaveImageLink } from "../images/links.ts";
 import { FORMAT_NAMES, type ImageHeader } from "../images/sniff.ts";
-import type { SocksProxy } from "../irc/protocol/socks5.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { withoutControls } from "../safeText.ts";
 import { theme } from "../theme.ts";
@@ -134,7 +133,7 @@ let cachedBytes = 0;
  * fetchImage, through the cache, and through `proxy` when the Server has one (#512). The
  * cache is by URL alone: a hit makes no request, so it can't go around a proxy.
  */
-async function loadImage(href: string, signal: AbortSignal, proxy?: SocksProxy): Promise<FetchedImage> {
+async function loadImage(href: string, signal: AbortSignal, proxy?: PreviewProxy): Promise<FetchedImage> {
   const hit = cache.get(href);
   if (hit) {
     // Most recent last.
@@ -142,7 +141,7 @@ async function loadImage(href: string, signal: AbortSignal, proxy?: SocksProxy):
     cache.set(href, hit);
     return hit;
   }
-  const fetched = await fetchImage(href, { signal, ...(proxy ? { proxy } : {}) });
+  const fetched = await fetchImage(href, { signal, proxy });
   cache.set(href, fetched);
   cachedBytes += fetched.bytes.length;
   // The oldest go first; the newest stays even when it alone is over the limit.
@@ -310,9 +309,9 @@ export function ImageOverlay({
   screenHeight: number;
   onClose: () => void;
   /** The proxy of the Server the link came from: the image loads through it (#512). */
-  proxy?: SocksProxy;
+  proxy?: PreviewProxy;
   /** For tests. */
-  load?: (href: string, signal: AbortSignal, proxy?: SocksProxy) => Promise<FetchedImage>;
+  load?: (href: string, signal: AbortSignal, proxy?: PreviewProxy) => Promise<FetchedImage>;
 }) {
   const [asking, setAsking] = useState(ask);
   const [state, setState] = useState<OverlayState>({ kind: "loading" });
