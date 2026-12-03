@@ -17,7 +17,7 @@ import { type ChannelList, isLoading } from "../irc/channelList.ts";
 import { holdsPassword, joinOnEnterText, kickedText } from "../irc/commands.ts";
 import { isTalkKind } from "../irc/readMarker.ts";
 import { nickColor, theme, useThemeVersion } from "../theme.ts";
-import type { BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
+import type { BufferKind, BufferState, ChatMessage, JoinPartMode, ModeSyntax, NickEntry, ServerState } from "../types.ts";
 import { linkOpener } from "../openUrl.ts";
 import { Clickable, isPlainClick, LinkArea, NameText, type NameActions } from "./Clickable.tsx";
 import { type Completion, getCompletions, splitLastWord } from "./completion.ts";
@@ -475,13 +475,33 @@ function NickLabel({
 
 /** The most lines of a paste its dialog shows. */
 const PASTE_PREVIEW_LINES = 6;
-/** The dialog's rows other than the preview: its border, 2 rows of text, 2 blank rows, and the keys. */
-const PASTE_DIALOG_ROWS = 7;
+/** The dialog's rows other than its text and preview: the border, 2 blank rows, and a spare one. */
+const PASTE_DIALOG_ROWS = 5;
+
+/** The rows `text` takes when it wraps at word ends in `width` cells (at least what cells give). */
+function wrappedRows(text: string, width: number): number {
+  let rows = 1;
+  let used = 0;
+  for (const word of text.split(" ")) {
+    const w = cellWidth(word);
+    if (used > 0 && used + 1 + w > width) {
+      rows++;
+      used = 0;
+    }
+    used += (used > 0 ? 1 : 0) + w;
+    while (used > width) {
+      rows++;
+      used -= width;
+    }
+  }
+  return rows;
+}
 
 /**
  * The question before a big paste goes out (see usePaste in ChatPane), over the chat.
  * It says where the paste goes, who sees it, and shows its first lines, as many as fit
- * `rows` (the height of the chat) up to PASTE_PREVIEW_LINES:
+ * the pane, up to PASTE_PREVIEW_LINES. On a narrow pane its text wraps, so the target
+ * and the keys always show:
  *
  *   Paste 20 lines to #honk?
  *   It goes out as 2 messages. Everyone in #honk will see it.
@@ -491,27 +511,46 @@ const PASTE_DIALOG_ROWS = 7;
  *
  *                                     Enter Send 20 lines   Esc Cancel
  */
-function PasteDialog({ lines, messages, target, channel, width, rows }: {
+function PasteDialog({ lines, messages, target, kind, width, bars }: {
   lines: readonly string[];
   messages: number;
   target: string;
-  channel: boolean;
+  kind: BufferKind;
   width: number;
-  rows: number;
+  /** The rows of the header bar and of the input bar: the dialog stays between them. */
+  bars: number;
 }) {
-  const boxWidth = Math.max(24, Math.min(72, width - 4));
+  // The chat's height, measured: it changes when the terminal does.
+  const [height, setHeight] = useState(0);
+  const boxWidth = Math.min(width, Math.max(24, Math.min(72, width - 4)));
   // Inside the border and the padding.
-  const inner = boxWidth - 4;
+  const inner = Math.max(1, boxWidth - 4);
+  const name = kind === "dcc" ? target.replace(/^=/, "") : target;
+  const title = `Paste ${lines.length} lines to ${name}?`;
   const as = messages === 1 ? "one message" : `${messages} messages`;
-  const what = `It goes out as ${as}. ${channel ? `Everyone in ${target}` : target} will see it.`;
-  // A short pane shows fewer lines. The rows `what` wraps onto and "... and N more"
-  // take room too.
-  const room = Math.max(1, rows - PASTE_DIALOG_ROWS - (Math.ceil(cellWidth(what) / inner) - 1) - 1);
+  const what = `It goes out as ${as}. ${kind === "channel" ? `Everyone in ${name}` : name} will see it.`;
+  const long = `Enter Send ${lines.length} lines   Esc Cancel`;
+  const keys = cellWidth(long) <= inner ? long : "Enter Send   Esc Cancel";
+  // A short pane shows fewer lines; "... and N more" takes a row too.
+  const fixed = PASTE_DIALOG_ROWS + wrappedRows(title, inner) + wrappedRows(what, inner) + wrappedRows(keys, inner);
+  // Before the first measure, one line: the dialog grows once the height is known.
+  const room = Math.max(1, height - fixed - 1);
   const shown = lines.slice(0, Math.min(PASTE_PREVIEW_LINES, room));
   const more = lines.length - shown.length;
-  const send = cellWidth(`Enter Send ${lines.length} lines   Esc Cancel`) <= inner ? `Send ${lines.length} lines` : "Send";
   return (
-    <box position="absolute" top={0} left={0} width="100%" height="100%" zIndex={150} alignItems="center" justifyContent="center">
+    <box
+      position="absolute"
+      top={bars}
+      bottom={bars}
+      left={0}
+      right={0}
+      zIndex={150}
+      alignItems="center"
+      justifyContent="center"
+      onSizeChange={function (this: { height: number }) {
+        setHeight(this.height);
+      }}
+    >
       <box
         width={boxWidth}
         flexDirection="column"
@@ -521,10 +560,9 @@ function PasteDialog({ lines, messages, target, channel, width, rows }: {
         paddingLeft={1}
         paddingRight={1}
       >
-        <text fg={theme.fgPrimary} wrapMode="none">
-          <strong>{truncate(`Paste ${lines.length} lines to ${target}?`, inner)}</strong>
+        <text fg={theme.fgPrimary} wrapMode="word">
+          <strong>{title}</strong>
         </text>
-        {/* Who sees it wraps on a narrow pane; it is never cut. */}
         <text fg={theme.fgMuted} wrapMode="word">
           {what}
         </text>
@@ -537,11 +575,11 @@ function PasteDialog({ lines, messages, target, channel, width, rows }: {
           {more > 0 ? <text fg={theme.fgMuted}>{`... and ${more} more ${more === 1 ? "line" : "lines"}`}</text> : null}
         </box>
         <box flexDirection="row" marginTop={1} justifyContent="flex-end">
-          <text wrapMode="none">
+          <text wrapMode="word">
             <span fg={theme.accent}>
               <strong>Enter</strong>
             </span>
-            <span fg={theme.fgPrimary}>{` ${send}   `}</span>
+            <span fg={theme.fgPrimary}>{` ${keys.slice(6, keys.indexOf("   Esc"))}   `}</span>
             <span fg={theme.accent}>
               <strong>Esc</strong>
             </span>
@@ -645,7 +683,8 @@ export function ChatPane({
   useKeys((key) => {
     if (!inputFocused) return false;
     // A big paste asks first: Enter sends it, Esc drops it, and other keys do nothing.
-    if (pendingPaste) {
+    // With no buffer there is no dialog, so the keys stay with the input.
+    if (pendingPaste && buffer) {
       if (key.name === "return" || key.name === "enter") {
         onPasteLines(pendingPaste.lines);
         setPendingPaste(null);
@@ -1167,7 +1206,7 @@ export function ChatPane({
           ref={inputRef}
           flexGrow={1}
           // While the paste dialog asks, keys go to it.
-          focused={inputFocused && !pendingPaste}
+          focused={inputFocused && !(pendingPaste && buffer)}
           value={inputValue}
           placeholder={
             buffer?.kicked
@@ -1181,14 +1220,15 @@ export function ChatPane({
           onSubmit={handleSubmit}
         />
       </box>
-      {pendingPaste && buffer ? (
+      {/* Hidden while another window (the omnibox) has the keys. */}
+      {pendingPaste && buffer && inputFocused ? (
         <PasteDialog
           lines={pendingPaste.lines}
           messages={pendingPaste.messages}
           target={buffer.name}
-          channel={buffer.kind === "channel"}
+          kind={buffer.kind}
           width={paneWidth}
-          rows={scrollRef.current?.height ?? 12}
+          bars={bar.height}
         />
       ) : null}
     </LinkArea>

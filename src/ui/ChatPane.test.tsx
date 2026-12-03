@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { cellWidth } from "./display.ts";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useState, type ComponentProps } from "react";
 import { TextAttributes, type MousePointerStyle } from "@opentui/core";
@@ -1337,9 +1338,11 @@ describe("asking before a big paste", () => {
       onPasteLines: (lines) => sent.push(lines),
       ...props,
     });
+    // The dialog measures the pane on its first frame and fits its preview on the next.
     const paste = async (text: string) => {
       await act(async () => pane.mockInput.pasteBracketedText(text));
-      await pane.renderOnce();
+      await act(async () => pane.renderOnce());
+      await act(async () => pane.renderOnce());
     };
     const press = async (key: KeyInput) => {
       await act(async () => pane.mockInput.pressKey(key));
@@ -1452,11 +1455,87 @@ describe("asking before a big paste", () => {
     );
     try {
       await act(async () => pane.mockInput.pasteBracketedText(lines(20).join("\n")));
+      await pane.screen();
       const dialog = inDialog((await pane.screen()).map((r) => r.trim()));
       expect(dialog[0]).toBe("Paste 20 lines to #honk?");
       expect(dialog.at(-1)).toBe("Enter Send 20 lines   Esc Cancel");
       expect(dialog).toContain("line 1");
       expect(dialog).not.toContain("line 6");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("after the terminal gets shorter, the dialog still fits: the question and the keys show", async () => {
+    const pane = await statefulPane(
+      {},
+      { inputFocused: true, paneWidth: 100, confirmPaste: (l) => l.length, onPasteLines: () => {} },
+      34,
+    );
+    try {
+      await act(async () => pane.mockInput.pasteBracketedText(lines(20).join("\n")));
+      await pane.screen();
+      expect(inDialog((await pane.screen()).map((r) => r.trim()))).toContain("line 6");
+      await act(async () => pane.resize(100, 16));
+      await pane.screen();
+      const dialog = inDialog((await pane.screen()).map((r) => r.trim()));
+      expect(dialog[0]).toBe("Paste 20 lines to #honk?");
+      expect(dialog.at(-1)).toBe("Enter Send 20 lines   Esc Cancel");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("on a very narrow pane the keys wrap rather than lose Esc, and the dialog stays inside the pane", async () => {
+    const pane = await pastePane({ paneWidth: 28 });
+    try {
+      await pane.paste(lines(8).join("\n"));
+      const dialog = inDialog(pane.rows()).join(" ");
+      expect(dialog).toContain("Enter Send");
+      expect(dialog).toContain("Esc Cancel");
+      expect(pane.rows().every((r) => cellWidth(r) <= 28)).toBe(true);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a long channel name wraps in the title, so you see where the paste goes", async () => {
+    const pane = await pastePane({ paneWidth: 44 }, { name: "#some-project-development-offtopic" });
+    try {
+      await pane.paste(lines(8).join("\n"));
+      // It wraps after a hyphen: the rows joined with nothing give the name whole.
+      expect(inDialog(pane.rows()).join("")).toContain("to #some-project-development-offtopic?");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a DCC chat the dialog names the nick, without the =", async () => {
+    const pane = await pastePane({}, { name: "=bob", kind: "dcc" });
+    try {
+      await pane.paste(lines(8).join("\n"));
+      expect(inDialog(pane.rows()).slice(0, 2)).toEqual(["Paste 8 lines to bob?", "It goes out as one message. bob will see it."]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("while another window has the keys (the omnibox), the dialog hides; it comes back after", async () => {
+    const sent: string[][] = [];
+    const pane = await statefulPane(
+      {},
+      { inputFocused: true, paneWidth: 100, confirmPaste: (l) => l.length, onPasteLines: (l) => sent.push(l) },
+      24,
+    );
+    try {
+      await act(async () => pane.mockInput.pasteBracketedText(lines(8).join("\n")));
+      expect((await pane.screen()).join("\n")).toContain("Paste 8 lines");
+      await pane.update({ inputFocused: false });
+      expect((await pane.screen()).join("\n")).not.toContain("Paste 8 lines");
+      await pane.update({ inputFocused: true });
+      expect((await pane.screen()).join("\n")).toContain("Paste 8 lines");
+      await act(async () => pane.mockInput.pressEnter());
+      expect(sent).toEqual([lines(8)]);
     } finally {
       pane.destroy();
     }
