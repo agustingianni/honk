@@ -41,8 +41,11 @@ const MADE_UP_PASSWORD = "honk";
 /** RFC 1929 gives the user name and the password one byte each for their length. */
 const MAX_LOGIN_BYTES = 255;
 
-/** The port of a proxy URL that names none, as curl uses. Tor listens on 9050. */
+/** The port of a SOCKS5 proxy URL that names none, as curl uses. Tor listens on 9050. */
 const DEFAULT_PORT = 1080;
+
+/** The port of an http:// proxy URL that names none, or names 80: the URL parser can't tell them apart. */
+const HTTP_PORT = 80;
 
 /**
  * The proxy a "proxy" config value names, or what is wrong with it:
@@ -61,11 +64,14 @@ export function parseProxyUrl(text: string): ProxyServer | string {
   }
   const scheme = url.protocol;
   if (scheme !== "socks5:" && scheme !== "socks5h:" && scheme !== "http:") return 'must start with "socks5://", "socks5h://" or "http://"';
+  const socks = scheme !== "http:";
   // A URL with a scheme of its own keeps the host as written: "[::1]", "Proxy.Example".
+  // An http URL gets the URL parser's normal form: "0x7f.1" is "127.0.0.1".
   const host = bareHost(url).toLowerCase();
   if (!host) return "must name the proxy's host, such as socks5h://127.0.0.1:9050";
   if ((url.pathname !== "" && url.pathname !== "/") || url.search || url.hash) return "must have no path, query or fragment";
-  const port = url.port === "" ? DEFAULT_PORT : Number(url.port);
+  // The URL parser drops http's own port, so "http://h:80" has none, as "http://h" does.
+  const port = url.port === "" ? (socks ? DEFAULT_PORT : HTTP_PORT) : Number(url.port);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return "must have a port from 1 to 65535";
   let username: string, password: string;
   try {
@@ -75,7 +81,8 @@ export function parseProxyUrl(text: string): ProxyServer | string {
     return "has a user name or password with a wrong %-escape";
   }
   if (!username && password) return "has a password but no user name";
-  const socks = scheme !== "http:";
+  // Basic login (RFC 7617) sends "user:password", so the first colon ends the user name.
+  if (!socks && username.includes(":")) return "has a user name with a colon, which an HTTP proxy can't take";
   if (socks && (Buffer.byteLength(username) > MAX_LOGIN_BYTES || Buffer.byteLength(password) > MAX_LOGIN_BYTES)) {
     return "has a user name or password longer than 255 bytes";
   }

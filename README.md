@@ -1027,8 +1027,9 @@ Set `proxy` at the top level for every server, or on one server; a server's own
   Without a port, honk uses 1080. Tor listens on 9050.
 - `http://proxy.example:3128` asks an HTTP proxy to connect, with `CONNECT`.
   The proxy gets the host name, as with `socks5h://`. A user name and password,
-  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as `Basic`
-  login. Squid allows `CONNECT` only to port 443 unless its config says more,
+  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as a `Basic`
+  login; a `:` can go in the password, not in the user name. Without a port,
+  honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
   so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
   port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
 

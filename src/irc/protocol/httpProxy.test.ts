@@ -15,7 +15,9 @@ afterEach(async () => {
 
 test("parseProxyUrl reads an http URL: the proxy always gets the host name", () => {
   expect(parseProxyUrl("http://proxy.example:3128")).toEqual({ protocol: "http", host: "proxy.example", port: 3128, resolve: "proxy" });
-  expect(parseProxyUrl("HTTP://[::1]")).toEqual({ protocol: "http", host: "::1", port: 1080, resolve: "proxy" });
+  // The URL parser drops http's own port, 80, so ":80" and no port read the same.
+  expect(parseProxyUrl("HTTP://[::1]")).toEqual({ protocol: "http", host: "::1", port: 80, resolve: "proxy" });
+  expect(parseProxyUrl("http://proxy.example:80")).toEqual({ protocol: "http", host: "proxy.example", port: 80, resolve: "proxy" });
   expect(parseProxyUrl("http://alice:s%40cret@proxy.example:3128")).toEqual({
     protocol: "http",
     host: "proxy.example",
@@ -24,6 +26,11 @@ test("parseProxyUrl reads an http URL: the proxy always gets the host name", () 
     username: "alice",
     password: "s@cret",
   });
+});
+
+test("a user name with a colon is an error for an HTTP proxy: Basic login splits at the first colon", () => {
+  expect(parseProxyUrl("http://a%3Ab:pw@proxy.example:3128")).toBe("has a user name with a colon, which an HTTP proxy can't take");
+  expect(parseProxyUrl("http://alice:p%3Aw@proxy.example:3128")).toMatchObject({ username: "alice", password: "p:w" });
 });
 
 test("an HTTP proxy has none of SOCKS5's login rules: no made-up user name (#485), no 255-byte limit", () => {
@@ -149,4 +156,10 @@ test("a host with a space or a line break never reaches the proxy: it would add 
     expect(errorCode(e)).toBe(PROXY_ERROR);
   }
   expect(proxy.requests).toEqual([]);
+});
+
+test("a 403 for port 443 has no hint about port 443", async () => {
+  const proxy = await startProxy({ reply: "HTTP/1.1 403 Forbidden" });
+  const e = await open({ host: "irc.example.org", port: 443, tls: false }, proxy.port).catch((x: unknown) => x);
+  expect((e as Error).message).toBe("the proxy's rules do not allow this connection (HTTP 403)");
 });

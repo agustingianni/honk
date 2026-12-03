@@ -19,8 +19,7 @@ const MAX_HEAD_BYTES = 16 * 1024;
 
 /** The text of the refusals that say more than "refused", with the SOCKS5 words where they mean the same. */
 const REFUSALS: Record<number, string> = {
-  // Squid's default config: "http_access deny CONNECT !SSL_ports", and SSL_ports is 443.
-  403: `${REPLIES[2]} (HTTP 403). Many HTTP proxies, such as Squid, allow CONNECT only to port 443`,
+  403: `${REPLIES[2]} (HTTP 403)`,
   405: `${REPLIES[7]} (HTTP 405)`,
   501: `${REPLIES[7]} (HTTP 501)`,
   // gost answers 503 for a closed port and for a host it can't find (the proxy lab, #516).
@@ -48,6 +47,8 @@ export async function httpConnect(sock: Socket, proxy: ProxyServer, host: string
     if (!status) throw proxyError("the proxy does not speak HTTP");
     const code = Number(status[1]);
     if (code === 407) throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
+    // Squid's default config: "http_access deny CONNECT !SSL_ports", and SSL_ports is 443.
+    if (code === 403 && port !== 443) throw proxyError(`${REFUSALS[403]}. Many HTTP proxies, such as Squid, allow CONNECT only to port 443`);
     if (code < 200 || code > 299) throw proxyError(REFUSALS[code] ?? `the proxy refused the connection (HTTP ${code})`);
   } finally {
     reader.done();
