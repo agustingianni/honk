@@ -83,14 +83,21 @@ test("a proxy that says connected and then closes, as shadowsocks does for a clo
 test("through the same proxy, a TLS server names the proxy too, and gets no plain-text probe (#490)", async () => {
   // Says "connected" to any CONNECT and closes, so the TLS handshake after it fails.
   let connects = 0;
-  const optimistic = Bun.listen({
+  const optimistic = Bun.listen<{ got: number }>({
     hostname: "127.0.0.1",
     port: 0,
     socket: {
+      open: (s) => void (s.data = { got: 0 }),
+      // By the byte count, as a chunk may hold part of a request: 3 bytes of greeting
+      // (version 5, one method, no login), then the CONNECT.
       data: (s, d) => {
-        if (d.length === 3) return void s.write(new Uint8Array([5, 0]));
-        connects++;
-        s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        const before = s.data.got;
+        s.data.got += d.length;
+        if (before < 3 && s.data.got >= 3) s.write(new Uint8Array([5, 0]));
+        if (before <= 3 && s.data.got > 3) {
+          connects++;
+          s.end(new Uint8Array([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+        }
       },
     },
   });

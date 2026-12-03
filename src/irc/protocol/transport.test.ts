@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createServer, type AddressInfo } from "node:net";
 import { TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { certNames, ConnectTimeoutError, errorCode, mayBePlainText, tcpTransport } from "./transport.ts";
 import { fakeSocks5 } from "./fakeSocks5.ts";
@@ -139,6 +140,23 @@ test("through a proxy, a hang-up during the TLS handshake is a proxy error, and 
     expect(mayBePlainText(e)).toBe(false);
   } finally {
     server.stop(true);
+    await proxy.stop();
+  }
+});
+
+test("through a proxy, a reset after the server sent TLS bytes keeps its code: the proxy did connect (#490)", async () => {
+  // The start of a TLS record, then a reset: the server spoke, so the proxy reached it.
+  const server = createServer((s) => {
+    s.on("error", () => {});
+    s.once("data", () => s.write(Buffer.from([0x16, 3, 3, 0, 40]), () => setTimeout(() => s.resetAndDestroy(), 20)));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const proxy = await fakeSocks5();
+  try {
+    const e = await openTls((server.address() as AddressInfo).port, `socks5://127.0.0.1:${proxy.port}`);
+    expect(errorCode(e)).toBe("ECONNRESET");
+  } finally {
+    server.close();
     await proxy.stop();
   }
 });

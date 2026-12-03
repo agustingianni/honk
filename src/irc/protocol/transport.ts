@@ -231,11 +231,13 @@ async function connectSocket(t: Target, signal: AbortSignal, secure: tls.Connect
   // handshake() checks for an abort; without TLS, open() does.
   if (!tlsOptions) return raw;
   // A proxy that says "connected" to every CONNECT closes here when it can't reach the
-  // server: the server sent nothing, so the error names the proxy and is no sign of a
-  // plain-text port (#490). WRONG_VERSION_NUMBER means the server's bytes came through.
+  // server. If the server sent nothing, the error names the proxy and is no sign of a
+  // plain-text port (#490). A byte from the server means the proxy did reach it.
+  const replied = raw.bytesRead;
   return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true).catch((e: unknown) => {
     const code = errorCode(e);
-    throw !signal.aborted && (code === "ECONNRESET" || code === "EPIPE") ? proxyError(PROXY_CLOSED_SILENTLY) : e;
+    const silent = raw.bytesRead === replied && (code === "ECONNRESET" || code === "EPIPE");
+    throw !signal.aborted && silent ? proxyError(PROXY_CLOSED_SILENTLY) : e;
   });
 }
 
