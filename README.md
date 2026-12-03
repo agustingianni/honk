@@ -1105,6 +1105,28 @@ checks still work.
   "servers": [{ "id": "libera", "host": "irc.libera.chat", "port": 6697, "nick": "goose" }] }
 ```
 
+A bouncer that listens without TLS on the SSH host's own loopback works the
+same way. Through the proxy, `localhost` is the SSH host, not your computer:
+
+```json
+{ "proxy": "socks5h://127.0.0.1:1080",
+  "servers": [{ "id": "soju", "host": "localhost", "port": 6667, "tls": false,
+                "nick": "goose", "password": "hunter2", "allowPlaintextPassword": true }] }
+```
+
+The password goes inside the SSH tunnel, and from there only to the bouncer on
+that machine, so it never crosses the network in plain text. honk can't see
+past the proxy, though: a proxy that forwards to another one in plain text
+would show the password. So honk still needs `allowPlaintextPassword`, and
+without it, the error says so:
+
+```text
+Not logging in to localhost:6667: without TLS, your password would go out in plain text.
+Through a proxy on this machine, such as ssh -D, localhost is the far machine's own loopback, so the password stays inside the tunnel unless the proxy sends it on in plain text.
+Turn TLS on, or, if it does not, add this to the server in your config, then start honk again:
+  "allowPlaintextPassword": true
+```
+
 If you can't use `ssh -D`, forward one port with `ssh -L`. This needs a pin:
 
 ```sh
@@ -1385,8 +1407,9 @@ To add a theme, put any Base16 or Base24 scheme file from that collection in
 `~/.config/honk/themes/kanagawa.yaml` is `"theme": "kanagawa"`. honk skips a
 file whose text would be hard to read on its background, and says why in
 `*status`. A theme whose accent colors or muted text stay hard to read on some
-background still loads, with one warning in `*status` that names that
-background and the slot to change.
+background, or whose text is hard to read on a row such as the selected one,
+still loads, with one warning in `*status` that names that background and the
+slot to change.
 
 ### Timestamps
 
