@@ -204,6 +204,8 @@
     .clips { grid-template-columns: minmax(0, 1fr); }
   }
   .clips figure { margin: 0; }
+  /* An odd clip out spans both columns. */
+  .clips figure:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .clips video {
     display: block;
     width: 100%;
@@ -336,6 +338,14 @@
         <source src="clips/pins.mp4" type="video/mp4">
       </video>
       <figcaption><strong>Keep your channels close.</strong> Pin them, jump with <kbd>Alt</kbd>+<kbd>1</kbd>, hide the rest. <a href="docs/using/pins/">Pinned buffers</a></figcaption>
+    </figure>
+    <figure>
+      <video controls muted loop playsinline preload="none" width="1400" height="820"
+        poster="clips/search.webp" aria-label="A recording of log search: results from every channel and DM, narrowed to one person, then one channel">
+        <source src="clips/search.webm" type="video/webm">
+        <source src="clips/search.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Find it again.</strong> <kbd>Ctrl</kbd>+<kbd>F</kbd> searches every channel and DM, even months back. <code>from:</code> and <code>in:</code> narrow it. <a href="docs/using/log/#search">Search</a></figcaption>
     </figure>
   </div>
 

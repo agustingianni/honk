@@ -13,7 +13,7 @@ for tool in vhs cwebp; do
 done
 
 if [ "$#" -eq 0 ]; then
-	set -- omnibox themes settings pins
+	set -- omnibox themes settings pins search
 fi
 
 mkdir -p dist/clips site/clips
