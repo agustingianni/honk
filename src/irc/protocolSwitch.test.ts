@@ -471,6 +471,82 @@ test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and
   expect(server().buffers["#other"]).toBeUndefined();
 });
 
+const SASL_HINT =
+  'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
+
+/** Connects with the NickServ method to a fakeircd whose NickServ is a network service. */
+async function startNickserv(setUp: (irc: FakeIrcd) => void = () => {}): Promise<void> {
+  await start(
+    { authMethod: "NickServ", password: "pw" },
+    {
+      irc: (i) => {
+        i.join("NickServ", "#services");
+        i.setWhoisLines("NickServ", ["313 :is a Network Service"]);
+        setUp(i);
+      },
+    },
+  );
+}
+
+/** Waits for honk's IDENTIFY and answers it with a 900. Returns the IDENTIFY line. */
+async function answerIdentify() {
+  const identify = await irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ");
+  irc.sendRaw(":fake.irc 900 $NICK goose!goose@fake.host goose :You are now logged in as goose");
+  return identify;
+}
+
+/** startNickserv, then the login and the autojoin. */
+async function nickservLogin(setUp?: (irc: FakeIrcd) => void): Promise<void> {
+  await startNickserv(setUp);
+  await answerIdentify();
+  await until(() => received("JOIN").length === 1);
+}
+
+/** A fakeircd setUp that offers sasl with this value, such as "sasl=EXTERNAL". */
+const saslCap = (cap: string) => (i: FakeIrcd) => {
+  i.withheldCaps.add("sasl");
+  i.extraCaps.push(cap);
+};
+
+const hints = () => texts(STATUS_BUFFER).filter((t) => t === SASL_HINT).length;
+
+test("the NickServ method on a server that offers SASL: *status suggests SASL, once per run", async () => {
+  await nickservLogin();
+  expect(hints()).toBe(1);
+  // A reconnect, as after sleep, does not say it again.
+  irc.received.length = 0;
+  irc.drop();
+  // The Session rejoins at the MOTD, before the 900: wait for the second login itself.
+  await answerIdentify();
+  await until(() => texts(STATUS_BUFFER).filter((t) => t === "Logged in to the account goose.").length === 2);
+  expect(hints()).toBe(1);
+});
+
+test("no SASL hint on a server that does not offer SASL", async () => {
+  await nickservLogin((i) => i.withheldCaps.add("sasl"));
+  expect(hints()).toBe(0);
+});
+
+test(`no SASL hint when the server's SASL has only EXTERNAL, which "sasl" can't use`, async () => {
+  await nickservLogin(saslCap("sasl=EXTERNAL"));
+  expect(hints()).toBe(0);
+});
+
+test(`a SASL hint when the server's list has a mechanism "sasl" uses`, async () => {
+  await nickservLogin(saslCap("sasl=EXTERNAL,SCRAM-SHA-256"));
+  expect(hints()).toBe(1);
+});
+
+test("a SASL hint on ergo, which offers znc.in/playback and znc.in/self-message but is no bouncer", async () => {
+  await nickservLogin((i) => i.extraCaps.push("znc.in/playback", "znc.in/self-message"));
+  expect(hints()).toBe(1);
+});
+
+test("no SASL hint behind a bouncer: its SASL logs you in to the bouncer, not to services", async () => {
+  await nickservLogin((i) => (i.bouncerNetId = "1"));
+  expect(hints()).toBe(0);
+});
+
 test("#513: a NickServ that is not a network service never gets the password, and *status says why", async () => {
   await start({ authMethod: "NickServ", password: "pw" }, { irc: (i) => i.join("NickServ", "#services") });
   await until(() => texts(STATUS_BUFFER).some((t) => t.includes("did not send your password")));
@@ -484,15 +560,7 @@ test("#513: a NickServ that is not a network service never gets the password, an
 });
 
 test("#152: NickServ identify goes out after 001, and autojoin waits for 900", async () => {
-  await start(
-    { authMethod: "NickServ", password: "pw" },
-    {
-      irc: (i) => {
-        i.join("NickServ", "#services");
-        i.setWhoisLines("NickServ", ["313 :is a Network Service"]);
-      },
-    },
-  );
+  await startNickserv();
   const identify = await irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ");
   expect(identify.params[1]).toBe("IDENTIFY goose pw");
   expect(irc.clientList()[0]!.registered).toBe(true);

@@ -264,6 +264,9 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
  * take your nick back shows none of them (#469).
  */
 const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
+/** For the NickServ method on a server that offers SASL (see hintSasl). */
+const SASL_HINT =
+  'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
 /** Why the NickServ method did not send your password (#513), as *status says it. */
 const IDENTIFY_SKIPPED: Record<IdentifySkipped, string> = {
   "not-a-service":
@@ -284,6 +287,8 @@ const QUIET_NUMERICS: ReadonlySet<string> = new Set([
 
 interface ServerControl {
   manualDisconnect: boolean;
+  /** The SASL hint for the NickServ method showed in this run (see hintSasl). */
+  saslHinted: boolean;
   /** Called once at the next login: set for a server picked on the welcome screen. See runFromWelcome. */
   afterLogin?: () => void;
   /**
@@ -408,6 +413,7 @@ interface ClosedServer {
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
+    saslHinted: false,
     stayOff: false,
     fatalError: false,
     registered: false,
@@ -1835,10 +1841,23 @@ export class IrcManager {
         makeMessage("system", `Rejoined ${restored.join(", ")} (restored by the bouncer).`),
       );
     }
+    this.hintSasl(serverId, conn);
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     this.startMonitor(serverId, conn);
+  }
+
+  /**
+   * The NickServ method on a server where "authMethod": "sasl" could log in (see
+   * Session.offersSaslMethod): says once per run that SASL never sends the password to
+   * a nick (#513).
+   */
+  private hintSasl(serverId: string, conn: Connection): void {
+    const ctrl = this.getControl(serverId);
+    if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
+    ctrl.saslHinted = true;
+    this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
   }
 
   /**

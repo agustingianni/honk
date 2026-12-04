@@ -380,6 +380,11 @@ export interface JoinResult {
 /** Why an attempt ended when the server refused a password honk kept from passwordCommand (#429). */
 export const PASSWORD_READ_AGAIN = "the server refused the password, so honk runs the password command again";
 
+/** The mechanisms of "authMethod": "sasl", best first. */
+function saslMethod(account: string, password: string): Mechanism[] {
+  return [scram(account, password, { hash: "SHA-512" }), scram(account, password), plain(account, password)];
+}
+
 /**
  * The numerics of a WHOIS reply: the ones RFC 2812 lists, plus 276, 307, 310, 320, 330,
  * 335, 338, 378, 379 and 671 that servers add. 401 for no such nick, 318 at the end.
@@ -904,8 +909,22 @@ export class Session implements Disposable {
     const password = this.o.password;
     if (method === "saslExternal") return [external()];
     if (password === undefined || (method !== "sasl" && method !== "scram")) return undefined;
-    const scrams = [scram(this.account, password, { hash: "SHA-512" }), scram(this.account, password)];
-    return method === "scram" ? scrams : [...scrams, plain(this.account, password)];
+    const all = saslMethod(this.account, password);
+    return method === "scram" ? all.filter((m) => m.name.startsWith("SCRAM-")) : all;
+  }
+
+  /**
+   * True when "authMethod": "sasl" could log in here: the server offers sasl with no
+   * list (any mechanism may work), or lists one of its mechanisms. Names match as
+   * Registration matches them. False behind a Bouncer, whose SASL logs you in to the
+   * Bouncer, not to the network's services.
+   */
+  get offersSaslMethod(): boolean {
+    const value = this.caps.offered.get("sasl");
+    if (value === undefined || this.isBouncer) return false;
+    const listed = value.split(",").filter(Boolean);
+    // Only the names are read, so any account and password do.
+    return listed.length === 0 || saslMethod("x", "").some((m) => listed.includes(m.name));
   }
 
   /**
