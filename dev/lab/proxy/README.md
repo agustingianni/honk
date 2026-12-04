@@ -26,6 +26,18 @@ run at once.
 |                   | `127.0.0.1:17304`  | the same gost as an HTTP proxy, `-L http://:8080` |
 |                   | `127.0.0.1:17305`  | and with a login, user `alice`, password `s3cret` |
 | `3proxy`          | `127.0.0.1:17303`  | 3proxy, emulated on arm64 (amd64 image only)    |
+| `squid`           | `127.0.0.1:17310`  | Squid 6 as installed: CONNECT only to port 443  |
+| `squid-open`      | `127.0.0.1:17311`, `[::1]:17322` | Squid with the IRC ports in `SSL_ports` |
+| `squid-auth`      | `127.0.0.1:17312`  | `squid-open` with user `alice`, password `s3cret` |
+| `tinyproxy`       | `127.0.0.1:17313`  | tinyproxy 1.11 as installed: any port           |
+| `tinyproxy-443`   | `127.0.0.1:17314`  | tinyproxy with `ConnectPort 443` and `563`, as Debian ships it |
+| `tinyproxy-auth`  | `127.0.0.1:17315`  | tinyproxy with user `alice`, password `s3cret`  |
+| `privoxy`         | `127.0.0.1:17316`  | Privoxy 3.0 as installed: any port              |
+| `privoxy-tor`     | `127.0.0.1:17317`  | Privoxy with `forward-socks5t / tor:9050 .`     |
+| `3proxy-http`     | `127.0.0.1:17318`  | 3proxy's HTTP proxy, `proxy -46`                |
+| `apache`          | `127.0.0.1:17319`  | Apache 2.4 `mod_proxy_connect`: only 443 and 563 |
+| `apache-open`     | `127.0.0.1:17320`  | Apache with `AllowCONNECT` for the IRC ports     |
+| `mitmproxy`       | `127.0.0.1:17321`  | mitmproxy 10, which reads TLS as some company proxies do |
 
 The ergos and soju are on an internal Docker network with no published port.
 honk can reach them only through a proxy: without one, `ergo` is a name your
@@ -80,10 +92,20 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
   a pin, and an STS upgrade;
 - a closed port, in plain text and with TLS, and an unknown host behind the proxy.
 
-gost as an HTTP proxy (`bun check.ts "gost http"`) gets the same cases with
-`http://`, but the `socks5://` ones, since an HTTP proxy always gets the host
-name. Its "address" cases send the address in the CONNECT. It also gets the
-password cases, and soju with TLS and SASL.
+The HTTP proxies (gost, `squid-open`, `tinyproxy`, `privoxy`, `3proxy-http`,
+`apache-open`) get the same cases with `http://`, but the `socks5://` ones,
+since an HTTP proxy always gets the host name. Their "address" cases send the
+address in the CONNECT. Also for HTTP:
+
+- the password cases for gost, `squid-auth` and `tinyproxy-auth`;
+- Squid, tinyproxy with Debian's ports and Apache as installed refuse
+  CONNECT to 6697, and honk says that many proxies allow only port 443;
+- a proxy on `[::1]`, one that is down, one that never answers, and a
+  server's own `http://` proxy over the top-level one;
+- mitmproxy: TLS through it is a certificate error, and a pin does not match.
+  There is no plain-text case: mitmproxy reads a tunnel as HTTP or TLS, so
+  IRC in plain text stalls in it;
+- Privoxy in front of Tor, to the lab's onion, in plain text and with TLS.
 
 And once each:
 
@@ -135,6 +157,11 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
 
 - microsocks gives each thread 8 KB of stack on musl and crashes (exit 139) on
   its first connection on arm64. The Dockerfile raises it to 64 KB.
+- What the HTTP proxies answer when they can't reach the server: Squid 503,
+  Apache 503 for a closed port and 502 for an unknown host, mitmproxy 502,
+  tinyproxy "500 Unable to connect", Privoxy "500 Internal Privoxy Error".
+  3proxy says 200 for a closed port, then closes. tinyproxy answers a wrong
+  password with 401, not 407.
 - shadowsocks, Xray and 3proxy answer "connected" before they try the server. For a
   closed port or an unknown host they then close the connection, so honk can only say
   that the proxy closed it before the server said anything.

@@ -31,6 +31,14 @@ const REFUSALS: Record<number, string> = {
 };
 
 /**
+ * The reason phrase of a status line, to show: printable ASCII only, at most 60
+ * characters. tinyproxy says "Unable to connect", Privoxy "Internal Privoxy Error".
+ */
+function reason(text = ""): string {
+  return text.replace(/[^\x20-\x7e]/g, "").slice(0, 60).trim();
+}
+
+/**
  * Asks the HTTP proxy on `sock` to connect to `host` port `port`. Resolves when the
  * proxy answers 2xx; from then on the socket carries the IRC server's bytes. Rejects
  * with a PROXY_ERROR for a refusal, or the socket's own error.
@@ -45,12 +53,15 @@ export async function httpConnect(sock: Socket, proxy: ProxyServer, host: string
     const auth = login ? `Proxy-Authorization: Basic ${Buffer.from(`${proxy.username}:${proxy.password ?? ""}`).toString("base64")}\r\n` : "";
     sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${auth}\r\n`);
     const head = (await reader.readThrough("\r\n\r\n", MAX_HEAD_BYTES, "the proxy's answer is too long")).toString("latin1");
-    const status = /^HTTP\/1\.[01] (\d{3})/.exec(head);
+    const status = /^HTTP\/1\.[01] (\d{3})(?: ([^\r\n]*))?\r\n/.exec(head);
     if (!status) throw proxyError("the proxy does not speak HTTP");
     const code = Number(status[1]);
-    if (code === 407) throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
+    // tinyproxy answers a wrong password with 401, not 407.
+    if (code === 407 || code === 401) throw proxyError(login ? LOGIN_REFUSED : LOGIN_WANTED);
     if (code >= 200 && code <= 299) return;
-    const text = `${REFUSALS[code] ?? "the proxy refused the connection"} (HTTP ${code})`;
+    // A status honk has no words for keeps the proxy's own: "(HTTP 500 Unable to connect)".
+    const why = REFUSALS[code] ? "" : reason(status[2]);
+    const text = `${REFUSALS[code] ?? "the proxy did not connect to the server"} (HTTP ${code}${why && ` ${why}`})`;
     // Squid's default config: "http_access deny CONNECT !SSL_ports", and SSL_ports is 443.
     throw proxyError(code === 403 && port !== 443 ? `${text}. Many HTTP proxies, such as Squid, allow CONNECT only to port 443` : text);
   } finally {

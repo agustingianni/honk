@@ -29,6 +29,13 @@ test("parseProxyUrl reads an http URL: the proxy always gets the host name", () 
   });
 });
 
+test("a 401 counts as a login refusal: tinyproxy answers a wrong password with it", async () => {
+  const proxy = await startProxy({ reply: "HTTP/1.0 401 Unauthorized" });
+  const t = { host: "127.0.0.1", port: 6667, tls: false } as const;
+  expect(((await open(t, proxy.port, "alice:nope@").catch((x: unknown) => x)) as Error).message).toBe("the proxy refused the user name and password");
+  expect(((await open(t, proxy.port).catch((x: unknown) => x)) as Error).message).toBe("the proxy wants a user name and password: put them in the proxy URL");
+});
+
 test("a user name with a colon is an error for an HTTP proxy: Basic login splits at the first colon", () => {
   expect(parseProxyUrl("http://a%3Ab:pw@proxy.example:3128")).toBe("has a user name with a colon, which an HTTP proxy can't take");
   expect(parseProxyUrl("http://alice:p%3Aw@proxy.example:3128")).toMatchObject({ username: "alice", password: "p:w" });
@@ -107,7 +114,13 @@ test.each([
   ["HTTP/1.1 502 Bad Gateway", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 502)"],
   ["HTTP/1.1 503 Service Unavailable", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 503)"],
   ["HTTP/1.1 504 Gateway Timeout", "the proxy's connection timed out (HTTP 504)"],
-  ["HTTP/1.1 418 I'm a teapot", "the proxy refused the connection (HTTP 418)"],
+  // An answer honk has no words for: the proxy's own reason, as tinyproxy and Privoxy
+  // answer for a server they can't reach. Only printable ASCII, and at most 60 characters.
+  ["HTTP/1.1 500 Unable to connect", "the proxy did not connect to the server (HTTP 500 Unable to connect)"],
+  ["HTTP/1.1 500 Internal Privoxy Error", "the proxy did not connect to the server (HTTP 500 Internal Privoxy Error)"],
+  ["HTTP/1.1 418 \x1b[31mI'm a teapot\x07", "the proxy did not connect to the server (HTTP 418 [31mI'm a teapot)"],
+  [`HTTP/1.1 599 ${"x".repeat(100)}`, `the proxy did not connect to the server (HTTP 599 ${"x".repeat(60)})`],
+  ["HTTP/1.1 599", "the proxy did not connect to the server (HTTP 599)"],
   ["SSH-2.0-OpenSSH_9.6", "the proxy does not speak HTTP"],
 ])("a proxy that answers %p gives the error %p, and honk does not connect straight", async (reply, text) => {
   const irc = await startIrcd();
