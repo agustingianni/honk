@@ -233,7 +233,8 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
     params.push(query.after);
   }
 
-  const marked = match ? `highlight(message_fts, 0, '${HIT_START}', '${HIT_END}')` : "m.plain";
+  // plain is NULL when it is the same as text (see schema.ts, version 7).
+  const marked = match ? `highlight(message_fts, 0, '${HIT_START}', '${HIT_END}')` : "coalesce(m.plain, m.text)";
   const from = match
     ? "message_fts JOIN message m ON m.id = message_fts.rowid"
     : "message m";

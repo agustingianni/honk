@@ -123,6 +123,8 @@ if (!g.__ircHot) {
     ? { notices: [], off: "the demo keeps no log" }
     : openLog(defaultLogPath(), config.logs ?? DEFAULT_LOG_SETTINGS, {
         onError: (text) => manager.addAppNotice(text),
+        // Before the screen is drawn, which a long upgrade would leave blank.
+        onUpgrade: say,
       });
   const { log, notices: logNotices } = opened;
   // Writes the Lines still waiting, however honk exits. bun:sqlite is synchronous.

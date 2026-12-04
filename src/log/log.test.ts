@@ -22,7 +22,7 @@ import {
   type Log,
   openLog,
 } from "./log.ts";
-import { SCHEMA_VERSION } from "./schema.ts";
+import { prepare, SCHEMA_VERSION, userVersion } from "./schema.ts";
 import { tempDir } from "../testTempDir.ts";
 
 let dir: string;
@@ -113,6 +113,68 @@ test("logs: enabled false keeps no file", () => {
   expect(result.log).toBeUndefined();
   expect(result.off).toBe("logs.enabled is false in the config");
   expect(() => statSync(path)).toThrow();
+});
+
+/** A Log file at schema version 6, before the rebuild of version 7, with one Line. */
+function version6File() {
+  mkdirSync(join(dir, "honk"), { recursive: true });
+  const db = new Database(path, { create: true });
+  prepare(db, 6);
+  db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
+  db.run(
+    "INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain) VALUES (1, 1, 1, 'message', 'alice', 'hi', 'hi')",
+  );
+  db.close();
+}
+
+const versionOf = () => {
+  const db = new Database(path, { readonly: true });
+  try {
+    return userVersion(db);
+  } finally {
+    db.close();
+  }
+};
+
+test("the rebuild of version 7 waits for free disk, and says how much it needs", () => {
+  version6File();
+  const upgrading: string[] = [];
+  const result = openLog(path, DEFAULT_LOG_SETTINGS, {
+    pid: 1000,
+    clock: fakeClock(T),
+    freeBytes: () => 1_000,
+    onUpgrade: (text) => upgrading.push(text),
+  });
+  expect(result.log).toBeUndefined();
+  expect(result.notices).toHaveLength(1);
+  expect(result.notices[0]).toMatch(/^honk keeps no log this time: upgrading it needs [\d.]+ MB free, and the disk has 0\.0 MB\.$/);
+  expect(upgrading).toEqual([]);
+  expect(versionOf()).toBe(6);
+});
+
+test("the rebuild of version 7 says it runs, once, and keeps the Lines", () => {
+  version6File();
+  const upgrading: string[] = [];
+  const options = { pid: 1000, clock: fakeClock(T), onUpgrade: (text: string) => upgrading.push(text) };
+  const result = openLog(path, DEFAULT_LOG_SETTINGS, options);
+  opened.push(result.log!);
+  expect(upgrading).toEqual([`honk: upgrading the log in ${path}, once. This can take a minute.`]);
+  expect(versionOf()).toBe(SCHEMA_VERSION);
+  expect(search("hi")).toEqual(["hi"]);
+  result.log!.close();
+  opened.length = 0;
+  opened.push(openLog(path, DEFAULT_LOG_SETTINGS, options).log!);
+  expect(upgrading).toHaveLength(1);
+});
+
+test("a new file is made at the current version, with no word of an upgrade", () => {
+  const upgrading: string[] = [];
+  opened.push(
+    openLog(path, DEFAULT_LOG_SETTINGS, { pid: 1000, clock: fakeClock(T), onUpgrade: (t) => upgrading.push(t) }).log!,
+  );
+  expect(upgrading).toEqual([]);
+  expect(versionOf()).toBe(SCHEMA_VERSION);
 });
 
 test("a file from a newer honk is left alone and logging turns off", () => {
@@ -449,6 +511,20 @@ test("excluded Buffers are never logged, folded by the server's casemapping", ()
   log.add("oftc", { name: "#secret", kind: "channel" }, line("not secret here"));
   log.flush();
   expect(texts()).toEqual(["not secret here"]);
+});
+
+test("a Line keeps its text without formatting only when it has formatting", () => {
+  const { log } = open();
+  log.add("libera", honk, line("plain words"));
+  log.add("libera", honk, line("build \x0304failed\x03", { time: T + 1 }));
+  log.flush();
+  expect(rows("SELECT text, plain FROM message ORDER BY id")).toEqual([
+    { text: "plain words", plain: null },
+    { text: "build \x0304failed\x03", plain: "build failed" },
+  ]);
+  expect(search("words")).toEqual(["plain words"]);
+  expect(search("failed")).toEqual(["build \x0304failed\x03"]);
+  checkIndex();
 });
 
 test("search finds Chat lines without accents or formatting, and no Events", () => {

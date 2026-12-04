@@ -148,6 +148,55 @@ test("the upgrade to version 6 keeps every Line, and search still finds them", (
   expect(() => add(T + 4000, "message", "alice", "again", "m1")).toThrow("UNIQUE");
 });
 
+test("the upgrade to version 7 keeps plain only where it differs from text, and search finds the same Lines", () => {
+  const db = new Database(":memory:");
+  prepare(db, 6);
+  db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
+  db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
+  const T = Date.parse("2026-11-27T12:00:00Z");
+  const add = (ts: number, kind: string, text: string, plain: string, redacted: number | null = null) =>
+    db.run(
+      `INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain, msgid, redacted_at)
+       VALUES (1, ?, 1, ?, 'alice', ?, ?, ?, ?)`,
+      [ts, kind, text, plain, `m${ts}`, redacted],
+    );
+  add(T, "message", "the build is green", "the build is green");
+  // "failed" in red: \x03 starts a color, 04 is red.
+  add(T + 1000, "message", "build \x0304failed\x03", "build failed");
+  add(T + 2000, "join", "", "");
+  add(T + 3000, "message", "a deleted build secret", "a deleted build secret", T + 3500);
+  const before = db.query("SELECT * FROM message ORDER BY id").all() as Record<string, unknown>[];
+
+  prepare(db, 7);
+  expect(userVersion(db)).toBe(7);
+  const after = db.query("SELECT * FROM message ORDER BY id").all() as Record<string, unknown>[];
+  expect(after.map((r) => r.plain)).toEqual([null, "build failed", null, null]);
+  expect(after.map(({ plain: _, ...rest }) => rest)).toEqual(before.map(({ plain: _, ...rest }) => rest));
+
+  const found = (text: string) => {
+    const parsed = parseSearch(text);
+    if ("error" in parsed) throw new Error(parsed.error);
+    return searchLog(db, parsed.query, SEARCH_LIMIT).hits.map((h) => h.text.map((p) => p.text).join(""));
+  };
+  expect(found("build")).toEqual(["build failed", "the build is green"]);
+  expect(found("failed")).toEqual(["build failed"]);
+  expect(found("secret")).toEqual([]);
+  // A search with only a filter shows the text without formatting too.
+  expect(found("from:alice")).toEqual(["build failed", "the build is green"]);
+  db.run("INSERT INTO message_fts (message_fts) VALUES ('integrity-check')");
+
+  // The index still follows each change.
+  add(T + 4000, "notice", "build \x02fixed\x02", "build fixed");
+  add(T + 5000, "message", "build again", "build again");
+  expect(found("build")).toEqual(["build again", "build fixed", "build failed", "the build is green"]);
+  db.run("UPDATE message SET redacted_at = ? WHERE ts = ?", [T + 6000, T + 5000]);
+  db.run("DELETE FROM message WHERE ts = ?", [T]);
+  db.run("UPDATE message SET text = 'build (hidden)', plain = NULL WHERE ts = ?", [T + 4000]);
+  expect(found("build")).toEqual(["build (hidden)", "build failed"]);
+  expect(found("fixed")).toEqual([]);
+  db.run("INSERT INTO message_fts (message_fts) VALUES ('integrity-check')");
+});
+
 test("prepare refuses a file from a newer honk", () => {
   const db = new Database(":memory:");
   db.run(`PRAGMA user_version = ${SCHEMA_VERSION + 1}`);
