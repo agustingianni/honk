@@ -27,12 +27,15 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
       case "description":
         break;
       case "type": {
-        const ok =
-          rule === "integer" ? Number.isInteger(value)
-          : rule === "array" ? Array.isArray(value)
-          : rule === "object" ? typeof value === "object" && value !== null && !Array.isArray(value)
-          : typeof value === rule;
-        if (!ok) return [`${here}: type`];
+        const isType = (type: unknown) =>
+          type === "integer" ? Number.isInteger(value)
+          : type === "array" ? Array.isArray(value)
+          : type === "null" ? value === null
+          : type === "object" ? typeof value === "object" && value !== null && !Array.isArray(value)
+          : typeof value === type;
+        if (!(Array.isArray(rule) ? rule : [rule]).some(isType)) return [`${here}: type`];
+        // The other keywords say nothing about null.
+        if (value === null) return [];
         break;
       }
       case "enum":
@@ -200,6 +203,33 @@ describe("configSchema", () => {
     expect(check({ lagThreshold: true })).toEqual(["/lagThreshold: anyOf"]);
     expect(check({ timestamps: "HH:MM" })).toEqual(["/timestamps: enum"]);
     expect(check({ Theme: "nord" })).toEqual(["/Theme: unknown key"]);
+    // honk refuses null for these two.
+    expect(check({ servers: [{ host: "h", regainNick: null }] })).toEqual(["/servers/0/regainNick: type"]);
+    expect(check({ dcc: { enabled: null } })).toEqual(["/dcc/enabled: type"]);
+  });
+
+  test("null is fine where honk reads it as left out", () => {
+    const config = {
+      mouse: null,
+      joinPart: null,
+      logs: null,
+      lagThreshold: null,
+      images: { preview: null },
+      servers: [{ host: "h", altNicks: null, proxy: null, authMethod: null, images: { preview: null } }],
+    };
+    expect(check(config)).toEqual([]);
+    const path = join(tempDir("schema"), "config.json");
+    writeFileSync(path, JSON.stringify(config));
+    expect(() => loadConfig(["--config", path])).not.toThrow();
+  });
+
+  test("the patterns take what honk takes", () => {
+    const fingerprint = "6c ba 6d 22 7f 8c e5 31 e3 0c 5f 4a d0 47 89 39 83 1e 6b 58 63 4b a7 31 8d 43 ae 1b b3 f2 f2 a2 ";
+    const config = { proxy: " socks5h://127.0.0.1:9050", servers: [{ host: "h", tlsFingerprint: fingerprint }] };
+    expect(check(config)).toEqual([]);
+    const path = join(tempDir("schema"), "config.json");
+    writeFileSync(path, JSON.stringify(config));
+    expect(() => loadConfig(["--config", path])).not.toThrow();
   });
 
   test("a theme from the themes folder matches too, so the list is only a suggestion", () => {
@@ -227,5 +257,22 @@ describe("configSchema", () => {
     const serverKeys = (schema.properties.servers!.items as { properties: Schema }).properties;
     expect([...top].filter((k) => !(k in schema.properties))).toEqual([]);
     expect([...server].filter((k) => !(k in serverKeys))).toEqual([]);
+  });
+
+  test("the schema has every key of the logs, dcc and images objects", () => {
+    const source = readFileSync(join(import.meta.dir, "config.ts"), "utf-8");
+    const schema = configSchema() as { properties: Record<string, { properties: Schema }> };
+    for (const [name, reader] of [["logs", "readLogSettings"], ["dcc", "readDccSettings"], ["images", "readImageSettings"]] as const) {
+      const start = source.indexOf(`function ${reader}(`);
+      const body = source.slice(start, source.indexOf("\n}\n", start));
+      // Keys read as logs.enabled, and keys named in a loop: for (const key of ["enabled", "allowLan"]).
+      const keys = new Set([...body.matchAll(new RegExp(`\\b${name}\\.(\\w+)`, "g"))].map((m) => m[1]!));
+      for (const [, list] of body.matchAll(/for \(const key of \[([^\]]*)\]/g)) {
+        for (const [, key] of list!.matchAll(/"(\w+)"/g)) keys.add(key!);
+      }
+      expect(keys.size).toBeGreaterThan(1);
+      const known = schema.properties[name]!.properties;
+      expect({ name, missing: [...keys].filter((k) => !(k in known)) }).toEqual({ name, missing: [] });
+    }
   });
 });

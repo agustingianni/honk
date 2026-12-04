@@ -34,9 +34,28 @@ const command = (description?: string): Schema => ({
 const proxy = (description: string): Schema => ({
   type: "string",
   // JSON Schema patterns have no flag for case, so each letter takes both.
-  pattern: "^([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
+  // Spaces around the URL are fine: the URL parser drops them.
+  pattern: "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
   description,
 });
+/**
+ * `properties`, where each key in `keys` also takes null. The reader counts null as left
+ * out for these keys, so the editor must not underline it:
+ *
+ *   nullable({ mouse: { type: "boolean" } }, ["mouse"]) -> { mouse: { type: ["boolean", "null"] } }
+ */
+function nullable(properties: Record<string, Schema>, keys: readonly string[]): Record<string, Schema> {
+  const out = { ...properties };
+  for (const key of keys) {
+    const s = out[key];
+    if (!s) throw new Error(`nullable: no key "${key}"`);
+    out[key] = s.enum ? { ...s, enum: [...(s.enum as unknown[]), null] }
+      : s.anyOf ? { ...s, anyOf: [...(s.anyOf as Schema[]), { type: "null" }] }
+      : { ...s, type: [s.type, "null"] };
+  }
+  return out;
+}
+
 /** An object that takes only `properties`, so a misspelled key shows as an error. */
 const object = (description: string, properties: Record<string, Schema>, required?: string[]): Schema => ({
   type: "object",
@@ -46,11 +65,21 @@ const object = (description: string, properties: Record<string, Schema>, require
   additionalProperties: false,
 });
 
+/** The server keys whose reader counts null as left out. */
+const NULLABLE_SERVER_KEYS = ["altNicks", "highlights", "ignore", "onConnect", "proxy", "images", "authMethod"] as const;
+
+/** The top-level keys whose reader counts null as left out. "dcc" is one, but not its own keys. */
+const NULLABLE_KEYS = [
+  "servers", "notifications", "theme", "mouse", "ascii", "nickColumnMax", "pasteConfirmLines", "colorNamesInText",
+  "joinPart", "density", "timestamps", "logs", "keys", "highlights", "ctcpReplies", "countBotUnread", "title",
+  "ctcpTime", "linkCommand", "sendTyping", "lagThreshold", "dcc", "proxy", "images",
+] as const;
+
 function serverSchema(): Schema {
   return object(
     "One IRC server or bouncer.",
-    {
-      id: text('A short name for the server, such as "libera". The host when left out.'),
+    nullable({
+      id: text('A short name for the server, such as "libera". Its "name" when left out, else its host.'),
       name: text("The name the sidebar shows. The id when left out."),
       via: text('The bouncer this server goes through, such as "soju", shown next to its name.'),
       host: text('The server\'s host name or IP address, such as "irc.libera.chat".'),
@@ -84,17 +113,18 @@ function serverSchema(): Schema {
       }),
       tlsFingerprint: {
         type: "string",
-        pattern: "^([0-9A-Fa-f]{2}[:\\s]?){31}[0-9A-Fa-f]{2}$",
+        // honk drops every colon and space, so "6C BA ..." and a trailing space are fine too.
+        pattern: "^[\\s:]*([0-9A-Fa-f][\\s:]*){64}$",
         description: 'The SHA-256 fingerprint of the server\'s certificate, "6C:BA:...:F2:A2". It replaces the certificate checks, for a bouncer with a self-signed certificate.',
       },
       tlsServerName: text('The host name to check the certificate against, when it is not "host", such as "irc.libera.chat" behind "ssh -L".'),
       tlsCert: text('The path to a client certificate (PEM), for "authMethod": "saslExternal". Relative to the config file.'),
       tlsKey: text('The path to the private key of "tlsCert" (PEM).'),
       proxy: proxy('A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level "proxy", such as "socks5h://127.0.0.1:9050".'),
-      images: object('Image previews on this server. "off" turns them off here only.', {
+      images: object('Image previews on this server. "off" turns them off here only.', nullable({
         preview: oneOf(IMAGE_PREVIEW_MODES, '"click" (the default) loads an image only when you click it; "off" loads none.'),
-      }),
-    },
+      }, ["preview"])),
+    }, NULLABLE_SERVER_KEYS),
     ["host"],
   );
 }
@@ -126,7 +156,7 @@ export function configSchema(): Schema {
     title: "honk config",
     description: "The config file of honk, the terminal IRC client: ~/.config/honk/config.json.",
     type: "object",
-    properties: {
+    properties: nullable({
       $schema: text("The URL of this schema, for your editor."),
       servers: { type: "array", items: serverSchema(), description: "The servers honk knows." },
       notifications: {
@@ -185,11 +215,11 @@ export function configSchema(): Schema {
         passive: oneOf(DCC_PASSIVE, 'When a file you send goes by passive DCC: "auto" (the default) when your address is private, "always" or "never".'),
       }),
       proxy: proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
-      images: object("Previews of image links in messages.", {
+      images: object("Previews of image links in messages.", nullable({
         preview: oneOf(IMAGE_PREVIEW_MODES, '"click" (the default) loads an image only when you click it or type /preview; "off" loads none.'),
         protocol: oneOf(IMAGE_PROTOCOLS, 'How a preview draws pixels: "auto" (the default), "kitty", "sixel" or "blocks".'),
-      }),
-    },
+      }, ["preview", "protocol"])),
+    }, NULLABLE_KEYS),
     additionalProperties: false,
   };
 }

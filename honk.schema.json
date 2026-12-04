@@ -10,14 +10,17 @@
       "description": "The URL of this schema, for your editor."
     },
     "servers": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "type": "object",
         "description": "One IRC server or bouncer.",
         "properties": {
           "id": {
             "type": "string",
-            "description": "A short name for the server, such as \"libera\". The host when left out."
+            "description": "A short name for the server, such as \"libera\". Its \"name\" when left out, else its host."
           },
           "name": {
             "type": "string",
@@ -46,7 +49,10 @@
             "description": "Your nick on this server."
           },
           "altNicks": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string",
               "pattern": "^\\S+$"
@@ -106,7 +112,8 @@
               "sasl",
               "scram",
               "saslExternal",
-              "NickServ"
+              "NickServ",
+              null
             ],
             "description": "How to log in to your account: \"sasl\" (the default with a password), \"scram\", \"saslExternal\" (with \"tlsCert\" and \"tlsKey\") or \"NickServ\"."
           },
@@ -133,7 +140,10 @@
             "description": "Buffer names this server never writes to the log, such as [\"#secret\"]."
           },
           "highlights": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string",
               "pattern": "\\S"
@@ -141,14 +151,20 @@
             "description": "Words that make a channel line a mention on this server, like your nick does. They add to the top-level \"highlights\"."
           },
           "ignore": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             },
             "description": "Whose lines honk hides on this server: a nick or a nick!user@host mask, then the types, such as [\"spambot\", \"*!*@1.2.3.4 ctcp\"]."
           },
           "onConnect": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string",
               "pattern": "^/"
@@ -157,7 +173,7 @@
           },
           "tlsFingerprint": {
             "type": "string",
-            "pattern": "^([0-9A-Fa-f]{2}[:\\s]?){31}[0-9A-Fa-f]{2}$",
+            "pattern": "^[\\s:]*([0-9A-Fa-f][\\s:]*){64}$",
             "description": "The SHA-256 fingerprint of the server's certificate, \"6C:BA:...:F2:A2\". It replaces the certificate checks, for a bouncer with a self-signed certificate."
           },
           "tlsServerName": {
@@ -173,18 +189,25 @@
             "description": "The path to the private key of \"tlsCert\" (PEM)."
           },
           "proxy": {
-            "type": "string",
-            "pattern": "^([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
             "description": "A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level \"proxy\", such as \"socks5h://127.0.0.1:9050\"."
           },
           "images": {
-            "type": "object",
+            "type": [
+              "object",
+              "null"
+            ],
             "description": "Image previews on this server. \"off\" turns them off here only.",
             "properties": {
               "preview": {
                 "enum": [
                   "click",
-                  "off"
+                  "off",
+                  null
                 ],
                 "description": "\"click\" (the default) loads an image only when you click it; \"off\" loads none."
               }
@@ -210,6 +233,9 @@
             "osc777",
             "osc99"
           ]
+        },
+        {
+          "type": "null"
         }
       ],
       "description": "Desktop notifications for mentions and DMs. On unless false. \"osc9\", \"osc777\" or \"osc99\" forces that escape sequence, for a terminal honk can't detect."
@@ -287,38 +313,57 @@
         },
         {
           "type": "string"
+        },
+        {
+          "type": "null"
         }
       ],
       "description": "The color theme, such as \"nord\". A theme file in ~/.config/honk/themes/ adds its own name. Default: \"tokyo-night\"."
     },
     "mouse": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."
     },
     "ascii": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Draw only ASCII symbols. When left out, honk decides from TERM."
     },
     "nickColumnMax": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 8,
       "maximum": 32,
       "description": "The most cells the nick column takes. 16 when left out."
     },
     "pasteConfirmLines": {
-      "type": "integer",
+      "type": [
+        "integer",
+        "null"
+      ],
       "minimum": 0,
       "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks."
     },
     "colorNamesInText": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Draw the nicks and channel names in a message in their colors. True when left out."
     },
     "joinPart": {
       "enum": [
         "all",
         "smart",
-        "none"
+        "none",
+        null
       ],
       "description": "Which join, part and quit lines a channel shows: \"all\" (the default), \"smart\" (only of people who talked in the last 10 minutes) or \"none\"."
     },
@@ -326,7 +371,8 @@
       "enum": [
         "auto",
         "comfortable",
-        "compact"
+        "compact",
+        null
       ],
       "description": "A row of padding around the headers and bars: \"comfortable\" keeps it, \"compact\" drops it, \"auto\" (the default) drops it below 30 rows."
     },
@@ -335,12 +381,16 @@
         "HH:mm",
         "HH:mm:ss",
         "h:mm a",
-        "none"
+        "none",
+        null
       ],
       "description": "The time on each chat line. \"HH:mm\" when left out."
     },
     "logs": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "The log of your chats on disk.",
       "properties": {
         "enabled": {
@@ -368,7 +418,10 @@
       "additionalProperties": false
     },
     "keys": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See \"Keys\" in the README.",
       "properties": {
         "leader": {
@@ -749,7 +802,10 @@
       "additionalProperties": false
     },
     "highlights": {
-      "type": "array",
+      "type": [
+        "array",
+        "null"
+      ],
       "items": {
         "type": "string",
         "pattern": "\\S"
@@ -757,21 +813,31 @@
       "description": "Words that make a channel line a mention on every server, like your nick does, such as [\"honk\", \"deploy failed\"]."
     },
     "ctcpReplies": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."
     },
     "countBotUnread": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Count a bot's lines in the unread count. True when left out."
     },
     "title": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."
     },
     "ctcpTime": {
       "enum": [
         "utc",
-        "local"
+        "local",
+        null
       ],
       "description": "The time a CTCP TIME reply tells: \"utc\" (the default) or \"local\", which gives your time zone."
     },
@@ -792,12 +858,18 @@
         },
         {
           "const": false
+        },
+        {
+          "type": "null"
         }
       ],
       "description": "The command a clicked link opens with, such as [\"/usr/bin/open\", \"-a\", \"Safari\"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open."
     },
     "sendTyping": {
-      "type": "boolean",
+      "type": [
+        "boolean",
+        "null"
+      ],
       "description": "Send typing notices to the channel or DM you type in. Off when left out."
     },
     "lagThreshold": {
@@ -808,12 +880,18 @@
         },
         {
           "const": false
+        },
+        {
+          "type": "null"
         }
       ],
       "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never."
     },
     "dcc": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "DCC: files and chats that other people offer you. Off unless \"enabled\" is true, since accepting shows the sender your IP address.",
       "properties": {
         "enabled": {
@@ -863,18 +941,25 @@
       "additionalProperties": false
     },
     "proxy": {
-      "type": "string",
-      "pattern": "^([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://",
       "description": "A SOCKS5, HTTP or HTTPS proxy URL that every server without its own \"proxy\" connects through, such as \"socks5h://127.0.0.1:9050\" for Tor."
     },
     "images": {
-      "type": "object",
+      "type": [
+        "object",
+        "null"
+      ],
       "description": "Previews of image links in messages.",
       "properties": {
         "preview": {
           "enum": [
             "click",
-            "off"
+            "off",
+            null
           ],
           "description": "\"click\" (the default) loads an image only when you click it or type /preview; \"off\" loads none."
         },
@@ -883,7 +968,8 @@
             "auto",
             "kitty",
             "sixel",
-            "blocks"
+            "blocks",
+            null
           ],
           "description": "How a preview draws pixels: \"auto\" (the default), \"kitty\", \"sixel\" or \"blocks\"."
         }
