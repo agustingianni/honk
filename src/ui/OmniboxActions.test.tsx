@@ -9,7 +9,7 @@ import { buffer, server as testServer } from "../testFixtures.ts";
 import type { ActiveBuffer, ServerState } from "../types.ts";
 import { theme } from "../theme.ts";
 import type { ComponentProps } from "react";
-import { Omnibox } from "./Omnibox.tsx";
+import { Omnibox, SEARCH_PAUSE_MS } from "./Omnibox.tsx";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
 
@@ -280,4 +280,41 @@ test("on a short screen, the slash command list scrolls inside the box, and the 
   lines = await render();
   const counter = lines.join("\n").match(/(\d+) of (\d+)/);
   expect(counter?.[1]).toBe(counter?.[2]);
+});
+
+/** Search mode with a Log that records each search it runs, as "from:<nick> <words>". */
+async function openSearch(initialSearch: string) {
+  const searched: string[] = [];
+  const logSearch = {
+    search: (q: { from?: string; words: { text: string }[] }) => {
+      searched.push(`from:${q.from ?? ""} ${q.words.map((w) => w.text).join(" ")}`.trim());
+      return { hits: [], more: false };
+    },
+    context: () => undefined,
+  };
+  const props = { ...omniboxProps([lab(false)], [], []), logSearch, initialSearch };
+  const { renderer, mockInput } = await testRender(<Omnibox {...props} />, { width: 80, height: 30 });
+  destroy = () => act(() => renderer.destroy());
+  return { searched, mockInput };
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test("search waits until typing pauses, so each half-typed nick doesn't read the whole Log", async () => {
+  const { searched, mockInput } = await openSearch("");
+  // One key every 20 ms, as a fast typist; each key is drawn, as on a real screen.
+  for (const key of "from:ogra_") {
+    await act(async () => {
+      await mockInput.typeText(key);
+      await wait(20);
+    });
+  }
+  expect(searched).toEqual([]);
+  await act(async () => wait(SEARCH_PAUSE_MS + 50));
+  expect(searched).toEqual(["from:ogra_"]);
+});
+
+test("search opened with a query shows its results at once", async () => {
+  const { searched } = await openSearch("grub");
+  expect(searched).toEqual(["from: grub"]);
 });

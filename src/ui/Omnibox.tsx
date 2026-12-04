@@ -161,6 +161,12 @@ export function resultRowsThatFit(screenHeight: number, top: number, headerLines
 const THEME_ACTION_LABEL = "Preferences: Color Theme...";
 /** How far back the active buffer is read to rank recent speakers first in "@" mode. */
 const RECENT_SPEAKER_SCAN = 300;
+/**
+ * How long typing must pause before search reads the Log. A search runs on the main
+ * thread, and a half-typed nick, such as "from:og" on the way to "from:ogra_", matches
+ * no Line: it reads every Chat line, about 250 ms in a Log of a million Lines.
+ */
+export const SEARCH_PAUSE_MS = 150;
 /** The omnibox row of search hit `id`. */
 const hitItemId = (id: number) => `hit-${id}`;
 /** Shown in search mode before anything is typed. */
@@ -440,9 +446,21 @@ export function Omnibox({
     setMode("theme");
     setQuery("");
   };
+  /**
+   * The query search reads: the typed one, once typing pauses for SEARCH_PAUSE_MS.
+   * Until then the last results stay on screen.
+   */
+  const [searchText, setSearchText] = useState(query);
+  useEffect(() => {
+    if (mode !== "search") return;
+    const timer = setTimeout(() => setSearchText(query), SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [mode, query]);
+  /** Search mode with `text`, searched at once: nothing is being typed. */
   const openSearch = (text: string) => {
     setMode("search");
     setQuery(text);
+    setSearchText(text);
   };
   const openChannels = (serverId: string, words: string) => {
     setMode("channels");
@@ -486,11 +504,12 @@ export function Omnibox({
   const searchResult = useMemo(() => {
     if (mode !== "search") return undefined;
     if ("off" in logSearch) return { error: `Search is off: ${logSearch.off}` };
-    if (!query.trim()) return { note: SEARCH_HELP };
-    const parsed = parseSearch(query);
+    // An emptied query shows the help at once.
+    if (!query.trim() || !searchText.trim()) return { note: SEARCH_HELP };
+    const parsed = parseSearch(searchText);
     if ("error" in parsed) return parsed;
     return logSearch.search(parsed.query);
-  }, [mode, query, logSearch]);
+  }, [mode, query, searchText, logSearch]);
 
   /** The search results as rows, cut to the omnibox's width. */
   const searchList = useMemo<ListView | undefined>(() => {
