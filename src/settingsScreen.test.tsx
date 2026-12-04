@@ -103,3 +103,34 @@ test("a paste while a list is open does not reach the filter", async () => {
   await app.screenUntil((s) => s.includes("on, with osc99"));
   expect(file().notifications).toBe("osc99");
 });
+
+test("a click on another row while a field is open closes the field", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await press("down", "down", "down", "enter");
+  const screen = await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt}`));
+  const y = screen.split("\n").findIndex((l) => l.includes("Density"));
+  await act(() => app.mockMouse.click(screen.split("\n")[y]!.indexOf("Density"), y));
+  // The filter is back, and the field did not move to Density.
+  await app.screenUntil((s) => s.includes("Search settings") && !s.includes(`Density ${glyphs.prompt}`));
+  await act(async () => app.mockInput.typeText("join"));
+  await app.screenUntil((s) => s.includes("Join part") && !s.includes("Nick column"));
+  expect(file()).toEqual({ servers: [] });
+});
+
+test("Esc closes an open list first, then the screen", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("join"));
+  await press("enter");
+  await app.screenUntil((s) => s.includes("every join, part and quit line"));
+  await app.escape();
+  const s = await app.screenUntil((x) => !x.includes("every join, part and quit line"));
+  // Only the list closed: the filter still has "join".
+  expect(s).toContain(`${glyphs.prompt} join`);
+  expect(s).toContain("Esc: close");
+  expect(s).not.toContain("Density");
+  await app.escape();
+  await app.screenUntil((x) => x.includes("Density"));
+  await app.escape();
+  await app.screenUntil((x) => !x.includes("Search settings"));
+  expect(file()).toEqual({ servers: [] });
+});
