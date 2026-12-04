@@ -3,6 +3,7 @@ import { useRenderer, useSelectionHandler } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardText, type CopyResult, type CopyText } from "../clipboard.ts";
 import { isUnmovedSelection } from "./Clickable.tsx";
+import { rowLines, selectedRows, selectionLog } from "./logCopy.ts";
 import { clamp } from "./panelWidths.ts";
 
 /** How long the status line shows how a copy went. */
@@ -74,14 +75,14 @@ function extendByCells(renderer: CliRenderer, selection: Selection, pane: Scroll
   // The end is on a row outside the chat, such as the header, or the selection
   // snaps to whole lines (a triple-click): no step on the row can change the text.
   if (y < top || y > top + pane.height - 1 || selection.behavior === "line") return false;
-  const before = selection.getSelectedText();
+  const before = copyKey(selection);
   // A drag may end past the pane, over the scrollbar or a side panel: start inside it.
   for (let col = clamp(x + step, left, right); col >= left && col <= right; col += step) {
     // An empty cell, such as past the end of a line, adds no text: skip it
     // without the move, which walks and copies the whole selection.
     if (!renderableAt(renderer, col, y)?.selectable) continue;
     moveFocus(renderer, pane, col, y);
-    if (selection.getSelectedText() !== before) return true;
+    if (copyKey(selection) !== before) return true;
   }
   if (selection.focus.x !== x) moveFocus(renderer, pane, x, y);
   return false;
@@ -105,11 +106,11 @@ async function extendByRows(
   const top = Math.trunc(pane.y);
   const bottom = top + pane.height - 1;
   const edge = step < 0 ? top : bottom;
-  const before = selection.getSelectedText();
+  const before = copyKey(selection);
   const moveTo = (row: number) => moveFocus(renderer, pane, x, row);
   // The selection was cleared or replaced, or the pane went away, while a press waited.
   const gone = () => renderer.getSelection() !== selection || pane.isDestroyed;
-  const changed = () => !gone() && selection.getSelectedText() !== before;
+  const changed = () => !gone() && copyKey(selection) !== before;
   for (let row = y + step; row >= top && row <= bottom; row += step) {
     moveTo(row);
     if (changed()) return true;
@@ -137,6 +138,67 @@ async function extendByRows(
   }
   if (selection.focus.y !== y) moveTo(y);
   return false;
+}
+
+/**
+ * What a copy of `selection` depends on: its first and last Line when it holds
+ * several (see selectionLog), else its text. A Shift+arrow press moves the end
+ * until this changes, so a press never stops inside a wrapped Line or on a divider.
+ */
+function copyKey(selection: Selection): string {
+  const rows = selectedRows(selection);
+  if (rows.length < 2) return selection.getSelectedText();
+  return `${rows.length} ${rowLines.get(rows[0]!)!.id} ${rowLines.get(rows.at(-1)!)!.id}`;
+}
+
+/** The start of a selection, as OpenTUI keeps it: an offset from a renderable, so it scrolls with it. */
+type Anchor = { renderable: Renderable; relativeX: number; relativeY: number };
+
+/** What fitToLines changed in a selection, to put back. */
+const widened = new WeakMap<Selection, { anchor: Anchor; behavior: Selection["behavior"] }>();
+
+/**
+ * Makes the highlight show what a copy takes. A selection of several Lines copies
+ * them whole, with their time and nick (see selectionLog): it turns to whole lines,
+ * from the top-left cell of its first Line to the bottom-right cell of its last.
+ * Back on one Line, its start and behavior are as they were.
+ */
+function fitToLines(renderer: CliRenderer, selection: Selection): void {
+  const pane = scrollBoxOf(selection);
+  // OpenTUI has no way to move the start of a selection, so this writes its
+  // private field. Without it, only the highlight misses the time and nick.
+  const anchor = (selection as unknown as { _anchor?: Partial<Anchor> })._anchor;
+  if (!pane || !(anchor?.renderable instanceof Renderable) || typeof anchor.relativeX !== "number") return;
+  const start = anchor as Anchor;
+  const rows = selectedRows(selection);
+  const saved = widened.get(selection);
+  if (rows.length < 2) {
+    if (!saved) return;
+    widened.delete(selection);
+    Object.assign(start, saved.anchor);
+    selection.behavior = saved.behavior;
+    moveFocus(renderer, pane, selection.focus.x, selection.focus.y);
+    return;
+  }
+  if (!saved) widened.set(selection, { anchor: { ...start }, behavior: selection.behavior });
+  selection.behavior = "line";
+  const first = rows[0]!;
+  const last = rows.at(-1)!;
+  const topLeft = { x: Math.trunc(first.x), y: Math.trunc(first.y) };
+  const bottomRight = { x: Math.trunc(last.x + last.width) - 1, y: Math.trunc(last.y + last.height) - 1 };
+  const { anchor: from, focus } = selection;
+  const down = from.y < focus.y || (from.y === focus.y && from.x <= focus.x);
+  // The start goes on its Line's row, so it scrolls with the Line: a drag may
+  // start outside the pane, such as on the header, which does not scroll.
+  Object.assign(
+    start,
+    down
+      ? { renderable: first, relativeX: 0, relativeY: 0 }
+      : { renderable: last, relativeX: Math.trunc(last.width) - 1, relativeY: Math.trunc(last.height) - 1 },
+  );
+  const to = down ? bottomRight : topLeft;
+  if (focus.x !== to.x || focus.y !== to.y) moveFocus(renderer, pane, to.x, to.y);
+  else renderer.updateSelection(renderableAt(renderer, to.x, to.y), to.x, to.y, { finishDragging: true });
 }
 
 /** True if the selection holds text: it moved, and some piece of it is not empty. */
@@ -186,7 +248,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   const copy = useCallback((): boolean => {
     const selection = renderer.getSelection();
     if (!selection || isUnmovedSelection(selection)) return false;
-    const text = clipboardText(selection.getSelectedText());
+    const text = clipboardText(selectionLog(selection) ?? selection.getSelectedText());
     if (!text) return false;
     const done: Promise<void> = (queue.current = queue.current.then(async () => {
       // Holding Shift+Down copies on each repeat: skip a copy that a newer one replaces.
@@ -198,7 +260,10 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   }, [renderer, copyText]);
 
   // OpenTUI sends this when the mouse button goes up after a selection.
-  useSelectionHandler(() => void copy());
+  useSelectionHandler((selection) => {
+    fitToLines(renderer, selection);
+    copy();
+  });
 
   useEffect(() => {
     // The chat pane to extend `selection` in, if it is still the selection and holds text.
@@ -229,7 +294,11 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
             if (!pane) return false;
             return rows ? extendByRows(renderer, selection, pane, step) : extendByCells(renderer, selection, pane, step);
           })
-          .then((moved) => void (moved && copy()))
+          .then((moved) => {
+            if (!moved) return;
+            fitToLines(renderer, selection);
+            copy();
+          })
           .catch(() => {});
         return;
       }

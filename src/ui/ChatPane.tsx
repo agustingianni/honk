@@ -35,6 +35,7 @@ import { PasteDialog } from "./PasteDialog.tsx";
 import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { hasText } from "./useSelectionCopy.ts";
+import { rowLines } from "./logCopy.ts";
 import { modeSegments } from "./modeLine.ts";
 import { NICK_COL_MAX_DEFAULT } from "../config.ts";
 import { andList } from "../notify.ts";
@@ -351,6 +352,8 @@ export const MessageRow = memo(function MessageRow({
   casemapping?: Casemapping;
 }) {
   const themeVersion = useThemeVersion(); // re-render when the theme changes
+  // So a copy of several Lines can find this row's Line. See selectionLog.
+  const rowRef = useCallback((box: BoxRenderable | null) => void (box && rowLines.set(box, msg)), [msg]);
   const mention = highlightMentions && Boolean(msg.isMention);
   const sender = msg.from ?? "";
   const senderColor = msg.isSelf ? theme.accent : nickColor(sender);
@@ -462,6 +465,7 @@ export const MessageRow = memo(function MessageRow({
   // continues down beside it.
   return (
     <box
+      ref={rowRef}
       width="100%"
       flexDirection="row"
       paddingLeft={1}

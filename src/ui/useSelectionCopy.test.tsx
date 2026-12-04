@@ -127,23 +127,37 @@ async function setup(
   return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, shiftArrow, renders, topLine, selected, notice: () => notice, loads: () => loads };
 }
 
+/** A copy with the time and nick of each log line left out: "14:00 <kai> line 2" -> "line 2". */
+const said = (copy: string | undefined) => copy?.replace(/^\d\d:\d\d <[^>]+> /gm, "") ?? "";
+
 /** Lets the copy's promise and the notice settle. */
 const settle = () => act(() => Promise.resolve());
 
 describe("copy on release", () => {
-  test("a drag from the time copies each message as the screen shows it, with the time and nick", async () => {
+  test("a drag over several Lines copies each one as a log line, a grouped one too", async () => {
     const h = await setup();
     await h.drag(h.cell("14:02"), h.cell("waves", 4));
     expect(h.copies).toEqual([
       [
-        "14:02 kai 0.9.8 adds renderer-wide selection colors",
-        // Grouped: the screen shows no time and no nick.
-        "café Привет 🎉 done",
+        "14:02 <kai> 0.9.8 adds renderer-wide selection colors",
+        // Grouped: the screen shows no time and no nick, the copy does.
+        "14:03 <kai> café Привет 🎉 done",
         "14:04 * fern waves",
       ].join("\n"),
     ]);
     // Characters, not UTF-16 units: the emoji counts once.
     expect(h.notice()).toEqual({ result: "copied", chars: [...h.copies[0]!].length });
+  });
+
+  test("a folded run of joins copies as the one line the screen shows", async () => {
+    const join = (id: string, nick: string, min: number): ChatMessage => ({
+      id, timestamp: at(min), timeFromServer: false, kind: "join", event: { nick, move: "join" }, text: `${nick} joined #honk`,
+    });
+    const h = await setup({ messages: [MESSAGES[0]!, join("j1", "ann", 3), join("j2", "ben", 3), join("j3", "cy", 4), MESSAGES[2]!] });
+    await h.drag(h.cell("0.9.8"), h.cell("waves", 4));
+    expect(h.copies).toEqual([
+      ["14:02 <kai> 0.9.8 adds renderer-wide selection colors", "14:03 -!- ann, ben, cy joined", "14:04 * fern waves"].join("\n"),
+    ]);
   });
 
   test("a drag inside one message copies only the selected part", async () => {
@@ -260,28 +274,49 @@ describe("keys with a selection", () => {
     expect(h.keys).toEqual([]);
   });
 
-  test("Shift+Down after a triple-click adds whole lines, and Shift+Up takes them away", async () => {
+  test("Shift+Down after a triple-click adds whole Lines as a log, and Shift+Up takes them away", async () => {
     const h = await setup();
     // "colors" is on the second row of kai's wrapped first message.
     await h.click(h.cell("colors", 2), 3);
     const line = "0.9.8 adds renderer-wide selection colors";
     expect(h.copies.at(-1)).toBe(line);
     await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    // The grouped Line gets its own time and nick too.
+    expect(h.copies.at(-1)).toBe(`14:02 <kai> ${line}\n14:03 <kai> café Привет 🎉 done`);
     await h.shiftArrow("down");
-    // The end stays in the text column, so the time and nick are not copied.
-    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done\nfern waves`);
+    expect(h.copies.at(-1)).toBe(`14:02 <kai> ${line}\n14:03 <kai> café Привет 🎉 done\n14:04 * fern waves`);
     await h.shiftArrow("up");
-    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    expect(h.copies.at(-1)).toBe(`14:02 <kai> ${line}\n14:03 <kai> café Привет 🎉 done`);
     expect(h.selected()).toBe(true);
     expect(h.keys).toEqual([]);
+  });
+
+  test("a selection of several Lines is highlighted from the pane's left edge, so the time and nick show as copied", async () => {
+    const h = await setup();
+    await h.click(h.cell("colors", 2), 3);
+    // One Line: only its text is highlighted.
+    expect(h.renderer.getSelection()!.getSelectedText()).toBe("0.9.8 adds renderer-wide selection colors");
+    await h.shiftArrow("down");
+    await h.shiftArrow("down");
+    // The highlighted cells, by row: the grouped Line has no time and nick on screen.
+    const rows = h.renderer.getSelection()!.getSelectedText().split("\n");
+    expect(rows.map((row) => row.replace(/ /g, ""))).toEqual([
+      "14:02kai0.9.8addsrenderer-wideselectioncolors",
+      "caféПривет🎉done",
+      "14:04*fernwaves",
+    ]);
+    // Back to one Line: only its text again, and so is the copy.
+    await h.shiftArrow("up");
+    await h.shiftArrow("up");
+    expect(h.renderer.getSelection()!.getSelectedText()).toBe("0.9.8 adds renderer-wide selection colors");
+    expect(h.copies.at(-1)).toBe("0.9.8 adds renderer-wide selection colors");
   });
 
   test("after a triple-click on a wrapped message's first row, one Shift+Down adds the next message", async () => {
     const h = await setup();
     await h.click(h.cell("renderer-wide"), 3);
     await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
+    expect(said(h.copies.at(-1))).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
   });
 
   test("Shift+Down at the bottom of the chat does nothing: no copy, and the input's text is not taken", async () => {
@@ -308,31 +343,27 @@ describe("keys with a selection", () => {
     const h = await setup({ messages: many });
     const firstLine = await h.topLine();
     await h.click(h.cell(`line ${firstLine}`), 3);
-    expect(h.copies.at(-1)).toBe(`line ${firstLine}`);
+    expect(said(h.copies.at(-1))).toBe(`line ${firstLine}`);
     const upTo = (n: number) => Array.from({ length: firstLine - n + 1 }, (_, i) => `line ${n + i}`).join("\n");
     await h.shiftArrow("up");
-    expect(h.copies.at(-1)).toBe(upTo(firstLine - 1));
+    expect(said(h.copies.at(-1))).toBe(upTo(firstLine - 1));
     // Past several screens to the first line. The start stays on its line though
     // the pane scrolled away from it.
-    while (h.copies.at(-1) !== upTo(1) && h.copies.length < 40) await h.shiftArrow("up");
-    expect(h.copies.at(-1)).toBe(upTo(1));
-    // Above line 1 is the day line, as a mouse drag would take it too.
-    const withDay = `Friday, November 27\n${upTo(1)}`;
-    await h.shiftArrow("up");
-    expect(h.copies.at(-1)).toBe(withDay);
-    // At the very top nothing changes, so nothing is copied again.
+    while (said(h.copies.at(-1)) !== upTo(1) && h.copies.length < 40) await h.shiftArrow("up");
+    expect(said(h.copies.at(-1))).toBe(upTo(1));
+    // Above line 1 is only the day line, which is no Line: nothing more to copy.
+    // The press scrolls up to see that, and back, over several renders.
     const copies = h.copies.length;
     await h.shiftArrow("up");
+    await h.renders(12);
     expect(h.copies.length).toBe(copies);
-    // Back down: the end leaves the day line, then line 1.
+    // Back down: line 1 goes.
     await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe(upTo(1));
-    await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe(upTo(2));
+    expect(said(h.copies.at(-1))).toBe(upTo(2));
     // On down past the start and the bottom edge: the pane scrolls down again.
     const pastStart = `line ${firstLine}\nline ${firstLine + 1}`;
-    while (h.copies.at(-1) !== pastStart && h.copies.length < 80) await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe(pastStart);
+    while (said(h.copies.at(-1)) !== pastStart && h.copies.length < 80) await h.shiftArrow("down");
+    expect(said(h.copies.at(-1))).toBe(pastStart);
   });
 
   test("Shift+Up past the 100 drawn rows draws more above, and the start stays on its line", async () => {
@@ -341,8 +372,8 @@ describe("keys with a selection", () => {
     const h = await setup({ messages: many });
     const firstLine = await h.topLine();
     await h.click(h.cell(`line ${firstLine}`), 3);
-    while (!h.copies.at(-1)!.startsWith("line 1\n") && h.copies.length < 200) await h.shiftArrow("up");
-    const got = h.copies.at(-1)!.split("\n");
+    while (!said(h.copies.at(-1)).startsWith("line 1\n") && h.copies.length < 200) await h.shiftArrow("up");
+    const got = said(h.copies.at(-1)).split("\n");
     expect(got).toEqual(Array.from({ length: firstLine }, (_, i) => `line ${i + 1}`));
   }, 30_000);
 
@@ -355,9 +386,9 @@ describe("keys with a selection", () => {
     const h = await setup({ messages: newer, older });
     const top = /newer \d+/.exec(h.screen.find((row) => /newer \d+/.test(row))!)![0];
     await h.click(h.cell(top), 3);
-    while (!h.copies.at(-1)!.includes("older 8") && h.copies.length < 80) await h.shiftArrow("up");
+    while (!said(h.copies.at(-1)).includes("older 8") && h.copies.length < 80) await h.shiftArrow("up");
     expect(h.loads()).toBeGreaterThan(0);
-    const got = h.copies.at(-1)!.split("\n");
+    const got = said(h.copies.at(-1)).split("\n");
     expect(got[0]).toBe("older 8");
     expect(got.at(-1)).toBe(top);
     expect(got).toContain("newer 0");
@@ -375,12 +406,35 @@ describe("keys with a selection", () => {
     const startLine = await h.topLine();
     expect(startLine).toBeLessThan(30);
     await h.click(cellOf(h.captureCharFrame().split("\n"), `line ${startLine}`, 0, 0), 3);
-    expect(h.copies.at(-1)).toBe(`line ${startLine}`);
-    while (!h.copies.at(-1)!.endsWith("line 130") && h.copies.length < 150) await h.shiftArrow("down");
-    const got = h.copies.at(-1)!.split("\n");
+    expect(said(h.copies.at(-1))).toBe(`line ${startLine}`);
+    while (!said(h.copies.at(-1)).endsWith("line 130") && h.copies.length < 150) await h.shiftArrow("down");
+    const got = said(h.copies.at(-1)).split("\n");
     expect(got[0]).toBe(`line ${startLine}`);
     expect(got).toHaveLength(130 - startLine + 1);
   }, 60_000);
+
+  test("a drag from the header over several Lines keeps its start on the first Line while Shift+Down scrolls", async () => {
+    const h = await setup({ messages: lines(30), inputFocused: true });
+    // PageUp, so Shift+Down at the bottom edge has to scroll. The page slides over
+    // several frames: wait until it stops.
+    await act(async () => h.mockInput.pressKey("\x1b[5~"));
+    let first = await h.topLine();
+    for (let i = 0, last = -1; i < 50 && first !== last; i++) {
+      last = first;
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      first = await h.topLine();
+    }
+    // From the channel name in the header down to the second Line on the screen.
+    const screen = h.captureCharFrame().split("\n");
+    await h.drag(cellOf(screen, "#honk", 0, 0), cellOf(screen, `line ${first + 1}`, 0, 2));
+    const start = said(h.copies.at(-1)).split("\n")[0]!;
+    while (!said(h.copies.at(-1)).endsWith("line 30") && h.copies.length < 40) await h.shiftArrow("down");
+    const got = said(h.copies.at(-1)).split("\n");
+    // More Lines than the pane shows: it scrolled.
+    expect(got.length).toBeGreaterThan(15);
+    expect(got[0]).toBe(start);
+    expect(got.at(-1)).toBe("line 30");
+  });
 
   test("a held Shift+Up at the edge does not pile up presses", async () => {
     const many = lines(30);
@@ -392,7 +446,7 @@ describe("keys with a selection", () => {
       for (let i = 0; i < 10; i++) h.mockInput.pressArrow("up", { shift: true });
     });
     await h.renders(10);
-    const got = h.copies.at(-1)!.split("\n");
+    const got = said(h.copies.at(-1)).split("\n");
     expect(got.length).toBeLessThanOrEqual(3);
     expect(got.length).toBeGreaterThan(1);
   });
@@ -452,6 +506,17 @@ describe("keys with a selection", () => {
     expect(h.copies.at(-1)).toBe("adds ");
   });
 
+  test("Shift+Right and Shift+Left on a selection of several Lines do nothing: it is whole Lines", async () => {
+    const h = await setup();
+    await h.drag(h.cell("selection"), h.cell("café", 1));
+    const log = "14:02 <kai> 0.9.8 adds renderer-wide selection colors\n14:03 <kai> café Привет 🎉 done";
+    expect(h.copies).toEqual([log]);
+    await h.shiftArrow("right");
+    await h.shiftArrow("left");
+    expect(h.copies).toEqual([log]);
+    expect(h.selected()).toBe(true);
+  });
+
   test("Shift+Right after a triple-click does nothing: the selection is whole lines", async () => {
     const h = await setup();
     await h.click(h.cell("waves"), 3);
@@ -471,12 +536,16 @@ describe("keys with a selection", () => {
     expect(h.renderer.getSelection()?.focus.y).toBe(h.cell("exe").y);
   });
 
-  test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
+  test("Shift+Down after a drag adds the next Line, and Shift+Up puts back the start of the drag", async () => {
     const h = await setup();
     await h.drag(h.cell("selection"), h.cell("selection", 4));
     expect(h.copies.at(-1)).toBe("selec");
     await h.shiftArrow("down");
-    expect(h.copies.at(-1)).toBe("selection colors\ncafé ");
+    // Now it holds two Lines: both are copied whole, as a log.
+    expect(said(h.copies.at(-1))).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
+    await h.shiftArrow("up");
+    // One Line again: the start of the drag is back where it was.
+    expect(h.copies.at(-1)).toBe("selection colors");
   });
 
   test("any other key clears the selection and then does its normal job", async () => {
