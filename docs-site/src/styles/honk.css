@@ -1,0 +1,42 @@
+/* The colors of the landing page (site/index.html): Tokyo Night in the dark theme,
+   Tokyo Night Day's blue in the light one. Text stays in Starlight's fonts, which
+   read better in long pages; headings and code use the landing page's monospace. */
+:root {
+  --sl-font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sl-color-accent-low: #2a3150;
+  --sl-color-accent: #7aa2f7;
+  --sl-color-accent-high: #c0d4ff;
+  --sl-color-white: #e2e8ff;
+  --sl-color-gray-1: #c0caf5;
+  --sl-color-gray-2: #a9b1d6;
+  --sl-color-gray-3: #868db4;
+  --sl-color-gray-4: #565f89;
+  --sl-color-gray-5: #3b4261;
+  --sl-color-gray-6: #1f2335;
+  --sl-color-black: #1a1b26;
+  --sl-color-bg-nav: #13141c;
+  --sl-color-bg-sidebar: #13141c;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #d5e2fb;
+  --sl-color-accent: #2e7de9;
+  --sl-color-accent-high: #1a3f7a;
+  --sl-color-white: #1a1b26;
+  --sl-color-gray-1: #343b58;
+  --sl-color-gray-2: #4c5373;
+  --sl-color-gray-3: #6172b0;
+  --sl-color-gray-4: #8990b3;
+  --sl-color-gray-5: #c4c8da;
+  --sl-color-gray-6: #e1e2e7;
+  --sl-color-gray-7: #eef0f6;
+  --sl-color-black: #ffffff;
+  --sl-color-bg-nav: #f4f5f9;
+  --sl-color-bg-sidebar: #f4f5f9;
+}
+
+.site-title,
+.sl-markdown-content :is(h1, h2, h3),
+h1#_top {
+  font-family: var(--sl-font-mono);
+}

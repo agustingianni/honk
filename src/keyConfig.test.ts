@@ -45,7 +45,7 @@ test("the names @opentui/keymap reads: option, meta, control, pgup, plus", () =>
 
 test("each refusal says what is wrong", () => {
   expect(refusal([])).toBe('"keys" must be an object, such as {"closeBuffer": ["ctrl+g"]}');
-  expect(refusal({ closeBufer: [] })).toBe('"keys.closeBufer" is not an action. Did you mean "closeBuffer"? See "Keys" in the README');
+  expect(refusal({ closeBufer: [] })).toBe('"keys.closeBufer" is not an action. Did you mean "closeBuffer"? See https://agustingianni.github.io/honk/docs/using/keys/#change-the-keys');
   expect(refusal({ closeBuffer: [1] })).toBe('"keys.closeBuffer" must be a list of keys, such as ["ctrl+g"], or "none" for no key');
   expect(refusal({ closeBuffer: "hyper+w" })).toBe('"keys.closeBuffer" has "hyper+w", which honk does not take yet: Super, Cmd and Hyper reach honk only in a terminal with the kitty keyboard protocol');
   expect(refusal({ closeBuffer: "alt+wat" })).toBe('"keys.closeBuffer" has "alt+wat", which is not a key. Write keys such as "alt+w" or "ctrl+shift+up"');

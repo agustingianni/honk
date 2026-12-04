@@ -1,0 +1,14 @@
+{
+  "name": "honk-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro dev",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro build",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 bun --bun astro preview"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.43.1",
+    "astro": "7.4.12"
+  }
+}

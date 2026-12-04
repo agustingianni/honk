@@ -2,6 +2,7 @@
 // takes over the terminal.
 
 import { isIrcUrl, parseConnectArgs } from "./connectTarget.ts";
+import { DOCS_URL } from "./docsUrl.ts";
 
 export type CliAction =
   | { kind: "help" }
@@ -87,7 +88,7 @@ Environment:
                           names it instead of replacing honk (the Docker
                           image sets it to docker pull)
 
-More: https://github.com/agustingianni/honk#readme`;
+More: ${DOCS_URL}`;
 
 export function unknownCommandText(word: string): string {
   return `honk: unknown command "${word}". The commands are: ${COMMANDS.join(", ")}. Run honk --help for more.`;

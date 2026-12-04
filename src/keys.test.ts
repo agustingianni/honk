@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { docsPage } from "./docsPages.ts";
 import { glyphs } from "./ui/glyphs.ts";
 import {
   ACTIONS,
@@ -202,8 +202,8 @@ test("the config refuses every key opentui's input uses, but the three honk's ac
   renderer.destroy();
 });
 
-test("the README names every default key", () => {
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+test("the Keys page names every default key", () => {
+  const readme = docsPage("using/keys");
   const pins = new Set<string>(PIN_ACTIONS);
   const missing = ACTIONS.filter((action) => !pins.has(action) && !readme.includes(keyName(action)!));
   expect(missing).toEqual([]);
@@ -229,9 +229,11 @@ test("with caps lock, Alt+W arrives as \"W\" with Shift, so it is not \"alt+w\",
   expect(matches(parseKeypress("\x1bw")!, "closeBuffer")).toBe(true);
 });
 
-test("the README lists every action name for the config", () => {
-  const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
-  const table = readme.slice(readme.indexOf("#### Change the keys"));
+test("the Keys page lists every action name for the config", () => {
+  const page = docsPage("using/keys");
+  const start = page.search(/^## Change the keys$/m);
+  expect(start).toBeGreaterThan(-1);
+  const table = page.slice(start);
   const pins = new Set<string>(PIN_ACTIONS);
   const missing = ACTIONS.filter((action) => !pins.has(action) && !table.includes(`| \`${action}\` |`));
   expect(missing).toEqual([]);

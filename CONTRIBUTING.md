@@ -49,10 +49,113 @@ The tests start fakeircd, a small IRC server for tests, on a free port. To try
 honk against it by hand, run `bun run fakeircd --port 6667`. It also uses the
 next port, 6668.
 
-The [Development](README.md#development) section of the README lists the other
-commands, such as the build and the theme tools. [GLOSSARY.md](GLOSSARY.md)
+[Development](#development) below lists the other commands, such as the
+build and the theme tools. [GLOSSARY.md](GLOSSARY.md)
 explains the words the code uses, and [docs/adr/](docs/adr/) records the larger
 design decisions.
+
+## Website and docs
+
+The website has two parts, and the `pages` workflow publishes both to
+https://agustingianni.github.io/honk/ after a push to `main` that changes
+either one:
+
+- The landing page is the plain HTML in `site/`. `site/install.sh` is the
+  install script.
+- The docs are a [Starlight](https://starlight.astro.build) site in `docs-site/`,
+  published under `/honk/docs/`. Each page is a Markdown file in
+  `docs-site/src/content/docs/`, and the sidebar is in `docs-site/astro.config.mjs`.
+
+A change that users can see updates its docs page in the same pull request.
+Tests read the pages: they check that the Keys page names every key, that each
+JSON example is a valid config, and that every link honk prints (`docsUrl` in
+`src/docsUrl.ts`) names a page and a heading that exist.
+
+To see the docs as you edit them:
+
+```sh
+cd docs-site
+bun install
+bun run dev         # http://localhost:4321/honk/docs/
+```
+
+The recording on the website comes from `scripts/demo.tape`. To record it
+again after a UI change, install [VHS](https://github.com/charmbracelet/vhs)
+and run `bun run record-demo`. It writes `site/demo.mp4`, `site/demo.webm`
+and `site/demo.png`.
+
+## Development
+
+```sh
+bun install
+bun run dev         # run with hot reload
+bun run demo        # run the offline demo
+bun run typecheck
+bun run build       # binary for this machine in dist/honk
+bun run release     # binaries for every platform in dist/
+```
+
+The built-in themes are listed in `src/themes/catalog.json`. To choose them by
+looking at each one in the demo, run `bun run review-themes` (y keeps a theme, n
+leaves it out). After you edit `catalog.json` by hand, run
+`bun run fetch-themes`. Both commands rewrite `src/themes/schemes/`,
+`bundled.ts` and `SOURCE.md`; commit those files.
+
+## Testing on Linux
+
+`scripts/test-linux.sh` runs the Linux binaries and `install.sh` in Docker, on
+Alpine, Debian, Ubuntu, Fedora and Arch Linux, for x64 and arm64 (Arch Linux
+on x64 only). In each
+container it installs honk with `install.sh` and runs `honk --demo`.
+
+```sh
+bun run release
+sh scripts/test-linux.sh               # every distro
+sh scripts/test-linux.sh alpine:3.20   # one image
+```
+
+`scripts/test-docker-image.sh` runs `honk --demo` in the Docker image with the
+hardening flags from [Run with Docker](https://agustingianni.github.io/honk/docs/start/docker/), and checks that it
+draws the demo, writes no file, and stops cleanly. To build the image for this
+machine's CPU and test it:
+
+```sh
+bun run build
+arch=$(docker version -f '{{.Server.Arch}}')   # amd64 or arm64
+cpu=$([ "$arch" = amd64 ] && echo x64 || echo arm64)
+mkdir -p "dist/docker/$arch"
+cp dist/honk "node_modules/@opentui/core-linux-$cpu/libopentui.so" "dist/docker/$arch/"
+docker build -t honk-test .
+sh scripts/test-docker-image.sh honk-test
+```
+
+This needs a Linux `dist/honk`. On a Mac, `bun run release` builds the Linux
+binaries: copy `dist/honk-linux-arm64` to `dist/docker/arm64/honk` instead.
+
+## Releasing
+
+[release-please](https://github.com/googleapis/release-please) keeps a pull
+request open, such as "chore(main): release 0.3.0", that sets the next version in
+`package.json` and adds its section to `CHANGELOG.md`. It writes both from the
+commit messages, which follow [Conventional Commits](https://www.conventionalcommits.org):
+`feat:` bumps the minor version, `fix:` the patch version. See AGENTS.md.
+
+To release, edit the changelog in that pull request if you like, and merge it.
+The release-please workflow then tags the merge commit, builds the binaries,
+runs `scripts/test-linux.sh` on an x64 and an arm64 runner, and only if every
+distro passes, signs the binaries, attaches them to the GitHub release, and
+publishes it. Until then the release is a draft, so `install.sh` and the update
+check don't see it.
+
+Next to that, the workflow puts the same binaries into the Docker image, runs
+`scripts/test-docker-image.sh` on both runners, and pushes the image to
+`ghcr.io` under its version tag. Once the release is public, it moves the tag
+of its minor version (`0.3` for 0.3.1) and `latest` too, if this is the newest release. A problem with the
+image never holds back the binaries.
+
+The first push creates the package as private. Make it public once: on GitHub,
+open the package from the repository's Packages, then Package settings, then
+Change visibility.
 
 ## Pull requests
 

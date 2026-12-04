@@ -2,6 +2,7 @@
 // sending Alt.
 
 import { actionFor, does, formatKey, isMac, keyName, leaderKeyName, parseKey } from "./keys.ts";
+import { docsUrl } from "./docsUrl.ts";
 
 /**
  * What a Mac terminal types for Option keys, when the terminal does not send Option
@@ -57,6 +58,6 @@ export function optionKeyHint(typed: string): string | undefined {
     : `Or use the omnibox${omnibox ? ` (${omnibox})` : ""}.`;
   return (
     `"${typed}" is what ${key} types when the terminal does not send Option as Alt. ` +
-    `To ${does(action)} with ${key}, see "Option on macOS" in the README. ${instead}`
+    `To ${does(action)} with ${key}, see ${docsUrl("using/keys/#option-on-macos")}. ${instead}`
   );
 }

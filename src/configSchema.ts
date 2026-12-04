@@ -17,6 +17,7 @@ import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { DEFAULT_LOG_SETTINGS } from "./log/log.ts";
 import { allOrNull, bool, choice, command, nonBlank, object, orNull, proxy, type Schema, text, words } from "./schemaParts.ts";
 import { SETTINGS, type Setting } from "./settings.ts";
+import { docsUrl } from "./docsUrl.ts";
 
 /** Where honk.schema.json is published. Configs name it in "$schema". */
 export const SCHEMA_URL = "https://raw.githubusercontent.com/agustingianni/honk/main/honk.schema.json";
@@ -87,7 +88,7 @@ function keysSchema(): Schema {
       return [action, { ...keyList, description }];
     }),
   );
-  return object('The keys of honk\'s actions, where they differ from the defaults, such as {"closeBuffer": ["ctrl+g"]}. See "Keys" in the README.', properties);
+  return object('The keys of honk\'s actions, where they differ from the defaults, such as {"closeBuffer": ["ctrl+g"]}. See ' + docsUrl("using/keys/#change-the-keys") + ".", properties);
 }
 
 /**

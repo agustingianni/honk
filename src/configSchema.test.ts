@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { allDocs } from "./docsPages.ts";
 import { configSchema, configSchemaText, SCHEMA_URL } from "./configSchema.ts";
 import { loadConfig, readConfig } from "./config.ts";
 import { SETTINGS } from "./settings.ts";
@@ -163,9 +164,8 @@ describe("configSchema", () => {
     expect(check(example)).toEqual([]);
   });
 
-  test("every config and server entry in the README matches it", () => {
-    const readme = readFileSync(join(root, "README.md"), "utf-8");
-    const configs = [...readme.matchAll(/```json\n([\s\S]*?)```/g)]
+  test("every config and server entry in the docs matches it", () => {
+    const configs = [...allDocs().matchAll(/```json\n([\s\S]*?)```/g)]
       .map(([, block]) => {
         try {
           return JSON.parse(block!) as unknown;
