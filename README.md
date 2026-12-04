@@ -515,6 +515,7 @@ and paste it into honk with `/connect`, which takes the same links:
 | Ctrl+B | Show or hide the sidebar |
 | Alt+U, Ctrl+X U | Show or hide the user list |
 | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them (see [Show only pinned and unread](#show-only-pinned-and-unread)) |
+| Ctrl+X , | Open the settings (see [Settings](#settings)) |
 | Alt+L, Ctrl+X L | List and search the channels on this server (see [Channel list](#channel-list)) |
 | Ctrl+O | Offer the newest image link in this buffer; Enter loads it (see [Image previews](#image-previews)) |
 | Alt+W, Ctrl+X W | Close this channel or DM (as `/close`; a channel is also left), or a disconnected server in its `*status`. Not a pinned one |
@@ -596,6 +597,7 @@ A comma right after `+` is the comma key, so write `"alt+,"` for Alt+Comma, and
 | `toggleSidebar` | Ctrl+B | Show or hide the sidebar |
 | `toggleUserList` | Alt+U, Ctrl+X U | Show or hide the user list |
 | `toggleHideRead` | Alt+H, Ctrl+X H | Show only the pinned and unread buffers in the sidebar, or all of them |
+| `settings` | Ctrl+X , | Open the settings |
 | `listChannels` | Alt+L, Ctrl+X L | List the channels on this server |
 | `closeBuffer` | Alt+W, Ctrl+X W | Close this channel or DM |
 | `previousBuffer` | Alt+Up, Ctrl+X Up | Go to the buffer above |
@@ -766,6 +768,9 @@ Missing something you need?
 [Open an issue](https://github.com/agustingianni/honk/issues).
 
 ## Configuration
+
+To change a setting such as the theme or the join lines without editing a file,
+type `/settings` (see [Settings](#settings)).
 
 To connect to several servers at startup, create a config file. honk reads the
 file given with `--config`, else `~/.config/honk/config.json`. At start, it
@@ -1083,6 +1088,45 @@ rejoin, with its key if it had one, or close it.
 Set `id` on each server, and don't change it later. The log files each line
 under the server's `id`. Without an `id`, honk uses the `name` or the `host`, so
 renaming the server would start a new log for it.
+
+### Settings
+
+`/settings`, Ctrl+X `,`, or "Preferences: Settings" in the omnibox opens the
+settings in the chat pane's place. Each setting shows its value. Under the list
+are the selected setting's help and its key as the config file writes it:
+
+```
+Chat
+>* Join part            smart
+   Highlights           none
+   Paste confirm lines  more than 5 lines
+   Count bot unread     [x]
+----------------------------------------------------------------------------
+Which join, part and quit lines a channel shows: "all" (the default),
+"smart" (only of people who talked in the last 10 minutes) or "none".
+"joinPart" is set in your config file (the *).
+```
+
+- Type to find a setting by its title, its key or its help, such as `join`.
+- Left and Right change the value: on and off, the next choice, or a number one up or down.
+  On `theme`, they and Enter open the theme picker, which shows each theme as you move to it.
+- An on/off setting shows a checkbox, `[x]` or `[ ]`. Enter, Left, Right or a click
+  on the box toggles it.
+- Enter on a setting with a few values, such as `joinPart`, lists them under it with
+  what each one does. Up and Down move, Enter chooses, Esc goes back.
+- Enter on `highlights`, `linkCommand`, `proxy` or a number opens a field to type the value.
+  Enter saves it, Esc goes back.
+- A `*` marks a setting your config file sets. Ctrl+R takes it out of the file,
+  so honk uses the default again.
+- Esc goes back to the chat.
+
+Each change is written to the config file and applies at once, as `/reload` would
+apply it. honk edits only that key, so your spacing, key order and other keys stay
+as they were. A value honk can't use is not written, and the screen says why.
+`notifications`, `title` and `programStatus` change at the next start, and the
+screen says so. A flag such as `--theme` wins over the file until honk restarts.
+The servers, `"keys"`, `"logs"`, `"dcc"` and `"images"` are not on this screen:
+edit the file, then `/reload`.
 
 ### Proxy and Tor
 

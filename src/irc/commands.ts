@@ -233,6 +233,12 @@ export const SLASH_COMMANDS: readonly SlashCommand[] = [
     example: "/search borrow checker",
   },
   {
+    name: "settings",
+    // No "more": it would follow the key, and "Ctrl+X ,. Each" reads badly.
+    summary: "Change honk's settings, saved to the config file at once",
+    key: "settings",
+  },
+  {
     name: "preview",
     args: [arg("[url]")],
     summary: "Show the image of a link",
@@ -435,6 +441,9 @@ export const searchCommand = (line: string): string | undefined => commandWords(
  * /preview command: previewCommand("/preview https://a.example/cat.png") -> "https://a.example/cat.png".
  */
 export const previewCommand = (line: string): string | undefined => commandWords("preview", line)?.split(/\s+/)[0];
+
+/** True for a /settings command. */
+export const isSettingsCommand = (line: string): boolean => commandWords("settings", line) !== undefined;
 
 /** The words after "/list", or undefined if `line` is not a /list command. */
 export const listCommand = (line: string): string | undefined => commandWords("list", line);

@@ -29,6 +29,10 @@ export interface Setting<T, D extends T | undefined = T | undefined> {
    * Throws a ConfigError that names the file and the key.
    */
   read(path: string, key: string, value: unknown): T | undefined;
+  /** The values it takes, in order, when they are a short list: the settings screen steps through them. */
+  choices?: readonly unknown[];
+  /** The whole numbers it takes, when it takes a range: the settings screen steps one at a time. */
+  range?: { min: number; max?: number };
 }
 
 /**
@@ -56,11 +60,13 @@ function checked<T, D extends T | undefined>(
 const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
 function trueOrFalse<D extends boolean | undefined>(def: D, description: string): Setting<boolean, D> {
-  return checked(() => bool(description), def, isBoolean, "true or false");
+  // Left out, as "ascii" may be, is a choice of its own: honk decides.
+  const choices = def === undefined ? [undefined, true, false] : [false, true];
+  return { ...checked(() => bool(description), def, isBoolean, "true or false"), choices };
 }
 
 function oneOf<T extends string, D extends T>(values: readonly T[], def: D, description: string): Setting<T, D> {
-  return { schema: () => choice(values, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value) };
+  return { schema: () => choice(values, description), default: def, read: (path, key, value) => checkOneOf(path, key, values, value), choices: values };
 }
 
 /** `mustBe` is the end of the error, "a whole number from 8 to 32" when left out. */
@@ -71,7 +77,7 @@ function wholeNumber<D extends number>(
 ): Setting<number, D> {
   const isValid = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= min && (max === undefined || (v as number) <= max);
   const schema = () => ({ type: "integer", minimum: min, ...(max === undefined ? {} : { maximum: max }), description });
-  return checked(schema, def, isValid, mustBe);
+  return { ...checked(schema, def, isValid, mustBe), range: { min, max } };
 }
 
 /** The fewest cells "nickColumnMax" takes. */
@@ -93,6 +99,7 @@ export const SETTINGS = {
       description: 'Desktop notifications for mentions and DMs. On unless false. "osc9", "osc777" or "osc99" forces that escape sequence, for a terminal honk can\'t detect.',
     }),
     default: true,
+    choices: [true, false, ...NOTIFICATION_PROTOCOLS],
     // Any value is kept: startup warns about one it does not know (parseNotificationSetting).
     read: (_path: string, _key: string, value: unknown) => value as boolean | string,
   },
@@ -122,12 +129,15 @@ export const SETTINGS = {
   density: oneOf(DENSITIES, "auto", `A row of padding around the headers and bars: "comfortable" keeps it, "compact" drops it, "auto" (the default) drops it below ${COMPACT_BELOW_ROWS} rows.`),
   // The schema names the formats, but any string passes: startup warns about one it
   // does not know and uses the default (selectTimeFormat).
-  timestamps: checked(
-    () => choice(TIME_FORMATS, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
-    DEFAULT_TIME_FORMAT,
-    (v): v is string => typeof v === "string",
-    `a format such as "${DEFAULT_TIME_FORMAT}"`,
-  ),
+  timestamps: {
+    ...checked(
+      () => choice(TIME_FORMATS, `The time on each chat line. "${DEFAULT_TIME_FORMAT}" when left out.`),
+      DEFAULT_TIME_FORMAT,
+      (v): v is string => typeof v === "string",
+      `a format such as "${DEFAULT_TIME_FORMAT}"`,
+    ),
+    choices: TIME_FORMATS,
+  },
   highlights: {
     schema: () => words('Words that make a channel line a mention on every server, like your nick does, such as ["honk", "deploy failed"].', nonBlank),
     default: [] as string[],
@@ -152,7 +162,10 @@ export const SETTINGS = {
     },
   },
   sendTyping: trueOrFalse(false, "Send typing notices to the channel or DM you type in. Off when left out."),
-  lagThreshold: checked(
+  // The settings screen steps it in whole seconds, and from 0 to false: see stepValue.
+  lagThreshold: {
+    range: { min: 0 },
+    ...checked(
     () => ({
       anyOf: [{ type: "number", minimum: 0 }, { const: false }],
       description: `Show the lag in the status bar when it is above this many seconds. ${LAG_THRESHOLD_DEFAULT} when left out; 0 always; false never.`,
@@ -160,7 +173,8 @@ export const SETTINGS = {
     LAG_THRESHOLD_DEFAULT as number | false,
     (v): v is number | false => v === false || (typeof v === "number" && v >= 0),
     "a number of seconds, such as 1, or false",
-  ),
+    ),
+  },
   proxy: {
     schema: () => proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
     default: undefined,

@@ -1,0 +1,114 @@
+import { expect, test } from "bun:test";
+import { SETTINGS, type SettingKey } from "../settings.ts";
+import { choiceList, isCheckbox, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+
+const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
+
+test("each setting is in one section, once", () => {
+  const listed = SETTING_GROUPS.flatMap((g) => g.keys);
+  expect([...listed].sort() as string[]).toEqual(Object.keys(SETTINGS).sort());
+  expect(new Set(listed).size).toBe(listed.length);
+});
+
+test("Left and Right go through a list and wrap; a number stops at its ends", () => {
+  expect(stepValue("density", "compact", 1)).toEqual({ value: "auto" });
+  expect(stepValue("bell", false, 1)).toEqual({ value: true });
+  // The theme has no list here: Left and Right open the picker.
+  expect(stepValue("theme", "dracula", 1)).toBeUndefined();
+  expect(stepValue("ascii", undefined, 1)).toEqual({ value: true });
+  expect(stepValue("ascii", false, 1)).toEqual({ value: undefined });
+  expect(stepValue("nickColumnMax", 32, 1)).toBeUndefined();
+  expect(stepValue("nickColumnMax", 16, -1)).toEqual({ value: 15 });
+  expect(stepValue("pasteConfirmLines", 0, -1)).toBeUndefined();
+  expect(stepValue("lagThreshold", 0, -1)).toEqual({ value: false });
+  expect(stepValue("lagThreshold", false, 1)).toEqual({ value: 0 });
+  expect(stepValue("highlights", [], 1)).toBeUndefined();
+  expect(stepValue("lagThreshold", 1.5, 1)).toEqual({ value: 2 });
+  expect(stepValue("lagThreshold", 1.5, -1)).toEqual({ value: 1 });
+  // A format of your own is not in the list: Right goes to the first, Left to the last.
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", 1)).toEqual({ value: "HH:mm" });
+  expect(stepValue("timestamps", "HH:mm:ss.SSS", -1)).toEqual({ value: "none" });
+});
+
+test("a row shows the value, or what honk does without the key", () => {
+  const shown = (key: SettingKey, value: unknown) => shownValue(key, value, ctx);
+  expect(shown("bell", undefined)).toBe("off");
+  expect(shown("theme", "nord")).toBe("Nord");
+  expect(shown("ascii", undefined)).toBe("auto (from TERM)");
+  expect(shown("highlights", ["honk", "deploy failed"])).toBe("honk, deploy failed");
+  expect(shown("linkCommand", undefined)).toBe("open or xdg-open");
+  expect(shown("linkCommand", ["open", "-a", "Google Chrome"])).toBe('open -a "Google Chrome"');
+  expect(shown("lagThreshold", 0)).toBe("always");
+  expect(shown("notifications", "osc9")).toBe("on, with osc9");
+});
+
+test("a typed value reads back as the text the field opens with", () => {
+  for (const [key, value] of [
+    ["highlights", ["honk", "deploy failed"]],
+    ["linkCommand", ["/usr/bin/open", "-a", "Google Chrome"]],
+    ["linkCommand", false],
+    ["proxy", "socks5h://127.0.0.1:9050"],
+    ["nickColumnMax", 20],
+    ["lagThreshold", 1.5],
+    ["lagThreshold", false],
+  ] as [SettingKey, unknown][]) {
+    expect(parseTyped(key, typedText(key, value))).toEqual({ value });
+  }
+  // A field opens with the value in effect, also for a key left out.
+  expect(typedText("nickColumnMax", undefined)).toBe("16");
+  expect(parseTyped("nickColumnMax", "  ")).toEqual({ value: undefined });
+  expect(parseTyped("nickColumnMax", "wide")).toEqual({ error: "a whole number, not wide" });
+  expect(parseTyped("highlights", "honk,, deploy ")).toEqual({ value: ["honk", "deploy"] });
+});
+
+test("typing finds a setting by its name or its help, with no sections", () => {
+  const help = (key: SettingKey) => (SETTINGS[key].schema().description as string) ?? "";
+  const all = settingsLines("", help);
+  expect(all[0]).toEqual({ kind: "group", name: "Look" });
+  expect(all.filter((l) => l.kind === "setting")).toHaveLength(Object.keys(SETTINGS).length);
+  const found = settingsLines("join", help);
+  // The matched letters, for the row to draw in orange.
+  expect(found[0]).toEqual({ kind: "setting", key: "joinPart", positions: [0, 1, 2, 3] });
+  expect(found.every((l) => l.kind === "setting")).toBe(true);
+  // "tor" is only in proxy's help.
+  expect(settingsLines("for Tor", help).map((l) => l.kind === "setting" && l.key)).toContain("proxy");
+});
+
+test("a row says when a flag wins, or when a saved value waits for a restart", () => {
+  expect(rowNote("theme", { theme: "nord" }, {}, ["theme"])).toBe("a flag on the command line sets this until honk restarts");
+  expect(rowNote("title", { title: false }, {}, [])).toBe("after a restart");
+  expect(rowNote("title", { title: true }, {}, [])).toBeUndefined();
+  expect(rowNote("bell", { bell: true }, {}, [])).toBeUndefined();
+});
+
+test("Enter on a setting with a few values lists them, each with what it does", () => {
+  expect(choiceList("joinPart", ctx)?.map((c) => c.value)).toEqual(["all", "smart", "none"]);
+  expect(choiceList("joinPart", ctx)?.[1]?.help).toContain("10 minutes");
+  // "auto" is the key left out of the file.
+  expect(choiceList("ascii", ctx)?.[0]).toMatchObject({ value: undefined, label: "auto (from TERM)" });
+  // Each value of these settings has a help line.
+  for (const key of ["joinPart", "density", "timestamps", "ctcpTime", "ascii", "notifications"] as const) {
+    expect(choiceList(key, ctx)?.every((c) => c.help !== "")).toBe(true);
+  }
+  // A toggle, a number and text keep Left/Right or a field.
+  expect(choiceList("bell", ctx)).toBeUndefined();
+  expect(choiceList("nickColumnMax", ctx)).toBeUndefined();
+});
+
+test("a row shows a title made from the key, as VS Code does", () => {
+  expect(settingTitle("joinPart")).toBe("Join part");
+  expect(settingTitle("ctcpReplies")).toBe("CTCP replies");
+  expect(settingTitle("ascii")).toBe("ASCII");
+  expect(settingTitle("bell")).toBe("Bell");
+  // Two settings with one title could not be told apart.
+  const titles = (Object.keys(SETTINGS) as SettingKey[]).map(settingTitle);
+  expect(new Set(titles).size).toBe(titles.length);
+});
+
+test("a plain on/off setting shows a checkbox; ascii, with auto, keeps its list", () => {
+  expect(isCheckbox("bell")).toBe(true);
+  expect(isCheckbox("mouse")).toBe(true);
+  expect(isCheckbox("ascii")).toBe(false);
+  expect(isCheckbox("notifications")).toBe(false);
+  expect(isCheckbox("joinPart")).toBe(false);
+});

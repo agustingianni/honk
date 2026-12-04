@@ -787,6 +787,23 @@
               ],
               "description": "Keys that show only the pinned and unread buffers in the sidebar, or all of them. Default: \"alt+h\", \"<leader>h\". [], \"none\" or false: no key."
             },
+            "settings": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "const": false
+                }
+              ],
+              "description": "Keys that open the settings. Default: \"<leader>,\". [], \"none\" or false: no key."
+            },
             "listChannels": {
               "anyOf": [
                 {

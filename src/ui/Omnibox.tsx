@@ -86,10 +86,14 @@ interface OmniboxProps {
   recentActions: RecentActions;
   /** An action was chosen, by its historyKey. */
   onActionUsed: (key: string) => void;
+  /** Opens the settings screen. */
+  onOpenSettings: () => void;
   /** Open in search mode, with this text typed. */
   initialSearch?: string;
   /** Text typed when it opens, in the main mode. */
   initialQuery?: string;
+  /** Open on the color themes. */
+  initialThemes?: boolean;
   /** The hit selected when the omnibox opens: the one a Context view came from. */
   initialHitId?: number;
   /** Searches the Log, or says why there is no search. */
@@ -403,8 +407,10 @@ export function Omnibox({
   onChooseTheme,
   recentActions,
   onActionUsed,
+  onOpenSettings,
   initialSearch,
   initialQuery,
+  initialThemes,
   initialHitId,
   logSearch,
   onOpenHit,
@@ -415,7 +421,7 @@ export function Omnibox({
   dcc = false,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialMenu ? "menu" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
+    initialMenu ? "menu" : initialChannels ? "channels" : initialThemes ? "theme" : initialSearch === undefined ? "main" : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */
@@ -809,6 +815,7 @@ export function Omnibox({
       add(searchRow("cmd-search", "Chat: Search the Log...", keyName("search", "short")));
       add(
         themeAction("cmd-theme"),
+        { id: "cmd-settings", label: "Preferences: Settings", hint: keyName("settings", "short"), onSelect: onOpenSettings },
         { id: "cmd-sidebar", label: "View: Toggle Sidebar", hint: keyName("toggleSidebar", "short"), onSelect: onToggleSidebar },
         {
           id: "cmd-nicklist",

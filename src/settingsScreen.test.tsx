@@ -1,0 +1,105 @@
+/**
+ * The settings screen in App: it opens with /settings, saves each change to the config
+ * file, and goes back to the chat with Esc or a jump to a buffer.
+ */
+import { afterEach, expect, test } from "bun:test";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { act } from "react";
+import { IrcManager } from "./irc/manager.ts";
+import { renderApp } from "./testApp.tsx";
+import { tempDir } from "./testTempDir.ts";
+import { glyphs } from "./ui/glyphs.ts";
+
+let destroy: (() => void) | undefined;
+afterEach(() => {
+  destroy?.();
+  destroy = undefined;
+});
+
+/** honk with one server, reading the config file `config`, with the settings open. */
+async function openSettings(config: object) {
+  const path = join(tempDir("settings-screen"), "config.json");
+  writeFileSync(path, JSON.stringify(config, null, 2));
+  const manager = new IrcManager({ configPath: path });
+  manager.addServer({ id: "alpha", name: "alpha", host: "127.0.0.1", port: 1, tls: false, nick: "goose", channels: [], autoConnect: false });
+  const app = await renderApp({ off: "no log in this test" }, manager);
+  destroy = () => void app.destroy();
+  await act(async () => app.mockInput.typeText("/settings"));
+  await act(async () => app.mockInput.pressEnter());
+  await app.screenUntil((s) => s.includes("Search settings"));
+  const file = () => JSON.parse(readFileSync(path, "utf-8")) as Record<string, unknown>;
+  const press = async (...keys: ("up" | "down" | "left" | "right" | "enter")[]) => {
+    for (const key of keys) await act(async () => (key === "enter" ? app.mockInput.pressEnter() : app.mockInput.pressArrow(key)));
+  };
+  return { app, file, press, manager };
+}
+
+test("Right changes a value, saves it, and the row shows it with a *", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await press("down", "right");
+  expect(file()).toEqual({ density: "comfortable", servers: [] });
+  expect(await app.screenUntil((s) => /\* Density\s+comfortable/.test(s))).toContain('"density" is set in your config file');
+});
+
+test("Enter on a number opens a field with its value; a bad one is refused and named", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await press("down", "down", "down", "right");
+  // The field must be its own input: the filter's would take "17" as a search.
+  await press("enter");
+  await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt} 17`));
+  await act(async () => {
+    app.mockInput.pressBackspace();
+    app.mockInput.pressBackspace();
+    app.mockInput.typeText("40");
+  });
+  await press("enter");
+  await app.screenUntil((s) => s.includes('"nickColumnMax" must be a whole number from 8 to 32, not 40'));
+  expect(file().nickColumnMax).toBe(17);
+});
+
+test("typing filters, Esc clears the filter, then goes back to the chat", async () => {
+  const { app } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("join"));
+  const s = await app.screenUntil((x) => x.includes("Join part"));
+  expect(s).not.toContain("Density");
+  await app.escape();
+  await app.screenUntil((x) => x.includes("Density"));
+  await app.escape();
+  await app.screenUntil((x) => !x.includes("Search settings"));
+});
+
+test("a jump to a buffer goes back to the chat", async () => {
+  const { app, manager } = await openSettings({ servers: [] });
+  await act(async () => manager.setActive("alpha", "*status"));
+  await act(async () => app.mockInput.pressKey("k", { ctrl: true }));
+  await act(async () => app.mockInput.typeText("status"));
+  await app.screenUntil((s) => s.includes("*status"));
+  await act(async () => app.mockInput.pressEnter());
+  await app.screenUntil((s) => !s.includes("Search settings"));
+});
+
+test("a list of choices saves the one you pick, and Enter on the value in use writes nothing", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("join"));
+  // The cursor starts on "all", the default, which the file does not have.
+  await press("enter");
+  await app.screenUntil((s) => s.includes("every join, part and quit line"));
+  await press("enter");
+  await app.screenUntil((s) => !s.includes("every join, part and quit line"));
+  expect(file()).toEqual({ servers: [] });
+  await press("enter", "down", "enter");
+  await app.screenUntil((s) => /\* Join part\s+smart/.test(s));
+  expect(file().joinPart).toBe("smart");
+});
+
+test("a paste while a list is open does not reach the filter", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("notif"));
+  await press("enter", "down", "down", "down", "down");
+  await act(async () => app.mockInput.pasteBracketedText("join"));
+  await press("enter");
+  // The paste did not change the setting under the list: Enter chose osc99 for notifications.
+  await app.screenUntil((s) => s.includes("on, with osc99"));
+  expect(file().notifications).toBe("osc99");
+});

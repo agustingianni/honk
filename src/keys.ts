@@ -49,6 +49,7 @@ export const DEFAULT_BINDINGS = {
   toggleUserList: { keys: ["alt+u", "<leader>u"], scope: "main", does: "show or hide the user list" },
   // Alt+H, not Alt+F: Alt+F moves forward a word in the input.
   toggleHideRead: { keys: ["alt+h", "<leader>h"], scope: "main", does: "show only the pinned and unread buffers in the sidebar, or all of them" },
+  settings: { keys: ["<leader>,"], scope: "main", does: "open the settings", command: "/settings" },
   listChannels: { keys: ["alt+l", "<leader>l"], scope: "main", does: "open the channel list", command: "/list" },
   closeBuffer: { keys: ["alt+w", "<leader>w"], scope: "main", does: "close this buffer", command: "/close" },
   previousBuffer: { keys: ["alt+up", "<leader>up"], scope: "main", does: "go to the buffer above" },
