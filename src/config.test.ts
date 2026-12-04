@@ -1072,6 +1072,6 @@ describe("configNotice", () => {
 
 test("flaggedSettings: the settings a flag sets for this run", () => {
   expect(flaggedSettings(["--theme", "nord", "--no-mouse", "--server", "irc.libera.chat"])).toEqual(["theme", "mouse"]);
-  expect(flaggedSettings(["--ascii", "--timestamps", "HH:mm:ss"])).toEqual(["ascii", "timestamps"]);
+  expect(flaggedSettings(["--ascii", "--timestamps", "HH:mm:ss"])).toEqual(["timestamps", "ascii"]);
   expect(flaggedSettings([])).toEqual([]);
 });

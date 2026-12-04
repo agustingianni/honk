@@ -262,31 +262,6 @@
       ],
       "description": "The servers honk knows."
     },
-    "notifications": {
-      "anyOf": [
-        {
-          "enum": [
-            true,
-            false,
-            "osc9",
-            "osc777",
-            "osc99"
-          ],
-          "enumDescriptions": [
-            "honk finds what your terminal supports",
-            "no desktop notifications",
-            "OSC 9, as iTerm2 shows them",
-            "OSC 777, as Ghostty, WezTerm and VTE terminals show them",
-            "OSC 99, as kitty, foot and zellij show them"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect.",
-      "default": true
-    },
     "theme": {
       "anyOf": [
         {
@@ -368,96 +343,6 @@
       "description": "The color theme, such as \"nord\". A theme file in ~/.config/honk/themes/ adds its own name. Default: \"tokyo-night\".",
       "default": "tokyo-night"
     },
-    "mouse": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal.",
-      "default": true
-    },
-    "ascii": {
-      "anyOf": [
-        {
-          "enum": [
-            true,
-            false
-          ],
-          "enumDescriptions": [
-            "only ASCII symbols, for a font or console without the others",
-            "Unicode symbols, such as the dots and arrows"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Draw only ASCII symbols. When left out, honk decides from TERM."
-    },
-    "nickColumnMax": {
-      "anyOf": [
-        {
-          "type": "integer",
-          "minimum": 8,
-          "maximum": 32
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The most cells the nick column takes. 16 when left out.",
-      "default": 16
-    },
-    "pasteConfirmLines": {
-      "anyOf": [
-        {
-          "type": "integer",
-          "minimum": 0
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks.",
-      "default": 5
-    },
-    "colorNamesInText": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Draw the nicks and channel names in a message in their colors. True when left out.",
-      "default": true
-    },
-    "joinPart": {
-      "anyOf": [
-        {
-          "enum": [
-            "all",
-            "smart",
-            "none"
-          ],
-          "enumDescriptions": [
-            "every join, part and quit line",
-            "only of people who talked in the last 10 minutes",
-            "no join, part or quit lines"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Which join, part and quit lines a channel shows. \"all\" when left out.",
-      "default": "all"
-    },
     "density": {
       "anyOf": [
         {
@@ -502,6 +387,87 @@
       "description": "The time on each chat line. \"HH:mm\" when left out.",
       "default": "HH:mm"
     },
+    "nickColumnMax": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 8,
+          "maximum": 32
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The most cells the nick column takes. 16 when left out.",
+      "default": 16
+    },
+    "colorNamesInText": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Draw the nicks and channel names in a message in their colors. True when left out.",
+      "default": true
+    },
+    "ascii": {
+      "anyOf": [
+        {
+          "enum": [
+            true,
+            false
+          ],
+          "enumDescriptions": [
+            "only ASCII symbols, for a font or console without the others",
+            "Unicode symbols, such as the dots and arrows"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Draw only ASCII symbols. When left out, honk decides from TERM."
+    },
+    "lagThreshold": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never.",
+      "default": 1
+    },
+    "joinPart": {
+      "anyOf": [
+        {
+          "enum": [
+            "all",
+            "smart",
+            "none"
+          ],
+          "enumDescriptions": [
+            "every join, part and quit line",
+            "only of people who talked in the last 10 minutes",
+            "no join, part or quit lines"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Which join, part and quit lines a channel shows. \"all\" when left out.",
+      "default": "all"
+    },
     "highlights": {
       "anyOf": [
         {
@@ -518,17 +484,18 @@
       "description": "Words that make a channel line a mention on every server, like your nick does, such as [\"honk\", \"deploy failed\"].",
       "default": []
     },
-    "ctcpReplies": {
+    "pasteConfirmLines": {
       "anyOf": [
         {
-          "type": "boolean"
+          "type": "integer",
+          "minimum": 0
         },
         {
           "type": "null"
         }
       ],
-      "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false.",
-      "default": true
+      "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks.",
+      "default": 5
     },
     "countBotUnread": {
       "anyOf": [
@@ -542,7 +509,7 @@
       "description": "Count a bot's lines in the unread count. True when left out.",
       "default": true
     },
-    "title": {
+    "sendTyping": {
       "anyOf": [
         {
           "type": "boolean"
@@ -551,22 +518,10 @@
           "type": "null"
         }
       ],
-      "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false.",
-      "default": true
-    },
-    "bell": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true.",
+      "description": "Send typing notices to the channel or DM you type in. Off when left out.",
       "default": false
     },
-    "programStatus": {
+    "mouse": {
       "anyOf": [
         {
           "type": "boolean"
@@ -575,27 +530,8 @@
           "type": "null"
         }
       ],
-      "description": "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false.",
+      "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal.",
       "default": true
-    },
-    "ctcpTime": {
-      "anyOf": [
-        {
-          "enum": [
-            "utc",
-            "local"
-          ],
-          "enumDescriptions": [
-            "the time in UTC",
-            "your own time, which tells your time zone"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The time a CTCP TIME reply tells. \"utc\" when left out.",
-      "default": "utc"
     },
     "linkCommand": {
       "anyOf": [
@@ -621,7 +557,32 @@
       ],
       "description": "The command a clicked link opens with, such as [\"/usr/bin/open\", \"-a\", \"Safari\"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open."
     },
-    "sendTyping": {
+    "notifications": {
+      "anyOf": [
+        {
+          "enum": [
+            true,
+            false,
+            "osc9",
+            "osc777",
+            "osc99"
+          ],
+          "enumDescriptions": [
+            "honk finds what your terminal supports",
+            "no desktop notifications",
+            "OSC 9, as iTerm2 shows them",
+            "OSC 777, as Ghostty, WezTerm and VTE terminals show them",
+            "OSC 99, as kitty, foot and zellij show them"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Desktop notifications for mentions and DMs. On unless false. The name of an escape sequence, such as \"osc9\", forces it, for a terminal honk can't detect.",
+      "default": true
+    },
+    "bell": {
       "anyOf": [
         {
           "type": "boolean"
@@ -630,24 +591,63 @@
           "type": "null"
         }
       ],
-      "description": "Send typing notices to the channel or DM you type in. Off when left out.",
+      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true.",
       "default": false
     },
-    "lagThreshold": {
+    "title": {
       "anyOf": [
         {
-          "type": "number",
-          "minimum": 0
-        },
-        {
-          "const": false
+          "type": "boolean"
         },
         {
           "type": "null"
         }
       ],
-      "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never.",
-      "default": 1
+      "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false.",
+      "default": true
+    },
+    "programStatus": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false.",
+      "default": true
+    },
+    "ctcpReplies": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false.",
+      "default": true
+    },
+    "ctcpTime": {
+      "anyOf": [
+        {
+          "enum": [
+            "utc",
+            "local"
+          ],
+          "enumDescriptions": [
+            "the time in UTC",
+            "your own time, which tells your time zone"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The time a CTCP TIME reply tells. \"utc\" when left out.",
+      "default": "utc"
     },
     "proxy": {
       "anyOf": [

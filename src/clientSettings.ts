@@ -1,4 +1,4 @@
-// The settings the client (the TUI) applies itself: those whose SETTING_SCOPE is
+// The settings the client (the TUI) applies itself: those whose scope is
 // "client". /reload changes them while honk runs:
 //
 //   "joinPart": "smart" in the file, then /reload -> the channel hides old joins at once

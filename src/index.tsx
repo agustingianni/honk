@@ -107,7 +107,7 @@ interface HotState {
 
 /**
  * The client's part of /reload (see OnReload): the keys, and the changed settings whose
- * SETTING_SCOPE is "client". A new "ascii", "timestamps" or "theme" changes the text and
+ * scope is "client". A new "ascii", "timestamps" or "theme" changes the text and
  * colors of rows App keeps, so App draws them again, as the theme picker makes it do.
  */
 function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): string[] {

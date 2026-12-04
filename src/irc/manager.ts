@@ -2,7 +2,7 @@ import { defaultNick, flaggedSettings, type LoadedConfig, readReloadable, sameHo
 import { existsSync } from "node:fs";
 import { readSettingsFile, saveSettingInFile } from "../settingsFile.ts";
 import { ConfigError } from "../configValues.ts";
-import { changedSettings, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { changedSettings, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
@@ -615,7 +615,7 @@ export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
 
 /**
  * The client's part of /reload. It gets the reloaded config and the changed settings
- * whose SETTING_SCOPE is "client", such as ["joinPart", "mouse"], and applies them. It
+ * whose scope is "client", such as ["joinPart", "mouse"], and applies them. It
  * returns other changes to report, such as ["changed the keys"].
  */
 export type OnReload = (config: LoadedConfig, changed: SettingKey[]) => string[];
@@ -890,7 +890,7 @@ export class IrcManager {
     );
     this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
     // The Core's settings take effect as /reload applies them.
-    for (const key of Object.keys(SETTINGS) as SettingKey[]) if (SETTING_SCOPE[key] === "core") this.applySetting(key, this.settings);
+    for (const key of Object.keys(SETTINGS) as SettingKey[]) if (SETTINGS[key].scope === "core") this.applySetting(key, this.settings);
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -4371,7 +4371,7 @@ export class IrcManager {
     return lines;
   }
 
-  /** Applies a setting whose SETTING_SCOPE is "core", at the start and at /reload. */
+  /** Applies a setting whose scope is "core", at the start and at /reload. */
   private applySetting(key: SettingKey, settings: SettingValues): void {
     switch (key) {
       case "highlights":
@@ -4401,14 +4401,14 @@ export class IrcManager {
   }
 
   /**
-   * The settings of `reloaded`, by SETTING_SCOPE: the Core applies its own, then onReload
+   * The settings of `reloaded`, by their scope: the Core applies its own, then onReload
    * the client's. One that changes only at a start keeps its old value in this.settings,
    * so the next /reload says again that it waits. Returns what it did, for /reload to say.
    */
   private applySettings(reloaded: LoadedConfig): { applied: SettingKey[]; later: SettingKey[]; notes: string[]; moved: string[] } {
     const next = settingsOf(reloaded);
     const changed = changedSettings(this.settings, next);
-    const scoped = (scope: string) => changed.filter((key) => SETTING_SCOPE[key] === scope);
+    const scoped = (scope: string) => changed.filter((key) => SETTINGS[key].scope === scope);
     for (const key of scoped("core")) this.applySetting(key, next);
     // A new top-level proxy moves each server that uses it, also one the file does not
     // have (added with /connect).
@@ -4418,7 +4418,7 @@ export class IrcManager {
     this.emit();
     const later = scoped("start");
     this.settings = { ...next, ...Object.fromEntries(later.map((key) => [key, this.settings[key]])) };
-    return { applied: changed.filter((key) => SETTING_SCOPE[key] !== "start"), later, notes, moved };
+    return { applied: changed.filter((key) => SETTINGS[key].scope !== "start"), later, notes, moved };
   }
 
   /**

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { LIVE_FIELD, liveSettings, reloadLiveSettings } from "./clientSettings.ts";
-import { SETTING_SCOPE } from "./settings.ts";
+import { SETTINGS } from "./settings.ts";
 import { loadConfig } from "./config.ts";
 import { tempDir } from "./testTempDir.ts";
 
@@ -57,6 +57,6 @@ test("an unknown time format warns, and keeps the one in use", () => {
 });
 
 test("it changes each setting whose scope is \"client\", and only those", () => {
-  const client = Object.entries(SETTING_SCOPE).filter(([, scope]) => scope === "client").map(([key]) => key);
+  const client = Object.entries(SETTINGS).filter(([, setting]) => setting.scope === "client").map(([key]) => key);
   expect(Object.keys(LIVE_FIELD).sort()).toEqual(client.sort());
 });
