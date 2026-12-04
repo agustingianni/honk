@@ -109,6 +109,11 @@ describe("formatNotification", () => {
     );
   });
 
+  test("escape sequences in the message are removed whole, and color codes still go", () => {
+    const text = "hi \x1b[31mthere\x1b]0;evil\x07 \x0304,01goose";
+    expect(formatNotification(event({ text })).body).toBe("hi there goose");
+  });
+
   test("a long message is cut", () => {
     const body = formatNotification(event({ text: "x".repeat(500) })).body;
     expect(body.length).toBe(MAX_BODY_LENGTH);

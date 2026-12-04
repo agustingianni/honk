@@ -156,6 +156,8 @@ describe("DCC on: the offer", () => {
   test("the nick and the file name show without control characters", () => {
     const { dcc, shown } = setup(ON);
     dcc.offer("lab", "b\x1b[31mob", "SEND \"a\x1b]52;c;eA==\x07\u202Etxt.exe\" 1572395042 5000 1");
+    // The file name goes through safeFileName, which removes each control character on
+    // its own, so the body of the OSC stays. Safe: no ESC is left.
     expect(shown[0]).toStartWith("bob offers the file a]52;c;eA==txt.exe (1 byte)");
     expect(shown[0]).not.toMatch(/[\x00-\x1f\u202E]/);
   });

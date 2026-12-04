@@ -7,8 +7,11 @@ const CSI = String.raw`(?:\x1b\[|\x9b)[\x30-\x3f]{0,${MAX_SEQUENCE}}[\x20-\x2f]{
 const OSC = String.raw`(?:\x1b\]|\x9d)[^]{0,${MAX_SEQUENCE}}?(?:\x07|\x1b\\|\x9c)`;
 /** DCS, SOS, PM and APC: ESC P, X, ^ or _, or U+0090, U+0098, U+009E or U+009F, up to ESC \ or U+009C. */
 const STRING = String.raw`(?:\x1b[PX^_]|[\x90\x98\x9e\x9f])[^]{0,${MAX_SEQUENCE}}?(?:\x1b\\|\x9c)`;
-/** Any other ESC and the one byte after it, but the bytes that open a sequence above. */
-const ESCAPE = String.raw`\x1b(?![\[\]PX^_])[\x20-\x7e]`;
+/**
+ * Any other ESC, then intermediate bytes and one final byte, such as ESC c (a reset) or
+ * ESC ( B (a character set). Not ESC [, ], P, X, ^ or _: those open the sequences above.
+ */
+const ESCAPE = String.raw`\x1b(?![\[\]PX^_])[\x20-\x2f]{0,${MAX_SEQUENCE}}[\x30-\x7e]`;
 const SEQUENCES = new RegExp([CSI, OSC, STRING, ESCAPE].join("|"), "g");
 
 /**
@@ -34,7 +37,17 @@ const CONTROLS = /(?![\t\n])[\p{Cc}\p{Bidi_Control}]/gu;
  *   withoutControls("\x1b]52;c;aGk= never ended") -> "]52;c;aGk= never ended"
  */
 export function withoutControls(text: string): string {
-  return text.replace(SEQUENCES, "").replace(CONTROLS, "");
+  return withoutEscapes(text).replace(CONTROLS, "");
+}
+
+/**
+ * `text` without whole terminal escape sequences (see withoutControls), but with every
+ * other control character. For text that still has IRC formatting codes to remove:
+ *
+ *   withoutEscapes("\x1b[1mhi\x1b[0m \x0304red") -> "hi \x0304red"
+ */
+export function withoutEscapes(text: string): string {
+  return text.replace(SEQUENCES, "");
 }
 
 /**
