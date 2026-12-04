@@ -20,9 +20,16 @@ export const SCHEMA_VERSION = 6;
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
 
-/** Chat lines: these kinds go in the full-text index. The other kinds are Events. */
+/**
+ * Chat lines: these kinds go in the full-text index. The other kinds are Events.
+ *
+ * A change to either list, even to its order, needs a new schema version that creates
+ * the partial indexes of version 6 again. A file keeps each index's WHERE as it was
+ * written, and SQLite uses the index only for the same `kind IN (...)`: search would
+ * fail ("no query solution", from INDEXED BY) and prune would read the whole table.
+ */
 export const CHAT_KINDS = ["message", "action", "notice", "topic"] as const;
-/** Events, which the Log keeps for `eventRetentionDays`. */
+/** Events, which the Log keeps for `eventRetentionDays`. See CHAT_KINDS before a change. */
 export const EVENT_KINDS = ["join", "part", "quit", "nick", "kick", "mode", "rename"] as const;
 
 /** `kinds` as an SQL list: "'message', 'action'". */
@@ -197,23 +204,25 @@ ALTER TABLE network ADD COLUMN backfilled_at INTEGER;
 `;
 
 /**
- * Version 6: smaller indexes. The (buffer_id, nick, ts) index went: the Replay lookup
- * reads 4 seconds of one Buffer, which (buffer_id, ts) finds. The (kind, ts) index held
- * every Line; two partial ones hold only what prune and search read:
+ * Version 6: smaller indexes. The (kind, ts) and (buffer_id, nick, ts) indexes held
+ * every Line. Partial ones hold only what prune, search and the Replay check read:
  *
- *   message_event_ts   Events, for eventRetentionDays
- *   message_chat_ts    Chat lines, for retentionDays and search
+ *   message_event_ts        Events, for eventRetentionDays
+ *   message_chat_ts         Chat lines, for retentionDays and search
+ *   message_event_nick_ts   Events, for the Replay check (a Chat line reads its few
+ *                           seconds through message_buffer_ts)
  *
- * SQLite uses a partial index only for a query whose WHERE has the same term, so the
- * queries write `kind IN (...)` with the same sqlList of the same kinds, in the same
- * order. queryPlans.test.ts fails when a query on message uses no index. On 1.26 million
- * Lines: 356 MB -> 315 MB, and writes take 15% less time.
+ * Events are pruned after eventRetentionDays, so their indexes stay small. SQLite uses a
+ * partial index only for a query whose WHERE has the same term, so the queries write
+ * `kind IN (...)` with the same sqlList of the same kinds, in the same order.
+ * queryPlans.test.ts fails when a query reads all of message.
  */
 const SCHEMA_V6 = `
 DROP INDEX message_buffer_nick_ts;
 DROP INDEX message_kind_ts;
 CREATE INDEX message_event_ts ON message (ts) WHERE kind IN (${sqlList(EVENT_KINDS)});
 CREATE INDEX message_chat_ts ON message (ts) WHERE kind IN (${chatKindList});
+CREATE INDEX message_event_nick_ts ON message (buffer_id, nick, ts) WHERE kind IN (${sqlList(EVENT_KINDS)});
 `;
 
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */

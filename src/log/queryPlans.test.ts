@@ -46,12 +46,31 @@ function sqlOf(run: () => void): string[] {
   return [...seen];
 }
 
-/** The steps of `sql`'s plan that read `message` (as itself or an alias) with no index. */
-function stepsWithoutIndex(db: Database, sql: string): string[] {
-  const plan = db.query(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[];
-  return plan
-    .map((p) => p.detail)
-    .filter((d) => /^(SCAN|SEARCH) (message|m|h)\b/.test(d) && !d.includes(" USING "));
+/** The steps of `sql`'s query plan. */
+function planOf(db: Database, sql: string): string[] {
+  return (db.query(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[]).map((p) => p.detail);
+}
+
+/**
+ * Whole reads that are meant: a search with filters and no words walks the Chat lines
+ * newest first and stops at its limit.
+ */
+const ALLOWED_SCANS = ["SCAN m USING INDEX message_chat_ts"];
+
+/**
+ * The steps of `sql`'s plan that read all of `message`, under its own name or an alias:
+ * no index, an index read from end to end (SCAN), or an index SQLite builds for the query.
+ */
+function slowSteps(db: Database, sql: string): string[] {
+  const names = new Set(["message"]);
+  for (const m of sql.matchAll(/\b(?:FROM|JOIN)\s+message\s+(?:AS\s+)?(\w+)/gi)) {
+    if (!/^(WHERE|JOIN|ON|INDEXED|ORDER|GROUP|LIMIT|UNION)$/i.test(m[1]!)) names.add(m[1]!);
+  }
+  return planOf(db, sql).filter((d) => {
+    const step = d.match(/^(SCAN|SEARCH) (\w+)/);
+    if (!step || !names.has(step[2]!) || ALLOWED_SCANS.includes(d)) return false;
+    return step[1] === "SCAN" || !d.includes(" USING ") || d.includes("AUTOMATIC");
+  });
 }
 
 test("every query the Log runs on message uses an index", () => {
@@ -71,6 +90,8 @@ test("every query the Log runs on message uses an index", () => {
     // From History: the Replay check reads the Lines around it.
     l.add("libera", honk, line("the build is green 0", { msgid: "m0", history: true }));
     l.add("libera", honk, line("the build is green 9", { msgid: "m9", history: true }));
+    // An Event from History, such as one of the joins after a netsplit.
+    l.add("libera", honk, line("", { kind: "join", nick: "carol", history: true }));
     l.redact("libera", "m1", "alice", T);
     l.renameBuffer("libera", "#honk", "#honk2");
     l.flush();
@@ -97,8 +118,13 @@ test("every query the Log runs on message uses an index", () => {
   expect(onMessage.some((s) => s.includes("DELETE FROM message WHERE id IN"))).toBe(true);
   expect(onMessage.some((s) => s.includes("server_ts BETWEEN"))).toBe(true);
   const slow = onMessage
-    .map((s) => ({ sql: s.replace(/\s+/g, " ").trim(), steps: stepsWithoutIndex(db, s) }))
+    .map((s) => ({ sql: s.replace(/\s+/g, " ").trim(), steps: slowSteps(db, s) }))
     .filter((r) => r.steps.length > 0);
-  db.close();
   expect(slow).toEqual([]);
+  // The Replay check of an Event reads the nick's Lines, not every Line of those
+  // seconds: after a netsplit, 3000 joins in one second took 575 ms to check instead of 4.
+  const eventReplay = onMessage.find((s) => s.includes("nick = ?2") && s.includes("'join'"));
+  expect(eventReplay).toBeDefined();
+  expect(planOf(db, eventReplay!).join("\n")).toContain("nick=?");
+  db.close();
 });

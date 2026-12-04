@@ -41,6 +41,7 @@ import { MAX_BACKFILL_LINES } from "./backfill.ts";
 
 /** The Chat kinds as an SQL list. */
 const CHAT_KIND_LIST = sqlList(CHAT_KINDS);
+const EVENT_KIND_LIST = sqlList(EVENT_KINDS);
 import {
   CONTEXT_LINES,
   type LogContext,
@@ -930,11 +931,16 @@ export class Log {
   private keptNear(bufferId: number, line: LogLine): KeptLine[] {
     const cols = "id, kind, nick, subject, text, ts, ts_server, server_ts, msgid";
     const time = line.serverTime ?? line.time;
-    // Two queries joined with UNION, so each one uses its own index: (buffer_id, ts) and
+    // Only a Line of the same kind matches. An Event reads the nick's Events through
+    // message_event_nick_ts: History after a netsplit can bring thousands of joins in one
+    // second, and reading every Line of those seconds for each one adds up. A Chat line
+    // reads the few Lines of those seconds through (buffer_id, ts).
+    const kinds = (EVENT_KINDS as readonly string[]).includes(line.kind) ? `AND kind IN (${EVENT_KIND_LIST})` : "";
+    // Two queries joined with UNION, so each one uses its own index; the second one
     // (buffer_id, server_ts). One WHERE with an OR would read every row of the Buffer.
     const rows = this.db
       .query(
-        `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4
+        `SELECT ${cols} FROM message WHERE buffer_id = ?1 AND nick = ?2 AND ts BETWEEN ?3 AND ?4 ${kinds}
          UNION
          SELECT ${cols} FROM message WHERE buffer_id = ?1 AND server_ts BETWEEN ?3 AND ?4 AND nick = ?2
          ORDER BY ts, id`,

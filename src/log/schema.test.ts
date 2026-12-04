@@ -117,15 +117,16 @@ test("the upgrade to version 6 keeps every Line, and search still finds them", (
   prepare(db, 5);
   db.run("INSERT INTO network (id, config_id, display) VALUES (1, 'libera', 'Libera')");
   db.run("INSERT INTO buffer (id, network_id, name, display, kind) VALUES (1, 1, '#honk', '#honk', 'channel')");
+  const T = Date.parse("2026-11-27T12:00:00Z");
   const add = (ts: number, kind: string, nick: string, text: string, msgid: string | null) =>
     db.run(
       "INSERT INTO message (buffer_id, ts, ts_server, kind, nick, text, plain, msgid) VALUES (1, ?, 1, ?, ?, ?, ?, ?)",
       [ts, kind, nick, text, text, msgid],
     );
-  add(1000, "message", "alice", "the build is green", "m1");
-  add(2000, "join", "bob", "", null);
-  add(3000, "action", "bob", "waves at the build", "m2");
-  add(4000, "quit", "alice", "Ping timeout", null);
+  add(T, "message", "alice", "the build is green", "m1");
+  add(T + 1000, "join", "bob", "", null);
+  add(T + 2000, "action", "bob", "waves at the build", "m2");
+  add(T + 3000, "quit", "alice", "Ping timeout", null);
   const before = db.query("SELECT * FROM message ORDER BY id").all();
 
   prepare(db, 6);
@@ -136,13 +137,15 @@ test("the upgrade to version 6 keeps every Line, and search still finds them", (
     if ("error" in parsed) throw new Error(parsed.error);
     return searchLog(db, parsed.query, limit).hits.map((h) => h.time);
   };
-  expect(found("build")).toEqual([3000, 1000]);
+  expect(found("build")).toEqual([T + 2000, T]);
   // More hits than the limit: the newest one, by the time of each Line.
-  expect(found("build", 1)).toEqual([3000]);
-  expect(found("from:alice")).toEqual([1000]);
-  expect(found("after:1970-01-01")).toEqual([3000, 1000]);
+  expect(found("build", 1)).toEqual([T + 2000]);
+  expect(found("from:alice")).toEqual([T]);
+  // Days away from the Lines, so the test passes in every time zone.
+  expect(found("after:2026-11-20")).toEqual([T + 2000, T]);
+  expect(found("before:2026-11-20")).toEqual([]);
   // A msgid still keeps a second copy of its Line out.
-  expect(() => add(5000, "message", "alice", "again", "m1")).toThrow("UNIQUE");
+  expect(() => add(T + 4000, "message", "alice", "again", "m1")).toThrow("UNIQUE");
 });
 
 test("prepare refuses a file from a newer honk", () => {
