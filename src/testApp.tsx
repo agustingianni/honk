@@ -10,7 +10,7 @@ import { SEARCH_PAUSE_MS } from "./ui/Omnibox.tsx";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ComponentProps } from "react";
 import { App } from "./App.tsx";
-import { DEFAULT_APP_DISPLAY } from "./config.ts";
+import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { allThemes } from "./themes/index.ts";
 import { glyphs } from "./ui/glyphs.ts";

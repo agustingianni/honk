@@ -12,15 +12,12 @@ import {
   type AppDisplay,
   AUTH_METHODS,
   type AuthMethod,
-  CTCP_TIMES,
   DCC_PASSIVE,
-  DENSITIES,
   type DccSettings,
   IMAGE_PREVIEW_MODES,
   IMAGE_PROTOCOLS,
   type ImagePreviewMode,
   type ImageSettings,
-  JOIN_PART_MODES,
   type ServerConfig,
 } from "./types.ts";
 import { FINGERPRINT_EXAMPLE, parseFingerprint } from "./irc/protocol/certErrors.ts";
@@ -31,42 +28,7 @@ import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-
-/** The nick column in the chat is never narrower than this. */
-export const NICK_COL_MIN = 8;
-/** The default for the "lagThreshold" config key: the status bar shows a lag above 1 s. */
-export const DEFAULT_LAG_THRESHOLD = 1;
-/** The default for the "pasteConfirmLines" config key: a paste of 6 lines or more asks first. */
-export const DEFAULT_PASTE_CONFIRM_LINES = 5;
-/** The default for the "nickColumnMax" config key. */
-export const NICK_COL_MAX_DEFAULT = 16;
-/** The largest value the "nickColumnMax" config key takes. */
-export const NICK_COL_MAX_LIMIT = 32;
-
-/** The AppDisplay of a config that sets none of its keys. */
-export const DEFAULT_APP_DISPLAY: AppDisplay = {
-  nickColumnMax: NICK_COL_MAX_DEFAULT,
-  joinPart: "all",
-  lagThreshold: DEFAULT_LAG_THRESHOLD,
-  density: "auto",
-  pasteConfirmLines: DEFAULT_PASTE_CONFIRM_LINES,
-  colorNamesInText: true,
-};
-
-/**
- * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of
- * `from` are left out, so it may be a whole config, or the state a hot reload keeps.
- */
-export function appDisplay(from: Partial<AppDisplay>): AppDisplay {
-  return {
-    nickColumnMax: from.nickColumnMax ?? DEFAULT_APP_DISPLAY.nickColumnMax,
-    joinPart: from.joinPart ?? DEFAULT_APP_DISPLAY.joinPart,
-    lagThreshold: from.lagThreshold ?? DEFAULT_APP_DISPLAY.lagThreshold,
-    density: from.density ?? DEFAULT_APP_DISPLAY.density,
-    pasteConfirmLines: from.pasteConfirmLines ?? DEFAULT_APP_DISPLAY.pasteConfirmLines,
-    colorNamesInText: from.colorNamesInText ?? DEFAULT_APP_DISPLAY.colorNamesInText,
-  };
-}
+import { appDisplay, readSettings, SETTINGS } from "./settings.ts";
 
 export function defaultNick(): string {
   return process.env.USER || "guest";
@@ -180,7 +142,7 @@ export function isNameList(value: unknown): value is string[] {
  * word, such as ["pass", "show", "libera"]: "passwordCommand" and "linkCommand".
  * `orFalse` is the end of the message for a key that also takes false.
  */
-function checkCommand(path: string, key: string, example: string, value: unknown, orFalse = ""): void {
+export function checkCommand(path: string, key: string, example: string, value: unknown, orFalse = ""): void {
   if (!(isNameList(value) && value[0])) {
     throw new ConfigError(`${path}: "${key}" must be a command as a list of words, such as ${example}${orFalse}, not ${JSON.stringify(value)}`);
   }
@@ -190,7 +152,7 @@ function checkCommand(path: string, key: string, example: string, value: unknown
  * A "highlights" list, top level or of a server: words such as ["honk", "deploy failed"].
  * A blank word would match every space, so it is an error.
  */
-function readHighlights(path: string, value: unknown): string[] | undefined {
+export function readHighlights(path: string, value: unknown): string[] | undefined {
   if (value === undefined || value === null) return undefined;
   if (!isNameList(value) || value.some((v) => v.trim() === "")) {
     throw new ConfigError(`${path}: "highlights" must be a list of words, such as ["honk", "deploy failed"], with no empty word`);
@@ -215,7 +177,7 @@ function readAltNicks(path: string, value: unknown): string[] | undefined {
  * A "proxy" URL, at the top level or in a server (#377), checked: "socks5h://127.0.0.1:9050".
  * Kept as written; the manager reads it with parseProxyUrl.
  */
-function readProxy(path: string, value: unknown, host?: string): string | undefined {
+export function readProxy(path: string, value: unknown, host?: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   const key = host === undefined ? '"proxy"' : `"proxy" of ${host}`;
   const example = 'such as "socks5h://127.0.0.1:9050"';
@@ -529,92 +491,12 @@ function readConfigFile(path: string): AppConfig | null {
  * records the keys it reads, to check that honk.schema.json has the same keys.
  */
 export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
-  const notifications = parsed.notifications ?? true;
-  const theme = typeof parsed.theme === "string" ? parsed.theme : undefined;
-  // JSON null counts as missing. loadConfig turns missing into true.
-  const mouse = parsed.mouse ?? undefined;
-  if (mouse !== undefined && typeof mouse !== "boolean") {
-    throw new ConfigError(`${path}: "mouse" must be true or false, not ${JSON.stringify(mouse)}`);
-  }
-  const ascii = parsed.ascii ?? undefined;
-  if (ascii !== undefined && typeof ascii !== "boolean") {
-    throw new ConfigError(`${path}: "ascii" must be true or false, not ${JSON.stringify(ascii)}`);
-  }
-  const ctcpReplies = parsed.ctcpReplies ?? undefined;
-  if (ctcpReplies !== undefined && typeof ctcpReplies !== "boolean") {
-    throw new ConfigError(`${path}: "ctcpReplies" must be true or false, not ${JSON.stringify(ctcpReplies)}`);
-  }
-  const countBotUnread = parsed.countBotUnread ?? undefined;
-  if (countBotUnread !== undefined && typeof countBotUnread !== "boolean") {
-    throw new ConfigError(`${path}: "countBotUnread" must be true or false, not ${JSON.stringify(countBotUnread)}`);
-  }
-  const title = parsed.title ?? undefined;
-  if (title !== undefined && typeof title !== "boolean") {
-    throw new ConfigError(`${path}: "title" must be true or false, not ${JSON.stringify(title)}`);
-  }
-  const programStatus = parsed.programStatus ?? undefined;
-  if (programStatus !== undefined && typeof programStatus !== "boolean") {
-    throw new ConfigError(`${path}: "programStatus" must be true or false, not ${JSON.stringify(programStatus)}`);
-  }
-  const bell = parsed.bell ?? undefined;
-  if (bell !== undefined && typeof bell !== "boolean") {
-    throw new ConfigError(`${path}: "bell" must be true or false, not ${JSON.stringify(bell)}`);
-  }
-  const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
-  const linkCommand = parsed.linkCommand ?? undefined;
-  if (linkCommand !== undefined && linkCommand !== false) {
-    checkCommand(path, "linkCommand", '["/usr/bin/open", "-a", "Safari"]', linkCommand, ", or false");
-  }
-  const sendTyping = parsed.sendTyping ?? undefined;
-  if (sendTyping !== undefined && typeof sendTyping !== "boolean") {
-    throw new ConfigError(`${path}: "sendTyping" must be true or false, not ${JSON.stringify(sendTyping)}`);
-  }
-  const timestamps = parsed.timestamps ?? undefined;
-  if (timestamps !== undefined && typeof timestamps !== "string") {
-    throw new ConfigError(
-      `${path}: "timestamps" must be a format such as "HH:mm", not ${JSON.stringify(timestamps)}`,
-    );
-  }
-  const nickColumnMax = parsed.nickColumnMax ?? undefined;
-  if (
-    nickColumnMax !== undefined &&
-    (typeof nickColumnMax !== "number" ||
-      !Number.isInteger(nickColumnMax) ||
-      nickColumnMax < NICK_COL_MIN ||
-      nickColumnMax > NICK_COL_MAX_LIMIT)
-  ) {
-    throw new ConfigError(
-      `${path}: "nickColumnMax" must be a whole number from ${NICK_COL_MIN} to ${NICK_COL_MAX_LIMIT}, not ${JSON.stringify(nickColumnMax)}`,
-    );
-  }
-  const pasteConfirmLines = parsed.pasteConfirmLines ?? undefined;
-  if (
-    pasteConfirmLines !== undefined &&
-    (typeof pasteConfirmLines !== "number" || !Number.isInteger(pasteConfirmLines) || pasteConfirmLines < 0)
-  ) {
-    throw new ConfigError(
-      `${path}: "pasteConfirmLines" must be a whole number from 0 up (0: never ask), not ${JSON.stringify(pasteConfirmLines)}`,
-    );
-  }
-  const colorNamesInText = parsed.colorNamesInText ?? undefined;
-  if (colorNamesInText !== undefined && typeof colorNamesInText !== "boolean") {
-    throw new ConfigError(`${path}: "colorNamesInText" must be true or false, not ${JSON.stringify(colorNamesInText)}`);
-  }
-  const joinPart = oneOf(path, "joinPart", JOIN_PART_MODES, parsed.joinPart);
-  const density = oneOf(path, "density", DENSITIES, parsed.density);
-  const lagThreshold = parsed.lagThreshold ?? undefined;
-  if (lagThreshold !== undefined && lagThreshold !== false && !(typeof lagThreshold === "number" && lagThreshold >= 0)) {
-    throw new ConfigError(
-      `${path}: "lagThreshold" must be a number of seconds, such as 1, or false, not ${JSON.stringify(lagThreshold)}`,
-    );
-  }
+  const settings = readSettings(path, parsed as Record<string, unknown>);
   const servers = Array.isArray(parsed.servers) ? parsed.servers : [];
   const logs = readLogSettings(path, parsed.logs);
-  const highlights = readHighlights(path, parsed.highlights);
   const dcc = readDccSettings(path, parsed.dcc);
   const images = readImageSettings(path, parsed.images);
   const keys = readKeys(path, parsed.keys);
-  const proxy = readProxy(path, parsed.proxy);
   // The values of each server that need more than a type check, in their checked form.
   // `parsed` itself is never changed.
   const checked = servers.map((s) => {
@@ -640,7 +522,7 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         throw new ConfigError(`${path}: ${s.host ?? "a server"} has both "${key}" and "${command}": keep one`);
       }
     }
-    const via = s.proxy ?? proxy;
+    const via = s.proxy ?? settings.proxy;
     const parsedVia = typeof via === "string" ? parseProxyUrl(via) : undefined;
     const onion = typeof parsedVia === "object" && typeof s.host === "string" ? onionProblem(parsedVia, s.host) : undefined;
     if (onion) throw new ConfigError(`${path}: ${onion}, such as ${JSON.stringify(String(via).replace(/^socks5:/i, "socks5h:"))}`);
@@ -653,29 +535,9 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
     return { tlsFingerprint, tlsServerName, authMethod, clientCert };
   });
   return {
-    notifications,
-    theme,
-    mouse,
-    ascii,
-    ctcpReplies,
-    countBotUnread,
-    title,
-    programStatus,
-    bell,
-    ctcpTime,
-    linkCommand,
-    sendTyping,
-    timestamps,
-    nickColumnMax,
-    pasteConfirmLines,
-    colorNamesInText,
-    joinPart,
-    density,
-    lagThreshold,
+    ...settings,
     logs,
-    highlights,
     ...(dcc ? { dcc } : {}),
-    ...(proxy ? { proxy } : {}),
     images,
     keys,
     servers: servers.map((s, idx) => {
@@ -760,7 +622,7 @@ export function loadConfig(argv: string[]): LoadedConfig {
     : { servers: [], path: named ? file : undefined };
 
   if (typeof flags.theme === "string") config = { ...config, theme: flags.theme };
-  const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? true);
+  const mouse = typeof flags.mouse === "boolean" ? flags.mouse : (config.mouse ?? SETTINGS.mouse.default);
   config = { ...config, mouse };
   // --ascii, or --no-ascii to undo "ascii": true for one run.
   if (typeof flags.ascii === "boolean") config = { ...config, ascii: flags.ascii };

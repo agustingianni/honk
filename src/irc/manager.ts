@@ -1,4 +1,5 @@
 import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
+import { SETTINGS } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
@@ -844,8 +845,8 @@ export class IrcManager {
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
-    this.countBotUnread = options.countBotUnread ?? true;
-    this.sendTyping = options.sendTyping === true;
+    this.countBotUnread = options.countBotUnread ?? SETTINGS.countBotUnread.default;
+    this.sendTyping = options.sendTyping ?? SETTINGS.sendTyping.default;
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
@@ -867,7 +868,7 @@ export class IrcManager {
       options.channelListStore,
     );
     this.ctcpReplies =
-      options.ctcpReplies === false
+      !(options.ctcpReplies ?? SETTINGS.ctcpReplies.default)
         ? undefined
         : new CtcpReplies(
             { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },

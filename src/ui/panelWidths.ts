@@ -1,4 +1,4 @@
-import { NICK_COL_MIN } from "../config.ts";
+import { NICK_COL_MIN } from "../settings.ts";
 import type { ChatMessage } from "../types.ts";
 import { botMark, cellWidth, noticeLabel } from "./display.ts";
 import { chatTimeWidth } from "./timeFormat.ts";

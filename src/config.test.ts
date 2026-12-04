@@ -3,7 +3,8 @@ import { chmodSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, w
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { cliAction } from "./cli.ts";
-import { appDisplay, ConfigError, configNotice, DEFAULT_APP_DISPLAY, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { ConfigError, configNotice, loadConfig, saveThemeSetting, setThemeInConfigText } from "./config.ts";
+import { appDisplay, DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { makeSelfSignedCert } from "../dev/fakeircd/testing.ts";
 import { tempDir } from "./testTempDir.ts";
 import { JOIN_PART_MODES } from "./types.ts";

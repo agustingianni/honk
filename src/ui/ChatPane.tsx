@@ -39,7 +39,7 @@ import type { Frames } from "./smoothScroll.ts";
 import { useSmoothScroll } from "./useSmoothScroll.ts";
 import { hasText } from "./useSelectionCopy.ts";
 import { modeSegments } from "./modeLine.ts";
-import { NICK_COL_MAX_DEFAULT } from "../config.ts";
+import { SETTINGS } from "../settings.ts";
 import { andList } from "../notify.ts";
 import { chatBodyRoom, measureNickColumn, type NickMeasure, nickColumnInPane } from "./panelWidths.ts";
 import { chatTime, chatTimeWidth } from "./timeFormat.ts";
@@ -613,7 +613,7 @@ export function ChatPane({
   onOpenLink,
   onLoadOlder,
   onOptionHint,
-  nickColumnMax = NICK_COL_MAX_DEFAULT,
+  nickColumnMax = SETTINGS.nickColumnMax.default,
   nickColumnMemory,
   joinPart = "all",
   colorNamesInText = true,
