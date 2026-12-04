@@ -80,7 +80,8 @@ async function setup(
     );
   }
   // As in src/index.tsx: honk quits on Ctrl+C itself, the renderer does not.
-  const r = await testRender(<Screen />, { width: 50, height: 18, exitOnCtrlC: false });
+  // As in src/index.tsx: a click in the chat does not take the focus from the input.
+  const r = await testRender(<Screen />, { width: 50, height: 18, exitOnCtrlC: false, autoFocus: false });
   destroy = () => act(() => r.renderer.destroy());
   await r.renderOnce();
   const screen = r.captureCharFrame().split("\n");
@@ -111,7 +112,7 @@ async function setup(
    * at the edge scrolls and waits for a render, maybe two. A press that copies
    * nothing waits the most.
    */
-  const shiftArrow = async (dir: "up" | "down", mods: { ctrl?: boolean } = {}) => {
+  const shiftArrow = async (dir: "up" | "down" | "left" | "right", mods: { ctrl?: boolean } = {}) => {
     const before = copies.length;
     await act(async () => r.mockInput.pressArrow(dir, { shift: true, ...mods }));
     await settle();
@@ -394,6 +395,80 @@ describe("keys with a selection", () => {
     const got = h.copies.at(-1)!.split("\n");
     expect(got.length).toBeLessThanOrEqual(3);
     expect(got.length).toBeGreaterThan(1);
+  });
+
+  test("Shift+Right and Shift+Left move the end one character", async () => {
+    const h = await setup();
+    await h.drag(h.cell("selection"), h.cell("selection", 4));
+    expect(h.copies.at(-1)).toBe("selec");
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("select");
+    await h.shiftArrow("left");
+    await h.shiftArrow("left");
+    expect(h.copies.at(-1)).toBe("sele");
+    expect(h.keys).toEqual([]);
+  });
+
+  test("Shift+Right takes a wide character in one press", async () => {
+    const h = await setup();
+    await h.drag(h.cell("Привет"), h.cell("Привет", 6));
+    expect(h.copies.at(-1)).toBe("Привет ");
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("Привет 🎉");
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("Привет 🎉 ");
+  });
+
+  test("Shift+Right after a double-click steps by words, the space between them one step", async () => {
+    const h = await setup();
+    await h.click(h.cell("adds"), 2);
+    expect(h.copies.at(-1)).toBe("adds");
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("adds ");
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("adds renderer-wide");
+    await h.shiftArrow("left");
+    expect(h.copies.at(-1)).toBe("adds ");
+  });
+
+  test("with text typed in the input, Shift+Left selects there and keeps the clipboard", async () => {
+    const h = await setup({ inputFocused: true });
+    // Typing clears a chat selection, so the reply comes first, then the copy.
+    await act(async () => h.mockInput.typeText("see the commit"));
+    await h.click(h.cell("adds"), 2);
+    expect(h.copies).toEqual(["adds"]);
+    for (let i = 0; i < 6; i++) await h.shiftArrow("left");
+    // The chat selection is cleared, nothing more is copied, and the input selected "commit".
+    expect(h.copies).toEqual(["adds"]);
+    await act(async () => h.mockInput.pressBackspace());
+    await act(async () => h.mockInput.pressEnter());
+    expect(h.sent).toEqual(["see the "]);
+  });
+
+  test("with the input focused but empty, Shift+Right still extends the chat selection", async () => {
+    const h = await setup({ inputFocused: true });
+    await h.click(h.cell("adds"), 2);
+    await h.shiftArrow("right");
+    expect(h.copies.at(-1)).toBe("adds ");
+  });
+
+  test("Shift+Right after a triple-click does nothing: the selection is whole lines", async () => {
+    const h = await setup();
+    await h.click(h.cell("waves"), 3);
+    const copies = h.copies.length;
+    await h.shiftArrow("right");
+    await h.shiftArrow("left");
+    expect(h.copies.length).toBe(copies);
+    expect(h.selected()).toBe(true);
+  });
+
+  test("Shift+Right at the end of a row does nothing, and stays on the row", async () => {
+    const h = await setup();
+    await h.drag(h.cell("photo"), h.cell("exe", 2));
+    const copies = h.copies.length;
+    await h.shiftArrow("right");
+    expect(h.copies.length).toBe(copies);
+    expect(h.renderer.getSelection()?.focus.y).toBe(h.cell("exe").y);
   });
 
   test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
