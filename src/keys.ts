@@ -116,8 +116,8 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; also
   { key: "alt+b", scope: "app", why: "moves back a word in the input" },
   { key: "alt+f", scope: "app", why: "moves forward a word in the input" },
   { key: "alt+d", scope: "app", why: "deletes a word forward in the input" },
-  { key: "alt+a", scope: "app", why: "moves to the start of the input" },
-  { key: "alt+e", scope: "app", why: "moves to the end of the input" },
+  { key: "alt+a", scope: "app", why: "moves to the start of the row in the input" },
+  { key: "alt+e", scope: "app", why: "moves to the end of the row in the input" },
   { key: "ctrl+-", scope: "app", why: "undoes an edit in the input" },
   { key: "ctrl+.", scope: "app", why: "redoes an edit in the input" },
   ...["left", "right", "home", "end", "backspace", "delete"].flatMap((name) =>

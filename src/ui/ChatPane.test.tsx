@@ -2342,7 +2342,7 @@ describe("a long line in the input", () => {
       await act(async () => pane.mockInput.typeText(text));
       await pane.renderOnce();
     };
-    const press = async (key: KeyInput, modifiers?: { ctrl?: boolean }) => {
+    const press = async (key: KeyInput, modifiers?: { ctrl?: boolean; meta?: boolean }) => {
       await act(async () => pane.mockInput.pressKey(key, modifiers));
       await pane.renderOnce();
     };
@@ -2405,6 +2405,34 @@ describe("a long line in the input", () => {
       // Down from the line in history gives back what you were typing.
       await pane.press("ARROW_DOWN");
       expect(pane.rows().join(" ").replace("X", "")).toBe(words(12));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Alt+A and Alt+E move on the row, Ctrl+A, Ctrl+E, Home and End in the whole line", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      await pane.press("a", { meta: true });
+      await pane.type("X");
+      expect(pane.rows()[1]).toStartWith("Xw8");
+      await pane.press("e", { meta: true });
+      await pane.type("Y");
+      expect(pane.rows()[1]).toEndWith("w11Y");
+      await pane.press("a", { ctrl: true });
+      await pane.type("Z");
+      expect(pane.rows()[0]).toStartWith("Zw0");
+      await pane.press("e", { ctrl: true });
+      await pane.type("E");
+      expect(pane.rows().at(-1)).toEndWith("w11YE");
+      await pane.press("HOME");
+      await pane.type("H");
+      expect(pane.rows()[0]).toStartWith("HZw0");
+      await pane.press("END");
+      await pane.type("N");
+      expect(pane.rows().at(-1)).toEndWith("w11YEN");
     } finally {
       pane.destroy();
     }
