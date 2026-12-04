@@ -155,6 +155,7 @@ import {
   isKicked,
   isOnline,
   removeBuffer,
+  dmsOverLimit,
   renameBuffer,
   updateLines,
   canPin,
@@ -703,6 +704,8 @@ export class IrcManager {
   private readonly highlights: readonly string[];
   /** The "countBotUnread" of the config. See countsInUnread. */
   private readonly countBotUnread: boolean;
+  /** The "dmLimit" of the config: the most DMs open per server, or undefined for no limit. */
+  private readonly dmLimit: number | undefined;
 
   /**
    * False for a bot's line with countBotUnread false: it adds nothing to the unread
@@ -820,6 +823,8 @@ export class IrcManager {
       highlights?: readonly string[];
       /** The "countBotUnread" of the config; true when unset. */
       countBotUnread?: boolean;
+      /** The "dmLimit" of the config: the most DMs open per server. None when unset. */
+      dmLimit?: number;
       /** The "sendTyping" of the config: honk sends typing notices only when true. */
       sendTyping?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
@@ -845,6 +850,7 @@ export class IrcManager {
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
     this.countBotUnread = options.countBotUnread ?? true;
+    this.dmLimit = options.dmLimit;
     this.sendTyping = options.sendTyping === true;
     this.typing = new Typing(
       {
@@ -3182,9 +3188,37 @@ export class IrcManager {
       const ctrl = this.getControl(serverId);
       if (!ctrl.wasReady && !ctrl.registered) ctrl.earlyBuffers.push(name);
     }
+    // You wrote in it in an earlier run.
+    if (kind === "dm" && buf.messages.some((m) => m.isSelf)) buf.tookPart = true;
     addBuffer(server, buf);
     if (kind === "dm") this.syncMonitor(serverId);
     return buf;
+  }
+
+  /**
+   * With "dmLimit" set, makes room for a DM that a live Line is about to open: closes
+   * the DMs over the limit, as /close does, so that a stranger who sends DMs from many
+   * nicks cannot keep a Buffer open for each (#560). It keeps a pinned DM, the one on
+   * screen, and an unread one you took part in: a spammer's DMs, which nobody reads,
+   * must not all stay. The Lines stay in the Log: /query brings them back.
+   */
+  private makeRoomForDm(serverId: string): void {
+    const server = this.servers.get(serverId);
+    if (!server || this.dmLimit === undefined) return;
+    const onScreen = this.active?.serverId === serverId ? this.active.buffer : undefined;
+    const keep = (name: string) => {
+      const buf = server.buffers[name]!;
+      return name === onScreen || this.isPinned(serverId, name) || (buf.hasMention && buf.tookPart === true);
+    };
+    for (const name of dmsOverLimit(server, this.dmLimit - 1, keep)) this.close(serverId, name);
+  }
+
+  /** You opened DM `name` yourself (/query, /msg, a click on a nick). See BufferState.tookPart. */
+  private markTookPart(serverId: string, name: string): void {
+    const server = this.servers.get(serverId);
+    const key = this.bufferKey(serverId, name);
+    const buf = server?.buffers[key];
+    if (server && buf?.kind === "dm" && !buf.tookPart) putBuffer(server, key, { ...buf, tookPart: true });
   }
 
   /**
@@ -3714,6 +3748,10 @@ export class IrcManager {
   ): boolean {
     const server = this.servers.get(serverId);
     const bufferName = this.bufferKey(serverId, targetName);
+    // Only a live Line: a DM that History brings back competes by its old time at the
+    // next live one, and the DMs open at the last quit all open again at the start.
+    const opensDm = !message.isHistory && !server?.buffers[bufferName] && bufferKindFor(bufferName, this.chantypes(serverId)) === "dm";
+    if (opensDm) this.makeRoomForDm(serverId);
     const buf = this.ensureBuffer(serverId, bufferName);
     if (!server || !buf) return false;
     // A DCC chat shows honk's own lines and the chat's, never a Chat line from the
@@ -3792,6 +3830,7 @@ export class IrcManager {
       unread: countsAsUnread ? buf.unread + 1 : buf.unread,
       hasMention,
       firstUnreadId: movesDivider ? message.id : buf.firstUnreadId,
+      ...(message.isSelf && buf.kind === "dm" && { tookPart: true }),
     });
     this.emit();
     if (isActive) this.readMarkerTracker.onNewLine();
@@ -4485,6 +4524,7 @@ export class IrcManager {
 
   openDm(serverId: string, nick: string): void {
     this.ensureBuffer(serverId, nick, "dm");
+    this.markTookPart(serverId, nick);
     this.setActive(serverId, nick);
   }
 
@@ -4595,7 +4635,10 @@ export class IrcManager {
     welcomeNick: () => this.welcomeNick(),
     clearNotices: () => this.clearNotices(),
     // A buffer you ask for (/msg #rust) opens, even for a channel you are not in.
-    openBuffer: (serverId, name) => void this.ensureBuffer(serverId, name, undefined, true),
+    openBuffer: (serverId, name) => {
+      this.ensureBuffer(serverId, name, undefined, true);
+      this.markTookPart(serverId, name);
+    },
     close: (serverId, name, reason) => this.close(serverId, name, reason),
     // A typed /close: it also forgets a remembered server.
     closeServer: (serverId) => this.closeServer(serverId, true),

@@ -147,6 +147,11 @@ export interface AppConfig {
   ctcpReplies?: boolean;
   /** Count a bot's lines in the unread count: true when unset. A Mention still marks the row (#378). */
   countBotUnread?: boolean;
+  /**
+   * The most DMs open per server: a new DM over it closes the DM that was quiet
+   * longest (#560). Off (no limit) when unset. See dmsOverLimit.
+   */
+  dmLimit?: number;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**
@@ -394,6 +399,12 @@ export interface BufferState {
    * notices (#190). See typing.ts.
    */
   typing?: readonly string[];
+  /**
+   * A DM you took part in: you opened it yourself (/query, /msg, a click on a nick), or
+   * wrote a Line in it, in this run or one the Log shows. It stays after /clear. With
+   * "dmLimit", an unread one is never closed (#560). See IrcManager.makeRoomForDm.
+   */
+  tookPart?: boolean;
 }
 
 export interface ReconnectInfo {

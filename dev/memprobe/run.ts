@@ -31,10 +31,16 @@ const SOAK_SECONDS = Number(flag("soak-seconds", "300"));
 /** Close the DMs at each sample, so the slope shows leaks, not DM buffers that stay open. */
 const CLOSE_DMS = has("close-dms");
 const SOAK_RATE = Number(flag("soak-rate", "100"));
+/** The "dmLimit" config key of the soak's Core (#560). */
+const DM_LIMIT = has("dm-limit") ? Number(flag("dm-limit")) : undefined;
+if (DM_LIMIT !== undefined && !(Number.isInteger(DM_LIMIT) && DM_LIMIT >= 1)) {
+  console.error("--dm-limit needs a whole number from 1 up, such as --dm-limit 200");
+  process.exit(2);
+}
 const TENANT_COUNTS = numbers("tenants", "1,10,25,50");
 const CHANNEL_COUNTS = numbers("channels", "10,50,200");
 const PROC_COUNTS = numbers("procs", "1,10,25");
-const VALUED = new Set(["--lines", "--channels", "--out", "--core-bin", "--soak-seconds", "--soak-rate", "--tenants", "--procs"]);
+const VALUED = new Set(["--lines", "--channels", "--out", "--core-bin", "--soak-seconds", "--soak-rate", "--tenants", "--procs", "--dm-limit"]);
 const scenarios = argv.filter((a, i) => !a.startsWith("--") && !VALUED.has(argv[i - 1] ?? ""));
 mkdirSync(OUT, { recursive: true });
 const DATA = join(OUT, "data");
@@ -532,7 +538,7 @@ async function soak() {
     for (const ch of chans) irc.setUsers(ch, nicksOf(50, `${ch.slice(1)}m`));
     const core = await Core.start();
     await core.call("load");
-    await core.call("setup", { tenants: 1, port: irc.port, channels: chans, log: true, dataDir: freshData("soak") });
+    await core.call("setup", { tenants: 1, port: irc.port, channels: chans, log: true, dataDir: freshData("soak"), dmLimit: DM_LIMIT });
     const start = Date.now();
     let sent = 0;
     let people = 0;
