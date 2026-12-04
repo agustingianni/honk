@@ -8,7 +8,7 @@ need first. `/help` lists them all, and `/help join` explains one.
 
 | Command | Does |
 |---|---|
-| `/join #rust` | Join a channel. `/join #a,#b` joins several, and a key follows the name |
+| `/join #rust` | Join a channel. `/join #secret hunter2` joins a channel that has a key (here hunter2), and `/join #a,#b` joins several |
 | `/part` | Leave this channel, or close this DM. `/part #rust bye` leaves another, with a reason |
 | `/msg alice hi` | Open a DM (a private message) with alice, and send "hi". `/query alice` opens it only |
 | `/me waves` | Send an action, shown as "goose waves" |
