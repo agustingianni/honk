@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
 import { parseColor, type CapturedLine } from "@opentui/core";
 import { act } from "react";
@@ -10,6 +10,7 @@ import type { ActiveBuffer, ServerState } from "../types.ts";
 import { theme } from "../theme.ts";
 import type { ComponentProps } from "react";
 import { Omnibox, SEARCH_PAUSE_MS } from "./Omnibox.tsx";
+import type { SearchQuery } from "../log/search.ts";
 
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
 
@@ -282,39 +283,72 @@ test("on a short screen, the slash command list scrolls inside the box, and the 
   expect(counter?.[1]).toBe(counter?.[2]);
 });
 
-/** Search mode with a Log that records each search it runs, as "from:<nick> <words>". */
+/**
+ * Search mode with a Log that records each search it runs, as its words or "from:<nick>".
+ * Each search finds one Line, which says what was searched; `opened` gets each hit
+ * opened, as "<id> <query>".
+ */
 async function openSearch(initialSearch: string) {
   const searched: string[] = [];
+  const opened: string[] = [];
   const logSearch = {
-    search: (q: { from?: string; words: { text: string }[] }) => {
-      searched.push(`from:${q.from ?? ""} ${q.words.map((w) => w.text).join(" ")}`.trim());
-      return { hits: [], more: false };
+    search: (q: SearchQuery) => {
+      const text = q.from ? `from:${q.from}` : q.words.map((w) => w.text).join(" ");
+      searched.push(text);
+      const hit = { id: searched.length, time: 0, serverId: "lab", network: "lab", buffer: "#rust", kind: "message", nick: "bob" };
+      return { hits: [{ ...hit, text: [{ text: `found ${text}`, hit: false }] }], more: false };
     },
     context: () => undefined,
   };
-  const props = { ...omniboxProps([lab(false)], [], []), logSearch, initialSearch };
+  const props = {
+    ...omniboxProps([lab(false)], [], []),
+    logSearch,
+    initialSearch,
+    onOpenHit: (id: number, query: string) => void opened.push(`${id} ${query}`),
+  };
   const { renderer, mockInput } = await testRender(<Omnibox {...props} />, { width: 80, height: 30 });
   destroy = () => act(() => renderer.destroy());
-  return { searched, mockInput };
+  /** Types `text` a key at a time, `gapMs` apart, with time faked. */
+  const type = async (text: string, gapMs: number) => {
+    for (const key of text) {
+      await act(async () => mockInput.typeText(key));
+      await act(async () => jest.advanceTimersByTime(gapMs));
+    }
+  };
+  return { searched, opened, mockInput, type };
 }
 
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 test("search waits until typing pauses, so each half-typed nick doesn't read the whole Log", async () => {
-  const { searched, mockInput } = await openSearch("");
-  // One key every 20 ms, as a fast typist; each key is drawn, as on a real screen.
-  for (const key of "from:ogra_") {
-    await act(async () => {
-      await mockInput.typeText(key);
-      await wait(20);
-    });
+  jest.useFakeTimers();
+  try {
+    const { searched, type } = await openSearch("");
+    // A key every 100 ms: no pause yet.
+    await type("from:ogra_", 100);
+    expect(searched).toEqual([]);
+    await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
+    expect(searched).toEqual(["from:ogra_"]);
+    // Typing more after a search waits again, too.
+    await type(" grub", 100);
+    expect(searched).toEqual(["from:ogra_"]);
+  } finally {
+    jest.useRealTimers();
   }
-  expect(searched).toEqual([]);
-  await act(async () => wait(SEARCH_PAUSE_MS + 50));
-  expect(searched).toEqual(["from:ogra_"]);
+});
+
+test("Enter before typing pauses opens the first hit of the query as typed", async () => {
+  jest.useFakeTimers();
+  try {
+    const { searched, opened, mockInput, type } = await openSearch("grub");
+    await type("x", 10);
+    await act(async () => mockInput.pressEnter());
+    expect(searched).toEqual(["grub", "grubx"]);
+    expect(opened).toEqual(["2 grubx"]);
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("search opened with a query shows its results at once", async () => {
   const { searched } = await openSearch("grub");
-  expect(searched).toEqual(["from: grub"]);
+  expect(searched).toEqual(["grub"]);
 });
