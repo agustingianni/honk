@@ -278,7 +278,8 @@
           "type": "null"
         }
       ],
-      "description": "Desktop notifications for mentions and DMs. On unless false. \"osc9\", \"osc777\" or \"osc99\" forces that escape sequence, for a terminal honk can't detect."
+      "description": "Desktop notifications for mentions and DMs. On unless false. \"osc9\", \"osc777\" or \"osc99\" forces that escape sequence, for a terminal honk can't detect.",
+      "default": true
     },
     "theme": {
       "anyOf": [
@@ -358,7 +359,8 @@
           "type": "null"
         }
       ],
-      "description": "The color theme, such as \"nord\". A theme file in ~/.config/honk/themes/ adds its own name. Default: \"tokyo-night\"."
+      "description": "The color theme, such as \"nord\". A theme file in ~/.config/honk/themes/ adds its own name. Default: \"tokyo-night\".",
+      "default": "tokyo-night"
     },
     "mouse": {
       "anyOf": [
@@ -369,7 +371,8 @@
           "type": "null"
         }
       ],
-      "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal."
+      "description": "Clicks, the hand pointer and wheel scrolling. On unless false. Off, a plain drag selects text in the terminal.",
+      "default": true
     },
     "ascii": {
       "anyOf": [
@@ -393,7 +396,8 @@
           "type": "null"
         }
       ],
-      "description": "The most cells the nick column takes. 16 when left out."
+      "description": "The most cells the nick column takes. 16 when left out.",
+      "default": 16
     },
     "pasteConfirmLines": {
       "anyOf": [
@@ -405,7 +409,8 @@
           "type": "null"
         }
       ],
-      "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks."
+      "description": "A paste of more lines than this asks first. 5 when left out; 0 never asks.",
+      "default": 5
     },
     "colorNamesInText": {
       "anyOf": [
@@ -416,7 +421,8 @@
           "type": "null"
         }
       ],
-      "description": "Draw the nicks and channel names in a message in their colors. True when left out."
+      "description": "Draw the nicks and channel names in a message in their colors. True when left out.",
+      "default": true
     },
     "joinPart": {
       "anyOf": [
@@ -431,7 +437,8 @@
           "type": "null"
         }
       ],
-      "description": "Which join, part and quit lines a channel shows: \"all\" (the default), \"smart\" (only of people who talked in the last 10 minutes) or \"none\"."
+      "description": "Which join, part and quit lines a channel shows: \"all\" (the default), \"smart\" (only of people who talked in the last 10 minutes) or \"none\".",
+      "default": "all"
     },
     "density": {
       "anyOf": [
@@ -446,7 +453,8 @@
           "type": "null"
         }
       ],
-      "description": "A row of padding around the headers and bars: \"comfortable\" keeps it, \"compact\" drops it, \"auto\" (the default) drops it below 30 rows."
+      "description": "A row of padding around the headers and bars: \"comfortable\" keeps it, \"compact\" drops it, \"auto\" (the default) drops it below 30 rows.",
+      "default": "auto"
     },
     "timestamps": {
       "anyOf": [
@@ -462,7 +470,163 @@
           "type": "null"
         }
       ],
-      "description": "The time on each chat line. \"HH:mm\" when left out."
+      "description": "The time on each chat line. \"HH:mm\" when left out.",
+      "default": "HH:mm"
+    },
+    "highlights": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Words that make a channel line a mention on every server, like your nick does, such as [\"honk\", \"deploy failed\"].",
+      "default": []
+    },
+    "ctcpReplies": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false.",
+      "default": true
+    },
+    "countBotUnread": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Count a bot's lines in the unread count. True when left out.",
+      "default": true
+    },
+    "title": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false.",
+      "default": true
+    },
+    "bell": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true.",
+      "default": false
+    },
+    "programStatus": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false.",
+      "default": true
+    },
+    "ctcpTime": {
+      "anyOf": [
+        {
+          "enum": [
+            "utc",
+            "local"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The time a CTCP TIME reply tells: \"utc\" (the default) or \"local\", which gives your time zone.",
+      "default": "utc"
+    },
+    "linkCommand": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "prefixItems": [
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ],
+          "minItems": 1
+        },
+        {
+          "const": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The command a clicked link opens with, such as [\"/usr/bin/open\", \"-a\", \"Safari\"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open."
+    },
+    "sendTyping": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Send typing notices to the channel or DM you type in. Off when left out.",
+      "default": false
+    },
+    "lagThreshold": {
+      "anyOf": [
+        {
+          "type": "number",
+          "minimum": 0
+        },
+        {
+          "const": false
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never.",
+      "default": 1
+    },
+    "proxy": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A SOCKS5, HTTP or HTTPS proxy URL that every server without its own \"proxy\" connects through, such as \"socks5h://127.0.0.1:9050\" for Tor."
     },
     "logs": {
       "anyOf": [
@@ -887,140 +1051,6 @@
       ],
       "description": "The keys of honk's actions, where they differ from the defaults, such as {\"closeBuffer\": [\"ctrl+g\"]}. See \"Keys\" in the README."
     },
-    "highlights": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "\\S"
-          }
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Words that make a channel line a mention on every server, like your nick does, such as [\"honk\", \"deploy failed\"]."
-    },
-    "ctcpReplies": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Answer the CTCP queries VERSION, CLIENTINFO, PING and TIME. On unless false."
-    },
-    "countBotUnread": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Count a bot's lines in the unread count. True when left out."
-    },
-    "title": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."
-    },
-    "bell": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true."
-    },
-    "programStatus": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Tell the terminal (OSC 7501 program status) while a mention or a DM waits unread, so it can mark the tab. On unless false."
-    },
-    "ctcpTime": {
-      "anyOf": [
-        {
-          "enum": [
-            "utc",
-            "local"
-          ]
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The time a CTCP TIME reply tells: \"utc\" (the default) or \"local\", which gives your time zone."
-    },
-    "linkCommand": {
-      "anyOf": [
-        {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "prefixItems": [
-            {
-              "type": "string",
-              "minLength": 1
-            }
-          ],
-          "minItems": 1
-        },
-        {
-          "const": false
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "The command a clicked link opens with, such as [\"/usr/bin/open\", \"-a\", \"Safari\"]; honk adds the URL. false: a click opens nothing. Left out: open or xdg-open."
-    },
-    "sendTyping": {
-      "anyOf": [
-        {
-          "type": "boolean"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Send typing notices to the channel or DM you type in. Off when left out."
-    },
-    "lagThreshold": {
-      "anyOf": [
-        {
-          "type": "number",
-          "minimum": 0
-        },
-        {
-          "const": false
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "Show the lag in the status bar when it is above this many seconds. 1 when left out; 0 always; false never."
-    },
     "dcc": {
       "anyOf": [
         {
@@ -1076,18 +1106,6 @@
         }
       ],
       "description": "DCC: files and chats that other people offer you. Off unless \"enabled\" is true, since accepting shows the sender your IP address."
-    },
-    "proxy": {
-      "anyOf": [
-        {
-          "type": "string",
-          "pattern": "^\\s*([Ss][Oo][Cc][Kk][Ss]5[Hh]?|[Hh][Tt][Tt][Pp][Ss]?)://"
-        },
-        {
-          "type": "null"
-        }
-      ],
-      "description": "A SOCKS5, HTTP or HTTPS proxy URL that every server without its own \"proxy\" connects through, such as \"socks5h://127.0.0.1:9050\" for Tor."
     },
     "images": {
       "anyOf": [

@@ -4,7 +4,9 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { ConfigError, configNotice, defaultConfigPath, appDisplay, loadConfig, saveThemeSetting } from "./config.ts";
+import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { ConfigError } from "./configValues.ts";
+import { appDisplay, SETTINGS } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
@@ -257,7 +259,7 @@ if (!g.__ircHot) {
   const tmuxInfo = () => (tmuxAnswer === undefined ? (tmuxAnswer = readTmuxInfo()) : tmuxAnswer);
   // Inside tmux and zellij, OpenTUI can't see the terminal and would send no
   // notifications, so honk picks the sequence. See src/notifyProtocol.ts.
-  const notifications = parseNotificationSetting(config.notifications);
+  const notifications = parseNotificationSetting(config.notifications ?? SETTINGS.notifications.default);
   if (notifications.warning) warnings.push(notifications.warning);
   const protocol = notifications.enabled
     ? chooseNotificationProtocol(process.env, notifications.protocol, tmuxInfo)
@@ -300,13 +302,13 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  if (config.bell) startBell(renderer, manager);
+  if (config.bell ?? SETTINGS.bell.default) startBell(renderer, manager);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
-  startTerminalTitle(renderer, manager, config.title ?? true);
+  startTerminalTitle(renderer, manager, config.title ?? SETTINGS.title.default);
   // The same mentions as a program status, which Rex shows on the tab. See src/programStatus.ts.
-  if (config.programStatus ?? true) startProgramStatus(renderer, manager);
+  if (config.programStatus ?? SETTINGS.programStatus.default) startProgramStatus(renderer, manager);
 
   // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
   // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the

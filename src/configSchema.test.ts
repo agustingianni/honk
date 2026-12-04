@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { configSchema, configSchemaText, SCHEMA_URL } from "./configSchema.ts";
 import { loadConfig, readConfig } from "./config.ts";
+import { SETTINGS } from "./settings.ts";
 import { tempDir } from "./testTempDir.ts";
 
 const root = join(import.meta.dir, "..");
@@ -25,6 +26,8 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
       case "$id":
       case "title":
       case "description":
+      // A test below checks that each default passes its own schema.
+      case "default":
         break;
       case "type": {
         const isType = (type: unknown) =>
@@ -175,6 +178,15 @@ describe("configSchema", () => {
       // A block with "host" is one entry of "servers".
       const found = "host" in config ? problems(serverSchema, config) : check(config);
       expect({ config, problems: found }).toEqual({ config, problems: [] });
+    }
+  });
+
+  test("each setting's default matches its schema, and readConfig takes it", () => {
+    for (const [key, setting] of Object.entries(SETTINGS)) {
+      if (setting.default === undefined) continue;
+      const config = { [key]: setting.default };
+      expect({ key, problems: check(config) }).toEqual({ key, problems: [] });
+      expect(Object.entries(readConfig("honk.json", config)).find(([k]) => k === key)?.[1]).toEqual(setting.default);
     }
   });
 

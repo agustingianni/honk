@@ -5,7 +5,7 @@ import { act } from "react";
 import { server as testServer } from "../testFixtures.ts";
 import type { ServerState } from "../types.ts";
 import type { Copied } from "./useSelectionCopy.ts";
-import { DEFAULT_LAG_THRESHOLD } from "../config.ts";
+import { SETTINGS } from "../settings.ts";
 import { StatusBar } from "./StatusBar.tsx";
 import { theme } from "../theme.ts";
 
@@ -19,7 +19,7 @@ afterEach(() => destroy?.());
 async function mount(
   status: ServerState["status"],
   extra: Partial<ServerState> = {},
-  { copied = null, lagThreshold = DEFAULT_LAG_THRESHOLD }: { copied?: Copied | null; lagThreshold?: number | false } = {},
+  { copied = null, lagThreshold = SETTINGS.lagThreshold.default }: { copied?: Copied | null; lagThreshold?: number | false } = {},
 ) {
   const width = 100;
   const { renderOnce, captureCharFrame, captureSpans, renderer } = await testRender(

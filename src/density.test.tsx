@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { act } from "react";
 import { FakeIrcd } from "../dev/fakeircd/server.ts";
 import { until } from "../dev/fakeircd/testing.ts";
-import { DEFAULT_APP_DISPLAY } from "./config.ts";
+import { DEFAULT_APP_DISPLAY } from "./settings.ts";
 import { IrcManager } from "./irc/manager.ts";
 import { oneServer, renderApp } from "./testApp.tsx";
 import type { Density } from "./types.ts";
