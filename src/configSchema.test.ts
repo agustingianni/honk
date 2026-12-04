@@ -97,17 +97,34 @@ function problems(schema: Schema, value: unknown, at = ""): string[] {
   return out;
 }
 
+type ObjectSchema = Schema & { properties: Record<string, Schema> };
+
+/** The schema of a key without the null that orNull adds: { anyOf: [s, { type: "null" }] } -> s. */
+function unwrap(s: Schema): ObjectSchema {
+  const branches = (s.anyOf as Schema[] | undefined)?.filter((b) => b.type !== "null");
+  return (branches?.length === 1 ? branches[0]! : s) as ObjectSchema;
+}
+
 // Built once: builtinThemes() checks every bundled theme, about 8 ms a build.
-const schema = configSchema() as Schema & { properties: Record<string, Schema> };
+const schema = configSchema() as ObjectSchema;
 const check = (config: unknown) => problems(schema, config);
 /** The schema of one entry of "servers". */
 const serverSchema = unwrap(unwrap(schema.properties.servers!).items as Schema);
 
-/** The schema of a key without the null that orNull adds: { anyOf: [s, { type: "null" }] } -> s. */
-function unwrap(s: Schema): Schema & { properties: Record<string, Schema> } {
-  const branches = (s.anyOf as Schema[] | undefined)?.filter((b) => b.type !== "null");
-  return (branches?.length === 1 ? branches[0]! : s) as Schema & { properties: Record<string, Schema> };
-}
+const host = "irc.libera.chat";
+
+/**
+ * Each object in the config: its schema, the keys it needs at least, and the config
+ * that holds `value` as that object, such as { "logs": value }.
+ */
+const OBJECTS: Record<string, { schema: ObjectSchema; base: object; wrap: (value: object) => object }> = {
+  top: { schema, base: {}, wrap: (v) => v },
+  server: { schema: serverSchema, base: { host }, wrap: (v) => ({ servers: [v] }) },
+  logs: { schema: unwrap(schema.properties.logs!), base: {}, wrap: (v) => ({ logs: v }) },
+  dcc: { schema: unwrap(schema.properties.dcc!), base: {}, wrap: (v) => ({ dcc: v }) },
+  images: { schema: unwrap(schema.properties.images!), base: {}, wrap: (v) => ({ images: v }) },
+  serverImages: { schema: unwrap(serverSchema.properties.images!), base: {}, wrap: (v) => ({ servers: [{ host, images: v }] }) },
+};
 
 /** loadConfig on a config file that holds `config`. */
 function load(config: unknown) {
@@ -119,13 +136,12 @@ function load(config: unknown) {
 /**
  * `target` behind a Proxy that adds to `read` each key the code reads or tests with "in"
  * before it writes it. A key the reader sets itself, such as "clientCert", is not one
- * read from the file. Keys that JavaScript itself looks up, such as "toJSON" in
- * JSON.stringify, are left out.
+ * read from the file.
  */
 function recording<T extends object>(target: T, read: Set<string>): T {
   const written = new Set<PropertyKey>();
   const note = (key: PropertyKey) => {
-    if (typeof key === "string" && !written.has(key) && !["toJSON", "then", "constructor"].includes(key)) read.add(key);
+    if (typeof key === "string" && !written.has(key)) read.add(key);
   };
   return new Proxy(target, {
     get(t, key, receiver) {
@@ -260,14 +276,9 @@ describe("configSchema", () => {
   // not start. The other way is fine: honk lets null through on some server keys it does
   // not check, such as "username", and the schema refuses it there.
   test("a key takes null in the schema only when honk takes it", () => {
-    const configs: Record<string, unknown>[] = [];
-    const host = "irc.libera.chat";
-    for (const key of Object.keys(schema.properties)) if (key !== "$schema") configs.push({ [key]: null });
-    for (const key of Object.keys(serverSchema.properties)) configs.push({ servers: [{ host, [key]: null }] });
-    for (const name of ["logs", "dcc", "images"]) {
-      for (const key of Object.keys(unwrap(schema.properties[name]!).properties)) configs.push({ [name]: { [key]: null } });
-    }
-    configs.push({ servers: [{ host, images: { preview: null } }] });
+    const configs = Object.values(OBJECTS).flatMap(({ schema: s, base, wrap }) =>
+      Object.keys(s.properties).map((key) => wrap({ ...base, [key]: null })),
+    );
     const takesNull = configs.filter((config) => check(config).length === 0);
     expect(takesNull.length).toBeGreaterThan(30);
     const refused = takesNull.filter((config) => {
@@ -299,35 +310,30 @@ describe("configSchema", () => {
 
   // The keys honk reads and the keys the schema has must be the same. A key honk reads but
   // the schema lacks shows as an error on a config honk takes; a key the schema has but
-  // honk never reads does nothing. readConfig is run on a config with every object in it,
-  // and each object records the keys honk reads from it.
+  // honk never reads does nothing. readConfig runs once for each object, which records
+  // the keys honk reads from it.
   test("the schema has exactly the keys honk reads", () => {
-    const read = { top: new Set<string>(), server: new Set<string>(), logs: new Set<string>(), dcc: new Set<string>(), images: new Set<string>(), serverImages: new Set<string>() };
-    const server = recording({ host: "irc.libera.chat", images: recording({}, read.serverImages) }, read.server);
-    readConfig("config.json", recording({
-      servers: [server],
-      logs: recording({}, read.logs),
-      dcc: recording({}, read.dcc),
-      images: recording({}, read.images),
-      // Like a parsed file: nothing is filled in yet.
-    }, read.top) as unknown as Parameters<typeof readConfig>[1]);
+    const entries = Object.entries(OBJECTS);
+    const read = Object.fromEntries(entries.map(([name, { base, wrap }]) => {
+      const keys = new Set<string>();
+      readConfig("config.json", wrap(recording({ ...base }, keys)) as Parameters<typeof readConfig>[1]);
+      return [name, keys];
+    }));
     // honk reads a server's "images.protocol" only to refuse it: it belongs at the top level.
-    read.serverImages.delete("protocol");
-    const keysOf = (s: Schema) => Object.keys(unwrap(s).properties).sort();
-    expect({
-      top: [...read.top].sort(),
-      server: [...read.server].sort(),
-      logs: [...read.logs].sort(),
-      dcc: [...read.dcc].sort(),
-      images: [...read.images].sort(),
-      serverImages: [...read.serverImages].sort(),
-    }).toEqual({
-      top: keysOf(schema).filter((k) => k !== "$schema"),
-      server: keysOf(serverSchema),
-      logs: keysOf(schema.properties.logs!),
-      dcc: keysOf(schema.properties.dcc!),
-      images: keysOf(schema.properties.images!),
-      serverImages: keysOf(serverSchema.properties.images!),
+    read.serverImages!.delete("protocol");
+    const sorted = (keys: Iterable<string>) => [...keys].filter((k) => k !== "$schema").sort();
+    expect(Object.fromEntries(entries.map(([name]) => [name, sorted(read[name]!)]))).toEqual(
+      Object.fromEntries(entries.map(([name, { schema: s }]) => [name, sorted(Object.keys(s.properties))])),
+    );
+  });
+
+  test("no enum holds null, so the editor never offers null as a value", () => {
+    const enums: unknown[][] = [];
+    JSON.stringify(schema, (key, value) => {
+      if (key === "enum") enums.push(value);
+      return value;
     });
+    expect(enums.length).toBeGreaterThan(5);
+    expect(enums.filter((values) => values.includes(null))).toEqual([]);
   });
 });
