@@ -476,7 +476,7 @@
             "retentionDays": {
               "type": "integer",
               "minimum": 0,
-              "description": "Days to keep chat lines. 0 (the default) keeps them forever."
+              "description": "Days to keep chat lines. 0 when left out; 0 keeps them forever."
             },
             "eventRetentionDays": {
               "type": "integer",

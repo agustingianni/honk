@@ -14,7 +14,6 @@ import { NOTIFICATION_PROTOCOLS } from "./notifyProtocol.ts";
 import { TIME_FORMATS } from "./ui/timeFormat.ts";
 import { builtinThemes, DEFAULT_THEME_ID } from "./themes/index.ts";
 import {
-  DEFAULT_IMAGE_SETTINGS,
   DEFAULT_LAG_THRESHOLD,
   DEFAULT_PASTE_CONFIRM_LINES,
   MAX_DCC_SIZE_MB,
@@ -61,7 +60,10 @@ const proxy = (description: string): Schema => ({
  * value's own branch, such as 'Valid values: "all", "smart", "none".', with no null.
  */
 function orNull({ description, ...s }: Schema): Schema {
-  const branches = s.anyOf ? (s.anyOf as Schema[]) : [s];
+  const { anyOf, ...beside } = s;
+  // A key beside an anyOf, such as "default", would be lost.
+  if (anyOf && Object.keys(beside).length > 0) throw new Error(`orNull: keys beside "anyOf": ${Object.keys(beside).join(", ")}`);
+  const branches = anyOf ? (anyOf as Schema[]) : [s];
   return { anyOf: [...branches, { type: "null" }], ...(description ? { description } : {}) };
 }
 
@@ -122,7 +124,7 @@ function serverSchema(): Schema {
       tlsKey: text('The path to the private key of "tlsCert" (PEM).'),
       proxy: orNull(proxy('A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level "proxy", such as "socks5h://127.0.0.1:9050".')),
       images: orNull(object('Image previews on this server. "off" turns them off here only.', allOrNull({
-        preview: choice(IMAGE_PREVIEW_MODES, `"${DEFAULT_IMAGE_SETTINGS.preview}" (the default) loads an image only when you click it; "off" loads none.`),
+        preview: choice(IMAGE_PREVIEW_MODES, '"click" (the default) loads an image only when you click it; "off" loads none.'),
       }))),
     },
     ["host"],
@@ -188,7 +190,7 @@ export function configSchema(): Schema {
         timestamps: choice(TIME_FORMATS, 'The time on each chat line. "HH:mm" when left out.'),
         logs: object("The log of your chats on disk.", {
           enabled: bool("False turns the log off. True when left out."),
-          retentionDays: { type: "integer", minimum: 0, description: "Days to keep chat lines. 0 (the default) keeps them forever." },
+          retentionDays: { type: "integer", minimum: 0, description: `Days to keep chat lines. ${DEFAULT_LOG_SETTINGS.retentionDays} when left out; 0 keeps them forever.` },
           eventRetentionDays: { type: "integer", minimum: 0, description: `Days to keep joins, parts, quits and nick changes. ${DEFAULT_LOG_SETTINGS.eventRetentionDays} when left out; 0 keeps them forever.` },
           exclude: words('Buffer names never logged on any server, such as ["nickserv"].'),
         }),
@@ -230,8 +232,8 @@ export function configSchema(): Schema {
         }),
         proxy: proxy('A SOCKS5, HTTP or HTTPS proxy URL that every server without its own "proxy" connects through, such as "socks5h://127.0.0.1:9050" for Tor.'),
         images: object("Previews of image links in messages.", allOrNull({
-          preview: choice(IMAGE_PREVIEW_MODES, `"${DEFAULT_IMAGE_SETTINGS.preview}" (the default) loads an image only when you click it or type /preview; "off" loads none.`),
-          protocol: choice(IMAGE_PROTOCOLS, `How a preview draws pixels: "${DEFAULT_IMAGE_SETTINGS.protocol}" (the default), "kitty", "sixel" or "blocks".`),
+          preview: choice(IMAGE_PREVIEW_MODES, '"click" (the default) loads an image only when you click it or type /preview; "off" loads none.'),
+          protocol: choice(IMAGE_PROTOCOLS, 'How a preview draws pixels: "auto" (the default), "kitty", "sixel" or "blocks".'),
         })),
       }),
     },

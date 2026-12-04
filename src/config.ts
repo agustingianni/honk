@@ -398,7 +398,7 @@ function oneOf<T extends string>(
 }
 
 /** The "images" settings when the config leaves them out. */
-export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
+const DEFAULT_IMAGE_SETTINGS: ImageSettings = { preview: "click", protocol: "auto" };
 
 /** The "images" keys the file sets, checked. loadConfig fills in the rest. */
 function readImageSettings(path: string, value: unknown): Partial<ImageSettings> {
@@ -525,8 +525,10 @@ function readConfigFile(path: string): AppConfig | null {
 
 /**
  * The config in `parsed`, the JSON object of the file at `path`, checked. Throws a
- * ConfigError that says what is wrong. configSchema.test.ts records the keys it reads,
- * to check that honk.schema.json has the same keys.
+ * ConfigError that says what is wrong. It changes the servers in `parsed`: it puts
+ * "tlsFingerprint", "tlsServerName" and "authMethod" in their checked form and sets
+ * "clientCert". configSchema.test.ts records the keys it reads, to check that
+ * honk.schema.json has the same keys.
  */
 export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
   const notifications = parsed.notifications ?? true;

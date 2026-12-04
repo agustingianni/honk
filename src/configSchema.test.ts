@@ -117,15 +117,24 @@ function load(config: unknown) {
 }
 
 /**
- * `target` behind a Proxy that adds to `read` each key the code reads before it writes
- * it. A key the reader sets itself, such as "clientCert", is not one read from the file.
+ * `target` behind a Proxy that adds to `read` each key the code reads or tests with "in"
+ * before it writes it. A key the reader sets itself, such as "clientCert", is not one
+ * read from the file. Keys that JavaScript itself looks up, such as "toJSON" in
+ * JSON.stringify, are left out.
  */
 function recording<T extends object>(target: T, read: Set<string>): T {
   const written = new Set<PropertyKey>();
+  const note = (key: PropertyKey) => {
+    if (typeof key === "string" && !written.has(key) && !["toJSON", "then", "constructor"].includes(key)) read.add(key);
+  };
   return new Proxy(target, {
     get(t, key, receiver) {
-      if (typeof key === "string" && !written.has(key)) read.add(key);
+      note(key);
       return Reflect.get(t, key, receiver);
+    },
+    has(t, key) {
+      note(key);
+      return Reflect.has(t, key);
     },
     set(t, key, value, receiver) {
       written.add(key);
