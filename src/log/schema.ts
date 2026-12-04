@@ -15,12 +15,15 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
 
-/** Chat lines: these kinds go in the full-text index. The other kinds are Events. */
+/**
+ * Chat lines: these kinds go in the full-text index. The other kinds are Events. A
+ * change to either list, even to its order, needs a new schema version: see SCHEMA_V6.
+ */
 export const CHAT_KINDS = ["message", "action", "notice", "topic"] as const;
 /** Events, which the Log keeps for `eventRetentionDays`. */
 export const EVENT_KINDS = ["join", "part", "quit", "nick", "kick", "mode", "rename"] as const;
@@ -31,6 +34,11 @@ export function sqlList(kinds: readonly string[]): string {
 }
 
 const chatKindList = sqlList(CHAT_KINDS);
+
+/** A Chat line, as the partial indexes of version 6 and every query on them write it. */
+export const IS_CHAT = `kind IN (${chatKindList})`;
+/** An Event, as the partial indexes of version 6 and every query on them write it. */
+export const IS_EVENT = `kind IN (${sqlList(EVENT_KINDS)})`;
 
 /**
  * Version 1. Times are Unix ms (UTC).
@@ -196,6 +204,31 @@ const SCHEMA_V5 = `
 ALTER TABLE network ADD COLUMN backfilled_at INTEGER;
 `;
 
+/**
+ * Version 6: smaller indexes. The (kind, ts) and (buffer_id, nick, ts) indexes held
+ * every Line. Partial ones hold only what prune, search and the Replay check read:
+ *
+ *   message_event_ts        Events, for eventRetentionDays
+ *   message_chat_ts         Chat lines, for retentionDays and search
+ *   message_event_nick_ts   Events, for the Replay check (a Chat line reads its few
+ *                           seconds through message_buffer_ts)
+ *
+ * Events are pruned after eventRetentionDays, so their indexes stay small.
+ *
+ * SQLite uses a partial index only for a query whose WHERE has the same term, so every
+ * query writes IS_CHAT or IS_EVENT. A file keeps each index's WHERE as it was created:
+ * after a change to CHAT_KINDS or EVENT_KINDS, the queries no longer match it, and
+ * search and prune read the whole table until a new version creates the indexes again.
+ * queryPlans.test.ts fails when a query reads all of message.
+ */
+const SCHEMA_V6 = `
+DROP INDEX message_buffer_nick_ts;
+DROP INDEX message_kind_ts;
+CREATE INDEX message_event_ts ON message (ts) WHERE ${IS_EVENT};
+CREATE INDEX message_chat_ts ON message (ts) WHERE ${IS_CHAT};
+CREATE INDEX message_event_nick_ts ON message (buffer_id, nick, ts) WHERE ${IS_EVENT};
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -206,6 +239,7 @@ const MIGRATIONS: ((db: Database) => void)[] = [
     hideOldPasswords(db);
   },
   (db) => db.run(SCHEMA_V5),
+  (db) => db.run(SCHEMA_V6),
 ];
 
 /**

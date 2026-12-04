@@ -25,7 +25,7 @@ import type { Database } from "bun:sqlite";
 import { CASEMAPPINGS, nameKey } from "../irc/names.ts";
 import { stripIrcFormatting } from "../notify.ts";
 import type { ModeSyntax } from "../types.ts";
-import { CHAT_KINDS, sqlList } from "./schema.ts";
+import { IS_CHAT } from "./schema.ts";
 import { linesBeside, modeSyntaxOf, STORED_COLUMNS, type StoredLine, type StoredRow, storedLine } from "./storedLine.ts";
 
 export interface SearchWord {
@@ -212,7 +212,7 @@ export function searchLog(db: Database, query: SearchQuery, limit: number): Sear
   const filtered = [query.from, buffers, query.before, query.after].some((f) => f !== undefined);
   if ((!match && !filtered) || buffers?.length === 0) return { hits: [], more: false };
 
-  const where = [`m.kind IN (${sqlList(CHAT_KINDS)})`, "m.redacted_at IS NULL"];
+  const where = [`m.${IS_CHAT}`, "m.redacted_at IS NULL"];
   const params: (string | number)[] = [];
   if (match) {
     where.push("message_fts MATCH ?");
@@ -288,7 +288,9 @@ function newestMatches(
   const floor = Math.min(...last.map((r) => r.ts));
   const before = last.at(-1)!.id;
   const { first } = db
-    .query(`SELECT min(id) AS first FROM message WHERE kind IN (${sqlList(CHAT_KINDS)}) AND ts >= ?`)
+    // +id: for a bare min(id), SQLite reads the table in id order until a row matches,
+    // 100 times slower in a large Log than message_chat_ts.
+    .query(`SELECT min(+id) AS first FROM message WHERE ${IS_CHAT} AND ts >= ?`)
     .get(floor) as { first: number };
   // Nothing was written late: the usual case.
   if (first >= before) return last.sort(byTime);
