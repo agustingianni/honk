@@ -123,6 +123,7 @@ test.each([
   [`HTTP/1.1 599 ${"x".repeat(100)}`, `the proxy did not connect to the server (HTTP 599 ${"x".repeat(60)})`],
   ["HTTP/1.1 599", "the proxy did not connect to the server (HTTP 599)"],
   ["SSH-2.0-OpenSSH_9.6", "the proxy does not speak HTTP"],
+  ["HTTP/1.1 2000 OK", "the proxy does not speak HTTP"],
 ])("a proxy that answers %p gives the error %p, and honk does not connect straight", async (reply, text) => {
   const irc = await startIrcd();
   const proxy = await startProxy({ reply });

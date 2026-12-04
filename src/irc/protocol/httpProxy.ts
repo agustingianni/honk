@@ -58,7 +58,7 @@ export async function httpConnect(sock: Socket, proxy: ProxyServer, host: string
     const auth = login ? `Proxy-Authorization: Basic ${Buffer.from(`${proxy.username}:${proxy.password ?? ""}`).toString("base64")}\r\n` : "";
     sock.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${auth}\r\n`);
     const head = (await reader.readThrough("\r\n\r\n", MAX_HEAD_BYTES, "the proxy's answer is too long")).toString("latin1");
-    const status = /^HTTP\/1\.[01] (\d{3})([^\r\n]*)/.exec(head);
+    const status = /^HTTP\/1\.[01] (\d{3})(?!\d)([^\r\n]*)/.exec(head);
     if (!status) throw proxyError("the proxy does not speak HTTP");
     const code = Number(status[1]);
     // tinyproxy answers a wrong password with 401, not 407.
