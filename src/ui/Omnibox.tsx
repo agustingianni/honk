@@ -501,16 +501,16 @@ export function Omnibox({
    * The search results. Apart from the other lists, so the Log is read again only when
    * the query changes, not on every IRC update or resize.
    */
-  // An emptied query shows the help at once; other typing waits for searchText.
-  const queryEmpty = !query.trim();
-  const searchResult = useMemo(() => {
+  const searchedResult = useMemo(() => {
     if (mode !== "search") return undefined;
     if ("off" in logSearch) return { error: `Search is off: ${logSearch.off}` };
-    if (queryEmpty || !searchText.trim()) return { note: SEARCH_HELP };
+    if (!searchText.trim()) return { note: SEARCH_HELP };
     const parsed = parseSearch(searchText);
     if ("error" in parsed) return parsed;
     return logSearch.search(parsed.query);
-  }, [mode, queryEmpty, searchText, logSearch]);
+  }, [mode, searchText, logSearch]);
+  // An emptied query shows the help at once, and keeps the last results for a quick undo.
+  const searchResult = mode === "search" && !query.trim() ? { note: SEARCH_HELP } : searchedResult;
 
   /** The search results as rows, cut to the omnibox's width. */
   const searchList = useMemo<ListView | undefined>(() => {
@@ -1076,6 +1076,8 @@ export function Omnibox({
     }
     select(items[selectedIndex]);
   };
+  // Runs in the render that set the flag, whose items are the typed query's results:
+  // `items` and `selectedIndex` are left out of the dependencies on purpose.
   useEffect(() => {
     if (!enterPending) return;
     setEnterPending(false);

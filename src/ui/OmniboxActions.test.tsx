@@ -15,7 +15,10 @@ import type { SearchQuery } from "../log/search.ts";
 /** The omnibox's ">" actions, as they show for the buffer on screen. */
 
 let destroy: (() => void) | undefined;
-afterEach(() => destroy?.());
+afterEach(() => {
+  destroy?.();
+  jest.useRealTimers();
+});
 
 /** A connected server "lab" with #rust, kicked or not. */
 function lab(kicked: boolean): ServerState {
@@ -320,32 +323,33 @@ async function openSearch(initialSearch: string) {
 
 test("search waits until typing pauses, so each half-typed nick doesn't read the whole Log", async () => {
   jest.useFakeTimers();
-  try {
-    const { searched, type } = await openSearch("");
-    // A key every 100 ms: no pause yet.
-    await type("from:ogra_", 100);
-    expect(searched).toEqual([]);
-    await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
-    expect(searched).toEqual(["from:ogra_"]);
-    // Typing more after a search waits again, too.
-    await type(" grub", 100);
-    expect(searched).toEqual(["from:ogra_"]);
-  } finally {
-    jest.useRealTimers();
-  }
+  const { searched, type } = await openSearch("");
+  // A key every 100 ms: no pause yet.
+  await type("from:ogra_", 100);
+  expect(searched).toEqual([]);
+  await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
+  expect(searched).toEqual(["from:ogra_"]);
+  // Typing more after a search waits again, too.
+  await type(" grub", 100);
+  expect(searched).toEqual(["from:ogra_"]);
+});
+
+test("a query emptied and typed again quickly doesn't search the old query again", async () => {
+  jest.useFakeTimers();
+  const { searched, mockInput, type } = await openSearch("grub");
+  for (let i = 0; i < 4; i++) await act(async () => mockInput.pressBackspace());
+  await type("x", 10);
+  await act(async () => jest.advanceTimersByTime(SEARCH_PAUSE_MS));
+  expect(searched).toEqual(["grub", "x"]);
 });
 
 test("Enter before typing pauses opens the first hit of the query as typed", async () => {
   jest.useFakeTimers();
-  try {
-    const { searched, opened, mockInput, type } = await openSearch("grub");
-    await type("x", 10);
-    await act(async () => mockInput.pressEnter());
-    expect(searched).toEqual(["grub", "grubx"]);
-    expect(opened).toEqual(["2 grubx"]);
-  } finally {
-    jest.useRealTimers();
-  }
+  const { searched, opened, mockInput, type } = await openSearch("grub");
+  await type("x", 10);
+  await act(async () => mockInput.pressEnter());
+  expect(searched).toEqual(["grub", "grubx"]);
+  expect(opened).toEqual(["2 grubx"]);
 });
 
 test("search opened with a query shows its results at once", async () => {
