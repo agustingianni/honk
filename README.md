@@ -332,8 +332,8 @@ When nothing changed, it says "HonkLab in ... is already up to date." and
 writes nothing.
 
 honk changes your config file only when you type `/save`, `/ignore` or
-`/unignore`, or pick a theme. It
-reads the file again at that moment, so your own edits are kept. It keeps your
+`/unignore`, pick a theme, or change a setting in `/settings`. It reads the
+file again at that moment, so your own edits are kept. It keeps your
 spacing and the order of your keys, and writes nothing if the file is not
 valid JSON.
 
@@ -1760,7 +1760,7 @@ talking:
 
 So with `"smart"`, someone who joins and then talks keeps their join line.
 Your own joins, kicks and nick changes always show. The lines are only hidden:
-change the setting and restart honk to see them again.
+change the setting, in `/settings` or with `/reload`, to see them again.
 
 ### Pasting
 
@@ -1807,7 +1807,7 @@ To show the lag only above another number of seconds:
 ```
 
 `0` shows it all the time, and `false` never. honk measures the lag either way.
-Restart honk after you change it.
+A change applies at once in `/settings`, or after `/reload`.
 
 ### Mouse
 
@@ -1940,7 +1940,8 @@ machine. Only http and https links open, never one with a user name, such as
 
 `"linkCommand": false` makes a click open nothing. honk still marks links for
 the terminal, so its own Cmd+click or Ctrl+click can still open them in your
-normal browser. Restart honk after you change `linkCommand`.
+normal browser. A change to `linkCommand` applies at once in `/settings`, or
+after `/reload`.
 
 ### CTCP replies
 
