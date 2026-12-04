@@ -41,7 +41,7 @@ export const DEFAULT_PASTE_CONFIRM_LINES = 5;
 /** The default for the "nickColumnMax" config key. */
 export const NICK_COL_MAX_DEFAULT = 16;
 /** The largest value the "nickColumnMax" config key takes. */
-const NICK_COL_MAX_LIMIT = 32;
+export const NICK_COL_MAX_LIMIT = 32;
 
 /** The AppDisplay of a config that sets none of its keys. */
 export const DEFAULT_APP_DISPLAY: AppDisplay = {
@@ -311,7 +311,7 @@ function readLogSettings(path: string, value: unknown): LogSettings {
 }
 
 /** The largest "maxSizeMB": 1 TB, so the bytes stay a whole number a JS number holds. */
-const MAX_DCC_SIZE_MB = 1024 * 1024;
+export const MAX_DCC_SIZE_MB = 1024 * 1024;
 
 /**
  * The "dcc" object, with defaults for the keys it leaves out:
@@ -520,6 +520,15 @@ function readConfigFile(path: string): AppConfig | null {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError(`${path} must hold a JSON object, such as {"servers": [...]}`);
   }
+  return readConfig(path, parsed);
+}
+
+/**
+ * The config in `parsed`, the JSON object of the file at `path`, checked. Throws a
+ * ConfigError that says what is wrong. It never changes `parsed`. configSchema.test.ts
+ * records the keys it reads, to check that honk.schema.json has the same keys.
+ */
+export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig {
   const notifications = parsed.notifications ?? true;
   const theme = typeof parsed.theme === "string" ? parsed.theme : undefined;
   // JSON null counts as missing. loadConfig turns missing into true.
@@ -602,23 +611,24 @@ function readConfigFile(path: string): AppConfig | null {
   const images = readImageSettings(path, parsed.images);
   const keys = readKeys(path, parsed.keys);
   const proxy = readProxy(path, parsed.proxy);
-  for (const s of servers) {
+  // The values of each server that need more than a type check, in their checked form.
+  // `parsed` itself is never changed.
+  const checked = servers.map((s) => {
     if (s.logExclude !== undefined && !isNameList(s.logExclude)) {
       throw new ConfigError(`${path}: "logExclude" must be a list of names, such as ["#secret"]`);
     }
+    // Kept in the form Bun prints, so a message can show it as it is.
+    const tlsFingerprint = s.tlsFingerprint === undefined ? undefined : parseFingerprint(s.tlsFingerprint);
     if (s.tlsFingerprint !== undefined) {
-      const fingerprint = parseFingerprint(s.tlsFingerprint);
-      if (fingerprint === undefined) {
+      if (tlsFingerprint === undefined) {
         throw new ConfigError(
           `${path}: "tlsFingerprint" must be ${FINGERPRINT_EXAMPLE}, not ${JSON.stringify(s.tlsFingerprint)}`,
         );
       }
       requireTls(path, "tlsFingerprint", s);
-      // Kept in the form Bun prints, so a message can show it as it is.
-      s.tlsFingerprint = fingerprint;
     }
-    if (s.tlsServerName !== undefined) s.tlsServerName = readServerName(path, s);
-    s.authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
+    const tlsServerName = s.tlsServerName === undefined ? undefined : readServerName(path, s);
+    const authMethod = oneOf(path, "authMethod", AUTH_METHODS, s.authMethod);
     for (const [key, command] of [["password", "passwordCommand"], ["serverPassword", "serverPasswordCommand"]] as const) {
       const argv: unknown = s[command];
       if (argv !== undefined) checkCommand(path, command, '["pass", "show", "libera"]', argv);
@@ -630,13 +640,14 @@ function readConfigFile(path: string): AppConfig | null {
     const parsedVia = typeof via === "string" ? parseProxyUrl(via) : undefined;
     const onion = typeof parsedVia === "object" && typeof s.host === "string" ? onionProblem(parsedVia, s.host) : undefined;
     if (onion) throw new ConfigError(`${path}: ${onion}, such as ${JSON.stringify(String(via).replace(/^socks5:/i, "socks5h:"))}`);
-    // Also drops a "clientCert" written in the file: only tlsCert and tlsKey set it.
-    s.clientCert = readClientCert(path, s);
+    // Only tlsCert and tlsKey set it: a "clientCert" written in the file is dropped.
+    const clientCert = readClientCert(path, s);
     // Without a certificate the server answers 904, which reads like a wrong password.
-    if (!s.clientCert && s.authMethod === "saslExternal") {
+    if (!clientCert && authMethod === "saslExternal") {
       throw new ConfigError(`${path}: "authMethod": "saslExternal" logs in with a client certificate: set "tlsCert" and "tlsKey" for ${s.host ?? "this server"}`);
     }
-  }
+    return { tlsFingerprint, tlsServerName, authMethod, clientCert };
+  });
   return {
     notifications,
     theme,
@@ -662,35 +673,39 @@ function readConfigFile(path: string): AppConfig | null {
     ...(proxy ? { proxy } : {}),
     images,
     keys,
-    servers: servers.map((s, idx) => ({
-      id: configEntryId(s) || `server-${idx + 1}`,
-      name: s.name || s.id || s.host,
-      via: s.via,
-      host: s.host,
-      ...resolvePort({ port: s.port, tls: s.tls }),
-      nick: s.nick || defaultNick(),
-      altNicks: readAltNicks(path, s.altNicks),
-      regainNick: readRegainNick(path, s.regainNick),
-      username: s.username,
-      realname: s.realname,
-      password: s.password,
-      ...(s.passwordCommand ? { passwordCommand: s.passwordCommand } : {}),
-      serverPassword: s.serverPassword,
-      ...(s.serverPasswordCommand ? { serverPasswordCommand: s.serverPasswordCommand } : {}),
-      authMethod: authMethodOf(s),
-      allowPlaintextPassword: s.allowPlaintextPassword === true,
-      channels: s.channels ?? [],
-      autoConnect: s.autoConnect ?? true,
-      logExclude: s.logExclude,
-      highlights: readHighlights(path, s.highlights),
-      ignore: readIgnore(path, s.ignore),
-      proxy: readProxy(path, s.proxy, s.host ?? "this server"),
-      images: readServerImages(path, s.images, s.host ?? "this server"),
-      onConnect: readOnConnect(path, s.onConnect),
-      ...(s.tlsFingerprint !== undefined ? { tlsFingerprint: s.tlsFingerprint } : {}),
-      ...(s.tlsServerName !== undefined ? { tlsServerName: s.tlsServerName } : {}),
-      ...(s.clientCert ? { clientCert: s.clientCert } : {}),
-    })),
+    servers: servers.map((s, idx) => {
+      const { tlsFingerprint, tlsServerName, authMethod, clientCert } = checked[idx]!;
+      return {
+        id: configEntryId(s) || `server-${idx + 1}`,
+        name: s.name || s.id || s.host,
+        via: s.via,
+        host: s.host,
+        ...resolvePort({ port: s.port, tls: s.tls }),
+        nick: s.nick || defaultNick(),
+        altNicks: readAltNicks(path, s.altNicks),
+        regainNick: readRegainNick(path, s.regainNick),
+        username: s.username,
+        realname: s.realname,
+        password: s.password,
+        ...(s.passwordCommand ? { passwordCommand: s.passwordCommand } : {}),
+        serverPassword: s.serverPassword,
+        ...(s.serverPasswordCommand ? { serverPasswordCommand: s.serverPasswordCommand } : {}),
+        // Only these keys: a spread would read every key, and the schema test counts reads.
+        authMethod: authMethodOf({ authMethod, password: s.password, passwordCommand: s.passwordCommand }),
+        allowPlaintextPassword: s.allowPlaintextPassword === true,
+        channels: s.channels ?? [],
+        autoConnect: s.autoConnect ?? true,
+        logExclude: s.logExclude,
+        highlights: readHighlights(path, s.highlights),
+        ignore: readIgnore(path, s.ignore),
+        proxy: readProxy(path, s.proxy, s.host ?? "this server"),
+        images: readServerImages(path, s.images, s.host ?? "this server"),
+        onConnect: readOnConnect(path, s.onConnect),
+        ...(tlsFingerprint !== undefined ? { tlsFingerprint } : {}),
+        ...(tlsServerName !== undefined ? { tlsServerName } : {}),
+        ...(clientCert ? { clientCert } : {}),
+      };
+    }),
   };
 }
 

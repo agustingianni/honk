@@ -747,6 +747,24 @@ curl -fL -o ~/.config/honk/config.json \
   https://raw.githubusercontent.com/agustingianni/honk/main/honk.example.json
 ```
 
+The example names honk's JSON Schema in its `"$schema"` key. With it, an editor that
+knows JSON Schema (VS Code, Zed, or Neovim with the JSON language server) checks
+the file as you type: it underlines a misspelled key such as `"autoconect"` or a
+wrong value such as `"joinPart": "some"`, suggests keys and values, and shows
+what each key does. To use it in a config you already have, add the same key:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/agustingianni/honk/main/honk.schema.json",
+  "servers": []
+}
+```
+
+The schema follows the newest honk on main. With an older honk, the editor may
+suggest a key your honk does not have yet. honk still checks the file when it
+starts, also the rules the schema can't express, such as `tlsFingerprint`
+needing TLS.
+
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
