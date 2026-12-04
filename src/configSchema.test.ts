@@ -133,16 +133,9 @@ function load(config: unknown) {
   return loadConfig(["--config", path]);
 }
 
-/**
- * `target` behind a Proxy that adds to `read` each key the code reads or tests with "in"
- * before it writes it. A key the reader sets itself, such as "clientCert", is not one
- * read from the file.
- */
+/** `target` behind a Proxy that adds to `read` each key the code reads or tests with "in". */
 function recording<T extends object>(target: T, read: Set<string>): T {
-  const written = new Set<PropertyKey>();
-  const note = (key: PropertyKey) => {
-    if (typeof key === "string" && !written.has(key)) read.add(key);
-  };
+  const note = (key: PropertyKey) => typeof key === "string" && read.add(key);
   return new Proxy(target, {
     get(t, key, receiver) {
       note(key);
@@ -151,10 +144,6 @@ function recording<T extends object>(target: T, read: Set<string>): T {
     has(t, key) {
       note(key);
       return Reflect.has(t, key);
-    },
-    set(t, key, value, receiver) {
-      written.add(key);
-      return Reflect.set(t, key, value, receiver);
     },
   });
 }
@@ -325,6 +314,16 @@ describe("configSchema", () => {
     expect(Object.fromEntries(entries.map(([name]) => [name, sorted(read[name]!)]))).toEqual(
       Object.fromEntries(entries.map(([name, { schema: s }]) => [name, sorted(Object.keys(s.properties))])),
     );
+  });
+
+  test("readConfig never changes the object it checks", () => {
+    const parsed = { servers: [{ host, tlsFingerprint: "6c ba 6d 22 7f 8c e5 31 e3 0c 5f 4a d0 47 89 39 83 1e 6b 58 63 4b a7 31 8d 43 ae 1b b3 f2 f2 a2", tlsServerName: "IRC.Libera.Chat", authMethod: null, clientCert: { cert: "x", key: "y" } }] };
+    const before = structuredClone(parsed);
+    const config = readConfig("config.json", parsed as unknown as Parameters<typeof readConfig>[1]);
+    expect(parsed).toEqual(before);
+    // The checked values are in what it returns.
+    expect(config.servers[0]).toMatchObject({ tlsFingerprint: "6C:BA:6D:22:7F:8C:E5:31:E3:0C:5F:4A:D0:47:89:39:83:1E:6B:58:63:4B:A7:31:8D:43:AE:1B:B3:F2:F2:A2", tlsServerName: "irc.libera.chat" });
+    expect(config.servers[0]!.clientCert).toBeUndefined();
   });
 
   test("no enum holds null, so the editor never offers null as a value", () => {
