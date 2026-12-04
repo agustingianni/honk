@@ -15,7 +15,7 @@ import { stripIrcFormatting } from "../notify.ts";
 import { compareVersions } from "../upgrade.ts";
 
 /** The schema version this honk writes, kept in `PRAGMA user_version`. */
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** The oldest SQLite honk keeps a Log with. */
 const MIN_SQLITE = "3.39.0";
@@ -229,6 +229,93 @@ CREATE INDEX message_chat_ts ON message (ts) WHERE ${IS_CHAT};
 CREATE INDEX message_event_nick_ts ON message (buffer_id, nick, ts) WHERE ${IS_EVENT};
 `;
 
+/** A Line's text without formatting, from a message row such as `new`, `old` or `m`. */
+export const plainOf = (row: string) => `coalesce(${row}.plain, ${row}.text)`;
+
+/** Takes the `old` row's words out of the full-text index. */
+const FTS_DELETE_OLD = `INSERT INTO message_fts (message_fts, rowid, plain) VALUES ('delete', old.id, ${plainOf("old")})`;
+
+/**
+ * Version 7: `plain` is NULL when it would be the same as `text`, which it is for
+ * nearly every Line: only formatting codes, such as colors, make them differ.
+ *
+ *   "build \x0304failed\x03"   text, with "failed" in red     plain "build failed"
+ *   "anyone around?"           text                           plain NULL
+ *
+ * The full-text index reads both through the view message_text. SQLite can't drop the
+ * NOT NULL of a column, so the table is built again, with every row id kept. The index
+ * no longer keeps each Line's word count (columnsize = 0): only ranking reads it, and
+ * search sorts by time. On 1.26 million Lines with 30 days of Events: 289 MB -> 231 MB.
+ *
+ * message_fts_au follows a change to text or plain, and indexes coalesce(plain, text).
+ * So a change to text must also set plain: NULL, or the text without formatting.
+ */
+const SCHEMA_V7 = `
+CREATE TABLE message_new (
+  id          INTEGER PRIMARY KEY,
+  buffer_id   INTEGER NOT NULL REFERENCES buffer(id),
+  ts          INTEGER NOT NULL,
+  ts_server   INTEGER NOT NULL,
+  kind        TEXT NOT NULL,
+  nick        TEXT NOT NULL DEFAULT '',
+  subject     TEXT,
+  text        TEXT NOT NULL,
+  plain       TEXT,
+  msgid       TEXT,
+  self        INTEGER NOT NULL DEFAULT 0,
+  mention     INTEGER NOT NULL DEFAULT 0,
+  redacted_at INTEGER,
+  redacted_by TEXT,
+  server_ts   INTEGER
+);
+INSERT INTO message_new
+SELECT id, buffer_id, ts, ts_server, kind, nick, subject, text, nullif(plain, text), msgid,
+       self, mention, redacted_at, redacted_by, server_ts
+FROM message ORDER BY id;
+DROP TABLE message_fts;
+DROP TABLE message;
+ALTER TABLE message_new RENAME TO message;
+
+CREATE INDEX message_buffer_ts ON message (buffer_id, ts);
+CREATE UNIQUE INDEX message_buffer_msgid ON message (buffer_id, msgid)
+  WHERE msgid IS NOT NULL;
+CREATE INDEX message_buffer_server_ts ON message (buffer_id, server_ts)
+  WHERE server_ts IS NOT NULL;
+CREATE INDEX message_event_ts ON message (ts) WHERE ${IS_EVENT};
+CREATE INDEX message_chat_ts ON message (ts) WHERE ${IS_CHAT};
+CREATE INDEX message_event_nick_ts ON message (buffer_id, nick, ts) WHERE ${IS_EVENT};
+
+CREATE VIEW message_text AS SELECT id, ${plainOf("message")} AS plain FROM message;
+CREATE VIRTUAL TABLE message_fts USING fts5 (
+  plain,
+  content = 'message_text', content_rowid = 'id', columnsize = 0,
+  tokenize = 'unicode61 remove_diacritics 2'
+);
+INSERT INTO message_fts (rowid, plain)
+SELECT id, ${plainOf("message")} FROM message WHERE redacted_at IS NULL AND ${IS_CHAT};
+
+CREATE TRIGGER message_fts_ai AFTER INSERT ON message
+WHEN new.redacted_at IS NULL AND new.${IS_CHAT} BEGIN
+  INSERT INTO message_fts (rowid, plain) VALUES (new.id, ${plainOf("new")});
+END;
+
+CREATE TRIGGER message_fts_redact AFTER UPDATE OF redacted_at ON message
+WHEN old.redacted_at IS NULL AND new.redacted_at IS NOT NULL AND old.${IS_CHAT} BEGIN
+  ${FTS_DELETE_OLD};
+END;
+
+CREATE TRIGGER message_fts_ad AFTER DELETE ON message
+WHEN old.redacted_at IS NULL AND old.${IS_CHAT} BEGIN
+  ${FTS_DELETE_OLD};
+END;
+
+CREATE TRIGGER message_fts_au AFTER UPDATE OF text, plain ON message
+WHEN old.redacted_at IS NULL AND new.redacted_at IS NULL AND old.${IS_CHAT} BEGIN
+  ${FTS_DELETE_OLD};
+  INSERT INTO message_fts (rowid, plain) VALUES (new.id, ${plainOf("new")});
+END;
+`;
+
 /** One function per version: MIGRATIONS[n] upgrades a file at version n to n + 1. */
 const MIGRATIONS: ((db: Database) => void)[] = [
   (db) => db.run(SCHEMA_V1),
@@ -240,7 +327,21 @@ const MIGRATIONS: ((db: Database) => void)[] = [
   },
   (db) => db.run(SCHEMA_V5),
   (db) => db.run(SCHEMA_V6),
+  (db) => db.run(SCHEMA_V7),
 ];
+
+/** The migrations that build the message table again: MIGRATIONS[6], to version 7. */
+const REBUILDS = new Set([6]);
+
+/**
+ * True if upgrading a file from schema `from` to `to` builds the message table again,
+ * which takes time and free disk. Not for a new file (version 0): its table is empty.
+ */
+export function rebuildsTable(from: number, to = SCHEMA_VERSION): boolean {
+  if (from === 0) return false;
+  for (let v = from; v < to; v++) if (REBUILDS.has(v)) return true;
+  return false;
+}
 
 /**
  * Why this SQLite can't hold the Log, or undefined if it can: too old, or built
@@ -288,11 +389,16 @@ export function prepare(db: Database, target = SCHEMA_VERSION): void {
   db.run("PRAGMA synchronous = NORMAL");
   db.run("PRAGMA foreign_keys = ON");
   for (let v = version; v < target; v++) {
+    // IMMEDIATE takes the write lock before it reads the version: another honk that
+    // upgraded the file while this one waited leaves nothing to do.
     db.transaction(() => {
+      if (userVersion(db) > v) return;
       MIGRATIONS[v]!(db);
       db.run(`PRAGMA user_version = ${v + 1}`);
-    })();
+    }).immediate();
   }
+  // A rebuild leaves the old table's pages free inside the file.
+  if (rebuildsTable(version, target)) db.run("PRAGMA incremental_vacuum");
 }
 
 /** The schema version of the open file: 0 for a new file. */

@@ -26,7 +26,7 @@
  */
 
 import { Database } from "bun:sqlite";
-import { chmodSync, closeSync, existsSync, openSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, openSync, statfsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { messageTime, systemClock, tooFarAhead, type Clock } from "../clock.ts";
@@ -36,7 +36,17 @@ import { hideYourPasswords } from "../irc/protocol/redact.ts";
 import { checkReplay, type HistoryBatch, type ReplayLine } from "../irc/replay.ts";
 import type { ModeSyntax } from "../types.ts";
 import { makePrivateFolder } from "../writeFileAtomic.ts";
-import { CHAT_KINDS, checkSqlite, EVENT_KINDS, IS_CHAT, IS_EVENT, NewerSchemaError, prepare } from "./schema.ts";
+import {
+  CHAT_KINDS,
+  checkSqlite,
+  EVENT_KINDS,
+  IS_CHAT,
+  IS_EVENT,
+  NewerSchemaError,
+  prepare,
+  rebuildsTable,
+  userVersion,
+} from "./schema.ts";
 import { MAX_BACKFILL_LINES } from "./backfill.ts";
 import {
   CONTEXT_LINES,
@@ -265,6 +275,39 @@ interface OpenOptions {
   clock?: Clock;
   /** Called with a line for *status when a write fails. Once per kind of failure. */
   onError?: (text: string) => void;
+  /** Called with a line to print before an upgrade that rebuilds the file. */
+  onUpgrade?: (text: string) => void;
+  /** The free bytes on the disk that holds folder `dir`. */
+  freeBytes?: (dir: string) => number;
+}
+
+/** How much free disk a rebuild needs, for every byte of the file: a copy and its -wal. */
+const REBUILD_SPACE = 2.5;
+
+/** Infinity where the system can't tell: the check is a guard, the upgrade can still run. */
+const freeBytesOf = (dir: string) => {
+  try {
+    const s = statfsSync(dir);
+    return s.bavail * s.bsize;
+  } catch {
+    return Infinity;
+  }
+};
+
+const fileBytes = (p: string) => (existsSync(p) ? statSync(p).size : 0);
+
+/** In MB of 1024 x 1024 bytes, as honk's other sizes. */
+const megabytes = (bytes: number) => (bytes / (1024 * 1024)).toFixed(1);
+
+/**
+ * Why the file at `path` can't be rebuilt now, or undefined if it can: a rebuild needs
+ * free disk for a second copy while it runs. honk tries again at the next start.
+ */
+function rebuildSpaceError(path: string, freeBytes: (dir: string) => number): string | undefined {
+  const need = Math.ceil((fileBytes(path) + fileBytes(`${path}-wal`)) * REBUILD_SPACE);
+  const free = freeBytes(dirname(path));
+  if (free >= need) return undefined;
+  return `upgrading it needs ${megabytes(need)} MB free, and the disk has ${megabytes(free)} MB`;
 }
 
 /**
@@ -295,6 +338,14 @@ export function openLog(
     if (unfit) {
       db.close();
       return { notices: [`honk keeps no log: ${unfit}.`], off: unfit };
+    }
+    if (rebuildsTable(userVersion(db))) {
+      const short = rebuildSpaceError(path, options.freeBytes ?? freeBytesOf);
+      if (short) {
+        db.close();
+        return { notices: [`honk keeps no log this time: ${short}.`], off: short };
+      }
+      options.onUpgrade?.(`honk: upgrading the log in ${path}, once. This can take a minute.`);
     }
     prepare(db);
     file = `${path}.lock`;
@@ -988,6 +1039,8 @@ export class Log {
     }
     // A REDACT that came before this Line.
     const early = line.msgid ? this.takeEarlyRedaction(networkId, line.msgid) : undefined;
+    // NULL unless formatting makes it differ from the text (see schema.ts, version 7).
+    const plain = stripIrcFormatting(line.text);
     // A live Line with a msgid the Log has is dropped by the unique index.
     this.db
       .query(
@@ -1006,7 +1059,7 @@ export class Log {
         line.nick,
         line.subject ?? null,
         line.text,
-        stripIrcFormatting(line.text),
+        plain === line.text ? null : plain,
         line.msgid ?? null,
         line.self ? 1 : 0,
         line.mention ? 1 : 0,
