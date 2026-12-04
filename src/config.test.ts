@@ -195,6 +195,21 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the title setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "title": false, "servers": [] }').title).toBe(false);
+    expect(load('{ "title": true }').title).toBe(true);
+    expect(load('{ "servers": [] }').title).toBeUndefined();
+    expect(load('{ "title": null }').title).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "title": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "title" must be true or false, not "no"');
+  });
+});
+
 describe("the linkCommand setting", () => {
   test("comes from the file as a command or false, and is unset when the key is missing or null", () => {
     expect(load('{ "linkCommand": ["/usr/bin/open", "-a", "Safari"] }').linkCommand).toEqual(["/usr/bin/open", "-a", "Safari"]);

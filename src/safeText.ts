@@ -73,3 +73,14 @@ export function say(line: string): void {
 export function sayError(line: string): void {
   console.error(withoutControls(line));
 }
+
+/**
+ * `text` from the network as one plain line: withoutControls, with each tab and line
+ * break made a space. For a name honk shows on one line outside its own screen, such
+ * as the terminal title or an image's file name.
+ *
+ *   plainLine("#a\tb\r\nc\x1b[2J") -> "#a b c"
+ */
+export function plainLine(text: string): string {
+  return withoutControls(text).replace(/[\t\n]/g, " ");
+}

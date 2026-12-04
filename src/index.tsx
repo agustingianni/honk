@@ -12,6 +12,7 @@ import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { imageProtocolFor } from "./images/protocol.ts";
+import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import { applyKeys } from "./keyConfig.ts";
@@ -297,10 +298,15 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
 
-  // On SIGTERM or SIGHUP (kill, a closed terminal, a dropped SSH session),
-  // OpenTUI catches the signal and shuts the renderer down. Catching it stops the
-  // normal exit, and the IRC sockets and timers would keep honk running unseen.
-  // Quit as /quit does, once the terminal is restored.
+  // The buffer on screen and the mentions waiting, in the terminal title, and the
+  // title you had back when honk quits. See src/terminalTitle.ts.
+  startTerminalTitle(renderer, manager, config.title ?? true);
+
+  // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
+  // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the
+  // signal and destroys it. Catching it stops the normal exit, and the IRC sockets
+  // and timers would keep honk running unseen. Exit once the terminal is restored.
+  // The title you had comes back after the renderer has closed: see startTerminalTitle.
   renderer.on("destroy", () => {
     manager.disconnectAll();
     void renderer.closed.finally(() => process.exit(0));

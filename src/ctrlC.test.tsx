@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, type Mock, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { act } from "react";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { renderApp } from "./testApp.tsx";
@@ -6,17 +6,6 @@ import { renderApp } from "./testApp.tsx";
 /** Ctrl+C closes the omnibox or the image preview, as in fzf, and quits only over the chat. */
 
 const noLog: LogSearch = { off: "no log in this test" };
-
-let exit: Mock<typeof process.exit>;
-
-beforeEach(() => {
-  // quit() ends with process.exit: here it only counts.
-  exit = spyOn(process, "exit").mockImplementation((() => {}) as typeof process.exit);
-});
-
-afterEach(() => {
-  exit.mockRestore();
-});
 
 const ctrlC = (app: Awaited<ReturnType<typeof renderApp>>) =>
   act(async () => app.mockInput.pressKey("c", { ctrl: true }));
@@ -29,13 +18,13 @@ test("Ctrl+C closes the omnibox and does not quit; a second Ctrl+C quits", async
 
     await ctrlC(app);
     expect(await app.screen()).not.toContain("Jump to buffer");
-    expect(exit).not.toHaveBeenCalled();
+    expect(app.renderer.isDestroyed).toBe(false);
 
+    // Quitting destroys the renderer. index.tsx exits once it has closed.
     await ctrlC(app);
-    expect(exit).toHaveBeenCalledWith(0);
+    expect(app.renderer.isDestroyed).toBe(true);
   } finally {
-    // quit() destroys the renderer itself.
-    if (exit.mock.calls.length === 0) await app.destroy();
+    if (!app.renderer.isDestroyed) await app.destroy();
   }
 });
 
@@ -51,7 +40,7 @@ test("Ctrl+C closes the image preview and does not quit", async () => {
 
     await ctrlC(app);
     expect(await app.screen()).not.toContain("any key closes");
-    expect(exit).not.toHaveBeenCalled();
+    expect(app.renderer.isDestroyed).toBe(false);
   } finally {
     await app.destroy();
   }
