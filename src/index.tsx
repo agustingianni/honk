@@ -12,6 +12,7 @@ import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { imageProtocolFor } from "./images/protocol.ts";
+import { terminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import { applyKeys } from "./keyConfig.ts";
@@ -34,7 +35,7 @@ import {
 import { isMouseInput } from "./terminalInput.ts";
 import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
-import { say, sayError } from "./safeText.ts";
+import { say, sayError, titleStack } from "./safeText.ts";
 import { versionLine } from "./version.ts";
 import { linkOpener } from "./openUrl.ts";
 import type { AppDisplay, ImageProtocol } from "./types.ts";
@@ -266,6 +267,8 @@ if (!g.__ircHot) {
   const proxied = config.proxy !== undefined || config.servers.some((s) => s.proxy !== undefined);
   startUpdateCheck(args, (update, lines) => manager.showUpdate(update, lines), proxied);
 
+  // The title you had comes back when honk quits: see the "destroy" listener below.
+  titleStack("push");
   const renderer = await createCliRenderer({
     exitOnCtrlC: false,
     // A left click would otherwise focus the clicked element (the chat scrollbox), and
@@ -297,13 +300,35 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
 
-  // On SIGTERM or SIGHUP (kill, a closed terminal, a dropped SSH session),
-  // OpenTUI catches the signal and shuts the renderer down. Catching it stops the
-  // normal exit, and the IRC sockets and timers would keep honk running unseen.
-  // Quit as /quit does, once the terminal is restored.
+  // The buffer on screen and the mentions waiting, in the terminal title. Written
+  // only when the text changes: the snapshot changes with every line that arrives.
+  if (config.title ?? true) {
+    let shownTitle = "";
+    const updateTitle = () => {
+      const title = terminalTitle(manager.getSnapshot());
+      if (title === shownTitle) return;
+      shownTitle = title;
+      // OpenTUI throws on a title with a control character. terminalTitle takes them
+      // out, but a title must never stop the manager's other listeners.
+      try {
+        renderer.setTerminalTitle(title);
+      } catch {}
+    };
+    updateTitle();
+    manager.subscribe(updateTitle);
+  }
+
+  // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
+  // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the
+  // signal and destroys it. Catching it stops the normal exit, and the IRC sockets
+  // and timers would keep honk running unseen. Exit once the terminal is restored.
+  // OpenTUI clears the title as it closes, so the title you had is popped after that.
   renderer.on("destroy", () => {
     manager.disconnectAll();
-    void renderer.closed.finally(() => process.exit(0));
+    void renderer.closed.finally(() => {
+      titleStack("pop");
+      process.exit(0);
+    });
   });
 
   // The theme picker saves to the config file honk read, or creates the

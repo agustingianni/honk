@@ -101,6 +101,8 @@ export async function renderApp(
     typeSearch,
     destroy,
     manager,
+    /** The test renderer: App's quit destroys it. */
+    renderer,
     /** Resizes the screen, as a terminal window does. */
     resize: (width: number, height: number) => act(() => resize(width, height)),
   };

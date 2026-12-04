@@ -73,3 +73,12 @@ export function say(line: string): void {
 export function sayError(line: string): void {
   console.error(withoutControls(line));
 }
+
+/**
+ * Saves the terminal's title ("push") before the TUI starts, or gives it back ("pop")
+ * after the TUI has closed, with the xterm title stack. It writes a fixed sequence and
+ * takes no text, so nothing from the network goes through it. See src/terminalTitle.ts.
+ */
+export function titleStack(op: "push" | "pop"): void {
+  process.stdout.write(op === "push" ? "\x1b[22;0t" : "\x1b[23;0t");
+}

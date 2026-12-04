@@ -20,12 +20,18 @@ test("the leak check finds each kind of leak, and passes honk's own output", () 
   // OSC 99 in base64: "body ZQX" ESC "]52;c;x" BEL, which the terminal decodes for the desktop.
   expect(leaks("\x1b]99;i=1:p=body:e=1:d=1;Ym9keSBaUVgbXTUyO2M7eAc=\x1b\\")).toHaveLength(1);
   expect(leaks("\x1b[31mhi\x1b[0m\r\n\x1b]9;ZQX said hi\x07\x1bP+q4d\x1b\\")).toEqual([]);
+  // honk's own title may hold a name from the network, but only in its shape and without controls.
+  expect(leaks("\x1b]0;(2) #ZQX - honk\x07\x1b]0;\x07")).toEqual([]);
+  expect(leaks("\x1b]0;ZQX\x07")).toHaveLength(1);
+  expect(leaks("\x1b]0;#ZQX\x01 - honk\x07")).toHaveLength(1);
 });
 
 test("a real terminal (xterm.js) finds a clipboard write, a title and a reply honk did not ask for", async () => {
   const found = await emulatorLeaks(["a\x1b]52;c;aGk=\x07b", "\x1b]0;evil\x07", "\x1b[7;9H\x1b[6n"]);
   expect(found.map((l) => l.what)).toEqual(["a clipboard write", "a window title", "a reply the terminal would type into honk"]);
   expect(found[2]!.sequence).toBe("\x1b[7;9R");
+  // The title honk sets itself is no leak.
+  expect(await emulatorLeaks(["\x1b]0;(1) #rust - honk\x07"])).toEqual([]);
 }, 30_000);
 
 test("hostile text from a server, in every field honk shows, never reaches the terminal as control", async () => {

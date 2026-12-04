@@ -147,6 +147,11 @@ export interface AppConfig {
   ctcpReplies?: boolean;
   /** Count a bot's lines in the unread count: true when unset. A Mention still marks the row (#378). */
   countBotUnread?: boolean;
+  /**
+   * Show the buffer on screen and the mentions waiting in the terminal title. On
+   * unless set to false. See src/terminalTitle.ts.
+   */
+  title?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**

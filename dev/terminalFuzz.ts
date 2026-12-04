@@ -157,18 +157,33 @@ function scan(out: string): { sequences: string[]; text: string } {
   return { sequences, text: text.join("") };
 }
 
-/** OSC sequences that carry text by design: notifications and hyperlinks. */
-const CARRIES_TEXT = /^\x1b\](?:8|9|99|777);/;
+/**
+ * OSC sequences that carry text by design: the window title (OSC 0, see
+ * src/terminalTitle.ts), notifications and hyperlinks.
+ */
+const CARRIES_TEXT = /^\x1b\](?:0|8|9|99|777);/;
+
+/**
+ * A window title honk sets: "honk", or a name before " - honk" with the number of
+ * buffers waiting in front, and no control characters. OpenTUI clears it as it closes
+ * (""). Any other title, such as "ZQX" from a hostile OSC 0, is a leak.
+ *
+ *   "(2) #rust - honk" -> true    "ZQX" -> false
+ */
+function isOwnTitle(title: string): boolean {
+  if (/[\x00-\x1f\x7f-\x9f]/.test(title)) return false;
+  return title === "" || /^(?:\(\d+\) )?(?:.+ - )?honk$/s.test(title);
+}
 
 /**
  * honk's own sequences besides CSI: OpenTUI's queries of what the terminal can do (OSC
  * 1337, 7501, 66, the colors 4 and 10 to 19, XTGETTCAP, the kitty graphics APC), the
- * restores (OSC 0, 22, 112), and ST. Not OSC 52: honk writes the clipboard only on a copy.
+ * restores (22, 112), and ST. Not OSC 52: honk writes the clipboard only on a copy.
  */
 function isOwn(seq: string): boolean {
   if (seq.startsWith("\x1b[")) return !seq.includes(NUMBER);
   if (CARRIES_TEXT.test(seq)) return true;
-  if (seq.startsWith("\x1b]")) return /^\x1b\](?:0|4|1[0-9]|22|66|112|1337|7501)[;\x07\x1b]/.test(seq);
+  if (seq.startsWith("\x1b]")) return /^\x1b\](?:4|1[0-9]|22|66|112|1337|7501)[;\x07\x1b]/.test(seq);
   return seq === "\x1b\\" || seq.startsWith("\x1bP+q") || seq.startsWith("\x1b_G");
 }
 
@@ -209,7 +224,8 @@ function report(out: string): FuzzResult {
     if (!isOwn(seq)) found.push({ what: "an escape honk never writes", sequence: seq });
     else if (CARRIES_TEXT.test(seq)) {
       const body = carried(seq);
-      if (/[\x00-\x1f\x7f-\x9f]/.test(body)) found.push({ what: "a control inside a notification or link", sequence: body });
+      if (/[\x00-\x1f\x7f-\x9f]/.test(body)) found.push({ what: "a control inside a title, notification or link", sequence: body });
+      else if (body.startsWith("0;") && !isOwnTitle(body.slice(2))) found.push({ what: "a window title honk does not set", sequence: body });
       // With hostile text: OpenTUI also sends an OSC 99 query of its own at start.
       if (/^(?:9|99|777);/.test(body) && body.includes(MARKER)) notifications++;
     } else if (seq.includes(MARKER)) found.push({ what: "hostile text inside an escape sequence", sequence: seq });
@@ -284,7 +300,9 @@ export async function emulatorLeaks(outputs: readonly string[]): Promise<Leak[]>
       if (i === -1) found.push({ what: "a reply the terminal would type into honk", sequence: r });
       else expected.splice(i, 1);
     }
-    for (const t of e.titles) if (!base.titles.includes(t)) found.push({ what: "a window title", sequence: t });
+    for (const t of e.titles) {
+      if (!base.titles.includes(t) && !isOwnTitle(t)) found.push({ what: "a window title", sequence: t });
+    }
     for (const c of e.clipboard) found.push({ what: "a clipboard write", sequence: c });
   }
   return found;
