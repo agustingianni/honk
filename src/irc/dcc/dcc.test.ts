@@ -97,7 +97,7 @@ describe("DCC on: the offer", () => {
     dcc.offer("lab", "bob!b@::ffff:93.184.216.34", NOTES);
     expect(shown.at(-1)).not.toContain("not bob's host");
     dcc.offer("lab", "bob!b\x1b[31m@evil\u202Ehost", NOTES);
-    expect(shown.at(-1)).toStartWith("bob (b[31m@evilhost) offers");
+    expect(shown.at(-1)).toStartWith("bob (b@evilhost) offers");
   });
 
   test("an offer to a private address is refused, and allowLan allows it", () => {
@@ -156,7 +156,9 @@ describe("DCC on: the offer", () => {
   test("the nick and the file name show without control characters", () => {
     const { dcc, shown } = setup(ON);
     dcc.offer("lab", "b\x1b[31mob", "SEND \"a\x1b]52;c;eA==\x07\u202Etxt.exe\" 1572395042 5000 1");
-    expect(shown[0]).toStartWith("b[31mob offers the file a]52;c;eA==txt.exe (1 byte)");
+    // The file name goes through safeFileName, which removes each control character on
+    // its own, so the body of the OSC stays. Safe: no ESC is left.
+    expect(shown[0]).toStartWith("bob offers the file a]52;c;eA==txt.exe (1 byte)");
     expect(shown[0]).not.toMatch(/[\x00-\x1f\u202E]/);
   });
 
