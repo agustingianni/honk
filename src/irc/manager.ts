@@ -267,8 +267,6 @@ const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"])
 /** For the NickServ method on a server that offers SASL (see hintSasl). */
 const SASL_HINT =
   'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
-/** The SASL mechanisms "authMethod": "sasl" can use. */
-const SASL_METHOD_MECHS = new Set(["PLAIN", "SCRAM-SHA-256", "SCRAM-SHA-512"]);
 /** Why the NickServ method did not send your password (#513), as *status says it. */
 const IDENTIFY_SKIPPED: Record<IdentifySkipped, string> = {
   "not-a-service":
@@ -1851,21 +1849,13 @@ export class IrcManager {
   }
 
   /**
-   * The NickServ method on a server whose SASL "authMethod": "sasl" can use: says once
-   * per run that SASL never sends the password to a nick (#513). "sasl=EXTERNAL" alone
-   * does not count. Not behind a Bouncer, nor a ZNC honk does not take for one: their
-   * SASL logs you in to the Bouncer, not to the network's services.
+   * The NickServ method on a server where "authMethod": "sasl" could log in (see
+   * Session.offersSaslMethod): says once per run that SASL never sends the password to
+   * a nick (#513).
    */
   private hintSasl(serverId: string, conn: Connection): void {
     const ctrl = this.getControl(serverId);
-    const { session } = conn;
-    if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || session.isBouncer) return;
-    const offered = session.caps.offered;
-    if ([...offered.keys()].some((cap) => cap.startsWith("znc.in/"))) return;
-    const mechs = offered.get("sasl");
-    if (mechs === undefined) return;
-    // No list (CAP LS 301, or no value) means any mechanism may work.
-    if (mechs !== "" && !mechs.split(",").some((m) => SASL_METHOD_MECHS.has(m.toUpperCase()))) return;
+    if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
     ctrl.saslHinted = true;
     this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
   }
