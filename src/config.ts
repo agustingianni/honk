@@ -543,6 +543,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (title !== undefined && typeof title !== "boolean") {
     throw new ConfigError(`${path}: "title" must be true or false, not ${JSON.stringify(title)}`);
   }
+  const programStatus = parsed.programStatus ?? undefined;
+  if (programStatus !== undefined && typeof programStatus !== "boolean") {
+    throw new ConfigError(`${path}: "programStatus" must be true or false, not ${JSON.stringify(programStatus)}`);
+  }
   const ctcpTime = oneOf(path, "ctcpTime", CTCP_TIMES, parsed.ctcpTime);
   const linkCommand = parsed.linkCommand ?? undefined;
   if (linkCommand !== undefined && linkCommand !== false) {
@@ -641,6 +645,7 @@ function readConfigFile(path: string): AppConfig | null {
     ctcpReplies,
     countBotUnread,
     title,
+    programStatus,
     ctcpTime,
     linkCommand,
     sendTyping,

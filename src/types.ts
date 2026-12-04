@@ -152,6 +152,11 @@ export interface AppConfig {
    * unless set to false. See src/terminalTitle.ts.
    */
   title?: boolean;
+  /**
+   * Tell the terminal, with an OSC 7501 program status, while a mention or a DM waits
+   * unread. On unless set to false. See src/programStatus.ts.
+   */
+  programStatus?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
   /**

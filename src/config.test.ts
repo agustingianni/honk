@@ -195,6 +195,21 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the programStatus setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "programStatus": false, "servers": [] }').programStatus).toBe(false);
+    expect(load('{ "programStatus": true }').programStatus).toBe(true);
+    expect(load('{ "servers": [] }').programStatus).toBeUndefined();
+    expect(load('{ "programStatus": null }').programStatus).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "programStatus": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "programStatus" must be true or false, not "no"');
+  });
+});
+
 describe("the title setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "title": false, "servers": [] }').title).toBe(false);

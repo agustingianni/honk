@@ -1502,6 +1502,22 @@ file. honk still gives back the title you had when it quits:
 { "title": false, "servers": [] }
 ```
 
+### Program status
+
+While a mention or a DM waits unread, honk tells the terminal with the
+[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+(OSC 7501): the state is "blocked", and the message names the buffers, such as
+`waiting in #rust, @bob`. When you have read them, or when honk quits,
+honk clears it. Rex keeps it as the tab's program status, and it marks the tab
+when its program status tab indicators are on in its Settings. Terminals that
+don't know OSC 7501 ignore it.
+
+To turn it off, add this to the top level of the config file:
+
+```json
+{ "programStatus": false, "servers": [] }
+```
+
 ### Themes
 
 To choose a color theme, press Ctrl+K and type `theme`, or pick

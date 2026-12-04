@@ -3,7 +3,7 @@ import type { CliRenderer } from "@opentui/core";
 import type { IrcManager } from "./irc/manager.ts";
 import { plainLine } from "./safeText.ts";
 import type { StoreSnapshot } from "./types.ts";
-import { bufferDisplayName } from "./ui/display.ts";
+import { bufferDisplayName, waitingBuffers } from "./ui/display.ts";
 
 /**
  * The terminal title for `snapshot`: the buffer on screen, after the number of
@@ -26,8 +26,7 @@ export function terminalTitle(snapshot: StoreSnapshot): string {
   const buf = active && server?.buffers[active.buffer];
   const shown = !server || !buf ? "" : buf.kind === "status" ? server.name : bufferDisplayName(buf);
   const name = plainLine(shown).trim();
-  let waiting = 0;
-  for (const s of servers) for (const key in s.buffers) if (s.buffers[key]!.hasMention) waiting += 1;
+  const waiting = waitingBuffers(snapshot).length;
   const title = name ? `${name} - honk` : "honk";
   return waiting > 0 ? `(${waiting}) ${title}` : title;
 }
@@ -63,7 +62,12 @@ export function startTerminalTitle(
   show: boolean,
 ): void {
   writeSync(1, PUSH_TITLE);
-  process.on("exit", () => writeSync(1, POP_TITLE));
+  // The terminal may be gone (a closed window, a dropped SSH session).
+  process.on("exit", () => {
+    try {
+      writeSync(1, POP_TITLE);
+    } catch {}
+  });
   if (!show) return;
   let shownTitle = "";
   const update = () => {

@@ -52,8 +52,9 @@ test("a hostile link or option on the command line is printed without its contro
 
 test("honk prints only through say and sayError, which remove control characters", () => {
   const raw = /\bconsole\.(?:log|error|warn|info|debug)\(|process\.std(?:out|err)\.write\(|\bwriteSync\(\s*[12]\s*,/;
-  // terminalTitle.ts writes only the two fixed sequences of the title stack.
-  const allowed = new Set(["src/safeText.ts", "src/terminalTitle.ts"]);
+  // terminalTitle.ts writes only the two fixed sequences of the title stack, and
+  // programStatus.ts only the fixed OSC 7501 clear.
+  const allowed = new Set(["src/safeText.ts", "src/terminalTitle.ts", "src/programStatus.ts"]);
   const found: string[] = [];
   const root = join(import.meta.dir, "..");
   for (const path of new Bun.Glob("src/**/*.{ts,tsx}").scanSync(root)) {

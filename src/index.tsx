@@ -12,6 +12,7 @@ import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { imageProtocolFor } from "./images/protocol.ts";
+import { startProgramStatus } from "./programStatus.ts";
 import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
@@ -301,6 +302,8 @@ if (!g.__ircHot) {
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
   startTerminalTitle(renderer, manager, config.title ?? true);
+  // The same mentions as a program status, which Rex shows on the tab. See src/programStatus.ts.
+  if (config.programStatus ?? true) startProgramStatus(renderer, manager);
 
   // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
   // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the
