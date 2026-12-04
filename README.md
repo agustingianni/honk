@@ -481,7 +481,9 @@ and paste it into honk with `/connect`, which takes the same links:
 | Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
 | Tab, Shift+Tab | Complete the nick, channel or command at the cursor. With one match, it goes in at once. With several, the best one goes in and a list shows the others: Tab, Shift+Tab, Up and Down put the next or previous match in, typing goes on from the match, Enter closes the list and keeps the match, and Esc puts back what you typed. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
-| Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
+| Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent. A long line you are typing wraps onto up to 5 rows: there they first move the cursor a row, and go to the lines you sent from the first or last row |
+| Ctrl+A, Ctrl+E, Home, End | Move to the start or end of the input |
+| Alt+A, Alt+E | Move to the start or end of the row in a long line that wraps. In a line on one row, the same as Ctrl+A and Ctrl+E |
 | PageUp, PageDown | Scroll the chat by half a screen |
 | Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
 | Shift+Left, Shift+Right | With chat text selected and nothing typed in the input, move the end of the selection one character left or right, and copy it again. After a double-click, one word |
