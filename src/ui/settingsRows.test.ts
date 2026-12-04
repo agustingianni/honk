@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { parseTyped, rowNote, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, parseTyped, rowNote, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
 
@@ -79,4 +79,18 @@ test("a row says when a flag wins, or when a saved value waits for a restart", (
   expect(rowNote("title", { title: false }, {}, [])).toBe("after a restart");
   expect(rowNote("title", { title: true }, {}, [])).toBeUndefined();
   expect(rowNote("bell", { bell: true }, {}, [])).toBeUndefined();
+});
+
+test("Enter on a setting with a few values lists them, each with what it does", () => {
+  expect(choiceList("joinPart", ctx)?.map((c) => c.value)).toEqual(["all", "smart", "none"]);
+  expect(choiceList("joinPart", ctx)?.[1]?.help).toContain("10 minutes");
+  // "auto" is the key left out of the file.
+  expect(choiceList("ascii", ctx)?.[0]).toMatchObject({ value: undefined, label: "auto (from TERM)" });
+  // Each value of these settings has a help line.
+  for (const key of ["joinPart", "density", "timestamps", "ctcpTime", "ascii", "notifications"] as const) {
+    expect(choiceList(key, ctx)?.every((c) => c.help !== "")).toBe(true);
+  }
+  // A toggle, a number and text keep Left/Right or a field.
+  expect(choiceList("bell", ctx)).toBeUndefined();
+  expect(choiceList("nickColumnMax", ctx)).toBeUndefined();
 });

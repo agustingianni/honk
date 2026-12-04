@@ -21,6 +21,55 @@ export interface SettingsContext {
   themes: readonly { id: string; name: string }[];
 }
 
+/** What each value of a setting with a few fixed values does, shown in its list of choices. */
+const CHOICE_HELP: Partial<Record<SettingKey, ReadonlyMap<unknown, string>>> = {
+  joinPart: new Map([
+    ["all", "every join, part and quit line"],
+    ["smart", "only of people who talked in the last 10 minutes"],
+    ["none", "no join, part or quit lines"],
+  ]),
+  density: new Map([
+    ["auto", "compact below 30 rows, else comfortable"],
+    ["comfortable", "a row of padding around the headers and bars"],
+    ["compact", "no padding, so more chat lines fit"],
+  ]),
+  timestamps: new Map([
+    ["HH:mm", "14:05"],
+    ["HH:mm:ss", "14:05:09"],
+    ["h:mm a", " 2:05 PM"],
+    ["none", "no time on chat lines"],
+  ]),
+  ctcpTime: new Map([
+    ["utc", "the time in UTC"],
+    ["local", "your own time, which tells your time zone"],
+  ]),
+  ascii: new Map<unknown, string>([
+    [undefined, "honk decides from TERM"],
+    [true, "only ASCII symbols, for a font or console without the others"],
+    [false, "Unicode symbols, such as the dots and arrows"],
+  ]),
+  notifications: new Map<unknown, string>([
+    [true, "honk finds what your terminal supports"],
+    [false, "no desktop notifications"],
+    ["osc9", "OSC 9, as iTerm2 shows them"],
+    ["osc777", "OSC 777, as Ghostty, WezTerm and VTE terminals show them"],
+    ["osc99", "OSC 99, as kitty, foot and zellij show them"],
+  ]),
+};
+
+/**
+ * The values Enter offers in a list under the row, each with what it does, for a
+ * setting with a few fixed values. undefined for the others: a toggle, a number, text.
+ *
+ *   choiceList("joinPart", ctx) -> [{ value: "all", label: "all", help: "every join, part and quit line" }, ...]
+ */
+export function choiceList(key: SettingKey, ctx: SettingsContext): { value: unknown; label: string; help: string }[] | undefined {
+  const help = CHOICE_HELP[key];
+  const list = choicesOf(key);
+  if (!help || !list) return undefined;
+  return list.map((value) => ({ value, label: shownValue(key, value, ctx), help: help.get(value) ?? "" }));
+}
+
 /** True for a setting you change by typing: Enter opens a field for it. */
 export function isTyped(key: SettingKey): boolean {
   return key === "highlights" || key === "linkCommand" || key === "proxy" || rangeOf(key) !== undefined;

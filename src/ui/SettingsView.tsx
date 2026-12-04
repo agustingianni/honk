@@ -7,6 +7,7 @@ import { inputColors, truncate, useBarRows } from "./display.ts";
 import { glyphs } from "./glyphs.ts";
 import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
 import {
+  choiceList,
   isTyped,
   parseTyped,
   rowNote,
@@ -17,6 +18,7 @@ import {
   typedText,
   valueInEffect,
   type SettingsContext,
+  type SettingsLine,
 } from "./settingsRows.ts";
 import { useKeys } from "./useKeys.ts";
 
@@ -38,6 +40,8 @@ interface SettingsViewProps {
 
 /** The widest setting name, "pasteConfirmLines", and two spaces. */
 const NAME_COLUMN = Math.max(...Object.keys(SETTINGS).map((k) => k.length)) + 2;
+/** The widest label in a list of choices, "auto (from TERM)", and two spaces. */
+const CHOICE_LABEL = 18;
 /** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, help, message, keys and blank row under the list. */
 const CHROME_ROWS = 8;
 
@@ -63,6 +67,8 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   const [selected, setSelected] = useState<SettingKey | undefined>(undefined);
   /** A field open for the selected setting, with its text. */
   const [editing, setEditing] = useState<string | undefined>(undefined);
+  /** The list of choices open under the selected setting: the row the cursor is on. */
+  const [choosing, setChoosing] = useState<number | undefined>(undefined);
   /** Why the last change was not saved. */
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Bumped after each save, so the values are read again. */
@@ -82,6 +88,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   const current = selected && keys.includes(selected) ? selected : keys[0];
+  const choices = current && choosing !== undefined ? choiceList(current, context) : undefined;
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
     // The header names the file: the error starts at the key, '"bell" must be ...'.
@@ -117,6 +124,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   const listRows = Math.max(3, height - 2 * bar.height - CHROME_ROWS);
   useKeys((key) => {
     if (!focused) return false;
+    if (choices && choosing !== undefined) {
+      if (key.name === "up" || key.name === "left") setChoosing(Math.max(0, choosing - 1));
+      else if (key.name === "down" || key.name === "right") setChoosing(Math.min(choices.length - 1, choosing + 1));
+      else if (key.name === "return") {
+        if (save(current!, choices[choosing]!.value as never)) setChoosing(undefined);
+      } else if (key.name === "escape") setChoosing(undefined);
+      // The list has the keys while it is open: typing would filter the rows under it.
+      return true;
+    }
     if (editing !== undefined) {
       if (key.name === "escape") {
         setEditing(undefined);
@@ -148,7 +164,13 @@ export function SettingsView({ manager, context, height, width, focused, onClose
         return true;
       case "return":
         if (!current || !loaded.file) return true;
-        if (isTyped(current)) {
+        const list = choiceList(current, context);
+        if (list) {
+          // The cursor starts on the value in use, as in a dropdown.
+          const now = valueInEffect(current, loaded.file[current]);
+          setChoosing(Math.max(0, list.findIndex((c) => Bun.deepEquals(c.value, now))));
+          setMessage(undefined);
+        } else if (isTyped(current)) {
           setEditing(typedText(current, loaded.file[current]));
           setMessage(undefined);
         } else step(1);
@@ -161,10 +183,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     return false;
   });
 
-  // The list's lines, in a window that keeps the selected setting in view.
-  const at = lines.findIndex((l) => l.kind === "setting" && l.key === current);
-  const first = windowStart(Math.max(0, at), lines.length, listRows);
-  const visible = lines.slice(first, first + listRows);
+  // The list's lines, with the open choices under their setting, in a window that keeps
+  // the selected setting, or the choice the cursor is on, in view.
+  type Row = SettingsLine | { kind: "choice"; index: number };
+  const rows = lines.flatMap((l): Row[] =>
+    l.kind === "setting" && l.key === current && choices ? [l, ...choices.map((_, index) => ({ kind: "choice" as const, index }))] : [l],
+  );
+  const at = rows.findIndex((r) => (choices ? r.kind === "choice" && r.index === choosing : r.kind === "setting" && r.key === current));
+  const first = windowStart(Math.max(0, at), rows.length, listRows);
+  const visible = rows.slice(first, first + listRows);
   const valueWidth = Math.max(10, width - NAME_COLUMN - 6);
 
   const help = current ? description(current) : "";
@@ -177,7 +204,13 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     editing !== undefined && current
       ? { label: `${current} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
-  const keysHint = editing !== undefined ? "Enter: save   Esc: cancel" : "Left/Right: change   Enter: edit   Ctrl+R: default   Esc: close";
+  const enterDoes = !current ? "edit" : current === "theme" ? "pick" : choiceList(current, context) ? "choose" : isTyped(current) ? "edit" : "change";
+  const keysHint =
+    editing !== undefined
+      ? "Enter: save   Esc: cancel"
+      : choices
+        ? "Up/Down: move   Enter: choose   Esc: back"
+        : `Left/Right: change   Enter: ${enterDoes}   Ctrl+R: default   Esc: close`;
 
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
@@ -217,6 +250,35 @@ export function SettingsView({ manager, context, height, width, focused, onClose
           </box>
         ) : (
           visible.map((line) => {
+            if (line.kind === "choice") {
+              const choice = choices![line.index]!;
+              const onIt = line.index === choosing;
+              const inUseNow = Bun.deepEquals(choice.value, valueInEffect(current!, loaded.file![current!]));
+              return (
+                <Clickable
+                  key={`choice-${line.index}`}
+                  height={1}
+                  flexDirection="row"
+                  backgroundColor={onIt ? theme.bgOverlaySel : theme.bgOverlay}
+                  hoverColor={onIt ? undefined : theme.bgOverlayHover}
+                  onMouseDown={() => {
+                    if (save(current!, choice.value as never)) setChoosing(undefined);
+                  }}
+                >
+                  {(hovered) => (
+                    <text wrapMode="none">
+                      {/* Under the values, as a dropdown opens under its box. */}
+                      <span>{" ".repeat(3 + NAME_COLUMN)}</span>
+                      <span fg={theme.accent}>{onIt ? glyphs.selectedRow : " "}</span>
+                      <span fg={inUseNow ? theme.accent : rowLabelColor(theme, rowLook(onIt, hovered))}>
+                        {` ${choice.label.padEnd(CHOICE_LABEL)}`}
+                      </span>
+                      <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, valueWidth - CHOICE_LABEL - 3))}</span>
+                    </text>
+                  )}
+                </Clickable>
+              );
+            }
             if (line.kind === "group") {
               return (
                 <box key={`group-${line.name}`} height={1} paddingLeft={2}>
@@ -238,8 +300,11 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgBase}
                 hoverColor={isSel ? undefined : theme.bgRowHover}
                 onMouseDown={() => {
-                  // An open field belongs to its setting: a click on another closes it.
-                  if (key !== current) setEditing(undefined);
+                  // An open field or list belongs to its setting: a click on another closes it.
+                  if (key !== current) {
+                    setEditing(undefined);
+                    setChoosing(undefined);
+                  }
                   setSelected(key);
                   setMessage(undefined);
                 }}
