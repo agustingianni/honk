@@ -359,7 +359,8 @@ describe("fetchImage", () => {
     test("a body in chunks of one byte loads in time, without copying the rest of each read at every chunk", async () => {
       const started = performance.now();
       expect((await fetchImage(url("/tiny-chunks.png"), opts())).bytes.length).toBe(PNG.length + 400 * 1024);
-      expect(performance.now() - started).toBeLessThan(1500);
+      // About 0.3 s on a laptop and 1.6 s on a busy CI runner; the copying bug took 38 s.
+      expect(performance.now() - started).toBeLessThan(8000);
     });
 
     test("an interim 1xx answer, such as 103 Early Hints, is skipped", async () => {
