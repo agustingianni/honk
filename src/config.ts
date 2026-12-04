@@ -426,9 +426,14 @@ function readServerImages(path: string, value: unknown, host: string): Pick<Serv
   if (typeof value !== "object" || Array.isArray(value)) {
     throw new ConfigError(`${path}: "images" of ${host} must be an object, such as {"preview": "off"}`);
   }
-  const { preview, protocol } = value as Record<string, unknown>;
-  if (protocol !== undefined) {
+  const { preview, protocol, ...rest } = value as Record<string, unknown>;
+  if (protocol !== undefined && protocol !== null) {
     throw new ConfigError(`${path}: "images.protocol" of ${host} can't be set on a server, only at the top level: it depends on the terminal, not on the server`);
+  }
+  // A typo such as "Preview" would leave previews on where you wanted them off.
+  const [unknown] = Object.keys(rest);
+  if (unknown !== undefined) {
+    throw new ConfigError(`${path}: "images" of ${host} has an unknown key ${JSON.stringify(unknown)}: a server takes only "preview"`);
   }
   if (preview === undefined || preview === null) return {};
   if (!IMAGE_PREVIEW_MODES.includes(preview as ImagePreviewMode)) {

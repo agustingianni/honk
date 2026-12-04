@@ -146,8 +146,9 @@ export function App({
   /**
    * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
    * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
-   * name and host and loads it only after Enter. The link belongs to the Server on screen:
-   * the image loads through its proxy, and never for an onion (#512).
+   * name and host and loads it only after Enter. The link belongs to the Server whose
+   * Lines are on screen, also in a Context view of another Server's Log: the image loads
+   * through its proxy, and never for an onion (#512) or a Server set to "off" (#545).
    */
   const openPreview = useCallback(
     (href?: string) => {
@@ -155,7 +156,7 @@ export function App({
         manager.addNoticeHere(PREVIEWS_OFF_TEXT);
         return;
       }
-      const route = manager.previewRoute(manager.getSnapshot().active?.serverId);
+      const route = manager.previewRoute(hit?.kind === "context" ? hit.view.serverId : manager.getSnapshot().active?.serverId);
       if (route.kind === "off") {
         manager.addNoticeHere(route.why);
         return;
@@ -169,7 +170,7 @@ export function App({
       setOmnibox(null);
       setPreview({ href: shown, ask: href === undefined, proxy: route.proxy });
     },
-    [manager, previewsOn],
+    [manager, previewsOn, hit],
   );
   const closePreview = useCallback(() => setPreview(null), []);
   const mouse = renderer.useMouse;
@@ -510,8 +511,9 @@ export function App({
     [jumpHere, jump, closeHit],
   );
   const activeServerId = activeServer?.id;
-  // An onion Server: its placeholders say that previews are off there (#512).
-  const previewsOffHere = previewsOn && manager.previewRoute(activeServerId).kind === "off";
+  // An onion Server (#512), or one set to "off" (#545): its placeholders say that previews
+  // are off there. In a Context view, the Server is the one whose Log it shows.
+  const previewsOffHere = previewsOn && manager.previewRoute(context ? context.view.serverId : activeServerId).kind === "off";
   const selectUser = useCallback(
     (nick: string) => {
       if (activeServerId) manager.openDm(activeServerId, nick);
