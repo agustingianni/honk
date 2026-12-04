@@ -28,7 +28,7 @@ import { parseIgnoreList } from "./irc/ignore.ts";
 import { writeFileAtomic } from "./writeFileAtomic.ts";
 import { DEFAULT_DCC } from "./irc/dcc/settings.ts";
 import { addressScope, unmapped } from "./net/addressScope.ts";
-import { appDisplay, readSettings, SETTINGS } from "./settings.ts";
+import { appDisplay, readSettings, SETTINGS, type SettingValues } from "./settings.ts";
 import { checkCommand, ConfigError, isNameList, oneOf, readHighlights, readProxy } from "./configValues.ts";
 
 export function defaultNick(): string {
@@ -518,6 +518,15 @@ export interface AddedServer {
   link: boolean;
   /** The nick came from inside the link (ircs://nick@host), not from --nick: honk does not save it. */
   linkNick?: boolean;
+}
+
+/**
+ * The settings of a loaded config, the display keys too, which LoadedConfig keeps in
+ * "display". /reload compares them with the ones honk runs with (changedSettings).
+ */
+export function settingsOf(config: LoadedConfig): SettingValues {
+  const all: Partial<Record<string, unknown>> = { ...config, ...config.display };
+  return Object.fromEntries(Object.keys(SETTINGS).map((key) => [key, all[key]])) as SettingValues;
 }
 
 /** The config, with the defaults filled in for the keys the UI needs. */

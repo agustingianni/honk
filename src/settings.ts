@@ -188,8 +188,21 @@ export function readSettings(path: string, parsed: Record<string, unknown>): Set
   return out as SettingValues;
 }
 
+/**
+ * The settings whose value differs between `before` and `after`. A key left out counts
+ * as its default, so leaving out "joinPart" and writing "all" are the same:
+ *
+ *   changedSettings({ bell: false }, { bell: true, joinPart: "all" }) -> ["bell"]
+ */
+export function changedSettings(before: Partial<SettingValues>, after: Partial<SettingValues>): SettingKey[] {
+  return (Object.keys(SETTINGS) as SettingKey[]).filter((key) => {
+    const fallback = SETTINGS[key].default;
+    return !Bun.deepEquals(before[key] ?? fallback, after[key] ?? fallback);
+  });
+}
+
 /** The keys of AppDisplay, the settings App takes as one prop. */
-const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "density", "pasteConfirmLines", "colorNamesInText"] as const satisfies readonly (keyof AppDisplay)[];
+export const DISPLAY_KEYS = ["nickColumnMax", "joinPart", "lagThreshold", "density", "pasteConfirmLines", "colorNamesInText"] as const satisfies readonly (keyof AppDisplay)[];
 
 /**
  * The AppDisplay keys that `from` sets, and the defaults for the rest. Other fields of

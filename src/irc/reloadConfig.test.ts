@@ -145,7 +145,7 @@ test("#363: new onConnect lines need no new connection, and the next login runs 
 
 test("the same file changes nothing", async () => {
   await startOnAlpha();
-  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+  expect(reload()).toBe(`Nothing changed in ${configPath}.`);
 });
 
 test("a file honk can't read changes nothing, and says why", async () => {
@@ -161,7 +161,7 @@ test("a file honk can't read changes nothing, and says why", async () => {
 test("a server added with /connect stays, since the file never had it", async () => {
   await startOnAlpha();
   m.addServer({ ...entry("lab", beta), autoConnect: false }, [], {}, "new");
-  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+  expect(reload()).toBe(`Nothing changed in ${configPath}.`);
   await settle();
   expect(ids()).toEqual(["otw", "lab"]);
 });
@@ -204,7 +204,7 @@ test("the command line still applies: --nick from the start does not reconnect",
   writeConfig([entry("otw", alpha)]);
   for (const s of readConfigServers(configPath, startArgs)) m.addServer(s);
   await until(() => alpha.channelList()["#honk"]?.includes("other") ?? false);
-  expect(reload()).toBe(`The servers in ${configPath} are the same as before.`);
+  expect(reload()).toBe(`Nothing changed in ${configPath}.`);
 });
 
 test("when the file takes a server you added, the file's pin wins over the one it came with", async () => {

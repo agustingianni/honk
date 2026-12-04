@@ -129,9 +129,9 @@ test("/reload reads the keys again, and keeps them when the file is wrong", () =
     configPath: path,
     onReload: (config) => {
       const keys = config.keys ?? {};
-      if (!applyKeys(inUse, keys)) return [];
+      if (!applyKeys(inUse, keys)) return { notes: [], later: [] };
       inUse = keys;
-      return ["changed the keys"];
+      return { notes: ["changed the keys"], later: [] };
     },
   });
 

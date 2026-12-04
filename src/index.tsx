@@ -4,10 +4,11 @@ import { createRoot, type Root } from "@opentui/react";
 import { App } from "./App.tsx";
 import { createCopyText, type CopyText } from "./clipboard.ts";
 import { cliAction, HELP, unknownCommandText } from "./cli.ts";
-import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting } from "./config.ts";
+import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting, settingsOf, type LoadedConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
-import { appDisplay, SETTINGS } from "./settings.ts";
-import { IrcManager } from "./irc/manager.ts";
+import { appDisplay, SETTINGS, type SettingKey } from "./settings.ts";
+import { liveSettings, reloadLiveSettings } from "./clientSettings.ts";
+import { IrcManager, type OnReload } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
@@ -101,6 +102,37 @@ interface HotState {
   dcc?: boolean;
   /** The "linkCommand" of the config. See linkOpener. */
   linkCommand?: string[] | false;
+  /** "bell": true rings the terminal bell. /reload changes it. See src/bell.ts. */
+  bell?: boolean;
+}
+
+/**
+ * The client's part of /reload (see OnReload): the keys, and the settings that
+ * reloadLiveSettings can change while honk runs. "ascii" and "timestamps" change the
+ * text of rows App keeps, so App starts over for them, as after a hot reload.
+ */
+function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): ReturnType<OnReload> {
+  const notes: string[] = [];
+  const keys = reloaded.keys ?? {};
+  if (applyKeys(hot.keys, keys)) {
+    hot.keys = keys;
+    notes.push("changed the keys");
+  }
+  const now = {
+    display: appDisplay({ ...hot, ...hot.display }),
+    timeFormat: hot.timeFormat,
+    ascii: hot.ascii,
+    linkCommand: hot.linkCommand,
+    mouse: hot.renderer.useMouse,
+    bell: hot.bell ?? false,
+  };
+  const { next, later, warnings } = reloadLiveSettings(now, reloaded, changed, process.env);
+  for (const warning of warnings) hot.manager.addAppNotice(warning);
+  if (next.ascii !== hot.ascii || next.timeFormat !== hot.timeFormat) hot.version += 1;
+  Object.assign(hot, { display: next.display, timeFormat: next.timeFormat, ascii: next.ascii, linkCommand: next.linkCommand, bell: next.bell });
+  hot.renderer.useMouse = next.mouse;
+  renderApp(hot);
+  return { notes, later };
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -167,13 +199,8 @@ if (!g.__ircHot) {
     proxy: config.proxy,
     configPath,
     startArgs: args,
-    onReload: (reloaded) => {
-      const hot = g.__ircHot!;
-      const keys = reloaded.keys ?? {};
-      if (!applyKeys(hot.keys, keys)) return [];
-      hot.keys = keys;
-      return ["changed the keys"];
-    },
+    settings: settingsOf(config),
+    onReload: (reloaded, changed) => applyReload(g.__ircHot!, reloaded, changed),
     ...(demo
       ? {}
       : {
@@ -302,7 +329,7 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  if (config.bell ?? SETTINGS.bell.default) startBell(renderer, manager);
+  startBell(renderer, manager, undefined, undefined, () => g.__ircHot?.bell ?? false);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
@@ -361,37 +388,43 @@ if (!g.__ircHot) {
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
     linkCommand: config.linkCommand,
+    bell: liveSettings(config, process.env).bell,
   };
   g.__ircHot = hot;
 }
 
 const hot = g.__ircHot;
 hot.version += 1;
-applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
-applyGlyphs(hot.ascii);
-applyPlatform(process.platform);
-// "?? {}": a hot reload may keep a HotState from before "keys" was in it.
-applyBindings(resolveBindings(hot.keys ?? {}));
-applyTimeFormat(hot.timeFormat);
-// appDisplay below: a hot reload may keep a HotState from before "display", with its
-// keys at the top level, or from before one of its keys was in it.
-hot.root.render(
-  <App
-    key={hot.version}
-    manager={hot.manager}
-    themes={hot.themes}
-    initialThemeId={hot.themeId}
-    onThemeChosen={hot.saveTheme}
-    initialRecentActions={hot.recentActions}
-    onRecentActionsChanged={hot.saveRecentActions}
-    initialHideRead={hot.sidebarHideRead ?? false}
-    onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
-    logSearch={hot.logSearch}
-    display={appDisplay({ ...hot, ...hot.display })}
-    imageProtocol={hot.imageProtocol}
-    dcc={hot.dcc}
-    openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
-    copyText={hot.copyText}
-  />,
-);
-hot.renderer.requestRender();
+renderApp(hot);
+
+/** Draws App with what `hot` holds. A new hot.version starts App over. */
+function renderApp(hot: HotState): void {
+  applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
+  applyGlyphs(hot.ascii);
+  applyPlatform(process.platform);
+  // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
+  applyBindings(resolveBindings(hot.keys ?? {}));
+  applyTimeFormat(hot.timeFormat);
+  // appDisplay below: a hot reload may keep a HotState from before "display", with its
+  // keys at the top level, or from before one of its keys was in it.
+  hot.root.render(
+    <App
+      key={hot.version}
+      manager={hot.manager}
+      themes={hot.themes}
+      initialThemeId={hot.themeId}
+      onThemeChosen={hot.saveTheme}
+      initialRecentActions={hot.recentActions}
+      onRecentActionsChanged={hot.saveRecentActions}
+      initialHideRead={hot.sidebarHideRead ?? false}
+      onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
+      logSearch={hot.logSearch}
+      display={appDisplay({ ...hot, ...hot.display })}
+      imageProtocol={hot.imageProtocol}
+      dcc={hot.dcc}
+      openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
+      copyText={hot.copyText}
+    />,
+  );
+  hot.renderer.requestRender();
+}

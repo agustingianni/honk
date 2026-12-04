@@ -163,7 +163,7 @@ test("/reload with a new top-level proxy connects again through it, also a serve
   expect(m.reloadConfig()[0]?.text).toContain("reconnected");
   await until(() => proxies[1]!.requests.length === 2);
   // Nothing changed for the file's server but the top-level proxy, and nothing at all for "added".
-  expect(m.reloadConfig()[0]?.text).toContain("are the same as before");
+  expect(m.reloadConfig()[0]?.text).toContain("Nothing changed in");
 });
 
 test("through a proxy, honk can't tell where the server is: a password without TLS waits, also for 127.0.0.1", async () => {
@@ -209,7 +209,8 @@ test("/reload with a new top-level proxy leaves a disconnected server alone", as
   await until(() => irc.clientList().some((c) => c.registered));
   m.disconnectServer("file");
   file(url(1));
-  expect(m.reloadConfig()[0]?.text).toContain("are the same as before");
+  // Only the setting changes: the server stays disconnected, with no "reconnected".
+  expect(m.reloadConfig()[0]?.text).toBe(`Reloaded ${configPath}: changed "proxy".`);
 });
 
 test("without a user name in the proxy URL, each server sends its own, so Tor gives each its own circuit (#485)", async () => {

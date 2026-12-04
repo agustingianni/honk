@@ -25,15 +25,19 @@ const BEL = "\x07";
  * for each of their buffers, so it starts each one's cooldown. In a flood of lines
  * OpenTUI is rarely idle, and the bell can come late: better late than a BEL that
  * breaks an escape sequence on screen.
+ *
+ * `enabled` is read at each mention, so /reload can turn the bell on and off.
  */
 export function startBell(
   renderer: Pick<CliRenderer, "idle" | "isDestroyed">,
   manager: Pick<IrcManager, "onMention" | "onMissedMentions">,
   writeBell: () => void = () => writeSync(1, BEL),
   clock: Clock = systemClock,
+  enabled: () => boolean = () => true,
 ): void {
   let waiting = false;
   const ring = () => {
+    if (!enabled()) return false;
     if (!waiting) {
       waiting = true;
       renderer
