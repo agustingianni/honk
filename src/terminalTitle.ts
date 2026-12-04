@@ -3,7 +3,7 @@ import type { CliRenderer } from "@opentui/core";
 import type { IrcManager } from "./irc/manager.ts";
 import { plainLine } from "./safeText.ts";
 import type { StoreSnapshot } from "./types.ts";
-import { bufferDisplayName } from "./ui/display.ts";
+import { bufferDisplayName, waitingBuffers } from "./ui/display.ts";
 
 /**
  * The terminal title for `snapshot`: the buffer on screen, after the number of
@@ -29,28 +29,6 @@ export function terminalTitle(snapshot: StoreSnapshot): string {
   const waiting = waitingBuffers(snapshot).length;
   const title = name ? `${name} - honk` : "honk";
   return waiting > 0 ? `(${waiting}) ${title}` : title;
-}
-
-/**
- * The names of the buffers with a mention or a DM you have not read (hasMention), on
- * every server, as the sidebar shows them: "#honk", "@alice", and a server's *status
- * by the server's name. A name that waits on two servers gets the server's name too.
- * The buffer on screen counts. The terminal title counts them, and the program status
- * lists them.
- *
- *   #honk on Libera, #honk on OFTC, @alice on OFTC -> ["#honk (Libera)", "#honk (OFTC)", "@alice"]
- */
-export function waitingBuffers(snapshot: StoreSnapshot): string[] {
-  const waiting: { name: string; server: string }[] = [];
-  for (const s of snapshot.servers) {
-    for (const key in s.buffers) {
-      const buf = s.buffers[key]!;
-      if (buf.hasMention) waiting.push({ name: buf.kind === "status" ? s.name : bufferDisplayName(buf), server: s.name });
-    }
-  }
-  const servers = new Map<string, Set<string>>();
-  for (const w of waiting) servers.set(w.name, (servers.get(w.name) ?? new Set()).add(w.server));
-  return waiting.map((w) => (servers.get(w.name)!.size > 1 ? `${w.name} (${w.server})` : w.name));
 }
 
 /**

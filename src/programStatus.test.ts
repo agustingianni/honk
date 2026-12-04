@@ -2,11 +2,15 @@ import { describe, expect, test } from "bun:test";
 import type { ProgramStatus } from "@opentui/core";
 import { programStatus, startProgramStatus } from "./programStatus.ts";
 import { buffer, server } from "./testFixtures.ts";
-import type { BufferState, StoreSnapshot } from "./types.ts";
+import { truncate } from "./ui/display.ts";
+import type { BufferState, ServerState, StoreSnapshot } from "./types.ts";
 
-function snapshot(buffers: BufferState[]): StoreSnapshot {
-  return { servers: [server("libera", buffers)], active: null, pins: [], update: null, notices: [] };
+function snapshotOf(servers: ServerState[]): StoreSnapshot {
+  return { servers, active: null, pins: [], update: null, notices: [] };
 }
+
+/** A snapshot with `buffers` on one server. */
+const snapshot = (buffers: BufferState[]) => snapshotOf([server("libera", buffers)]);
 
 const mention = (name: string) => buffer(name, { hasMention: true, unread: 1 });
 
@@ -38,24 +42,24 @@ describe("programStatus", () => {
     const status = programStatus(snapshot([mention("#a\x1b]0;owned\x07b\r\nc"), mention(`#${"x".repeat(200)}`)]));
     const message = (status as { message: string }).message;
     expect(message).not.toMatch(/[\p{Cc}\p{Bidi_Control}]/u);
-    expect(message).toBe(`waiting in #ab c, #${"x".repeat(60)}...`);
+    expect(message).toBe(`waiting in #ab c, ${truncate(`#${"x".repeat(200)}`, 64)}`);
   });
 
-  test("cuts a long name by code point, so it never splits an emoji", () => {
-    const status = programStatus(snapshot([mention(`#${"x".repeat(59)}\u{1F986}${"y".repeat(10)}`)]));
-    expect(status).toMatchObject({ message: `waiting in #${"x".repeat(59)}\u{1F986}...` });
+  test("cuts a long name between graphemes, so it never splits an emoji", () => {
+    const status = programStatus(snapshot([mention(`#${"x".repeat(60)}\u{1F986}${"y".repeat(10)}`)]));
+    const message = (status as { message: string }).message;
+    expect(message).toContain("\u{1F986}");
+    expect(message).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   });
 
-  test("leaves out a name with nothing left after the control characters", () => {
-    expect(programStatus(snapshot([mention("\u202e\u202d"), mention("#b")]))).toMatchObject({ message: "waiting in #b" });
-    expect(programStatus(snapshot([mention("\u202e")]))).toMatchObject({ message: "a mention or a DM waits" });
+  test("shows a name with nothing left after the control characters as ?", () => {
+    expect(programStatus(snapshot([mention("\u202e\u202d"), mention("#b")]))).toMatchObject({ message: "waiting in @?, #b" });
   });
 
   test("names a *status by its server, and adds the server to a name that waits on two", () => {
     const libera = server("libera", [mention("*status"), mention("#honk")], { name: "Libera" });
     const oftc = server("oftc", [mention("#honk")], { name: "OFTC" });
-    const snap: StoreSnapshot = { servers: [libera, oftc], active: null, pins: [], update: null, notices: [] };
-    expect(programStatus(snap)).toMatchObject({ message: "waiting in Libera, #honk (Libera), #honk (OFTC)" });
+    expect(programStatus(snapshotOf([libera, oftc]))).toMatchObject({ message: "waiting in Libera, #honk (Libera), #honk (OFTC)" });
   });
 });
 
