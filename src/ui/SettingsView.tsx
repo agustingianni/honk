@@ -9,7 +9,6 @@ import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.
 import {
   choiceList,
   settingTitle,
-  wrapWords,
   isTyped,
   parseTyped,
   rowNote,
@@ -42,14 +41,14 @@ interface SettingsViewProps {
 
 /** The widest title, "Paste confirm lines", and two spaces. */
 const TITLE_COLUMN = Math.max(...(Object.keys(SETTINGS) as SettingKey[]).map((k) => settingTitle(k).length)) + 2;
-/** Where a row's help starts, under its title. */
-const HELP_INDENT = 5;
-/** The most lines the selected setting's help takes; the longest has 4 at 80 columns. */
-const HELP_LINES = 6;
+/** Where an open list of choices starts, under the title. */
+const CHOICE_INDENT = 5;
+/** The rows of the selected setting's help under the list; the longest takes 3 at 80 columns. */
+const HELP_ROWS = 3;
 /** The widest label in a list of choices, "auto (from TERM)", and two spaces. */
 const CHOICE_LABEL = 18;
-/** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, two rows for the key or an error, the keys and a blank row under the list. */
-const CHROME_ROWS = 7;
+/** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, the help, the key, a note, the keys and a blank row under the list. */
+const CHROME_ROWS = 6 + HELP_ROWS;
 
 /** Each setting's help, from its schema. */
 const DESCRIPTIONS = Object.fromEntries(
@@ -200,23 +199,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
   // The list's lines, with the open choices under their setting, in a window that keeps
   // the selected setting, or the choice the cursor is on, in view.
-  // Each setting has its help under it, as in VS Code: one line, or all of it for the
-  // selected setting.
-  const helpWidth = Math.max(10, width - HELP_INDENT - 2);
-  type Row = SettingsLine | { kind: "help"; key: SettingKey; text: string; index: number } | { kind: "choice"; index: number };
-  const rows = lines.flatMap((l): Row[] => {
-    if (l.kind === "group") return [l];
-    const text = description(l.key);
-    const helpText = l.key === current ? wrapWords(text, helpWidth).slice(0, HELP_LINES) : text ? [truncate(text, helpWidth)] : [];
-    const help = helpText.map((t, index) => ({ kind: "help" as const, key: l.key, text: t, index }));
-    const list = l.key === current && choices ? choices.map((_, index) => ({ kind: "choice" as const, index })) : [];
-    return [l, ...help, ...list];
-  });
-  // The window keeps in view the choice the cursor is on, or the selected setting's help.
-  const lastOf = (match: (r: Row) => boolean) => rows.findLastIndex(match);
+  const helpWidth = Math.max(10, width - 4);
+  // An open list of choices goes under its setting.
+  type Row = SettingsLine | { kind: "choice"; index: number };
+  const rows = lines.flatMap((l): Row[] =>
+    l.kind === "setting" && l.key === current && choices ? [l, ...choices.map((_, index) => ({ kind: "choice" as const, index }))] : [l],
+  );
   const at = choices
     ? rows.findIndex((r) => r.kind === "choice" && r.index === choosing)
-    : lastOf((r) => (r.kind === "help" || r.kind === "setting") && r.key === current);
+    : rows.findIndex((r) => r.kind === "setting" && r.key === current);
   const first = windowStart(Math.max(0, at), rows.length, listRows);
   const visible = rows.slice(first, first + listRows);
   const valueWidth = Math.max(10, width - TITLE_COLUMN - 6);
@@ -295,30 +286,12 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                   {(hovered) => (
                     <text wrapMode="none">
                       {/* Under the help: at the value column, a narrow window would cut each choice's help. */}
-                      <span>{" ".repeat(HELP_INDENT - 1)}</span>
+                      <span>{" ".repeat(CHOICE_INDENT - 1)}</span>
                       <span fg={theme.accent}>{onIt ? glyphs.selectedRow : " "}</span>
                       <span fg={inUseNow ? theme.accent : rowLabelColor(theme, rowLook(onIt, hovered))}>
                         {` ${choice.label.padEnd(CHOICE_LABEL)}`}
                       </span>
                       <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, helpWidth - CHOICE_LABEL - 2))}</span>
-                    </text>
-                  )}
-                </Clickable>
-              );
-            }
-            if (line.kind === "help") {
-              const isSel = line.key === current;
-              return (
-                <Clickable
-                  key={`help-${line.key}-${line.index}`}
-                  height={1}
-                  paddingLeft={HELP_INDENT}
-                  backgroundColor={isSel ? theme.bgOverlaySel : theme.bgBase}
-                  onMouseDown={() => select(line.key)}
-                >
-                  {() => (
-                    <text fg={isSel ? theme.fgPrimary : theme.fgMuted} wrapMode="none">
-                      {line.text}
                     </text>
                   )}
                 </Clickable>
@@ -368,27 +341,26 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
       <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
         <text fg={theme.fgMuted}>{glyphs.rule.repeat(Math.max(0, width - 4))}</text>
-        {/* An error takes both rows: it is what you need to read now. */}
-        <box height={2} overflow="hidden" flexDirection="column">
-          {message ? (
-            <text fg={theme.red}>{message}</text>
-          ) : current && loaded.file ? (
-            <>
-              {/* The key as the file has it, as VS Code's "Copy Setting ID" gives it. */}
-              <text wrapMode="none">
-                <span fg={theme.accent}>{`"${current}"`}</span>
-                <span fg={theme.fgMuted}>
-                  {loaded.file[current] !== undefined
-                    ? " is set in your config file (the *)."
-                    : " is not in your config file: the default."}
-                </span>
-              </text>
-              <text fg={theme.yellow} height={1}>
-                {note ?? ""}
-              </text>
-            </>
-          ) : null}
+        {/* An error takes the help's rows: it is what you need to read now. */}
+        <box height={HELP_ROWS} overflow="hidden">
+          <text fg={message ? theme.red : theme.fgPrimary}>{message ?? (current ? description(current) : "")}</text>
         </box>
+        {/* The key as the file has it, as VS Code's "Copy Setting ID" gives it. */}
+        <text wrapMode="none" height={1}>
+          {current && loaded.file ? (
+            <>
+              <span fg={theme.accent}>{`"${current}"`}</span>
+              <span fg={theme.fgMuted}>
+                {loaded.file[current] !== undefined ? " is set in your config file (the *)." : " is not in your config file: the default."}
+              </span>
+            </>
+          ) : (
+            ""
+          )}
+        </text>
+        <text fg={theme.yellow} height={1}>
+          {note ?? ""}
+        </text>
         <text fg={theme.fgMuted} wrapMode="none">
           {keysHint}
         </text>

@@ -245,25 +245,6 @@ export function settingTitle(key: SettingKey): string {
   return title.charAt(0).toUpperCase() + title.slice(1);
 }
 
-/**
- * `text` in lines of at most `width` cells, broken between words. A word longer than a
- * line gets a line of its own and is cut by the row.
- *
- *   wrapWords("the deploy failed again", 10) -> ["the deploy", "failed", "again"]
- */
-export function wrapWords(text: string, width: number): string[] {
-  const lines: string[] = [];
-  let line = "";
-  for (const word of text.split(/\s+/).filter((w) => w !== "")) {
-    if (line && line.length + 1 + word.length > width) {
-      lines.push(line);
-      line = word;
-    } else line = line ? `${line} ${word}` : word;
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
 /** One line of the list: a section's name, or a setting with the letters the query matched. */
 export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; positions?: readonly number[] };
 

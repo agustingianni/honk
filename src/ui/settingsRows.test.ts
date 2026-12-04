@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { choiceList, parseTyped, rowNote, settingTitle, wrapWords, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, parseTyped, rowNote, settingTitle, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
 
@@ -103,10 +103,4 @@ test("a row shows a title made from the key, as VS Code does", () => {
   // Two settings with one title could not be told apart.
   const titles = (Object.keys(SETTINGS) as SettingKey[]).map(settingTitle);
   expect(new Set(titles).size).toBe(titles.length);
-});
-
-test("help wraps between words", () => {
-  expect(wrapWords("the deploy failed again", 10)).toEqual(["the deploy", "failed", "again"]);
-  expect(wrapWords("", 10)).toEqual([]);
-  expect(wrapWords("averyveryverylongword x", 5)).toEqual(["averyveryverylongword", "x"]);
 });
