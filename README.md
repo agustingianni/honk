@@ -1099,6 +1099,7 @@ are the selected setting's help and its key as the config file writes it:
 Chat
 >* Join part            smart
    Highlights           none
+   Paste confirm lines  more than 5 lines
    Count bot unread     [x]
 ----------------------------------------------------------------------------
 Which join, part and quit lines a channel shows: "all" (the default),

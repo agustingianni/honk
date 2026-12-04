@@ -49,7 +49,7 @@ const HELP_ROWS = 3;
 /** The widest label in a list of choices, "auto (from TERM)", and two spaces. */
 const CHOICE_LABEL = 18;
 /** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, the help, the key, a note, the keys and a blank row under the list. */
-const CHROME_ROWS = 6 + HELP_ROWS;
+const CHROME_ROWS = 7 + HELP_ROWS;
 
 /** Each setting's help, from its schema. */
 const DESCRIPTIONS = Object.fromEntries(
@@ -74,7 +74,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   /** A field open for the selected setting, with its text. */
   const [editing, setEditing] = useState<string | undefined>(undefined);
   /** The list of choices open under the selected setting: the row the cursor is on. */
-  const [choosing, setChoosing] = useState<number | undefined>(undefined);
+  const [opened, setOpened] = useState<{ key: SettingKey; at: number } | undefined>(undefined);
   /** Why the last change was not saved. */
   const [message, setMessage] = useState<string | undefined>(undefined);
   /** Bumped after each save, so the values are read again. */
@@ -94,7 +94,17 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   const current = selected && keys.includes(selected) ? selected : keys[0];
-  const choices = current && choosing !== undefined ? choiceList(current, context) : undefined;
+  // The list belongs to the setting it opened for: a paste into the filter can change the
+  // selected setting under it.
+  const choices = current && opened?.key === current ? choiceList(current, context) : undefined;
+  const choosing = choices && opened ? Math.min(opened.at, choices.length - 1) : undefined;
+  const setChoosing = (at: number | undefined) => setOpened(at === undefined || !current ? undefined : { key: current, at });
+  /** Saves a choice from the list and closes it. The value in use with no key in the file stays out of the file. */
+  const choose = (value: unknown) => {
+    if (!current || !loaded.file) return;
+    const unchanged = loaded.file[current] === undefined && Bun.deepEquals(value, valueInEffect(current, undefined));
+    if (unchanged || save(current, value as never)) setChoosing(undefined);
+  };
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
     // The header names the file: the error starts at the key, '"bell" must be ...'.
@@ -140,12 +150,12 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   useKeys((key) => {
     if (!focused) return false;
     if (choices && choosing !== undefined) {
+      // The list has every key while it is open; typing would filter the rows under it.
       if (key.name === "up" || key.name === "left") setChoosing(Math.max(0, choosing - 1));
       else if (key.name === "down" || key.name === "right") setChoosing(Math.min(choices.length - 1, choosing + 1));
       else if (key.name === "return") {
-        if (save(current!, choices[choosing]!.value as never)) setChoosing(undefined);
+        choose(choices[choosing]!.value);
       } else if (key.name === "escape") setChoosing(undefined);
-      // The list has the keys while it is open: typing would filter the rows under it.
       return true;
     }
     if (editing !== undefined) {
@@ -222,24 +232,17 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     editing !== undefined && current
       ? { label: `${settingTitle(current)} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
-  const enterDoes = !current
-    ? "edit"
-    : current === "theme"
-      ? "pick"
-      : isCheckbox(current)
-        ? "toggle"
-        : choiceList(current, context)
-          ? "choose"
-          : isTyped(current)
-            ? "edit"
-            : "change";
+  // Each hint is 60 cells at most: an 80-column window with the sidebar has that many.
   const keysHint =
     editing !== undefined
       ? "Enter: save  Esc: cancel"
       : choices
         ? "Up/Down: move  Enter: choose  Esc: back"
-        : // 59 cells at most, for an 80-column window with the sidebar.
-          `Left/Right: change  Enter: ${enterDoes}  Ctrl+R: default  Esc: close`;
+        : current && isCheckbox(current)
+          ? "Enter or a click: toggle  Ctrl+R: default  Esc: close"
+          : current && choiceList(current, context)
+            ? "Left/Right: change  Enter: list  Ctrl+R: default  Esc: close"
+            : `Left/Right: change  Enter: ${current === "theme" ? "pick" : "edit"}  Ctrl+R: default  Esc: close`;
 
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
@@ -260,7 +263,8 @@ export function SettingsView({ manager, context, height, width, focused, onClose
         <input
           key={field.key}
           flexGrow={1}
-          focused={focused}
+          // Not while a list is open: a paste would filter the rows under it.
+          focused={focused && !choices}
           value={field.value}
           placeholder={field.placeholder}
           {...inputColors()}
@@ -291,7 +295,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                   backgroundColor={onIt ? theme.bgOverlaySel : theme.bgOverlay}
                   hoverColor={onIt ? undefined : theme.bgOverlayHover}
                   onMouseDown={() => {
-                    if (save(current!, choice.value as never)) setChoosing(undefined);
+                    choose(choice.value);
                   }}
                 >
                   {(hovered) => (

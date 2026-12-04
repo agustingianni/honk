@@ -78,3 +78,28 @@ test("a jump to a buffer goes back to the chat", async () => {
   await act(async () => app.mockInput.pressEnter());
   await app.screenUntil((s) => !s.includes("Search settings"));
 });
+
+test("a list of choices saves the one you pick, and Enter on the value in use writes nothing", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("join"));
+  // The cursor starts on "all", the default, which the file does not have.
+  await press("enter");
+  await app.screenUntil((s) => s.includes("every join, part and quit line"));
+  await press("enter");
+  await app.screenUntil((s) => !s.includes("every join, part and quit line"));
+  expect(file()).toEqual({ servers: [] });
+  await press("enter", "down", "enter");
+  await app.screenUntil((s) => /\* Join part\s+smart/.test(s));
+  expect(file().joinPart).toBe("smart");
+});
+
+test("a paste while a list is open does not reach the filter", async () => {
+  const { app, file, press } = await openSettings({ servers: [] });
+  await act(async () => app.mockInput.typeText("notif"));
+  await press("enter", "down", "down", "down", "down");
+  await act(async () => app.mockInput.pasteBracketedText("join"));
+  await press("enter");
+  // The paste did not change the setting under the list: Enter chose osc99 for notifications.
+  await app.screenUntil((s) => s.includes("on, with osc99"));
+  expect(file().notifications).toBe("osc99");
+});
