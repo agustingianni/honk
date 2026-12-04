@@ -1,6 +1,6 @@
 import { defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor, settingsOf } from "../config.ts";
 import { ConfigError } from "../configValues.ts";
-import { changedSettings, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
+import { changedSettings, SETTING_SCOPE, SETTINGS, type SettingKey, type SettingValues } from "../settings.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
 import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
@@ -612,12 +612,11 @@ export function needsReconnect(a: ServerConfig, b: ServerConfig): boolean {
 }
 
 /**
- * The client's part of /reload. It gets the reloaded config and the settings that
- * changed and the Core did not apply, such as ["joinPart", "mouse"]. It returns
- * `notes`, other changes to report, such as "changed the keys", and `later`, the
- * settings it could not apply while honk runs.
+ * The client's part of /reload. It gets the reloaded config and the changed settings
+ * whose SETTING_SCOPE is "client", such as ["joinPart", "mouse"], and applies them. It
+ * returns other changes to report, such as ["changed the keys"].
  */
-export type OnReload = (config: LoadedConfig, changed: SettingKey[]) => { notes: string[]; later: SettingKey[] };
+export type OnReload = (config: LoadedConfig, changed: SettingKey[]) => string[];
 
 export class IrcManager {
   /** Runs the password commands of all servers one at a time: one YubiKey touch at a time (#429). */
@@ -659,7 +658,7 @@ export class IrcManager {
   /** Who is typing in each Buffer, and your own typing notices. See typing.ts. */
   private readonly typing: Typing;
   /** The "sendTyping" of the config: honk sends typing notices only when true. */
-  private sendTyping: boolean;
+  private sendTyping: boolean = SETTINGS.sendTyping.default;
   /** Your client-only tags, such as typing notices, and the server's answers. See clientTags.ts. */
   private readonly clientTags = new ClientTagSender(
     (serverId, target, tags) => this.liveSession(serverId)?.send("TAGMSG", [target], { tags, lane: "background" }) ?? false,
@@ -710,9 +709,9 @@ export class IrcManager {
   private hidingLine = false;
 
   /** The top-level "highlights" of the config: words that are a Mention on every server (#362). */
-  private highlights: readonly string[];
+  private highlights: readonly string[] = [];
   /** The "countBotUnread" of the config. See countsInUnread. */
-  private countBotUnread: boolean;
+  private countBotUnread: boolean = SETTINGS.countBotUnread.default;
   /**
    * The settings of the config file honk runs with, which /reload compares the file with.
    * A changed one that waits for the next start keeps its old value here.
@@ -730,7 +729,7 @@ export class IrcManager {
   /** Answers CTCP VERSION, CLIENTINFO, PING and TIME. See ctcpReplies.ts. */
   private readonly ctcpReplies: CtcpReplies;
   /** "ctcpReplies": false answers none. /reload changes it, and keeps the replies' rate limit. */
-  private answersCtcp: boolean;
+  private answersCtcp: boolean = SETTINGS.ctcpReplies.default;
   /** The CTCP queries of /ctcp and /ping, and the replies to show. See ctcpQueries.ts. */
   private readonly ctcpQueries = new CtcpQueries({
     show: (serverId, text, asked) =>
@@ -862,15 +861,11 @@ export class IrcManager {
     } = {},
   ) {
     this.configPath = options.configPath;
-    this.proxy = options.proxy;
     this.startArgs = options.startArgs ?? [];
     this.onReload = options.onReload;
-    this.highlights = options.highlights ?? [];
     // The Core's own options, unless `settings` has them: a test may give only those.
     const { ctcpReplies, ctcpTime, highlights, countBotUnread, sendTyping, proxy } = options;
     this.settings = { ctcpReplies, ctcpTime, highlights: highlights && [...highlights], countBotUnread, sendTyping, proxy, ...options.settings };
-    this.countBotUnread = options.countBotUnread ?? SETTINGS.countBotUnread.default;
-    this.sendTyping = options.sendTyping ?? SETTINGS.sendTyping.default;
     this.typing = new Typing(
       {
         server: (serverId) => this.servers.get(serverId),
@@ -891,11 +886,9 @@ export class IrcManager {
       undefined,
       options.channelListStore,
     );
-    this.answersCtcp = options.ctcpReplies ?? SETTINGS.ctcpReplies.default;
-    this.ctcpReplies = new CtcpReplies(
-      { notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) },
-      options.ctcpTime ?? SETTINGS.ctcpTime.default,
-    );
+    this.ctcpReplies = new CtcpReplies({ notice: (serverId, nick, text) => this.ctcpNotice(serverId, nick, text) });
+    // The Core's settings take effect as /reload applies them.
+    for (const key of Object.keys(SETTINGS) as SettingKey[]) if (SETTING_SCOPE[key] === "core") this.applySetting(key, this.settings);
     this.dcc = new Dcc(
       {
         show: (serverId, text, kind) =>
@@ -4366,25 +4359,26 @@ export class IrcManager {
       void this.connectServer(id);
       done.reconnected.push(server.name);
     }
-    // The settings: the Core applies its own, then onReload the client's. One that
-    // neither can apply now waits for the next start, and keeps its old value in
-    // this.settings, so the next /reload says so again.
+    // The settings, by SETTING_SCOPE: the Core applies its own, then onReload the
+    // client's. One that changes only at a start keeps its old value in this.settings,
+    // so the next /reload says again that it waits.
     const next = settingsOf(reloaded);
     const changed = changedSettings(this.settings, next);
-    const forClient = changed.filter((key) => !this.applySetting(key, next));
+    const scoped = (scope: string) => changed.filter((key) => SETTING_SCOPE[key] === scope);
+    for (const key of scoped("core")) this.applySetting(key, next);
     // Before the emit: the UI draws what onReload changed, such as the keys in the hints.
-    const client = this.onReload?.(reloaded, forClient) ?? { notes: [], later: forClient };
+    const notes = this.onReload?.(reloaded, scoped("client")) ?? [];
     this.emit();
-    const later = changed.filter((key) => client.later.includes(key));
+    const later = scoped("start");
     this.settings = { ...next, ...Object.fromEntries(later.map((key) => [key, this.settings[key]])) };
-    const applied = changed.filter((key) => !later.includes(key));
+    const applied = changed.filter((key) => SETTING_SCOPE[key] !== "start");
 
     const quoted = (keys: SettingKey[]) => andList(keys.map((key) => `"${key}"`));
     const parts = Object.entries(done)
       .filter(([, names]) => names.length > 0)
       .map(([verb, names]) => `${verb} ${names.join(", ")}`);
     if (applied.length > 0) parts.push(`changed ${quoted(applied)}`);
-    parts.push(...client.notes);
+    parts.push(...notes);
     const lines: { text: string; kind: MessageKind }[] = [];
     if (parts.length > 0) lines.push({ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" });
     if (later.length > 0) {
@@ -4394,35 +4388,32 @@ export class IrcManager {
     return lines;
   }
 
-  /**
-   * Applies a setting the Core owns, for /reload. False for one it leaves to the client,
-   * such as "joinPart". "proxy" was applied with the servers already.
-   */
-  private applySetting(key: SettingKey, settings: SettingValues): boolean {
+  /** Applies a setting whose SETTING_SCOPE is "core", at the start and at /reload. */
+  private applySetting(key: SettingKey, settings: SettingValues): void {
     switch (key) {
       case "highlights":
         this.highlights = settings.highlights ?? [];
-        return true;
+        break;
       case "countBotUnread":
         this.countBotUnread = settings.countBotUnread ?? SETTINGS.countBotUnread.default;
-        return true;
+        break;
       case "sendTyping": {
         const on = settings.sendTyping ?? SETTINGS.sendTyping.default;
         // While it is still on: the channels you type in must not see you typing on.
         if (!on) this.typing.stopSending();
         this.sendTyping = on;
-        return true;
+        break;
       }
       case "ctcpReplies":
         this.answersCtcp = settings.ctcpReplies ?? SETTINGS.ctcpReplies.default;
-        return true;
+        break;
       case "ctcpTime":
         this.ctcpReplies.time = settings.ctcpTime ?? SETTINGS.ctcpTime.default;
-        return true;
+        break;
       case "proxy":
-        return true;
-      default:
-        return false;
+        // /reload set it already, before it moved the servers to the new proxy.
+        this.proxy = settings.proxy;
+        break;
     }
   }
 

@@ -1,9 +1,7 @@
-// The settings the client (the TUI) applies itself, and which of them /reload can change
-// while honk runs. The Core applies its own first (IrcManager.applySetting); the rest
-// come here. A changed setting this file does not name waits for the next start, and
-// /reload says so:
+// The settings the client (the TUI) applies itself: those whose SETTING_SCOPE is
+// "client". /reload changes them while honk runs:
 //
-//   "title" changes when honk starts again.
+//   "joinPart": "smart" in the file, then /reload -> the channel hides old joins at once
 
 import type { LoadedConfig } from "./config.ts";
 import { DISPLAY_KEYS, SETTINGS, type SettingKey } from "./settings.ts";
@@ -11,7 +9,7 @@ import type { AppDisplay } from "./types.ts";
 import { wantsAscii } from "./ui/glyphs.ts";
 import { selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
 
-/** The client's settings that can change while honk runs. */
+/** The client's settings, as it uses them. */
 export interface LiveSettings {
   display: AppDisplay;
   timeFormat: TimeFormat;
@@ -23,7 +21,19 @@ export interface LiveSettings {
   theme: string | undefined;
 }
 
-const DISPLAY: ReadonlySet<SettingKey> = new Set(DISPLAY_KEYS);
+/**
+ * The field of LiveSettings that each "client" setting changes. clientSettings.test.ts
+ * checks that it names each of them.
+ */
+export const LIVE_FIELD: Partial<Record<SettingKey, keyof LiveSettings>> = {
+  ...Object.fromEntries(DISPLAY_KEYS.map((key) => [key, "display"])),
+  timestamps: "timeFormat",
+  ascii: "ascii",
+  linkCommand: "linkCommand",
+  mouse: "mouse",
+  bell: "bell",
+  theme: "theme",
+};
 
 /** The settings of `config`, as the client uses them. `env` decides "ascii" when the config leaves it out. */
 export function liveSettings(config: LoadedConfig, env: Record<string, string | undefined>): LiveSettings {
@@ -39,35 +49,25 @@ export function liveSettings(config: LoadedConfig, env: Record<string, string | 
 }
 
 /**
- * The client's part of /reload: the settings in `changed` it applies, from `reloaded`,
- * and the ones that wait for the next start (`later`). `warnings` say what it could not
- * use, such as an unknown "timestamps" format.
+ * The client's part of /reload: `now` with the settings in `changed` taken from
+ * `reloaded`. `warnings` say what it could not use, such as an unknown "timestamps"
+ * format.
  *
- *   reloadLiveSettings(now, config with "joinPart": "smart" and "title": false, ["joinPart", "title"], env)
- *     -> { next: { ...now, display: { ...now.display, joinPart: "smart" } }, later: ["title"], warnings: [] }
+ *   reloadLiveSettings(now, config with "joinPart": "smart", ["joinPart"], env)
+ *     -> { next: { ...now, display: { ...now.display, joinPart: "smart" } }, warnings: [] }
  */
 export function reloadLiveSettings(
   now: LiveSettings,
   reloaded: LoadedConfig,
   changed: readonly SettingKey[],
   env: Record<string, string | undefined>,
-): { next: LiveSettings; later: SettingKey[]; warnings: string[] } {
+): { next: LiveSettings; warnings: string[] } {
   const read = liveSettings(reloaded, env);
-  const next = { ...now };
-  const later: SettingKey[] = [];
-  const warnings: string[] = [];
+  const next: Record<string, unknown> = { ...now };
   for (const key of changed) {
-    if (DISPLAY.has(key)) next.display = read.display;
-    else if (key === "timestamps") {
-      next.timeFormat = read.timeFormat;
-      const { warning } = selectTimeFormat(reloaded.timestamps);
-      if (warning) warnings.push(warning);
-    } else if (key === "ascii") next.ascii = read.ascii;
-    else if (key === "linkCommand") next.linkCommand = read.linkCommand;
-    else if (key === "mouse") next.mouse = read.mouse;
-    else if (key === "bell") next.bell = read.bell;
-    else if (key === "theme") next.theme = read.theme;
-    else later.push(key);
+    const field = LIVE_FIELD[key];
+    if (field) next[field] = read[field];
   }
-  return { next, later, warnings };
+  const warning = changed.includes("timestamps") ? selectTimeFormat(reloaded.timestamps).warning : undefined;
+  return { next: next as unknown as LiveSettings, warnings: warning ? [warning] : [] };
 }

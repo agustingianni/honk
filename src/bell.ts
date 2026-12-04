@@ -31,9 +31,9 @@ const BEL = "\x07";
 export function startBell(
   renderer: Pick<CliRenderer, "idle" | "isDestroyed">,
   manager: Pick<IrcManager, "onMention" | "onMissedMentions">,
+  enabled: () => boolean,
   writeBell: () => void = () => writeSync(1, BEL),
   clock: Clock = systemClock,
-  enabled: () => boolean = () => true,
 ): void {
   let waiting = false;
   const ring = () => {

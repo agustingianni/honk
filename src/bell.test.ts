@@ -49,7 +49,7 @@ function harness() {
     if (h.fail) throw new Error("EIO");
     h.written.push("\x07");
   };
-  startBell(renderer as never, manager as never, writeBell, clock, () => h.on);
+  startBell(renderer as never, manager as never, () => h.on, writeBell, clock);
   return h;
 }
 

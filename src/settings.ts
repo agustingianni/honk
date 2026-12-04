@@ -189,6 +189,37 @@ export function readSettings(path: string, parsed: Record<string, unknown>): Set
 }
 
 /**
+ * Where /reload applies each setting while honk runs: "core" in IrcManager.applySetting,
+ * "client" in reloadLiveSettings (src/clientSettings.ts), and "start" only when honk
+ * starts, so /reload names it as waiting:
+ *
+ *   "title" changes when honk starts again.
+ */
+export const SETTING_SCOPE: Record<SettingKey, "core" | "client" | "start"> = {
+  notifications: "start",
+  theme: "client",
+  mouse: "client",
+  ascii: "client",
+  nickColumnMax: "client",
+  pasteConfirmLines: "client",
+  colorNamesInText: "client",
+  joinPart: "client",
+  density: "client",
+  timestamps: "client",
+  highlights: "core",
+  ctcpReplies: "core",
+  countBotUnread: "core",
+  title: "start",
+  bell: "client",
+  programStatus: "start",
+  ctcpTime: "core",
+  linkCommand: "client",
+  sendTyping: "core",
+  lagThreshold: "client",
+  proxy: "core",
+};
+
+/**
  * The settings whose value differs between `before` and `after`. A key left out counts
  * as its default, so leaving out "joinPart" and writing "all" are the same:
  *

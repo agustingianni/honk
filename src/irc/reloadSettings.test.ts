@@ -61,9 +61,8 @@ test("a setting no one can change while honk runs is named, at each /reload unti
 test("the client applies the display settings and the theme, and leaves the title for the next start", () => {
   let now = liveSettings(loadConfig(["--config", join(tempDir("reload-settings"), "none.json")]), {});
   const { path, write, reload } = start({ servers: [] }, (config, changed) => {
-    const done = reloadLiveSettings(now, config, changed, {});
-    now = done.next;
-    return { notes: [], later: done.later };
+    now = reloadLiveSettings(now, config, changed, {}).next;
+    return [];
   });
   write({ servers: [], theme: "nord", joinPart: "smart", density: "compact", title: false });
   expect(reload()).toEqual([`Reloaded ${path}: changed "theme", "joinPart" and "density".`, `"title" changes when honk starts again.`]);

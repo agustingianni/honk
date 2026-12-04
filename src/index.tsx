@@ -7,8 +7,8 @@ import { cliAction, HELP, unknownCommandText } from "./cli.ts";
 import { configNotice, defaultConfigPath, loadConfig, saveThemeSetting, settingsOf, type LoadedConfig } from "./config.ts";
 import { ConfigError } from "./configValues.ts";
 import { appDisplay, SETTINGS, type SettingKey } from "./settings.ts";
-import { liveSettings, reloadLiveSettings } from "./clientSettings.ts";
-import { IrcManager, type OnReload } from "./irc/manager.ts";
+import { liveSettings, type LiveSettings, reloadLiveSettings } from "./clientSettings.ts";
+import { IrcManager } from "./irc/manager.ts";
 import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
@@ -19,11 +19,11 @@ import { imageProtocolFor } from "./images/protocol.ts";
 import { startProgramStatus } from "./programStatus.ts";
 import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
-import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
+import { applyGlyphs } from "./ui/glyphs.ts";
 import { applyKeys } from "./keyConfig.ts";
 import { applyBindings, applyPlatform, type KeyOverrides, resolveBindings } from "./keys.ts";
 import type { LogSearch } from "./ui/logSearch.ts";
-import { applyTimeFormat, selectTimeFormat, type TimeFormat } from "./ui/timeFormat.ts";
+import { applyTimeFormat, selectTimeFormat } from "./ui/timeFormat.ts";
 import { allThemes, loadUserThemes, selectTheme, type ThemeEntry } from "./themes/index.ts";
 import {
   defaultChannelListDir,
@@ -43,7 +43,7 @@ import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
 import { linkOpener } from "./openUrl.ts";
-import type { AppDisplay, ImageProtocol } from "./types.ts";
+import type { ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
 const action = cliAction(process.argv.slice(2));
@@ -77,10 +77,13 @@ interface HotState {
   themes: ThemeEntry[];
   /** The theme in use. Kept here so a hot reload, which resets src/theme.ts, keeps it. */
   themeId: string;
-  /** Draw only ASCII. Kept here for the same reason, for src/ui/glyphs.ts. */
-  ascii: boolean;
-  /** The time format of chat lines. Kept here too, for src/ui/timeFormat.ts. */
-  timeFormat: TimeFormat;
+  /**
+   * The client's settings, such as "density", "ascii" and the time format: kept here,
+   * since a hot reload resets src/ui/glyphs.ts and src/ui/timeFormat.ts. /reload changes them.
+   */
+  live: LiveSettings;
+  /** Goes up when /reload changed "ascii", "timestamps" or "theme": App draws its rows again. */
+  styleVersion: number;
   saveTheme: (id: string) => void;
   /** One clipboard for the life of the program. See src/clipboard.ts. */
   copyText: CopyText;
@@ -92,63 +95,39 @@ interface HotState {
   saveSidebarHideRead?: (on: boolean) => void;
   /** The Log that search reads, or why there is none. */
   logSearch: LogSearch;
-  /** The display keys of the config, such as "density". */
-  display: AppDisplay;
   /** The "keys" of the config, as last read. Kept here, for src/keys.ts, which a hot reload resets. */
   keys: KeyOverrides;
   /** The protocol image previews draw with, chosen for tmux. Undefined when previews are off. */
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
   dcc?: boolean;
-  /** The "linkCommand" of the config. See linkOpener. */
-  linkCommand?: string[] | false;
-  /** "bell": true rings the terminal bell. /reload changes it. See src/bell.ts. */
-  bell?: boolean;
-  /** The "theme" of the config as written, which /reload compares. */
-  theme?: string;
   /** Draws App: renderApp of the newest module, so /reload never draws an App from before a hot reload. */
   render?: (hot: HotState) => void;
 }
 
 /**
- * The client's part of /reload (see OnReload): the keys, and the settings that
- * reloadLiveSettings can change while honk runs. "ascii", "timestamps" and "theme"
- * change the text and colors of rows App keeps, so App starts over for them, as after a
- * hot reload.
+ * The client's part of /reload (see OnReload): the keys, and the changed settings whose
+ * SETTING_SCOPE is "client". A new "ascii", "timestamps" or "theme" changes the text and
+ * colors of rows App keeps, so App draws them again, as the theme picker makes it do.
  */
-function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): ReturnType<OnReload> {
+function applyReload(hot: HotState, reloaded: LoadedConfig, changed: SettingKey[]): string[] {
   const notes: string[] = [];
   const keys = reloaded.keys ?? {};
   if (applyKeys(hot.keys, keys)) {
     hot.keys = keys;
     notes.push("changed the keys");
   }
-  const now = {
-    display: appDisplay({ ...hot, ...hot.display }),
-    timeFormat: hot.timeFormat,
-    ascii: hot.ascii,
-    linkCommand: hot.linkCommand,
-    mouse: hot.renderer.useMouse,
-    bell: hot.bell ?? false,
-    theme: hot.theme,
-  };
-  const { next, later, warnings } = reloadLiveSettings(now, reloaded, changed, process.env);
+  const now = hot.live;
+  const { next, warnings } = reloadLiveSettings(now, reloaded, changed, process.env);
   const theme = selectTheme(next.theme, hot.themes);
   if (next.theme !== now.theme && theme.warning) warnings.push(theme.warning);
   for (const warning of warnings) hot.manager.addAppNotice(warning);
-  if (next.ascii !== hot.ascii || next.timeFormat !== hot.timeFormat || theme.entry.id !== hot.themeId) hot.version += 1;
-  Object.assign(hot, {
-    display: next.display,
-    timeFormat: next.timeFormat,
-    ascii: next.ascii,
-    linkCommand: next.linkCommand,
-    bell: next.bell,
-    theme: next.theme,
-    themeId: theme.entry.id,
-  });
+  if (next.ascii !== now.ascii || next.timeFormat !== now.timeFormat || theme.entry.id !== hot.themeId) hot.styleVersion += 1;
+  hot.live = next;
+  hot.themeId = theme.entry.id;
   hot.renderer.useMouse = next.mouse;
   (hot.render ?? renderApp)(hot);
-  return { notes, later };
+  return notes;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -345,7 +324,7 @@ if (!g.__ircHot) {
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
   // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
-  startBell(renderer, manager, undefined, undefined, () => g.__ircHot?.bell ?? false);
+  startBell(renderer, manager, () => g.__ircHot?.live.bell ?? false);
 
   // The buffer on screen and the mentions waiting, in the terminal title, and the
   // title you had back when honk quits. See src/terminalTitle.ts.
@@ -367,7 +346,7 @@ if (!g.__ircHot) {
   // default one. With --theme, the flag still wins at the next start.
   const saveTheme = (id: string) => {
     hot.themeId = id;
-    hot.theme = id;
+    hot.live = { ...hot.live, theme: id };
     // The file says this theme now: /reload must not find it changed.
     manager.settingSaved("theme", id);
     try {
@@ -392,8 +371,8 @@ if (!g.__ircHot) {
     version: 0,
     themes,
     themeId: selected.entry.id,
-    ascii: wantsAscii(config.ascii, process.env),
-    timeFormat: timeFormat.format,
+    live: liveSettings(config, process.env),
+    styleVersion: 0,
     saveTheme,
     copyText: createCopyText(renderer),
     recentActions: state.recentActions,
@@ -401,14 +380,10 @@ if (!g.__ircHot) {
     sidebarHideRead: state.sidebarHideRead,
     saveSidebarHideRead,
     logSearch: opened.log ?? { off: opened.off },
-    display: config.display,
     keys: config.keys ?? {},
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
-    linkCommand: config.linkCommand,
-    bell: liveSettings(config, process.env).bell,
-    theme: config.theme,
   };
   g.__ircHot = hot;
 }
@@ -421,13 +396,12 @@ renderApp(hot);
 /** Draws App with what `hot` holds. A new hot.version starts App over. */
 function renderApp(hot: HotState): void {
   applyTheme(hot.themes.find((t) => t.id === hot.themeId)!.theme);
-  applyGlyphs(hot.ascii);
+  applyGlyphs(hot.live.ascii);
   applyPlatform(process.platform);
   // "?? {}": a hot reload may keep a HotState from before "keys" was in it.
   applyBindings(resolveBindings(hot.keys ?? {}));
-  applyTimeFormat(hot.timeFormat);
-  // appDisplay below: a hot reload may keep a HotState from before "display", with its
-  // keys at the top level, or from before one of its keys was in it.
+  applyTimeFormat(hot.live.timeFormat);
+  // appDisplay below: a hot reload may keep a HotState from before one of its keys was in it.
   hot.root.render(
     <App
       key={hot.version}
@@ -440,10 +414,11 @@ function renderApp(hot: HotState): void {
       initialHideRead={hot.sidebarHideRead ?? false}
       onHideReadChanged={hot.saveSidebarHideRead ?? (() => {})}
       logSearch={hot.logSearch}
-      display={appDisplay({ ...hot, ...hot.display })}
+      display={appDisplay(hot.live.display)}
+      styleVersion={hot.styleVersion}
       imageProtocol={hot.imageProtocol}
       dcc={hot.dcc}
-      openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
+      openLink={linkOpener(hot.live.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
       copyText={hot.copyText}
     />,
   );

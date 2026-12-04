@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { liveSettings, reloadLiveSettings } from "./clientSettings.ts";
+import { LIVE_FIELD, liveSettings, reloadLiveSettings } from "./clientSettings.ts";
+import { SETTING_SCOPE } from "./settings.ts";
 import { loadConfig } from "./config.ts";
 import { tempDir } from "./testTempDir.ts";
 
@@ -33,7 +34,7 @@ test("the defaults, with ascii from TERM", () => {
 test("each setting it knows changes, and only the changed ones", () => {
   const before = defaults();
   const config = load({ timestamps: "HH:mm:ss", ascii: true, linkCommand: false, mouse: false, bell: true, nickColumnMax: 20 });
-  const { next, later, warnings } = reloadLiveSettings(before, config, ["timestamps", "ascii", "linkCommand", "mouse", "bell", "nickColumnMax"], env);
+  const { next, warnings } = reloadLiveSettings(before, config, ["timestamps", "ascii", "linkCommand", "mouse", "bell", "nickColumnMax"], env);
   expect(next).toEqual({
     display: { ...before.display, nickColumnMax: 20 },
     timeFormat: "HH:mm:ss",
@@ -43,16 +44,19 @@ test("each setting it knows changes, and only the changed ones", () => {
     bell: true,
     theme: undefined,
   });
-  expect([later, warnings]).toEqual([[], []]);
+  expect(warnings).toEqual([]);
   // Not in `changed`: kept as it was.
   expect(reloadLiveSettings(before, config, [], env).next).toEqual(before);
 });
 
-test("a setting it can't change now waits, and an unknown time format warns", () => {
+test("an unknown time format warns, and keeps the one in use", () => {
   const before = defaults();
-  const config = load({ theme: "nord", notifications: false, title: false, timestamps: "HH" });
-  const { next, later, warnings } = reloadLiveSettings(before, config, ["theme", "notifications", "title", "timestamps"], env);
-  expect(later).toEqual(["notifications", "title"]);
-  expect([next.theme, next.timeFormat]).toEqual(["nord", "HH:mm"]);
+  const { next, warnings } = reloadLiveSettings(before, load({ timestamps: "HH" }), ["timestamps"], env);
+  expect(next.timeFormat).toBe("HH:mm");
   expect(warnings).toEqual([expect.stringContaining('unknown timestamps format "HH"')]);
+});
+
+test("it changes each setting whose scope is \"client\", and only those", () => {
+  const client = Object.entries(SETTING_SCOPE).filter(([, scope]) => scope === "client").map(([key]) => key);
+  expect(Object.keys(LIVE_FIELD).sort()).toEqual(client.sort());
 });
