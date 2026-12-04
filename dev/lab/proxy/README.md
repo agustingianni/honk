@@ -159,7 +159,8 @@ XDG_DATA_HOME=/tmp/honk-tor/data XDG_STATE_HOME=/tmp/honk-tor/state bun run ../.
   its first connection on arm64. The Dockerfile raises it to 64 KB.
 - What the HTTP proxies answer when they can't reach the server: Squid 503,
   Apache 503 for a closed port and 502 for an unknown host, mitmproxy 502,
-  tinyproxy "500 Unable to connect", Privoxy "500 Internal Privoxy Error".
+  tinyproxy "500 Unable to connect", Privoxy "503 Connect failed" for a closed
+  port and "404 No such domain" for an unknown host.
   3proxy says 200 for a closed port, then closes. tinyproxy answers a wrong
   password with 401, not 407.
 - shadowsocks, Xray and 3proxy answer "connected" before they try the server. For a

@@ -8,6 +8,6 @@ RUN apk add --no-cache privoxy \
  && sed -i 's/^listen-address  127.0.0.1:8118$/listen-address  0.0.0.0:8118/; /^logfile /d' config \
  && grep -q '^listen-address  0.0.0.0:8118$' config \
  && { cat config; echo 'forward-socks5t / tor:9050 .'; } > config-tor \
- && chmod 644 /etc/privoxy/*
+ && find /etc/privoxy -type f -exec chmod 644 {} +
 EXPOSE 8118
 CMD ["privoxy", "--no-daemon", "--user", "privoxy", "/etc/privoxy/config"]

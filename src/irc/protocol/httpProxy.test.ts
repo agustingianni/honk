@@ -114,11 +114,12 @@ test.each([
   ["HTTP/1.1 502 Bad Gateway", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 502)"],
   ["HTTP/1.1 503 Service Unavailable", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 503)"],
   ["HTTP/1.1 504 Gateway Timeout", "the proxy's connection timed out (HTTP 504)"],
-  // An answer honk has no words for: the proxy's own reason, as tinyproxy and Privoxy
-  // answer for a server they can't reach. Only printable ASCII, and at most 60 characters.
+  // An answer honk has no words for: the proxy's own reason, as tinyproxy answers for a
+  // server it can't reach, and Privoxy for a host it can't find. Only printable ASCII,
+  // with no terminal escape code, and at most 60 characters.
   ["HTTP/1.1 500 Unable to connect", "the proxy did not connect to the server (HTTP 500 Unable to connect)"],
-  ["HTTP/1.1 500 Internal Privoxy Error", "the proxy did not connect to the server (HTTP 500 Internal Privoxy Error)"],
-  ["HTTP/1.1 418 \x1b[31mI'm a teapot\x07", "the proxy did not connect to the server (HTTP 418 [31mI'm a teapot)"],
+  ["HTTP/1.1 404 No such domain", "the proxy did not connect to the server (HTTP 404 No such domain)"],
+  ["HTTP/1.1 418 \x1b[31mI'm a teapot\x1b[0m\x07", "the proxy did not connect to the server (HTTP 418 I'm a teapot)"],
   [`HTTP/1.1 599 ${"x".repeat(100)}`, `the proxy did not connect to the server (HTTP 599 ${"x".repeat(60)})`],
   ["HTTP/1.1 599", "the proxy did not connect to the server (HTTP 599)"],
   ["SSH-2.0-OpenSSH_9.6", "the proxy does not speak HTTP"],
@@ -163,4 +164,11 @@ test("a 403 for port 443 has no hint about port 443", async () => {
   const proxy = await startProxy({ reply: "HTTP/1.1 403 Forbidden" });
   const e = await open({ host: "irc.example.org", port: 443, tls: false }, proxy.port).catch((x: unknown) => x);
   expect((e as Error).message).toBe("the proxy's rules do not allow this connection (HTTP 403)");
+});
+
+test("a status line with no space after the code still connects, as before", async () => {
+  const proxy = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: (s) => void s.write("HTTP/1.1 200Connection established\r\n\r\n") } });
+  cleanup.push(() => proxy.stop(true));
+  const link = await open({ host: "127.0.0.1", port: 6667, tls: false }, proxy.port);
+  link.close();
 });
