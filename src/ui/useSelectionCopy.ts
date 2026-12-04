@@ -24,10 +24,15 @@ function renderableAt(renderer: CliRenderer, x: number, y: number): Renderable |
   return Renderable.renderablesByNumber.get(renderer.hitTest(x, y));
 }
 
-/** The scroll box that holds the selected text, such as the chat pane, or null. */
+/**
+ * The scroll box that holds selected text, such as the chat pane, or null. Any
+ * selected piece counts: a drag may also take the header above the pane.
+ */
 function scrollBoxOf(selection: Selection): ScrollBoxRenderable | null {
-  for (let r: Renderable | null = selection.selectedRenderables[0] ?? null; r; r = r.parent) {
-    if (r instanceof ScrollBoxRenderable) return r;
+  for (const piece of selection.selectedRenderables) {
+    for (let r: Renderable | null = piece; r; r = r.parent) {
+      if (r instanceof ScrollBoxRenderable && !r.isDestroyed) return r;
+    }
   }
   return null;
 }
@@ -68,14 +73,25 @@ async function extendByRows(
   }
   // At the edge: scroll, wait for ChatPane to draw (or load) the rows and lay them
   // out, then put the end on the edge row again. A pane of empty rows at most.
+  let scrolled = 0;
   for (let i = 0; i < pane.height; i++) {
     const scrollTop = pane.scrollTop;
     pane.scrollTop += step;
     if (pane.scrollTop === scrollTop) break;
+    scrolled += pane.scrollTop - scrollTop;
+    // Loading older Lines at the top draws them one render later.
+    for (let wait = 0; wait < 2; wait++) {
+      await renderer.idle();
+      if (renderer.getSelection() !== selection || pane.isDestroyed) return false;
+      moveTo(edge);
+      if (changed()) return true;
+    }
+  }
+  // Nothing changed: put the pane and the end back where they were.
+  if (scrolled) {
+    pane.scrollTop -= scrolled;
     await renderer.idle();
-    if (renderer.getSelection() !== selection) return false;
-    moveTo(edge);
-    if (changed()) return true;
+    if (renderer.getSelection() !== selection || pane.isDestroyed) return false;
   }
   if (selection.focus.y !== y) moveTo(y);
   return false;
@@ -115,6 +131,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   const queue = useRef(Promise.resolve());
   // Shift+Up and Shift+Down presses, one after another.
   const extending = useRef(Promise.resolve());
+  const waiting = useRef(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -147,16 +164,23 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
       const step = key.name === "up" ? -1 : key.name === "down" ? 1 : 0;
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
-      if (step && plainShift && !inInput && hasText(selection)) {
-        const pane = scrollBoxOf(selection);
-        if (pane) {
-          // One press at a time: a press that scrolls waits for a render.
-          extending.current = extending.current
-            .then(() => (renderer.getSelection() === selection ? extendByRows(renderer, selection, pane, step) : false))
-            .then((moved) => void (moved && copy()));
-          key.stopPropagation();
-          return;
-        }
+      if (step && plainShift && !inInput && hasText(selection) && scrollBoxOf(selection)) {
+        key.stopPropagation();
+        // One press at a time, as a press that scrolls waits for a render. While
+        // one waits, more presses (a held key) are dropped, so the end stops when
+        // the key does.
+        if (waiting.current) return;
+        waiting.current = true;
+        extending.current = extending.current
+          .then(() => {
+            waiting.current = false;
+            // The selection or the pane may have changed while the press waited.
+            const pane = renderer.getSelection() === selection && hasText(selection) ? scrollBoxOf(selection) : null;
+            return pane ? extendByRows(renderer, selection, pane, step) : false;
+          })
+          .then((moved) => void (moved && copy()))
+          .catch(() => {});
+        return;
       }
       let handled = false;
       if (key.ctrl && key.name === "c") handled = copy();

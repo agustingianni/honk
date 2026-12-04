@@ -347,6 +347,48 @@ describe("keys with a selection", () => {
     expect(lines).toContain("newer 0");
   });
 
+  test("Shift+Down from far up to the very end keeps the start of the selection drawn", async () => {
+    // At the very end ChatPane draws only the last 100 rows, unless text is selected.
+    const many: ChatMessage[] = Array.from({ length: 130 }, (_, i) => ({
+      id: `m${i + 1}`, timestamp: at(0) + i * 1000, timeFromServer: false, kind: "message", from: "kai", text: `line ${i + 1}`,
+    }));
+    const h = await setup({ messages: many, inputFocused: true });
+    // PageUp to the top: past the 100 drawn rows, ChatPane draws more above.
+    for (let i = 0; i < 30; i++) {
+      await act(async () => h.mockInput.pressKey("\x1b[5~"));
+      await act(() => h.renderer.idle());
+    }
+    const screen = h.captureCharFrame().split("\n");
+    const startLine = Number(/line (\d+)/.exec(screen.find((row) => /line \d+/.test(row))!)![1]);
+    expect(startLine).toBeLessThan(30);
+    await h.click(cellOf(screen, `line ${startLine}`, 0, 0), 3);
+    expect(h.copies.at(-1)).toBe(`line ${startLine}`);
+    while (!h.copies.at(-1)!.endsWith("line 130") && h.copies.length < 150) await h.shiftArrow("down");
+    const lines = h.copies.at(-1)!.split("\n");
+    expect(lines[0]).toBe(`line ${startLine}`);
+    expect(lines).toHaveLength(130 - startLine + 1);
+  }, 60_000);
+
+  test("a held Shift+Up at the edge does not pile up presses", async () => {
+    const many: ChatMessage[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `m${i + 1}`, timestamp: at(0) + i * 1000, timeFromServer: false, kind: "message", from: "kai", text: `line ${i + 1}`,
+    }));
+    const h = await setup({ messages: many });
+    const firstLine = Number(/line (\d+)/.exec(h.screen.find((row) => /line \d+/.test(row))!)![1]);
+    await h.click(h.cell(`line ${firstLine}`), 3);
+    // Ten repeats arrive before any render: one runs, one waits, the rest are dropped.
+    await act(async () => {
+      for (let i = 0; i < 10; i++) h.mockInput.pressArrow("up", { shift: true });
+    });
+    for (let i = 0; i < 10; i++) {
+      await act(() => h.renderer.idle());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    }
+    const lines = h.copies.at(-1)!.split("\n");
+    expect(lines.length).toBeLessThanOrEqual(3);
+    expect(lines.length).toBeGreaterThan(1);
+  });
+
   test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
     const h = await setup();
     await h.drag(h.cell("selection"), h.cell("selection", 4));
