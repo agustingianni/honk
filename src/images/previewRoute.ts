@@ -14,9 +14,9 @@
  *   previewRoute("irc.libera.chat", undefined, "libera")       -> { kind: "on" }
  */
 
-import { isOnion, type SocksProxy, socksProxy } from "../irc/protocol/socks5.ts";
+import { isOnion, type ProxyServer, socksProxy } from "../irc/protocol/socks5.ts";
 
-export type PreviewRoute = { kind: "off"; why: string } | { kind: "on"; proxy?: SocksProxy };
+export type PreviewRoute = { kind: "off"; why: string } | { kind: "on"; proxy?: ProxyServer };
 
 /** `host` and `serverId` are undefined when no Server is active, such as on the welcome screen. */
 export function previewRoute(host: string | undefined, proxyUrl: string | undefined, serverId: string | undefined): PreviewRoute {

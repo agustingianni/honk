@@ -560,6 +560,67 @@ describe("Registration", () => {
     test("a PING is still answered", () => {
       expect(talk(hold, [":s PING :abc"]).sent).toEqual(["CAP LS 302", "PONG abc"]);
     });
+
+    test("capIgnored does not lift the hold: still CAP LS alone", () => {
+      expect(talk({ ...hold, capIgnored: true }, []).sent).toEqual(["CAP LS 302"]);
+    });
+
+    test("a 451 for the PONG is not a server without CAP: no stop", () => {
+      const { events } = talk(hold, [":s PING :abc", ":s 451 * PONG :You have not registered"]);
+      expect(events).toEqual([]);
+    });
+  });
+
+  describe("a password that may go out on a plain link: wait for CAP LS first (#514)", () => {
+    const plainPass = { tls: false, serverPassword: "hunter2" } as const;
+
+    test("only CAP LS goes out at first", () => {
+      expect(talk(plainPass, []).sent).toEqual(["CAP LS 302"]);
+    });
+
+    test("a whole CAP LS without sts: PASS, NICK and USER, then the REQ, and a login", () => {
+      const { sent, registered } = talk(plainPass, [
+        ":s NOTICE * :*** Looking up your hostname...",
+        ":s CAP * LS * :batch",
+        ":s CAP * LS :server-time",
+        ":s CAP * ACK :batch server-time",
+        ":s 001 goose :Welcome",
+      ]);
+      expect(sent).toEqual([
+        "CAP LS 302",
+        "PASS hunter2",
+        "NICK goose",
+        "USER goose 0 * Goose",
+        "CAP REQ :server-time batch",
+        "CAP END",
+      ]);
+      expect(registered).toMatchObject({ kind: "registered", nick: "goose" });
+    });
+
+    test("an sts port in CAP LS moves to TLS, and no PASS goes out", () => {
+      const { sent, events } = talk(plainPass, [":s CAP * LS :sts=port=6697,duration=300 batch"]);
+      expect(events).toEqual([{ kind: "sts-upgrade", port: 6697 }]);
+      expect(sent).toEqual(["CAP LS 302"]);
+    });
+
+    test.each([":s 421 * CAP :Unknown command", ":s 451 * :You have not registered"])(
+      "a server without CAP (%s) gets PASS, NICK and USER, and no CAP END",
+      (line) => {
+        const { sent, registered } = talk(plainPass, [line, ":s 001 goose :Welcome"]);
+        expect(sent).toEqual(["CAP LS 302", "PASS hunter2", "NICK goose", "USER goose 0 * Goose"]);
+        expect(registered).toMatchObject({ kind: "registered", nick: "goose" });
+      },
+    );
+
+    test("a 451 for another command (the PONG to an early PING) is not a server without CAP: sts still wins", () => {
+      const { sent, events } = talk(plainPass, [
+        ":s PING :cookie",
+        ":s 451 * PONG :You have not registered",
+        ":s CAP * LS :sts=port=6697",
+      ]);
+      expect(sent).toEqual(["CAP LS 302", "PONG cookie"]);
+      expect(events).toEqual([{ kind: "sts-upgrade", port: 6697 }]);
+    });
   });
 
   describe("draft/pre-away (#381)", () => {

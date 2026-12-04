@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import net from "node:net";
 import tls from "node:tls";
 import { gzipSync } from "node:zlib";
+import { fakeHttpProxy } from "../irc/protocol/fakeHttpProxy.ts";
 import { fakeSocks5 } from "../irc/protocol/fakeSocks5.ts";
 import { socksProxy } from "../irc/protocol/socks5.ts";
 import { isPublicAddress } from "./address.ts";
@@ -398,6 +399,20 @@ describe("fetchImage", () => {
         expect(proxy.requests.map((r) => [r.kind, r.host, r.port])).toEqual([["name", "img.test", port]]);
         expect(requests[0]).toContain("Host: img.test:");
       });
+    });
+
+    test("through an http:// proxy, the proxy gets the host name in CONNECT, and honk looks nothing up", async () => {
+      const proxy = await fakeHttpProxy({ hosts: { "img.test": "127.0.0.1" } });
+      try {
+        const more = { proxy: socksProxy(`http://127.0.0.1:${proxy.port}`, "corp") };
+        const image = await fetchImage(url("/cat.png"), opts({ ...more, resolve: noDns }));
+        expect(image.header.format).toBe("png");
+        expect(proxy.requests.map((r) => r.line)).toEqual([`CONNECT img.test:${port} HTTP/1.1`]);
+        await expect(fetchImage("http://10.0.0.1/cat.png", opts({ ...more, resolve: noDns }))).rejects.toThrow(PreviewError);
+        expect(proxy.requests).toHaveLength(1);
+      } finally {
+        proxy.stop();
+      }
     });
 
     test("with socks5, honk resolves and checks the name, and the proxy gets only the checked address", async () => {

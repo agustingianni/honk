@@ -8,7 +8,8 @@ import net from "node:net";
 import tls from "node:tls";
 import { isCertErrorCode, parseFingerprint, PIN_MISMATCH, TLS_HANDSHAKE_TIMEOUT } from "./certErrors.ts";
 import { hostPort } from "../../connectTarget.ts";
-import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type SocksProxy } from "./socks5.ts";
+import { httpConnect } from "./httpProxy.ts";
+import { PROXY_CLOSED_SILENTLY, PROXY_ERROR, proxyError, proxyTarget, socks5Connect, type ProxyServer } from "./socks5.ts";
 
 export interface Target {
   readonly host: string;
@@ -27,8 +28,8 @@ export interface Target {
   /** A client certificate (PEM), for SASL EXTERNAL (#157). */
   readonly cert?: string;
   readonly key?: string;
-  /** A SOCKS5 proxy that every connection to this server goes through (#377). */
-  readonly proxy?: SocksProxy;
+  /** A SOCKS5 or HTTP proxy that every connection to this server goes through (#377, #516). */
+  readonly proxy?: ProxyServer;
 }
 
 export interface Link {
@@ -202,7 +203,7 @@ function handshake(sock: net.Socket, secure: boolean, signal: AbortSignal, tcpUp
 /**
  * A socket to the server of `t`, connected, and with `secure` past the TLS handshake.
  * With `t.proxy`, the socket goes to the proxy, which connects on to the server
- * (socks5.ts), and TLS starts after that, so its checks are with the server. A proxy
+ * (socks5.ts, httpProxy.ts), and TLS starts after that, so its checks are with the server. A proxy
  * error never falls back to a direct connection. The IRC link and image previews
  * (fetchImage.ts) both connect here, so a proxy works the same for both.
  */
@@ -219,7 +220,7 @@ export async function connectSocket(t: Target, signal: AbortSignal, secure: tls.
   });
   const unhook = destroyOnAbort(raw, signal);
   try {
-    await socks5Connect(raw, proxy, target, t.port);
+    await proxyHandshake(raw, proxy, target, t.port);
   } catch (e) {
     raw.destroy();
     throw signal.aborted || errorCode(e) === PROXY_ERROR ? e : proxyFailed(proxy, e, "talk");
@@ -235,6 +236,15 @@ export async function connectSocket(t: Target, signal: AbortSignal, secure: tls.
   return handshake(tls.connect({ ...tlsOptions, socket: raw }), true, signal, true).catch((e: unknown) => {
     throw !signal.aborted && raw.bytesRead === replied && isReset(e) ? proxyError(PROXY_CLOSED_SILENTLY) : e;
   });
+}
+
+/**
+ * Asks the proxy on `sock` to connect to `target` port `port`, in the proxy's own
+ * protocol: SOCKS5 (socks5.ts) or HTTP CONNECT (httpProxy.ts). `target` comes from
+ * proxyTarget. Any other connection through a server's proxy should use this too.
+ */
+export function proxyHandshake(sock: net.Socket, proxy: ProxyServer, target: string, port: number): Promise<void> {
+  return (proxy.protocol === "http" ? httpConnect : socks5Connect)(sock, proxy, target, port);
 }
 
 /** `work`, or the abort reason if `signal` aborts first. A host lookup can't be stopped, but the attempt need not wait for it. */
@@ -255,12 +265,12 @@ export async function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): P
 /**
  * A socket error on the way to the proxy, as a PROXY_ERROR: its own code, such as
  * ECONNREFUSED, would make the text name the IRC server. `stage` says whether honk
- * was still connecting to the proxy, or already talking SOCKS5 with it.
+ * was still connecting to the proxy, or already talking SOCKS5 or HTTP with it.
  *
  *   ECONNREFUSED -> "nothing listens on the proxy 127.0.0.1:9050. Check that Tor, ssh -D or your other proxy is running"
  *   EODD         -> "can't reach the proxy 127.0.0.1:9050: EODD"
  */
-function proxyFailed(proxy: SocksProxy, e: unknown, stage: "reach" | "talk"): Error {
+function proxyFailed(proxy: ProxyServer, e: unknown, stage: "reach" | "talk"): Error {
   const where = `the proxy ${hostPort(proxy.host, proxy.port)}`;
   const code = errorCode(e);
   switch (code) {
