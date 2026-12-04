@@ -935,6 +935,17 @@
       ],
       "description": "Show the buffer on screen and the mentions waiting in the terminal title. On unless false."
     },
+    "bell": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Ring the terminal bell for a mention or a DM you did not see. Off unless true."
+    },
     "programStatus": {
       "anyOf": [
         {
