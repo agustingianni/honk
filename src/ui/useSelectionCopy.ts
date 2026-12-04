@@ -1,4 +1,4 @@
-import type { KeyEvent, Selection } from "@opentui/core";
+import { Renderable, type KeyEvent, type Selection } from "@opentui/core";
 import { useRenderer, useSelectionHandler } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardText, type CopyResult, type CopyText } from "../clipboard.ts";
@@ -11,6 +11,12 @@ const NOTICE_MS = 2000;
 export interface Copied {
   readonly result: CopyResult;
   readonly chars: number;
+}
+
+/** True if `r` is `container` or inside it. */
+function isInside(r: Renderable, container: Renderable | null): boolean {
+  for (let p: Renderable | null = r; p; p = p.parent) if (p === container) return true;
+  return false;
 }
 
 /** True if the selection holds text: it moved, and some piece of it is not empty. */
@@ -28,6 +34,9 @@ export function hasText(selection: Selection): boolean {
  * - With text selected, Ctrl+C copies it again (the input's own selection, made
  *   with Shift+arrows, is copied only here) and clears it, so honk does not quit.
  *   A second Ctrl+C quits as usual.
+ * - Shift+Up and Shift+Down move the end of the selection one row and copy
+ *   again. After a triple-click they add or remove whole lines. The end stays
+ *   on the screen: the pane does not scroll.
  * - Esc clears the selection. Any other key clears it and then does its normal
  *   job, except in the input, which keeps its own selection for Shift+arrows.
  *
@@ -69,6 +78,21 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
     const onKey = (key: KeyEvent) => {
       const selection = renderer.getSelection();
       if (!selection) return;
+      if (key.shift && (key.name === "up" || key.name === "down") && hasText(selection)) {
+        const { x, y } = selection.focus;
+        const row = Math.max(0, Math.min(renderer.height - 1, y + (key.name === "up" ? -1 : 1)));
+        const under = Renderable.renderablesByNumber.get(renderer.hitTest(x, row));
+        // Each update widens the selection's container by one level only. A
+        // mouse drag sends many updates; one key sends one, so repeat it until
+        // the container holds the row under the new end.
+        for (let i = 0; i < 32; i++) {
+          renderer.updateSelection(under, x, row, { finishDragging: true });
+          if (!under || isInside(under, renderer.getSelectionContainer())) break;
+        }
+        copy();
+        key.stopPropagation();
+        return;
+      }
       let handled: boolean;
       if (key.ctrl && key.name === "c") handled = copy();
       else if (key.name === "escape") handled = hasText(selection);

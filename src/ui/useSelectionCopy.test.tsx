@@ -218,6 +218,36 @@ describe("keys with a selection", () => {
     expect(h.keys).toEqual([]);
   });
 
+  test("Shift+Down after a triple-click adds whole lines, and Shift+Up takes them away", async () => {
+    const h = await setup();
+    // "colors" is on the second row of kai's wrapped first message.
+    await h.click(h.cell("colors", 2), 3);
+    const line = "0.9.8 adds renderer-wide selection colors";
+    expect(h.copies.at(-1)).toBe(line);
+    const press = async (dir: "up" | "down") => {
+      await act(async () => h.mockInput.pressArrow(dir, { shift: true }));
+      await settle();
+    };
+    await press("down");
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    await press("down");
+    // The end stays in the text column, so the time and nick are not copied.
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done\nfern waves`);
+    await press("up");
+    expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
+    expect(h.selected()).toBe(true);
+    expect(h.keys).toEqual([]);
+  });
+
+  test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
+    const h = await setup();
+    await h.drag(h.cell("selection"), h.cell("selection", 4));
+    expect(h.copies.at(-1)).toBe("selec");
+    await act(async () => h.mockInput.pressArrow("down", { shift: true }));
+    await settle();
+    expect(h.copies.at(-1)).toBe("selection colors\ncafé ");
+  });
+
   test("any other key clears the selection and then does its normal job", async () => {
     const h = await selectWord();
     await act(async () => h.mockInput.pressKey("x"));
