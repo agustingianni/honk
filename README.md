@@ -373,9 +373,7 @@ Reloaded /Users/goose/.config/honk/config.json: changed "joinPart" and "theme".
 "title" changes when honk starts again.
 ```
 
-A new `"ascii"`, `"timestamps"` or `"theme"` draws the screen from the start, so
-the chat scrolls back to its newest line. `"logs"`, `"dcc"` and `"images"` are
-read only when honk starts.
+`"logs"`, `"dcc"` and `"images"` are read only when honk starts.
 
 At the next start, honk opens on the buffer you had on screen when you quit,
 such as `#rust` on libera. A channel shows once honk has joined it; until then
