@@ -239,6 +239,33 @@ describe("keys with a selection", () => {
     expect(h.keys).toEqual([]);
   });
 
+  test("after a triple-click on a wrapped message's first row, one Shift+Down adds the next message", async () => {
+    const h = await setup();
+    await h.click(h.cell("renderer-wide"), 3);
+    await act(async () => h.mockInput.pressArrow("down", { shift: true }));
+    await settle();
+    expect(h.copies.at(-1)).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
+  });
+
+  test("Shift+Down at the bottom of the chat does nothing: no copy, and the input's text is not taken", async () => {
+    const h = await setup();
+    await h.click(h.cell("photo"), 3);
+    const copies = h.copies.length;
+    for (let i = 0; i < 12; i++) await act(async () => h.mockInput.pressArrow("down", { shift: true }));
+    await settle();
+    expect(h.copies.length).toBe(copies);
+    expect(h.renderer.getSelection()?.getSelectedText()).toBe("photo\u202Egpj.exe");
+    expect(h.keys).toEqual([]);
+  });
+
+  test("Ctrl+Shift+Down is not taken: it clears the selection and does its normal job", async () => {
+    const h = await setup();
+    await h.click(h.cell("waves", 1), 2);
+    await act(async () => h.mockInput.pressArrow("down", { shift: true, ctrl: true }));
+    expect(h.selected()).toBe(false);
+    expect(h.keys).toEqual(["ctrl+down"]);
+  });
+
   test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
     const h = await setup();
     await h.drag(h.cell("selection"), h.cell("selection", 4));
@@ -271,6 +298,11 @@ describe("the input", () => {
     await act(async () => h.mockInput.pressArrow("up", { shift: true }));
     await settle();
     expect(h.copies).toEqual([]);
+    // The input still has a selection, so Ctrl+C copies it.
+    expect(h.selected()).toBe(true);
+    await act(async () => h.mockInput.pressCtrlC());
+    await settle();
+    expect(h.copies).toHaveLength(1);
   });
 
   test("Ctrl+C copies the selected text and does not quit; a second Ctrl+C does its normal job", async () => {

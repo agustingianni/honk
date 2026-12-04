@@ -483,7 +483,7 @@ and paste it into honk with `/connect`, which takes the same links:
 | Tab, Shift+Tab | Complete the nick, channel or command at the cursor. With one match, it goes in at once. With several, the best one goes in and a list shows the others: Tab, Shift+Tab, Up and Down put the next or previous match in, typing goes on from the match, Enter closes the list and keeps the match, and Esc puts back what you typed. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
 | Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
 | PageUp, PageDown | Scroll the chat by half a screen |
-| Shift+Up, Shift+Down | Scroll the chat by three lines |
+| Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
 | Ctrl+C | Quit. With text selected, copy it and clear the selection instead. With the omnibox or an image preview open, close it instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
@@ -1669,7 +1669,10 @@ copies the time and the nick of each message:
 honk writes to the system clipboard and also sends the text to the terminal
 (OSC 52). Over SSH it only sends it to the terminal, and the status line says
 "sent 18 chars to the terminal clipboard"; iTerm2 ignores that by default, and tmux
-passes it on only with `set -g allow-passthrough on`. Esc clears the
+passes it on only with `set -g allow-passthrough on`. Shift+Up and
+Shift+Down move the end of the selection one line up or down and copy it again,
+so after a triple-click each press adds or removes a whole line. They stop at
+the top and bottom of the chat: the chat does not scroll. Esc clears the
 selection, and any other key clears it and then does its normal job. Ctrl+C
 with text selected clears it and does not quit. In the input, text you select
 with Shift and the arrow keys is copied by Ctrl+C.
