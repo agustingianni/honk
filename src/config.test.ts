@@ -611,6 +611,31 @@ describe("the proxy setting (#377)", () => {
   });
 });
 
+describe("a server's own images setting (#545)", () => {
+  test("a server keeps its images.preview; left out or null, it has none", () => {
+    const config = load(
+      '{ "servers": [ { "host": "h", "images": { "preview": "off" } }, { "host": "g", "images": { "preview": "click" } }, { "host": "f" }, { "host": "e", "images": { "preview": null } } ] }',
+    );
+    expect(config.servers.map((s) => s.images)).toEqual([{ preview: "off" }, { preview: "click" }, undefined, undefined]);
+    // null is left out, as everywhere else.
+    expect(load('{ "servers": [ { "host": "h", "images": { "preview": "off", "protocol": null } } ] }').servers[0]?.images).toEqual({ preview: "off" });
+  });
+
+  test("a wrong value, or the top-level-only protocol, is an error that names the server", () => {
+    const cases: [string, string][] = [
+      ['{ "host": "bnc.home.example", "images": { "preview": "auto" } }', '"images.preview" of bnc.home.example must be "click" or "off", not "auto"'],
+      ['{ "host": "h", "images": "off" }', '"images" of h must be an object, such as {"preview": "off"}'],
+      ['{ "host": "h", "images": { "Preview": "off" } }', '"images" of h has an unknown key "Preview": a server takes only "preview"'],
+      ['{ "host": "h", "images": { "protocol": "kitty" } }', '"images.protocol" of h can\'t be set on a server, only at the top level: it depends on the terminal, not on the server'],
+    ];
+    for (const [server, message] of cases) {
+      const err = loadError(`{ "servers": [ ${server} ] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: ${message}`);
+    }
+  });
+});
+
 describe("the regainNick setting (#469)", () => {
   test("is on unless false", () => {
     const config = load('{ "servers": [ { "host": "h" }, { "host": "g", "regainNick": false }, { "host": "f", "regainNick": true } ] }');

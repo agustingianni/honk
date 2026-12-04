@@ -20,7 +20,8 @@ export interface Request {
  * that is the only offer. With "any", it picks user and password when offered, and takes
  * any, as Tor does. `loginReply` "close" ends a wrong login with no status; "none" never
  * answers a login. `hosts` maps a host name to the address the proxy connects to, as
- * the proxy's own DNS would: { "img.test": "127.0.0.1" }.
+ * the proxy's own DNS would: { "img.test": "127.0.0.1" }. `answerAfterMs` waits that long
+ * before it answers a CONNECT, as Tor does while it builds a circuit.
  */
 export async function fakeSocks5(
   opts: {
@@ -28,6 +29,7 @@ export async function fakeSocks5(
     auth?: { user: string; password: string; orNone?: boolean } | "any";
     loginReply?: "close" | "none";
     hosts?: Record<string, string>;
+    answerAfterMs?: number;
   } = {},
 ) {
   const requests: Request[] = [];
@@ -36,16 +38,20 @@ export async function fakeSocks5(
   const greetings: number[][] = [];
   const sockets = new Set<Socket>();
   const clients = new Set<Socket>();
+  /** Runs `run` now, or after `answerAfterMs`. stop() needs no timer list: a late `run` finds its client destroyed. */
+  const later = (run: () => void) => (opts.answerAfterMs ? void setTimeout(run, opts.answerAfterMs) : run());
   const server: Server = createServer((client) => {
     sockets.add(client);
     clients.add(client);
     client.on("error", () => {});
     let buf = Buffer.alloc(0);
-    let stage: "hello" | "auth" | "request" | "piping" = "hello";
+    /** "waiting" keeps the bytes honk sends after its CONNECT until the proxy answers. */
+    let stage: "hello" | "auth" | "request" | "waiting" | "piping" = "hello";
     let auth: Request["auth"];
     client.on("data", (d) => {
       if (stage === "piping") return;
       buf = Buffer.concat([buf, d as Buffer]);
+      if (stage === "waiting") return;
       if (stage === "hello") {
         if (buf.length < 2 || buf.length < 2 + buf[1]!) return;
         const methods = [...buf.subarray(2, 2 + buf[1]!)];
@@ -83,20 +89,24 @@ export async function fakeSocks5(
               ? [...Array(8).keys()].map((i) => addr.readUInt16BE(i * 2).toString(16)).join(":")
               : addr.subarray(1).toString();
         const port = buf.readUInt16BE(4 + addrLen);
-        const rest = buf.subarray(4 + addrLen + 2);
+        buf = buf.subarray(4 + addrLen + 2);
         requests.push({ kind: atyp === 3 ? "name" : "ip", host, port, ...(auth ? { auth } : {}) });
         const reply = opts.reply ?? 0;
         const answer = (code: number) => Buffer.from([5, code, 0, 1, 127, 0, 0, 1, 0, 0]);
-        if (reply !== 0) return void client.end(answer(reply));
-        stage = "piping";
-        const upstream = netConnect({ host: (opts.hosts && Object.hasOwn(opts.hosts, host) ? opts.hosts[host] : undefined) ?? host, port });
-        sockets.add(upstream);
-        upstream.on("error", () => client.destroy());
-        upstream.once("connect", () => {
-          client.write(answer(0));
-          if (rest.length) upstream.write(rest);
-          client.pipe(upstream);
-          upstream.pipe(client);
+        stage = "waiting";
+        later(() => {
+          if (client.destroyed) return;
+          if (reply !== 0) return void client.end(answer(reply));
+          const upstream = netConnect({ host: (opts.hosts && Object.hasOwn(opts.hosts, host) ? opts.hosts[host] : undefined) ?? host, port });
+          sockets.add(upstream);
+          upstream.on("error", () => client.destroy());
+          upstream.once("connect", () => {
+            stage = "piping";
+            client.write(answer(0));
+            if (buf.length) upstream.write(buf);
+            client.pipe(upstream);
+            upstream.pipe(client);
+          });
         });
       }
     });

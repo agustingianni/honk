@@ -101,6 +101,20 @@ test("#445: new altNicks need no new connection, and the next login uses them", 
   await until(() => alpha.channelList()["#honk"]?.includes("gooseirc") ?? false);
 });
 
+test('#545: a server\'s own "images" applies at once, with no new connection', async () => {
+  await startOnAlpha();
+  const clients = alpha.clientList().map((c) => c.id);
+  expect(m.previewRoute("otw").kind).toBe("on");
+  writeConfig([{ ...entry("otw", alpha), images: { preview: "off" } }]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  expect(m.previewRoute("otw").kind).toBe("off");
+  writeConfig([entry("otw", alpha)]);
+  expect(reload()).toBe(`Reloaded ${configPath}: updated alpha.`);
+  expect(m.previewRoute("otw").kind).toBe("on");
+  await settle();
+  expect(alpha.clientList().map((c) => c.id)).toEqual(clients);
+});
+
 test('#469: "regainNick": false stops the wait for your nick at once', async () => {
   // A ghost holds goose: honk logs in as goose_ and watches goose.
   await startOnAlpha(() => {
@@ -213,5 +227,6 @@ test("needsReconnect: by the keys a Session reads, and ports by their defaults",
   expect(needsReconnect(a, { ...a, port: 6667 })).toBe(true);
   expect(needsReconnect(a, { ...a, username: "goose/otw" })).toBe(true);
   expect(needsReconnect(a, { ...a, altNicks: ["goose_"] })).toBe(false);
+  expect(needsReconnect(a, { ...a, images: { preview: "off" } })).toBe(false);
   expect(needsReconnect(a, { ...a, password: "hunter2", authMethod: "sasl" })).toBe(true);
 });

@@ -69,6 +69,12 @@ export interface ServerConfig {
   clientCert?: { cert: string; key: string };
   /** A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level `proxy` (#377, #516, #541). See src/irc/protocol/socks5.ts. */
   proxy?: string;
+  /**
+   * Image previews on this server (#545). "off" turns them off here only, such as for a
+   * bouncer that connects on to an onion. "click" never turns them on against a top-level
+   * "off". /reload applies it without a reconnect. See src/images/previewRoute.ts.
+   */
+  images?: { preview: ImagePreviewMode };
 }
 
 export interface AppConfig {

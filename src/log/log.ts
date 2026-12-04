@@ -65,6 +65,9 @@ export interface LogSettings {
   exclude: string[];
 }
 
+/** How many Buffer row ids the Log keeps in memory. */
+export const BUFFER_ID_CACHE = 2000;
+
 export const DEFAULT_LOG_SETTINGS: LogSettings = {
   enabled: true,
   retentionDays: 0,
@@ -365,7 +368,11 @@ export class Log {
   private networks = new Map<string, NetworkSnapshot>();
   /** Row ids, cached. A snapshot is replaced whenever its Network changes. */
   private networkIds = new WeakMap<NetworkSnapshot, number>();
-  /** By network id and Buffer key: the row id and the display name it was written with. */
+  /**
+   * By network id and Buffer key: the row id and the display name it was written with.
+   * Keeps the BUFFER_ID_CACHE used last, oldest first in Map order: a Core that runs for
+   * months sees DMs from more nicks than it should keep, and a miss costs one upsert.
+   */
   private bufferIds = new Map<string, { id: number; display: string }>();
   /** Redactions whose Line is not in the Log yet, by network id and msgid. */
   private earlyRedactions = new Map<string, { by: string; time: number }>();
@@ -910,17 +917,22 @@ export class Log {
   /** The row id of the Buffer, written again when its display name changed. */
   private bufferId(networkId: number, buffer: LogBuffer & { key: string }): number {
     const cacheKey = `${networkId}\0${buffer.key}`;
-    const cached = this.bufferIds.get(cacheKey);
-    if (cached?.display === buffer.name) return cached.id;
-    const { id } = this.db
-      .query(
-        `INSERT INTO buffer (network_id, name, display, kind) VALUES (?, ?, ?, ?)
-         ON CONFLICT (network_id, name) DO UPDATE SET display = excluded.display
-         RETURNING id`,
-      )
-      .get(networkId, buffer.key, buffer.name, buffer.kind) as { id: number };
-    this.bufferIds.set(cacheKey, { id, display: buffer.name });
-    return id;
+    let entry = this.bufferIds.get(cacheKey);
+    // Set again below, so the key moves to the end of the Map's order.
+    this.bufferIds.delete(cacheKey);
+    if (entry?.display !== buffer.name) {
+      const { id } = this.db
+        .query(
+          `INSERT INTO buffer (network_id, name, display, kind) VALUES (?, ?, ?, ?)
+           ON CONFLICT (network_id, name) DO UPDATE SET display = excluded.display
+           RETURNING id`,
+        )
+        .get(networkId, buffer.key, buffer.name, buffer.kind) as { id: number };
+      entry = { id, display: buffer.name };
+    }
+    this.bufferIds.set(cacheKey, entry);
+    if (this.bufferIds.size > BUFFER_ID_CACHE) this.bufferIds.delete(this.bufferIds.keys().next().value!);
+    return entry.id;
   }
 
   /**

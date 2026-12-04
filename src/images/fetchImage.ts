@@ -21,7 +21,7 @@
  *   address it checked, which fetch() can't be told to do.
  * - At most MAX_REDIRECTS redirects, each one checked as a new URL. A redirect from
  *   https to http is refused, since it would send the request in plain text.
- * - One time limit for the whole download, redirects included.
+ * - One time limit for the whole download, redirects included: 10 s, or 30 s through a proxy.
  * - A byte cap counted while reading, so a server that sends no Content-Length, or a
  *   wrong one, still stops at the cap.
  * - "Accept-Encoding: identity", and a compressed answer is refused: a few kilobytes of
@@ -50,6 +50,8 @@ import { FORMAT_NAMES, type ImageFormat, type ImageHeader, sizeProblem, sniffIma
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 /** The time limit for one image, redirects included. */
 const FETCH_TIMEOUT_MS = 10_000;
+/** The time limit for one image through a proxy: Tor may take longer than 10 s to build its first circuit. */
+const PROXY_FETCH_TIMEOUT_MS = 30_000;
 /** The most redirects honk follows for one image. */
 const MAX_REDIRECTS = 3;
 
@@ -62,6 +64,7 @@ export interface FetchImageOptions {
   /** Stops the download, such as when you close the preview. */
   signal?: AbortSignal;
   maxBytes?: number;
+  /** The limit for the whole download. FETCH_TIMEOUT_MS, or PROXY_FETCH_TIMEOUT_MS through a proxy, when left out. */
   timeoutMs?: number;
   maxRedirects?: number;
   /** The addresses of a host name. The system resolver when left out. For tests. */
@@ -468,7 +471,7 @@ export async function fetchImage(text: string, options: FetchImageOptions = {}):
   const {
     signal,
     maxBytes = MAX_IMAGE_BYTES,
-    timeoutMs = FETCH_TIMEOUT_MS,
+    timeoutMs = options.proxy ? PROXY_FETCH_TIMEOUT_MS : FETCH_TIMEOUT_MS,
     maxRedirects = MAX_REDIRECTS,
     resolve = systemResolve,
     isAllowed = isPublicAddress,

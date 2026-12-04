@@ -203,4 +203,14 @@ describe("Membership", () => {
     m.syncUsers("lab", users);
     expect(server.buffers["#rust"]?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "+bob", "carol"]);
   });
+
+  test("a JOIN after your own JOIN and before its NAMES stays in the user list after the 366 (#543)", () => {
+    const { server, users, m } = setup();
+    m.join("lab", users, { type: "join", nick: "goose", channel: "#rust" }, TAGS, false);
+    m.join("lab", users, { type: "join", nick: "dave", channel: "#rust" }, TAGS, false);
+    users.namesReply("#rust", "@alice goose");
+    m.endOfNames(users, "#rust");
+    m.syncUsers("lab", users);
+    expect(server.buffers["#rust"]?.users.map((u) => u.prefix + u.nick)).toEqual(["@alice", "dave", "goose"]);
+  });
 });

@@ -3,6 +3,7 @@ import { useRenderer, useSelectionHandler } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardText, type CopyResult, type CopyText } from "../clipboard.ts";
 import { isUnmovedSelection } from "./Clickable.tsx";
+import { clamp } from "./panelWidths.ts";
 
 /** How long the status line shows how a copy went. */
 const NOTICE_MS = 2000;
@@ -12,6 +13,14 @@ export interface Copied {
   readonly result: CopyResult;
   readonly chars: number;
 }
+
+/** Each Shift+arrow: its step, and whether it moves by rows (up, down) or cells. */
+const ARROWS = new Map<string, readonly [step: number, rows: boolean]>([
+  ["up", [-1, true]],
+  ["down", [1, true]],
+  ["left", [-1, false]],
+  ["right", [1, false]],
+]);
 
 /** True if `r` is `container` or inside it. */
 function isInside(r: Renderable, container: Renderable | null): boolean {
@@ -37,6 +46,47 @@ function scrollBoxOf(selection: Selection): ScrollBoxRenderable | null {
   return null;
 }
 
+/** Moves the end of the selection to the cell (x, y) inside `pane`. */
+function moveFocus(renderer: CliRenderer, pane: ScrollBoxRenderable, x: number, y: number): void {
+  const under = renderableAt(renderer, x, y) ?? pane;
+  // Each update widens the selection's container by one level only. A mouse
+  // drag sends many updates; one key sends one, so repeat it until the
+  // container holds the cell under the new end.
+  for (let i = 0; i < 32; i++) {
+    renderer.updateSelection(under, x, y, { finishDragging: true });
+    if (isInside(under, renderer.getSelectionContainer())) break;
+  }
+}
+
+/**
+ * Moves the end of the selection `step` cells at a time (-1 left, 1 right) on its
+ * row until the selected text changes, inside `pane`. A wide character takes two
+ * cells, and empty cells add nothing, so a press may go more than one cell. It
+ * stays on the row: at the edge of the pane it does nothing. After a double-click
+ * the end snaps to whole words; after a triple-click to whole lines, so nothing
+ * changes. Returns false, with the end where it was, when the text cannot change.
+ */
+function extendByCells(renderer: CliRenderer, selection: Selection, pane: ScrollBoxRenderable, step: number): boolean {
+  const { x, y } = selection.focus;
+  const left = Math.trunc(pane.x);
+  const right = left + pane.width - 1;
+  const top = Math.trunc(pane.y);
+  // The end is on a row outside the chat, such as the header, or the selection
+  // snaps to whole lines (a triple-click): no step on the row can change the text.
+  if (y < top || y > top + pane.height - 1 || selection.behavior === "line") return false;
+  const before = selection.getSelectedText();
+  // A drag may end past the pane, over the scrollbar or a side panel: start inside it.
+  for (let col = clamp(x + step, left, right); col >= left && col <= right; col += step) {
+    // An empty cell, such as past the end of a line, adds no text: skip it
+    // without the move, which walks and copies the whole selection.
+    if (!renderableAt(renderer, col, y)?.selectable) continue;
+    moveFocus(renderer, pane, col, y);
+    if (selection.getSelectedText() !== before) return true;
+  }
+  if (selection.focus.x !== x) moveFocus(renderer, pane, x, y);
+  return false;
+}
+
 /**
  * Moves the end of the selection `step` rows at a time (-1 up, 1 down) until the
  * selected text changes, inside `pane`. A wrapped message, or a row with no text,
@@ -56,16 +106,7 @@ async function extendByRows(
   const bottom = top + pane.height - 1;
   const edge = step < 0 ? top : bottom;
   const before = selection.getSelectedText();
-  const moveTo = (row: number) => {
-    const under = renderableAt(renderer, x, row) ?? pane;
-    // Each update widens the selection's container by one level only. A mouse
-    // drag sends many updates; one key sends one, so repeat it until the
-    // container holds the row under the new end.
-    for (let i = 0; i < 32; i++) {
-      renderer.updateSelection(under, x, row, { finishDragging: true });
-      if (isInside(under, renderer.getSelectionContainer())) break;
-    }
-  };
+  const moveTo = (row: number) => moveFocus(renderer, pane, x, row);
   // The selection was cleared or replaced, or the pane went away, while a press waited.
   const gone = () => renderer.getSelection() !== selection || pane.isDestroyed;
   const changed = () => !gone() && selection.getSelectedText() !== before;
@@ -116,7 +157,9 @@ export function hasText(selection: Selection): boolean {
  * - In the chat, Shift+Up and Shift+Down move the end of the selection one row
  *   (more when a row adds no text) and copy again, instead of scrolling. After a
  *   triple-click they add or remove whole lines. At the edge of the pane they
- *   scroll it, and load older Lines at the top.
+ *   scroll it, and load older Lines at the top. Shift+Left and Shift+Right move
+ *   the end one character on its row (by words after a double-click), unless the
+ *   input holds text: then they clear the selection and select in the input.
  * - Esc clears the selection. Any other key clears it and then does its normal
  *   job, except in the input, which keeps its own selection for Shift+arrows.
  *
@@ -130,7 +173,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   // Copies run one after another, and only the newest one sets the notice: a
   // triple-click copies the word, then the message, and the message must win.
   const queue = useRef(Promise.resolve());
-  // Shift+Up and Shift+Down presses, one after another.
+  // Shift+arrow presses in the chat, one after another.
   const extending = useRef(Promise.resolve());
   const waiting = useRef(false);
 
@@ -166,9 +209,12 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       if (!selection) return;
       const input = renderer.currentFocusedEditor;
       const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
-      const step = key.name === "up" ? -1 : key.name === "down" ? 1 : 0;
+      const [step, rows] = ARROWS.get(key.name) ?? [0, false];
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
-      if (step && plainShift && !inInput && paneFor(selection)) {
+      // Once you type in the input, Shift+Left and Shift+Right select there, as in
+      // any text field. Shift+Up and Shift+Down have no job in the input.
+      const inputTakesIt = step !== 0 && !rows && !!input && input.plainText !== "";
+      if (step && plainShift && !inInput && !inputTakesIt && paneFor(selection)) {
         key.stopPropagation();
         // One press at a time, as a press that scrolls waits for a render. While
         // one waits, more presses (a held key) are dropped, so the end stops when
@@ -180,7 +226,8 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
             waiting.current = false;
             // The selection or the pane may have changed while the press waited.
             const pane = paneFor(selection);
-            return pane ? extendByRows(renderer, selection, pane, step) : false;
+            if (!pane) return false;
+            return rows ? extendByRows(renderer, selection, pane, step) : extendByCells(renderer, selection, pane, step);
           })
           .then((moved) => void (moved && copy()))
           .catch(() => {});
