@@ -43,12 +43,14 @@ interface SettingsViewProps {
   /** False while the omnibox is open over it: then it takes no keys. */
   focused: boolean;
   onClose: () => void;
+  /** Enter on "theme": the theme picker, with each theme shown as you move to it. */
+  onPickTheme: () => void;
 }
 
 /** The widest setting name, "colorNamesInText", and two spaces. */
 const NAME_COLUMN = Math.max(...Object.keys(SETTINGS).map((k) => k.length)) + 2;
-/** The rows around the list: the bar, the filter, the help under the list and the keys. */
-const CHROME_ROWS = 9;
+/** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, help, message, keys and blank row under the list. */
+const CHROME_ROWS = 8;
 
 const description = (key: SettingKey) => (SETTINGS[key].schema().description as string | undefined) ?? "";
 
@@ -62,14 +64,14 @@ const description = (key: SettingKey) => (SETTINGS[key].schema().description as 
  *   >* theme             Nord
  *      density           auto
  */
-export function SettingsView({ access, context, height, width, focused, onClose }: SettingsViewProps) {
+export function SettingsView({ access, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
   const bar = useBarRows();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<SettingKey | undefined>(undefined);
   /** A field open for the selected setting, with its text. */
   const [editing, setEditing] = useState<string | undefined>(undefined);
   /** What the last change said: an error, or where the change goes. */
-  const [message, setMessage] = useState<{ text: string; error: boolean } | undefined>(undefined);
+  const [message, setMessage] = useState<{ text: string } | undefined>(undefined);
   /** Bumped after each save, so the values are read again. */
   const [version, setVersion] = useState(0);
 
@@ -79,17 +81,19 @@ export function SettingsView({ access, context, height, width, focused, onClose 
     } catch (err) {
       return { error: (err as Error).message };
     }
-  }, [access, version]);
-  const inUse = useMemo(() => access.inUse(), [access, version]);
+    // `focused` too: the theme picker, over this screen, saves a theme.
+  }, [access, version, focused]);
+  const inUse = useMemo(() => access.inUse(), [access, version, focused]);
 
   const lines = useMemo(() => settingsLines(query, description), [query]);
   const keys = lines.flatMap((l) => (l.kind === "setting" ? [l.key] : []));
   const current = selected && keys.includes(selected) ? selected : keys[0];
 
   const save = <K extends SettingKey>(key: K, value: SettingValues[K] | undefined) => {
-    const error = access.save(key, value);
+    // The header names the file: the error starts at the key, '"bell" must be ...'.
+    const error = access.save(key, value)?.replace(/^.*?: (?=")/, "");
     setVersion((v) => v + 1);
-    setMessage(error ? { text: error, error: true } : undefined);
+    setMessage(error ? { text: error } : undefined);
     return error === undefined;
   };
   const step = (dir: 1 | -1) => {
@@ -107,13 +111,14 @@ export function SettingsView({ access, context, height, width, focused, onClose 
     if (!current) return;
     const parsed = parseTyped(current, text);
     if ("error" in parsed) {
-      setMessage({ text: `${current} must be ${parsed.error}`, error: true });
+      setMessage({ text: `"${current}" must be ${parsed.error}` });
       return;
     }
     if (save(current, parsed.value as never)) setEditing(undefined);
   };
 
-  const listRows = Math.max(3, height - CHROME_ROWS);
+  // The header and the status bar are the same size: see useBarRows.
+  const listRows = Math.max(3, height - 2 * bar.height - CHROME_ROWS);
   useKeys((key) => {
     if (!focused) return false;
     if (editing !== undefined) {
@@ -147,7 +152,8 @@ export function SettingsView({ access, context, height, width, focused, onClose 
         return true;
       case "return":
         if (!current || !loaded.file) return true;
-        if (isTyped(current)) {
+        if (current === "theme") onPickTheme();
+        else if (isTyped(current)) {
           setEditing(typedText(current, loaded.file[current]));
           setMessage(undefined);
         } else step(1);
@@ -171,19 +177,16 @@ export function SettingsView({ access, context, height, width, focused, onClose 
     current && loaded.file
       ? rowNote(current, loaded.file, inUse, access.flagged, SETTING_SCOPE[current] === "start")
       : undefined;
-  const keysHint = editing !== undefined ? "Enter: save   Esc: cancel" : "Up/Down: move   Left/Right: change   Enter: edit   Ctrl+R: default   Esc: close";
+  const keysHint = editing !== undefined ? "Enter: save   Esc: cancel" : "Left/Right: change   Enter: edit   Ctrl+R: default   Esc: close";
 
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
       <box {...bar} paddingLeft={2} paddingRight={2} flexDirection="row" justifyContent="space-between">
-        <text flexShrink={1} wrapMode="none">
-          <span fg={theme.accent}>
-            <strong>Settings</strong>
-          </span>
-          <span fg={theme.fgMuted}> in {shownPath(access.path)}</span>
+        <text fg={theme.accent} flexShrink={0}>
+          <strong>Settings</strong>
         </text>
-        <text fg={theme.fgMuted} flexShrink={0} marginLeft={2}>
-          Esc: back to the chat
+        <text fg={theme.fgMuted} flexShrink={1} marginLeft={2} wrapMode="none">
+          {shownPath(access.path)}
         </text>
       </box>
 
@@ -193,7 +196,9 @@ export function SettingsView({ access, context, height, width, focused, onClose 
             <text fg={theme.accent}>
               <strong>{`${current} ${glyphs.prompt} `}</strong>
             </text>
+            {/* Its own key: one <input> reused for the filter would pass this text to setQuery. */}
             <input
+              key={`edit-${current}`}
               flexGrow={1}
               focused={focused}
               value={editing}
@@ -208,6 +213,7 @@ export function SettingsView({ access, context, height, width, focused, onClose 
               <strong>{`${glyphs.prompt} `}</strong>
             </text>
             <input
+              key="filter"
               flexGrow={1}
               focused={focused}
               value={query}
@@ -219,7 +225,7 @@ export function SettingsView({ access, context, height, width, focused, onClose 
         )}
       </box>
 
-      <box flexDirection="column" flexGrow={1} paddingTop={1}>
+      <box flexDirection="column" flexGrow={1} paddingTop={1} overflow="hidden">
         {loaded.error !== undefined ? (
           <box paddingLeft={2} paddingRight={2}>
             <text fg={theme.red}>{`${loaded.error}. Fix the file, then open the settings again.`}</text>
@@ -271,11 +277,12 @@ export function SettingsView({ access, context, height, width, focused, onClose 
 
       <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
         <text fg={theme.fgMuted}>{glyphs.rule.repeat(Math.max(0, width - 4))}</text>
-        <text fg={theme.fgPrimary} height={2}>
-          {help}
-        </text>
-        <text fg={message?.error ? theme.red : theme.yellow} height={1}>
-          {message?.text ?? note ?? (current && loaded.file?.[current] !== undefined ? `* set in your config file; Ctrl+R puts back the default` : "")}
+        {/* An error takes the help's two rows: it is what you need to read now. */}
+        <box height={2} overflow="hidden">
+          <text fg={message ? theme.red : theme.fgPrimary}>{message?.text ?? help}</text>
+        </box>
+        <text fg={theme.yellow} height={1}>
+          {note ?? (current && loaded.file?.[current] !== undefined ? `* set in your config file; Ctrl+R puts back the default` : "")}
         </text>
         <text fg={theme.fgMuted} wrapMode="none">
           {keysHint}

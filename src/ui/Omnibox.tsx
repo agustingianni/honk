@@ -92,6 +92,8 @@ interface OmniboxProps {
   initialSearch?: string;
   /** Text typed when it opens, in the main mode. */
   initialQuery?: string;
+  /** Open on the color themes. */
+  initialThemes?: boolean;
   /** The hit selected when the omnibox opens: the one a Context view came from. */
   initialHitId?: number;
   /** Searches the Log, or says why there is no search. */
@@ -408,6 +410,7 @@ export function Omnibox({
   onOpenSettings,
   initialSearch,
   initialQuery,
+  initialThemes,
   initialHitId,
   logSearch,
   onOpenHit,
@@ -418,7 +421,7 @@ export function Omnibox({
   dcc = false,
 }: OmniboxProps) {
   const [mode, setMode] = useState<OmniboxMode>(
-    initialMenu ? "menu" : initialChannels ? "channels" : initialSearch === undefined ? "main" : "search",
+    initialMenu ? "menu" : initialChannels ? "channels" : initialThemes ? "theme" : initialSearch === undefined ? "main" : "search",
   );
   const [query, setQueryText] = useState(initialChannels?.words ?? initialSearch ?? initialQuery ?? "");
   /** In "channels" mode: the Server whose Channel list is shown. */

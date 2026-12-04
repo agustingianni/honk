@@ -1,0 +1,75 @@
+import { expect, test } from "bun:test";
+import { SETTINGS, type SettingKey } from "../settings.ts";
+import { parseTyped, rowNote, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+
+const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
+
+test("each setting is in one section, once", () => {
+  const listed = SETTING_GROUPS.flatMap((g) => g.keys);
+  expect([...listed].sort() as string[]).toEqual(Object.keys(SETTINGS).sort());
+  expect(new Set(listed).size).toBe(listed.length);
+});
+
+test("Left and Right go through a list and wrap; a number stops at its ends", () => {
+  expect(stepValue("density", "compact", 1, ctx)).toEqual({ value: "auto" });
+  expect(stepValue("bell", false, 1, ctx)).toEqual({ value: true });
+  expect(stepValue("theme", "dracula", 1, ctx)).toEqual({ value: "nord" });
+  expect(stepValue("ascii", undefined, 1, ctx)).toEqual({ value: true });
+  expect(stepValue("ascii", false, 1, ctx)).toEqual({ value: undefined });
+  expect(stepValue("nickColumnMax", 32, 1, ctx)).toBeUndefined();
+  expect(stepValue("nickColumnMax", 16, -1, ctx)).toEqual({ value: 15 });
+  expect(stepValue("pasteConfirmLines", 0, -1, ctx)).toBeUndefined();
+  expect(stepValue("lagThreshold", 0, -1, ctx)).toEqual({ value: false });
+  expect(stepValue("lagThreshold", false, 1, ctx)).toEqual({ value: 0 });
+  expect(stepValue("highlights", [], 1, ctx)).toBeUndefined();
+});
+
+test("a row shows the value, or what honk does without the key", () => {
+  const shown = (key: SettingKey, value: unknown) => shownValue(key, value, ctx);
+  expect(shown("bell", undefined)).toBe("off");
+  expect(shown("theme", "nord")).toBe("Nord");
+  expect(shown("ascii", undefined)).toBe("auto (from TERM)");
+  expect(shown("highlights", ["honk", "deploy failed"])).toBe("honk, deploy failed");
+  expect(shown("linkCommand", undefined)).toBe("open or xdg-open");
+  expect(shown("linkCommand", ["open", "-a", "Google Chrome"])).toBe('open -a "Google Chrome"');
+  expect(shown("lagThreshold", 0)).toBe("always");
+  expect(shown("notifications", "osc9")).toBe("on, with osc9");
+});
+
+test("a typed value reads back as the text the field opens with", () => {
+  for (const [key, value] of [
+    ["highlights", ["honk", "deploy failed"]],
+    ["linkCommand", ["/usr/bin/open", "-a", "Google Chrome"]],
+    ["linkCommand", false],
+    ["proxy", "socks5h://127.0.0.1:9050"],
+    ["nickColumnMax", 20],
+    ["lagThreshold", 1.5],
+    ["lagThreshold", false],
+  ] as [SettingKey, unknown][]) {
+    expect(parseTyped(key, typedText(key, value))).toEqual({ value });
+  }
+  // A field opens with the value in effect, also for a key left out.
+  expect(typedText("nickColumnMax", undefined)).toBe("16");
+  expect(parseTyped("nickColumnMax", "  ")).toEqual({ value: undefined });
+  expect(parseTyped("nickColumnMax", "wide")).toEqual({ error: "a whole number, not wide" });
+  expect(parseTyped("highlights", "honk,, deploy ")).toEqual({ value: ["honk", "deploy"] });
+});
+
+test("typing finds a setting by its name or its help, with no sections", () => {
+  const help = (key: SettingKey) => (SETTINGS[key].schema().description as string) ?? "";
+  const all = settingsLines("", help);
+  expect(all[0]).toEqual({ kind: "group", name: "Look" });
+  expect(all.filter((l) => l.kind === "setting")).toHaveLength(Object.keys(SETTINGS).length);
+  const found = settingsLines("join", help);
+  expect(found[0]).toMatchObject({ kind: "setting", key: "joinPart" });
+  expect(found.every((l) => l.kind === "setting")).toBe(true);
+  // "tor" is only in proxy's help.
+  expect(settingsLines("for Tor", help).map((l) => l.kind === "setting" && l.key)).toContain("proxy");
+});
+
+test("a row says when a flag wins, or when a saved value waits for a restart", () => {
+  expect(rowNote("theme", { theme: "nord" }, {}, ["theme"], false)).toBe("a flag on the command line sets this until honk restarts");
+  expect(rowNote("title", { title: false }, {}, [], true)).toBe("after a restart");
+  expect(rowNote("title", { title: true }, {}, [], true)).toBeUndefined();
+  expect(rowNote("bell", { bell: true }, {}, [], false)).toBeUndefined();
+});

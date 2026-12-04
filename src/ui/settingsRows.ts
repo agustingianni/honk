@@ -114,7 +114,7 @@ export function shownValue(key: SettingKey, value: unknown, ctx: SettingsContext
     case "proxy":
       return v === undefined ? "none" : String(v);
     case "lagThreshold":
-      return v === false ? "never" : `above ${String(v)} s`;
+      return v === false ? "never" : v === 0 ? "always" : `above ${String(v)} s`;
     case "pasteConfirmLines":
       return v === 0 ? "never ask" : `more than ${String(v)} lines`;
     case "nickColumnMax":
@@ -131,6 +131,7 @@ function commandText(words: readonly string[]): string {
 
 /** The text a field opens with, for a setting you type. */
 export function typedText(key: SettingKey, value: unknown): string {
+  value = valueInEffect(key, value);
   if (value === undefined) return "";
   if (key === "highlights") return (value as string[]).join(", ");
   if (key === "linkCommand") return value === false ? "false" : commandText(value as string[]);

@@ -98,6 +98,8 @@ interface OmniboxOpen {
   channels?: ChannelsOpen;
   /** Open on the actions for what was right-clicked: a nick (#27), a sidebar row or a channel name (#497). */
   menu?: ContextMenu;
+  /** Open on the color themes: Enter on "theme" in the settings. */
+  themes?: boolean;
 }
 
 /**
@@ -195,6 +197,7 @@ export function App({
   const openSearch = useCallback(
     (text: string) => {
       setHit(null);
+      setSettingsOpen(false);
       openOmnibox({ search: text });
     },
     [openOmnibox],
@@ -207,6 +210,7 @@ export function App({
   const joinListedChannel = useCallback(
     (serverId: string, channel: string) => {
       setHit(null);
+      setSettingsOpen(false);
       manager.openChannel(serverId, channel);
     },
     [manager],
@@ -219,6 +223,7 @@ export function App({
     (serverId: string, words: string): boolean => {
       if (!canListChannels(manager.getSnapshot().servers.find((s) => s.id === serverId))) return false;
       setHit(null);
+      setSettingsOpen(false);
       manager.requestChannelList(serverId, { ifStale: true });
       openOmnibox({ channels: { serverId, words } });
       return true;
@@ -308,6 +313,7 @@ export function App({
       if (listWords !== undefined && serverId && openChannels(serverId, listWords)) return;
       // You are working in the Buffer now: Esc no longer goes back to the results.
       setHit(null);
+      setSettingsOpen(false);
       const result = manager.handleInput(value);
       if (result === "quit") return quit();
       return result;
@@ -344,6 +350,7 @@ export function App({
   const selectBuffer = useCallback(
     (serverId: string, buf: string) => {
       setHit(null);
+      setSettingsOpen(false);
       manager.setActive(serverId, buf);
     },
     [manager],
@@ -351,6 +358,7 @@ export function App({
   const openDm = useCallback(
     (serverId: string, nick: string) => {
       setHit(null);
+      setSettingsOpen(false);
       manager.openDm(serverId, nick);
     },
     [manager],
@@ -374,12 +382,14 @@ export function App({
   const closeHit = useCallback(() => {
     if (!hit) return;
     setHit(null);
+    setSettingsOpen(false);
     openOmnibox({ search: hit.query, hitId: hit.hitId });
   }, [hit, openOmnibox]);
   const typed = useCallback((text: string) => manager.typed(text), [manager]);
   const pasteLines = useCallback(
     (lines: string[]) => {
       setHit(null);
+      setSettingsOpen(false);
       manager.sendLines(lines);
     },
     [manager],
@@ -401,6 +411,7 @@ export function App({
     [manager],
   );
   const closeOmnibox = useCallback(() => setOmnibox(null), []);
+  const pickTheme = useCallback(() => openOmnibox({ themes: true }), [openOmnibox]);
   const settingsAccess = useMemo(
     (): SettingsAccess => ({
       path: manager.configFileShown(),
@@ -674,6 +685,7 @@ export function App({
                   width={chatWidth}
                   focused={!omniboxOpen && !previewOpen}
                   onClose={closeSettings}
+                  onPickTheme={pickTheme}
                 />
               ) : context ? (
                 <ContextView
@@ -744,6 +756,7 @@ export function App({
             initialHitId={omnibox.hitId}
             initialChannels={omnibox.channels}
             initialMenu={omnibox.menu}
+            initialThemes={omnibox.themes}
             dcc={dcc}
             onRequestChannels={requestChannels}
             onJoinChannel={joinListedChannel}
