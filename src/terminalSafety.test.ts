@@ -51,11 +51,13 @@ test("a hostile link or option on the command line is printed without its contro
 }, 60_000);
 
 test("honk prints only through say and sayError, which remove control characters", () => {
-  const raw = /\bconsole\.(?:log|error|warn|info|debug)\(|process\.std(?:out|err)\.write\(/;
+  const raw = /\bconsole\.(?:log|error|warn|info|debug)\(|process\.std(?:out|err)\.write\(|\bwriteSync\(\s*[12]\s*,/;
+  // terminalTitle.ts writes only the two fixed sequences of the title stack.
+  const allowed = new Set(["src/safeText.ts", "src/terminalTitle.ts"]);
   const found: string[] = [];
   const root = join(import.meta.dir, "..");
   for (const path of new Bun.Glob("src/**/*.{ts,tsx}").scanSync(root)) {
-    if (/\.test\.tsx?$/.test(path) || path === "src/safeText.ts") continue;
+    if (/\.test\.tsx?$/.test(path) || allowed.has(path)) continue;
     const lines = readFileSync(join(root, path), "utf8").split("\n");
     lines.forEach((line, i) => {
       if (raw.test(line) && !/^\s*(?:\*|\/\/)/.test(line)) found.push(`${path}:${i + 1}`);

@@ -273,11 +273,8 @@ export function App({
   // Copies selected text. See useSelectionCopy.
   const copied = useSelectionCopy(copyText);
 
-  // index.tsx exits once the renderer has closed: see its "destroy" listener.
-  const quit = useCallback(() => {
-    manager.disconnectAll();
-    renderer.destroy();
-  }, [manager, renderer]);
+  // index.tsx disconnects and exits once the renderer has closed: see its "destroy" listener.
+  const quit = useCallback(() => renderer.destroy(), [renderer]);
 
   // Stable handlers, so memoized children (Nicklist, the Omnibox item list) skip work.
   const submit = useCallback(

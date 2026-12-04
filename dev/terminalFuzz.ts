@@ -21,6 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Terminal } from "@xterm/headless";
 import { NOTIFICATION_PROTOCOLS, type NotificationProtocol } from "../src/notifyProtocol.ts";
+import { isTerminalTitle } from "../src/terminalTitle.ts";
 import { FakeIrcd } from "./fakeircd/server.ts";
 import { until } from "./fakeircd/testing.ts";
 
@@ -163,18 +164,10 @@ function scan(out: string): { sequences: string[]; text: string } {
  */
 const CARRIES_TEXT = /^\x1b\](?:0|8|9|99|777);/;
 
-/**
- * A window title honk sets: "honk", or a name before " - honk" with the number of
- * buffers waiting in front, and no control characters. OpenTUI clears it as it closes
- * (""). Any other title, such as "ZQX" from a hostile OSC 0, is a leak.
- *
- *   "(2) #rust - honk" -> true    "ZQX" -> false
- */
+/** A window title honk sets (see isTerminalTitle), or the "" OpenTUI writes as it closes. */
 function isOwnTitle(title: string): boolean {
-  if (/[\x00-\x1f\x7f-\x9f]/.test(title)) return false;
-  return title === "" || /^(?:\(\d+\) )?(?:.+ - )?honk$/s.test(title);
+  return title === "" || isTerminalTitle(title);
 }
-
 /**
  * honk's own sequences besides CSI: OpenTUI's queries of what the terminal can do (OSC
  * 1337, 7501, 66, the colors 4 and 10 to 19, XTGETTCAP, the kitty graphics APC), the
@@ -300,9 +293,7 @@ export async function emulatorLeaks(outputs: readonly string[]): Promise<Leak[]>
       if (i === -1) found.push({ what: "a reply the terminal would type into honk", sequence: r });
       else expected.splice(i, 1);
     }
-    for (const t of e.titles) {
-      if (!base.titles.includes(t) && !isOwnTitle(t)) found.push({ what: "a window title", sequence: t });
-    }
+    for (const t of e.titles) if (!isOwnTitle(t)) found.push({ what: "a window title", sequence: t });
     for (const c of e.clipboard) found.push({ what: "a clipboard write", sequence: c });
   }
   return found;
