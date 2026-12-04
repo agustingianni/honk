@@ -265,6 +265,14 @@ describe("the input", () => {
     expect(h.sent).toEqual(["hello"]);
   });
 
+  test("Shift+Up with text selected in the input stays in the input", async () => {
+    const h = await setup({ inputFocused: true });
+    await h.selectInInput(5);
+    await act(async () => h.mockInput.pressArrow("up", { shift: true }));
+    await settle();
+    expect(h.copies).toEqual([]);
+  });
+
   test("Ctrl+C copies the selected text and does not quit; a second Ctrl+C does its normal job", async () => {
     const h = await setup({ inputFocused: true });
     await h.selectInInput(5);

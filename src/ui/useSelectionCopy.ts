@@ -78,7 +78,9 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
     const onKey = (key: KeyEvent) => {
       const selection = renderer.getSelection();
       if (!selection) return;
-      if (key.shift && (key.name === "up" || key.name === "down") && hasText(selection)) {
+      const input = renderer.currentFocusedEditor;
+      const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
+      if (!inInput && key.shift && (key.name === "up" || key.name === "down") && hasText(selection)) {
         const { x, y } = selection.focus;
         const row = Math.max(0, Math.min(renderer.height - 1, y + (key.name === "up" ? -1 : 1)));
         const under = Renderable.renderablesByNumber.get(renderer.hitTest(x, row));
@@ -97,8 +99,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       if (key.ctrl && key.name === "c") handled = copy();
       else if (key.name === "escape") handled = hasText(selection);
       else {
-        const input = renderer.currentFocusedEditor;
-        if (input?.hasSelection() && selection.selectedRenderables.includes(input)) return;
+        if (inInput) return;
         handled = false;
       }
       renderer.clearSelection();
