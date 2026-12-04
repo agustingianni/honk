@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { useKeyboard } from "@opentui/react";
 import { testRender } from "@opentui/react/test-utils";
-import { act } from "react";
+import { act, useMemo, useState } from "react";
 import type { CopyText } from "../clipboard.ts";
 import { quitText } from "../irc/eventText.ts";
 import { buffer, cellOf, server } from "../testFixtures.ts";
@@ -33,7 +33,7 @@ afterEach(() => {
  * wraps. `keys` are the keys that got past the copy to the rest of honk.
  */
 async function setup(
-  options: { inputFocused?: boolean; messages?: ChatMessage[]; copyText?: CopyText } = {},
+  options: { inputFocused?: boolean; messages?: ChatMessage[]; older?: ChatMessage[]; copyText?: CopyText } = {},
 ) {
   const copies: string[] = [];
   const keys: string[] = [];
@@ -42,11 +42,22 @@ async function setup(
     copies.push(text);
     return options.copyText ? options.copyText(text) : "copied";
   };
-  const chan = buffer("#honk", { messages: options.messages ?? MESSAGES });
-  const srv = server("test", [chan], { nick: "me" });
   let notice: Copied | null = null;
+  let loads = 0;
   function Screen() {
     notice = useSelectionCopy(copyText);
+    // `older` comes in front of the messages the first time ChatPane asks, as from the Log.
+    const [messages, setMessages] = useState(options.messages ?? MESSAGES);
+    const chan = useMemo(() => buffer("#honk", { messages }), [messages]);
+    const srv = useMemo(() => server("test", [chan], { nick: "me" }), [chan]);
+    const older = options.older;
+    const onLoadOlder = older
+      ? () => {
+          if (loads++ > 0) return 0;
+          setMessages((m) => [...older, ...m]);
+          return older.length;
+        }
+      : undefined;
     useKeyboard((key) => keys.push(key.ctrl ? `ctrl+${key.name}` : key.name));
     return (
       <ChatPane
@@ -58,6 +69,7 @@ async function setup(
         onPasteLines={() => {}}
         onSelectUser={() => {}}
         onJoinChannel={() => {}}
+        onLoadOlder={onLoadOlder}
       />
     );
   }
@@ -84,10 +96,14 @@ async function setup(
   /** Presses Shift+Up or Shift+Down, plus `mods`, and lets the copy settle. */
   const shiftArrow = async (dir: "up" | "down", mods: { ctrl?: boolean } = {}) => {
     await act(async () => r.mockInput.pressArrow(dir, { shift: true, ...mods }));
-    await settle();
+    // A press at the edge scrolls and waits for a render, maybe more than once.
+    for (let i = 0; i < 3; i++) {
+      await act(() => r.renderer.idle());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    }
   };
   const selected = () => r.renderer.getSelection() !== null;
-  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, shiftArrow, selected, notice: () => notice };
+  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, shiftArrow, selected, notice: () => notice, loads: () => loads };
 }
 
 /** Lets the copy's promise and the notice settle. */
@@ -263,6 +279,72 @@ describe("keys with a selection", () => {
     await h.shiftArrow("down", { ctrl: true });
     expect(h.selected()).toBe(false);
     expect(h.keys).toEqual(["ctrl+down"]);
+  });
+
+  test("Shift+Up at the top of the pane scrolls up and adds the older line", async () => {
+    // More lines than the pane shows: it starts at the bottom, line 30.
+    const many: ChatMessage[] = Array.from({ length: 30 }, (_, i) => ({
+      id: `m${i + 1}`, timestamp: at(i), timeFromServer: false, kind: "message", from: i % 2 ? "kai" : "fern", text: `line ${i + 1}`,
+    }));
+    const h = await setup({ messages: many });
+    const first = h.screen.findIndex((row) => /line \d+/.test(row));
+    const firstLine = Number(/line (\d+)/.exec(h.screen[first]!)![1]);
+    await h.click(h.cell(`line ${firstLine}`), 3);
+    expect(h.copies.at(-1)).toBe(`line ${firstLine}`);
+    const upTo = (n: number) => Array.from({ length: firstLine - n + 1 }, (_, i) => `line ${n + i}`).join("\n");
+    await h.shiftArrow("up");
+    expect(h.copies.at(-1)).toBe(upTo(firstLine - 1));
+    // Past several screens to the first line. The start stays on its line though
+    // the pane scrolled away from it.
+    while (h.copies.at(-1) !== upTo(1) && h.copies.length < 40) await h.shiftArrow("up");
+    expect(h.copies.at(-1)).toBe(upTo(1));
+    // Above line 1 is the day line, as a mouse drag would take it too.
+    const withDay = `Friday, November 27\n${upTo(1)}`;
+    await h.shiftArrow("up");
+    expect(h.copies.at(-1)).toBe(withDay);
+    // At the very top nothing changes, so nothing is copied again.
+    const copies = h.copies.length;
+    await h.shiftArrow("up");
+    expect(h.copies.length).toBe(copies);
+    // Back down: the end leaves the day line, then line 1.
+    await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe(upTo(1));
+    await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe(upTo(2));
+    // On down past the start and the bottom edge: the pane scrolls down again.
+    const pastStart = `line ${firstLine}\nline ${firstLine + 1}`;
+    while (h.copies.at(-1) !== pastStart && h.copies.length < 80) await h.shiftArrow("down");
+    expect(h.copies.at(-1)).toBe(pastStart);
+  });
+
+  test("Shift+Up past the 100 drawn rows draws more above, and the start stays on its line", async () => {
+    // ChatPane draws only the last rows of a long Buffer (see feedWindow.ts).
+    const many: ChatMessage[] = Array.from({ length: 130 }, (_, i) => ({
+      id: `m${i + 1}`, timestamp: at(0) + i * 1000, timeFromServer: false, kind: "message", from: "kai", text: `line ${i + 1}`,
+    }));
+    const h = await setup({ messages: many });
+    const firstLine = Number(/line (\d+)/.exec(h.screen.find((row) => /line \d+/.test(row))!)![1]);
+    await h.click(h.cell(`line ${firstLine}`), 3);
+    while (!h.copies.at(-1)!.startsWith("line 1\n") && h.copies.length < 200) await h.shiftArrow("up");
+    const lines = h.copies.at(-1)!.split("\n");
+    expect(lines).toEqual(Array.from({ length: firstLine }, (_, i) => `line ${i + 1}`));
+  }, 30_000);
+
+  test("Shift+Up at the very top loads older Lines from the Log and goes on into them", async () => {
+    const say = (id: string, i: number, text: string): ChatMessage => ({
+      id, timestamp: at(0) + i * 1000, timeFromServer: false, kind: "message", from: "kai", text,
+    });
+    const older = Array.from({ length: 10 }, (_, i) => say(`o${i}`, i, `older ${i}`));
+    const newer = Array.from({ length: 20 }, (_, i) => say(`n${i}`, 100 + i, `newer ${i}`));
+    const h = await setup({ messages: newer, older });
+    const top = /newer \d+/.exec(h.screen.find((row) => /newer \d+/.test(row))!)![0];
+    await h.click(h.cell(top), 3);
+    while (!h.copies.at(-1)!.includes("older 8") && h.copies.length < 80) await h.shiftArrow("up");
+    expect(h.loads()).toBeGreaterThan(0);
+    const lines = h.copies.at(-1)!.split("\n");
+    expect(lines[0]).toBe("older 8");
+    expect(lines.at(-1)).toBe(top);
+    expect(lines).toContain("newer 0");
   });
 
   test("Shift+Down after a drag moves the end one row down, in the same column", async () => {
