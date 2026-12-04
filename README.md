@@ -1497,6 +1497,22 @@ To turn notifications off, add this to the top level of the config file:
 { "notifications": false, "servers": [] }
 ```
 
+### Terminal bell
+
+honk can also ring the terminal bell for a mention or a DM you did not see. It
+rings for the same lines as a desktop notification, at most once per buffer in
+10 seconds. It is off by default. To turn it on, add this to the top level of
+the config file:
+
+```json
+{ "bell": true, "servers": [] }
+```
+
+The terminal decides what the bell does. Ghostty bounces the Dock icon and puts
+a bell in front of the tab's title until you look at it. kitty can mark the tab
+with `bell_on_tab`. tmux marks the window with `!`. Windows Terminal plays a
+sound, unless you set `bellStyle` to `taskbar` or `none`.
+
 ### Terminal title
 
 honk puts the buffer on screen in the terminal's title, so the tab or window

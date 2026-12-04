@@ -210,6 +210,21 @@ describe("the programStatus setting", () => {
   });
 });
 
+describe("the bell setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "bell": true, "servers": [] }').bell).toBe(true);
+    expect(load('{ "bell": false }').bell).toBe(false);
+    expect(load('{ "servers": [] }').bell).toBeUndefined();
+    expect(load('{ "bell": null }').bell).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "bell": "yes", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "bell" must be true or false, not "yes"');
+  });
+});
+
 describe("the title setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "title": false, "servers": [] }').title).toBe(false);

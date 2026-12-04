@@ -85,6 +85,11 @@ export interface AppConfig {
    * detect. Any other value is kept so startup can warn about it. See src/notifyProtocol.ts.
    */
   notifications?: boolean | string;
+  /**
+   * Ring the terminal bell for a mention or a DM you did not see. Off unless set to
+   * true. See src/bell.ts.
+   */
+  bell?: boolean;
   /** Color theme id, such as "nord". See src/themes/index.ts. */
   theme?: string;
   /**
