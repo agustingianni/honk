@@ -15,7 +15,10 @@
  *   names such as "localhost" or "router.lan" (see localName), and leaves the rest to
  *   the proxy. Tor refuses private addresses itself; an ssh -D proxy does not.
  * - honk speaks HTTP/1.1 itself on that socket: Bun's fetch() takes no SOCKS proxy, and
- *   its node:http ignores a socket made elsewhere.
+ *   its node:http ignores a socket made elsewhere (checked on Bun 1.4.5). Bun tracks SOCKS
+ *   support in https://github.com/oven-sh/bun/issues/16812. Once fetch() takes socks5h://,
+ *   that path could use it; with socks5:// or no proxy, honk must still connect to the
+ *   address it checked, which fetch() can't be told to do.
  * - At most MAX_REDIRECTS redirects, each one checked as a new URL. A redirect from
  *   https to http is refused, since it would send the request in plain text.
  * - One time limit for the whole download, redirects included.
