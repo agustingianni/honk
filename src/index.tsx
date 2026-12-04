@@ -10,8 +10,11 @@ import { fileChannelListStore } from "./irc/channelListStore.ts";
 import { fileStsStore } from "./irc/protocol/index.ts";
 import { DEFAULT_LOG_SETTINGS, defaultLogPath, openLog } from "./log/log.ts";
 import { Notifier } from "./notify.ts";
+import { startBell } from "./bell.ts";
 import { chooseNotificationProtocol, parseNotificationSetting, readTmuxInfo } from "./notifyProtocol.ts";
 import { imageProtocolFor } from "./images/protocol.ts";
+import { startProgramStatus } from "./programStatus.ts";
+import { startTerminalTitle } from "./terminalTitle.ts";
 import { applyTheme } from "./theme.ts";
 import { applyGlyphs, wantsAscii } from "./ui/glyphs.ts";
 import { applyKeys } from "./keyConfig.ts";
@@ -36,6 +39,7 @@ import { startUpdateCheck } from "./updateCheck.ts";
 import { runUpgrade } from "./upgrade.ts";
 import { say, sayError } from "./safeText.ts";
 import { versionLine } from "./version.ts";
+import { linkOpener } from "./openUrl.ts";
 import type { AppDisplay, ImageProtocol } from "./types.ts";
 
 // Answer before reading the config or taking over the terminal.
@@ -93,6 +97,8 @@ interface HotState {
   imageProtocol?: ImageProtocol;
   /** "dcc": { "enabled": true }: the nick menu offers to send a file. */
   dcc?: boolean;
+  /** The "linkCommand" of the config. See linkOpener. */
+  linkCommand?: string[] | false;
 }
 
 const g = globalThis as unknown as { __ircHot?: HotState };
@@ -120,6 +126,8 @@ if (!g.__ircHot) {
     ? { notices: [], off: "the demo keeps no log" }
     : openLog(defaultLogPath(), config.logs ?? DEFAULT_LOG_SETTINGS, {
         onError: (text) => manager.addAppNotice(text),
+        // Before the screen is drawn, which a long upgrade would leave blank.
+        onUpgrade: say,
       });
   const { log, notices: logNotices } = opened;
   // Writes the Lines still waiting, however honk exits. bun:sqlite is synchronous.
@@ -152,6 +160,7 @@ if (!g.__ircHot) {
     ctcpTime: config.ctcpTime,
     highlights: config.highlights,
     countBotUnread: config.countBotUnread,
+    sendTyping: config.sendTyping,
     dcc: config.dcc,
     proxy: config.proxy,
     configPath,
@@ -290,11 +299,20 @@ if (!g.__ircHot) {
     manager.onMention((event) => notifier.notify(event));
     manager.onMissedMentions((events) => notifier.notifyMissed(events));
   }
+  // The same mentions ring the terminal bell, with "bell": true. See src/bell.ts.
+  if (config.bell) startBell(renderer, manager);
 
-  // On SIGTERM or SIGHUP (kill, a closed terminal, a dropped SSH session),
-  // OpenTUI catches the signal and shuts the renderer down. Catching it stops the
-  // normal exit, and the IRC sockets and timers would keep honk running unseen.
-  // Quit as /quit does, once the terminal is restored.
+  // The buffer on screen and the mentions waiting, in the terminal title, and the
+  // title you had back when honk quits. See src/terminalTitle.ts.
+  startTerminalTitle(renderer, manager, config.title ?? true);
+  // The same mentions as a program status, which Rex shows on the tab. See src/programStatus.ts.
+  if (config.programStatus ?? true) startProgramStatus(renderer, manager);
+
+  // Every quit ends here: /quit and Ctrl+C destroy the renderer, and on SIGTERM or
+  // SIGHUP (kill, a closed terminal, a dropped SSH session) OpenTUI catches the
+  // signal and destroys it. Catching it stops the normal exit, and the IRC sockets
+  // and timers would keep honk running unseen. Exit once the terminal is restored.
+  // The title you had comes back after the renderer has closed: see startTerminalTitle.
   renderer.on("destroy", () => {
     manager.disconnectAll();
     void renderer.closed.finally(() => process.exit(0));
@@ -340,6 +358,7 @@ if (!g.__ircHot) {
     imageProtocol:
       config.images.preview === "off" ? undefined : imageProtocolFor(config.images.protocol, process.env, tmuxInfo),
     dcc: config.dcc?.enabled ?? false,
+    linkCommand: config.linkCommand,
   };
   g.__ircHot = hot;
 }
@@ -369,6 +388,7 @@ hot.root.render(
     display={appDisplay({ ...hot, ...hot.display })}
     imageProtocol={hot.imageProtocol}
     dcc={hot.dcc}
+    openLink={linkOpener(hot.linkCommand, { onFail: (text) => hot.manager.addNoticeHere(text, "error") })}
     copyText={hot.copyText}
   />,
 );

@@ -195,6 +195,85 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the programStatus setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "programStatus": false, "servers": [] }').programStatus).toBe(false);
+    expect(load('{ "programStatus": true }').programStatus).toBe(true);
+    expect(load('{ "servers": [] }').programStatus).toBeUndefined();
+    expect(load('{ "programStatus": null }').programStatus).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "programStatus": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "programStatus" must be true or false, not "no"');
+  });
+});
+
+describe("the bell setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "bell": true, "servers": [] }').bell).toBe(true);
+    expect(load('{ "bell": false }').bell).toBe(false);
+    expect(load('{ "servers": [] }').bell).toBeUndefined();
+    expect(load('{ "bell": null }').bell).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "bell": "yes", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "bell" must be true or false, not "yes"');
+  });
+});
+
+describe("the title setting", () => {
+  test("comes from the file, and is unset when the key is missing or null", () => {
+    expect(load('{ "title": false, "servers": [] }').title).toBe(false);
+    expect(load('{ "title": true }').title).toBe(true);
+    expect(load('{ "servers": [] }').title).toBeUndefined();
+    expect(load('{ "title": null }').title).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "title": "no", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "title" must be true or false, not "no"');
+  });
+});
+
+describe("the linkCommand setting", () => {
+  test("comes from the file as a command or false, and is unset when the key is missing or null", () => {
+    expect(load('{ "linkCommand": ["/usr/bin/open", "-a", "Safari"] }').linkCommand).toEqual(["/usr/bin/open", "-a", "Safari"]);
+    expect(load('{ "linkCommand": false }').linkCommand).toBe(false);
+    expect(load('{ "servers": [] }').linkCommand).toBeUndefined();
+    expect(load('{ "linkCommand": null }').linkCommand).toBeUndefined();
+  });
+
+  test("anything else is a ConfigError", () => {
+    for (const value of ['"open"', "true", "[]", '[""]', '["open", 1]']) {
+      const err = loadError(`{ "linkCommand": ${value} }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "linkCommand" must be a command as a list of words, such as ["/usr/bin/open", "-a", "Safari"], or false, not ${JSON.stringify(JSON.parse(value))}`,
+      );
+    }
+  });
+});
+
+describe("the sendTyping setting", () => {
+  test("comes from the file, and is unset (off) when the key is missing or null", () => {
+    expect(load('{ "sendTyping": true, "servers": [] }').sendTyping).toBe(true);
+    expect(load('{ "sendTyping": false }').sendTyping).toBe(false);
+    expect(load('{ "servers": [] }').sendTyping).toBeUndefined();
+    expect(load('{ "sendTyping": null }').sendTyping).toBeUndefined();
+  });
+
+  test("a value that is not a boolean is a ConfigError", () => {
+    const err = loadError('{ "sendTyping": "yes", "servers": [] }');
+    expect(err).toBeInstanceOf(ConfigError);
+    expect((err as Error).message).toEndWith('honk.json: "sendTyping" must be true or false, not "yes"');
+  });
+});
+
 describe("the ctcpReplies setting", () => {
   test("comes from the file, and is unset when the key is missing or null", () => {
     expect(load('{ "ctcpReplies": false, "servers": [] }').ctcpReplies).toBe(false);
@@ -546,9 +625,19 @@ describe("the proxy setting (#377)", () => {
     expect(config.servers.map((s) => s.proxy)).toEqual(["socks5://10.0.0.2:1080", undefined]);
   });
 
+  test("an HTTP proxy is kept too, and an onion through it is no error: the proxy gets the name (#516)", () => {
+    const config = load('{ "proxy": "http://proxy.example:3128", "servers": [ { "host": "abc.onion" }, { "host": "h", "proxy": "http://alice:pw@10.0.0.2:8080" } ] }');
+    expect(config.proxy).toBe("http://proxy.example:3128");
+    expect(config.servers.map((s) => s.proxy)).toEqual([undefined, "http://alice:pw@10.0.0.2:8080"]);
+  });
+
+  test("an https:// proxy is kept (#541)", () => {
+    expect(load('{ "proxy": "https://proxy.example", "servers": [] }').proxy).toBe("https://proxy.example");
+  });
+
   test("a URL honk can't use is an error that says why", () => {
-    expect(String(loadError('{ "proxy": "http://127.0.0.1:8080", "servers": [] }'))).toContain(
-      '"proxy" must start with "socks5://" or "socks5h://", such as "socks5h://127.0.0.1:9050", not "http://127.0.0.1:8080"',
+    expect(String(loadError('{ "proxy": "ftp://127.0.0.1:8080", "servers": [] }'))).toContain(
+      '"proxy" must start with "socks5://", "socks5h://", "http://" or "https://", such as "socks5h://127.0.0.1:9050", not "ftp://127.0.0.1:8080"',
     );
     expect(String(loadError('{ "servers": [ { "host": "h", "proxy": 9050 } ] }'))).toContain(
       '"proxy" of h must be a URL, such as "socks5h://127.0.0.1:9050", not 9050',
@@ -564,6 +653,31 @@ describe("the proxy setting (#377)", () => {
     );
     // socks5h, or a server's own socks5h over a top-level socks5, is fine.
     expect(load('{ "proxy": "socks5://127.0.0.1:1080", "servers": [ { "host": "abc.onion", "proxy": "socks5h://127.0.0.1:9050" }, { "host": "h" } ] }').servers).toHaveLength(2);
+  });
+});
+
+describe("a server's own images setting (#545)", () => {
+  test("a server keeps its images.preview; left out or null, it has none", () => {
+    const config = load(
+      '{ "servers": [ { "host": "h", "images": { "preview": "off" } }, { "host": "g", "images": { "preview": "click" } }, { "host": "f" }, { "host": "e", "images": { "preview": null } } ] }',
+    );
+    expect(config.servers.map((s) => s.images)).toEqual([{ preview: "off" }, { preview: "click" }, undefined, undefined]);
+    // null is left out, as everywhere else.
+    expect(load('{ "servers": [ { "host": "h", "images": { "preview": "off", "protocol": null } } ] }').servers[0]?.images).toEqual({ preview: "off" });
+  });
+
+  test("a wrong value, or the top-level-only protocol, is an error that names the server", () => {
+    const cases: [string, string][] = [
+      ['{ "host": "bnc.home.example", "images": { "preview": "auto" } }', '"images.preview" of bnc.home.example must be "click" or "off", not "auto"'],
+      ['{ "host": "h", "images": "off" }', '"images" of h must be an object, such as {"preview": "off"}'],
+      ['{ "host": "h", "images": { "Preview": "off" } }', '"images" of h has an unknown key "Preview": a server takes only "preview"'],
+      ['{ "host": "h", "images": { "protocol": "kitty" } }', '"images.protocol" of h can\'t be set on a server, only at the top level: it depends on the terminal, not on the server'],
+    ];
+    for (const [server, message] of cases) {
+      const err = loadError(`{ "servers": [ ${server} ] }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(`honk.json: ${message}`);
+    }
   });
 });
 

@@ -67,8 +67,14 @@ export interface ServerConfig {
   tlsKey?: string;
   /** The PEM text of `tlsCert` and `tlsKey`, read when the config loads. Never saved. */
   clientCert?: { cert: string; key: string };
-  /** A SOCKS5 proxy URL for this server, over the top-level `proxy` (#377). See src/irc/protocol/socks5.ts. */
+  /** A SOCKS5, HTTP or HTTPS proxy URL for this server, over the top-level `proxy` (#377, #516, #541). See src/irc/protocol/socks5.ts. */
   proxy?: string;
+  /**
+   * Image previews on this server (#545). "off" turns them off here only, such as for a
+   * bouncer that connects on to an onion. "click" never turns them on against a top-level
+   * "off". /reload applies it without a reconnect. See src/images/previewRoute.ts.
+   */
+  images?: { preview: ImagePreviewMode };
 }
 
 export interface AppConfig {
@@ -79,6 +85,11 @@ export interface AppConfig {
    * detect. Any other value is kept so startup can warn about it. See src/notifyProtocol.ts.
    */
   notifications?: boolean | string;
+  /**
+   * Ring the terminal bell for a mention or a DM you did not see. Off unless set to
+   * true. See src/bell.ts.
+   */
+  bell?: boolean;
   /** Color theme id, such as "nord". See src/themes/index.ts. */
   theme?: string;
   /**
@@ -141,8 +152,29 @@ export interface AppConfig {
   ctcpReplies?: boolean;
   /** Count a bot's lines in the unread count: true when unset. A Mention still marks the row (#378). */
   countBotUnread?: boolean;
+  /**
+   * Show the buffer on screen and the mentions waiting in the terminal title. On
+   * unless set to false. See src/terminalTitle.ts.
+   */
+  title?: boolean;
+  /**
+   * Tell the terminal, with an OSC 7501 program status, while a mention or a DM waits
+   * unread. On unless set to false. See src/programStatus.ts.
+   */
+  programStatus?: boolean;
   /** The time a CTCP TIME reply tells: "utc" (unset) or "local", which gives your time zone. */
   ctcpTime?: CtcpTime;
+  /**
+   * The command a clicked link opens with, such as ["/usr/bin/open", "-a", "Safari"]: honk
+   * adds the URL as one more word and runs it with no shell. false: a click opens
+   * nothing. Unset: open or xdg-open (#515). See src/openUrl.ts.
+   */
+  linkCommand?: string[] | false;
+  /**
+   * Send typing notices (`+typing`) to the channel or DM you type in: off when unset
+   * (ADR 0007, #190). Other people's typing shows either way.
+   */
+  sendTyping?: boolean;
   /**
    * The status bar shows the lag to the active server when it is above this many
    * seconds: 1 when unset. 0 shows it always, false never. honk measures it either way.
@@ -155,8 +187,9 @@ export interface AppConfig {
    */
   dcc?: DccSettings;
   /**
-   * A SOCKS5 proxy URL, such as "socks5h://127.0.0.1:9050" for Tor, that every server
-   * without its own `proxy` connects through (#377). See src/irc/protocol/socks5.ts.
+   * A SOCKS5, HTTP or HTTPS proxy URL, such as "socks5h://127.0.0.1:9050" for Tor,
+   * "http://proxy.example:3128" or "https://proxy.example", that every server without
+   * its own `proxy` connects through (#377, #516, #541). See src/irc/protocol/socks5.ts and httpProxy.ts.
    */
   proxy?: string;
   /**
@@ -371,6 +404,11 @@ export interface BufferState {
    * joined on a reconnect and not remembered. Any JOIN of yours ends it.
    */
   joinOnEnter?: boolean;
+  /**
+   * The nicks typing in this Buffer now, in the order they started, from their `+typing`
+   * notices (#190). See typing.ts.
+   */
+  typing?: readonly string[];
 }
 
 export interface ReconnectInfo {

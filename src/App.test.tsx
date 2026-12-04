@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { IrcManager } from "./irc/manager.ts";
 import { STATUS_BUFFER } from "./irc/names.ts";
 import { DEFAULT_LOG_SETTINGS, type Log, openLog } from "./log/log.ts";
-import { renderApp } from "./testApp.tsx";
+import { oneServer, renderApp } from "./testApp.tsx";
+import { DOUBLE_CLICK_MS } from "./ui/Clickable.tsx";
 import type { LogSearch } from "./ui/logSearch.ts";
 import { tempDir } from "./testTempDir.ts";
 
@@ -42,7 +43,7 @@ test("Ctrl+F searches the Log; Enter shows the Context view; Esc goes back, then
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
     expect(await app.screen()).toContain("from:alice  in:#rust  on:libera");
 
-    await act(async () => app.mockInput.typeText("borrow"));
+    await app.typeSearch("borrow");
     let screen = await app.screen();
     expect(screen).toContain("#rust  alice: the borrow checker is happy");
 
@@ -111,7 +112,7 @@ test("an IRC update while search is open does not read the Log again", async () 
   const app = await renderApp(counting);
   try {
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
-    await act(async () => app.mockInput.typeText("lol"));
+    await app.typeSearch("lol");
     await app.screen();
     const before = searches;
     await act(async () => app.manager.addAppNotice("something happened"));
@@ -150,7 +151,7 @@ test("Enter on a hit in an open Buffer shows that Buffer at the hit; Esc goes ba
   try {
     expect(await app.screen()).toContain("line 300");
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
-    await act(async () => app.mockInput.typeText("50"));
+    await app.typeSearch("50");
     expect(await app.screen()).toContain("alice: line 50");
 
     await act(async () => app.mockInput.pressEnter());
@@ -184,7 +185,7 @@ test("going to another Buffer ends a jump: back in the Buffer, it is at the bott
   const app = await renderApp(log, manager);
   try {
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
-    await act(async () => app.mockInput.typeText("50"));
+    await app.typeSearch("50");
     await act(async () => app.mockInput.pressEnter());
     expect(await app.screen()).not.toContain("line 300");
 
@@ -280,7 +281,7 @@ test("the nick column keeps its width after a Context view opens and closes", as
     expect(barOf(await app.screen(), "Not connected")).toBe(wide);
 
     await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
-    await act(async () => app.mockInput.typeText("borrow"));
+    await app.typeSearch("borrow");
     await app.screen();
     await act(async () => app.mockInput.pressEnter());
     expect(await app.screen()).toContain("from the log");
@@ -293,5 +294,49 @@ test("the nick column keeps its width after a Context view opens and closes", as
   } finally {
     await app.destroy();
     manager.disconnectAll();
+  }
+});
+
+test('a Context view from a server with "preview": "off" says previews are off, also when another server is on screen (#545)', async () => {
+  const T = Date.now() - 3_600_000;
+  // The hit is in a channel that is not open, so it shows in a Context view (#119).
+  const old = { name: "#old", kind: "channel" } as const;
+  log.add("hidden", old, { kind: "message", nick: "bob", text: "the borrow checker https://i.example.com/cat.png", time: T, timeFromServer: true });
+  log.flush();
+  const manager = new IrcManager({ log });
+  manager.addServer({ id: "libera", host: "127.0.0.1", nick: "goose", autoConnect: false });
+  manager.addServer({ id: "hidden", host: "127.0.0.2", nick: "goose", autoConnect: false, images: { preview: "off" } });
+  manager.openDm("libera", "alice");
+
+  const app = await renderApp(log, manager, { imageProtocol: "blocks" });
+  try {
+    await act(async () => app.mockInput.pressKey("f", { ctrl: true }));
+    await app.typeSearch("borrow");
+    await app.screen();
+    await act(async () => app.mockInput.pressEnter());
+    const screen = await app.screen();
+    expect(screen).toContain("from the log");
+    expect(screen).toContain("previews are off for this server");
+  } finally {
+    await app.destroy();
+    manager.disconnectAll();
+  }
+});
+
+test("a click on a link opens it with the openLink of App (the linkCommand of the config)", async () => {
+  const manager = oneServer();
+  manager.addAppNotice("docs at https://honk.example/docs today");
+  const opened: string[] = [];
+  const app = await renderApp(log, manager, { openLink: (href) => opened.push(href) });
+  try {
+    const screen = (await app.screen()).split("\n");
+    const y = screen.findIndex((line) => line.includes("docs at"));
+    expect(y).toBeGreaterThanOrEqual(0);
+    await act(() => app.mockMouse.click(screen[y]!.indexOf("https://") + 2, y));
+    // A click waits for a possible second click before it opens the link.
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
+    expect(opened).toEqual(["https://honk.example/docs"]);
+  } finally {
+    app.destroy();
   }
 });

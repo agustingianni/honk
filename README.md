@@ -481,9 +481,12 @@ and paste it into honk with `/connect`, which takes the same links:
 | Alt+Up, Alt+Down, Ctrl+X Up, Ctrl+X Down | Go to the previous or next buffer, in sidebar order |
 | Alt+1 to Alt+9, Ctrl+X 1 to Ctrl+X 9 | Go to the 1st to 9th [pinned buffer](#pinned-buffers) |
 | Tab, Shift+Tab | Complete the nick, channel or command at the cursor. With one match, it goes in at once. With several, the best one goes in and a list shows the others: Tab, Shift+Tab, Up and Down put the next or previous match in, typing goes on from the match, Enter closes the list and keeps the match, and Esc puts back what you typed. A `#` word also completes from the server's channel list, loaded on the first Tab when there is none |
-| Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent |
+| Up, Down, Ctrl+P, Ctrl+N | Walk through the lines you sent. A long line you are typing wraps onto up to 5 rows: there they first move the cursor a row, and go to the lines you sent from the first or last row |
+| Ctrl+A, Ctrl+E, Home, End | Move to the start or end of the input |
+| Alt+A, Alt+E | Move to the start or end of the row in a long line that wraps. In a line on one row, the same as Ctrl+A and Ctrl+E |
 | PageUp, PageDown | Scroll the chat by half a screen |
-| Shift+Up, Shift+Down | Scroll the chat by three lines |
+| Shift+Up, Shift+Down | Scroll the chat by three lines. With chat text selected, move the end of the selection one line up or down instead, and copy it again (Esc clears the selection) |
+| Shift+Left, Shift+Right | With chat text selected and nothing typed in the input, move the end of the selection one character left or right, and copy it again. After a double-click, one word |
 | Ctrl+C | Quit. With text selected, copy it and clear the selection instead. With the omnibox or an image preview open, close it instead |
 
 In the omnibox, Up and Down (or Ctrl+P and Ctrl+N) move the selection, Enter
@@ -744,12 +747,31 @@ curl -fL -o ~/.config/honk/config.json \
   https://raw.githubusercontent.com/agustingianni/honk/main/honk.example.json
 ```
 
+The example names honk's JSON Schema in its `"$schema"` key. With it, an editor that
+knows JSON Schema (VS Code, Zed, or Neovim with the JSON language server) checks
+the file as you type: it underlines a misspelled key such as `"autoconect"` or a
+wrong value such as `"joinPart": "some"`, suggests keys and values, and shows
+what each key does. To use it in a config you already have, add the same key:
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/agustingianni/honk/main/honk.schema.json",
+  "servers": []
+}
+```
+
+The schema follows the newest honk on main. With an older honk, the editor may
+suggest a key your honk does not have yet. honk still checks the file when it
+starts, also the rules the schema can't express, such as `tlsFingerprint`
+needing TLS.
+
 Each server takes `id`, `host`, `nick`, and optionally `altNicks`, `port`, `tls`,
 `channels`, `username`, `realname`, `password`, `passwordCommand`, `serverPassword`,
 `serverPasswordCommand`, `authMethod`
 (`sasl`, `scram`, `saslExternal` or `NickServ`), `allowPlaintextPassword`, `autoConnect`,
 `logExclude`, `highlights`, `ignore`, `onConnect`, `regainNick`, `tlsFingerprint`, `tlsServerName`
-(see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey` and `proxy` (see [Proxy and Tor](#proxy-and-tor)).
+(see [Over SSH](#over-ssh)), `tlsCert`, `tlsKey`, `proxy` (see [Proxy and Tor](#proxy-and-tor)) and
+`images` (see [Image previews](#image-previews)).
 
 When the server refuses your `nick` at login, because someone else has it or
 the server holds it, honk tries each nick in `altNicks`, in order. When the
@@ -857,7 +879,23 @@ password itself never goes to the server, and the server proves that it knows
 your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
-`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`scram` uses SCRAM only, and stops on a server without it. `NickServ` sends
+`/msg NickServ IDENTIFY <account> <password>` after the server welcomes you,
+but first asks `WHOIS NickServ`. The password goes only when the reply says
+NickServ is a network service (313, or 310 on ngIRCd). While services are down, anyone can take
+the nick NickServ; then honk keeps the password and says why in *status:
+
+```
+NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.
+```
+
+Atheme hides the 313 of its clients on UnrealIRCd, and on InspIRCd with the
+hideoper module, so on those networks the NickServ method never sends the
+password. Use `sasl` there, which Atheme supports. When a server you log in to
+with `NickServ` offers SASL with PLAIN or SCRAM, *status suggests `sasl` once
+per run, except behind a bouncer, whose SASL logs you in to the bouncer.
+
+`authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
@@ -1000,8 +1038,9 @@ renaming the server would start a new log for it.
 
 ### Proxy and Tor
 
-honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
-`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+honk can connect through a SOCKS5 proxy, such as Tor, or an HTTP proxy. It is
+tested with Tor, `ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray,
+gost and 3proxy, and with gost as an HTTP proxy.
 Set `proxy` at the top level for every server, or on one server; a server's own
 `proxy` wins:
 
@@ -1024,9 +1063,49 @@ Set `proxy` at the top level for every server, or on one server; a server's own
 - `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.
+- `http://proxy.example:3128` asks an HTTP proxy to connect, with `CONNECT`.
+  The proxy gets the host name, as with `socks5h://`. A user name and password,
+  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as a `Basic`
+  login; a `:` can go in the password, not in the user name. Without a port,
+  honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
+  so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
+  port 6697. Over `http://`, the login and the `CONNECT` line go in plain text.
+- `https://proxy.example` does the same over TLS to the proxy, so nobody between
+  you and the proxy reads the login or the server's name. Without a port, honk
+  uses 443. The proxy's certificate must come from a well-known CA, from a CA in
+  your system's store (the Keychain on macOS, `/etc/ssl` on Linux), where a
+  company puts the CA of its proxy, or from the file in `NODE_EXTRA_CA_CERTS`.
+  On macOS, the Keychain counts only for the proxy, not for IRC servers.
+  `/trust` and `tlsFingerprint` are for IRC servers, never for the proxy. Squid
+  sends only the certificates in its `tls-cert` file, so put the intermediate
+  certificate in that file after the proxy's own. If the proxy's certificate is
+  rejected, honk stops reconnecting:
 
-Without a user name in the URL, honk sends one of its own for each server, such
-as `honk-libera` for the server with the `id` "libera". Tor puts connections
+  ```
+  Connection problem with irc.example.org:6697: the certificate of the proxy proxy.example:443 was rejected: DEPTH_ZERO_SELF_SIGNED_CERT. honk trusts only proxy certificates your system trusts: add the proxy's CA to the system, or set NODE_EXTRA_CA_CERTS.
+  honk stopped reconnecting.
+  After you add the CA, start honk again.
+  If the network was in the way for a while, such as a hotel's login page, type:
+    /connect
+  ```
+
+  For a certificate that is for another name, honk says which name to write in
+  `proxy`. For an expired one, the proxy needs a new certificate.
+- honk logs in to an HTTP proxy only with `Basic`. Many company proxies want an
+  NTLM or Negotiate (Kerberos) login instead, and honk then says "the proxy
+  wants an NTLM or Negotiate login, which honk can't do". Run a local helper,
+  such as [cntlm](https://cntlm.sourceforge.net) or
+  [px](https://github.com/genotrance/px), which logs in to the company proxy for
+  you, and point `proxy` at it:
+
+  ```json
+  { "proxy": "http://127.0.0.1:3128" }
+  ```
+
+  cntlm and px listen on port 3128 by default.
+
+Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
+own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
 with different user names on different circuits, so the Tor exit, or someone
 who watches it, can't link your nick on one network to your nick on another.
 It costs Tor about one second, once per server. Other proxies, such as Dante,
@@ -1037,7 +1116,8 @@ no login. Write a user name in the URL, such as
 uses it as written. A reconnect sends the same name as before, so it needs no
 new circuit.
 
-TLS goes through the proxy to the IRC server, so the certificate checks,
+TLS goes through the proxy to the IRC server, also inside an `https://` proxy's
+own TLS, so the certificate checks,
 `tlsFingerprint` and `tlsCert` work as without a proxy. With a proxy set, honk
 never connects straight to the server, also when the proxy fails. It says what
 went wrong and tries again later:
@@ -1057,9 +1137,13 @@ SocksPort 9050 ExtendedErrors
 Through a proxy, honk can't see the server's address, so it counts as public:
 honk sends a password without TLS only with `"allowPlaintextPassword": true`,
 also to a `.onion` host. A `/reload` with a new `proxy` connects again through
-it. Only the IRC connections go through the proxy. An image preview and a DCC
-connection still go straight from your machine, and show your IP address. honk
-makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+it. An image preview goes through the proxy of the server whose buffer is on
+screen, see [Image previews](#image-previews). A DCC connection still goes
+straight from your machine, and shows your IP address. honk makes none until
+you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+A clicked link opens in your normal browser, outside the proxy.
+`linkCommand` (see [Clicked links](#clicked-links)) opens links with another
+program. Click a test link once to check that it opens there.
 A DCC offer through a proxy is passive and names no address, but the peer
 still sees your address when honk connects to it. With a proxy set, at the top
 level or on any server, honk does not ask GitHub for a new version, so it
@@ -1413,6 +1497,61 @@ To turn notifications off, add this to the top level of the config file:
 { "notifications": false, "servers": [] }
 ```
 
+### Terminal bell
+
+honk can also ring the terminal bell for a mention or a DM you did not see. It
+rings for the same lines as a desktop notification, at most once per buffer in
+10 seconds. It is off by default. To turn it on, add this to the top level of
+the config file:
+
+```json
+{ "bell": true, "servers": [] }
+```
+
+The terminal decides what the bell does. Ghostty bounces the Dock icon and puts
+a bell in front of the tab's title until you look at it. kitty can mark the tab
+with `bell_on_tab`. tmux marks the window with `!`. Windows Terminal plays a
+sound, unless you set `bellStyle` to `taskbar` or `none`.
+
+### Terminal title
+
+honk puts the buffer on screen in the terminal's title, so the tab or window
+shows it. When buffers have a mention or a DM you have not read, the number of
+them comes first, so a narrow tab still shows it:
+
+```
+#rust - honk
+(2) #rust - honk
+```
+
+When you quit, the terminal gets back the title it had before honk started.
+Terminals that keep a title stack do this, such as kitty, Ghostty, WezTerm,
+iTerm2 and xterm. In others the title is left empty, and many shells set it
+again at the next prompt.
+
+To keep honk's names out of the title, add this to the top level of the config
+file. honk still gives back the title you had when it quits:
+
+```json
+{ "title": false, "servers": [] }
+```
+
+### Program status
+
+While a mention or a DM waits unread, honk tells the terminal with the
+[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+(OSC 7501): the state is "blocked", and the message names the buffers, such as
+`waiting in #rust, @bob`. When you have read them, or when honk quits,
+honk clears it. Rex keeps it as the tab's program status, and it marks the tab
+when its program status tab indicators are on in its Settings. Terminals that
+don't know OSC 7501 ignore it.
+
+To turn it off, add this to the top level of the config file:
+
+```json
+{ "programStatus": false, "servers": [] }
+```
+
 ### Themes
 
 To choose a color theme, press Ctrl+K and type `theme`, or pick
@@ -1641,7 +1780,13 @@ copies the time and the nick of each message:
 honk writes to the system clipboard and also sends the text to the terminal
 (OSC 52). Over SSH it only sends it to the terminal, and the status line says
 "sent 18 chars to the terminal clipboard"; iTerm2 ignores that by default, and tmux
-passes it on only with `set -g allow-passthrough on`. Esc clears the
+passes it on only with `set -g allow-passthrough on`. Shift+Up and
+Shift+Down move the end of the selection one line up or down and copy it again,
+so after a triple-click each press adds or removes a whole line. At the top or
+bottom of the chat they scroll it, and at the very top honk loads older lines
+from the Log, as when you scroll up. Shift+Left and Shift+Right move the end one
+character on its line, or one word after a double-click; once you type in the
+input, they select text there instead. Esc clears the
 selection, and any other key clears it and then does its normal job. Ctrl+C
 with text selected clears it and does not quit. In the input, text you select
 with Shift and the arrow keys is copied by Ctrl+C.
@@ -1667,6 +1812,42 @@ copy mode works on honk's pane. These stop working:
   Shift+Down. Some terminals turn the wheel into Up and Down keys in
   full-screen programs, so the wheel walks through the lines you sent instead.
   Scroll back down to get your unsent text back.
+
+### Clicked links
+
+A click on a link in the chat or the topic opens it in your browser, with
+`open` on macOS and `xdg-open` on Linux. Over SSH, and on Linux without a
+display, honk opens nothing, and leaves the link to your terminal's own
+Cmd+click or Ctrl+click.
+
+To open links with another program, set `linkCommand` at the top level of the
+config file. honk adds the URL as one more word and runs the command without a
+shell, so the URL can't add options or commands of its own:
+
+```json
+{ "linkCommand": ["/usr/bin/open", "-a", "Safari"], "servers": [] }
+```
+
+A click on `https://example.com/café` then runs:
+
+```
+/usr/bin/open -a Safari https://example.com/caf%C3%A9
+```
+
+If the command can't start, or exits with an error, honk says so in the chat
+where you clicked:
+
+```
+could not open the link: "linkCommand" ["/usr/bin/open","-a","Safarii"] exited with code 1
+```
+
+honk runs `linkCommand` everywhere, also over SSH, where it runs on the remote
+machine. Only http and https links open, never one with a user name, such as
+`https://github.com@evil.example/`.
+
+`"linkCommand": false` makes a click open nothing. honk still marks links for
+the terminal, so its own Cmd+click or Ctrl+click can still open them in your
+normal browser. Restart honk after you change `linkCommand`.
 
 ### CTCP replies
 
@@ -1834,6 +2015,41 @@ refuse it: NAT, a bouncer or IPv6 make that normal, and a cloak such as
 honk does not support DCC RESUME, receiving with passive DCC (an offer with
 port 0), or encrypted DCC (SSEND, SCHAT).
 
+### Typing
+
+When someone in a channel or DM types, and their client sends typing notices
+(Goguma, gamja and senpai do), honk shows it at the right end of the input
+line, dimmed:
+
+```
+  libera/#honk > hello wor_              alice is typing
+```
+
+The text you type comes first: when it reaches the notice, the notice hides
+until there is room again. A notice shows for 6 seconds after the last
+"typing" from that person, or 30 seconds after "paused", and goes away at once
+when they send their message, stop, leave or quit.
+
+honk sends no typing notices of its own unless you add this to the top level
+of the config file:
+
+```json
+{ "sendTyping": true, "servers": [] }
+```
+
+Then honk tells the channel or DM you type in that you are typing, at most
+once every 3 seconds, and that you stopped when you clear the input without
+sending. It tells nothing while you type a slash command other than `/me`.
+Changing the key needs a restart of honk.
+
+honk sends typing notices only to a server with the `message-tags` and
+`labeled-response` capabilities whose `CLIENTTAGDENY` does not block `+typing`,
+such as Ergo, InspIRCd, UnrealIRCd and soju. Libera.Chat blocks them. The
+label tells honk which error answers a notice: a server refuses one as it
+refuses a message (alice left, or you have no voice in a `+m` channel). honk
+shows no such error, and sends that channel or DM no more notices until you
+send it a message.
+
 ### What honk tells other people
 
 A feature that tells other people something about you is off by default, and
@@ -1844,10 +2060,11 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | VERSION    | honk's version and website, nothing about your OS        | `"ctcpReplies": false` turns all CTCP replies off |
 | PING       | your own text back                                       | `"ctcpReplies": false`                      |
 | TIME       | the time in UTC; your local time only with the key       | `"ctcpTime": "local"`                       |
-| Typing     | nothing: honk sends no typing notices                    | none yet                                    |
+| Typing     | nothing; with the key, that you are typing in a channel or DM, and when you stop | `"sendTyping": true`         |
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
-| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
+| Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }`, at the top level or on one server |
+| Links      | nothing until you click a link; then the site sees your IP address, also with a `proxy` set | `linkCommand`: another command, or `false` |
 
 ### Image previews
 
@@ -1877,6 +2094,40 @@ no request at all, add this to the top level of the config file:
 ```json
 { "images": { "preview": "off" }, "servers": [] }
 ```
+
+With a `proxy` set (see [Proxy and Tor](#proxy-and-tor)), a preview loads
+through the proxy of the server whose buffer is on screen, so the image host
+sees the proxy's address, not yours. Through Tor, previews use a circuit of
+their own, apart from the IRC connection's, so the image host can't match your
+click to it. With `socks5h://`, `http://` or `https://`, the proxy looks up the image host's name, and
+honk can't check where that name points: it still refuses an address in the
+link and local names such as `localhost` or `router.lan`, but the rest is up to
+the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
+the network of the machine it runs on. If an `https://` proxy's certificate is
+rejected, the preview says "The image did not load: the proxy's certificate was
+rejected." For a `.onion` server, previews are
+always off, and the placeholder line says so: you did not choose to load
+anything from the open web.
+
+Behind a bouncer, honk sees only the bouncer's host, not the server it
+connects on to, which may be an onion. To turn previews off on one server
+only, give that server its own `"images"`:
+
+```json
+{
+  "servers": [
+    { "id": "libera", "host": "irc.libera.chat", "nick": "goose" },
+    { "id": "hidden", "host": "bnc.home.example", "nick": "goose", "images": { "preview": "off" } }
+  ]
+}
+```
+
+Previews work on libera. On hidden, the placeholder lines say previews are off
+for this server, and `/preview` and Ctrl+O make no request. A server can only
+turn previews off: its `"click"` changes nothing when the top level says
+`"off"`, and a `.onion` server stays off. `/reload` applies a changed server
+value without a new connection. `"protocol"` is top-level only, since it
+depends on the terminal, not on the server.
 
 `"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
 graphics or Sixel when the terminal has them, and Unicode half blocks

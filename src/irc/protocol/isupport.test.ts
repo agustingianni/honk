@@ -17,6 +17,22 @@ describe("Isupport", () => {
     expect(i.safeRate).toBe(false);
   });
 
+  test("CLIENTTAGDENY: * blocks every client-only tag, -tag lets one through, a name blocks one", () => {
+    const allows = (value: string | null, tag: string) => {
+      const i = new Isupport();
+      i.apply(["me", ...(value === null ? [] : [`CLIENTTAGDENY=${value}`]), "are supported"]);
+      return i.allowsClientTag(tag);
+    };
+    expect(allows(null, "typing")).toBe(true);
+    expect(allows("", "typing")).toBe(true);
+    expect(allows("*", "typing")).toBe(false);
+    // UnrealIRCd in the lab: docs/research/protocol-notes/live-results.md
+    expect(allows("*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply", "typing")).toBe(true);
+    expect(allows("*,-draft/typing,-typing,-draft/channel-context,-draft/reply,-reply", "draft/react")).toBe(false);
+    expect(allows("draft/react,typing", "typing")).toBe(false);
+    expect(allows("draft/react", "typing")).toBe(true);
+  });
+
   test("MONITOR: a number, Infinity with no value, undefined without it", () => {
     const i = new Isupport();
     expect(i.monitorLimit).toBeUndefined();

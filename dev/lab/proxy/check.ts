@@ -43,6 +43,27 @@ const SILENT = at("127.0.0.1:17286", "silent:1080");
 const SHADOWSOCKS = at("127.0.0.1:17300", "ss-local:1080");
 const XRAY = at("127.0.0.1:17301", "xray:1080");
 const GOST = at("127.0.0.1:17302", "gost:1080");
+/** gost's HTTP CONNECT listener (#516). */
+const GOST_HTTP = at("127.0.0.1:17304", "gost:8080");
+const GOST_HTTP_AUTH = at("127.0.0.1:17305", "gost:8081");
+/** Common HTTP proxies (#516). "-443" and the stock Squid and Apache allow CONNECT only to 443 (and 563). */
+const SQUID = at("127.0.0.1:17310", "squid:3128");
+const SQUID_OPEN = at("127.0.0.1:17311", "squid-open:3128");
+const SQUID_AUTH = at("127.0.0.1:17312", "squid-auth:3128");
+const SQUID_V6 = "[::1]:17322";
+const TINYPROXY = at("127.0.0.1:17313", "tinyproxy:8888");
+const TINYPROXY_443 = at("127.0.0.1:17314", "tinyproxy-443:8888");
+const TINYPROXY_AUTH = at("127.0.0.1:17315", "tinyproxy-auth:8888");
+const PRIVOXY = at("127.0.0.1:17316", "privoxy:8118");
+const PRIVOXY_TOR = at("127.0.0.1:17317", "privoxy-tor:8118");
+const THREEPROXY_HTTP = at("127.0.0.1:17318", "3proxy:8080");
+const APACHE = at("127.0.0.1:17319", "apache:8080");
+const APACHE_OPEN = at("127.0.0.1:17320", "apache-open:8080");
+const MITMPROXY = at("127.0.0.1:17321", "mitmproxy:8080");
+/** Squid that wants NTLM or Negotiate, with and without Basic too, and cntlm in front of it (#538). */
+const SQUID_NTLM = at("127.0.0.1:17323", "squid-ntlm:3128");
+const SQUID_NTLM_BASIC = at("127.0.0.1:17324", "squid-ntlm-basic:3128");
+const CNTLM = at("127.0.0.1:17325", "cntlm:3128");
 const THREEPROXY = at("127.0.0.1:17303", "3proxy:1080");
 const TOR = at("127.0.0.1:17290", "tor:9050");
 /** ssh -D on the host, started by main(). */
@@ -194,58 +215,108 @@ async function dccOffer({ m }: Ctx): Promise<string> {
 
 function cases(): Case[] {
   const list: Case[] = [];
+  // The scheme that sends the proxy the host name. An HTTP proxy always gets the name, so
+  // it has no "socks5://" cases: its "address" cases send an address in the CONNECT (#516).
   const proxies = [
-    ["dante", DANTE],
-    ["microsocks", MICRO],
-    ["ssh -D", SSH],
-    ["shadowsocks", SHADOWSOCKS],
-    ["xray", XRAY],
-    ["gost", GOST],
-    ["3proxy", THREEPROXY],
+    ["dante", DANTE, "socks5h"],
+    ["microsocks", MICRO, "socks5h"],
+    ["ssh -D", SSH, "socks5h"],
+    ["shadowsocks", SHADOWSOCKS, "socks5h"],
+    ["xray", XRAY, "socks5h"],
+    ["gost", GOST, "socks5h"],
+    ["3proxy", THREEPROXY, "socks5h"],
+    ["gost http", GOST_HTTP, "http"],
+    ["squid", SQUID_OPEN, "http"],
+    ["tinyproxy", TINYPROXY, "http"],
+    ["privoxy", PRIVOXY, "http"],
+    ["3proxy http", THREEPROXY_HTTP, "http"],
+    ["apache", APACHE_OPEN, "http"],
   ] as const;
-  for (const [label, proxy] of proxies) {
+  for (const [label, proxy, scheme] of proxies) {
     const hostOnly = proxy === SSH;
+    const named = `${scheme}://${proxy}`;
+    const local = scheme === "http" ? "http" : "socks5";
     list.push(
-      { name: `${label}: socks5h, plain`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
-      { name: `${label}: socks5h, TLS checked with the lab CA`, hostOnly, ca: true, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
-      { name: `${label}: socks5h, TLS with an untrusted certificate`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
-      { name: `${label}: socks5h, TLS with a pin`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
-      { name: `${label}: socks5h, STS moves plain text to TLS`, hostOnly, ca: true, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
-      { name: `${label}: socks5 with a name only the proxy knows`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
-      { name: `${label}: socks5 with an address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
-      { name: `${label}: socks5 with an IPv6 address`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
-      { name: `${label}: a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy|closed the connection/ },
+      { name: `${label}: ${scheme}, plain`, hostOnly, config: { proxy: named, servers: [plainErgo()] }, want: { tls: false } },
+      { name: `${label}: ${scheme}, TLS checked with the lab CA`, hostOnly, ca: true, config: { proxy: named, servers: [server({ host: "ergo", port: 6697 })] }, want: { tls: true } },
+      { name: `${label}: ${scheme}, TLS with an untrusted certificate`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
+      { name: `${label}: ${scheme}, TLS with a pin`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
+      { name: `${label}: ${scheme}, STS moves plain text to TLS`, hostOnly, ca: true, config: { proxy: named, servers: [server({ host: "ergo", port: 6667, tls: false })] }, want: { tls: true } },
+      ...(scheme === "http"
+        ? []
+        : [{ name: `${label}: socks5 with a name only the proxy knows`, hostOnly, config: { proxy: `socks5://${proxy}`, servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ }]),
+      { name: `${label}: ${local} with an address`, hostOnly, config: { proxy: `${local}://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP })] }, want: { tls: false } },
+      { name: `${label}: ${local} with an IPv6 address`, hostOnly, config: { proxy: `${local}://${proxy}`, servers: [plainErgo({ host: ERGO_PLAIN_IP6 })] }, want: { tls: false } },
+      { name: `${label}: a closed port behind the proxy`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6668, tls: false })] }, want: /the proxy|closed the connection/ },
       // shadowsocks, xray and 3proxy say "connected", then close: the TLS handshake fails,
       // and the line must name the proxy, not ergo (#490).
-      { name: `${label}: TLS to a closed port behind the proxy`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
-      { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
+      { name: `${label}: TLS to a closed port behind the proxy`, hostOnly, config: { proxy: named, servers: [server({ host: "ergo", port: 6699, tlsFingerprint: PIN })] }, want: /the proxy/ },
+      { name: `${label}: a host the proxy can't find`, hostOnly, config: { proxy: named, servers: [plainErgo({ host: "no-such-host.invalid" })] }, want: /the proxy|closed the connection/ },
     );
   }
-  for (const [label, proxy] of [["dante-auth", DANTE_AUTH], ["microsocks-auth", MICRO_AUTH]] as const) {
+  const withLogin = [
+    ["dante-auth", DANTE_AUTH, "socks5h"],
+    ["microsocks-auth", MICRO_AUTH, "socks5h"],
+    ["gost http-auth", GOST_HTTP_AUTH, "http"],
+    ["squid-auth", SQUID_AUTH, "http"],
+    ["tinyproxy-auth", TINYPROXY_AUTH, "http"],
+  ] as const;
+  for (const [label, proxy, scheme] of withLogin) {
     list.push(
-      { name: `${label}: the right password`, config: { proxy: `socks5h://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
-      { name: `${label}: a wrong password`, config: { proxy: `socks5h://alice:nope@${proxy}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
-      { name: `${label}: no password`, config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] }, want: /wants a user name and password|refused every login method/ },
-      // Without a user name in the URL, honk offers "honk-lab" (#485): this proxy refuses it,
-      // and the next attempt offers no login, which it refuses too.
-      {
-        name: `${label}: the made-up user name is refused, then no login`,
-        config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] },
-        want: /refused honk's own user name honk-lab/,
-        then: [{ run: () => {}, want: /wants a user name and password/ }],
-      },
+      { name: `${label}: the right password`, config: { proxy: `${scheme}://alice:s3cret@${proxy}`, servers: [plainErgo()] }, want: { tls: false } },
+      { name: `${label}: a wrong password`, config: { proxy: `${scheme}://alice:nope@${proxy}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
+      { name: `${label}: no password`, config: { proxy: `${scheme}://${proxy}`, servers: [plainErgo()] }, want: /wants a user name and password|refused every login method/ },
+    );
+    // Without a user name in the URL, honk offers "honk-lab" (#485): this proxy refuses it,
+    // and the next attempt offers no login, which it refuses too. Not for HTTP.
+    if (scheme === "http") continue;
+    list.push({
+      name: `${label}: the made-up user name is refused, then no login`,
+      config: { proxy: `socks5h://${proxy}`, servers: [plainErgo()] },
+      want: /refused honk's own user name honk-lab/,
+      then: [{ run: () => {}, want: /wants a user name and password/ }],
+    });
+  }
+  // HTTP proxies as installed: most allow CONNECT only to port 443 (#516).
+  for (const [label, proxy] of [["squid", SQUID], ["tinyproxy-443", TINYPROXY_443], ["apache", APACHE]] as const) {
+    list.push({ name: `${label} as installed: CONNECT to 6697 is refused`, config: { proxy: `http://${proxy}`, servers: [server({ host: "ergo", port: 6697 })] }, want: /HTTP 403\)\. Many HTTP proxies, such as Squid, allow CONNECT only to port 443/ });
+  }
+  // A proxy that wants NTLM or Negotiate (#538): no user name and password can help, so
+  // honk says so and names a helper; cntlm, the helper, gets through. With Basic also
+  // offered, the password messages stay.
+  const ntlm = /the proxy wants a Negotiate or NTLM login, which honk can't do: run a local helper such as cntlm or px/;
+  list.push(
+    { name: "squid-ntlm: no login in the URL", config: { proxy: `http://${SQUID_NTLM}`, servers: [plainErgo()] }, want: ntlm },
+    { name: "squid-ntlm: a login in the URL", config: { proxy: `http://alice:s3cret@${SQUID_NTLM}`, servers: [plainErgo()] }, want: ntlm },
+    { name: "squid-ntlm-basic: the right password", config: { proxy: `http://alice:s3cret@${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: { tls: false } },
+    { name: "squid-ntlm-basic: a wrong password", config: { proxy: `http://alice:nope@${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: /refused the user name and password/ },
+    { name: "squid-ntlm-basic: no password", config: { proxy: `http://${SQUID_NTLM_BASIC}`, servers: [plainErgo()] }, want: /wants a user name and password/ },
+    { name: "cntlm in front of squid-ntlm", config: { proxy: `http://${CNTLM}`, servers: [plainErgo()] }, want: { tls: false } },
+  );
+  // The same for SOCKS5 and HTTP: a proxy on [::1], one that is down, and a server's own
+  // proxy over the top-level one. The proxy that never answers is SOCKS5 only: it tests
+  // the connect timeout, which is the same for both, and takes a minute.
+  for (const [prefix, scheme, v6, own] of [["", "socks5h", DANTE_V6, MICRO], ["http: ", "http", SQUID_V6, SQUID_OPEN]] as const) {
+    list.push(
+      { name: `${prefix}a proxy on the IPv6 loopback`, hostOnly: true, config: { proxy: `${scheme}://${v6}`, servers: [plainErgo()] }, want: { tls: false } },
+      { name: `${prefix}a proxy that is down`, hostOnly: true, config: { proxy: `${scheme}://${DOWN}`, servers: [plainErgo()] }, want: /nothing listens on the proxy 127\.0\.0\.1:17289/ },
+      { name: `${prefix}a server's own proxy wins over the top-level one`, config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo({ proxy: `${scheme}://${own}` })] }, want: { tls: false } },
     );
   }
+  list.push(
+    // A proxy that reads TLS, as some companies run: honk must refuse its certificate.
+    { name: "mitmproxy: TLS through a proxy that reads it is a certificate error", ca: true, config: { proxy: `http://${MITMPROXY}`, servers: [server({ host: "ergo", port: 6697 })] }, want: /certificate/i },
+    { name: "mitmproxy: a pin through a proxy that reads TLS does not match", config: { proxy: `http://${MITMPROXY}`, servers: [server({ host: "ergo", port: 6697, tlsFingerprint: PIN })] }, want: /fingerprint|certificate/i },
+    // No plain-text case: mitmproxy reads a tunnel as HTTP or TLS, so IRC in plain text stalls in it.
+  );
   // soju sends no 900 after SASL: "Connected ... as goose" means the login worked, since a
   // failed SASL stops honk.
   const soju = { host: "soju", username: "goose/ergo", password: "labpass", authMethod: "sasl" };
   list.push(
-    { name: "a proxy on the IPv6 loopback", hostOnly: true, config: { proxy: `socks5h://${DANTE_V6}`, servers: [plainErgo()] }, want: { tls: false } },
-    { name: "a proxy that is down", hostOnly: true, config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo()] }, want: /nothing listens on the proxy 127\.0\.0\.1:17289/ },
     { name: "a proxy that takes the connection and says nothing", config: { proxy: `socks5h://${SILENT}`, servers: [plainErgo()] }, want: /timed out after 60s/i, timeoutMs: 90_000 },
-    { name: "a server's own proxy wins over the top-level one", config: { proxy: `socks5h://${DOWN}`, servers: [plainErgo({ proxy: `socks5h://${MICRO}` })] }, want: { tls: false } },
     { name: "no proxy: ergo is not reachable straight", hostOnly: true, config: { servers: [plainErgo()] }, want: /Could not find the host ergo-plain/ },
     { name: "soju: TLS and SASL through the proxy", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
+    { name: "soju: TLS and SASL through gost http", ca: true, config: { proxy: `http://${GOST_HTTP}`, servers: [server({ ...soju, port: 6697 })] }, want: /Connected to soju:\d+ .*as goose\./ },
     { name: "soju: a wrong password stops honk", ca: true, config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, password: "wrong", port: 6697 })] }, want: /Login failed/ },
     { name: "soju: a password without TLS waits, also for a private address", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false })] }, want: /Not logging in to soju:6667/ },
     { name: "soju: a password without TLS goes with allowPlaintextPassword", config: { proxy: `socks5h://${DANTE}`, servers: [server({ ...soju, port: 6667, tls: false, allowPlaintextPassword: true })] }, want: /Connected to soju:\d+ .*as goose\./ },
@@ -273,6 +344,9 @@ function cases(): Case[] {
     { name: "tor: two servers get two circuits", ...tor, hostOnly: true, config: { proxy: `socks5h://${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false }, extra: circuitsFor(2) },
     { name: "tor: a user name in the URL shares one circuit", ...tor, hostOnly: true, config: { proxy: `socks5h://honk:shared@${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false }, extra: circuitsFor(1) },
     { name: "tor: a user and password (Tor's stream isolation)", ...tor, config: { proxy: `socks5h://honk:circuit-a@${TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
+    // Privoxy in front of Tor, as many set it up: the onion through an HTTP proxy (#516).
+    { name: "tor: privoxy to the lab's onion, plain", ...tor, config: { proxy: `http://${PRIVOXY_TOR}`, servers: [server({ host, port: 6667, tls: false })] }, want: { tls: false } },
+    { name: "tor: privoxy to the lab's onion, TLS with a pin", ...tor, config: { proxy: `http://${PRIVOXY_TOR}`, servers: [server({ host, port: 6697, tlsFingerprint: PIN })] }, want: { tls: true } },
     // loadConfig refuses this config, so the manager gets the proxy past it, as for a server added later.
     { name: "tor: socks5 never looks up an onion", config: { servers: [server({ host, port: 6667, tls: false })] }, proxy: `socks5://${TOR}`, want: /only the proxy can look up the onion/ },
   );

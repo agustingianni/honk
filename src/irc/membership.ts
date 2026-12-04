@@ -57,10 +57,13 @@ export class Membership {
   join(serverId: string, users: UserLists, v: ViewOf<"join">, tags: LineTags, replayed: boolean, split?: string): void {
     const server = this.host.server(serverId);
     if (!server) return;
+    const self = same(server, v.nick, server.nick);
+    // The NAMES reply comes next: what changes before its 366 is kept for it (#543).
+    if (self) users.openNames(v.channel);
     users.join(v.channel, v.nick);
     const buf = this.host.openBuffer(serverId, v.channel, "channel");
     if (!replayed) this.host.log(serverId, v.channel, tags, v);
-    if (same(server, v.nick, server.nick)) {
+    if (self) {
       this.host.ownJoin(serverId, v.channel, buf, tags, replayed);
       return;
     }

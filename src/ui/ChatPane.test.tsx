@@ -829,6 +829,33 @@ describe("the header while scrolled up", () => {
       pane.destroy();
     }
   });
+
+  test("back in a Buffer you left scrolled up, it starts at the bottom, with the topic and no new messages bar", async () => {
+    const scrollFrames = manualFrames();
+    const days = linesOn([2, 1, 0]);
+    const pane = await statefulPane({ topic: "be nice", messages: days }, { scrollFrames }, 24);
+    const header = async () => (await pane.screen())[1]!.trim().replace(/ {2,}/g, "  ");
+    try {
+      for (let i = 0; i < 9; i++) await turnWheel(pane, scrollFrames, "up");
+      await pane.update({ buffer: { messages: [...days, message(5000)] } });
+      expect(await header()).toBe(`#honk — ${dayOf(1)}  0 users`);
+      expect((await pane.screen()).join("\n")).toContain("1 new message below");
+
+      // #other fits on the screen, so it never scrolls: nothing but the Buffer change resets the view.
+      await pane.update({ buffer: { name: "#other", topic: "other topic", messages: [message(1), message(2), message(3)] } });
+      expect(await header()).toBe("#other — other topic  0 users");
+      expect((await pane.screen()).join("\n")).not.toContain("new message");
+      await pane.update({ buffer: { name: "#honk", topic: "be nice", messages: [...days, message(5000)] } });
+      // The first frame lays out the rows, the next one draws the view at the bottom.
+      await pane.screen();
+      const screen = await pane.screen();
+      expect(await header()).toBe("#honk — be nice  0 users");
+      expect(screen.join("\n")).not.toContain("new message");
+      expect(screen.join("\n")).toContain("line 5000");
+    } finally {
+      await pane.destroy();
+    }
+  });
 });
 
 describe("a run of joins, parts and quits", () => {
@@ -923,20 +950,17 @@ describe("a run of joins, parts and quits", () => {
     ]);
   });
 
-  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
-    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
-    // so after the load the run starts earlier, at v.
-    const newer = [
-      event(10, "x", "join"),
-      event(11, "y", "join"),
-      event(12, "z", "join"),
-      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
-    ];
-    const older = [
-      ...Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` })),
-      event(8, "v", "join"),
-      event(9, "w", "join"),
-    ];
+  /** "older 0" to "older 29": the chat Lines a load of older Lines brings in the tests below. */
+  const OLDER = 30;
+  const olderLines = (from = "fern") =>
+    Array.from({ length: OLDER }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}`, from }));
+
+  /**
+   * A pane of `newer` that loads `older` once, turned up with the wheel up to that load.
+   * Returns its rows (see dividerRows). Up to the load and no further: how far one turn
+   * goes depends on timing, so a fixed number of turns failed most runs on their own.
+   */
+  async function wheelUpToLoad(newer: ChatMessage[], older: ChatMessage[], props: Partial<PaneProps> = {}) {
     let loaded = false;
     const scrollFrames = manualFrames();
     const pane = await statefulPane(
@@ -944,6 +968,7 @@ describe("a run of joins, parts and quits", () => {
       {
         paneWidth: 80,
         scrollFrames,
+        ...props,
         onLoadOlder: () => {
           if (loaded) return 0;
           loaded = true;
@@ -956,52 +981,58 @@ describe("a run of joins, parts and quits", () => {
     );
     try {
       await pane.renderOnce();
-      // Up to the load, and no further: a turn of the wheel after it scrolls the older
-      // Lines into view. How far one turn goes depends on timing, so the old fixed 15
-      // turns failed most runs on their own.
       for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
-      // The first chat row under the header is the run, now with v and w in it.
-      const rows = dividerRows(pane.captureCharFrame().split("\n"));
-      expect(rows[0]).toBe("12:08 → │ v, w, x, y, z joined");
+      return dividerRows(pane.captureCharFrame().split("\n"));
     } finally {
       await pane.destroy();
     }
+  }
+
+  /**
+   * After wheelUpToLoad, the row that holds `top` is still on screen, less than one turn
+   * of the wheel (3 rows) below the top, and the rows above it are the newest older
+   * Lines in order. The slide went the rows it still had to go into the loaded rows
+   * (#525), and the load itself moved nothing:
+   *
+   *   older 29        <- the rest of the slide
+   *   newer 0         <- top, where it was before the load
+   */
+  function expectTopHeld(rows: string[], top: string) {
+    const at = rows.findIndex((row) => row.includes(top));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(3);
+    const above = rows.slice(0, at).map((row) => row.match(/older (\d+)$/)?.[1]);
+    expect(above).toEqual(Array.from({ length: at }, (_, i) => String(OLDER - at + i)));
+  }
+
+  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
+    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
+    // so after the load the run starts earlier, at v.
+    const newer = [
+      event(10, "x", "join"),
+      event(11, "y", "join"),
+      event(12, "z", "join"),
+      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
+    ];
+    const rows = await wheelUpToLoad(newer, [...olderLines(), event(8, "v", "join"), event(9, "w", "join")]);
+    expectTopHeld(rows, "12:08 → │ v, w, x, y, z joined");
   });
 
   test("loading older Lines keeps the top in place when the top Line is a hidden Event", async () => {
     // With joinPart "none", the join of guest has no row. After the load, the row that
     // was at the top, "newer 0", must still be there.
     const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
-    const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
-    let loaded = false;
-    const scrollFrames = manualFrames();
-    const pane = await statefulPane(
-      { messages: newer },
-      {
-        paneWidth: 80,
-        scrollFrames,
-        joinPart: "none",
-        onLoadOlder: () => {
-          if (loaded) return 0;
-          loaded = true;
-          pane.set({ buffer: { messages: [...older, ...newer] } });
-          return older.length;
-        },
-      },
-      24,
-    );
-    try {
-      await pane.renderOnce();
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
-      expect(loaded).toBe(true);
-      const rows = dividerRows(pane.captureCharFrame().split("\n"));
-      expect(rows[0]).toBe("12:40 fern │ newer 0");
-    } finally {
-      await pane.destroy();
-    }
+    const rows = await wheelUpToLoad(newer, olderLines(), { joinPart: "none" });
+    expectTopHeld(rows, "12:40 fern │ newer 0");
+  });
+
+  test("loading older Lines keeps the top in place when a long nick in them wraps the rows below", async () => {
+    // The older Lines widen the nick column, so each newer Line wraps to one more row.
+    const newer = Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i} ${"word ".repeat(9)}ending`));
+    const rows = await wheelUpToLoad(newer, olderLines("averylongnick"));
+    expectTopHeld(rows, "newer 0 ");
   });
 
   test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
@@ -1841,6 +1872,20 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
   const lines = (from: number, count: number) => Array.from({ length: count }, (_, i) => message(from + i));
   const drawn = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) =>
     pane.renderer.root.findDescendantById(rowId(id)) !== undefined;
+  type Scroller = { parent: unknown; scrollBy: (n: number) => void; scrollTo: (n: number) => void; scrollHeight: number };
+  /** The scrollbox: the closest parent of the row of Line `id` that scrolls. */
+  const scrollbox = (pane: { renderer: { root: { findDescendantById(id: string): unknown } } }, id: string) => {
+    let sb = pane.renderer.root.findDescendantById(rowId(id)) as Partial<Scroller>;
+    while (!sb.scrollTo) sb = sb.parent as Partial<Scroller>;
+    return sb as Scroller;
+  };
+  /** Each step moved the view by the same rows; only the last one may stop short at the edge. */
+  const expectEvenSteps = (tops: number[], last: "may stop short" | "same" = "may stop short") => {
+    const steps = tops.slice(1).map((top, i) => Math.abs(top - tops[i]!));
+    if (last === "same") return expect(new Set(steps)).toEqual(new Set([steps[0]!]));
+    expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
+    expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
+  };
 
   /** A pane of `count` Lines with the keys, and a PageUp/PageDown that runs its slide to the end. */
   async function longPane(count: number, props: Partial<PaneProps> = {}) {
@@ -1850,13 +1895,35 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     const settle = async () => {
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
     };
+    /** Runs the slide to its end. A load of older Lines slides the rest of its rows after the layout that places them. */
+    const drain = async () => {
+      for (let round = 0; round === 0 || scrollFrames.waiting() > 0; round++) {
+        if (round >= 3) throw new Error("the slide did not end after 3 rounds of frames");
+        await scrollFrames.runAll((run) => act(async () => run()));
+        await settle();
+      }
+    };
     const press = async (key: "pageup" | "pagedown") => {
       await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
-      await scrollFrames.runAll((run) => act(async () => run()));
-      await settle();
+      await drain();
     };
     const top = async () => firstLineNumber((await pane.screen()).join("\n"));
-    return { ...pane, press, settle, top };
+    return { ...pane, press, drain, settle, top, scrollFrames };
+  }
+
+  /** A pane of 300 Lines after 15 PageUps, far from the end. */
+  async function scrolledUp() {
+    const pane = await longPane(300);
+    for (let i = 0; i < 15; i++) await pane.press("pageup");
+    return pane;
+  }
+
+  /** As scrolledUp, then `messages` in the Buffer, as new Lines arrive or the limit drops old ones. */
+  async function scrolledUpWith(messages: ChatMessage[]) {
+    const pane = await scrolledUp();
+    await pane.update({ buffer: { messages } });
+    await pane.settle();
+    return pane;
   }
 
   test("at the bottom, only the last 100 rows are drawn", async () => {
@@ -1884,9 +1951,7 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       expect(tops.at(-1)).toBe(0);
       // Each PageUp moves the view up by the same rows, also where more rows are drawn
       // above; only the last one stops at the top.
-      const steps = tops.slice(1).map((top, i) => tops[i]! - top);
-      expect(new Set(steps.slice(0, -1))).toEqual(new Set([steps[0]!]));
-      expect(steps.at(-1)!).toBeLessThanOrEqual(steps[0]!);
+      expectEvenSteps(tops);
       expect(drawn(pane, "m0")).toBe(true);
       expect(loads).toBeGreaterThan(0);
     } finally {
@@ -1894,10 +1959,184 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     }
   });
 
-  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
-    const pane = await longPane(300);
+  test("PageUp moves the same rows at a load of older Lines as at every other step (#525)", async () => {
+    // Lines 1000 to 1299 in the Buffer, and 200 more older ones in the Log at each load.
+    let oldest = 1000;
+    let loads = 0;
+    const pane = await longPane(0, {
+      onLoadOlder: () => {
+        if (oldest === 0) return 0;
+        loads++;
+        oldest -= 200;
+        // ChatPane calls this inside its own update, so it can't use pane.update and its act.
+        pane.set({ buffer: { messages: lines(oldest, 1300 - oldest) } });
+        return 200;
+      },
+    });
     try {
-      for (let i = 0; i < 15; i++) await pane.press("pageup");
+      await pane.update({ buffer: { messages: lines(1000, 300) } });
+      await pane.settle();
+      const tops = [await pane.top()];
+      for (let i = 0; i < 120 && loads < 3; i++) {
+        await pane.press("pageup");
+        tops.push(await pane.top());
+      }
+      expect(loads).toBe(3);
+      expectEvenSteps(tops, "same");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a PageDown right after a load of older Lines is not undone by the rest of the PageUp", async () => {
+    let loads = 0;
+    const pane = await longPane(0, {
+      onLoadOlder: () => {
+        if (loads++ > 0) return 0;
+        pane.set({ buffer: { messages: lines(800, 500) } });
+        return 200;
+      },
+    });
+    const { scrollFrames } = pane;
+    try {
+      await pane.update({ buffer: { messages: lines(1000, 300) } });
+      await pane.settle();
+      // PageUp, one frame at a time, up to the frame that loads.
+      for (let i = 0; i < 400 && loads === 0; i++) {
+        if (scrollFrames.waiting() === 0) await act(async () => pane.mockInput.pressKey("\x1b[5~"));
+        else await act(async () => scrollFrames.run());
+        // Each frame draws, as in the app, up to the frame that loads.
+        if (loads === 0) await act(() => pane.renderOnce());
+      }
+      expect(loads).toBe(1);
+      // At the load, line 1000 is at the top. PageDown before the loaded rows are placed.
+      await pane.press("pagedown");
+      expect(await pane.top()).toBeGreaterThan(1000);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a load of older Lines still waiting when the Buffer changes does not scroll the next one", async () => {
+    let loads = 0;
+    // The Log answers, but the loaded Lines never come: the load still waits.
+    const pane = await longPane(300, { onLoadOlder: () => (loads++, 200) });
+    try {
+      for (let i = 0; i < 80 && loads === 0; i++) await pane.press("pageup");
+      expect(loads).toBe(1);
+      await pane.update({ buffer: { name: "#other", messages: lines(0, 300) } });
+      await pane.drain();
+      await pane.settle();
+      expect((await pane.screen()).join("\n")).toContain("line 299");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("new Lines while scrolled up are counted, not drawn (#537)", async () => {
+    const pane = await scrolledUp();
+    try {
+      const top = await pane.top();
+      await pane.update({ buffer: { messages: lines(0, 450) } });
+      await pane.settle();
+      expect(await pane.top()).toBe(top);
+      expect(drawn(pane, "m299")).toBe(true);
+      expect(drawn(pane, "m300")).toBe(false);
+      expect((await pane.screen()).join("\n")).toContain("150 new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("PageDown from far up goes through the Lines that were not drawn, without a jump (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 450));
+    try {
+      const tops = [await pane.top()];
+      for (let i = 0; i < 80 && !(await pane.screen()).join("\n").includes("line 449"); i++) {
+        await pane.press("pagedown");
+        tops.push(await pane.top());
+      }
+      // Each PageDown moves the view down by the same rows, also where more rows are
+      // drawn below; only the last one stops at the end.
+      expectEvenSteps(tops);
+      expect((await pane.screen()).join("\n")).not.toContain("new messages below");
+      // At the end again, the view follows new Lines.
+      await pane.update({ buffer: { messages: lines(0, 460) } });
+      await pane.settle();
+      expect((await pane.screen()).join("\n")).toContain("line 459");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a click on the new messages bar shows the newest Line (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 1000));
+    try {
+      const screen = await pane.screen();
+      const y = screen.findIndex((row) => row.includes("new messages below"));
+      await act(() => pane.mockMouse.click(4, y));
+      await pane.settle();
+      const after = (await pane.screen()).join("\n");
+      expect(after).toContain("line 999");
+      expect(after).not.toContain("new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("a scroll to the bottom of the drawn rows stops there, not at the newest Line (#537)", async () => {
+    const pane = await scrolledUpWith(lines(0, 1000));
+    try {
+      // As a drag of the scrollbar to its end does.
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollTo(sb.scrollHeight));
+      await pane.settle();
+      await pane.settle();
+      expect(await pane.top()).toBeLessThan(400);
+      expect((await pane.screen()).join("\n")).toContain("new messages below");
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("after the Buffer's limit drops the first drawn Line, closing a search hit below keeps the view (#537)", async () => {
+    // The Buffer's limit dropped m0..m199, and 200 new Lines came, not drawn.
+    const pane = await scrolledUpWith(lines(200, 300));
+    try {
+      await pane.update({ jump: { lineId: "m450", onBack: () => {} } });
+      await pane.settle();
+      const top = await pane.top();
+      expect(top).toBeGreaterThan(400);
+      await pane.update({ jump: undefined });
+      await pane.settle();
+      expect(await pane.top()).toBe(top);
+    } finally {
+      await pane.destroy();
+    }
+  });
+
+  test("scrolled to the top of a long Buffer, the drawn rows stay a few windows, and PageDown goes back without a jump (#537)", async () => {
+    const pane = await longPane(600);
+    const count = () => lines(0, 600).filter((line) => drawn(pane, line.id)).length;
+    try {
+      for (let i = 0; i < 120 && (await pane.top()) > 0; i++) await pane.press("pageup");
+      expect(await pane.top()).toBe(0);
+      expect(count()).toBeLessThanOrEqual(300);
+      const tops = [0];
+      for (let i = 0; i < 120 && !(await pane.screen()).join("\n").includes("line 599"); i++) {
+        await pane.press("pagedown");
+        tops.push(await pane.top());
+        expect(count()).toBeLessThanOrEqual(300);
+      }
+      expectEvenSteps(tops);
+    } finally {
+      await pane.destroy();
+    }
+  }, 30000);
+
+  test("new Lines while scrolled up don't move the view, and back at the bottom the old rows go", async () => {
+    const pane = await scrolledUp();
+    try {
       const top = await pane.top();
       expect(drawn(pane, "m150")).toBe(true);
       await pane.update({ buffer: { messages: lines(0, 450) } });
@@ -1936,9 +2175,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     try {
       await pane.screen();
       // The scrollbox: the closest parent of a row that scrolls.
-      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollBy?: (n: number) => void };
-      while (!sb.scrollBy) sb = sb.parent as typeof sb;
-      await act(async () => sb.scrollBy!(-1));
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollBy(-1));
       await pane.settle();
       const top = await pane.top();
       for (let n = 310; n <= 340; n += 10) {
@@ -1952,9 +2190,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
   });
 
   test("a selection that starts far up keeps its text when it reaches the end", async () => {
-    const pane = await longPane(300);
+    const pane = await scrolledUp();
     try {
-      for (let i = 0; i < 15; i++) await pane.press("pageup");
       const screen = await pane.screen();
       const top = await pane.top();
       const y = screen.findIndex((row) => row.includes(`line ${top}`));
@@ -1962,9 +2199,8 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       await act(() => pane.mockMouse.pressDown(x, y));
       await act(() => pane.mockMouse.moveTo(x + 6, y + 2));
       // As the scrollbox scrolls while a drag holds the bottom edge: a key would end the selection.
-      let sb = pane.renderer.root.findDescendantById(rowId("m299")) as unknown as { parent: unknown; scrollHeight?: number; scrollTo?: (n: number) => void };
-      while (!sb.scrollTo) sb = sb.parent as typeof sb;
-      await act(async () => sb.scrollTo!(sb.scrollHeight!));
+      const sb = scrollbox(pane, "m299");
+      await act(async () => sb.scrollTo(sb.scrollHeight));
       await pane.settle();
       await act(() => pane.mockMouse.moveTo(x + 6, y + 3));
       await act(() => pane.mockMouse.release(x + 6, y + 3));
@@ -2016,6 +2252,292 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       expect(screen).toContain("line 20");
     } finally {
       await pane.destroy();
+    }
+  });
+});
+
+describe("who is typing (#190)", () => {
+  /** The input row of the pane: the one with the prompt. */
+  const inputRow = (frame: string) => frame.split("\n").find((row) => row.includes("test/#honk"))!;
+
+  test("shows at the right end of the input row", async () => {
+    const pane = await renderPane({ typing: ["alice"] }, 60);
+    try {
+      const row = inputRow(pane.captureCharFrame());
+      expect(row.trimEnd()).toEndWith("alice is typing");
+      // The input bar's right padding.
+      expect(row.length - row.trimEnd().length).toBe(2);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test.each([
+    [["alice", "bob"], "alice and bob are typing"],
+    [["alice", "bob", "carol"], "alice, bob and carol are typing"],
+    [["alice", "bob", "carol", "dave"], "4 people are typing"],
+  ])("%j: %s", async (typing, text) => {
+    const pane = await renderPane({ typing }, 70);
+    try {
+      expect(inputRow(pane.captureCharFrame()).trimEnd()).toEndWith(text);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("hides when the text you type reaches it, and comes back when there is room", async () => {
+    const pane = await renderPane({ typing: ["alice"] }, 60, { inputFocused: true });
+    try {
+      // 60 cells less the padding (2 + 2), the prompt "test/#honk > " (13), the line (15)
+      // and the cursor (1) leave 27 for the text.
+      await act(async () => pane.mockInput.typeText("x".repeat(27)));
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).toContain("alice is typing");
+      await act(async () => pane.mockInput.typeText("x"));
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).not.toContain("alice is typing");
+      await act(async () => pane.mockInput.pressBackspace());
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).toContain("alice is typing");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a narrow pane, it takes the place of the placeholder, and the prompt stays whole (live test)", async () => {
+    // As on the lab: "HonkLab/#typing" in a chat column of 50 cells.
+    const pane = await renderPane({ name: "#typing", typing: ["bob"] }, 50, {}, { name: "HonkLab" });
+    try {
+      const row = pane.captureCharFrame().split("\n").find((r) => r.includes("HonkLab/#typing"))!;
+      expect(row).toContain(`HonkLab/#typing ${glyphs.prompt} `);
+      expect(row.trimEnd()).toEndWith("bob is typing");
+      expect(row).not.toContain("/help");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("onTyped gets each change you type, and not the input cleared by Enter", async () => {
+    const typed: string[] = [];
+    const pane = await renderPane({}, 60, { inputFocused: true, onTyped: (text) => void typed.push(text) });
+    try {
+      await act(async () => pane.mockInput.typeText("hi"));
+      await act(async () => pane.mockInput.pressBackspace());
+      await act(async () => pane.mockInput.pressEnter());
+      expect(typed).toEqual(["h", "hi", "h"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+});
+
+describe("a long line in the input", () => {
+  // At width 40, "test/#honk ❯ " and the bar's padding leave 23 cells for the text.
+  const words = (count: number) => Array.from({ length: count }, (_, i) => `w${i}`).join(" ");
+
+  /** A focused #honk 40 cells wide. `rows` is the input's rows: the prompt row and the ones under it. */
+  async function inputPane(props: Partial<PaneProps> = {}) {
+    const pane = await renderPane({ users: nicks("me", "alice", "alan") }, 40, { inputFocused: true, ...props });
+    const type = async (text: string) => {
+      await act(async () => pane.mockInput.typeText(text));
+      await pane.renderOnce();
+    };
+    const press = async (key: KeyInput, modifiers?: { ctrl?: boolean; meta?: boolean }) => {
+      await act(async () => pane.mockInput.pressKey(key, modifiers));
+      await pane.renderOnce();
+    };
+    const screenRows = () => pane.captureCharFrame().split("\n");
+    const rows = () => {
+      const screen = screenRows();
+      const first = screen.findIndex((row) => row.includes(`test/#honk ${glyphs.prompt}`));
+      const after = screen.slice(first + 1);
+      // The rows of the text under the prompt start at its column; the bar's padding row is empty.
+      const under = after.slice(0, Math.max(0, after.findIndex((row) => row.trim() === "")));
+      return [screen[first]!.split(glyphs.prompt).at(-1)!.trim(), ...under.map((row) => row.trim())];
+    };
+    return { ...pane, type, press, rows, screenRows };
+  }
+
+  test("it wraps onto more rows under the text, and Enter sends it as one line", async () => {
+    const sent: string[] = [];
+    const pane = await inputPane({ onSubmit: (text) => void sent.push(text) });
+    try {
+      await pane.type(words(12));
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      // The second row starts under the first letter of the text, not under the prompt.
+      const screen = pane.screenRows();
+      const first = screen.findIndex((row) => row.includes("w0"));
+      expect(screen[first + 1]!.indexOf("w8")).toBe(screen[first]!.indexOf("w0"));
+      await pane.press("RETURN");
+      expect(sent).toEqual([words(12)]);
+      expect(pane.rows()).toEqual(["Message or /help..."]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("it grows up to 5 rows, then scrolls to keep the cursor in view", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(60));
+      const rows = pane.rows();
+      expect(rows).toHaveLength(5);
+      expect(rows.at(-1)).toEndWith("w59");
+      expect(rows[0]).not.toStartWith("w0 ");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Up moves to the row above, and from the first row brings back the last line sent", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type("earlier");
+      await pane.press("RETURN");
+      await pane.type(words(12));
+      await pane.press("ARROW_UP");
+      await pane.type("X");
+      // The cursor went up a row, from after "w11" to the same column on the first row.
+      expect(pane.rows().join(" ")).toContain("X");
+      expect(pane.rows()[0]).toContain("X");
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["earlier"]);
+      // Down from the line in history gives back what you were typing.
+      await pane.press("ARROW_DOWN");
+      expect(pane.rows().join(" ").replace("X", "")).toBe(words(12));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Alt+A and Alt+E move on the row, Ctrl+A, Ctrl+E, Home and End in the whole line", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      await pane.press("a", { meta: true });
+      await pane.type("X");
+      expect(pane.rows()[1]).toStartWith("Xw8");
+      await pane.press("e", { meta: true });
+      await pane.type("Y");
+      expect(pane.rows()[1]).toEndWith("w11Y");
+      await pane.press("a", { ctrl: true });
+      await pane.type("Z");
+      expect(pane.rows()[0]).toStartWith("Zw0");
+      await pane.press("e", { ctrl: true });
+      await pane.type("E");
+      expect(pane.rows().at(-1)).toEndWith("w11YE");
+      await pane.press("HOME");
+      await pane.type("H");
+      expect(pane.rows()[0]).toStartWith("HZw0");
+      await pane.press("END");
+      await pane.type("N");
+      expect(pane.rows().at(-1)).toEndWith("w11YEN");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("Down moves to the row below before it does anything else", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      await pane.press("ARROW_UP");
+      await pane.press("ARROW_DOWN");
+      await pane.type("X");
+      expect(pane.rows()[1]).toEndWith("w11X");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a line that needed more than 5 rows shows from its start again once it fits", async () => {
+    const pane = await inputPane();
+    try {
+      // 5 full rows, then "end" alone on a 6th.
+      await pane.type(`${words(32)} end`);
+      expect(pane.rows()).toHaveLength(5);
+      expect(pane.rows().at(-1)).toBe("end");
+      for (let i = 0; i < 4; i++) await pane.press("BACKSPACE");
+      expect(pane.rows()[0]).toStartWith("w0 ");
+      expect(pane.rows().join(" ")).toBe(words(32));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("an empty input is one row, also when its placeholder is wider than the room", async () => {
+    const pane = await inputPane({ buffer: fullBuffer({ joinOnEnter: true }) });
+    try {
+      const screen = pane.screenRows();
+      const prompt = screen.findIndex((row) => row.includes(`test/#honk ${glyphs.prompt}`));
+      // The placeholder is cut at the end of the row, and the bar's empty bottom row follows.
+      expect(screen[prompt + 1]!.trim()).toBe("");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a long line from history, Up and Down move between rows once the cursor has moved", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(words(12));
+      await pane.press("RETURN");
+      await pane.press("ARROW_UP");
+      await pane.press("a", { ctrl: true });
+      await pane.press("ARROW_DOWN");
+      await pane.type("X");
+      expect(pane.rows()[1]).toContain("X");
+      expect(pane.rows()[0]).toBe("w0 w1 w2 w3 w4 w5 w6 w7");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("a long line from history wraps, and Up goes on to the line before it", async () => {
+    const pane = await inputPane();
+    try {
+      for (const line of ["short", words(12)]) {
+        await pane.type(line);
+        await pane.press("RETURN");
+      }
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 w9 w10 w11"]);
+      await pane.press("ARROW_UP");
+      expect(pane.rows()).toEqual(["short"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the Tab list sits above all the rows of the input, under the word on its row", async () => {
+    const pane = await inputPane();
+    try {
+      await pane.type(`${words(9)} al`);
+      expect(pane.rows()).toEqual(["w0 w1 w2 w3 w4 w5 w6 w7", "w8 al"]);
+      await pane.press("TAB");
+      const screen = pane.screenRows();
+      const first = screen.findIndex((row) => row.includes("w0"));
+      const top = screen.findIndex((row) => row.includes("╭"));
+      const bottom = screen.findIndex((row) => row.includes("╰"));
+      // Right above the first row of text, over the bar's empty top row.
+      expect(bottom).toBe(first - 1);
+      expect(screen[top + 1]).toContain(`${glyphs.selectedRow} alan`);
+      // Its left edge is under the word, which is on the second row.
+      expect(screen[top]!.indexOf("╭")).toBe(screen[first + 1]!.indexOf("alan"));
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("the command hint follows a line that wraps, on the cursor's row", async () => {
+    const pane = await inputPane();
+    try {
+      // "alexanderthegreat" does not fit on the first row, so it and the hint go to the second.
+      await pane.type("/invite alexanderthegreat ");
+      expect(pane.rows()).toEqual(["/invite", "alexanderthegreat [#ch…"]);
+    } finally {
+      pane.destroy();
     }
   });
 });

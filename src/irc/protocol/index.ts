@@ -18,7 +18,7 @@ export {
 } from "./session.ts";
 export { READ_MARKER_CAP } from "../readMarker.ts";
 export type { RefusedJoin } from "./channels.ts";
-export type { ProtocolEvent, Snapshot } from "./events.ts";
+export type { IdentifySkipped, ProtocolEvent, Snapshot } from "./events.ts";
 export type { Fatal } from "./registration.ts";
 export { formatMessage, InvalidLineError, nickOf, parseTimestampParam, timestampParam, type Message } from "./message.ts";
 export { batchOf, historyOf, linesOf, HISTORY_TYPES, type Batch, type Line } from "./stream.ts";

@@ -147,7 +147,7 @@ Notes on the rows:
 
   Waiting for the CAP LS reply costs one round trip on plain links only.
 
-- **F-030** is still open. `identify()` sends `PRIVMSG NickServ :IDENTIFY <account> <password>` with no check (`src/irc/protocol/session.ts:1228-1231`).
+- **F-030** is **fixed** (#513). `identify()` sends `WHOIS NickServ` first, and `IDENTIFY` goes only when the reply has a 313 ("is a Network Service" on Solanum with Atheme, "is a network service" on ergo and InspIRCd) or ngIRCd's 310 ("is an IRC service"). Atheme sets user mode `H` on its clients on UnrealIRCd, and on InspIRCd with hideoper, which hides the 313: there the NickServ method no longer logs in, and SASL is the way. Otherwise *status says why the password was not sent (`nickservReply` in `src/irc/protocol/session.ts`).
 
 ## TLS settings
 
@@ -255,7 +255,7 @@ Bun's `fetch()` has a `proxy` option, and with none it reads `HTTP_PROXY`, `HTTP
 |---|---|---|
 | Update check | off: "a proxy is set, and the check would not go through it" | `src/updateCheck.ts:65`, `src/index.tsx:260-261` |
 | Image preview (after a click) | **direct** from your machine, with local DNS (`node:http` with its own `lookup`) | `src/images/fetchImage.ts:1-24`, README "Proxy and Tor" |
-| Clicked link | your normal browser, outside the proxy | `src/openUrl.ts:50-66` |
+| Clicked link | your normal browser, outside the proxy, unless `linkCommand` names another (#515) | `src/openUrl.ts` (linkOpener) |
 | DCC (off by default) | direct; an offer through a proxy is passive and names no address | README "Proxy and Tor" |
 | CTCP VERSION | sent through the proxy, tells the honk version | `src/irc/ctcpReplies.ts:52` |
 | Notifications | local terminal only | `src/notify.ts` |

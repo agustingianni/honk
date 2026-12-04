@@ -10,7 +10,7 @@
  * src/notifyProtocol.ts.
  */
 
-import { withoutControls } from "./safeText.ts";
+import { withoutControls, withoutEscapes } from "./safeText.ts";
 import { systemClock, type Clock } from "./clock.ts";
 import type { BufferKind, MessageKind } from "./types.ts";
 
@@ -55,7 +55,8 @@ export function stripIrcFormatting(text: string): string {
 export function formatNotification(event: MentionEvent): { title: string; body: string } {
   const title =
     event.bufferKind === "dm" ? event.from : `${event.from} in ${event.bufferName}`;
-  let body = stripIrcFormatting(event.text).trim();
+  // Escape sequences go whole first: stripIrcFormatting removes only the ESC of one.
+  let body = stripIrcFormatting(withoutEscapes(event.text)).trim();
   if (event.kind === "action") body = `* ${event.from} ${body}`;
   if (body.length > MAX_BODY_LENGTH) body = `${body.slice(0, MAX_BODY_LENGTH - 3)}...`;
   return { title, body };
@@ -103,14 +104,15 @@ export class Notifier {
   }
 }
 
+/** Names as English lists them: ["a"] -> "a", ["a", "b", "c"] -> "a, b and c". */
+export function andList(items: readonly string[]): string {
+  return items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
 /** "3 mentions while you were away, in #honk and alice". */
 export function formatMissedSummary(events: MentionEvent[]): string {
   const places = [...new Set(events.map((e) => (e.bufferKind === "dm" ? e.from : e.bufferName)))];
-  const where =
-    places.length === 1
-      ? places[0]
-      : `${places.slice(0, -1).join(", ")} and ${places[places.length - 1]}`;
-  let body = `${events.length} mentions while you were away, in ${where}`;
+  let body = `${events.length} mentions while you were away, in ${andList(places)}`;
   if (body.length > MAX_BODY_LENGTH) body = `${body.slice(0, MAX_BODY_LENGTH - 3)}...`;
   return body;
 }
