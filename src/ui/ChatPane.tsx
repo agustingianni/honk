@@ -26,7 +26,7 @@ import { dayLabel, sameDay } from "./dayDivider.ts";
 import { type FeedRow, feedRows, quietEvents, rowIndexWith, runGlyph, runText } from "./eventRuns.ts";
 import { borderProps, botMark, cellWidth, useBarRows, nickRoomAfter, inputColors, noticeLabel, scrollboxStyle, scrollHitIntoView, truncate } from "./display.ts";
 import { type DividerMark, dividers } from "./dividers.ts";
-import { feedWindow, windowRows } from "./feedWindow.ts";
+import { type FeedWindow, feedWindow, growAbove, growBelow, windowRows } from "./feedWindow.ts";
 import { colorRanges, FormattedText, type FormattedSegment, LinkedText, parseIrcText, plainSegments, Segments, underlineRange } from "./format.tsx";
 import { namesIn } from "./nameAt.ts";
 import { glyphs } from "./glyphs.ts";
@@ -861,7 +861,7 @@ export function ChatPane({
   const nickWidth = useNickColumn(bufferKey, messages, nickColumnMax, paneWidth, nickColumnMemory);
   /**
    * From a load of older Lines until the render with them: the id of the Line that was
-   * at the top, so that render draws the rows above it (see windowStart), and the rows
+   * at the top, so that render draws the rows above it (see feedWindow), and the rows
    * the slide still had to go. `hold` is the row the anchor holds, with its place at the
    * load. See loadOlderAtTop.
    */
@@ -875,12 +875,12 @@ export function ChatPane({
   const loadOlderRef = useRef(onLoadOlder);
   loadOlderRef.current = onLoadOlder;
   /**
-   * Draws the drawn rows from `start` up to `end` instead, as a scroll near their top or
-   * bottom asks: see drawMoreAbove and drawMoreBelow. Never during a slide: the anchor that
-   * keeps the view still while rows go in or out above it (see drawnRef) would take that
-   * frame's step. The end of the slide calls these again (see useSmoothScroll).
+   * Draws the rows of `window` instead, as a scroll near the top or the bottom of the
+   * drawn rows asks: see drawMoreAbove and drawMoreBelow. Never during a slide: the anchor
+   * that keeps the view still while rows go in or out above it (see drawnRef) would take
+   * that frame's step. The end of the slide calls these again (see useSmoothScroll).
    */
-  const redraw = (start: number, end: number) => {
+  const redraw = ({ start, end }: FeedWindow) => {
     const sb = scrollRef.current!;
     const { feed } = windowRef.current;
     // Until the layout that places the rows, the view still looks like it is near the edge.
@@ -890,32 +890,37 @@ export function ChatPane({
   };
   /**
    * Within a screen of the top of the drawn rows, draws a window of rows more above, so a
-   * scroll up never stops at their top. True if it did. As opencode's revealOlderRows.
-   * It keeps two windows below the old top and leaves out the rows below them, so the
-   * drawn rows stay at most three windows (#537). The view is within a screen of the old
-   * top, so two screens stay below it, and drawMoreBelow does not undo this.
+   * scroll up never stops at their top, and leaves out rows far below (see growAbove).
+   * True if it did. As opencode's revealOlderRows.
    */
   const drawMoreAbove = (): boolean => {
     const sb = scrollRef.current;
-    const { start, end, rows } = windowRef.current;
+    const { start, rows } = windowRef.current;
     if (!sb || start === 0 || sb.scrollTop > sb.viewport.height || sliding()) return false;
     if (loadRef.current !== null || drawingRef.current) return false;
-    redraw(Math.max(0, start - rows), Math.min(end, start + 2 * rows));
+    redraw(growAbove(windowRef.current, rows));
     return true;
   };
   /**
    * Within two screens of the bottom of the drawn rows, while rows are left out below
-   * them, draws a window of rows more below. True if it did. As opencode's
-   * revealNewerRows, and the mirror of drawMoreAbove: it keeps two windows above the old
-   * bottom.
+   * them, draws a window of rows more below, and leaves out rows far above (see
+   * growBelow). True if it did. As opencode's revealNewerRows.
    */
   const drawMoreBelow = (): boolean => {
     const sb = scrollRef.current;
-    const { feed, start, end, rows } = windowRef.current;
-    if (!sb || end === feed.length || toEndRef.current || sliding() || drawingRef.current) return false;
+    const { feed, end, rows } = windowRef.current;
+    if (!sb || end === feed.length || sliding() || drawingRef.current) return false;
     if (sb.scrollTop + 2 * sb.viewport.height < sb.scrollHeight) return false;
-    redraw(Math.max(start, end - 2 * rows), Math.min(feed.length, end + rows));
+    redraw(growBelow(windowRef.current, feed.length, rows));
     return true;
+  };
+  /**
+   * True when the view is all the way down and every row below it is drawn, where the
+   * scrollbox follows new rows. With rows left out below, they are still to read.
+   */
+  const followsEnd = (sb: ScrollBoxRenderable) => {
+    const { feed, end } = windowRef.current;
+    return end === feed.length && isAtEnd(sb);
   };
   /**
    * At the top of the view, when no load waits for its render: draws more of the rows
@@ -962,18 +967,14 @@ export function ChatPane({
   const endId = anchor?.key === bufferKey ? anchor.end : null;
   /**
    * Shows the newest Line: draws the last rows, also over rows left out below the view.
-   * The scroll reaches the listener at once, before the render without the anchor: until
-   * that render, toEndRef tells it every row counts as drawn.
+   * The scroll reaches the listener at once, before the render without the anchor, so
+   * windowRef already tells it every row is drawn, as that render will.
    */
-  const toEndRef = useRef(false);
   const toEnd = () => {
-    toEndRef.current = true;
     setAnchor(null);
+    windowRef.current = { ...windowRef.current, end: windowRef.current.feed.length };
     scrollRef.current?.scrollTo(Infinity);
   };
-  useLayoutEffect(() => {
-    toEndRef.current = false;
-  });
   /** The whole feed, its drawn rows from `start` up to `end`, and the window size, for callbacks. */
   const windowRef = useRef({ feed: [] as readonly FeedRow[], start: 0, end: 0, rows: 0 });
   useEffect(() => {
@@ -1013,12 +1014,11 @@ export function ChatPane({
       atTop = top;
       // Rows left out below the drawn ones are still to read.
       const { feed, end } = windowRef.current;
-      const allDrawn = end === feed.length || toEndRef.current;
-      const atBottom = allDrawn && isAtBottom(sb);
+      const atBottom = end === feed.length && isAtBottom(sb);
       noteTopDay(atBottom);
       // Leaving the end keeps the rows drawn now, so new Lines don't move the view. Only
       // at the very end, where the scrollbox follows new rows, do the drawn rows follow too.
-      const atEnd = allDrawn && isAtEnd(sb);
+      const atEnd = followsEnd(sb);
       setAnchor((prev) => {
         if (atEnd) return null;
         const { feed, start, end } = windowRef.current;
@@ -1071,8 +1071,8 @@ export function ChatPane({
     const last = feed[end - 1]?.line.id;
     if (anchorId === null || first === undefined || last === undefined) return;
     if (first === anchorId && last === endId) return;
-    if (rowIndexWith(feed, messages, anchorId) !== -1) setAnchor({ key: bufferKey, id: first, end: last });
-    else if (last !== endId) setAnchor({ key: bufferKey, id: anchorId, end: last });
+    const id = rowIndexWith(feed, messages, anchorId) !== -1 ? first : anchorId;
+    if (id !== anchorId || last !== endId) setAnchor({ key: bufferKey, id, end: last });
   });
   // When the first drawn row changes away from the end, the scrollbox keeps the row that
   // was drawn last before at its place through the next layout, so the rows that go in
@@ -1090,7 +1090,7 @@ export function ChatPane({
     drawnRef.current = { ...before, first, last: feedRef.current.at(-1)?.line.id, jump: jump?.lineId };
     const sb = scrollRef.current;
     if (!sb || first === before.first || opened || before.anchored || loadRef.current !== null) return;
-    if (isAtEnd(sb)) return;
+    if (followsEnd(sb)) return;
     // The rows are children of rowsRef: no need to look through the whole tree. When rows
     // went out below too (see drawMoreAbove), the last row now was drawn before as well.
     const last = drawnRef.current.last;
