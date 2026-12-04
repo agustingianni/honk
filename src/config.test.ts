@@ -195,6 +195,25 @@ describe("the countBotUnread setting", () => {
   });
 });
 
+describe("the linkCommand setting", () => {
+  test("comes from the file as a command or false, and is unset when the key is missing or null", () => {
+    expect(load('{ "linkCommand": ["/usr/bin/open", "-a", "Safari"] }').linkCommand).toEqual(["/usr/bin/open", "-a", "Safari"]);
+    expect(load('{ "linkCommand": false }').linkCommand).toBe(false);
+    expect(load('{ "servers": [] }').linkCommand).toBeUndefined();
+    expect(load('{ "linkCommand": null }').linkCommand).toBeUndefined();
+  });
+
+  test("anything else is a ConfigError", () => {
+    for (const value of ['"open"', "true", "[]", '[""]', '["open", 1]']) {
+      const err = loadError(`{ "linkCommand": ${value} }`);
+      expect(err).toBeInstanceOf(ConfigError);
+      expect((err as Error).message).toEndWith(
+        `honk.json: "linkCommand" must be a command as a list of words, such as ["/usr/bin/open", "-a", "Safari"], or false, not ${JSON.stringify(JSON.parse(value))}`,
+      );
+    }
+  });
+});
+
 describe("the sendTyping setting", () => {
   test("comes from the file, and is unset (off) when the key is missing or null", () => {
     expect(load('{ "sendTyping": true, "servers": [] }').sendTyping).toBe(true);

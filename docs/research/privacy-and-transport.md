@@ -255,7 +255,7 @@ Bun's `fetch()` has a `proxy` option, and with none it reads `HTTP_PROXY`, `HTTP
 |---|---|---|
 | Update check | off: "a proxy is set, and the check would not go through it" | `src/updateCheck.ts:65`, `src/index.tsx:260-261` |
 | Image preview (after a click) | **direct** from your machine, with local DNS (`node:http` with its own `lookup`) | `src/images/fetchImage.ts:1-24`, README "Proxy and Tor" |
-| Clicked link | your normal browser, outside the proxy | `src/openUrl.ts:50-66` |
+| Clicked link | your normal browser, outside the proxy, unless `linkCommand` names another (#515) | `src/openUrl.ts` (linkOpener) |
 | DCC (off by default) | direct; an offer through a proxy is passive and names no address | README "Proxy and Tor" |
 | CTCP VERSION | sent through the proxy, tells the honk version | `src/irc/ctcpReplies.ts:52` |
 | Notifications | local terminal only | `src/notify.ts` |

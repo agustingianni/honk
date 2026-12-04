@@ -1297,13 +1297,14 @@ export class IrcManager {
   }
 
   /**
-   * Shows a line from honk itself in the buffer on screen, such as a hint about a key.
-   * With no buffer on screen, it goes where addAppNotice puts it: the welcome screen.
+   * Shows a line from honk itself in the buffer on screen, such as a hint about a key,
+   * or an "error" such as a failed "linkCommand" (#515). With no buffer on screen, it
+   * goes where addAppNotice puts it: the welcome screen.
    */
-  addNoticeHere(text: string): void {
+  addNoticeHere(text: string, kind: MessageKind = "system"): void {
     const active = this.active;
-    if (!active) return this.addAppNotice(text);
-    this.pushMessage(active.serverId, active.buffer, makeMessage("system", text));
+    if (!active) return this.addAppNotice(text, kind);
+    this.pushMessage(active.serverId, active.buffer, makeMessage(kind, text));
   }
 
   /**

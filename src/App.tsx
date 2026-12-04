@@ -68,6 +68,11 @@ interface AppProps {
   imageProtocol?: ImageProtocol;
   /** DCC is on ("dcc": { "enabled": true }): the nick menu offers to send a file. */
   dcc?: boolean;
+  /**
+   * Opens a clicked link, from the "linkCommand" config key (see linkOpener). Left out,
+   * a click on a link opens nothing, and the terminal's own Cmd+click is left.
+   */
+  openLink?: (href: string) => void;
   /** Downloads an image for the preview, through `proxy` if set. For tests: the real download when left out. */
   loadImage?: (href: string, signal: AbortSignal, proxy?: PreviewProxy) => Promise<FetchedImage>;
 }
@@ -113,6 +118,7 @@ export function App({
   copyText,
   imageProtocol,
   dcc = false,
+  openLink,
   loadImage,
 }: AppProps) {
   const renderer = useRenderer();
@@ -647,6 +653,7 @@ export function App({
                 onChannelMenu={channelMenu}
                 onJoinChannel={joinChannel}
                 onCompleteChannel={completeChannel}
+                onOpenLink={openLink}
                 onLoadOlder={loadOlder}
                 onOptionHint={optionHint}
                 nickColumnMax={nickColumnMax}
