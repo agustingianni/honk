@@ -1092,20 +1092,26 @@ renaming the server would start a new log for it.
 ### Settings
 
 `/settings`, Ctrl+X `,`, or "Preferences: Settings" in the omnibox opens the
-settings in the chat pane's place. Each setting shows its value and, under the
-list, what it does:
+settings in the chat pane's place. Each setting shows its value and what it
+does, as in VS Code. The selected one shows all of its help, and under the list,
+its key as the config file writes it:
 
 ```
-Look
->* theme             Nord
-   density           auto
-   timestamps        HH:mm
-   nickColumnMax     16 cells
+Chat
+>* Join part            smart
+     Which join, part and quit lines a channel shows: "all" (the default),
+     "smart" (only of people who talked in the last 10 minutes) or "none".
+   Highlights           none
+     Words that make a channel line a mention on every server, like your ni...
+----------------------------------------------------------------------------
+"joinPart" is set in your config file (the *).
 ```
 
-- Type to find a setting by its name or its help, such as `join`.
+- Type to find a setting by its title, its key or its help, such as `join`.
 - Left and Right change the value: on and off, the next choice, or a number one up or down.
   On `theme`, they and Enter open the theme picker, which shows each theme as you move to it.
+- Enter on a setting with a few values, such as `joinPart`, lists them under it with
+  what each one does. Up and Down move, Enter chooses, Esc goes back.
 - Enter on `highlights`, `linkCommand`, `proxy` or a number opens a field to type the value.
   Enter saves it, Esc goes back.
 - A `*` marks a setting your config file sets. Ctrl+R takes it out of the file,

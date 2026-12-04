@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { SETTINGS, type SettingKey } from "../settings.ts";
-import { choiceList, parseTyped, rowNote, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
+import { choiceList, parseTyped, rowNote, settingTitle, wrapWords, SETTING_GROUPS, settingsLines, shownValue, stepValue, typedText } from "./settingsRows.ts";
 
 const ctx = { themes: [{ id: "nord", name: "Nord" }, { id: "dracula", name: "Dracula" }] };
 
@@ -93,4 +93,20 @@ test("Enter on a setting with a few values lists them, each with what it does", 
   // A toggle, a number and text keep Left/Right or a field.
   expect(choiceList("bell", ctx)).toBeUndefined();
   expect(choiceList("nickColumnMax", ctx)).toBeUndefined();
+});
+
+test("a row shows a title made from the key, as VS Code does", () => {
+  expect(settingTitle("joinPart")).toBe("Join part");
+  expect(settingTitle("ctcpReplies")).toBe("CTCP replies");
+  expect(settingTitle("ascii")).toBe("ASCII");
+  expect(settingTitle("bell")).toBe("Bell");
+  // Two settings with one title could not be told apart.
+  const titles = (Object.keys(SETTINGS) as SettingKey[]).map(settingTitle);
+  expect(new Set(titles).size).toBe(titles.length);
+});
+
+test("help wraps between words", () => {
+  expect(wrapWords("the deploy failed again", 10)).toEqual(["the deploy", "failed", "again"]);
+  expect(wrapWords("", 10)).toEqual([]);
+  expect(wrapWords("averyveryverylongword x", 5)).toEqual(["averyveryverylongword", "x"]);
 });

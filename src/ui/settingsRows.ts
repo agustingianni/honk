@@ -1,6 +1,7 @@
 // What the settings screen shows for each setting, and how a key changes it. Pure
 // functions, so the screen (SettingsView.tsx) only draws and reads keys:
 //
+//   settingTitle("joinPart")          -> "Join part"      the row's name
 //   shownValue("joinPart", undefined) -> "all"            the default, dimmed
 //   stepValue("joinPart", "all", 1)   -> "smart"          Right on the row
 //   parseTyped("highlights", "honk, deploy failed") -> { value: ["honk", "deploy failed"] }
@@ -228,22 +229,59 @@ function parseCommand(text: string): { value: string[] } | { error: string } {
   return { value: words };
 }
 
+/** Words a title writes in capitals. */
+const TITLE_WORDS: Readonly<Record<string, string>> = { ctcp: "CTCP", ascii: "ASCII" };
+
+/**
+ * A setting's name as a row shows it, as VS Code shows "editor.fontSize" as "Font Size".
+ * The key, as the config file has it, shows under the list.
+ *
+ *   settingTitle("joinPart")    -> "Join part"
+ *   settingTitle("ctcpReplies") -> "CTCP replies"
+ */
+export function settingTitle(key: SettingKey): string {
+  const words = key.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`).split(" ");
+  const title = words.map((w) => TITLE_WORDS[w] ?? w).join(" ");
+  return title.charAt(0).toUpperCase() + title.slice(1);
+}
+
+/**
+ * `text` in lines of at most `width` cells, broken between words. A word longer than a
+ * line gets a line of its own and is cut by the row.
+ *
+ *   wrapWords("the deploy failed again", 10) -> ["the deploy", "failed", "again"]
+ */
+export function wrapWords(text: string, width: number): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter((w) => w !== "")) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
 /** One line of the list: a section's name, or a setting with the letters the query matched. */
 export type SettingsLine = { kind: "group"; name: string } | { kind: "setting"; key: SettingKey; positions?: readonly number[] };
 
 /**
  * The lines of the list for `query`: every setting under its section when nothing is
- * typed, else the settings whose name or help matches, best first, with no sections.
+ * typed, else the settings whose title, key or help matches, best first, with no
+ * sections. A match in the title ranks first; its letters are in `positions`.
  */
 export function settingsLines(query: string, descriptionOf: (key: SettingKey) => string): SettingsLine[] {
   const q = query.trim();
   if (!q) return SETTING_GROUPS.flatMap((g) => [{ kind: "group", name: g.name } as const, ...g.keys.map((key) => ({ kind: "setting", key }) as const)]);
   const keys = SETTING_GROUPS.flatMap((g) => g.keys);
-  return rankMatches(q, keys, (key) => [key, descriptionOf(key)], shorterFirst((key) => key)).map(({ item, match }) => ({
+  const ranked = rankMatches(q, keys, (key) => [settingTitle(key), `${key} ${descriptionOf(key)}`], shorterFirst(settingTitle));
+  return ranked.map(({ item, match }) => ({
     kind: "setting",
     key: item,
-    // Positions past the name are in the help, which the row does not show.
-    positions: match.positions.filter((p) => p < item.length),
+    // Positions past the title are in the key or the help: the row marks only the title's.
+    positions: match.positions.filter((p) => p < settingTitle(item).length),
   }));
 }
 

@@ -39,7 +39,7 @@ test("Right changes a value, saves it, and the row shows it with a *", async () 
   const { app, file, press } = await openSettings({ servers: [] });
   await press("down", "right");
   expect(file()).toEqual({ density: "comfortable", servers: [] });
-  expect(await app.screenUntil((s) => /\* density\s+comfortable/.test(s))).toContain("Ctrl+R puts back the default");
+  expect(await app.screenUntil((s) => /\* Density\s+comfortable/.test(s))).toContain('"density" in your config file');
 });
 
 test("Enter on a number opens a field with its value; a bad one is refused and named", async () => {
@@ -47,7 +47,7 @@ test("Enter on a number opens a field with its value; a bad one is refused and n
   await press("down", "down", "down", "right");
   // The field must be its own input: the filter's would take "17" as a search.
   await press("enter");
-  await app.screenUntil((s) => s.includes(`nickColumnMax ${glyphs.prompt} 17`));
+  await app.screenUntil((s) => s.includes(`Nick column max ${glyphs.prompt} 17`));
   await act(async () => {
     app.mockInput.pressBackspace();
     app.mockInput.pressBackspace();
@@ -61,10 +61,10 @@ test("Enter on a number opens a field with its value; a bad one is refused and n
 test("typing filters, Esc clears the filter, then goes back to the chat", async () => {
   const { app } = await openSettings({ servers: [] });
   await act(async () => app.mockInput.typeText("join"));
-  const s = await app.screenUntil((x) => x.includes("joinPart"));
-  expect(s).not.toContain("density");
+  const s = await app.screenUntil((x) => x.includes("Join part"));
+  expect(s).not.toContain("Density");
   await app.escape();
-  await app.screenUntil((x) => x.includes("density"));
+  await app.screenUntil((x) => x.includes("Density"));
   await app.escape();
   await app.screenUntil((x) => !x.includes("Search settings"));
 });

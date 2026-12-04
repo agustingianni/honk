@@ -8,6 +8,8 @@ import { glyphs } from "./glyphs.ts";
 import { highlightRuns, rowLabelColor, rowLook, windowStart } from "./matchList.tsx";
 import {
   choiceList,
+  settingTitle,
+  wrapWords,
   isTyped,
   parseTyped,
   rowNote,
@@ -38,12 +40,16 @@ interface SettingsViewProps {
   onPickTheme: () => void;
 }
 
-/** The widest setting name, "pasteConfirmLines", and two spaces. */
-const NAME_COLUMN = Math.max(...Object.keys(SETTINGS).map((k) => k.length)) + 2;
+/** The widest title, "Paste confirm lines", and two spaces. */
+const TITLE_COLUMN = Math.max(...(Object.keys(SETTINGS) as SettingKey[]).map((k) => settingTitle(k).length)) + 2;
+/** Where a row's help starts, under its title. */
+const HELP_INDENT = 5;
+/** The most lines the selected setting's help takes; the longest has 4 at 80 columns. */
+const HELP_LINES = 6;
 /** The widest label in a list of choices, "auto (from TERM)", and two spaces. */
 const CHOICE_LABEL = 18;
-/** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, help, message, keys and blank row under the list. */
-const CHROME_ROWS = 8;
+/** The rows around the list, besides the chat header and the status bar: the filter, a blank row, and the rule, two rows for the key or an error, the keys and a blank row under the list. */
+const CHROME_ROWS = 7;
 
 /** Each setting's help, from its schema. */
 const DESCRIPTIONS = Object.fromEntries(
@@ -58,8 +64,8 @@ const description = (key: SettingKey) => DESCRIPTIONS[key];
  * once, as /reload would. It takes the chat pane's place.
  *
  *   Look
- *   >* theme             Nord
- *      density           auto
+ *   >* Theme                Nord
+ *      Density              auto
  */
 export function SettingsView({ manager, context, height, width, focused, onClose, onPickTheme }: SettingsViewProps) {
   const bar = useBarRows();
@@ -103,6 +109,15 @@ export function SettingsView({ manager, context, height, width, focused, onClose
     if (current === "theme") return onPickTheme();
     const next = stepValue(current, valueInEffect(current, loaded.file[current]), dir);
     if (next) save(current, next.value as never);
+  };
+  const select = (key: SettingKey) => {
+    // An open field or list belongs to its setting: a click on another closes it.
+    if (key !== current) {
+      setEditing(undefined);
+      setChoosing(undefined);
+    }
+    setSelected(key);
+    setMessage(undefined);
   };
   const move = (by: number) => {
     if (keys.length === 0) return;
@@ -185,16 +200,27 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
   // The list's lines, with the open choices under their setting, in a window that keeps
   // the selected setting, or the choice the cursor is on, in view.
-  type Row = SettingsLine | { kind: "choice"; index: number };
-  const rows = lines.flatMap((l): Row[] =>
-    l.kind === "setting" && l.key === current && choices ? [l, ...choices.map((_, index) => ({ kind: "choice" as const, index }))] : [l],
-  );
-  const at = rows.findIndex((r) => (choices ? r.kind === "choice" && r.index === choosing : r.kind === "setting" && r.key === current));
+  // Each setting has its help under it, as in VS Code: one line, or all of it for the
+  // selected setting.
+  const helpWidth = Math.max(10, width - HELP_INDENT - 2);
+  type Row = SettingsLine | { kind: "help"; key: SettingKey; text: string; index: number } | { kind: "choice"; index: number };
+  const rows = lines.flatMap((l): Row[] => {
+    if (l.kind === "group") return [l];
+    const text = description(l.key);
+    const helpText = l.key === current ? wrapWords(text, helpWidth).slice(0, HELP_LINES) : text ? [truncate(text, helpWidth)] : [];
+    const help = helpText.map((t, index) => ({ kind: "help" as const, key: l.key, text: t, index }));
+    const list = l.key === current && choices ? choices.map((_, index) => ({ kind: "choice" as const, index })) : [];
+    return [l, ...help, ...list];
+  });
+  // The window keeps in view the choice the cursor is on, or the selected setting's help.
+  const lastOf = (match: (r: Row) => boolean) => rows.findLastIndex(match);
+  const at = choices
+    ? rows.findIndex((r) => r.kind === "choice" && r.index === choosing)
+    : lastOf((r) => (r.kind === "help" || r.kind === "setting") && r.key === current);
   const first = windowStart(Math.max(0, at), rows.length, listRows);
   const visible = rows.slice(first, first + listRows);
-  const valueWidth = Math.max(10, width - NAME_COLUMN - 6);
+  const valueWidth = Math.max(10, width - TITLE_COLUMN - 6);
 
-  const help = current ? description(current) : "";
   const note =
     current && loaded.file
       ? rowNote(current, loaded.file, inUse, flagged)
@@ -202,15 +228,16 @@ export function SettingsView({ manager, context, height, width, focused, onClose
   // The input row: the field for the selected setting while one is open, else the filter.
   const field =
     editing !== undefined && current
-      ? { label: `${current} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
+      ? { label: `${settingTitle(current)} `, key: `edit-${current}`, value: editing, placeholder: typedHint(current), onInput: setEditing }
       : { label: "", key: "filter", value: query, placeholder: `Search settings${glyphs.ellipsis}`, onInput: setQuery };
   const enterDoes = !current ? "edit" : current === "theme" ? "pick" : choiceList(current, context) ? "choose" : isTyped(current) ? "edit" : "change";
   const keysHint =
     editing !== undefined
-      ? "Enter: save   Esc: cancel"
+      ? "Enter: save  Esc: cancel"
       : choices
-        ? "Up/Down: move   Enter: choose   Esc: back"
-        : `Left/Right: change   Enter: ${enterDoes}   Ctrl+R: default   Esc: close`;
+        ? "Up/Down: move  Enter: choose  Esc: back"
+        : // 59 cells at most, for an 80-column window with the sidebar.
+          `Left/Right: change  Enter: ${enterDoes}  Ctrl+R: default  Esc: close`;
 
   return (
     <box flexDirection="column" flexGrow={1} height="100%" backgroundColor={theme.bgBase}>
@@ -267,13 +294,31 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                 >
                   {(hovered) => (
                     <text wrapMode="none">
-                      {/* Under the values, as a dropdown opens under its box. */}
-                      <span>{" ".repeat(3 + NAME_COLUMN)}</span>
+                      {/* Under the help: at the value column, a narrow window would cut each choice's help. */}
+                      <span>{" ".repeat(HELP_INDENT - 1)}</span>
                       <span fg={theme.accent}>{onIt ? glyphs.selectedRow : " "}</span>
                       <span fg={inUseNow ? theme.accent : rowLabelColor(theme, rowLook(onIt, hovered))}>
                         {` ${choice.label.padEnd(CHOICE_LABEL)}`}
                       </span>
-                      <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, valueWidth - CHOICE_LABEL - 3))}</span>
+                      <span fg={theme.fgMuted}>{truncate(choice.help, Math.max(10, helpWidth - CHOICE_LABEL - 2))}</span>
+                    </text>
+                  )}
+                </Clickable>
+              );
+            }
+            if (line.kind === "help") {
+              const isSel = line.key === current;
+              return (
+                <Clickable
+                  key={`help-${line.key}-${line.index}`}
+                  height={1}
+                  paddingLeft={HELP_INDENT}
+                  backgroundColor={isSel ? theme.bgOverlaySel : theme.bgBase}
+                  onMouseDown={() => select(line.key)}
+                >
+                  {() => (
+                    <text fg={isSel ? theme.fgPrimary : theme.fgMuted} wrapMode="none">
+                      {line.text}
                     </text>
                   )}
                 </Clickable>
@@ -299,15 +344,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                 flexDirection="row"
                 backgroundColor={isSel ? theme.bgOverlaySel : theme.bgBase}
                 hoverColor={isSel ? undefined : theme.bgRowHover}
-                onMouseDown={() => {
-                  // An open field or list belongs to its setting: a click on another closes it.
-                  if (key !== current) {
-                    setEditing(undefined);
-                    setChoosing(undefined);
-                  }
-                  setSelected(key);
-                  setMessage(undefined);
-                }}
+                onMouseDown={() => select(key)}
               >
                 {(hovered) => (
                   <text wrapMode="none">
@@ -315,7 +352,7 @@ export function SettingsView({ manager, context, height, width, focused, onClose
                     <span fg={theme.accent}>{set ? "*" : " "}</span>
                     <span> </span>
                     {/* The letters the query matched in orange, as in the omnibox. */}
-                    {highlightRuns(key.padEnd(NAME_COLUMN), false, line.positions).map((run, i) => (
+                    {highlightRuns(settingTitle(key).padEnd(TITLE_COLUMN), false, line.positions).map((run, i) => (
                       <span key={i} fg={run.hit ? theme.orange : rowLabelColor(theme, rowLook(isSel, hovered))}>
                         {run.hit ? <strong>{run.text}</strong> : run.text}
                       </span>
@@ -331,13 +368,27 @@ export function SettingsView({ manager, context, height, width, focused, onClose
 
       <box flexDirection="column" paddingLeft={2} paddingRight={2} paddingBottom={1}>
         <text fg={theme.fgMuted}>{glyphs.rule.repeat(Math.max(0, width - 4))}</text>
-        {/* An error takes the help's two rows: it is what you need to read now. */}
-        <box height={2} overflow="hidden">
-          <text fg={message ? theme.red : theme.fgPrimary}>{message ?? help}</text>
+        {/* An error takes both rows: it is what you need to read now. */}
+        <box height={2} overflow="hidden" flexDirection="column">
+          {message ? (
+            <text fg={theme.red}>{message}</text>
+          ) : current && loaded.file ? (
+            <>
+              {/* The key as the file has it, as VS Code's "Copy Setting ID" gives it. */}
+              <text wrapMode="none">
+                <span fg={theme.accent}>{`"${current}"`}</span>
+                <span fg={theme.fgMuted}>
+                  {loaded.file[current] !== undefined
+                    ? " is set in your config file (the *)."
+                    : " is not in your config file: the default."}
+                </span>
+              </text>
+              <text fg={theme.yellow} height={1}>
+                {note ?? ""}
+              </text>
+            </>
+          ) : null}
         </box>
-        <text fg={theme.yellow} height={1}>
-          {note ?? (current && loaded.file?.[current] !== undefined ? `* set in your config file; Ctrl+R puts back the default` : "")}
-        </text>
         <text fg={theme.fgMuted} wrapMode="none">
           {keysHint}
         </text>
