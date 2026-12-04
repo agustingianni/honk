@@ -3,6 +3,7 @@ import { useRenderer, useSelectionHandler } from "@opentui/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clipboardText, type CopyResult, type CopyText } from "../clipboard.ts";
 import { isUnmovedSelection } from "./Clickable.tsx";
+import { clamp } from "./panelWidths.ts";
 
 /** How long the status line shows how a copy went. */
 const NOTICE_MS = 2000;
@@ -12,6 +13,14 @@ export interface Copied {
   readonly result: CopyResult;
   readonly chars: number;
 }
+
+/** Each Shift+arrow: its step, and whether it moves by rows (up, down) or cells. */
+const ARROWS = new Map<string, readonly [step: number, rows: boolean]>([
+  ["up", [-1, true]],
+  ["down", [1, true]],
+  ["left", [-1, false]],
+  ["right", [1, false]],
+]);
 
 /** True if `r` is `container` or inside it. */
 function isInside(r: Renderable, container: Renderable | null): boolean {
@@ -67,8 +76,10 @@ function extendByCells(renderer: CliRenderer, selection: Selection, pane: Scroll
   if (y < top || y > top + pane.height - 1 || selection.behavior === "line") return false;
   const before = selection.getSelectedText();
   // A drag may end past the pane, over the scrollbar or a side panel: start inside it.
-  const from = Math.max(left - step, Math.min(right - step, x));
-  for (let col = from + step; col >= left && col <= right; col += step) {
+  for (let col = clamp(x + step, left, right); col >= left && col <= right; col += step) {
+    // An empty cell, such as past the end of a line, adds no text: skip it
+    // without the move, which walks and copies the whole selection.
+    if (!renderableAt(renderer, col, y)?.selectable) continue;
     moveFocus(renderer, pane, col, y);
     if (selection.getSelectedText() !== before) return true;
   }
@@ -198,13 +209,12 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       if (!selection) return;
       const input = renderer.currentFocusedEditor;
       const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
-      const step = key.name === "up" || key.name === "left" ? -1 : key.name === "down" || key.name === "right" ? 1 : 0;
-      const rows = key.name === "up" || key.name === "down";
+      const [step, rows] = ARROWS.get(key.name) ?? [0, false];
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
       // Once you type in the input, Shift+Left and Shift+Right select there, as in
       // any text field. Shift+Up and Shift+Down have no job in the input.
-      const inputHasText = !!input && input.plainText !== "";
-      if (step && plainShift && !inInput && (rows || !inputHasText) && paneFor(selection)) {
+      const inputTakesIt = step !== 0 && !rows && !!input && input.plainText !== "";
+      if (step && plainShift && !inInput && !inputTakesIt && paneFor(selection)) {
         key.stopPropagation();
         // One press at a time, as a press that scrolls waits for a render. While
         // one waits, more presses (a held key) are dropped, so the end stops when

@@ -121,12 +121,10 @@ export const FIXED_KEYS: readonly { key: string; scope: Scope; why: string; also
   { key: "ctrl+-", scope: "app", why: "undoes an edit in the input" },
   { key: "ctrl+.", scope: "app", why: "redoes an edit in the input" },
   ...["left", "right", "home", "end", "backspace", "delete"].flatMap((name) =>
-    ["", "shift+"].map((shift) => ({
-      key: `${shift}${name}`,
-      scope: "app" as const,
-      why: shift && (name === "left" || name === "right") ? "moves in the input, or extends a chat selection" : "moves or edits in the input",
-    })),
-  ),
+    ["", "shift+"].map((shift) => ({ key: `${shift}${name}`, scope: "app" as const, why: "moves or edits in the input" })),
+  ).filter((k) => k.key !== "shift+left" && k.key !== "shift+right"),
+  { key: "shift+left", scope: "app", why: "moves in the input, or extends a chat selection" },
+  { key: "shift+right", scope: "app", why: "moves in the input, or extends a chat selection" },
   ...["left", "right", "backspace", "delete"].flatMap((name) =>
     ["ctrl+", "alt+"].map((mod) => ({ key: `${mod}${name}`, scope: "app" as const, why: "moves or deletes a word in the input" })),
   ),
