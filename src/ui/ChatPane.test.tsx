@@ -156,24 +156,6 @@ function dividerRows(screen: string[]): string[] {
     .map((line) => (line.includes("─") ? line.replace(/─+/g, "-") : line.replace(/\s+/g, " ")));
 }
 
-/**
- * After a turn of the wheel loaded "older 0" to "older 29" above the row `top` of `rows`
- * (see dividerRows): `top` is
- * still on screen, at most one turn (3 rows) below the top, and the rows above it are
- * the newest older Lines in order. The slide went the rows it still had to go into
- * the loaded rows (#525), and the load itself moved nothing:
- *
- *   older 29        <- the rest of the slide
- *   newer 0         <- top, where it was before the load
- */
-function expectTopHeldAfterLoad(rows: string[], top: string) {
-  const at = rows.indexOf(top);
-  expect(at).toBeGreaterThanOrEqual(0);
-  expect(at).toBeLessThan(3);
-  const above = rows.slice(0, at).map((row) => row.match(/older (\d+)$/)?.[1]);
-  expect(above).toEqual(Array.from({ length: at }, (_, i) => String(30 - at + i)));
-}
-
 /** Renders a ChatPane for `buffer` and returns the screen lines. */
 async function renderLines(buffer: Partial<BufferState>, width = 60): Promise<string[]> {
   const { screen, destroy } = await renderPane(buffer, width);
@@ -941,20 +923,17 @@ describe("a run of joins, parts and quits", () => {
     ]);
   });
 
-  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
-    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
-    // so after the load the run starts earlier, at v.
-    const newer = [
-      event(10, "x", "join"),
-      event(11, "y", "join"),
-      event(12, "z", "join"),
-      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
-    ];
-    const older = [
-      ...Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` })),
-      event(8, "v", "join"),
-      event(9, "w", "join"),
-    ];
+  /** "older 0" to "older 29": the chat Lines a load of older Lines brings in the tests below. */
+  const OLDER = 30;
+  const olderLines = (from = "fern") =>
+    Array.from({ length: OLDER }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}`, from }));
+
+  /**
+   * A pane of `newer` that loads `older` once, turned up with the wheel up to that load.
+   * Returns its rows (see dividerRows). Up to the load and no further: how far one turn
+   * goes depends on timing, so a fixed number of turns failed most runs on their own.
+   */
+  async function wheelUpToLoad(newer: ChatMessage[], older: ChatMessage[], props: Partial<PaneProps> = {}) {
     let loaded = false;
     const scrollFrames = manualFrames();
     const pane = await statefulPane(
@@ -962,6 +941,7 @@ describe("a run of joins, parts and quits", () => {
       {
         paneWidth: 80,
         scrollFrames,
+        ...props,
         onLoadOlder: () => {
           if (loaded) return 0;
           loaded = true;
@@ -974,84 +954,58 @@ describe("a run of joins, parts and quits", () => {
     );
     try {
       await pane.renderOnce();
-      // Up to the load, and no further: a turn of the wheel after it scrolls the older
-      // Lines into view. How far one turn goes depends on timing, so the old fixed 15
-      // turns failed most runs on their own.
       for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
       expect(loaded).toBe(true);
-      // The run is still where it was, now with v and w in it.
-      expectTopHeldAfterLoad(dividerRows(pane.captureCharFrame().split("\n")), "12:08 → │ v, w, x, y, z joined");
+      return dividerRows(pane.captureCharFrame().split("\n"));
     } finally {
       await pane.destroy();
     }
+  }
+
+  /**
+   * After wheelUpToLoad, the row that holds `top` is still on screen, less than one turn
+   * of the wheel (3 rows) below the top, and the rows above it are the newest older
+   * Lines in order. The slide went the rows it still had to go into the loaded rows
+   * (#525), and the load itself moved nothing:
+   *
+   *   older 29        <- the rest of the slide
+   *   newer 0         <- top, where it was before the load
+   */
+  function expectTopHeld(rows: string[], top: string) {
+    const at = rows.findIndex((row) => row.includes(top));
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(3);
+    const above = rows.slice(0, at).map((row) => row.match(/older (\d+)$/)?.[1]);
+    expect(above).toEqual(Array.from({ length: at }, (_, i) => String(OLDER - at + i)));
+  }
+
+  test("loading older Lines that end in Events keeps the run that was at the top in place", async () => {
+    // The top is a folded run: x, y, z joined. The older Lines end in two more joins,
+    // so after the load the run starts earlier, at v.
+    const newer = [
+      event(10, "x", "join"),
+      event(11, "y", "join"),
+      event(12, "z", "join"),
+      ...Array.from({ length: 30 }, (_, i) => say(20 + i, `newer ${i}`)),
+    ];
+    const rows = await wheelUpToLoad(newer, [...olderLines(), event(8, "v", "join"), event(9, "w", "join")]);
+    expectTopHeld(rows, "12:08 → │ v, w, x, y, z joined");
   });
 
   test("loading older Lines keeps the top in place when the top Line is a hidden Event", async () => {
     // With joinPart "none", the join of guest has no row. After the load, the row that
     // was at the top, "newer 0", must still be there.
     const newer = [event(35, "guest", "join"), ...Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i}`))];
-    const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}` }));
-    let loaded = false;
-    const scrollFrames = manualFrames();
-    const pane = await statefulPane(
-      { messages: newer },
-      {
-        paneWidth: 80,
-        scrollFrames,
-        joinPart: "none",
-        onLoadOlder: () => {
-          if (loaded) return 0;
-          loaded = true;
-          pane.set({ buffer: { messages: [...older, ...newer] } });
-          return older.length;
-        },
-      },
-      24,
-    );
-    try {
-      await pane.renderOnce();
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
-      expect(loaded).toBe(true);
-      expectTopHeldAfterLoad(dividerRows(pane.captureCharFrame().split("\n")), "12:40 fern │ newer 0");
-    } finally {
-      await pane.destroy();
-    }
+    const rows = await wheelUpToLoad(newer, olderLines(), { joinPart: "none" });
+    expectTopHeld(rows, "12:40 fern │ newer 0");
   });
 
   test("loading older Lines keeps the top in place when a long nick in them wraps the rows below", async () => {
     // The older Lines widen the nick column, so each newer Line wraps to one more row.
-    const text = (i: number) => `newer ${i} ${"word ".repeat(9)}ending`;
-    const newer = Array.from({ length: 30 }, (_, i) => say(40 + i, text(i)));
-    const older = Array.from({ length: 30 }, (_, i) => ({ ...say(i, `older ${i}`), id: `o${i}`, from: "averylongnick" }));
-    let loaded = false;
-    const scrollFrames = manualFrames();
-    const pane = await statefulPane(
-      { messages: newer },
-      {
-        paneWidth: 80,
-        scrollFrames,
-        onLoadOlder: () => {
-          if (loaded) return 0;
-          loaded = true;
-          pane.set({ buffer: { messages: [...older, ...newer] } });
-          return older.length;
-        },
-      },
-      24,
-    );
-    try {
-      await pane.renderOnce();
-      for (let i = 0; i < 15 && !loaded; i++) await turnWheel(pane, scrollFrames, "up");
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
-      expect(loaded).toBe(true);
-      const rows = dividerRows(pane.captureCharFrame().split("\n"));
-      const at = rows.findIndex((row) => row.includes("newer 0 "));
-      expectTopHeldAfterLoad(rows, rows[at]!);
-    } finally {
-      await pane.destroy();
-    }
+    const newer = Array.from({ length: 30 }, (_, i) => say(40 + i, `newer ${i} ${"word ".repeat(9)}ending`));
+    const rows = await wheelUpToLoad(newer, olderLines("averylongnick"));
+    expectTopHeld(rows, "newer 0 ");
   });
 
   test("a run too long for the pane keeps a few names of each kind and counts the rest", async () => {
@@ -1900,18 +1854,20 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     const settle = async () => {
       for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
     };
-    const press = async (key: "pageup" | "pagedown" | null, depth = 0): Promise<void> => {
-      if (key) await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
-      await scrollFrames.runAll((run) => act(async () => run()));
-      await settle();
-      // A load of older Lines slides the rest of the rows after the layout that places them.
-      if (scrollFrames.waiting() > 0) {
-        if (depth >= 3) throw new Error("the slide did not end after 3 rounds of frames");
-        await press(null, depth + 1);
+    /** Runs the slide to its end. A load of older Lines slides the rest of its rows after the layout that places them. */
+    const drain = async () => {
+      for (let round = 0; round === 0 || scrollFrames.waiting() > 0; round++) {
+        if (round >= 3) throw new Error("the slide did not end after 3 rounds of frames");
+        await scrollFrames.runAll((run) => act(async () => run()));
+        await settle();
       }
     };
+    const press = async (key: "pageup" | "pagedown") => {
+      await act(async () => pane.mockInput.pressKey(key === "pageup" ? "\x1b[5~" : "\x1b[6~"));
+      await drain();
+    };
     const top = async () => firstLineNumber((await pane.screen()).join("\n"));
-    return { ...pane, press, settle, top, scrollFrames };
+    return { ...pane, press, drain, settle, top, scrollFrames };
   }
 
   test("at the bottom, only the last 100 rows are drawn", async () => {
@@ -1989,27 +1945,20 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       },
     });
     const { scrollFrames } = pane;
-    const key = (code: string) => act(async () => pane.mockInput.pressKey(code));
-    const frames = async () => {
-      for (let i = 0; i < 40 && scrollFrames.waiting() > 0; i++) await act(async () => scrollFrames.run());
-      for (let i = 0; i < 3; i++) await act(() => pane.renderOnce());
-    };
     try {
       await pane.update({ buffer: { messages: lines(1000, 300) } });
       await pane.settle();
       // PageUp, one frame at a time, up to the frame that loads.
       for (let i = 0; i < 400 && loads === 0; i++) {
-        if (scrollFrames.waiting() === 0) await key("\x1b[5~");
+        if (scrollFrames.waiting() === 0) await act(async () => pane.mockInput.pressKey("\x1b[5~"));
         else await act(async () => scrollFrames.run());
         // Each frame draws, as in the app, up to the frame that loads.
         if (loads === 0) await act(() => pane.renderOnce());
       }
       expect(loads).toBe(1);
       // At the load, line 1000 is at the top. PageDown before the loaded rows are placed.
-      await key("\x1b[6~");
-      for (let i = 0; i < 3; i++) await frames();
-      const top = firstLineNumber((await pane.screen()).join("\n"));
-      expect(top).toBeGreaterThan(1000);
+      await pane.press("pagedown");
+      expect(await pane.top()).toBeGreaterThan(1000);
     } finally {
       await pane.destroy();
     }
@@ -2023,7 +1972,7 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
       for (let i = 0; i < 80 && loads === 0; i++) await pane.press("pageup");
       expect(loads).toBe(1);
       await pane.update({ buffer: { name: "#other", messages: lines(0, 300) } });
-      for (let i = 0; i < 3; i++) await pane.press(null);
+      await pane.drain();
       await pane.settle();
       expect((await pane.screen()).join("\n")).toContain("line 299");
     } finally {

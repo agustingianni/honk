@@ -95,10 +95,7 @@ export class SmoothScroll {
     if (this.movedElsewhere()) return this.end();
     this.frame = null;
     const target = this.target();
-    if (this.pending === 0 || !target) {
-      this.stop();
-      return;
-    }
+    if (this.pending === 0 || !target) return void this.stop();
     let rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
     // A step up ends at the top, and at the top there is none. A load of older Lines
     // starts there: ChatPane stops the slide, and slides the rows it still had to go
