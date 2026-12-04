@@ -61,8 +61,14 @@ function extendByCells(renderer: CliRenderer, selection: Selection, pane: Scroll
   const { x, y } = selection.focus;
   const left = Math.trunc(pane.x);
   const right = left + pane.width - 1;
+  const top = Math.trunc(pane.y);
+  // The end is on a row outside the chat, such as the header, or the selection
+  // snaps to whole lines (a triple-click): no step on the row can change the text.
+  if (y < top || y > top + pane.height - 1 || selection.behavior === "line") return false;
   const before = selection.getSelectedText();
-  for (let col = x + step; col >= left && col <= right; col += step) {
+  // A drag may end past the pane, over the scrollbar or a side panel: start inside it.
+  const from = Math.max(left - step, Math.min(right - step, x));
+  for (let col = from + step; col >= left && col <= right; col += step) {
     moveFocus(renderer, pane, col, y);
     if (selection.getSelectedText() !== before) return true;
   }
@@ -155,7 +161,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
   // Copies run one after another, and only the newest one sets the notice: a
   // triple-click copies the word, then the message, and the message must win.
   const queue = useRef(Promise.resolve());
-  // Shift+Up and Shift+Down presses, one after another.
+  // Shift+arrow presses in the chat, one after another.
   const extending = useRef(Promise.resolve());
   const waiting = useRef(false);
 
@@ -191,7 +197,7 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
       if (!selection) return;
       const input = renderer.currentFocusedEditor;
       const inInput = !!input?.hasSelection() && selection.selectedRenderables.includes(input);
-      const step = { up: -1, down: 1, left: -1, right: 1 }[key.name] ?? 0;
+      const step = key.name === "up" || key.name === "left" ? -1 : key.name === "down" || key.name === "right" ? 1 : 0;
       const rows = key.name === "up" || key.name === "down";
       const plainShift = key.shift && !key.ctrl && !key.meta && !key.option;
       if (step && plainShift && !inInput && paneFor(selection)) {

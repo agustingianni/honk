@@ -430,6 +430,16 @@ describe("keys with a selection", () => {
     expect(h.copies.at(-1)).toBe("adds ");
   });
 
+  test("Shift+Right after a triple-click does nothing: the selection is whole lines", async () => {
+    const h = await setup();
+    await h.click(h.cell("waves"), 3);
+    const copies = h.copies.length;
+    await h.shiftArrow("right");
+    await h.shiftArrow("left");
+    expect(h.copies.length).toBe(copies);
+    expect(h.selected()).toBe(true);
+  });
+
   test("Shift+Right at the end of a row does nothing, and stays on the row", async () => {
     const h = await setup();
     await h.drag(h.cell("photo"), h.cell("exe", 2));
