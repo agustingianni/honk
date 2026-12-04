@@ -185,6 +185,7 @@ import {
   nickOf,
   Session,
   type Batch,
+  type IdentifySkipped,
   type Known,
   type Line,
   type Message,
@@ -263,6 +264,13 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
  * take your nick back shows none of them (#469).
  */
 const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
+/** Why the NickServ method did not send your password (#513), as *status says it. */
+const IDENTIFY_SKIPPED: Record<IdentifySkipped, string> = {
+  "not-a-service":
+    "NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.",
+  "not-online": "NickServ is not online, so honk did not send your password. Services may be down: /connect again once they are back.",
+  "no-reply": "The server did not answer honk's WHOIS NickServ, so honk did not send your password.",
+};
 /**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
  * your ID, your server notice modes, the user counts, a SASL login that worked), or a
@@ -1546,6 +1554,8 @@ export class IrcManager {
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
           return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
+        case "identify-skipped":
+          return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", IDENTIFY_SKIPPED[ev.why]));
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":

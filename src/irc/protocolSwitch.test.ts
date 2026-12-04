@@ -471,8 +471,28 @@ test("#51 and #52: through a bouncer, replayed channels say no 'You joined', and
   expect(server().buffers["#other"]).toBeUndefined();
 });
 
+test("#513: a NickServ that is not a network service never gets the password, and *status says why", async () => {
+  await start({ authMethod: "NickServ", password: "pw" }, { irc: (i) => i.join("NickServ", "#services") });
+  await until(() => texts(STATUS_BUFFER).some((t) => t.includes("did not send your password")));
+  expect(texts(STATUS_BUFFER)).toContain(
+    "NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.",
+  );
+  expect(irc.received.some((l) => l.raw.includes("pw"))).toBe(false);
+  // honk's own WHOIS does not show.
+  expect(texts(STATUS_BUFFER).join("\n")).not.toContain("NickServ is");
+  await until(() => received("JOIN").length === 1);
+});
+
 test("#152: NickServ identify goes out after 001, and autojoin waits for 900", async () => {
-  await start({ authMethod: "NickServ", password: "pw" });
+  await start(
+    { authMethod: "NickServ", password: "pw" },
+    {
+      irc: (i) => {
+        i.join("NickServ", "#services");
+        i.setWhoisLines("NickServ", ["313 :is a Network Service"]);
+      },
+    },
+  );
   const identify = await irc.waitFor((l) => l.command === "PRIVMSG" && l.params[0] === "NickServ");
   expect(identify.params[1]).toBe("IDENTIFY goose pw");
   expect(irc.clientList()[0]!.registered).toBe(true);
