@@ -81,8 +81,13 @@ async function setup(
     await act(() => r.mockMouse.drag(from.x, from.y, to.x, to.y));
     await settle();
   };
+  /** Presses Shift+Up or Shift+Down, plus `mods`, and lets the copy settle. */
+  const shiftArrow = async (dir: "up" | "down", mods: { ctrl?: boolean } = {}) => {
+    await act(async () => r.mockInput.pressArrow(dir, { shift: true, ...mods }));
+    await settle();
+  };
   const selected = () => r.renderer.getSelection() !== null;
-  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, selected, notice: () => notice };
+  return { ...r, copies, keys, sent, screen, cell, click, drag, selectInInput, shiftArrow, selected, notice: () => notice };
 }
 
 /** Lets the copy's promise and the notice settle. */
@@ -224,16 +229,12 @@ describe("keys with a selection", () => {
     await h.click(h.cell("colors", 2), 3);
     const line = "0.9.8 adds renderer-wide selection colors";
     expect(h.copies.at(-1)).toBe(line);
-    const press = async (dir: "up" | "down") => {
-      await act(async () => h.mockInput.pressArrow(dir, { shift: true }));
-      await settle();
-    };
-    await press("down");
+    await h.shiftArrow("down");
     expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
-    await press("down");
+    await h.shiftArrow("down");
     // The end stays in the text column, so the time and nick are not copied.
     expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done\nfern waves`);
-    await press("up");
+    await h.shiftArrow("up");
     expect(h.copies.at(-1)).toBe(`${line}\ncafé Привет 🎉 done`);
     expect(h.selected()).toBe(true);
     expect(h.keys).toEqual([]);
@@ -242,8 +243,7 @@ describe("keys with a selection", () => {
   test("after a triple-click on a wrapped message's first row, one Shift+Down adds the next message", async () => {
     const h = await setup();
     await h.click(h.cell("renderer-wide"), 3);
-    await act(async () => h.mockInput.pressArrow("down", { shift: true }));
-    await settle();
+    await h.shiftArrow("down");
     expect(h.copies.at(-1)).toBe("0.9.8 adds renderer-wide selection colors\ncafé Привет 🎉 done");
   });
 
@@ -251,8 +251,7 @@ describe("keys with a selection", () => {
     const h = await setup();
     await h.click(h.cell("photo"), 3);
     const copies = h.copies.length;
-    for (let i = 0; i < 12; i++) await act(async () => h.mockInput.pressArrow("down", { shift: true }));
-    await settle();
+    for (let i = 0; i < 12; i++) await h.shiftArrow("down");
     expect(h.copies.length).toBe(copies);
     expect(h.renderer.getSelection()?.getSelectedText()).toBe("photo\u202Egpj.exe");
     expect(h.keys).toEqual([]);
@@ -261,7 +260,7 @@ describe("keys with a selection", () => {
   test("Ctrl+Shift+Down is not taken: it clears the selection and does its normal job", async () => {
     const h = await setup();
     await h.click(h.cell("waves", 1), 2);
-    await act(async () => h.mockInput.pressArrow("down", { shift: true, ctrl: true }));
+    await h.shiftArrow("down", { ctrl: true });
     expect(h.selected()).toBe(false);
     expect(h.keys).toEqual(["ctrl+down"]);
   });
@@ -270,8 +269,7 @@ describe("keys with a selection", () => {
     const h = await setup();
     await h.drag(h.cell("selection"), h.cell("selection", 4));
     expect(h.copies.at(-1)).toBe("selec");
-    await act(async () => h.mockInput.pressArrow("down", { shift: true }));
-    await settle();
+    await h.shiftArrow("down");
     expect(h.copies.at(-1)).toBe("selection colors\ncafé ");
   });
 
@@ -295,8 +293,7 @@ describe("the input", () => {
   test("Shift+Up with text selected in the input stays in the input", async () => {
     const h = await setup({ inputFocused: true });
     await h.selectInInput(5);
-    await act(async () => h.mockInput.pressArrow("up", { shift: true }));
-    await settle();
+    await h.shiftArrow("up");
     expect(h.copies).toEqual([]);
     // The input still has a selection, so Ctrl+C copies it.
     expect(h.selected()).toBe(true);

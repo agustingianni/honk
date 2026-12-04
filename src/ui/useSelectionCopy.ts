@@ -19,9 +19,14 @@ function isInside(r: Renderable, container: Renderable | null): boolean {
   return false;
 }
 
+/** The renderable drawn at the screen cell (x, y), if any. */
+function renderableAt(renderer: CliRenderer, x: number, y: number): Renderable | undefined {
+  return Renderable.renderablesByNumber.get(renderer.hitTest(x, y));
+}
+
 /** The scroll box around the cell at `at`, such as the chat pane, or null. */
 function scrollBoxAt(renderer: CliRenderer, at: { x: number; y: number }): ScrollBoxRenderable | null {
-  let r: Renderable | null = Renderable.renderablesByNumber.get(renderer.hitTest(at.x, at.y)) ?? null;
+  let r: Renderable | null = renderableAt(renderer, at.x, at.y) ?? null;
   for (; r; r = r.parent) if (r instanceof ScrollBoxRenderable) return r;
   return null;
 }
@@ -38,7 +43,7 @@ function extendByRows(renderer: CliRenderer, selection: Selection, pane: ScrollB
   const bottom = top + pane.height - 1;
   const before = selection.getSelectedText();
   const moveTo = (row: number) => {
-    const under = Renderable.renderablesByNumber.get(renderer.hitTest(x, row)) ?? pane;
+    const under = renderableAt(renderer, x, row) ?? pane;
     // Each update widens the selection's container by one level only. A mouse
     // drag sends many updates; one key sends one, so repeat it until the
     // container holds the row under the new end.
@@ -99,12 +104,12 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
     if (!selection || isUnmovedSelection(selection)) return false;
     const text = clipboardText(selection.getSelectedText());
     if (!text) return false;
-    const done: Promise<void> = (queue.current = queue.current
-      .then(() => copyText(text))
-      .catch((): CopyResult => "failed")
-      .then((result) => {
-        if (queue.current === done) setNotice({ result, chars: [...text].length });
-      }));
+    const done: Promise<void> = (queue.current = queue.current.then(async () => {
+      // Holding Shift+Down copies on each repeat: skip a copy that a newer one replaces.
+      if (queue.current !== done) return;
+      const result = await copyText(text).catch((): CopyResult => "failed");
+      if (queue.current === done) setNotice({ result, chars: [...text].length });
+    }));
     return true;
   }, [renderer, copyText]);
 
@@ -127,13 +132,10 @@ export function useSelectionCopy(copyText: CopyText): Copied | null {
           return;
         }
       }
-      let handled: boolean;
+      let handled = false;
       if (key.ctrl && key.name === "c") handled = copy();
       else if (key.name === "escape") handled = hasText(selection);
-      else {
-        if (inInput) return;
-        handled = false;
-      }
+      else if (inInput) return;
       renderer.clearSelection();
       if (handled) key.stopPropagation();
     };
