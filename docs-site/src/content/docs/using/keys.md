@@ -3,6 +3,15 @@ title: Keys
 description: honk's keys, how to change them, and the Option key on macOS.
 ---
 
+<figure class="clip">
+  <video controls muted loop playsinline preload="none" width="1400" height="820"
+    poster="/honk/clips/omnibox.webp" aria-label="A recording of the omnibox: jumping to #bun, to a DM with alice, back to #honk, and hiding the user list with an action">
+    <source src="/honk/clips/omnibox.webm" type="video/webm">
+    <source src="/honk/clips/omnibox.mp4" type="video/mp4">
+  </video>
+  <figcaption>Ctrl+K, then part of a name: <code>bun</code> for a channel, <code>@ali</code> for a DM, <code>&gt;user list</code> for an action.</figcaption>
+</figure>
+
 | Key | What it does |
 |---|---|
 | Ctrl+K | Open or close the omnibox: switch buffers, join channels, run actions |

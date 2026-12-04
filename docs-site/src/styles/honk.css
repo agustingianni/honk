@@ -40,3 +40,20 @@
 h1#_top {
   font-family: var(--sl-font-mono);
 }
+
+/* A recorded clip: as wide as the text, click to play. */
+figure.clip {
+  margin-block: 1.5rem;
+}
+figure.clip video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: var(--sl-color-black);
+}
+figure.clip figcaption {
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}

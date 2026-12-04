@@ -193,6 +193,30 @@
     text-align: center;
   }
 
+  /* The feature clips: two per row, one on a phone. Each plays when clicked. */
+  .clips {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.5rem 1.25rem;
+    margin: 0;
+  }
+  @media (max-width: 640px) {
+    .clips { grid-template-columns: minmax(0, 1fr); }
+  }
+  .clips figure { margin: 0; }
+  .clips video {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+    background: var(--bg-deep);
+  }
+  .clips figcaption {
+    margin-top: 0.5rem;
+    font-size: 0.85rem;
+    color: var(--fg-muted);
+  }
+
   footer {
     margin-top: 3.5rem;
     padding-top: 1.25rem;
@@ -278,6 +302,42 @@
     <li><strong>Pictures and files, when you ask.</strong> Click an image link to see it in the terminal; nothing downloads before that. Send and receive files over DCC, off by default.</li>
     <li><strong>Settings without a text editor.</strong> Type <code>/settings</code> to change the theme, the join lines, notifications and more, with each setting's help next to it. If you edit the config file instead, a JSON schema lets your editor catch a wrong key, and <code>/reload</code> applies the change.</li>
   </ul>
+
+  <h2>See it work</h2>
+  <div class="clips">
+    <figure>
+      <video controls muted loop playsinline preload="none" width="1400" height="820"
+        poster="clips/omnibox.webp" aria-label="A recording of the omnibox: jumping to a channel, to a DM, and running an action">
+        <source src="clips/omnibox.webm" type="video/webm">
+        <source src="clips/omnibox.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Jump anywhere.</strong> <kbd>Ctrl</kbd>+<kbd>K</kbd> and part of a name. <a href="docs/using/keys/">Keys</a></figcaption>
+    </figure>
+    <figure>
+      <video controls muted loop playsinline preload="none" width="1400" height="820"
+        poster="clips/themes.webp" aria-label="A recording of the theme picker: each theme colors the whole screen as the selection moves">
+        <source src="clips/themes.webm" type="video/webm">
+        <source src="clips/themes.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Try every theme.</strong> Each one shows on the whole screen as you move to it. <a href="docs/config/appearance/#themes">Themes</a></figcaption>
+    </figure>
+    <figure>
+      <video controls muted loop playsinline preload="none" width="1400" height="820"
+        poster="clips/settings.webp" aria-label="A recording of the settings screen: each setting with its help, found by typing and changed with an arrow key">
+        <source src="clips/settings.webm" type="video/webm">
+        <source src="clips/settings.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Settings with their help.</strong> Type <code>/settings</code>, find one, change it. <a href="docs/config/settings/">Settings screen</a></figcaption>
+    </figure>
+    <figure>
+      <video controls muted loop playsinline preload="none" width="1400" height="820"
+        poster="clips/pins.webp" aria-label="A recording of pins: pinning two channels, jumping to each, and hiding the rest">
+        <source src="clips/pins.webm" type="video/webm">
+        <source src="clips/pins.mp4" type="video/mp4">
+      </video>
+      <figcaption><strong>Keep your channels close.</strong> Pin them, jump with <kbd>Alt</kbd>+<kbd>1</kbd>, hide the rest. <a href="docs/using/pins/">Pinned buffers</a></figcaption>
+    </figure>
+  </div>
 
   <h2>Keys</h2>
   <table class="keys">
