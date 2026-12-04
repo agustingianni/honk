@@ -19,7 +19,8 @@ const MAX_NAME = 64;
  *
  * The spec says "blocked" lasts until honk reports again or exits, which is what an
  * unread mention does. It has no kind: a mention may not ask you anything.
- * Rex shows it on the tab and in the session picker (superlogical.com/rex/docs/build/program-status).
+ * Rex keeps it, and marks the tab when its program status tab indicators are on in
+ * its Settings (superlogical.com/rex/docs/build/program-status).
  * Terminals without OSC 7501 ignore it.
  *
  * waitingBuffers takes control characters out of the names: OpenTUI refuses a message
