@@ -685,7 +685,8 @@ export function readConfig(path: string, parsed: Partial<AppConfig>): AppConfig 
         ...(s.passwordCommand ? { passwordCommand: s.passwordCommand } : {}),
         serverPassword: s.serverPassword,
         ...(s.serverPasswordCommand ? { serverPasswordCommand: s.serverPasswordCommand } : {}),
-        authMethod: authMethodOf({ ...s, authMethod }),
+        // Only these keys: a spread would read every key, and the schema test counts reads.
+        authMethod: authMethodOf({ authMethod, password: s.password, passwordCommand: s.passwordCommand }),
         allowPlaintextPassword: s.allowPlaintextPassword === true,
         channels: s.channels ?? [],
         autoConnect: s.autoConnect ?? true,
