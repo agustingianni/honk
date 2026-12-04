@@ -115,12 +115,12 @@ test.each([
   ["HTTP/1.1 503 Service Unavailable", "the proxy could not connect to the server: nothing listens on that port, the server refused it, or the proxy can't find the host (HTTP 503)"],
   ["HTTP/1.1 504 Gateway Timeout", "the proxy's connection timed out (HTTP 504)"],
   // An answer honk has no words for: the proxy's own reason, as tinyproxy answers for a
-  // server it can't reach, and Privoxy for a host it can't find. Only printable ASCII,
-  // with no terminal escape code, and at most 60 characters.
+  // server it can't reach, and Privoxy for a host it can't find. Cleaned as honk cleans
+  // other text from the network (safeText.ts), and cut at 60 characters.
   ["HTTP/1.1 500 Unable to connect", "the proxy did not connect to the server (HTTP 500 Unable to connect)"],
   ["HTTP/1.1 404 No such domain", "the proxy did not connect to the server (HTTP 404 No such domain)"],
-  ["HTTP/1.1 418 \x1b[31mI'm a teapot\x1b[0m\x07", "the proxy did not connect to the server (HTTP 418 I'm a teapot)"],
-  [`HTTP/1.1 599 ${"x".repeat(100)}`, `the proxy did not connect to the server (HTTP 599 ${"x".repeat(60)})`],
+  ["HTTP/1.1 418 \x1b]52;c;aGk=\x07I'm a \u202eteapot", "the proxy did not connect to the server (HTTP 418 ]52;c;aGk=I'm a teapot)"],
+  [`HTTP/1.1 599 ${"x".repeat(100)}`, `the proxy did not connect to the server (HTTP 599 ${"x".repeat(57)}...)`],
   ["HTTP/1.1 599", "the proxy did not connect to the server (HTTP 599)"],
   ["SSH-2.0-OpenSSH_9.6", "the proxy does not speak HTTP"],
   ["HTTP/1.1 2000 OK", "the proxy does not speak HTTP"],

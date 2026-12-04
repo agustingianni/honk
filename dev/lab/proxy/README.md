@@ -26,6 +26,7 @@ run at once.
 |                   | `127.0.0.1:17304`  | the same gost as an HTTP proxy, `-L http://:8080` |
 |                   | `127.0.0.1:17305`  | and with a login, user `alice`, password `s3cret` |
 | `3proxy`          | `127.0.0.1:17303`  | 3proxy, emulated on arm64 (amd64 image only)    |
+|                   | `127.0.0.1:17318`  | the same 3proxy as an HTTP proxy, `proxy -46`   |
 | `squid`           | `127.0.0.1:17310`  | Squid 6 as installed: CONNECT only to port 443  |
 | `squid-open`      | `127.0.0.1:17311`, `[::1]:17322` | Squid with the IRC ports in `SSL_ports` |
 | `squid-auth`      | `127.0.0.1:17312`  | `squid-open` with user `alice`, password `s3cret` |
@@ -34,7 +35,6 @@ run at once.
 | `tinyproxy-auth`  | `127.0.0.1:17315`  | tinyproxy with user `alice`, password `s3cret`  |
 | `privoxy`         | `127.0.0.1:17316`  | Privoxy 3.0 as installed: any port              |
 | `privoxy-tor`     | `127.0.0.1:17317`  | Privoxy with `forward-socks5t / tor:9050 .`     |
-| `3proxy-http`     | `127.0.0.1:17318`  | 3proxy's HTTP proxy, `proxy -46`                |
 | `apache`          | `127.0.0.1:17319`  | Apache 2.4 `mod_proxy_connect`: only 443 and 563 |
 | `apache-open`     | `127.0.0.1:17320`  | Apache with `AllowCONNECT` for the IRC ports     |
 | `mitmproxy`       | `127.0.0.1:17321`  | mitmproxy 10, which reads TLS as some company proxies do |
@@ -92,7 +92,7 @@ The cases, for Dante, microsocks, `ssh -D`, shadowsocks, Xray, gost and 3proxy:
   a pin, and an STS upgrade;
 - a closed port, in plain text and with TLS, and an unknown host behind the proxy.
 
-The HTTP proxies (gost, `squid-open`, `tinyproxy`, `privoxy`, `3proxy-http`,
+The HTTP proxies (gost, `squid-open`, `tinyproxy`, `privoxy`, 3proxy,
 `apache-open`) get the same cases with `http://`, but the `socks5://` ones,
 since an HTTP proxy always gets the host name. Their "address" cases send the
 address in the CONNECT. Also for HTTP:
@@ -100,8 +100,8 @@ address in the CONNECT. Also for HTTP:
 - the password cases for gost, `squid-auth` and `tinyproxy-auth`;
 - Squid, tinyproxy with Debian's ports and Apache as installed refuse
   CONNECT to 6697, and honk says that many proxies allow only port 443;
-- a proxy on `[::1]`, one that is down, one that never answers, and a
-  server's own `http://` proxy over the top-level one;
+- a proxy on `[::1]`, one that is down, and a server's own `http://` proxy
+  over the top-level one;
 - mitmproxy: TLS through it is a certificate error, and a pin does not match.
   There is no plain-text case: mitmproxy reads a tunnel as HTTP or TLS, so
   IRC in plain text stalls in it;

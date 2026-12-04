@@ -100,7 +100,8 @@ services:
     platform: linux/amd64
     volumes: ["./3proxy/3proxy.cfg:/usr/local/3proxy/conf/3proxy.cfg:ro"]
     networks: [irc, out]
-    ports: ["127.0.0.1:17303:1080"]
+    # SOCKS5 on 1080, HTTP on 8080 (#516).
+    ports: ["127.0.0.1:17303:1080", "127.0.0.1:17318:8080"]
   # Common HTTP proxies (#516), as installed and opened for IRC. See README.md.
   squid:
     build: ./squid
@@ -140,12 +141,6 @@ services:
     depends_on: [tor]
     networks: [irc, out]
     ports: ["127.0.0.1:17317:8118"]
-  3proxy-http:
-    image: 3proxy/3proxy:0.9.4
-    platform: linux/amd64
-    volumes: ["./3proxy/3proxy-http.cfg:/usr/local/3proxy/conf/3proxy.cfg:ro"]
-    networks: [irc, out]
-    ports: ["127.0.0.1:17318:8080"]
   apache:
     build: ./apache
     networks: [irc, out]
