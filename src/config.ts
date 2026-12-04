@@ -513,6 +513,10 @@ function readConfigFile(path: string): AppConfig | null {
   if (linkCommand !== undefined && linkCommand !== false) {
     checkCommand(path, "linkCommand", '["/usr/bin/open", "-a", "Safari"]', linkCommand, ", or false");
   }
+  const sendTyping = parsed.sendTyping ?? undefined;
+  if (sendTyping !== undefined && typeof sendTyping !== "boolean") {
+    throw new ConfigError(`${path}: "sendTyping" must be true or false, not ${JSON.stringify(sendTyping)}`);
+  }
   const timestamps = parsed.timestamps ?? undefined;
   if (timestamps !== undefined && typeof timestamps !== "string") {
     throw new ConfigError(
@@ -603,6 +607,7 @@ function readConfigFile(path: string): AppConfig | null {
     countBotUnread,
     ctcpTime,
     linkCommand,
+    sendTyping,
     timestamps,
     nickColumnMax,
     pasteConfirmLines,

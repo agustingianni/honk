@@ -88,18 +88,74 @@ services:
     volumes: ["./xray/config.json:/usr/local/etc/xray/config.json:ro"]
     networks: [irc, out]
     ports: ["127.0.0.1:17301:1080"]
+  # gost speaks SOCKS5 on 1080, and HTTP CONNECT on 8080 and with a login on 8081 (#516).
   gost:
     image: gogost/gost:3.0.0
-    command: ["-L", "socks5://:1080"]
+    command: ["-L", "socks5://:1080", "-L", "http://:8080", "-L", "http://alice:s3cret@:8081"]
     networks: [irc, out]
-    ports: ["127.0.0.1:17302:1080"]
+    ports: ["127.0.0.1:17302:1080", "127.0.0.1:17304:8080", "127.0.0.1:17305:8081"]
   # Only an amd64 image: it runs emulated on arm64.
   3proxy:
     image: 3proxy/3proxy:0.9.4
     platform: linux/amd64
     volumes: ["./3proxy/3proxy.cfg:/usr/local/3proxy/conf/3proxy.cfg:ro"]
     networks: [irc, out]
-    ports: ["127.0.0.1:17303:1080"]
+    # SOCKS5 on 1080, HTTP on 8080 (#516).
+    ports: ["127.0.0.1:17303:1080", "127.0.0.1:17318:8080"]
+  # Common HTTP proxies (#516), as installed and opened for IRC. See README.md.
+  squid:
+    build: ./squid
+    networks: [irc, out]
+    ports: ["127.0.0.1:17310:3128"]
+  squid-open:
+    build: ./squid
+    command: ["squid", "-N", "-f", "/etc/squid/squid-open.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17311:3128", "[::1]:17322:3128"]
+  squid-auth:
+    build: ./squid
+    command: ["squid", "-N", "-f", "/etc/squid/squid-auth.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17312:3128"]
+  tinyproxy:
+    build: ./tinyproxy
+    networks: [irc, out]
+    ports: ["127.0.0.1:17313:8888"]
+  tinyproxy-443:
+    build: ./tinyproxy
+    command: ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy-443.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17314:8888"]
+  tinyproxy-auth:
+    build: ./tinyproxy
+    command: ["tinyproxy", "-d", "-c", "/etc/tinyproxy/tinyproxy-auth.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17315:8888"]
+  privoxy:
+    build: ./privoxy
+    networks: [irc, out]
+    ports: ["127.0.0.1:17316:8118"]
+  privoxy-tor:
+    build: ./privoxy
+    command: ["privoxy", "--no-daemon", "--user", "privoxy", "/etc/privoxy/config-tor"]
+    depends_on: [tor]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17317:8118"]
+  apache:
+    build: ./apache
+    networks: [irc, out]
+    ports: ["127.0.0.1:17319:8080"]
+  apache-open:
+    build: ./apache
+    command: ["httpd", "-DFOREGROUND", "-f", "/usr/local/apache2/conf/proxy-open.conf"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17320:8080"]
+  # Reads TLS, as some company proxies do: honk must refuse its certificate.
+  mitmproxy:
+    image: mitmproxy/mitmproxy:10.4.2
+    command: ["mitmdump", "--listen-port", "8080", "--set", "ssl_insecure=true"]
+    networks: [irc, out]
+    ports: ["127.0.0.1:17321:8080"]
   tor:
     build: ./tor
     networks: [irc, out]

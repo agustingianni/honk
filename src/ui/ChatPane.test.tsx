@@ -2019,3 +2019,78 @@ describe("a long Buffer draws only the rows near the screen (#510)", () => {
     }
   });
 });
+
+describe("who is typing (#190)", () => {
+  /** The input row of the pane: the one with the prompt. */
+  const inputRow = (frame: string) => frame.split("\n").find((row) => row.includes("test/#honk"))!;
+
+  test("shows at the right end of the input row", async () => {
+    const pane = await renderPane({ typing: ["alice"] }, 60);
+    try {
+      const row = inputRow(pane.captureCharFrame());
+      expect(row.trimEnd()).toEndWith("alice is typing");
+      // The input bar's right padding.
+      expect(row.length - row.trimEnd().length).toBe(2);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test.each([
+    [["alice", "bob"], "alice and bob are typing"],
+    [["alice", "bob", "carol"], "alice, bob and carol are typing"],
+    [["alice", "bob", "carol", "dave"], "4 people are typing"],
+  ])("%j: %s", async (typing, text) => {
+    const pane = await renderPane({ typing }, 70);
+    try {
+      expect(inputRow(pane.captureCharFrame()).trimEnd()).toEndWith(text);
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("hides when the text you type reaches it, and comes back when there is room", async () => {
+    const pane = await renderPane({ typing: ["alice"] }, 60, { inputFocused: true });
+    try {
+      // 60 cells less the padding (2 + 2), the prompt "test/#honk > " (13), the line (15)
+      // and the cursor (1) leave 27 for the text.
+      await act(async () => pane.mockInput.typeText("x".repeat(27)));
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).toContain("alice is typing");
+      await act(async () => pane.mockInput.typeText("x"));
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).not.toContain("alice is typing");
+      await act(async () => pane.mockInput.pressBackspace());
+      await pane.renderOnce();
+      expect(inputRow(pane.captureCharFrame())).toContain("alice is typing");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("in a narrow pane, it takes the place of the placeholder, and the prompt stays whole (live test)", async () => {
+    // As on the lab: "HonkLab/#typing" in a chat column of 50 cells.
+    const pane = await renderPane({ name: "#typing", typing: ["bob"] }, 50, {}, { name: "HonkLab" });
+    try {
+      const row = pane.captureCharFrame().split("\n").find((r) => r.includes("HonkLab/#typing"))!;
+      expect(row).toContain(`HonkLab/#typing ${glyphs.prompt} `);
+      expect(row.trimEnd()).toEndWith("bob is typing");
+      expect(row).not.toContain("/help");
+    } finally {
+      pane.destroy();
+    }
+  });
+
+  test("onTyped gets each change you type, and not the input cleared by Enter", async () => {
+    const typed: string[] = [];
+    const pane = await renderPane({}, 60, { inputFocused: true, onTyped: (text) => void typed.push(text) });
+    try {
+      await act(async () => pane.mockInput.typeText("hi"));
+      await act(async () => pane.mockInput.pressBackspace());
+      await act(async () => pane.mockInput.pressEnter());
+      expect(typed).toEqual(["h", "hi", "h"]);
+    } finally {
+      pane.destroy();
+    }
+  });
+});

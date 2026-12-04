@@ -857,7 +857,23 @@ password itself never goes to the server, and the server proves that it knows
 your password too; when that proof is wrong, honk stops and does not try PLAIN.
 When the server refuses SCRAM (an account may have no SCRAM key yet), honk
 tries PLAIN once on the same connection, if the server lists it.
-`scram` uses SCRAM only, and stops on a server without it. `authMethod`
+`scram` uses SCRAM only, and stops on a server without it. `NickServ` sends
+`/msg NickServ IDENTIFY <account> <password>` after the server welcomes you,
+but first asks `WHOIS NickServ`. The password goes only when the reply says
+NickServ is a network service (313, or 310 on ngIRCd). While services are down, anyone can take
+the nick NickServ; then honk keeps the password and says why in *status:
+
+```
+NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.
+```
+
+Atheme hides the 313 of its clients on UnrealIRCd, and on InspIRCd with the
+hideoper module, so on those networks the NickServ method never sends the
+password. Use `sasl` there, which Atheme supports. When a server you log in to
+with `NickServ` offers SASL with PLAIN or SCRAM, *status suggests `sasl` once
+per run, except behind a bouncer, whose SASL logs you in to the bouncer.
+
+`authMethod`
 `sasl`, `scram` or `NickServ` without a `password` or `passwordCommand` (in the config, or from
 `--server host --password`) is an error, because honk would connect without
 logging in. `--password` keeps the server's `authMethod`; `--sasl` switches it
@@ -1000,8 +1016,9 @@ renaming the server would start a new log for it.
 
 ### Proxy and Tor
 
-honk can connect through a SOCKS5 proxy, such as Tor. It is tested with Tor,
-`ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray, gost and 3proxy.
+honk can connect through a SOCKS5 proxy, such as Tor, or an HTTP proxy. It is
+tested with Tor, `ssh -D`, Dante, microsocks, shadowsocks (`ss-local`), Xray,
+gost and 3proxy, and with gost as an HTTP proxy.
 Set `proxy` at the top level for every server, or on one server; a server's own
 `proxy` wins:
 
@@ -1024,9 +1041,16 @@ Set `proxy` at the top level for every server, or on one server; a server's own
 - `socks5h://alice:s3cret@proxy.example:1080` logs in to the proxy with that
   user name and password (RFC 1929). Write a `@` or `:` in them as `%40` or `%3A`.
   Without a port, honk uses 1080. Tor listens on 9050.
+- `http://proxy.example:3128` asks an HTTP proxy to connect, with `CONNECT`.
+  The proxy gets the host name, as with `socks5h://`. A user name and password,
+  as in `http://alice:s3cret@proxy.example:3128`, go to the proxy as a `Basic`
+  login; a `:` can go in the password, not in the user name. Without a port,
+  honk uses 80. Squid allows `CONNECT` only to port 443 unless its config says more,
+  so honk says "the proxy's rules do not allow this connection (HTTP 403)" for
+  port 6697. honk does not speak TLS to the proxy itself: `https://` is an error.
 
-Without a user name in the URL, honk sends one of its own for each server, such
-as `honk-libera` for the server with the `id` "libera". Tor puts connections
+Without a user name in a `socks5://` or `socks5h://` URL, honk sends one of its
+own for each server, such as `honk-libera` for the server with the `id` "libera". Tor puts connections
 with different user names on different circuits, so the Tor exit, or someone
 who watches it, can't link your nick on one network to your nick on another.
 It costs Tor about one second, once per server. Other proxies, such as Dante,
@@ -1057,9 +1081,10 @@ SocksPort 9050 ExtendedErrors
 Through a proxy, honk can't see the server's address, so it counts as public:
 honk sends a password without TLS only with `"allowPlaintextPassword": true`,
 also to a `.onion` host. A `/reload` with a new `proxy` connects again through
-it. Only the IRC connections go through the proxy. An image preview and a DCC
-connection still go straight from your machine, and show your IP address. honk
-makes neither until you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
+it. An image preview goes through the proxy of the server whose buffer is on
+screen, see [Image previews](#image-previews). A DCC connection still goes
+straight from your machine, and shows your IP address. honk makes none until
+you ask for it (see [What honk tells other people](#what-honk-tells-other-people)).
 A clicked link opens in your normal browser, outside the proxy.
 `linkCommand` (see [Clicked links](#clicked-links)) opens links with another
 program. Click a test link once to check that it opens there.
@@ -1873,6 +1898,41 @@ refuse it: NAT, a bouncer or IPv6 make that normal, and a cloak such as
 honk does not support DCC RESUME, receiving with passive DCC (an offer with
 port 0), or encrypted DCC (SSEND, SCHAT).
 
+### Typing
+
+When someone in a channel or DM types, and their client sends typing notices
+(Goguma, gamja and senpai do), honk shows it at the right end of the input
+line, dimmed:
+
+```
+  libera/#honk > hello wor_              alice is typing
+```
+
+The text you type comes first: when it reaches the notice, the notice hides
+until there is room again. A notice shows for 6 seconds after the last
+"typing" from that person, or 30 seconds after "paused", and goes away at once
+when they send their message, stop, leave or quit.
+
+honk sends no typing notices of its own unless you add this to the top level
+of the config file:
+
+```json
+{ "sendTyping": true, "servers": [] }
+```
+
+Then honk tells the channel or DM you type in that you are typing, at most
+once every 3 seconds, and that you stopped when you clear the input without
+sending. It tells nothing while you type a slash command other than `/me`.
+Changing the key needs a restart of honk.
+
+honk sends typing notices only to a server with the `message-tags` and
+`labeled-response` capabilities whose `CLIENTTAGDENY` does not block `+typing`,
+such as Ergo, InspIRCd, UnrealIRCd and soju. Libera.Chat blocks them. The
+label tells honk which error answers a notice: a server refuses one as it
+refuses a message (alice left, or you have no voice in a `+m` channel). honk
+shows no such error, and sends that channel or DM no more notices until you
+send it a message.
+
 ### What honk tells other people
 
 A feature that tells other people something about you is off by default, and
@@ -1883,7 +1943,7 @@ one key turns it on ([ADR 0007](docs/adr/0007-features-that-tell-others-about-yo
 | VERSION    | honk's version and website, nothing about your OS        | `"ctcpReplies": false` turns all CTCP replies off |
 | PING       | your own text back                                       | `"ctcpReplies": false`                      |
 | TIME       | the time in UTC; your local time only with the key       | `"ctcpTime": "local"`                       |
-| Typing     | nothing: honk sends no typing notices                    | none yet                                    |
+| Typing     | nothing; with the key, that you are typing in a channel or DM, and when you stop | `"sendTyping": true`         |
 | DCC        | nothing: offers are ignored and you can't send, unless the key is set; then your IP address to whoever you accept from or send to | `"dcc": { "enabled": true }` |
 | Realname   | `realname` from your config, or your nick                | `realname` on each server                   |
 | Images     | nothing until you click an image link or type /preview; then the image's server sees your IP address | `"images": { "preview": "off" }` |
@@ -1917,6 +1977,18 @@ no request at all, add this to the top level of the config file:
 ```json
 { "images": { "preview": "off" }, "servers": [] }
 ```
+
+With a `proxy` set (see [Proxy and Tor](#proxy-and-tor)), a preview loads
+through the proxy of the server whose buffer is on screen, so the image host
+sees the proxy's address, not yours. Through Tor, previews use a circuit of
+their own, apart from the IRC connection's, so the image host can't match your
+click to it. With `socks5h://` or `http://`, the proxy looks up the image host's name, and
+honk can't check where that name points: it still refuses an address in the
+link and local names such as `localhost` or `router.lan`, but the rest is up to
+the proxy. Tor refuses private addresses by itself; an `ssh -D` proxy reaches
+the network of the machine it runs on. For a `.onion` server, previews are
+always off, and the placeholder line says so: you did not choose to load
+anything from the open web.
 
 `"protocol"` picks how the image is drawn: `"auto"` (the default) uses Kitty
 graphics or Sixel when the terminal has them, and Unicode half blocks

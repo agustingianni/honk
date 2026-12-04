@@ -30,7 +30,7 @@ import { type Action, matches, pinFor } from "./keys.ts";
 import { cameAfterLeader, startLeader, stopLeader } from "./ui/leader.ts";
 import { useKeys } from "./ui/useKeys.ts";
 import type { AppDisplay, ChatMessage, ImageProtocol } from "./types.ts";
-import type { FetchedImage } from "./images/fetchImage.ts";
+import type { FetchedImage, PreviewProxy } from "./images/fetchImage.ts";
 import {
   ImageOverlay,
   ImagePreviewProvider,
@@ -73,8 +73,8 @@ interface AppProps {
    * a click on a link opens nothing, and the terminal's own Cmd+click is left.
    */
   openLink?: (href: string) => void;
-  /** Downloads an image for the preview. For tests: the real download when left out. */
-  loadImage?: (href: string, signal: AbortSignal) => Promise<FetchedImage>;
+  /** Downloads an image for the preview, through `proxy` if set. For tests: the real download when left out. */
+  loadImage?: (href: string, signal: AbortSignal, proxy?: PreviewProxy) => Promise<FetchedImage>;
 }
 
 /**
@@ -137,7 +137,8 @@ export function App({
   const [hit, setHit] = useState<HitOpen | null>(null);
   // The image link shown in the preview overlay. Nothing is downloaded until this is set.
   // `ask`: honk picked the link (Ctrl+O, /preview alone), so the box asks before it loads.
-  const [preview, setPreview] = useState<{ href: string; ask: boolean } | null>(null);
+  // `proxy`: the proxy of the Server the link came from, so the image loads through it (#512).
+  const [preview, setPreview] = useState<{ href: string; ask: boolean; proxy?: PreviewProxy } | null>(null);
   const previewOpen = preview !== null;
   const previewsOn = imageProtocol !== undefined;
   // The Lines of the Buffer on screen, for Ctrl+O. Set while rendering, below.
@@ -145,12 +146,18 @@ export function App({
   /**
    * /preview, Ctrl+O and a click on a placeholder: shows `href`, or the newest image link
    * here. The newest link may be anyone's, such as a flooder's, so the box then shows its
-   * name and host and loads it only after Enter.
+   * name and host and loads it only after Enter. The link belongs to the Server on screen:
+   * the image loads through its proxy, and never for an onion (#512).
    */
   const openPreview = useCallback(
     (href?: string) => {
       if (!previewsOn) {
         manager.addNoticeHere(PREVIEWS_OFF_TEXT);
+        return;
+      }
+      const route = manager.previewRoute(manager.getSnapshot().active?.serverId);
+      if (route.kind === "off") {
+        manager.addNoticeHere(route.why);
         return;
       }
       const shown = href ?? newestImageLink(activeMessages.current);
@@ -160,7 +167,7 @@ export function App({
       }
       // The omnibox would still take keys under the box.
       setOmnibox(null);
-      setPreview({ href: shown, ask: href === undefined });
+      setPreview({ href: shown, ask: href === undefined, proxy: route.proxy });
     },
     [manager, previewsOn],
   );
@@ -349,6 +356,7 @@ export function App({
     setHit(null);
     openOmnibox({ search: hit.query, hitId: hit.hitId });
   }, [hit, openOmnibox]);
+  const typed = useCallback((text: string) => manager.typed(text), [manager]);
   const pasteLines = useCallback(
     (lines: string[]) => {
       setHit(null);
@@ -502,6 +510,8 @@ export function App({
     [jumpHere, jump, closeHit],
   );
   const activeServerId = activeServer?.id;
+  // An onion Server: its placeholders say that previews are off there (#512).
+  const previewsOffHere = previewsOn && manager.previewRoute(activeServerId).kind === "off";
   const selectUser = useCallback(
     (nick: string) => {
       if (activeServerId) manager.openDm(activeServerId, nick);
@@ -580,7 +590,7 @@ export function App({
   return (
     <ThemeVersion.Provider value={themeVersion}>
       <Compact.Provider value={isCompact(density, height)}>
-      <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse}>
+      <ImagePreviewProvider open={previewsOn ? openPreview : undefined} mouse={mouse} offHere={previewsOffHere}>
       <box
         flexDirection="column"
         width="100%"
@@ -636,6 +646,7 @@ export function App({
                 paneWidth={chatWidth}
                 onSubmit={submit}
                 onPasteLines={pasteLines}
+                onTyped={typed}
                 confirmPaste={confirmPaste}
                 onSelectUser={selectUser}
                 onNickMenu={nickMenu}
@@ -728,6 +739,7 @@ export function App({
             screenWidth={width}
             screenHeight={height}
             onClose={closePreview}
+            proxy={preview.proxy}
           />
         )}
       </box>

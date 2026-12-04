@@ -1,5 +1,6 @@
 import { ConfigError, defaultNick, type LoadedConfig, readReloadable, sameHost, serversFor } from "../config.ts";
 import { hostPort, mergeChannels, resolvePort, type ConnectTarget } from "../connectTarget.ts";
+import { type PreviewRoute, previewRoute } from "../images/previewRoute.ts";
 import type {
   ActiveBuffer,
   BufferKind,
@@ -30,9 +31,11 @@ import {
   isDccName,
   isUserSender,
   parseCasemapping,
+  routeLine,
   sameNick,
   STATUS_BUFFER,
 } from "./names.ts";
+import { systemClock } from "../clock.ts";
 import type { MentionEvent } from "../notify.ts";
 import { Demo, demoServers } from "./demoMode.ts";
 import { Commands, cutNote, notConnectedText } from "./slashCommands.ts";
@@ -74,6 +77,8 @@ import {
 } from "./history.ts";
 import { Membership, splitOf } from "./membership.ts";
 import { Redactions } from "./redaction.ts";
+import { Typing, isTypingState } from "./typing.ts";
+import { ClientTagSender } from "./clientTags.ts";
 import { type ChannelList, ChannelLists } from "./channelList.ts";
 import type { ChannelListStore } from "./channelListStore.ts";
 import { DELIVERY_TIMEOUT_MS } from "./delivery.ts";
@@ -185,7 +190,9 @@ import {
   nickOf,
   Session,
   type Batch,
+  type IdentifySkipped,
   type Known,
+  type ViewOf,
   type Line,
   type Message,
   type ProtocolEvent,
@@ -263,6 +270,16 @@ const LOGIN_NUMERICS = new Set(["432", "433", "436", "437", "464", "465"]);
  * take your nick back shows none of them (#469).
  */
 const NICK_REFUSALS = new Set(["432", "433", "435", "436", "437", "438", "447"]);
+/** For the NickServ method on a server that offers SASL (see hintSasl). */
+const SASL_HINT =
+  'This server supports SASL, which never sends your password to the nick NickServ. To use it, set "authMethod": "sasl" for this server in your config file (type /save first if the server is not in it yet).';
+/** Why the NickServ method did not send your password (#513), as *status says it. */
+const IDENTIFY_SKIPPED: Record<IdentifySkipped, string> = {
+  "not-a-service":
+    "NickServ does not show as a network service in WHOIS, so honk did not send your password: while services are down, anyone can take the nick. If you trust it, log in with /msg NickServ IDENTIFY.",
+  "not-online": "NickServ is not online, so honk did not send your password. Services may be down: /connect again once they are back.",
+  "no-reply": "The server did not answer honk's WHOIS NickServ, so honk did not send your password.",
+};
 /**
  * Replies honk has no words for and shows nothing for: a login sends them (001 to 004,
  * your ID, your server notice modes, the user counts, a SASL login that worked), or a
@@ -276,6 +293,8 @@ const QUIET_NUMERICS: ReadonlySet<string> = new Set([
 
 interface ServerControl {
   manualDisconnect: boolean;
+  /** The SASL hint for the NickServ method showed in this run (see hintSasl). */
+  saslHinted: boolean;
   /** Called once at the next login: set for a server picked on the welcome screen. See runFromWelcome. */
   afterLogin?: () => void;
   /**
@@ -400,6 +419,7 @@ interface ClosedServer {
 function createControl(): ServerControl {
   return {
     manualDisconnect: false,
+    saslHinted: false,
     stayOff: false,
     fatalError: false,
     registered: false,
@@ -626,6 +646,14 @@ export class IrcManager {
     log: (serverId, line) => this.logRecorder?.redact(serverId, line),
     emit: () => this.emit(),
   });
+  /** Who is typing in each Buffer, and your own typing notices. See typing.ts. */
+  private readonly typing: Typing;
+  /** The "sendTyping" of the config: honk sends typing notices only when true. */
+  private readonly sendTyping: boolean;
+  /** Your client-only tags, such as typing notices, and the server's answers. See clientTags.ts. */
+  private readonly clientTags = new ClientTagSender(
+    (serverId, target, tags) => this.liveSession(serverId)?.send("TAGMSG", [target], { tags, lane: "background" }) ?? false,
+  );
   /** The channel list of each Server, from LIST, for the Channel list picker. See channelList.ts. */
   private readonly channelLists: ChannelLists;
   /** JOIN, PART, QUIT, KICK, NICK, MODE, the topic and NAMES. See membership.ts. */
@@ -654,7 +682,7 @@ export class IrcManager {
     renameBuffer: (serverId, from, to) => this.renameBuffer(serverId, from, to),
     spoke: (serverId, nick) => this.forgetAwayShown(serverId, nick),
     takeEcho: (serverId, target, part, tags) => this.outbox.echo(serverId, target, part, tags),
-    statusmsg: (serverId) => this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG,
+    statusmsg: (serverId) => this.statusmsgOf(serverId),
     isBot: (serverId, nick) => this.conns.get(serverId)?.users.isBot(nick) === true,
     isMentionIn: (serverId, target, text) => this.isMentionIn(serverId, target, text),
   });
@@ -792,6 +820,8 @@ export class IrcManager {
       highlights?: readonly string[];
       /** The "countBotUnread" of the config; true when unset. */
       countBotUnread?: boolean;
+      /** The "sendTyping" of the config: honk sends typing notices only when true. */
+      sendTyping?: boolean;
       /** The "dcc" settings of the config; none keeps DCC off. */
       dcc?: DccSettings;
       /** Shorter DCC timeouts, for tests. */
@@ -815,6 +845,17 @@ export class IrcManager {
     this.onReload = options.onReload;
     this.highlights = options.highlights ?? [];
     this.countBotUnread = options.countBotUnread ?? true;
+    this.sendTyping = options.sendTyping === true;
+    this.typing = new Typing(
+      {
+        server: (serverId) => this.servers.get(serverId),
+        canSend: (serverId) => this.sendTyping && this.tagGoesThrough(serverId, "typing"),
+        send: (serverId, target, state) =>
+          this.clientTags.send(serverId, target, { "+typing": state }, () => this.typing.refused(serverId, target)),
+        emit: () => this.emit(),
+      },
+      systemClock,
+    );
     this.channelLists = new ChannelLists(
       {
         sendList: (serverId, args) => void this.liveSession(serverId)?.send("LIST", [...args]),
@@ -1388,6 +1429,7 @@ export class IrcManager {
     stopOnConnect(ctrl);
     ctrl.linkUp = false;
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
 
     let conn = this.conns.get(serverId);
     // A Session keeps its login. A /connect with another nick needs a new one. Else the
@@ -1493,6 +1535,7 @@ export class IrcManager {
     ctrl.linkUp = false;
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
 
     const conn = this.conns.get(serverId);
     // Sends QUIT when registered. The Session stays, with the channels to rejoin and
@@ -1547,6 +1590,8 @@ export class IrcManager {
           return this.onReady(serverId, conn, ev.restored);
         case "nick-retry":
           return this.onNickRetry(serverId, conn, ev.tried, ev.next, ev.numeric);
+        case "identify-skipped":
+          return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", IDENTIFY_SKIPPED[ev.why]));
         case "too-long":
           return this.onTooLong(serverId, conn);
         case "sent":
@@ -1684,6 +1729,7 @@ export class IrcManager {
     stopOnConnect(ctrl);
     this.forgetPendingRequests(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
     conn.users.clear();
 
     if (st.kind === "stopped") {
@@ -1826,10 +1872,23 @@ export class IrcManager {
         makeMessage("system", `Rejoined ${restored.join(", ")} (restored by the bouncer).`),
       );
     }
+    this.hintSasl(serverId, conn);
     this.autojoin(serverId, conn, restored);
     this.askMissedDms(serverId, conn.session);
     this.restoreAway(serverId, conn.session);
     this.startMonitor(serverId, conn);
+  }
+
+  /**
+   * The NickServ method on a server where "authMethod": "sasl" could log in (see
+   * Session.offersSaslMethod): says once per run that SASL never sends the password to
+   * a nick (#513).
+   */
+  private hintSasl(serverId: string, conn: Connection): void {
+    const ctrl = this.getControl(serverId);
+    if (ctrl.saslHinted || conn.config.authMethod !== "NickServ" || !conn.session.offersSaslMethod) return;
+    ctrl.saslHinted = true;
+    this.pushMessage(serverId, STATUS_BUFFER, makeMessage("system", SASL_HINT));
   }
 
   /**
@@ -2039,6 +2098,12 @@ export class IrcManager {
     if (this.logRecorder && !line.batch && line.timeFromServer) {
       if (line.time > (ctrl.newestServerTime ?? 0)) ctrl.newestServerTime = line.time;
     }
+    // The server's answer to one of your client tags, such as a 404 for a typing notice
+    // in a +m channel, shows nothing (ClientTagSender.answered).
+    if (this.clientTags.waitsForAnswers) {
+      const label = labelOf(msg.tags, line.batch);
+      if (label !== undefined && this.clientTags.answered(label, msg.command)) return;
+    }
     // A deleted Line. One in History comes at the end of its batch (History.batchEnd).
     if (msg.command === "REDACT") {
       if (!ev.history) this.redactions.redact(serverId, line);
@@ -2099,7 +2164,8 @@ export class IrcManager {
           if (fresh && !this.hidingLine && isCtcpToMe(v, ev.ctx)) this.dcc.offer(serverId, msg.source ?? v.from, v.ctcp.text);
           return;
         }
-        return this.chat.privmsg(serverId, v, tags);
+        this.chat.privmsg(serverId, v, tags);
+        return this.typingEnds(serverId, v.from, v.target);
       case "notice":
         // A CTCP reply, such as to /ping. See ctcpQueries.ts. One a bouncer plays back is old.
         if (v.ctcp) {
@@ -2111,15 +2177,20 @@ export class IrcManager {
         }
         // A NOTICE from the server itself about a running LIST belongs to the Channel list.
         if (!isUserSender(v.from) && this.channelLists.notice(serverId, v.text)) return;
-        return this.chat.notice(serverId, v, tags);
+        this.chat.notice(serverId, v, tags);
+        return this.typingEnds(serverId, v.from, v.target);
+      case "tagmsg":
+        return this.onTagmsg(serverId, v, msg.tags, fresh);
       case "join":
         // Only a Bouncer replays our JOINs (#51). A direct server's JOIN is a real one.
         this.membership.join(serverId, conn.users, v, tags, ev.replayed && ev.ctx.isBouncer, splitOf(line));
         if (fresh) conn.users.seen(msg.source);
         return;
       case "part":
+        this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
         return this.membership.part(serverId, conn.users, v, tags);
       case "quit": {
+        this.typing.quit(serverId, v.nick);
         this.membership.quit(serverId, conn.users, v, tags, splitOf(line));
         // A 731 that came before this QUIT waited for it. See monitor.ts.
         const offline = conn.monitor.quit(v.nick);
@@ -2127,10 +2198,15 @@ export class IrcManager {
         return;
       }
       case "kick":
+        // Kicked yourself, you see nobody's typing there any more.
+        if (this.same(serverId, v.nick, ev.ctx.nick)) this.typing.clearBuffer(serverId, this.bufferKey(serverId, v.channel));
+        else this.typing.stopped(serverId, this.bufferKey(serverId, v.channel), v.nick);
         return this.membership.kick(serverId, conn.users, v, tags, ev.kickedKey);
       case "nick": {
         const own = this.same(serverId, v.from, ev.nickBefore);
         const ownText = own ? this.stopRegain(serverId, conn, v.to) : undefined;
+        // A new nick is someone else to Typing: its next notice shows the new one.
+        this.typing.quit(serverId, v.from);
         return this.membership.nick(serverId, conn.users, v, ev.nickBefore, tags, ownText);
       }
       case "rename":
@@ -2172,6 +2248,73 @@ export class IrcManager {
         if (!fresh || !this.same(serverId, v.nick, ev.ctx.nick)) return;
         return void this.pushMessage(serverId, STATUS_BUFFER, makeMessage("error", killText(v.by, v.reason)));
     }
+  }
+
+  /**
+   * A TAGMSG: client-only tags with no text (IRCv3 message-tags). Each tag honk knows
+   * goes to the module for it; the others are dropped.
+   *
+   *   @+typing=active :alice!a@h TAGMSG #honk   -> Typing: "alice is typing" in #honk
+   *
+   * Only for a Buffer that is open: a tag opens no DM. Each tag decides which lines
+   * count: typing, only a live one from someone else that you don't ignore.
+   */
+  private onTagmsg(serverId: string, v: ViewOf<"tagmsg">, tags: ReadonlyMap<string, string>, fresh: boolean): void {
+    const buffer = this.senderBuffer(serverId, v.from, v.target);
+    if (buffer === undefined) return;
+    const self = this.same(serverId, v.from, this.servers.get(serverId)?.nick);
+    const typing = tags.get("+typing");
+    if (isTypingState(typing) && fresh && !self && !this.hidingLine) this.typing.received(serverId, buffer, v.from, typing);
+  }
+
+  /** A message from `from` to `target` ends their typing there (typing.md). */
+  private typingEnds(serverId: string, from: string, target: string): void {
+    if (!this.typing.someoneTypes(serverId)) return;
+    const buffer = this.senderBuffer(serverId, from, target);
+    if (buffer !== undefined) this.typing.stopped(serverId, buffer, from);
+  }
+
+  /**
+   * The key of the open Buffer a line from `from` to `target` belongs to: the channel,
+   * also for "@#honk", or the DM with `from`. Undefined when that Buffer is not open.
+   */
+  private senderBuffer(serverId: string, from: string, target: string): string | undefined {
+    const server = this.servers.get(serverId);
+    if (!server || !from) return undefined;
+    const name = routeLine(target, "", from, false, this.statusmsgOf(serverId), server.chantypes).target;
+    const key = this.bufferKey(serverId, name);
+    return server.buffers[key] ? key : undefined;
+  }
+
+  /** The server's STATUSMSG, such as "@+": the prefixes of "@#honk". */
+  private statusmsgOf(serverId: string): string {
+    return this.conns.get(serverId)?.session.isupport.statusmsg ?? DEFAULT_STATUSMSG;
+  }
+
+  /**
+   * True when a client-only tag such as "typing" can go to the server now: it is
+   * connected with message-tags, and its CLIENTTAGDENY does not block the tag. Also
+   * labeled-response, so honk knows which error answers the TAGMSG: a server refuses
+   * one as it refuses a PRIVMSG (401 for a nick that left, 404 in a +m channel), and
+   * that error must not show, or mark a message of yours "not sent".
+   */
+  private tagGoesThrough(serverId: string, tag: string): boolean {
+    const session = this.liveSession(serverId);
+    if (!session) return false;
+    const { caps } = session;
+    return caps.has("message-tags") && caps.has("labeled-response") && caps.has("batch") && session.isupport.allowsClientTag(tag);
+  }
+
+  /**
+   * The input of the active Buffer holds `text` now, after a change you typed. Sends
+   * your typing notices there with "sendTyping": true. See Typing.typed.
+   */
+  typed(text: string): void {
+    if (!this.sendTyping || !this.active) return;
+    const { serverId, buffer } = this.active;
+    const kind = this.servers.get(serverId)?.buffers[this.bufferKey(serverId, buffer)]?.kind;
+    if ((kind !== "channel" && kind !== "dm") || this.demo.has(serverId) || this.whyNotTalk(serverId, buffer)) return;
+    this.typing.typed(serverId, buffer, text);
   }
 
   /** Your own JOIN: the focus, the "You joined" Line, and the channel's latest History. See Membership.join. */
@@ -3174,6 +3317,9 @@ export class IrcManager {
    */
   private bufferKeyChanged(serverId: string, from: string, to: string | undefined): void {
     this.moveActive(serverId, from, to ?? STATUS_BUFFER);
+    // A renamed Buffer copied its typing list, which Typing knows under the old key.
+    this.typing.clearBuffer(serverId, from);
+    if (to !== undefined) this.typing.clearBuffer(serverId, to);
     this.pins = to === undefined ? withoutPin(this.pins, serverId, from) : renamedPin(this.pins, serverId, from, to);
     if (to !== undefined) this.readMarkerTracker.rename(serverId, from, to);
     // The next /history of a Buffer opened under that name asks from its own Lines.
@@ -3306,6 +3452,7 @@ export class IrcManager {
     this.forgetPendingRequests(serverId);
     this.accountRegistrations.forget(serverId);
     this.outbox.drop(serverId);
+    this.typing.reset(serverId);
     this.closeConnection(serverId, "Leaving"); // QUIT, when connected
     const at = this.serverOrder.indexOf(serverId);
     this.removeServer(serverId);
@@ -4208,6 +4355,15 @@ export class IrcManager {
     return [{ text: `Reloaded ${path}: ${parts.join(", ")}.`, kind: "system" }];
   }
 
+  /**
+   * How an image preview from a Buffer of `serverId` loads (#512): through the proxy its
+   * IRC link uses, or not at all for an onion. Without a Server, the top-level proxy.
+   */
+  previewRoute(serverId: string | undefined): PreviewRoute {
+    const config = serverId === undefined ? undefined : this.servers.get(serverId)?.config;
+    return previewRoute(config?.host, config?.proxy ?? this.proxy, config && serverId);
+  }
+
   /** True if the server's Session goes through another proxy than `config` and the top-level "proxy" now name. */
   private proxyMoved(serverId: string, config: ServerConfig): boolean {
     const conn = this.conns.get(serverId);
@@ -4685,6 +4841,7 @@ export class IrcManager {
     }
     if (!this.mayTalkIn(serverId, buffer)) return false;
     for (const batch of batches) this.outbox.sendMultiline(serverId, session, buffer, batch);
+    this.typing.sentMessage(serverId, buffer);
     return true;
   }
 
@@ -4710,6 +4867,7 @@ export class IrcManager {
   ): boolean {
     if (!this.mayTalkIn(serverId, target)) return false;
     this.outbox.send(serverId, session, target, kind, text, parts);
+    this.typing.sentMessage(serverId, target);
     return true;
   }
 

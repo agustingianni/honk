@@ -147,7 +147,7 @@ Notes on the rows:
 
   Waiting for the CAP LS reply costs one round trip on plain links only.
 
-- **F-030** is still open. `identify()` sends `PRIVMSG NickServ :IDENTIFY <account> <password>` with no check (`src/irc/protocol/session.ts:1228-1231`).
+- **F-030** is **fixed** (#513). `identify()` sends `WHOIS NickServ` first, and `IDENTIFY` goes only when the reply has a 313 ("is a Network Service" on Solanum with Atheme, "is a network service" on ergo and InspIRCd) or ngIRCd's 310 ("is an IRC service"). Atheme sets user mode `H` on its clients on UnrealIRCd, and on InspIRCd with hideoper, which hides the 313: there the NickServ method no longer logs in, and SASL is the way. Otherwise *status says why the password was not sent (`nickservReply` in `src/irc/protocol/session.ts`).
 
 ## TLS settings
 

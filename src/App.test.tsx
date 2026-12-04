@@ -304,7 +304,7 @@ test("a click on a link opens it with the openLink of App (the linkCommand of th
   const app = await renderApp(log, manager, { openLink: (href) => opened.push(href) });
   try {
     const screen = (await app.screen()).split("\n");
-    const y = screen.findIndex((line) => line.includes("https://honk.example/docs"));
+    const y = screen.findIndex((line) => line.includes("docs at"));
     expect(y).toBeGreaterThanOrEqual(0);
     await act(() => app.mockMouse.click(screen[y]!.indexOf("https://") + 2, y));
     // A click waits for a possible second click before it opens the link.

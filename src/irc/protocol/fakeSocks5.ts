@@ -19,10 +19,16 @@ export interface Request {
  * `orNone` too, it picks user and password when offered, but also takes "no login" when
  * that is the only offer. With "any", it picks user and password when offered, and takes
  * any, as Tor does. `loginReply` "close" ends a wrong login with no status; "none" never
- * answers a login.
+ * answers a login. `hosts` maps a host name to the address the proxy connects to, as
+ * the proxy's own DNS would: { "img.test": "127.0.0.1" }.
  */
 export async function fakeSocks5(
-  opts: { reply?: number; auth?: { user: string; password: string; orNone?: boolean } | "any"; loginReply?: "close" | "none" } = {},
+  opts: {
+    reply?: number;
+    auth?: { user: string; password: string; orNone?: boolean } | "any";
+    loginReply?: "close" | "none";
+    hosts?: Record<string, string>;
+  } = {},
 ) {
   const requests: Request[] = [];
   const a = opts.auth;
@@ -83,7 +89,7 @@ export async function fakeSocks5(
         const answer = (code: number) => Buffer.from([5, code, 0, 1, 127, 0, 0, 1, 0, 0]);
         if (reply !== 0) return void client.end(answer(reply));
         stage = "piping";
-        const upstream = netConnect({ host, port });
+        const upstream = netConnect({ host: (opts.hosts && Object.hasOwn(opts.hosts, host) ? opts.hosts[host] : undefined) ?? host, port });
         sockets.add(upstream);
         upstream.on("error", () => client.destroy());
         upstream.once("connect", () => {

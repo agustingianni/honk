@@ -45,9 +45,9 @@ function line(text: string, id = "m1"): ChatMessage {
   return { id, timestamp, timeFromServer: false, kind: "message", from: "olaf", text };
 }
 
-async function renderChat(text: string | string[], preview: { open: (href: string) => void; mouse: boolean } | null) {
+async function renderChat(text: string | string[], preview: { open: (href: string) => void; mouse: boolean; offHere?: boolean } | null) {
   const { renderOnce, captureCharFrame, mockMouse, renderer } = await testRender(
-    <ImagePreviewProvider open={preview?.open} mouse={preview?.mouse ?? true}>
+    <ImagePreviewProvider open={preview?.open} mouse={preview?.mouse ?? true} offHere={preview?.offHere ?? false}>
       <ChatPane
         server={undefined}
         buffer={buffer("#honk", { messages: [text].flat().map((t, i) => line(t, `m${i}`)) })}
@@ -126,6 +126,23 @@ test("with previews off, no placeholder shows", async () => {
   const chat = await renderChat(`look at this ${link()}`, null);
   try {
     expect((await chat.screen()).join("\n")).not.toContain("[image]");
+    expect(requests).toBe(0);
+  } finally {
+    await chat.destroy();
+  }
+});
+
+test("on a server where previews are off, such as an onion, the placeholder says so, and a click only asks why (#512)", async () => {
+  const opened: string[] = [];
+  const chat = await renderChat(`look at this ${link()}`, { open: (href) => opened.push(href), mouse: true, offHere: true });
+  try {
+    const screen = await chat.screen();
+    expect(screen.join("\n")).toContain("[image] cat.png  (previews are off for this server)");
+    const at = cellOf(screen, "[image] cat.png", 0, 2);
+    await act(() => chat.mockMouse.click(at.x, at.y));
+    await Bun.sleep(DOUBLE_CLICK_MS + 50);
+    // App's open() then says why in the Buffer, and loads nothing (see App.tsx openPreview).
+    expect(opened).toEqual([link()]);
     expect(requests).toBe(0);
   } finally {
     await chat.destroy();

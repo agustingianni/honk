@@ -67,7 +67,7 @@ export interface ServerConfig {
   tlsKey?: string;
   /** The PEM text of `tlsCert` and `tlsKey`, read when the config loads. Never saved. */
   clientCert?: { cert: string; key: string };
-  /** A SOCKS5 proxy URL for this server, over the top-level `proxy` (#377). See src/irc/protocol/socks5.ts. */
+  /** A SOCKS5 or HTTP proxy URL for this server, over the top-level `proxy` (#377, #516). See src/irc/protocol/socks5.ts. */
   proxy?: string;
 }
 
@@ -150,6 +150,11 @@ export interface AppConfig {
    */
   linkCommand?: string[] | false;
   /**
+   * Send typing notices (`+typing`) to the channel or DM you type in: off when unset
+   * (ADR 0007, #190). Other people's typing shows either way.
+   */
+  sendTyping?: boolean;
+  /**
    * The status bar shows the lag to the active server when it is above this many
    * seconds: 1 when unset. 0 shows it always, false never. honk measures it either way.
    */
@@ -161,8 +166,9 @@ export interface AppConfig {
    */
   dcc?: DccSettings;
   /**
-   * A SOCKS5 proxy URL, such as "socks5h://127.0.0.1:9050" for Tor, that every server
-   * without its own `proxy` connects through (#377). See src/irc/protocol/socks5.ts.
+   * A SOCKS5 or HTTP proxy URL, such as "socks5h://127.0.0.1:9050" for Tor or
+   * "http://proxy.example:3128", that every server without its own `proxy` connects
+   * through (#377, #516). See src/irc/protocol/socks5.ts and httpProxy.ts.
    */
   proxy?: string;
   /**
@@ -377,6 +383,11 @@ export interface BufferState {
    * joined on a reconnect and not remembered. Any JOIN of yours ends it.
    */
   joinOnEnter?: boolean;
+  /**
+   * The nicks typing in this Buffer now, in the order they started, from their `+typing`
+   * notices (#190). See typing.ts.
+   */
+  typing?: readonly string[];
 }
 
 export interface ReconnectInfo {
