@@ -38,8 +38,6 @@ import type { ModeSyntax } from "../types.ts";
 import { makePrivateFolder } from "../writeFileAtomic.ts";
 import { CHAT_KINDS, checkSqlite, EVENT_KINDS, IS_CHAT, IS_EVENT, NewerSchemaError, prepare } from "./schema.ts";
 import { MAX_BACKFILL_LINES } from "./backfill.ts";
-
-/** The Chat kinds as an SQL list. */
 import {
   CONTEXT_LINES,
   type LogContext,

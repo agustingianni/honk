@@ -52,10 +52,17 @@ function planOf(db: Database, sql: string): string[] {
 }
 
 /**
- * Whole reads that are meant: a search with filters and no words walks the Chat lines
- * newest first and stops at its limit.
+ * The one whole read that is meant: a search with only `from:` walks the Chat lines
+ * newest first and stops at its limit. A Buffer or a time filter has its own index.
  */
-const ALLOWED_SCANS = ["SCAN m USING INDEX message_chat_ts"];
+function allowedScan(sql: string, step: string): boolean {
+  return (
+    step === "SCAN m USING INDEX message_chat_ts" &&
+    sql.includes("m.nick = ?") &&
+    !sql.includes("m.buffer_id IN") &&
+    !/m\.ts (<|>=) \?/.test(sql)
+  );
+}
 
 /**
  * The steps of `sql`'s plan that read all of `message`, under its own name or an alias:
@@ -68,7 +75,7 @@ function slowSteps(db: Database, sql: string): string[] {
   }
   return planOf(db, sql).filter((d) => {
     const step = d.match(/^(SCAN|SEARCH) (\w+)/);
-    if (!step || !names.has(step[2]!) || ALLOWED_SCANS.includes(d)) return false;
+    if (!step || !names.has(step[2]!) || allowedScan(sql, d)) return false;
     return step[1] === "SCAN" || !d.includes(" USING ") || d.includes("AUTOMATIC");
   });
 }
