@@ -101,9 +101,8 @@ export class SmoothScroll {
     }
     let rows = Math.sign(this.pending) * Math.max(1, Math.ceil(Math.abs(this.pending) / 3));
     // A step up ends at the top, and at the top there is none. A load of older Lines
-    // starts there, and keeps the top Line in place after the next layout. A step in
-    // between would undo that: scrollBy is applied again after the layout, and setting
-    // scrollTop replaces the jump that waits for it.
+    // starts there: ChatPane stops the slide, and slides the rows it still had to go
+    // once the loaded rows have their place (see loadOlderAtTop).
     if (rows < 0) rows = Math.max(rows, -target.scrollTop);
     if (rows === 0) return this.end();
     this.pending -= rows;
