@@ -39,7 +39,7 @@ test("Right changes a value, saves it, and the row shows it with a *", async () 
   const { app, file, press } = await openSettings({ servers: [] });
   await press("down", "right");
   expect(file()).toEqual({ density: "comfortable", servers: [] });
-  expect(await app.screenUntil((s) => /\* Density\s+comfortable/.test(s))).toContain('"density" in your config file');
+  expect(await app.screenUntil((s) => /\* Density\s+comfortable/.test(s))).toContain('"density" is set in your config file');
 });
 
 test("Enter on a number opens a field with its value; a bad one is refused and named", async () => {
