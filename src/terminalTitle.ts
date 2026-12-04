@@ -33,18 +33,24 @@ export function terminalTitle(snapshot: StoreSnapshot): string {
 
 /**
  * The names of the buffers with a mention or a DM you have not read (hasMention), on
- * every server, as the sidebar shows them: "#honk", "@alice". The buffer on screen
- * counts too. The terminal title counts them, and the program status lists them.
+ * every server, as the sidebar shows them: "#honk", "@alice", and a server's *status
+ * by the server's name. A name that waits on two servers gets the server's name too.
+ * The buffer on screen counts. The terminal title counts them, and the program status
+ * lists them.
+ *
+ *   #honk on Libera, #honk on OFTC, @alice on OFTC -> ["#honk (Libera)", "#honk (OFTC)", "@alice"]
  */
 export function waitingBuffers(snapshot: StoreSnapshot): string[] {
-  const names: string[] = [];
+  const waiting: { name: string; server: string }[] = [];
   for (const s of snapshot.servers) {
     for (const key in s.buffers) {
       const buf = s.buffers[key]!;
-      if (buf.hasMention) names.push(bufferDisplayName(buf));
+      if (buf.hasMention) waiting.push({ name: buf.kind === "status" ? s.name : bufferDisplayName(buf), server: s.name });
     }
   }
-  return names;
+  const servers = new Map<string, Set<string>>();
+  for (const w of waiting) servers.set(w.name, (servers.get(w.name) ?? new Set()).add(w.server));
+  return waiting.map((w) => (servers.get(w.name)!.size > 1 ? `${w.name} (${w.server})` : w.name));
 }
 
 /**
@@ -78,7 +84,12 @@ export function startTerminalTitle(
   show: boolean,
 ): void {
   writeSync(1, PUSH_TITLE);
-  process.on("exit", () => writeSync(1, POP_TITLE));
+  // The terminal may be gone (a closed window, a dropped SSH session).
+  process.on("exit", () => {
+    try {
+      writeSync(1, POP_TITLE);
+    } catch {}
+  });
   if (!show) return;
   let shownTitle = "";
   const update = () => {

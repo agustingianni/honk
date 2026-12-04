@@ -16,7 +16,7 @@ const MAX_NAME = 64;
  * in the message, and "clear" when none waits.
  *
  *   nothing waiting                 -> { state: "clear" }
- *   a mention in #honk, a DM        -> { state: "blocked", app: "honk", message: "unread mentions in #honk, @alice" }
+ *   a mention in #honk, a DM        -> { state: "blocked", app: "honk", message: "waiting in #honk, @alice" }
  *
  * The spec says "blocked" lasts until honk reports again or exits, which is what an
  * unread mention does. It has no kind: a mention may not ask you anything.
@@ -27,15 +27,17 @@ const MAX_NAME = 64;
  * with a control character in it.
  */
 export function programStatus(snapshot: StoreSnapshot): ProgramStatus {
-  const names = waitingBuffers(snapshot).map((name) => {
-    const plain = plainLine(name).trim();
-    return plain.length > MAX_NAME ? `${plain.slice(0, MAX_NAME - 3)}...` : plain;
-  });
-  if (names.length === 0) return { state: "clear" };
-  const shown = names.slice(0, MAX_NAMES).join(", ");
+  const waiting = waitingBuffers(snapshot);
+  if (waiting.length === 0) return { state: "clear" };
+  // By code point, so a cut never splits an emoji. A name of only control characters
+  // has nothing left to show, or only the "@" of a DM.
+  const names = waiting
+    .map((name) => Array.from(plainLine(name).trim()))
+    .filter((chars) => chars.length > 0 && chars.join("") !== "@");
+  const shown = names.slice(0, MAX_NAMES).map((chars) => (chars.length > MAX_NAME ? `${chars.slice(0, MAX_NAME - 3).join("")}...` : chars.join("")));
   const more = names.length > MAX_NAMES ? ` and ${names.length - MAX_NAMES} more` : "";
-  const what = names.length === 1 ? "an unread mention in" : "unread mentions in";
-  return { state: "blocked", app: "honk", message: `${what} ${shown}${more}` };
+  const message = shown.length > 0 ? `waiting in ${shown.join(", ")}${more}` : "a mention or a DM waits";
+  return { state: "blocked", app: "honk", message };
 }
 
 /** Removes every record honk set: written as honk exits, after OpenTUI has closed. */
@@ -71,6 +73,9 @@ export function startProgramStatus(
   update();
   renderer.on("destroy", manager.subscribe(update));
   process.on("exit", () => {
-    if (shown !== cleared) writeSync(1, CLEAR);
+    // The terminal may be gone (a closed window, a dropped SSH session).
+    try {
+      if (shown !== cleared) writeSync(1, CLEAR);
+    } catch {}
   });
 }

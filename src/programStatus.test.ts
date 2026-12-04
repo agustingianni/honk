@@ -19,26 +19,43 @@ describe("programStatus", () => {
     expect(programStatus(snapshot([mention("#honk")]))).toEqual({
       state: "blocked",
       app: "honk",
-      message: "an unread mention in #honk",
+      message: "waiting in #honk",
     });
     expect(programStatus(snapshot([mention("#honk"), buffer("#rust"), mention("alice")]))).toEqual({
       state: "blocked",
       app: "honk",
-      message: "unread mentions in #honk, @alice",
+      message: "waiting in #honk, @alice",
     });
   });
 
   test("names five buffers at most", () => {
     const names = ["#a", "#b", "#c", "#d", "#e", "#f", "#g"];
     const status = programStatus(snapshot(names.map(mention)));
-    expect(status).toMatchObject({ message: "unread mentions in #a, #b, #c, #d, #e and 2 more" });
+    expect(status).toMatchObject({ message: "waiting in #a, #b, #c, #d, #e and 2 more" });
   });
 
   test("takes control characters out of a name, and cuts a long one", () => {
     const status = programStatus(snapshot([mention("#a\x1b]0;owned\x07b\r\nc"), mention(`#${"x".repeat(200)}`)]));
     const message = (status as { message: string }).message;
     expect(message).not.toMatch(/[\p{Cc}\p{Bidi_Control}]/u);
-    expect(message).toBe(`unread mentions in #ab c, #${"x".repeat(60)}...`);
+    expect(message).toBe(`waiting in #ab c, #${"x".repeat(60)}...`);
+  });
+
+  test("cuts a long name by code point, so it never splits an emoji", () => {
+    const status = programStatus(snapshot([mention(`#${"x".repeat(59)}\u{1F986}${"y".repeat(10)}`)]));
+    expect(status).toMatchObject({ message: `waiting in #${"x".repeat(59)}\u{1F986}...` });
+  });
+
+  test("leaves out a name with nothing left after the control characters", () => {
+    expect(programStatus(snapshot([mention("\u202e\u202d"), mention("#b")]))).toMatchObject({ message: "waiting in #b" });
+    expect(programStatus(snapshot([mention("\u202e")]))).toMatchObject({ message: "a mention or a DM waits" });
+  });
+
+  test("names a *status by its server, and adds the server to a name that waits on two", () => {
+    const libera = server("libera", [mention("*status"), mention("#honk")], { name: "Libera" });
+    const oftc = server("oftc", [mention("#honk")], { name: "OFTC" });
+    const snap: StoreSnapshot = { servers: [libera, oftc], active: null, pins: [], update: null, notices: [] };
+    expect(programStatus(snap)).toMatchObject({ message: "waiting in Libera, #honk (Libera), #honk (OFTC)" });
   });
 });
 

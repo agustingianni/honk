@@ -1505,7 +1505,7 @@ file. honk still gives back the title you had when it quits:
 While a mention or a DM waits unread, honk tells the terminal with the
 [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
 (OSC 7501): the state is "blocked", and the message names the buffers, such as
-`unread mentions in #rust, @bob`. When you have read them, or when honk quits,
+`waiting in #rust, @bob`. When you have read them, or when honk quits,
 honk clears it. Rex shows it on the tab and in the session picker. Terminals
 that don't know OSC 7501 ignore it.
 
